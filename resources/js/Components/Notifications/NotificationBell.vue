@@ -8,12 +8,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { router, usePage } from '@inertiajs/vue3'
 import useNotifications, { forUser } from '@/Composables/useNotifications'
 import useSafetyNotice from '@/Composables/useSafetyNotice'
-import useLocalDateTime from '@/Composables/useLocalDateTime'
+import useFormat from '@/Composables/useFormat'
 
 const page = usePage()
 const { unread, available, items, nextCursor, loading, loadingMore, failed, panelOpen, refreshNotificationCount, loadFirst, loadMore, markRead, markAllRead } = useNotifications()
 const { open: openSafetyNotice } = useSafetyNotice()
-const { toDiffForHumans } = useLocalDateTime()
+const { formatRelative } = useFormat()
 
 const root = ref(null)
 const button = ref(null)
@@ -25,7 +25,7 @@ const canMarkAll = computed(() => items.value.some((item) => !item.read && !item
 
 function when(value) {
     try {
-        return value ? toDiffForHumans(value) : ''
+        return value ? formatRelative(value) : ''
     } catch {
         return ''
     }

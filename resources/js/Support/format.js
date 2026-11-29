@@ -1,0 +1,116 @@
+// SCRUM-481 (TT-9.3c, SCRUM-53): one place that formats dates, numbers, money and "how long ago" in the interface
+// language. Pure functions -- each takes the page's language as an optional last argument, { locale, supportedLocales }
+// (the `locale` / `supportedLocales` Inertia props), so they run in Node tests without Inertia; components use
+// useFormat() (resources/js/Composables/useFormat.js), which passes the current page's.
+//
+// English is shown exactly as before this existed: dates in the browser's own default (no locale argument), money as
+// `GHS 50.00`, "how long ago" in date-fns' wording. Only another language changes anything.
+import { formatDistance, parseISO } from 'date-fns'
+
+// What a language whose Intl tag this browser can't format falls back to (Ghana's English) -- see the decision log.
+export const FALLBACK_INTL_LOCALE = 'en-GH'
+
+const DEFAULT_LOCALE = 'en'
+
+const isEnglish = (locale) => !locale || locale === DEFAULT_LOCALE
+
+// The Intl tag for the app's language: undefined for English (the browser's default, as today); the `intl` tag from
+// config/locales.php (shared on each supportedLocales entry -- Twi is `tw` to the app, `ak` to Intl) for any other, if
+// every Intl API used here can format it; otherwise en-GH.
+// Checked once per tag (code review): every format call in another language would otherwise repeat the checks.
+const resolvedTags = new Map()
+
+export function intlLocale({ locale, supportedLocales = [] } = {}) {
+    if (isEnglish(locale)) return undefined
+
+    const tag = supportedLocales.find((entry) => entry.code === locale)?.intl ?? locale
+    if (!resolvedTags.has(tag)) resolvedTags.set(tag, resolveTag(tag))
+
+    return resolvedTags.get(tag)
+}
+
+function resolveTag(tag) {
+    // A browser without Intl.RelativeTimeFormat makes this throw too, so it falls back as well.
+    const apis = [Intl.DateTimeFormat, Intl.NumberFormat, Intl.RelativeTimeFormat]
+
+    try {
+        return apis.every((api) => api.supportedLocalesOf([tag]).length > 0) ? tag : FALLBACK_INTL_LOCALE
+    } catch {
+        // supportedLocalesOf throws on a malformed tag.
+        return FALLBACK_INTL_LOCALE
+    }
+}
+
+// `new Date(value)` as the pages always did (a bare `2026-05-01` is UTC midnight); formatRelative parses strings with
+// date-fns' parseISO, as useLocalDateTime's toDiffForHumans did.
+function toDate(value, parse = (v) => new Date(v)) {
+    if (value == null || value === '') return null
+    const date = typeof value === 'string' ? parse(value) : new Date(value)
+
+    return Number.isNaN(date.getTime()) ? null : date
+}
+
+// Date.toLocaleDateString's equivalent; '' when there's no (valid) date.
+export function formatDate(value, options = undefined, language = {}) {
+    return toDate(value)?.toLocaleDateString(intlLocale(language), options) ?? ''
+}
+
+// Date.toLocaleString's equivalent (date and time); '' when there's no (valid) date.
+export function formatDateTime(value, options = undefined, language = {}) {
+    return toDate(value)?.toLocaleString(intlLocale(language), options) ?? ''
+}
+
+// Number.toLocaleString's equivalent; '' when there's no number (like the date helpers).
+export function formatNumber(value, options = undefined, language = {}) {
+    if (value == null || value === '' || Number.isNaN(Number(value))) return ''
+
+    return Number(value).toLocaleString(intlLocale(language), options)
+}
+
+// An amount in minor units (pesewas, cents) with its currency code in front: `GHS 50.00`. In English exactly the
+// `${currency} ${(minor / 100).toFixed(2)}` every page used to build itself; in another language the number takes that
+// language's separators (`GHS 1234,50` in French, ungrouped like the English), the code staying in front.
+export function formatMoney(minor, currency, language = {}) {
+    const major = Number(minor) / 100
+    if (isEnglish(language.locale)) return `${currency} ${major.toFixed(2)}`
+
+    // -0 (a zero refund) would otherwise show as "-0,00"; toFixed already shows it as "0.00". NaN stays NaN, as in English.
+    if (Number.isNaN(major)) return `${currency} NaN`
+
+    return `${currency} ${formatNumber(Object.is(major, -0) ? 0 : major, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }, language)}`
+}
+
+const RELATIVE_UNITS = [
+    ['year', 365 * 24 * 60 * 60],
+    ['month', 30 * 24 * 60 * 60],
+    ['day', 24 * 60 * 60],
+    ['hour', 60 * 60],
+    ['minute', 60],
+    ['second', 1],
+]
+
+// "3 hours ago" / "in 2 days". English keeps date-fns' formatDistance wording ("about 3 hours ago", "less than a
+// minute ago"), which Intl.RelativeTimeFormat can't reproduce; another language uses Intl.RelativeTimeFormat, in the
+// largest whole unit. '' when there's no (valid) date.
+export function formatRelative(value, language = {}, now = new Date()) {
+    const date = toDate(value, parseISO)
+    if (!date) return ''
+    if (isEnglish(language.locale)) return formatDistance(date, now, { addSuffix: true })
+
+    // A browser without Intl.RelativeTimeFormat gets the English wording rather than an error.
+    if (typeof Intl.RelativeTimeFormat !== 'function') return formatDistance(date, now, { addSuffix: true })
+
+    const seconds = (date.getTime() - now.getTime()) / 1000
+    const [unit, size] = RELATIVE_UNITS.find(([, unitSeconds]) => Math.abs(seconds) >= unitSeconds) ?? RELATIVE_UNITS.at(-1)
+
+    // Whole units, truncated -- the unit was picked by floor, so rounding could show "60 seconds" or "2 hours" at 1.6h.
+    return relativeFormatter(intlLocale(language)).format(Math.trunc(seconds / size), unit)
+}
+
+const relativeFormatters = new Map()
+
+function relativeFormatter(tag) {
+    if (!relativeFormatters.has(tag)) relativeFormatters.set(tag, new Intl.RelativeTimeFormat(tag, { numeric: 'auto' }))
+
+    return relativeFormatters.get(tag)
+}

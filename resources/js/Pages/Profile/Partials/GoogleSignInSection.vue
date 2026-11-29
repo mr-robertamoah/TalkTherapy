@@ -13,6 +13,7 @@ import DangerButton from '@/Components/DangerButton.vue'
 import TextInput from '@/Components/TextInput.vue'
 import SetPasswordPointer from '@/Components/SetPasswordPointer.vue'
 import usePasswordSet from '@/Composables/usePasswordSet'
+import useFormat from '@/Composables/useFormat'
 
 const props = defineProps({
     // { connected, connectedAt, canConnect }
@@ -21,15 +22,14 @@ const props = defineProps({
 
 const page = usePage()
 const passwordSet = usePasswordSet()
+const { formatDate } = useFormat()
 const error = computed(() => page.props.errors?.google)
 const statusText = computed(() => ({
     'google-connected': 'Google is connected. You can now sign in with it.',
     'google-disconnected': 'Google is disconnected.',
 }[page.props.status] ?? ''))
 
-const connectedSince = computed(() => props.google.connectedAt
-    ? new Date(props.google.connectedAt).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
-    : '')
+const connectedSince = computed(() => formatDate(props.google.connectedAt, { year: 'numeric', month: 'long', day: 'numeric' }))
 
 // Connecting or disconnecting: one password form at a time.
 const asking = ref(false)

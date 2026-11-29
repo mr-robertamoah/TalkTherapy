@@ -232,12 +232,12 @@ test('nothing is suggested once a language has been chosen, on the account or in
 test('pages get the language, the enabled ones and the suggestion -- and nothing else changes for English', function () {
     $this->get('/about')->assertOk()->assertInertia(fn ($page) => $page
         ->where('locale', 'en')
-        ->where('supportedLocales', [['code' => 'en', 'label' => 'English']])
+        ->where('supportedLocales', [['code' => 'en', 'label' => 'English', 'intl' => 'en']])
         ->where('suggestedLocale', null));
 
     lcfEnable('tw', 'fr');
     $this->get('/about')->assertInertia(fn ($page) => $page
-        ->where('supportedLocales', [['code' => 'en', 'label' => 'English'], ['code' => 'tw', 'label' => 'Twi'], ['code' => 'fr', 'label' => 'Français']]));
+        ->where('supportedLocales', [['code' => 'en', 'label' => 'English', 'intl' => 'en'], ['code' => 'tw', 'label' => 'Twi', 'intl' => 'ak'], ['code' => 'fr', 'label' => 'Français', 'intl' => 'fr']]));
 });
 
 test("the chosen language isn't serialized with the account, nor mass assignable", function () {
