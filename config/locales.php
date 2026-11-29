@@ -8,12 +8,18 @@
 // `label` is each language's name in itself (a switcher shows it to someone who may not read English). `intl` is the
 // tag the browser's Intl APIs need for dates and numbers when the app code isn't one (Twi is `tw` here, `ak` to Intl);
 // null means the code itself. `safety_reviewed` / `legal_reviewed`: whether a fluent counsellor has reviewed the
-// safety wording / a lawyer the legal pages in this language -- until then those stay English (enforced later,
-// SCRUM-53's later slices).
+// safety wording / a lawyer the legal pages in this language -- until then those stay English (the frontend loader
+// drops a locale's `safety.*` / `legal.*` lines until then, SCRUM-480; the server side in SCRUM-53's later slices).
+// So every safety line (crisis help, emergency numbers' wording...) must live in lang/{locale}/safety.php (or
+// lang/{locale}/safety/), and legal text in legal.php (or legal/) -- the gate can't see them under any other group.
+//
+// `complete` (SCRUM-480): the lang/ groups this language declares fully translated -- the parity test
+// (TranslationKeysTest) then fails on any English key or placeholder it lacks. Other groups may be partial and fall
+// back to English line by line. English is the source, so it lists none.
 $supported = [
-    'en' => ['label' => 'English', 'intl' => null, 'safety_reviewed' => true, 'legal_reviewed' => true],
-    'tw' => ['label' => 'Twi', 'intl' => 'ak', 'safety_reviewed' => false, 'legal_reviewed' => false],
-    'fr' => ['label' => 'Français', 'intl' => 'fr', 'safety_reviewed' => false, 'legal_reviewed' => false],
+    'en' => ['label' => 'English', 'intl' => null, 'safety_reviewed' => true, 'legal_reviewed' => true, 'complete' => []],
+    'tw' => ['label' => 'Twi', 'intl' => 'ak', 'safety_reviewed' => false, 'legal_reviewed' => false, 'complete' => []],
+    'fr' => ['label' => 'Français', 'intl' => 'fr', 'safety_reviewed' => false, 'legal_reviewed' => false, 'complete' => []],
 ];
 
 return [

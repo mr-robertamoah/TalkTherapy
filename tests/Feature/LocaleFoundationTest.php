@@ -73,9 +73,9 @@ function lcfGoogle(string $sub): void
 
 test('the config knows English, Twi and French, each named in itself, and only English is reviewed', function () {
     expect(config('locales.supported'))->toHaveKeys(['en', 'tw', 'fr'])
-        ->and(config('locales.supported.tw'))->toBe(['label' => 'Twi', 'intl' => 'ak', 'safety_reviewed' => false, 'legal_reviewed' => false])
-        ->and(config('locales.supported.fr'))->toBe(['label' => 'Français', 'intl' => 'fr', 'safety_reviewed' => false, 'legal_reviewed' => false])
-        ->and(config('locales.supported.en'))->toBe(['label' => 'English', 'intl' => null, 'safety_reviewed' => true, 'legal_reviewed' => true])
+        ->and(config('locales.supported.tw'))->toBe(['label' => 'Twi', 'intl' => 'ak', 'safety_reviewed' => false, 'legal_reviewed' => false, 'complete' => []])
+        ->and(config('locales.supported.fr'))->toBe(['label' => 'Français', 'intl' => 'fr', 'safety_reviewed' => false, 'legal_reviewed' => false, 'complete' => []])
+        ->and(config('locales.supported.en'))->toBe(['label' => 'English', 'intl' => null, 'safety_reviewed' => true, 'legal_reviewed' => true, 'complete' => []])
         ->and(config('locales.enabled'))->toBe(['en'])
         ->and(config('app.locale'))->toBe('en')
         ->and(config('app.fallback_locale'))->toBe('en');
@@ -232,12 +232,16 @@ test('nothing is suggested once a language has been chosen, on the account or in
 test('pages get the language, the enabled ones and the suggestion -- and nothing else changes for English', function () {
     $this->get('/about')->assertOk()->assertInertia(fn ($page) => $page
         ->where('locale', 'en')
-        ->where('supportedLocales', [['code' => 'en', 'label' => 'English']])
+        ->where('supportedLocales', [['code' => 'en', 'label' => 'English', 'safetyReviewed' => true, 'legalReviewed' => true]])
         ->where('suggestedLocale', null));
 
     lcfEnable('tw', 'fr');
     $this->get('/about')->assertInertia(fn ($page) => $page
-        ->where('supportedLocales', [['code' => 'en', 'label' => 'English'], ['code' => 'tw', 'label' => 'Twi'], ['code' => 'fr', 'label' => 'Français']]));
+        ->where('supportedLocales', [
+            ['code' => 'en', 'label' => 'English', 'safetyReviewed' => true, 'legalReviewed' => true],
+            ['code' => 'tw', 'label' => 'Twi', 'safetyReviewed' => false, 'legalReviewed' => false],
+            ['code' => 'fr', 'label' => 'Français', 'safetyReviewed' => false, 'legalReviewed' => false],
+        ]));
 });
 
 test("the chosen language isn't serialized with the account, nor mass assignable", function () {

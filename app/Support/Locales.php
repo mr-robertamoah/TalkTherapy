@@ -32,13 +32,19 @@ class Locales
     }
 
     /**
-     * What the shared props (and later the switchers) list: the enabled ones, each named in itself.
+     * What the shared props (and later the switchers) list: the enabled ones, each named in itself, with whether its
+     * safety and legal wording has been reviewed -- the frontend loader keeps those lines English until then (SCRUM-480).
      *
-     * @return list<array{code: string, label: string}>
+     * @return list<array{code: string, label: string, safetyReviewed: bool, legalReviewed: bool}>
      */
     public static function options(): array
     {
-        return array_map(fn (string $code) => ['code' => $code, 'label' => config("locales.supported.{$code}.label")], self::enabled());
+        return array_map(fn (string $code) => [
+            'code' => $code,
+            'label' => config("locales.supported.{$code}.label"),
+            'safetyReviewed' => (bool) config("locales.supported.{$code}.safety_reviewed"),
+            'legalReviewed' => (bool) config("locales.supported.{$code}.legal_reviewed"),
+        ], self::enabled());
     }
 
     // The person's choice: their account's, else this browser's cookie -- only ever an enabled one.

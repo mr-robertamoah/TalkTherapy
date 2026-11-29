@@ -8,6 +8,9 @@
 // The sidebar comes from the server (App\Support\AdminNavigation, already filtered by role). The
 // badges come from their own small JSON route (useAdminBadges), fetched once a page is up and after
 // each navigation, so no page waits on the counts or re-runs its own queries for them.
+//
+// SCRUM-480 (SCRUM-53): admin pages stay English, whatever language the administrator chose -- the root says so
+// (lang="en"), so screen readers read it as English on a page whose <html lang> is another language.
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
 import AdminNavList from '@/Components/AdminNavList.vue'
 import useAdminBadges from '@/Composables/useAdminBadges'
@@ -115,7 +118,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <AuthenticatedLayout>
+    <AuthenticatedLayout lang="en">
         <a
             href="#admin-main"
             class="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:px-4 focus:py-3 focus:bg-white focus:text-gray-900 focus:rounded-md focus:shadow-lg focus:border focus:border-gray-300"

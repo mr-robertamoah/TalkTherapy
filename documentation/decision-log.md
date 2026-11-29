@@ -14467,3 +14467,63 @@ User decisions (2026-11-27), and the judgment calls of the first slice (SCRUM-47
   request picker and public profile; g profile settings, switchers and the one-time offer; h the Twi and French
   translations (blocked on them). Later stages are ticketed when they are picked up. See
   `documentation/implementation_plan.md` TT-9.3a–h.
+
+---
+
+## SCRUM-480 — frontend i18n (TT-9.3b, 2026-11-29)
+
+- **Spike result: laravel-vue-i18n (2.9.0) chosen, vue-i18n not needed.** All three criteria pass:
+  (a) its Vite plugin (`laravel-vue-i18n/vite`) works with Vite 6.4 and Inertia v2 -- it parses `lang/{locale}/*.php`
+  with a JavaScript PHP parser (`php-parser`), so **the build needs no PHP binary** (the `node:20` vite service and the
+  CI node job build as before; they do need `vendor/` present, as Ziggy already does, because the plugin also reads
+  Laravel's own `vendor/.../Translation/lang`). It writes `lang/php_{locale}.json` during the build and removes them
+  afterwards (left in place while `npm run dev` runs; gitignored). (b) English is imported eagerly (in the main
+  chunk); every other locale is an `import.meta.glob` chunk fetched only by those who chose it -- proven with a
+  throwaway `lang/fr/` that built as its own `php_fr-*.js` (0.09 kB) and was then removed. (c) The library merges
+  English into the active locale and doesn't say which keys fell back, so the loader keeps each locale's own (gated)
+  lines and `isFallback(key)` checks against them. `tests/js/i18nRuntime.test.mjs` drives the real library to prove
+  fallback, the gate and a failed chunk load.
+- **Mounting:** `app.js`'s `setup` is async and mounts only after the library's `onLoad` (active locale and English
+  both loaded), so no raw key ever renders. A locale chunk that fails to load gives no lines and the page shows English
+  rather than never mounting. The library overwrites `<html lang>` with the app code (`tw`); the loader puts back the
+  server's Intl tag (`ak`). Switching (`switchLocale`) is POST /locale then a full reload. No translations in props.
+- **Loader gate:** the reviewed flags reach the browser by extending the existing `supportedLocales` entries
+  (`safetyReviewed`, `legalReviewed`) rather than a build-time read, so `config/locales.php` stays the one source and a
+  deploy-time config change needs no rebuild. A locale missing from the list, or a non-`true` flag, counts as
+  unreviewed (fails closed). This is the frontend half only; the server side of the gate is a later slice.
+- **Server-only groups left out of the bundle:** Laravel's own `auth`, `pagination`, `passwords`, `validation` groups
+  are worded by the server, so a small Vite transform drops them from the generated JSON -- English users don't
+  download them. The JS key check treats those keys as missing, so the frontend can't start depending on them.
+- **Bundle:** main chunk 542.83 kB / 183.33 kB gzip before, 554.31 kB / 186.86 kB after the review fixes (+~3.5 kB gzip): mostly the
+  library's plural-rule table, plus the English lines (the two seed keys today).
+- **Completeness declaration:** each `config/locales.php` locale has a `complete` list of groups; the Pest parity test
+  fails on any English key or placeholder missing from a declared group. Empty for all today (English is the source).
+- **Raw-text lint:** the repo has no ESLint, and adding it (plus eslint-plugin-vue and a config) for one warning rule
+  is more than this slice warrants. `tests/js/rawTextLint.test.mjs` instead prints a test diagnostic (never fails) for
+  text typed into the template of a component that already uses `@/Support/i18n` or `<LocalizedText>`; admin files are
+  skipped. Revisit if ESLint is ever introduced.
+- **Admin:** `AdminLayout`'s root (`AuthenticatedLayout`, which binds `$attrs` on its root) gets `lang="en"`.
+- **Review fixes (2026-11-29):**
+  - **English is never gated** -- it's the fallback every gap shows; `reviewFlags('en')` is always reviewed, and the
+    loader keeps English lines as they are whatever `supportedLocales` says (or if it's missing).
+  - **Mount-wait timeout:** a non-English locale's chunk is raced against 3 s (`LOCALE_LOAD_TIMEOUT`). On timeout the
+    library finishes in English (already bundled) and the page mounts; when the chunk arrives, `onLate` loads it again
+    with the lines that arrived and they swap in reactively. `<html lang>` is the server's tag only when the library
+    ended on the active locale, else `en`.
+  - **No way around the checks:** `installI18n` points the plugin's `$t` / `$tChoice` at the wrappers; a Node test
+    fails if any file but `Support/i18n.js` imports `laravel-vue-i18n`, or imports the helpers aliased/namespaced.
+    The wrappers double `$` in replacement values (the library uses `String.replace`, where `$&` is a pattern).
+  - **Safety wording lives in `safety.*`:** stated in `config/locales.php` and `i18n.js`; a Node test fails when an
+    English line outside `safety.*` uses crisis terms (small list, in the test).
+  - **Server-side gate still owed before TT-9.3h.** The PHP side still serves `safety.*` / `legal.*` in any language.
+    Until it ships, a Pest test fails if an enabled locale that isn't reviewed has `lang/{code}/safety.php` /
+    `safety/` (or `legal`) files at all.
+  - **Accepted (security Low1):** a locale's chunk still carries its unreviewed `safety.*` / `legal.*` lines -- the
+    gate drops them at load, so they never render, but they can be downloaded. Acceptable: they're not secret, and
+    the Pest check above keeps such files from existing for an enabled locale until reviewed.
+  - `laravel-vue-i18n` pinned to exactly 2.9.0 (a build-time code path). CI's paths-filters include `lang/**` for both
+    backend and frontend jobs.
+  - **Docker vite service:** `init: true` and `exec npm run dev`, so vite gets SIGTERM on stop and deletes the
+    `lang/php_*.json` it wrote (with `sh` as PID 1 they survived, root-owned). **Rollout after merge:**
+    `docker compose up -d vite` (recreates it, installs the new dependency); delete any stale root-owned
+    `lang/php_*.json` left from before.

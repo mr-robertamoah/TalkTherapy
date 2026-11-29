@@ -36,6 +36,7 @@ jobs:
               - 'bootstrap/**'
               - 'config/**'
               - 'database/**'
+              - 'lang/**'
               - 'routes/**'
               - 'tests/**'
               - 'artisan'
@@ -46,6 +47,7 @@ jobs:
               - '.github/workflows/ci.yml'
             frontend:
               - 'resources/**'
+              - 'lang/**'
               - 'tests/js/**'
               - 'package.json'
               - 'package-lock.json'
