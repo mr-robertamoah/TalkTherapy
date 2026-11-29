@@ -150,7 +150,7 @@ test('the unreviewed-translations check finds safety.php, a safety/ folder and l
 
 test('the reviewed flags the frontend loader gate reads follow the config', function () {
     config()->set('locales.enabled', ['en', 'tw']);
-    expect(Locales::options()[1])->toBe(['code' => 'tw', 'label' => 'Twi', 'safetyReviewed' => false, 'legalReviewed' => false]);
+    expect(Locales::options()[1])->toBe(['code' => 'tw', 'label' => 'Twi', 'intl' => 'ak', 'safetyReviewed' => false, 'legalReviewed' => false]);
 
     config()->set('locales.supported.tw.safety_reviewed', true);
     expect(Locales::options()[1])->toMatchArray(['safetyReviewed' => true, 'legalReviewed' => false]);

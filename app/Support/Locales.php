@@ -32,16 +32,18 @@ class Locales
     }
 
     /**
-     * What the shared props (and later the switchers) list: the enabled ones, each named in itself, with whether its
+     * What the shared props (and later the switchers) list: the enabled ones, each named in itself, with the tag the
+     * browser's Intl APIs format its dates and numbers with (SCRUM-481: resources/js/Support/format.js), and whether its
      * safety and legal wording has been reviewed -- the frontend loader keeps those lines English until then (SCRUM-480).
      *
-     * @return list<array{code: string, label: string, safetyReviewed: bool, legalReviewed: bool}>
+     * @return list<array{code: string, label: string, intl: string, safetyReviewed: bool, legalReviewed: bool}>
      */
     public static function options(): array
     {
         return array_map(fn (string $code) => [
             'code' => $code,
             'label' => config("locales.supported.{$code}.label"),
+            'intl' => self::htmlTag($code),
             'safetyReviewed' => (bool) config("locales.supported.{$code}.safety_reviewed"),
             'legalReviewed' => (bool) config("locales.supported.{$code}.legal_reviewed"),
         ], self::enabled());

@@ -96,6 +96,7 @@ import DangerButton from './DangerButton.vue';
 import InputError from './InputError.vue';
 import MiniModal from './MiniModal.vue';
 import { usePage } from '@inertiajs/vue3';
+import useFormat from '@/Composables/useFormat';
 
 const { goToLogin } = useAuth()
 const { modalData, showModal, closeModal } = useModal()
@@ -186,7 +187,9 @@ function initials(person) {
     return parts.slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('')
 }
 
+const { formatDate } = useFormat()
+
 function day(value) {
-    return value ? new Date(`${value}T00:00:00Z`).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }) : ''
+    return value ? formatDate(`${value}T00:00:00Z`, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }) : ''
 }
 </script>

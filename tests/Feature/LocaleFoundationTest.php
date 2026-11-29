@@ -232,15 +232,15 @@ test('nothing is suggested once a language has been chosen, on the account or in
 test('pages get the language, the enabled ones and the suggestion -- and nothing else changes for English', function () {
     $this->get('/about')->assertOk()->assertInertia(fn ($page) => $page
         ->where('locale', 'en')
-        ->where('supportedLocales', [['code' => 'en', 'label' => 'English', 'safetyReviewed' => true, 'legalReviewed' => true]])
+        ->where('supportedLocales', [['code' => 'en', 'label' => 'English', 'intl' => 'en', 'safetyReviewed' => true, 'legalReviewed' => true]])
         ->where('suggestedLocale', null));
 
     lcfEnable('tw', 'fr');
     $this->get('/about')->assertInertia(fn ($page) => $page
         ->where('supportedLocales', [
-            ['code' => 'en', 'label' => 'English', 'safetyReviewed' => true, 'legalReviewed' => true],
-            ['code' => 'tw', 'label' => 'Twi', 'safetyReviewed' => false, 'legalReviewed' => false],
-            ['code' => 'fr', 'label' => 'Français', 'safetyReviewed' => false, 'legalReviewed' => false],
+            ['code' => 'en', 'label' => 'English', 'intl' => 'en', 'safetyReviewed' => true, 'legalReviewed' => true],
+            ['code' => 'tw', 'label' => 'Twi', 'intl' => 'ak', 'safetyReviewed' => false, 'legalReviewed' => false],
+            ['code' => 'fr', 'label' => 'Français', 'intl' => 'fr', 'safetyReviewed' => false, 'legalReviewed' => false],
         ]));
 });
 

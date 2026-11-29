@@ -11,6 +11,7 @@ import TextBox from '@/Components/TextBox.vue';
 import TextInput from '@/Components/TextInput.vue';
 import useAlert from '@/Composables/useAlert';
 import useModal from '@/Composables/useModal';
+import useFormat from '@/Composables/useFormat';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { onMounted, ref, watchEffect } from 'vue';
@@ -160,10 +161,11 @@ function formatPricingScope(pricing) {
 // TT-7.6d/SCRUM-228: payoutOverview's money fields are minor units (pesewas/cents), unlike
 // pricing/paymentData amounts which are already major units at the source (see
 // CounsellorEarningResource's own comment for why these two conventions genuinely differ here).
+const { formatDate, formatMoney: formatAmount } = useFormat()
 function formatMoney(minorUnitsAmount, currency) {
     if (minorUnitsAmount == null || !currency) return '--'
 
-    return `${currency} ${(minorUnitsAmount / 100).toFixed(2)}`
+    return formatAmount(minorUnitsAmount, currency)
 }
 
 const hasPayoutDestination = computed(() => !!props.payoutOverview?.payoutAccount)
@@ -187,7 +189,7 @@ const canTriggerPayout = computed(() => {
 const payoutDisabledReason = computed(() => {
     // SCRUM-363
     if (props.payoutOverview?.onHold) {
-        const until = props.payoutOverview.onHoldUntil ? ` until ${new Date(props.payoutOverview.onHoldUntil).toLocaleDateString()}` : ''
+        const until = props.payoutOverview.onHoldUntil ? ` until ${formatDate(props.payoutOverview.onHoldUntil)}` : ''
         return `Payouts are on hold while your counsellor role is suspended${until}. Nothing you earned is lost; you can withdraw it once the suspension ends.`
     }
     if (!hasPayoutDestination.value) return 'Set up a payout destination first.'
@@ -900,7 +902,7 @@ function closeModal() {
                                 :key="payout.id"
                                 class="flex justify-between text-xs text-gray-600 py-1 border-b border-gray-200 last:border-b-0"
                             >
-                                <span>{{ new Date(payout.createdAt).toLocaleDateString() }}</span>
+                                <span>{{ formatDate(payout.createdAt) }}</span>
                                 <span>{{ formatMoney(payout.amount, payout.currency) }}</span>
                                 <span
                                     class="font-medium"

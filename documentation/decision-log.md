@@ -14527,3 +14527,38 @@ User decisions (2026-11-27), and the judgment calls of the first slice (SCRUM-47
     `lang/php_*.json` it wrote (with `sh` as PID 1 they survived, root-owned). **Rollout after merge:**
     `docker compose up -d vite` (recreates it, installs the new dependency); delete any stale root-owned
     `lang/php_*.json` left from before.
+
+---
+
+## SCRUM-481 — shared formatter (TT-9.3c, 2026-11-29)
+
+- **One formatter:** `resources/js/Support/format.js` (`intlLocale`, `formatDate`, `formatDateTime`, `formatNumber`,
+  `formatMoney`, `formatRelative`) -- pure functions taking `{ locale, supportedLocales }` as an optional last argument
+  so `tests/js/format.test.mjs` runs them in Node; components call `useFormat()` (`resources/js/Composables/useFormat.js`),
+  which fills in the page's `locale` / `supportedLocales` props on each call. `supportedLocales` entries now carry
+  `intl` (`Locales::options()`, `Locales::htmlTag()`), so the browser never needs its own copy of the tw → ak mapping.
+- **English is byte-identical for valid dates and amounts:** for `en` (or no locale) `intlLocale()` returns `undefined`, so dates are the same
+  `toLocaleDateString()` / `toLocaleString()` calls as before, in the browser's own default; money is exactly
+  `` `${currency} ${(minor / 100).toFixed(2)}` `` (zero, negative and -0 included). Tests compare against the old
+  expressions directly. A null or invalid date now shows nothing (`''`) where the old code showed `Invalid Date` or
+  `1/1/1970` (code review: an improvement, but not identical).
+- **Other languages:** dates and numbers use the language's Intl tag. Money keeps the code in front and two decimals,
+  ungrouped like the English, only the separators change (`GHS 50,00` in French) -- not Intl's currency style, which
+  would move the code or swap it for a symbol per language.
+- **en-GH fallback:** a non-English language whose Intl tag the browser can't format with every Intl API used
+  (`supportedLocalesOf` on DateTimeFormat, NumberFormat and RelativeTimeFormat; a malformed tag too) is formatted as
+  `en-GH`, not the browser default -- the audience is in Ghana, and a Twi page shouldn't fall back to, say, US dates.
+  Node's full ICU knows `ak`; older browsers may not.
+- **Relative time:** English keeps date-fns' `formatDistance` wording ("about 3 hours ago", "less than a minute ago"):
+  `Intl.RelativeTimeFormat` has no "about"/"less than" and would change what English readers see. Other languages use
+  `Intl.RelativeTimeFormat` (`numeric: 'auto'`) in the largest whole unit (30-day months, 365-day years). Only the
+  notification bell (the header) moved over; `useLocalDateTime().toDiffForHumans` still serves therapy/session/how-to
+  pages and moves over slice by slice.
+- **Scope of replacements:** only the TT-9.3 first-language surfaces: the auth page with a date
+  (CancelTwoFactorReset), profile settings (TwoFactorSection, UpdateProfileInformationForm, GoogleSignInSection,
+  GuardianshipSection), the layout's TwoFactorRequirementNotice and NotificationBell, the counsellor profile
+  (Profile/Counsellor/Show with its FeeWaivedBadge and CounsellorVerificationStatusCard). The guest pages, directory
+  and request picker had no such calls. Left for their own slices: Your Data (legal wording, stays English until
+  `legal_reviewed`), Journal, Help chat, Suspended, Links/Confirm, the counsellor dashboard, organisation pages, admin,
+  and every therapy/session/group component. `commissionFree.js` deliberately stays on UTC with its GMT label
+  (SCRUM-468) and is not routed through `format.js`; `RequestBadge`'s fixed `en-GB`/UTC month stays too.
