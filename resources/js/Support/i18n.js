@@ -17,6 +17,7 @@
 // Use t() / tChoice() for text, and <LocalizedText> (or :lang="langFor(key)") where a line may have fallen back to
 // English, so screen readers and the browser know that bit is English on a page in another language.
 import axios from 'axios'
+import { shallowReactive } from 'vue'
 import { i18nVue, loadLanguageAsync, trans, transChoice } from 'laravel-vue-i18n'
 import { escapeReplacements, fellBack, i18nOptions } from './localeMessages'
 
@@ -25,7 +26,8 @@ const LAZY = import.meta.glob(['/lang/php_*.json', '!/lang/php_en.json'], { impo
 
 let activeLocale = 'en'
 // Each loaded locale's own lines, after the gate -- what fellBack() checks against.
-const ownLines = {}
+// Reactive (code review): after a late locale swap, langFor()/isFallback() recompute even where the text itself is unchanged.
+const ownLines = shallowReactive({})
 const warned = new Set()
 
 async function linesFor(locale) {
