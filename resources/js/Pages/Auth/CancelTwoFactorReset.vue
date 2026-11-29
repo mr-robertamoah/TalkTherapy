@@ -1,9 +1,11 @@
 <script setup>
 // SCRUM-424: the "cancel this reset" link from the email. Opening the page changes nothing (mail scanners open links);
 // the button cancels. No sign-in needed.
+import { computed } from 'vue'
 import GuestLayout from '@/Layouts/GuestLayout.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import { Head, Link, useForm } from '@inertiajs/vue3'
+import useFormat from '@/Composables/useFormat'
 
 const props = defineProps({
     state: { type: String, required: true }, // pending | cancelled | applied
@@ -14,7 +16,8 @@ const props = defineProps({
 const form = useForm({})
 
 // In the reader's own time zone (the server sends the moment).
-const dueLabel = new Date(props.dueAt).toLocaleString(undefined, { dateStyle: 'long', timeStyle: 'short' })
+const { formatDateTime } = useFormat()
+const dueLabel = computed(() => formatDateTime(props.dueAt, { dateStyle: 'long', timeStyle: 'short' }))
 
 function cancel() {
     form.post(props.action, { preserveScroll: true })

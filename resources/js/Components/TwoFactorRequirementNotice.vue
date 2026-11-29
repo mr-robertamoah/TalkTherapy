@@ -4,8 +4,10 @@
 // set up (RequireTwoFactorForAdmins), and this says why -- it can't be dismissed then.
 import { computed, ref } from 'vue'
 import { Link, usePage } from '@inertiajs/vue3'
+import useFormat from '@/Composables/useFormat'
 
 const page = usePage()
+const { formatDate } = useFormat()
 const requirement = computed(() => page.props.twoFactorRequirement)
 // page.url: recomputed on every visit, even if the layout stays mounted.
 const onProfile = computed(() => page.url && route().current('profile.show'))
@@ -28,7 +30,7 @@ const show = computed(() => !!requirement.value && (requirement.value.required |
 const fromDate = computed(() => {
     const [year, month, day] = (requirement.value?.from ?? '').split('-').map(Number)
 
-    return year ? new Date(year, month - 1, day).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : ''
+    return year ? formatDate(new Date(year, month - 1, day), { day: 'numeric', month: 'long', year: 'numeric' }) : ''
 })
 
 function dismiss() {

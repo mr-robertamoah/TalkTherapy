@@ -14,6 +14,7 @@ import { router, useForm, usePage } from '@inertiajs/vue3';
 import { computed, nextTick, ref } from 'vue';
 import { format, subYears } from 'date-fns';
 import usePasswordSet from '@/Composables/usePasswordSet';
+import useFormat from '@/Composables/useFormat';
 
 defineProps({
     dobChangePendingApproval: {
@@ -27,6 +28,7 @@ const page = usePage();
 const user = computed(() => page.props.auth.user ?? {});
 // SCRUM-455
 const passwordSet = usePasswordSet();
+const { formatDate, formatDateTime } = useFormat();
 
 // A date of birth is a calendar day: read its YYYY-MM-DD as is. (new Date(...) on the server's value shifted it a day
 // in timezones behind UTC.)
@@ -40,7 +42,7 @@ function showDay(day) {
     if (!day) return '';
     const [year, month, date] = day.split('-').map(Number);
 
-    return new Date(year, month - 1, date).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+    return formatDate(new Date(year, month - 1, date), { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 function savedValues() {
@@ -179,7 +181,7 @@ function save() {
             <div v-if="user.pendingEmail" role="status" class="mt-6 rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-900">
                 <p v-if="user.pendingEmailEffectiveAt">
                     <span class="font-medium break-all">{{ user.pendingEmail }}</span> is confirmed. It becomes your email
-                    on {{ new Date(user.pendingEmailEffectiveAt).toLocaleString() }} -- until then your current address stays
+                    on {{ formatDateTime(user.pendingEmailEffectiveAt) }} -- until then your current address stays
                     in use, for signing in and password resets too.
                 </p>
                 <p v-else>

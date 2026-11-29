@@ -11,12 +11,14 @@ import DangerButton from '@/Components/DangerButton.vue'
 import TextInput from '@/Components/TextInput.vue'
 import SetPasswordPointer from '@/Components/SetPasswordPointer.vue'
 import usePasswordSet from '@/Composables/usePasswordSet'
+import useFormat from '@/Composables/useFormat'
 
 const page = usePage()
 const enabled = computed(() => !!page.props.auth?.user?.twoFactorEnabled)
 const passwordSet = usePasswordSet()
 // SCRUM-424: a reset the team scheduled, still waiting to apply.
 const resetDueAt = computed(() => page.props.auth?.user?.twoFactorResetDueAt)
+const { formatDateTime } = useFormat()
 const cancellingReset = ref(false)
 const resetError = ref('')
 
@@ -175,7 +177,7 @@ const passwordTitle = computed(() => ({
         <div v-if="enabled && resetDueAt" role="status" class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
             <p>
                 <span class="font-medium">A reset of your two-factor sign-in is scheduled</span> for
-                {{ new Date(resetDueAt).toLocaleString() }}. If you didn't ask the TalkTherapy team for it, cancel it and
+                {{ formatDateTime(resetDueAt) }}. If you didn't ask the TalkTherapy team for it, cancel it and
                 change your password.
             </p>
             <div class="mt-3 flex flex-wrap items-center gap-3">

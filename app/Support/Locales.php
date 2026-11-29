@@ -32,13 +32,18 @@ class Locales
     }
 
     /**
-     * What the shared props (and later the switchers) list: the enabled ones, each named in itself.
+     * What the shared props (and later the switchers) list: the enabled ones, each named in itself, with the tag the
+     * browser's Intl APIs format its dates and numbers with (SCRUM-481: resources/js/Support/format.js).
      *
-     * @return list<array{code: string, label: string}>
+     * @return list<array{code: string, label: string, intl: string}>
      */
     public static function options(): array
     {
-        return array_map(fn (string $code) => ['code' => $code, 'label' => config("locales.supported.{$code}.label")], self::enabled());
+        return array_map(fn (string $code) => [
+            'code' => $code,
+            'label' => config("locales.supported.{$code}.label"),
+            'intl' => self::htmlTag($code),
+        ], self::enabled());
     }
 
     // The person's choice: their account's, else this browser's cookie -- only ever an enabled one.

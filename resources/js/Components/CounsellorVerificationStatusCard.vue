@@ -3,6 +3,7 @@
 // until when, and the way to (re-)verify (the profile's existing verify form, via `verify`).
 // Everything comes from the server (CounsellorVerification::projection for the owner).
 import { computed } from 'vue'
+import useFormat from '@/Composables/useFormat'
 import PrimaryButton from './PrimaryButton.vue'
 import CounsellorVerificationBadge from './CounsellorVerificationBadge.vue'
 
@@ -12,8 +13,10 @@ const props = defineProps({
 
 defineEmits(['verify'])
 
+const { formatDate: formatDay } = useFormat()
+
 function formatDate(value) {
-    return value ? new Date(value).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : ''
+    return value ? formatDay(value, { day: 'numeric', month: 'long', year: 'numeric' }) : ''
 }
 
 const message = computed(() => {
