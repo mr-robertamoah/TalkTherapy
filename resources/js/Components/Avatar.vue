@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import { t } from '@/Support/i18n';
 
 
 const props = defineProps({
@@ -11,9 +12,10 @@ const props = defineProps({
         type: String,
         default: '',
     },
+    // Shown when there's no picture; ui.avatar_placeholder ("avatar") when not given.
     avatarText: {
         type: String,
-        default: 'avatar',
+        default: null,
     },
     size: {
         type: Number,
@@ -28,6 +30,8 @@ const props = defineProps({
 // element renders unconstrained at its image's intrinsic size. Caught in practice during TT-10.5
 // (SCRUM-187) with size=64, which wasn't safelisted. Inline style has no such requirement and
 // works for every size without needing to extend a safelist each time a new one is used.
+const placeholder = computed(() => props.avatarText ?? t('ui.avatar_placeholder'))
+
 const sizeStyle = computed(() => ({ width: `${props.size}px`, height: `${props.size}px` }))
 
 const computedPadding = computed(() => {
@@ -46,7 +50,7 @@ const computedPadding = computed(() => {
                 :src="src" :alt="alt"
                 class="object-cover w-full h-full text-xs"
             >
-            <div v-else class="w-full h-full flex justify-center items-center text-sm text-gray-600">{{ avatarText }}</div>
+            <div v-else class="w-full h-full flex justify-center items-center text-sm text-gray-600">{{ placeholder }}</div>
         </div>
     </div>
 </template>

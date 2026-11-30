@@ -2,6 +2,9 @@
 // SCRUM-393: the small mark a card shows when it matches the viewer's preferences (SCRUM-113 --
 // only the viewer sees it, and never why). It explains itself on hover and on keyboard focus, and
 // the Preferences page shows the same mark with what it means.
+import { computed } from 'vue'
+import { t } from '@/Support/i18n'
+
 defineProps({
     // 'legend' drops the tooltip and focus stop -- for the legend on the Preferences page.
     legend: { type: Boolean, default: false },
@@ -9,7 +12,7 @@ defineProps({
     placement: { type: String, default: 'below' },
 })
 
-const label = 'Matches your preferences'
+const label = computed(() => t('ui.preference_match'))
 </script>
 
 <template>

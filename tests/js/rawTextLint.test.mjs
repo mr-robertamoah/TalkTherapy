@@ -60,6 +60,34 @@ export const ENFORCED = [
     'resources/js/Components/SecondaryButton.vue',
     'resources/js/Components/DangerButton.vue',
     'resources/js/Components/Pagination.vue',
+    // TT-9.3f (SCRUM-484): the counsellor profile page and its verify-form partial, the counsellor cards (Home's lists,
+    // search results and the request picker, the details dialog), the verification and "Counsellor of the month"
+    // badges and consent card, the Requests dialog (counsellors.*, requests.*), the small shared pieces they show
+    // (ui.*), and the text-free ones they render.
+    'resources/js/Pages/Profile/Counsellor/Show.vue',
+    'resources/js/Pages/Profile/Counsellor/LicenseAuthoritySection.vue',
+    'resources/js/Components/CounsellorCard.vue',
+    'resources/js/Components/RecognisedCounsellorCard.vue',
+    'resources/js/Components/RecognitionBadge.vue',
+    'resources/js/Components/OwnRecognitionsCard.vue',
+    'resources/js/Components/CounsellorComponent.vue',
+    'resources/js/Components/CounsellorModal.vue',
+    'resources/js/Components/CounsellorVerificationBadge.vue',
+    'resources/js/Components/CounsellorVerificationStatusCard.vue',
+    'resources/js/Components/CounsellorCreationSteps.vue',
+    'resources/js/Components/RequestModal.vue',
+    'resources/js/Components/RequestBadge.vue',
+    'resources/js/Components/FeeWaivedBadge.vue',
+    'resources/js/Components/CopyLinkField.vue',
+    'resources/js/Components/ProfileEditButton.vue',
+    'resources/js/Components/PreferenceMatchMark.vue',
+    'resources/js/Components/Avatar.vue',
+    'resources/js/Components/Item.vue',
+    'resources/js/Components/RequirementStatus.vue',
+    'resources/js/Components/PlaceholderLoaders/CounsellorCardLoader.vue',
+    'resources/js/Components/InputLabel.vue',
+    'resources/js/Components/InputError.vue',
+    'resources/js/Components/TextInput.vue',
 ]
 
 export function rawText(vueSource) {

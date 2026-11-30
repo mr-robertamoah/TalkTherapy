@@ -14678,3 +14678,83 @@ User decisions (2026-11-27), and the judgment calls of the first slice (SCRUM-47
   a block or flex element where the text became a lone `{{ t() }}` (Vue drops whitespace-only nodes beside it) --
   not visible, same as SCRUM-482 noted on Login.
 - **Bundle:** main chunk 590.80 kB / 198.02 kB gzip before, 598.27 kB / 199.93 kB after (+~1.9 kB gzip, ~1%).
+
+---
+
+## SCRUM-484 — counsellor cards, request picker, counsellor profile and Requests dialog strings (TT-9.3f, 2026-11-30)
+
+- **Group names:** `counsellors` for everything about a counsellor -- Home's two counsellor lists (`home`), the showcase
+  cards (`card`), the search-result / picker card and its details dialog (`directory`, `picker`), the verification
+  badge and the owner's verification card (`verification`), the "Counsellor of the month" badge and consent card
+  (`recognition`), the profile page with its verify form and payouts (`profile`), and the onboarding steps list
+  (`steps`). `requests` for the nav's Requests dialog and each request in it (`RequestModal`, `RequestBadge`, deferred
+  here by SCRUM-483). `ui` gained the small shared pieces these pages show: the avatar's placeholder text, the edit
+  button, the copy-a-link field, the "matches your preferences" mark and the fee-waived badge.
+- **Where the "directory" and "request picker" are:** there is no directory page. The `api.counsellors` search boxes
+  live in the group-therapy and discussion forms (therapy components, untouched while TT-1.1 is in progress) and in the
+  organisation's invite dialog (`SearchSelect`; organisation pages aren't in this epic's slices); the "find a
+  counsellor" picker (`counsellors.request.get`) is a section of `UnifiedTherapy` (excluded). What moved is what those
+  searches and the picker render -- the counsellor card (`CounsellorComponent`, with the picker's summary rows and
+  Select button) and its details dialog (`CounsellorModal`) -- plus Home's browsable "Counsellors" list. The picker's
+  own heading, search box and "no searched counsellor" stay in `UnifiedTherapy` for its slice.
+- **Languages a counsellor speaks:** their names (the `Language` model) are shown as they are, never translated. The
+  label's keys say `languages_spoken` (`counsellors.picker.languages_spoken`,
+  `counsellors.profile.preferences.languages_spoken*`), so they can't be confused with the display-language setting
+  TT-9.3g adds. The English stays "Languages" -- ambiguous once a "Display language" setting exists; for the
+  translation pass (TT-9.3h) to consider "Languages spoken".
+- **recognitionConsent.js keeps the logic, not the words:** a Support module runs in Node tests, where `t()` can't
+  load (`i18n.js` needs Vite's `import.meta.glob`), and keys must be literal at the call. So the badge, the four
+  states, the button labels, their spoken "... for <month>" and the done messages are worded in `RecognitionBadge` /
+  `OwnRecognitionsCard` (computeds); `consentActions()` now names each button's line (`wording`) instead of carrying
+  English. `tests/js/recognitionConsent.test.mjs` checks the same sentences against the English lines through the
+  build's parser. Your Data's `consentSummary()` stays English with Your Data.
+- **Month names stay English for now:** the badge, Home's month line and the consent card show the server's
+  `CounsellorRecognition::monthLabel()` (`F Y`), and `RequestBadge` builds the recognition request's month in fixed
+  `en-GB` (SCRUM-481 kept it) -- both go into the lines as `:month`. Localising them means Carbon's `translatedFormat`
+  on the server (mails and notifications use the same label) and the client formatter together; left for TT-9.3h or a
+  follow-up.
+- **Formatter:** `RequestBadge`'s dates of birth went through `Date.toDateString()` -- `format.js` gained
+  `formatDateString` (exactly `toDateString()` in English; the same parts via Intl otherwise); the safeguarding
+  request's proposed end goes through `formatDateTime`, the refund amount through `formatMoney`. Pricing amounts and
+  the activity / statistics counts are whole numbers shown ungrouped, which no language would separate -- left as they
+  are. `CommissionFreeNotice` (`commissionFree.js`) is fixed `en-GB`/UTC with "GMT" by design (SCRUM-468/481) and is
+  shared with the dashboard and organisation pages -- not moved.
+- **Requests dialog:** a request's line has two whole forms, waiting ("You have sent ...", `_pending`) and answered
+  ("You sent ..."), rather than splicing "have " in; only the request's own type is worded (the old code built every
+  type's sentence on each render). The tab's label lower-cased into "Loading pending requests..." / "No pending
+  requests" became whole lines per tab. Fallback words inside a line ("your client", "a client", "a therapy") are lines
+  of their own passed as `:client` / `:therapy`; "An organisation has asked ..." is a whole line. `RequestBadge` also
+  shows on the admin queue (and the counsellor dashboard): there it now follows the viewer's language inside the
+  English admin layout, as `Alert` did after SCRUM-483 -- admin pages themselves are unchanged.
+- **Kept as is, for the translation pass (TT-9.3h):** "You been invited ..." (an answered invitation), "You have No
+  cases set", "getting more therapies." under the counsellors list, "go though", "create a case" on the
+  licensing-authority button, "govermental" -- wording unchanged here, as the slice requires.
+- **Shared components:** `Avatar`'s `avatarText` now defaults to null and falls back to `ui.avatar_placeholder`
+  ("avatar") in a computed, like SCRUM-483's `BecomeCounsellorButton`; `FeeWaivedBadge` words its own text, its
+  `label` still comes from the caller (the organisation pages still pass "Waived" in English). `CounsellorCreationSteps`
+  was deferred to TT-9.3g by SCRUM-483, but the profile shows it (to visitors with the profile's own account statuses),
+  so it moved here; the become-counsellor dialog uses the same lines.
+- **Not in this slice:** the owner's edit dialogs (`UpdateCounsellorContact` / `Information` / `Preferences` /
+  `Images` / `Pricing` / `PayoutDestination`) and `CreateLicensingAuthorityModal` -- profile settings, with TT-9.3g
+  (`UpdateCounsellorPreferences` holds the languages-spoken picker: use `languages_spoken` keys there);
+  `TestimonialSection` and its dialogs (shared with the user profile, TT-9.3g); `SafeguardingExceptionApprovalForm` /
+  `RefundRejectionReasonForm` inside a request (their own domains); `CommissionFreeNotice`; the rest of Home. Messages
+  the server words and these pages only show -- refusals from `requests.respond`, the recognition consent endpoint,
+  the payout trigger (`errors.alert`) and the verify form's validation -- stay as the server sends them, for a
+  server-side slice.
+- **Raw-text lint:** the converted files plus the text-free ones they render (`Item`, `RequirementStatus`,
+  `CounsellorCardLoader`, `InputLabel`, `InputError`, `TextInput`) are in `ENFORCED`. Home isn't (most of it is still
+  English); it only gets the warnings.
+- **Rendered-text comparison:** every changed component rendered old (`origin/develop`) vs new through Vite + Vue SSR
+  in English -- whole components, script included, with stubs only for Inertia, the dialogs' open state and
+  unchanged children -- in 243 states: the profile as guest, signed-in visitor and owner (each step, empty profile,
+  unverified email, suspended, shareable, recognitions in every consent state, each verification state, payouts with
+  no destination / mobile money / bank / on hold with and without an end / below minimum / nothing available / a
+  failed or pending latest payout, the verify and delete dialogs); the cards, badges, picker card (none / three /
+  more than three of each), details dialog (and as admin), steps, avatar, copy field, fee badge, Requests dialog; and
+  `RequestBadge` for every type x direction x status plus edge cases (no names, no amount, deleted / organisation /
+  counsellor parties, an "involved" safeguarding request, no month, no dates). Identical text and readable attributes
+  (no whitespace differences either). States only reachable by clicking (other tabs, loading, alerts, a picked
+  licensing authority, a copied link) were compared line by line: 64 identical.
+- **Bundle:** main chunk 598.57 kB / 200.08 kB gzip before, 626.01 kB / 205.35 kB after (+~5.3 kB gzip, ~2.6%) --
+  `counsellors` and `requests` ship with the app like every group (SCRUM-487 is the follow-up for page-only groups).

@@ -4,6 +4,7 @@
 import { Link } from '@inertiajs/vue3'
 import Avatar from './Avatar.vue'
 import RecognitionBadge from './RecognitionBadge.vue'
+import { t } from '@/Support/i18n'
 
 defineProps({
     counsellor: { type: Object, required: true },
@@ -16,13 +17,13 @@ defineProps({
             <Avatar :size="56" :src="counsellor.avatar ?? ''" alt="" class="shrink-0" />
             <div class="min-w-0">
                 <div class="truncate font-semibold text-gray-900 capitalize">{{ counsellor.name }}</div>
-                <div class="truncate text-sm text-gray-600 capitalize">{{ counsellor.profession ?? 'Counsellor' }}</div>
+                <div class="truncate text-sm text-gray-600 capitalize">{{ counsellor.profession ?? t('counsellors.card.role') }}</div>
             </div>
         </div>
 
         <RecognitionBadge :month="counsellor.month" class="mt-3 self-start" />
 
-        <ul v-if="counsellor.cases?.length" class="mt-3 flex flex-wrap gap-1.5" aria-label="Helps with">
+        <ul v-if="counsellor.cases?.length" class="mt-3 flex flex-wrap gap-1.5" :aria-label="t('counsellors.card.helps_with')">
             <li
                 v-for="name in counsellor.cases"
                 :key="name"
@@ -33,8 +34,8 @@ defineProps({
         <!-- Plain Link, not StyledLink (see CounsellorCard.vue). -->
         <Link
             :href="route('counsellor.show', { counsellorId: counsellor.id })"
-            :aria-label="`View ${counsellor.name}'s profile`"
+            :aria-label="t('counsellors.card.view_profile_label', { name: counsellor.name })"
             class="mt-4 inline-block self-start rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50"
-        >View profile</Link>
+        >{{ t('counsellors.card.view_profile') }}</Link>
     </div>
 </template>

@@ -6,6 +6,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import { onBeforeMount, watch, watchEffect } from 'vue';
 import { ref } from 'vue';
+import { t } from '@/Support/i18n';
 
 const props = defineProps({
     start: {
@@ -118,21 +119,21 @@ async function getOtherLicensingAuthorities() {
     <div v-bind="$attrs" class="overflow-hidden shadow-sm sm:rounded-lg my-8">
         <div class="p-6 text-gray-900">
             <div>
-                <div class="w-full text-justify capitalize mt-4 mb-1 text-lg font-medium text-gray-900">Licensing Authorities</div>
+                <div class="w-full text-justify capitalize mt-4 mb-1 text-lg font-medium text-gray-900">{{ t('counsellors.profile.verify.authorities.title') }}</div>
                 <div class="text-sm text-justify text-gray-600 mb-4">
-                    You pick or create a licensing authority with which you have the authorization to offer counselling services. These authorities can be govermental, associations, non-profits, religious bodies, etc. When you create one and add a license, we will verify both the authority and the license.
+                    {{ t('counsellors.profile.verify.authorities.intro') }}
                 </div>
-                <div class="text-sm text-center capitalize mb-2 font-bold">select authority</div>
+                <div class="text-sm text-center capitalize mb-2 font-bold">{{ t('counsellors.profile.verify.authorities.select') }}</div>
                 <div class="p-2 flex justify-start items-start flex-col overflow-hidden my-2 mb-4">
                     <div
                         class="mb-4 rounded text-sm p-2 min-w-[200px] text-white bg-blue-400 text-center"
                     >
-                        <div>did not find your licensing authority?</div>
+                        <div>{{ t('counsellors.profile.verify.authorities.not_found') }}</div>
                         <div
                             @click="() => showModal = true"
-                            title="create a case"
+                            :title="t('counsellors.profile.verify.authorities.create_title')"
                             class="my-2 py-1 px-2 rounded bg-blue-600 text-blue-200 transition duration-75 cursor-pointer hover:text-white hover:bg-blue-800 w-fit mx-auto"
-                        >create it</div>
+                        >{{ t('counsellors.profile.verify.authorities.create') }}</div>
                     </div>
                     <div class="w-full p-2 flex justify-start items-center overflow-hidden overflow-x-auto" v-if="licensingAuthorities.length">
                         <div
@@ -145,33 +146,33 @@ async function getOtherLicensingAuthorities() {
                         >
                             <div>{{ c.name }}</div>
                             <div class="capitalize w-full text-justify text-xs ">{{ c.about }}</div>
-                            <div class="w-full text-end text-xs text-gray-500">type . {{ c.type }}</div>
-                            <div class="w-full text-end text-xs text-gray-500">license type . {{ c.licenseType }}</div>
+                            <div class="w-full text-end text-xs text-gray-500">{{ t('counsellors.profile.verify.authorities.type', { type: c.type }) }}</div>
+                            <div class="w-full text-end text-xs text-gray-500">{{ t('counsellors.profile.verify.authorities.licence_type', { type: c.licenseType }) }}</div>
                         </div>
                         <div 
                             v-if="page != 0"
                             class="p-2 text-gray-500 transition duration-75 cursor-pointer hover:text-gray-700"
                             @click="() => getCases()"
-                            title="get more licensing authorities"
+                            :title="t('counsellors.profile.verify.authorities.more_title')"
                         >...</div>
                     </div>
-                    <div v-else class="w-full text-center text-sm text-gray-600">no authorities available</div>
+                    <div v-else class="w-full text-center text-sm text-gray-600">{{ t('counsellors.profile.verify.authorities.empty') }}</div>
                 </div>
                 <div
                     class="w-full text-center text-green-700 mt-8 mb-2"
                     v-if="loading"
-                >getting{{ page < 2 ? '' : ' more' }} authorities...</div>
+                >{{ page < 2 ? t('counsellors.profile.verify.authorities.loading') : t('counsellors.profile.verify.authorities.loading_more') }}</div>
                 <div class="mb-8">
                     <TextInput
                         id="name"
                         type="text"
                         class="mt-1 block w-full max-w-[500px]"
                         v-model="search"
-                        placeholder="search for licensing authorities"
+                        :placeholder="t('counsellors.profile.verify.authorities.search')"
                     />
                 </div>
 
-                <div class="text-sm text-center capitalize mb-2 font-bold">selected authority</div>
+                <div class="text-sm text-center capitalize mb-2 font-bold">{{ t('counsellors.profile.verify.authorities.selected') }}</div>
                 <div class="p-2 my-2">
                     
                     <template v-if="selectedAuthority">
@@ -181,17 +182,17 @@ async function getOtherLicensingAuthorities() {
                             {{ selectedAuthority.name }}
                             <div 
                                 @click="() => selectedAuthority = null"
-                                :title="`remove ${selectedAuthority.name}`"
+                                :title="t('counsellors.profile.verify.authorities.remove', { name: selectedAuthority.name })"
                                 class="absolute -top-2 -right-2 text-sm flex justify-center items-center transition duration-75 text-center rounded-full
                                     border-2 border-gray-800 bg-gray-300 text-gray-800 cursor-pointer w-6 h-6 hover:bg-gray-600 hover:text-white"
-                            >x</div>
+                            >{{ t('ui.close_mark') }}</div>
                         </div>
 
                         <div>
 
                             <div class="w-full mt-4 mx-auto max-w-[400px]">
                                 <input @change="changeFile" accept=".jpg,.jpeg,.png,.pdf" type="file" name="national_id" id="national_id" class="hidden" ref="inputFile">
-                                <InputLabel  for="number" value="Licensing Number" />
+                                <InputLabel  for="number" :value="t('counsellors.profile.verify.authorities.number')" />
 
                                 <TextInput
                                     id="number"
@@ -207,7 +208,7 @@ async function getOtherLicensingAuthorities() {
                                     <PrimaryButton @click.prevent="() => {
                                         inputFile.click()
                                     }">
-                                        {{data.file ? 'change file' : 'add file'}}
+                                        {{data.file ? t('counsellors.profile.verify.change_file') : t('counsellors.profile.verify.add_file')}}
                                     </PrimaryButton>
                                 </div>
                                 
@@ -216,7 +217,7 @@ async function getOtherLicensingAuthorities() {
                             </div>
                         </div>
                     </template>
-                    <div v-else class="w-full text-center text-sm text-gray-600">no selected authority</div>
+                    <div v-else class="w-full text-center text-sm text-gray-600">{{ t('counsellors.profile.verify.authorities.none_selected') }}</div>
                 </div>
             </div>
         </div>

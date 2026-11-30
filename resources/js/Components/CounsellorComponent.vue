@@ -16,7 +16,7 @@
         <div 
             v-if="counsellor.deleted" 
             class="p-2 text-red-700 text-center text-sm"
-        >counsellor account has been deleted</div>
+        >{{ t('counsellors.directory.deleted') }}</div>
         <div 
             v-else-if="useMinimal" 
             :class="[whiteText ? 'text-white' : 'text-gray-600']"
@@ -44,7 +44,7 @@
                 <div
                     v-if="hasView && !counsellor.anonymous"
                     @click="() => view = true"
-                    class="p-2 bg-gray-700 text-gray-200 cursor-pointer tracking-wide rounded min-w-[80px] text-center hover:bg-gray-600 hover:text-white transition duration-75">view</div>
+                    class="p-2 bg-gray-700 text-gray-200 cursor-pointer tracking-wide rounded min-w-[80px] text-center hover:bg-gray-600 hover:text-white transition duration-75">{{ t('counsellors.directory.view') }}</div>
             </div>
             <!-- SCRUM-393: in the "find a counsellor" picker, what they work with is a few lines of
                  small text (it used to be tabs of large chips, which made each card very tall). -->
@@ -59,7 +59,7 @@
                     type="button"
                     class="mt-3 inline-flex min-h-[36px] w-full items-center justify-center rounded-lg border border-blue-600 px-3 text-sm font-medium text-blue-700 hover:bg-blue-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                     @click.stop="$emit('select')"
-                >Select</button>
+                >{{ t('counsellors.directory.select') }}</button>
             </div>
             <div class="flex justify-end" v-if="online">
                 <div 
@@ -86,6 +86,7 @@ import Avatar from './Avatar.vue';
 import CounsellorVerificationBadge from './CounsellorVerificationBadge.vue';
 import CounsellorModal from './CounsellorModal.vue';
 import { router } from '@inertiajs/vue3';
+import { t, tChoice } from '@/Support/i18n';
 
 const props = defineProps({
     counsellor: {
@@ -126,24 +127,25 @@ const emits = defineEmits(['onResponse', 'dblclick', 'select'])
 
 const view = ref(false)
 
-// SCRUM-393: the picker's summary -- up to three names per kind, the rest counted.
+// SCRUM-393: the picker's summary -- up to three names per kind, the rest counted. The names (cases, languages the
+// counsellor speaks...) are the counsellor's own data, shown as they are.
 const requestSummary = computed(() => {
     if (!props.forRequest || !props.counsellor) return []
     const names = (list) => (list ?? []).map((item) => item.name).filter(Boolean)
     const line = (list) => {
         const all = names(list)
-        if (!all.length) return { text: 'Not set', full: '' }
+        if (!all.length) return { text: t('counsellors.picker.not_set'), full: '' }
         const shown = all.slice(0, 3).join(', ')
-        return { text: all.length > 3 ? `${shown} +${all.length - 3} more` : shown, full: all.join(', ') }
+        return { text: all.length > 3 ? tChoice('counsellors.picker.more', all.length - 3, { shown }) : shown, full: all.join(', ') }
     }
     const therapies = props.counsellor.allTherapiesCount ?? 0
 
     return [
-        { label: 'Therapies', text: String(therapies), full: '' },
-        { label: 'Profession', ...line(props.counsellor.profession ? [props.counsellor.profession] : []) },
-        { label: 'Cases', ...line(props.counsellor.cases) },
-        { label: 'Languages', ...line(props.counsellor.languages) },
-        { label: 'Religions', ...line(props.counsellor.religions) },
+        { label: t('counsellors.picker.therapies'), text: String(therapies), full: '' },
+        { label: t('counsellors.picker.profession'), ...line(props.counsellor.profession ? [props.counsellor.profession] : []) },
+        { label: t('counsellors.picker.cases'), ...line(props.counsellor.cases) },
+        { label: t('counsellors.picker.languages_spoken'), ...line(props.counsellor.languages) },
+        { label: t('counsellors.picker.religions'), ...line(props.counsellor.religions) },
     ]
 })
 function clickedResponse(response) {

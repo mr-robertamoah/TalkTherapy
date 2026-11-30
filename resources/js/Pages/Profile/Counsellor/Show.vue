@@ -41,6 +41,7 @@ import CounsellorVerificationStatusCard from '@/Components/CounsellorVerificatio
 import CopyLinkField from '@/Components/CopyLinkField.vue';
 import CommissionFreeNotice from '@/Components/CommissionFreeNotice.vue';
 import FeeWaivedBadge from '@/Components/FeeWaivedBadge.vue';
+import { t } from '@/Support/i18n';
 
 const { modalData, showModal } = useModal()
 const { alertData, clearAlertData, setAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
@@ -99,11 +100,11 @@ const nationalIdFile = ref(null)
 const licenseType = ref(null)
 const formDataChanged = ref(false)
 const loading = ref(false)
-const accountStatuses = ref([
-    {name: 'Registered',},
-    {name: 'Verified',},
-    {name: 'Pending Certification',},
-    {name: 'Certified',},
+const accountStatuses = computed(() => [
+    {name: t('counsellors.profile.status.registered'),},
+    {name: t('counsellors.profile.status.verified'),},
+    {name: t('counsellors.profile.status.pending_certification'),},
+    {name: t('counsellors.profile.status.certified'),},
 ])
 
 watch(
@@ -152,10 +153,10 @@ const isFlatPricing = computed(() => {
     return props.counsellor.pricings?.length === 1 && !props.counsellor.pricings[0].therapyType
 })
 function formatPricingScope(pricing) {
-    const per = pricing.per === 'PER_THERAPY' ? 'per therapy' : 'per session'
-    const sessionType = pricing.sessionType === 'IN_PERSON' ? 'in person' : 'online'
+    const per = pricing.per === 'PER_THERAPY' ? t('counsellors.profile.pricing.per_therapy') : t('counsellors.profile.pricing.per_session')
+    const sessionType = pricing.sessionType === 'IN_PERSON' ? t('counsellors.profile.pricing.in_person') : t('counsellors.profile.pricing.online')
 
-    return `${pricing.therapyType?.toLowerCase()} · ${sessionType} · ${per}`
+    return t('counsellors.profile.pricing.scope', { therapy_type: pricing.therapyType?.toLowerCase(), session_type: sessionType, per })
 }
 
 // TT-7.6d/SCRUM-228: payoutOverview's money fields are minor units (pesewas/cents), unlike
@@ -189,18 +190,29 @@ const canTriggerPayout = computed(() => {
 const payoutDisabledReason = computed(() => {
     // SCRUM-363
     if (props.payoutOverview?.onHold) {
-        const until = props.payoutOverview.onHoldUntil ? ` until ${formatDate(props.payoutOverview.onHoldUntil)}` : ''
-        return `Payouts are on hold while your counsellor role is suspended${until}. Nothing you earned is lost; you can withdraw it once the suspension ends.`
+        return props.payoutOverview.onHoldUntil
+            ? t('counsellors.profile.payouts.on_hold_until', { date: formatDate(props.payoutOverview.onHoldUntil) })
+            : t('counsellors.profile.payouts.on_hold')
     }
-    if (!hasPayoutDestination.value) return 'Set up a payout destination first.'
-    if (['PENDING', 'PROCESSING'].includes(latestPayout.value?.status)) return 'A payout is already in progress.'
+    if (!hasPayoutDestination.value) return t('counsellors.profile.payouts.no_destination_reason')
+    if (['PENDING', 'PROCESSING'].includes(latestPayout.value?.status)) return t('counsellors.profile.payouts.in_progress')
     if (belowMinimumPayout.value) {
-        return `You need at least ${formatMoney(props.payoutOverview.minimumPayoutAmount, props.payoutOverview.currency)} available to withdraw.`
+        return t('counsellors.profile.payouts.below_minimum', { amount: formatMoney(props.payoutOverview.minimumPayoutAmount, props.payoutOverview.currency) })
     }
-    if (!(props.payoutOverview?.availableAmount ?? 0) > 0) return 'No earnings are available to withdraw yet.'
+    if (!(props.payoutOverview?.availableAmount ?? 0) > 0) return t('counsellors.profile.payouts.nothing_available')
 
     return ''
 })
+
+// A payout's status, worded; anything unknown as the server sends it, lower-cased (as before).
+function payoutStatusLabel(status) {
+    return {
+        PENDING: () => t('counsellors.profile.payouts.status.pending'),
+        PROCESSING: () => t('counsellors.profile.payouts.status.processing'),
+        SUCCEEDED: () => t('counsellors.profile.payouts.status.succeeded'),
+        FAILED: () => t('counsellors.profile.payouts.status.failed'),
+    }[status]?.() ?? status.toLowerCase()
+}
 
 const payoutForm = useForm({})
 const triggeringPayout = ref(false)
@@ -210,7 +222,7 @@ function triggerPayout() {
 
     payoutForm.post(route('payout.trigger'), {
         onSuccess: () => {
-            setSuccessAlertData({ message: 'Payout requested -- see it below under Payout History.' })
+            setSuccessAlertData({ message: t('counsellors.profile.payouts.requested') })
         },
         onError: (errors) => {
             if (errors.alert) {
@@ -288,7 +300,7 @@ function verifyCounsellor() {
     ) {
         setAlertData({
             show: true,
-            message: 'Your gender is required. Please have it set in your User Profile.',
+            message: t('counsellors.profile.verify.needs_gender'),
             type: 'failed',
         })
         return
@@ -300,7 +312,7 @@ function verifyCounsellor() {
     ) {
         setAlertData({
             show: true,
-            message: 'Your phone number and email must be set in your Counsellor Profile. We may have to contact you during verification.',
+            message: t('counsellors.profile.verify.needs_contact'),
             type: 'failed',
         })
         return
@@ -311,7 +323,7 @@ function verifyCounsellor() {
     ) {
         setAlertData({
             show: true,
-            message: 'Your email has to be verified. If you have not yet received an email then request one in your Counsellor Profile.',
+            message: t('counsellors.profile.verify.needs_email_verified'),
             type: 'failed',
         })
         return
@@ -323,7 +335,7 @@ function verifyCounsellor() {
     ) {
         setAlertData({
             show: true,
-            message: 'You are required to provide your National ID number or a file/image of the ID.',
+            message: t('counsellors.profile.verify.needs_national_id'),
             type: 'failed',
         })
         return
@@ -334,7 +346,7 @@ function verifyCounsellor() {
     ) {
         setAlertData({
             show: true,
-            message: 'You are required to select a Licensing Authority and provide a license associated with them.',
+            message: t('counsellors.profile.verify.needs_authority'),
             type: 'failed',
         })
         return
@@ -351,10 +363,10 @@ function verifyCounsellor() {
         setAlertData({
             show: true,
             message: needsFile && needsNumber
-                ? 'Provide your licence number and upload a copy of the licence (an image or a PDF).'
+                ? t('counsellors.profile.verify.needs_licence_both')
                 : needsFile
-                    ? 'Upload a copy of your licence (an image or a PDF).'
-                    : 'Enter your licence number.',
+                    ? t('counsellors.profile.verify.needs_licence_file')
+                    : t('counsellors.profile.verify.needs_licence_number'),
             type: 'failed',
         })
         return
@@ -365,7 +377,7 @@ function verifyCounsellor() {
             closeModal()
             setAlertData({
                 show: true,
-                message: 'Your verification request has successfully been sent.',
+                message: t('counsellors.profile.verify.sent'),
                 type: 'success',
             })
         },
@@ -400,7 +412,7 @@ function closeModal() {
 </script>
 
 <template>
-    <Head title="Counsellor" />
+    <Head :title="t('counsellors.profile.title')" />
     
     <AuthenticatedLayout>
         <div class="pt-4 pb-12">
@@ -417,18 +429,18 @@ function closeModal() {
                     <div class="relative w-full h-[200px] sm:h-[250px] md:h-[300px]">
                         <img 
                             :src="counsellor?.cover ?? ''" 
-                            :alt="'counsellor cover'"
+                            :alt="t('counsellors.profile.cover_alt')"
                             v-if="counsellor?.cover"
                             class="w-full h-full object-cover"
                         >
-                        <div v-else class="text-sm w-full h-full flex justify-center items-center text-gray-500 bg-gradient-to-br from-blue-50 to-indigo-100">No cover image</div>
+                        <div v-else class="text-sm w-full h-full flex justify-center items-center text-gray-500 bg-gradient-to-br from-blue-50 to-indigo-100">{{ t('counsellors.card.no_cover') }}</div>
                         
                         <!-- Gradient overlay -->
                         <div class="absolute inset-0 bg-gradient-to-t from-black/30 via-transparent to-transparent"></div>
                         
                         <!-- Avatar positioned at bottom of cover -->
                         <div class="absolute -bottom-16 left-4 z-20">
-                            <Avatar :src="counsellor?.avatar ?? ''" :size="120" class="ring-4 ring-white shadow-lg" :alt="'counsellor avatar'"/>
+                            <Avatar :src="counsellor?.avatar ?? ''" :size="120" class="ring-4 ring-white shadow-lg" :alt="t('counsellors.profile.avatar_alt')"/>
                         </div>
                     </div>
                 </div>
@@ -459,7 +471,7 @@ function closeModal() {
                             v-if="counsellor.profession"
                             class="text-gray-600 capitalize text-lg font-medium"
                         >{{ counsellor.profession.name }}</div>
-                        <div v-else class="text-gray-500 text-sm">No profession added</div>
+                        <div v-else class="text-gray-500 text-sm">{{ t('counsellors.profile.no_profession') }}</div>
                     </div>
                 </div>
             </div>
@@ -482,10 +494,10 @@ function closeModal() {
                 </div>
                 <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl">
                     <div class="p-8">
-                        <div class="text-xl font-bold text-gray-900 mb-2">About</div>
+                        <div class="text-xl font-bold text-gray-900 mb-2">{{ t('counsellors.profile.about.title') }}</div>
                         <div class="w-12 h-1 bg-blue-600 mb-4"></div>
                         <div class="text-sm text-gray-600 mb-6">
-                            {{ isCounsellor ? 'This is what you have to say about yourself.' : 'Something about this counsellor.' }}
+                            {{ isCounsellor ? t('counsellors.profile.about.intro_own') : t('counsellors.profile.about.intro') }}
                         </div>
 
                         <div v-if="counsellor.about" class="bg-gray-50 rounded-lg p-6 border-l-4 border-blue-600">
@@ -493,7 +505,7 @@ function closeModal() {
                         </div>
                         <div v-else class="text-center py-8 text-gray-500">
                             <div class="text-4xl mb-2">📝</div>
-                            <div>No information added yet</div>
+                            <div>{{ t('counsellors.profile.about.empty') }}</div>
                         </div>
                     </div>
                 </div>
@@ -508,19 +520,19 @@ function closeModal() {
                 </div>
                 <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl relative">
                     <div class="p-8">
-                        <div class="text-xl font-bold text-gray-900 mb-2">Pricing</div>
+                        <div class="text-xl font-bold text-gray-900 mb-2">{{ t('counsellors.profile.pricing.title') }}</div>
                         <div class="w-12 h-1 bg-blue-600 mb-4"></div>
                         <div class="text-sm text-gray-600 mb-6">
                             {{
                                 isCounsellor
-                                    ? 'Your listed rate(s) -- informational only, not a binding quote. Clients still propose their own amount when booking.'
-                                    : 'Listed rate(s) for this counsellor -- informational only, not a binding quote.'
+                                    ? t('counsellors.profile.pricing.intro_own')
+                                    : t('counsellors.profile.pricing.intro')
                             }}
                         </div>
 
                         <div v-if="counsellor.pricings?.length" class="space-y-3">
                             <div v-if="isFlatPricing" class="bg-gray-50 rounded-lg p-6 text-center">
-                                <div class="text-xs text-gray-500 uppercase tracking-wide mb-1">Starting from</div>
+                                <div class="text-xs text-gray-500 uppercase tracking-wide mb-1">{{ t('counsellors.profile.pricing.starting_from') }}</div>
                                 <div class="text-2xl font-bold text-gray-900">{{ counsellor.pricings[0].currency }} {{ counsellor.pricings[0].amount }}</div>
                             </div>
                             <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -532,7 +544,7 @@ function closeModal() {
                         </div>
                         <div v-else class="text-center py-8 text-gray-500">
                             <div class="text-4xl mb-2">💰</div>
-                            <div>{{ isCounsellor ? 'You have not listed pricing yet.' : 'This counsellor has not listed pricing yet.' }}</div>
+                            <div>{{ isCounsellor ? t('counsellors.profile.pricing.empty_own') : t('counsellors.profile.pricing.empty') }}</div>
                         </div>
                     </div>
                 </div>
@@ -558,7 +570,7 @@ function closeModal() {
                 </div>
                 <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl relative">
                     <div class="p-8">
-                        <div class="text-xl font-bold text-gray-900 mb-2">Contact Information</div>
+                        <div class="text-xl font-bold text-gray-900 mb-2">{{ t('counsellors.profile.contact.title') }}</div>
                         <div class="w-12 h-1 bg-blue-600 mb-6"></div>
                         
                         <div v-if="hasContact" class="space-y-6">
@@ -569,7 +581,7 @@ function closeModal() {
                                     </svg>
                                 </div>
                                 <div>
-                                    <div class="text-sm text-gray-500 font-medium">Phone Number</div>
+                                    <div class="text-sm text-gray-500 font-medium">{{ t('counsellors.profile.contact.phone') }}</div>
                                     <div class="text-gray-900 font-semibold">{{ counsellor.phone }}</div>
                                 </div>
                             </div>
@@ -581,7 +593,7 @@ function closeModal() {
                                     </svg>
                                 </div>
                                 <div>
-                                    <div class="text-sm text-gray-500 font-medium">Email Address</div>
+                                    <div class="text-sm text-gray-500 font-medium">{{ t('counsellors.profile.contact.email') }}</div>
                                     <div class="text-gray-900 font-semibold">{{ counsellor.email }}</div>
                                 </div>
                             </div>
@@ -589,11 +601,11 @@ function closeModal() {
                         
                         <div v-else class="text-center py-8 text-gray-500">
                             <div class="text-4xl mb-2">📞</div>
-                            <div>No contact information available</div>
+                            <div>{{ t('counsellors.profile.contact.empty') }}</div>
                         </div>
 
                         <div class="mt-6 flex justify-end" v-if="isCounsellor && !counsellor?.emailVerified">
-                            <PrimaryButton @click="requestEmailVerification" class="bg-blue-600 hover:bg-blue-700">Request Email Verification</PrimaryButton>
+                            <PrimaryButton @click="requestEmailVerification" class="bg-blue-600 hover:bg-blue-700">{{ t('counsellors.profile.contact.request_email_verification') }}</PrimaryButton>
                         </div>
                     </div>
                 </div>
@@ -608,13 +620,13 @@ function closeModal() {
                 </div>
                 <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl relative">
                     <div class="p-8">
-                        <div class="text-xl font-bold text-gray-900 mb-2">Preferences</div>
+                        <div class="text-xl font-bold text-gray-900 mb-2">{{ t('counsellors.profile.preferences.title') }}</div>
                         <div class="w-12 h-1 bg-blue-600 mb-4"></div>
                         <div class="text-sm text-gray-600 mb-8">
                             {{ 
                                 isCounsellor
-                                    ? 'Set preferences to match with potential clients.'
-                                    : 'These are the counsellor\'s specializations and preferences.'
+                                    ? t('counsellors.profile.preferences.intro_own')
+                                    : t('counsellors.profile.preferences.intro')
                             }}
                         </div>
                         
@@ -626,13 +638,13 @@ function closeModal() {
                                             <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                                         </svg>
                                     </div>
-                                    <h3 class="font-semibold text-gray-900">Cases</h3>
+                                    <h3 class="font-semibold text-gray-900">{{ t('counsellors.profile.preferences.cases') }}</h3>
                                 </div>
                                 <div v-if="counsellor.cases?.length" class="flex flex-wrap gap-2">
                                     <Item v-for="item in counsellor.cases" :key="item.id" :item="item" class="bg-green-50 border-green-200" />
                                 </div>
                                 <div v-else class="text-gray-500 text-sm bg-gray-50 p-4 rounded-lg text-center">
-                                    {{ isCounsellor ? 'You have ' : '' }}No cases set
+                                    {{ isCounsellor ? t('counsellors.profile.preferences.cases_empty_own') : t('counsellors.profile.preferences.cases_empty') }}
                                 </div>
                             </div>
                             
@@ -643,13 +655,14 @@ function closeModal() {
                                             <path d="M7 2a1 1 0 011 1v1h3a1 1 0 110 2H9.578a18.87 18.87 0 01-1.724 4.78c.29.354.596.696.914 1.026a1 1 0 11-1.44 1.389c-.188-.196-.373-.396-.554-.6a19.098 19.098 0 01-3.107 3.567 1 1 0 01-1.334-1.49 17.087 17.087 0 003.13-3.733 18.992 18.992 0 01-1.487-2.494 1 1 0 111.79-.89c.234.47.489.928.764 1.372.417-.934.752-1.913.997-2.927H3a1 1 0 110-2h3V3a1 1 0 011-1zm6 6a1 1 0 01.894.553l2.991 5.982a.869.869 0 01.02.037l.99 1.98a1 1 0 11-1.79.895L15.383 16h-4.764l-.723 1.447a1 1 0 11-1.79-.894l.99-1.98.019-.038 2.99-5.982A1 1 0 0113 8zm-1.382 6h2.764L13 12.236 11.618 14z"></path>
                                         </svg>
                                     </div>
-                                    <h3 class="font-semibold text-gray-900">Languages</h3>
+                                    <!-- The languages this counsellor speaks: their names are the counsellor's own data, never translated. -->
+                                    <h3 class="font-semibold text-gray-900">{{ t('counsellors.profile.preferences.languages_spoken') }}</h3>
                                 </div>
                                 <div v-if="counsellor.languages?.length" class="flex flex-wrap gap-2">
                                     <Item v-for="item in counsellor.languages" :key="item.id" :item="item" class="bg-blue-50 border-blue-200" />
                                 </div>
                                 <div v-else class="text-gray-500 text-sm bg-gray-50 p-4 rounded-lg text-center">
-                                    {{ isCounsellor ? 'You have ' : '' }}No languages set
+                                    {{ isCounsellor ? t('counsellors.profile.preferences.languages_spoken_empty_own') : t('counsellors.profile.preferences.languages_spoken_empty') }}
                                 </div>
                             </div>
                             
@@ -660,13 +673,13 @@ function closeModal() {
                                             <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"></path>
                                         </svg>
                                     </div>
-                                    <h3 class="font-semibold text-gray-900">Religions</h3>
+                                    <h3 class="font-semibold text-gray-900">{{ t('counsellors.profile.preferences.religions') }}</h3>
                                 </div>
                                 <div v-if="counsellor.religions?.length" class="flex flex-wrap gap-2">
                                     <Item v-for="item in counsellor.religions" :key="item.id" :item="item" class="bg-purple-50 border-purple-200" />
                                 </div>
                                 <div v-else class="text-gray-500 text-sm bg-gray-50 p-4 rounded-lg text-center">
-                                    {{ isCounsellor ? 'You have ' : '' }}No religions set
+                                    {{ isCounsellor ? t('counsellors.profile.preferences.religions_empty_own') : t('counsellors.profile.preferences.religions_empty') }}
                                 </div>
                             </div>
                         </div>
@@ -677,13 +690,13 @@ function closeModal() {
             <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8">
                 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                     <div class="p-6">
-                        <div class="capitalize text-lg font-medium text-gray-900">counsellor account status</div>
+                        <div class="capitalize text-lg font-medium text-gray-900">{{ t('counsellors.profile.account_status.title') }}</div>
                         <div
                             class="mt-1 text-sm text-gray-600"
                         >{{
                             isCounsellor 
-                                ? 'This shows you the stages you will have to go though to be fully certified counsellor on this platform.' 
-                                : `This shows the current stage this counsellor is on becoming certified on this platform.`
+                                ? t('counsellors.profile.account_status.intro_own')
+                                : t('counsellors.profile.account_status.intro')
                         }}</div>
 
                         <div class="mt-4 mb-2">
@@ -700,8 +713,8 @@ function closeModal() {
                                 :verification="counsellor.verification"
                                 @verify="() => showModal('verify')"
                             />
-                            <div v-if="counsellorCreationStep == 2" class=" text-sm text-gray-600 w-full text-start">You have been verified and awaiting certification. Request to <Link :href="route('home')" class="font-bold mx-1 cursor-pointer p-1 rounded bg-gray-200">assist</Link> a user needing therapy.</div>
-                            <div v-if="counsellorCreationStep >= 3" class=" text-sm text-gray-600 w-full text-start">At least you have one therapy. Have at least one session. Visit Your <Link :href="route('therapies')" class="font-bold mx-1 cursor-pointer p-1 rounded bg-gray-200">therapies</Link> to start a session now.</div>      
+                            <div v-if="counsellorCreationStep == 2" class=" text-sm text-gray-600 w-full text-start">{{ t('counsellors.profile.account_status.verified_start') }} <Link :href="route('home')" class="font-bold mx-1 cursor-pointer p-1 rounded bg-gray-200">{{ t('counsellors.profile.account_status.verified_link') }}</Link> {{ t('counsellors.profile.account_status.verified_end') }}</div>
+                            <div v-if="counsellorCreationStep >= 3" class=" text-sm text-gray-600 w-full text-start">{{ t('counsellors.profile.account_status.certified_start') }} <Link :href="route('therapies')" class="font-bold mx-1 cursor-pointer p-1 rounded bg-gray-200">{{ t('counsellors.profile.account_status.certified_link') }}</Link> {{ t('counsellors.profile.account_status.certified_end') }}</div>      
                         </div>
                     </div>
                 </div>
@@ -710,13 +723,13 @@ function closeModal() {
             <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8">
                 <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl">
                     <div class="p-8">
-                        <div class="text-xl font-bold text-gray-900 mb-2">Activities</div>
+                        <div class="text-xl font-bold text-gray-900 mb-2">{{ t('counsellors.profile.activities.title') }}</div>
                         <div class="w-12 h-1 bg-blue-600 mb-4"></div>
                         <div class="text-sm text-gray-600 mb-8">
                             {{ 
                                 isCounsellor
-                                    ? 'Your activity summary on the platform.'
-                                    : 'This counsellor\'s activity summary on the platform.'
+                                    ? t('counsellors.profile.activities.intro_own')
+                                    : t('counsellors.profile.activities.intro')
                             }}
                         </div>
 
@@ -730,7 +743,7 @@ function closeModal() {
                                     </div>
                                     <div>
                                         <div class="text-2xl font-bold text-blue-900">{{ counsellor.paidTherapiesCount || 0 }}</div>
-                                        <div class="text-sm text-blue-700 font-medium">Paid Therapies</div>
+                                        <div class="text-sm text-blue-700 font-medium">{{ t('counsellors.profile.activities.paid_therapies') }}</div>
                                     </div>
                                 </div>
                             </div>
@@ -744,7 +757,7 @@ function closeModal() {
                                     </div>
                                     <div>
                                         <div class="text-2xl font-bold text-green-900">{{ counsellor.freeTherapiesCount || 0 }}</div>
-                                        <div class="text-sm text-green-700 font-medium">Free Therapies</div>
+                                        <div class="text-sm text-green-700 font-medium">{{ t('counsellors.profile.activities.free_therapies') }}</div>
                                     </div>
                                 </div>
                             </div>
@@ -758,7 +771,7 @@ function closeModal() {
                                     </div>
                                     <div>
                                         <div class="text-2xl font-bold text-purple-900">{{ counsellor.onlineSessionsHeldCount || 0 }}</div>
-                                        <div class="text-sm text-purple-700 font-medium">Online Sessions</div>
+                                        <div class="text-sm text-purple-700 font-medium">{{ t('counsellors.profile.activities.online_sessions') }}</div>
                                     </div>
                                 </div>
                             </div>
@@ -772,7 +785,7 @@ function closeModal() {
                                     </div>
                                     <div>
                                         <div class="text-2xl font-bold text-orange-900">{{ counsellor.groupTherapiesCount || 0 }}</div>
-                                        <div class="text-sm text-orange-700 font-medium">Group Therapies</div>
+                                        <div class="text-sm text-orange-700 font-medium">{{ t('counsellors.profile.activities.group_therapies') }}</div>
                                     </div>
                                 </div>
                             </div>
@@ -786,20 +799,20 @@ function closeModal() {
             <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8" v-if="isCounsellor || shareable">
                 <section class="bg-white overflow-hidden shadow-sm sm:rounded-lg" aria-labelledby="share-profile-title">
                     <div class="p-6 text-gray-900">
-                        <h3 id="share-profile-title" class="text-lg font-medium text-gray-900">{{ isCounsellor ? 'Share your profile' : 'Share this profile' }}</h3>
+                        <h3 id="share-profile-title" class="text-lg font-medium text-gray-900">{{ isCounsellor ? t('counsellors.profile.share.title_own') : t('counsellors.profile.share.title') }}</h3>
                         <template v-if="shareable">
                             <p class="mt-1 mb-4 text-sm text-gray-600">
-                                {{ isCounsellor ? 'Send this link to anyone who might want to work with you.' : 'Know someone this counsellor could help? Send them this link.' }}
+                                {{ isCounsellor ? t('counsellors.profile.share.intro_own') : t('counsellors.profile.share.intro') }}
                             </p>
                             <CopyLinkField
                                 id="profile-share-url"
                                 :url="profileUrl"
-                                label="Profile link"
-                                :share="{ title: counsellor.name, text: `${counsellor.name} on TalkTherapy` }"
+                                :label="t('counsellors.profile.share.link_label')"
+                                :share="{ title: counsellor.name, text: t('counsellors.profile.share.text', { name: counsellor.name }) }"
                             />
                         </template>
                         <p v-else class="mt-1 text-sm text-gray-600">
-                            {{ counsellorUnavailable ? "Your profile can't be shared while your account is suspended." : 'Your profile can be shared once you are verified.' }}
+                            {{ counsellorUnavailable ? t('counsellors.profile.share.suspended') : t('counsellors.profile.share.unverified') }}
                         </p>
                     </div>
                 </section>
@@ -808,21 +821,21 @@ function closeModal() {
             <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8" v-if="!isCounsellor">
                 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                     <div class="p-6 text-gray-900">
-                        <div class="capitalize text-lg font-medium text-gray-900">Therapy</div>
+                        <div class="capitalize text-lg font-medium text-gray-900">{{ t('counsellors.profile.therapy.title') }}</div>
                         <div v-if="counsellorUnavailable" class="mt-1 text-sm text-gray-600">
-                            This counsellor isn't taking new requests at the moment.
+                            {{ t('counsellors.profile.therapy.unavailable') }}
                         </div>
                         <div v-else class="mt-1 text-sm text-gray-600">
-                            Create a therapy that requests the assistance of this counsellor.
+                            {{ t('counsellors.profile.therapy.intro') }}
                         </div>
                         <div v-if="!$page.props.auth.user && !counsellorUnavailable" class="mt-1 text-sm text-red-600">
-                            You would have to login in order to create a request.
+                            {{ t('counsellors.profile.therapy.login_needed') }}
                         </div>
 
                         <div v-if="!counsellorUnavailable" class="flex justify-end mt-6 ">
 
                             <CreateTherapyButton :counsellor="counsellor" :open-individual-form="startTherapy && !isCounsellor" v-if="$page.props.auth.user"/>
-                            <StyledLink v-else :text="'login to create a therapy'" :href="route('login')"/>
+                            <StyledLink v-else :text="t('counsellors.profile.therapy.login_link')" :href="route('login')"/>
                         </div>
                     </div>
                 </div>
@@ -832,30 +845,30 @@ function closeModal() {
                 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                     <div class="p-6 text-gray-900">
                         <div class="flex justify-between items-center">
-                            <div class="capitalize text-lg font-medium text-gray-900">Payouts</div>
+                            <div class="capitalize text-lg font-medium text-gray-900">{{ t('counsellors.profile.payouts.title') }}</div>
                             <ProfileEditButton @click="() => showModal('update payout destination')" />
                         </div>
                         <div class="mt-1 text-sm text-gray-600">
-                            Your earnings and where they're withdrawn to. Private to you.
+                            {{ t('counsellors.profile.payouts.intro') }}
                         </div>
                         <!-- TT-7.10b/SCRUM-468 -->
                         <CommissionFreeNotice class="mt-3" :notice="payoutOverview?.commissionFreeNotice" />
 
                         <div class="mt-4">
-                            <div class="text-sm font-semibold text-gray-700 mb-1">Payout Destination</div>
+                            <div class="text-sm font-semibold text-gray-700 mb-1">{{ t('counsellors.profile.payouts.destination') }}</div>
                             <div v-if="hasPayoutDestination" class="text-sm text-gray-600">
-                                {{ payoutOverview.payoutAccount.type === 'MOBILE_MONEY' ? 'Mobile Money' : 'Bank Account' }}
+                                {{ payoutOverview.payoutAccount.type === 'MOBILE_MONEY' ? t('counsellors.profile.payouts.mobile_money') : t('counsellors.profile.payouts.bank_account') }}
                                 · {{ payoutOverview.payoutAccount.maskedAccountNumber }}
                                 <span v-if="payoutOverview.payoutAccount.bankName"> · {{ payoutOverview.payoutAccount.bankName }}</span>
                                 ({{ payoutOverview.payoutAccount.currency }})
                             </div>
                             <div v-else class="text-sm text-amber-700">
-                                No payout destination set up yet.
+                                {{ t('counsellors.profile.payouts.no_destination') }}
                             </div>
                         </div>
 
                         <div class="mt-4">
-                            <div class="text-sm font-semibold text-gray-700 mb-1">Available Balance</div>
+                            <div class="text-sm font-semibold text-gray-700 mb-1">{{ t('counsellors.profile.payouts.available') }}</div>
                             <div class="text-lg font-semibold text-gray-900">
                                 {{ formatMoney(payoutOverview?.availableAmount, payoutOverview?.currency) }}
                             </div>
@@ -867,11 +880,11 @@ function closeModal() {
                                     class="flex justify-between text-xs text-gray-600 py-1 border-b border-gray-200 last:border-b-0"
                                 >
                                     <span>
-                                        gross {{ formatMoney(earning.grossAmount, earning.currency) }} − fee {{ formatMoney(earning.feeAmount, earning.currency) }}
+                                        {{ t('counsellors.profile.payouts.earning', { gross: formatMoney(earning.grossAmount, earning.currency), fee: formatMoney(earning.feeAmount, earning.currency) }) }}
                                         <FeeWaivedBadge
                                             v-if="earning.commissionFree"
                                             class="ml-1"
-                                            label="Commission-free"
+                                            :label="t('counsellors.profile.payouts.commission_free')"
                                             :amount="earning.waivedFeeAmount"
                                             :currency="earning.currency"
                                         />
@@ -886,17 +899,17 @@ function closeModal() {
                             <div v-else></div>
 
                             <div class="relative">
-                                <FormLoader class="mx-auto" :show="triggeringPayout" :text="'requesting payout'" />
+                                <FormLoader class="mx-auto" :show="triggeringPayout" :text="t('counsellors.profile.payouts.requesting')" />
                                 <PrimaryButton
                                     :disabled="!canTriggerPayout || triggeringPayout"
                                     :class="[isRetryablePayout ? 'bg-amber-600 hover:bg-amber-700' : '', { 'opacity-25': !canTriggerPayout || triggeringPayout }]"
                                     @click="triggerPayout"
-                                >{{ isRetryablePayout ? 'try payout again' : 'withdraw' }}</PrimaryButton>
+                                >{{ isRetryablePayout ? t('counsellors.profile.payouts.retry') : t('counsellors.profile.payouts.withdraw') }}</PrimaryButton>
                             </div>
                         </div>
 
                         <div class="mt-6" v-if="payoutOverview?.payoutHistory?.length">
-                            <div class="text-sm font-semibold text-gray-700 mb-1">Payout History</div>
+                            <div class="text-sm font-semibold text-gray-700 mb-1">{{ t('counsellors.profile.payouts.history') }}</div>
                             <div
                                 v-for="payout in payoutOverview.payoutHistory"
                                 :key="payout.id"
@@ -911,7 +924,7 @@ function closeModal() {
                                         'text-red-700': payout.status === 'FAILED',
                                         'text-gray-600': !['SUCCEEDED', 'FAILED'].includes(payout.status),
                                     }"
-                                >{{ payout.status.toLowerCase() }}</span>
+                                >{{ payoutStatusLabel(payout.status) }}</span>
                             </div>
                         </div>
                     </div>
@@ -921,14 +934,14 @@ function closeModal() {
             <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8" v-if="isCounsellor">
                 <div class="bg-red-300 overflow-hidden shadow-sm sm:rounded-lg">
                     <div class="p-6 text-gray-900">
-                        <div class="capitalize text-lg font-medium text-gray-900">Delete</div>
+                        <div class="capitalize text-lg font-medium text-gray-900">{{ t('counsellors.profile.delete.title') }}</div>
                         <div class="mt-1 text-sm text-red-600">
-                            This deletes this counsellor account together with everything that this account has done on this platform.
+                            {{ t('counsellors.profile.delete.intro') }}
                         </div>
 
                         <div class="flex justify-end">
 
-                            <PrimaryButton class="mt-6 bg-red-700 hover:bg-red-500" @click="() => showModal('delete')">delete account</PrimaryButton>
+                            <PrimaryButton class="mt-6 bg-red-700 hover:bg-red-500" @click="() => showModal('delete')">{{ t('counsellors.profile.delete.button') }}</PrimaryButton>
                         </div>
                     </div>
                 </div>
@@ -939,8 +952,8 @@ function closeModal() {
                     <div class="p-6 text-gray-900 text-center text-sm">
                         {{ 
                             isCounsellor
-                                ? 'Keep helping by "TalkTherapy"ing.'
-                                : `Thank you for visiting the profile of ${counsellor.name}`
+                                ? t('counsellors.profile.farewell_own')
+                                : t('counsellors.profile.farewell', { name: counsellor.name })
                         }}
                     </div>
                 </div>
@@ -957,7 +970,7 @@ function closeModal() {
             <div class="w-full mt-2 mb-4">
                 <div
                     class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >Request Counsellor Verification</div>
+                >{{ t('counsellors.profile.verify.title') }}</div>
                 <hr>
             </div>
 
@@ -968,40 +981,40 @@ function closeModal() {
                     :light="false"
                 />
 
-                <div class="text-gray-600 font-semibold mt-6">Requirements</div>
-                <div class="text-sm text-gray-600 mt-1">These requirements have to be met before you can request for a verification</div>
+                <div class="text-gray-600 font-semibold mt-6">{{ t('counsellors.profile.verify.requirements') }}</div>
+                <div class="text-sm text-gray-600 mt-1">{{ t('counsellors.profile.verify.requirements_intro') }}</div>
                 <div>
-                    <FormLoader class="mx-auto" :show="loading" :text="'sending verification request'"/>
+                    <FormLoader class="mx-auto" :show="loading" :text="t('counsellors.profile.verify.sending')"/>
                     <form 
                         @submit.prevent="verifyCounsellor"
                     >
 
                         <div class="p-2 mt-2 mb-4 flex flex-col justify-center items-start">
                             <RequirementStatus
-                                :requirement="'gender set'"
-                                :info="'set your gender on your user profile.'"
+                                :requirement="t('counsellors.profile.verify.gender')"
+                                :info="t('counsellors.profile.verify.gender_info')"
                                 :met="!!$page.props.auth.user?.gender"
                                 class="mb-4"
                             />
                             <RequirementStatus
-                                :requirement="'contact info provided'"
-                                :info="'set your email and phone number on your counsellor profile.'"
+                                :requirement="t('counsellors.profile.verify.contact')"
+                                :info="t('counsellors.profile.verify.contact_info')"
                                 :met="!!counsellor.phone && !!counsellor.email"
                                 class="mb-4"
                             />
                             <RequirementStatus
-                                :requirement="'email verified'"
-                                :info="'visit your mail box and verify email or request verification from counsellor profile.'"
+                                :requirement="t('counsellors.profile.verify.email')"
+                                :info="t('counsellors.profile.verify.email_info')"
                                 :met="!!counsellor.emailVerified"
                                 class="mb-4"
                             />
                         </div>
                         
                         <div class="p-2 mt-2 mb-4 flex flex-col justify-center items-start bg-gray-200 rounded">
-                            <div class="text-sm text-gray-600 mt-1">National Identification</div>
+                            <div class="text-sm text-gray-600 mt-1">{{ t('counsellors.profile.verify.national_id') }}</div>
                             <div class="w-full mt-4 mx-auto max-w-[400px]">
                                 <input @change="changeFile" accept=".jpg,.jpeg,.png,.pdf" type="file" name="national_id" id="national_id" class="hidden" ref="nationalIdFile">
-                                <InputLabel for="nationalIdNumber" value="National Id Number" />
+                                <InputLabel for="nationalIdNumber" :value="t('counsellors.profile.verify.national_id_number')" />
 
                                 <TextInput
                                     id="nationalIdNumber"
@@ -1019,7 +1032,7 @@ function closeModal() {
                                     <PrimaryButton @click.prevent="() => {
                                         nationalIdFile.click()
                                     }">
-                                        {{verifyForm.nationalIdFile ? 'change file' : 'add file'}}
+                                        {{verifyForm.nationalIdFile ? t('counsellors.profile.verify.change_file') : t('counsellors.profile.verify.add_file')}}
                                     </PrimaryButton>
                                 </div>
                             </div>
@@ -1050,7 +1063,7 @@ function closeModal() {
                         <div class="flex items-center justify-end mt-4">
 
                             <PrimaryButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
-                                send request
+                                {{ t('counsellors.profile.verify.send') }}
                             </PrimaryButton>
                         </div>
                     </form>
@@ -1064,25 +1077,25 @@ function closeModal() {
             <div class="w-full mt-2 mb-4">
                 <div
                     class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-red-800 to-red-500 bg-clip-text text-transparent mb-2"
-                >Delete Counsellor Account</div>
+                >{{ t('counsellors.profile.delete.dialog_title') }}</div>
                 <hr>
             </div>
 
             <div>
-                <FormLoader class="mx-auto" :show="loading" :text="'deleting counsellor account'"/>
+                <FormLoader class="mx-auto" :show="loading" :text="t('counsellors.profile.delete.deleting')"/>
                 <div class="my-6 w-full text-center text-red-700">
-                    Are you sure you want to delete this account?
+                    {{ t('counsellors.profile.delete.confirm') }}
                 </div>
 
                 <div class="w-full sm:w-3/4 mx-auto">
-                    <InputLabel for="deletePassword" value="Enter your password to confirm" />
+                    <InputLabel for="deletePassword" :value="t('counsellors.profile.delete.password_label')" />
                     <TextInput
                         id="deletePassword"
                         ref="deletePasswordInput"
                         v-model="deleteForm.password"
                         type="password"
                         class="mt-1 block w-full"
-                        placeholder="Password"
+                        :placeholder="t('counsellors.profile.delete.password_placeholder')"
                         @keyup.enter="deleteCounsellor"
                     />
                     <InputError :message="deleteForm.errors.password" class="mt-2" />
@@ -1091,14 +1104,14 @@ function closeModal() {
                     <div class="flex items-center justify-end mt-4">
 
                         <PrimaryButton @click="() => closeModal()" class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
-                            cancel
+                            {{ t('counsellors.profile.delete.cancel') }}
                         </PrimaryButton>
                         <form
                             @submit.prevent="deleteCounsellor"
                         >
 
                             <DangerButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
-                                delete
+                                {{ t('counsellors.profile.delete.delete') }}
                             </DangerButton>
                         </form>
                     </div>

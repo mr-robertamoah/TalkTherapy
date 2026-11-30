@@ -6,6 +6,7 @@ import { formatDistance, parseISO } from 'date-fns'
 import {
     FALLBACK_INTL_LOCALE,
     formatDate,
+    formatDateString,
     formatDateTime,
     formatMoney,
     formatNumber,
@@ -92,6 +93,24 @@ describe('dates in another language', () => {
         assert.equal(formatDate(iso, options, fr), '27 novembre 2026')
         assert.equal(formatDate(iso, options, tw), new Date(iso).toLocaleDateString('ak', options))
         assert.equal(formatDateTime(iso, { timeZone: 'UTC' }, fr), new Date(iso).toLocaleString('fr', { timeZone: 'UTC' }))
+    })
+})
+
+// SCRUM-484: RequestBadge's dates (Date.toDateString before).
+describe('formatDateString', () => {
+    const iso = '2026-11-27T14:05:00Z'
+
+    it('is toDateString() in English, whatever the browser', () => {
+        assert.equal(formatDateString(iso, en), new Date(iso).toDateString())
+        assert.equal(formatDateString(iso), new Date(iso).toDateString())
+        assert.equal(formatDateString('2010-05-04', en), new Date('2010-05-04').toDateString())
+    })
+
+    it('uses the Intl tag in another language, and is empty without a valid date', () => {
+        const options = { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' }
+        assert.equal(formatDateString(iso, fr), new Date(iso).toLocaleDateString('fr', options))
+        assert.equal(formatDateString(iso, tw), new Date(iso).toLocaleDateString('ak', options))
+        for (const value of [null, undefined, '', 'not a date']) assert.equal(formatDateString(value, en), '')
     })
 })
 

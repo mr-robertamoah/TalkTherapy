@@ -13,6 +13,7 @@ import CounsellorVerificationPanel from './Admin/CounsellorVerificationPanel.vue
 import { usePage } from '@inertiajs/vue3';
 import Alert from './Alert.vue';
 import useAlert from '@/Composables/useAlert';
+import { t } from '@/Support/i18n';
 
 
 const props = defineProps({
@@ -101,7 +102,7 @@ async function getCounsellorStats() {
                 <!-- Only with the admin view of it (dates, true state) -- a card built for the public has
                      only the public state. -->
                 <div v-if="isAdmin && counsellor.id && counsellor.verification && 'verifiedSince' in counsellor.verification" class="space-y-2">
-                    <h3 class="text-lg font-semibold text-gray-800">Verification</h3>
+                    <h3 class="text-lg font-semibold text-gray-800">{{ t('counsellors.directory.details.verification') }}</h3>
                     <CounsellorVerificationPanel
                         :counsellor-id="counsellor.id"
                         :verification="counsellor.verification"
@@ -113,15 +114,15 @@ async function getCounsellorStats() {
                 <div class="bg-gradient-to-br from-slate-50 to-slate-100 p-6 rounded-xl">
                     <div class="flex items-center mb-4">
                         <div class="w-2 h-6 bg-slate-600 rounded-full mr-3"></div>
-                        <h3 class="text-lg font-semibold text-gray-800">Contact Information</h3>
+                        <h3 class="text-lg font-semibold text-gray-800">{{ t('counsellors.directory.details.contact') }}</h3>
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div class="bg-white p-4 rounded-lg shadow-sm">
-                            <span class="text-sm font-medium text-gray-500">Email</span>
+                            <span class="text-sm font-medium text-gray-500">{{ t('counsellors.directory.details.email') }}</span>
                             <p class="text-gray-800 font-medium">{{ counsellor.email }}</p>
                         </div>
                         <div class="bg-white p-4 rounded-lg shadow-sm">
-                            <span class="text-sm font-medium text-gray-500">Phone</span>
+                            <span class="text-sm font-medium text-gray-500">{{ t('counsellors.directory.details.phone') }}</span>
                             <p class="text-gray-800 font-medium">{{ counsellor.phone }}</p>
                         </div>
                     </div>
@@ -131,41 +132,41 @@ async function getCounsellorStats() {
                 <div class="bg-gradient-to-br from-gray-50 to-gray-100 p-6 rounded-xl relative">
                     <div class="flex items-center mb-4">
                         <div class="w-2 h-6 bg-gray-600 rounded-full mr-3"></div>
-                        <h3 class="text-lg font-semibold text-gray-800">Professional Statistics</h3>
+                        <h3 class="text-lg font-semibold text-gray-800">{{ t('counsellors.directory.details.statistics') }}</h3>
                     </div>
                     
-                    <FormLoader :show="loading" :text="'Loading statistics...'"/>
+                    <FormLoader :show="loading" :text="t('counsellors.directory.details.loading_statistics')"/>
 
                     <div v-if="data.id && !loading" class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div class="bg-white p-4 rounded-lg shadow-sm">
-                            <span class="text-sm font-medium text-gray-500">Total Therapies</span>
+                            <span class="text-sm font-medium text-gray-500">{{ t('counsellors.directory.details.total_therapies') }}</span>
                             <p class="text-2xl font-bold text-gray-800">{{ data.numberOfTherapies }}</p>
                         </div>
                         <div class="bg-white p-4 rounded-lg shadow-sm">
-                            <span class="text-sm font-medium text-gray-500">Group Therapies</span>
+                            <span class="text-sm font-medium text-gray-500">{{ t('counsellors.directory.details.group_therapies') }}</span>
                             <p class="text-2xl font-bold text-gray-800">{{ data.numberOfGroupTherapies }}</p>
                         </div>
                         <div class="bg-white p-4 rounded-lg shadow-sm">
-                            <span class="text-sm font-medium text-gray-500">Sessions Held</span>
+                            <span class="text-sm font-medium text-gray-500">{{ t('counsellors.directory.details.sessions_held') }}</span>
                             <p class="text-2xl font-bold text-gray-800">{{ data.numberOfSessionsHeld }}</p>
                         </div>
                         <div class="bg-white p-4 rounded-lg shadow-sm">
-                            <span class="text-sm font-medium text-gray-500">Sessions Created</span>
+                            <span class="text-sm font-medium text-gray-500">{{ t('counsellors.directory.details.sessions_created') }}</span>
                             <p class="text-2xl font-bold text-gray-800">{{ data.numberOfSessionsCreated }}</p>
                         </div>
                         <div class="bg-white p-4 rounded-lg shadow-sm">
-                            <span class="text-sm font-medium text-gray-500">Online Sessions</span>
+                            <span class="text-sm font-medium text-gray-500">{{ t('counsellors.directory.details.online_sessions') }}</span>
                             <p class="text-2xl font-bold text-gray-800">{{ data.numberOfOnlineSessionsCount }}</p>
                         </div>
                         <div class="bg-white p-4 rounded-lg shadow-sm">
-                            <span class="text-sm font-medium text-gray-500">In-Person Sessions</span>
+                            <span class="text-sm font-medium text-gray-500">{{ t('counsellors.directory.details.in_person_sessions') }}</span>
                             <p class="text-2xl font-bold text-gray-800">{{ data.numberOfInPersonSessionsCount }}</p>
                         </div>
                     </div>
 
                     <div v-if="!data.id && !loading" class="text-center">
                         <PrimaryButton :disabled="loading" @click="getCounsellorStats">
-                            Load Statistics
+                            {{ t('counsellors.directory.details.load_statistics') }}
                         </PrimaryButton>
                     </div>
                 </div>
