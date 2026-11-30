@@ -4,6 +4,14 @@
 // Keys are `group.area.purpose`, never the English text; placeholders are `:name`; plurals spell out their ranges
 // ({0} …|{1} …|[2,*] …).
 return [
+    'app' => [
+        'name' => 'TalkTherapy',
+    ],
+    // SCRUM-482: the generic failure message (App\Support\FailureResponse) -- here, not in a server-only group, so the
+    // pages that show the same words themselves can use this line too.
+    'errors' => [
+        'generic' => 'Something unfortunate happened. Please try again shortly.',
+    ],
     'locale' => [
         'label' => 'Language',
         'change_failed' => "We couldn't change the language. Please try again.",

@@ -4,9 +4,9 @@
 // The lines come from Laravel's own lang/{locale}/{group}.php files, flattened by laravel-vue-i18n into
 // `group.area.purpose` keys -- one store for PHP and Vue.
 
-// Laravel's own groups, worded by the server (a failed sign-in, a validation error, a paginator): never shipped to the
-// browser, so English users don't download them with every page.
-export const SERVER_ONLY_GROUPS = ['auth', 'pagination', 'passwords', 'validation']
+// Laravel's own groups, worded by the server (a failed sign-in, a validation error, a paginator), and the emails
+// (`mail`, SCRUM-482): never shipped to the browser, so English users don't download them with every page.
+export const SERVER_ONLY_GROUPS = ['auth', 'mail', 'pagination', 'passwords', 'validation']
 
 // Lines that stay English until someone has reviewed them in that language (config/locales.php): safety wording by a
 // fluent counsellor, legal text by a lawyer.

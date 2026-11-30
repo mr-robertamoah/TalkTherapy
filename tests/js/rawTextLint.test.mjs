@@ -1,14 +1,40 @@
-// SCRUM-480 (TT-9.3b): a warning, never a failure -- English typed straight into the template of a component that
+// SCRUM-480 (TT-9.3b): a warning (a failure only in ENFORCED files, below) -- English typed straight into the template of a component that
 // already uses the translations (imports @/Support/i18n or uses <LocalizedText>), so it's caught as pages are moved
 // over (TT-9.3d onwards). The repo has no ESLint; this stands in for a raw-text lint rule. Admin pages stay English and
 // are skipped. Run with `npm run test:js`; warnings print as test diagnostics.
+//
+// SCRUM-482 (TT-9.3d): a file whose strings have been moved into lang/ is listed in ENFORCED, and there raw text fails
+// the test instead -- whether or not the file uses the translations. Each later slice (TT-9.3e onwards) appends the
+// files it moves; everything else stays warning-only.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
 const ROOT = new URL('../../', import.meta.url).pathname
 const ADMIN = /^resources\/js\/(Pages\/Admin|Components\/Admin|Layouts\/AdminLayout\.vue)/
+
+export const ENFORCED = [
+    // TT-9.3d (SCRUM-482): guest pages, auth pages and what only they show, privacy (legal.*), help-now (safety.*).
+    'resources/js/Pages/About.vue',
+    'resources/js/Pages/PublicTherapies.vue',
+    'resources/js/Pages/Privacy.vue',
+    'resources/js/Layouts/GuestLayout.vue',
+    'resources/js/Pages/Auth/Login.vue',
+    'resources/js/Pages/Auth/Register.vue',
+    'resources/js/Pages/Auth/ForgotPassword.vue',
+    'resources/js/Pages/Auth/ResetPassword.vue',
+    'resources/js/Pages/Auth/VerifyEmail.vue',
+    'resources/js/Pages/Auth/ConfirmPassword.vue',
+    'resources/js/Components/GoogleSignInButton.vue',
+    'resources/js/Components/OrDivider.vue',
+    'resources/js/Components/PasswordHints.vue',
+    'resources/js/Components/HelpNow/EmergencyNumbersPanel.vue',
+    'resources/js/Components/HelpNow/HelpNowRoot.vue',
+    'resources/js/Components/HelpNow/HelpPushSettings.vue',
+    'resources/js/Components/HelpNow/HelpRingModal.vue',
+    'resources/js/Components/HelpNow/ReportHelpRequestModal.vue',
+]
 
 export function rawText(vueSource) {
     const start = vueSource.indexOf('<template>')
@@ -42,7 +68,7 @@ function vueFiles(dir) {
 
 const usesTranslations = (source) => /Support\/i18n['"]|<LocalizedText\b/.test(source)
 
-describe('raw text in translated templates (warning only)', () => {
+describe('raw text in translated templates (warning only, outside ENFORCED)', () => {
     it('finds text nodes and readable attributes, not bindings or interpolations', () => {
         const sample = `<script setup>import { t } from '@/Support/i18n'</script>
 <template>
@@ -62,10 +88,24 @@ describe('raw text in translated templates (warning only)', () => {
         for (const file of vueFiles(join(ROOT, 'resources/js'))) {
             const name = relative(ROOT, file)
             const source = readFileSync(file, 'utf8')
-            if (ADMIN.test(name) || name.endsWith('Components/LocalizedText.vue') || !usesTranslations(source)) continue
+            if (ADMIN.test(name) || ENFORCED.includes(name) || name.endsWith('Components/LocalizedText.vue') || !usesTranslations(source)) continue
 
             rawText(source).forEach((text) => warnings.push(`${name}: "${text}"`))
         }
         warnings.forEach((warning) => t.diagnostic(`warning: raw text ${warning}`))
+    })
+})
+
+describe('raw text in moved-over templates (enforced)', () => {
+    it('lists only files that exist, and no admin ones', () => {
+        assert.deepEqual(ENFORCED.filter((name) => !existsSync(join(ROOT, name)) || ADMIN.test(name)), [])
+    })
+
+    it('finds no English typed into an enforced template -- put it in lang/en and use t() or <LocalizedText>', () => {
+        const found = ENFORCED
+            .filter((name) => existsSync(join(ROOT, name)))
+            .flatMap((name) => rawText(readFileSync(join(ROOT, name), 'utf8')).map((text) => `${name}: "${text}"`))
+
+        assert.deepEqual(found, [])
     })
 })

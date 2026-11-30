@@ -11,6 +11,8 @@ import SecondaryButton from '@/Components/SecondaryButton.vue'
 import ReportHelpRequestModal from '@/Components/HelpNow/ReportHelpRequestModal.vue'
 import { acquireCounsellorChannel } from '@/Composables/sharedChannel'
 import { helpRefusal } from '@/Composables/useHelpNow'
+import LocalizedText from '@/Components/LocalizedText.vue'
+import { t } from '@/Support/i18n'
 
 const props = defineProps({
     counsellorId: { type: Number, required: true },
@@ -72,7 +74,7 @@ function closedElsewhere({ helpRequestId, status }) {
     queue.value = queue.value.filter((id) => id !== helpRequestId)
     if (ring.value?.id !== helpRequestId || accepting.value) return
     ring.value = null
-    flash(status === 'CONNECTED' ? 'Someone else answered.' : 'They are no longer waiting.')
+    flash(status === 'CONNECTED' ? t('safety.ring.answered_elsewhere') : t('safety.ring.no_longer_waiting'))
     next()
 }
 
@@ -91,7 +93,7 @@ async function accept() {
         })
         .catch((err) => {
             ring.value = null
-            flash(helpRefusal(err, 'It could not be answered.'))
+            flash(helpRefusal(err, t('safety.ring.accept_failed')))
         })
         .finally(() => { accepting.value = false })
 }
@@ -121,19 +123,19 @@ onBeforeUnmount(() => {
 <template>
     <MiniModal :show="!!ring" labelledby="help-ring-title" :closeable="!accepting" @close="ring = null">
         <div v-if="ring" class="space-y-4 text-gray-900">
-            <h2 id="help-ring-title" class="text-lg font-semibold">Someone needs help now</h2>
+            <LocalizedText as="h2" id="help-ring-title" class="text-lg font-semibold" k="safety.ring.title" />
             <dl class="grid grid-cols-[auto,1fr] gap-x-4 gap-y-1 text-sm">
-                <dt class="text-gray-600">Name</dt><dd>{{ ring.person.name }}</dd>
-                <dt class="text-gray-600">Age</dt><dd>{{ ring.person.isMinor ? 'Under 18' : 'Adult' }}</dd>
-                <template v-if="ring.person.country"><dt class="text-gray-600">Country</dt><dd>{{ ring.person.country }}</dd></template>
-                <template v-if="ring.person.languages.length"><dt class="text-gray-600">Languages</dt><dd>{{ ring.person.languages.join(', ') }}</dd></template>
+                <LocalizedText as="dt" class="text-gray-600" k="safety.ring.name" /><dd>{{ ring.person.name }}</dd>
+                <LocalizedText as="dt" class="text-gray-600" k="safety.ring.age" /><dd><LocalizedText v-if="ring.person.isMinor" k="safety.ring.under_18" /><LocalizedText v-else k="safety.ring.adult" /></dd>
+                <template v-if="ring.person.country"><LocalizedText as="dt" class="text-gray-600" k="safety.ring.country" /><dd>{{ ring.person.country }}</dd></template>
+                <template v-if="ring.person.languages.length"><LocalizedText as="dt" class="text-gray-600" k="safety.ring.languages" /><dd>{{ ring.person.languages.join(', ') }}</dd></template>
             </dl>
             <p v-if="ring.person.note" class="rounded-md border border-gray-200 bg-gray-50 p-3 text-sm text-gray-800">"{{ ring.person.note }}"</p>
-            <p class="text-xs text-gray-600">If you accept, a private chat opens with them straight away.</p>
+            <LocalizedText as="p" class="text-xs text-gray-600" k="safety.ring.accept_explained" />
             <div class="flex flex-wrap items-center justify-end gap-2">
-                <button v-if="ring.canReport" type="button" class="mr-auto text-sm text-gray-600 underline hover:text-gray-900" :disabled="accepting" @click="report">Report this request</button>
-                <SecondaryButton type="button" :disabled="accepting" @click="() => { ring = null; next() }">Not now</SecondaryButton>
-                <PrimaryButton type="button" :disabled="accepting" @click="accept">{{ accepting ? 'Connecting…' : 'Accept' }}</PrimaryButton>
+                <button v-if="ring.canReport" type="button" class="mr-auto text-sm text-gray-600 underline hover:text-gray-900" :disabled="accepting" @click="report"><LocalizedText k="safety.ring.report" /></button>
+                <SecondaryButton type="button" :disabled="accepting" @click="() => { ring = null; next() }"><LocalizedText k="safety.ring.not_now" /></SecondaryButton>
+                <PrimaryButton type="button" :disabled="accepting" @click="accept"><LocalizedText v-if="accepting" k="safety.ring.connecting" /><LocalizedText v-else k="safety.ring.accept" /></PrimaryButton>
             </div>
         </div>
     </MiniModal>

@@ -11,6 +11,7 @@ import useFeatures from '@/Composables/useFeatures';
 import CreateTestimonialModal from '@/Components/CreateTestimonialModal.vue';
 import PrimaryButton from '../Components/PrimaryButton.vue';
 import ApplicationLogo from '@/Components/ApplicationLogo.vue';
+import { t } from '@/Support/i18n';
 
 const { closeModal, showModal, modalData } = useModal()
 const { features } = useFeatures()
@@ -31,7 +32,7 @@ onBeforeMount(() => {
     getStats()
 })
 
-const greetings = ref("Hello")
+const greetings = ref(t('guest.about.hero.greeting'))
 const robertAvatar = `/storage/others/robertamoah.png`
 const stats = reactive({
     counsellors: 0,
@@ -55,7 +56,7 @@ async function getStats() {
 </script>
 
 <template>
-    <Head title="About" />
+    <Head :title="t('guest.about.title')" />
 
     <AuthenticatedLayout>
         <!-- Hero Section -->
@@ -82,10 +83,10 @@ async function getStats() {
                     
                     <div class="animate-fade-in-up animation-delay-300">
                         <h2 class="text-xl md:text-2xl text-gray-600 mb-8">
-                            Welcome to <span class="font-bold text-gray-800">TalkTherapy</span>
+                            {{ t('guest.about.hero.welcome_to') }} <span class="font-bold text-gray-800">{{ t('common.app.name') }}</span>
                         </h2>
                         <p class="text-lg text-gray-600 max-w-3xl mx-auto mb-12">
-                            Your journey to mental wellness starts here. Connect with verified mental health professionals in a secure, supportive environment.
+                            {{ t('guest.about.hero.intro') }}
                         </p>
                     </div>
                     
@@ -93,7 +94,7 @@ async function getStats() {
                         <svg class="w-8 h-8 mx-auto text-gray-400 animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path>
                         </svg>
-                        <p class="text-sm text-gray-500 mt-2">Scroll to learn more</p>
+                        <p class="text-sm text-gray-500 mt-2">{{ t('guest.about.hero.scroll') }}</p>
                     </div>
                 </div>
             </div>
@@ -116,7 +117,7 @@ async function getStats() {
                         <div class="bg-white p-8 rounded-2xl shadow-lg hover:shadow-xl transition-shadow duration-300">
                             <div class="flex items-center mb-6">
                                 <div class="w-3 h-12 bg-gray-600 rounded-full mr-4"></div>
-                                <h3 class="text-3xl font-bold text-gray-800">Our Mission</h3>
+                                <h3 class="text-3xl font-bold text-gray-800">{{ t('guest.about.mission.title') }}</h3>
                             </div>
                             <div class="mb-6">
                                 <svg class="w-16 h-16 text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -124,10 +125,10 @@ async function getStats() {
                                 </svg>
                             </div>
                             <p class="text-lg text-gray-600 mb-6 font-medium">
-                                Holistic wellbeing - emotional, psychological, and social - is achievable for everyone.
+                                {{ t('guest.about.mission.lead') }}
                             </p>
                             <p class="text-gray-600 leading-relaxed">
-                                We connect individuals with verified, professional counsellors who are certified through recognized governmental, professional, or religious institutions. This creates meaningful relationships that help people overcome existing mental health challenges or prevent them altogether.
+                                {{ t('guest.about.mission.body') }}
                             </p>
                         </div>
                     </div>
@@ -137,7 +138,7 @@ async function getStats() {
                         <div class="bg-white p-8 rounded-2xl shadow-lg hover:shadow-xl transition-shadow duration-300">
                             <div class="flex items-center mb-6">
                                 <div class="w-3 h-12 bg-gray-600 rounded-full mr-4"></div>
-                                <h3 class="text-3xl font-bold text-gray-800">Our Vision</h3>
+                                <h3 class="text-3xl font-bold text-gray-800">{{ t('guest.about.vision.title') }}</h3>
                             </div>
                             <div class="mb-6">
                                 <svg class="w-16 h-16 text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -146,12 +147,12 @@ async function getStats() {
                                 </svg>
                             </div>
                             <div class="text-center">
-                                <div class="text-lg text-gray-600 mb-4">To build understanding and focus on</div>
+                                <div class="text-lg text-gray-600 mb-4">{{ t('guest.about.vision.lead') }}</div>
                                 <div class="bg-gray-800 text-white px-6 py-3 rounded-lg font-bold text-xl mb-6">
-                                    MENTAL HEALTH ISSUES
+                                    {{ t('guest.about.vision.focus') }}
                                 </div>
                                 <p class="text-gray-600 leading-relaxed">
-                                    Enhancing the use of social and systematic approaches in handling matters regarding mental health through innovative technology and human connection.
+                                    {{ t('guest.about.vision.body') }}
                                 </p>
                             </div>
                         </div>
@@ -163,7 +164,7 @@ async function getStats() {
             <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4 relative">
                 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg min-h-[80vh] p-4">
                     <div class="mt-4 ml-2 text-2xl font-bold w-fit bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent uppercase">
-                        What we are to you
+                        {{ t('guest.about.offer.title') }}
                     </div>
 
                     <div class="mt-10 mb-5 flex flex-col justify-center items-start w-[90%] sm:w-[80%] mx-auto relative">
@@ -174,24 +175,20 @@ async function getStats() {
                             </svg>
                         </div>
                         
-                        <div class="text-lg mb-6">For <span class="bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent font-bold">Individuals</span></div>
+                        <div class="text-lg mb-6">{{ t('guest.about.offer.for') }} <span class="bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent font-bold">{{ t('guest.about.offer.individuals.title') }}</span></div>
                         <div class="text-gray-600 text-base text-justify space-y-4">
                             <p class="leading-relaxed">
-                                Life presents us with countless challenges every day. The way we handle these challenges shapes who we become. 
-                                But you don't have to face them alone. <strong>TalkTherapy</strong> connects you with professional counsellors 
-                                who can guide you through your emotional, psychological, and social journey with confidence and clarity.
+                                {{ t('guest.about.offer.individuals.challenges_start') }} <strong>{{ t('common.app.name') }}</strong> {{ t('guest.about.offer.individuals.challenges_end') }}
                             </p>
                             <p class="leading-relaxed">
-                                Sometimes you can't pinpoint what's wrong—you just don't feel right. That's exactly when 
-                                <strong>TalkTherapy</strong> becomes your safe haven for healing and self-discovery.
+                                {{ t('guest.about.offer.individuals.haven_start') }}
+                                <strong>{{ t('common.app.name') }}</strong> {{ t('guest.about.offer.individuals.haven_end') }}
                             </p>
                             <p class="leading-relaxed">
-                                <strong>You're in complete control:</strong> Choose to remain anonymous, decide on payment terms, 
-                                and set your own pace. Our verified counsellors invest their time, expertise, and care to help 
-                                transform your life—consider supporting them as they support you.
+                                <strong>{{ t('guest.about.offer.individuals.control_lead') }}</strong> {{ t('guest.about.offer.individuals.control_body') }}
                             </p>
                             <p class="font-semibold text-gray-800 bg-gray-100 p-3 rounded-lg">
-                                Remember: Not all advice is helpful advice. Choose verified professionals who truly understand your journey.
+                                {{ t('guest.about.offer.individuals.remember') }}
                             </p>
                         </div>
                     </div>
@@ -204,20 +201,16 @@ async function getStats() {
                             </svg>
                         </div>
                         
-                        <div class="text-lg mb-6">For <span class="bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent font-bold">Mental Health Professionals</span></div>
+                        <div class="text-lg mb-6">{{ t('guest.about.offer.for') }} <span class="bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent font-bold">{{ t('guest.about.offer.professionals.title') }}</span></div>
                         <div class="text-gray-600 text-base text-justify space-y-4">
                             <p class="leading-relaxed">
-                                <strong>Share your expertise</strong> through meaningful posts on our dedicated mental health platform. 
-                                Build your professional presence while contributing to a community focused on mental wellness and healing.
+                                <strong>{{ t('guest.about.offer.professionals.share_lead') }}</strong> {{ t('guest.about.offer.professionals.share_body') }}
                             </p>
                             <p class="leading-relaxed">
-                                <strong>Connect with those who need you most.</strong> Send or receive therapy requests, offer both 
-                                individual and group sessions, and set your own terms—whether free, paid, or donation-based. 
-                                Your flexibility helps make mental health support accessible to everyone.
+                                <strong>{{ t('guest.about.offer.professionals.connect_lead') }}</strong> {{ t('guest.about.offer.professionals.connect_body') }}
                             </p>
                             <p class="leading-relaxed bg-blue-50 p-3 rounded-lg">
-                                <strong>Professional Growth:</strong> Even with free sessions, receive donations and build lasting 
-                                relationships with clients who value your expertise and dedication to their mental health journey.
+                                <strong>{{ t('guest.about.offer.professionals.growth_lead') }}</strong> {{ t('guest.about.offer.professionals.growth_body') }}
                             </p>
                         </div>
                     </div>
@@ -233,12 +226,12 @@ async function getStats() {
                         </svg>
                     </div>
                     
-                    <div class="bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent font-bold text-2xl">Meet the Founder</div>
+                    <div class="bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent font-bold text-2xl">{{ t('guest.about.founder.title') }}</div>
 
                     <div class="text-gray-600 text-lg mt-4 font-medium relative">
                         <div class="flex justify-start items-center space-x-3">
-                            <Avatar :src="robertAvatar ?? ''" class="" :alt="'counsellor avatar'"/>
-                            <div class="font-bold text-base ">Robert Amoah</div>
+                            <Avatar :src="robertAvatar ?? ''" class="" :alt="t('guest.about.founder.avatar_alt')"/>
+                            <div class="font-bold text-base ">{{ t('guest.about.founder.name') }}</div>
                         </div>
                         <div class="flex justify-start items-start space-x-3 mt-4">
 
@@ -266,7 +259,7 @@ async function getStats() {
                     </div>
 
                     <p class="text-gray-600 text-base mt-8 text-justify">
-                        A software engineer with experience in full-stack web development.
+                        {{ t('guest.about.founder.bio') }}
                     </p>
                 </div>
             </div>
@@ -280,19 +273,15 @@ async function getStats() {
                         </svg>
                     </div>
                     
-                    <div class="bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent font-bold text-2xl">Our Story</div>
+                    <div class="bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent font-bold text-2xl">{{ t('guest.about.story.title') }}</div>
 
-                    <div class="text-gray-600 text-lg mt-4 font-medium italic">"Sometimes our greatest challenges become the foundation for our most meaningful contributions."</div>
+                    <div class="text-gray-600 text-lg mt-4 font-medium italic">{{ t('guest.about.story.quote') }}</div>
 
                     <p class="text-gray-600 text-sm mt-8 text-justify">
-                        I was expectant of a positive result from the selection process of a program in which I was very much interested. Throughout the selection process, I gave my all and I was very certain about getting picked for the program.
-                        To me, it was a lifechanging opportunity. After the fourth selection stage (the stages being five), I suddenly stopped hearing from the coordinator, even after leaving numerous texts in her DM. After a while it dawned on me. I could not get into the program! This broke me. Yes, I know I am not some wood to be broken, but you get it.
-                        Everything seemed alright till I suddenly couldn't get myself to do anything. This took weeks. It was a terrible experience. I was <strong>depressed</strong> and I couldn't do anything about it.
+                        {{ t('guest.about.story.setback_start') }} <strong>{{ t('guest.about.story.setback_emphasis') }}</strong> {{ t('guest.about.story.setback_end') }}
                     </p>
                     <p class="text-gray-600 text-sm mt-2 text-justify">
-                        I know myself to be strong, and so I could not bring myself to finding someone with whom to talk. I cannot tell if I was simply shy or too proud. The issue persisted for weeks.
-                        This led to me deferring from an online software engineering program. Even when I finally got myself out with a smiling face, I still had a worried mind.
-                        It was in this abyss that the idea to have a platform that can help individuals, like myself, with mental health issues, popped up in my mind. The question whose answer birthed this application was: <strong>Could there be a platform which allowed individuals stay anonymous and still seek help from professionals?</strong>
+                        {{ t('guest.about.story.idea_start') }} <strong>{{ t('guest.about.story.idea_question') }}</strong>
                     </p>
                 </div>
             </div>
@@ -300,7 +289,7 @@ async function getStats() {
             <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
                 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg min-h-[50vh] p-4">
                     <div class="mt-4 ml-2 text-2xl font-bold w-fit bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent uppercase">
-                        Testimonials
+                        {{ t('guest.about.testimonials.title') }}
                     </div>
 
                     <div class="mt-10 mb-5 sm:grid sm:grid-cols-2 sm:space-x-3 space-y-3 sm:space-y-0" v-if="testimonials.length">
@@ -320,11 +309,11 @@ async function getStats() {
                     </div>
 
                     <div v-else class="text-sm text-gray-600 mt-8 w-[90%] sm:w-[80%] mx-auto">
-                        No testimonials to show for now. {{ user ? 'If you feel this app has had an impact, do share a testimonial' : 'You may have a look around the app and you may want to testify soon'}}.
+                        {{ t('guest.about.testimonials.empty') }} {{ user ? t('guest.about.testimonials.empty_user') : t('guest.about.testimonials.empty_guest') }}
                     </div>
 
                     <div class="flex p-2 justify-end mt-4 w-[90%] sm:w-[80%] mx-auto" v-if="user">
-                        <PrimaryButton @click="() => showModal('testimonial')">add testimonial</PrimaryButton>
+                        <PrimaryButton @click="() => showModal('testimonial')">{{ t('guest.about.testimonials.add') }}</PrimaryButton>
                     </div>
                 </div>
             </div>
@@ -332,7 +321,7 @@ async function getStats() {
             <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
                 <div class="overflow-hidden shadow-sm sm:rounded-lg min-h-[50vh] p-4">
                     <div class="mt-4 ml-2 text-2xl font-bold w-fit bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent uppercase">
-                        Features
+                        {{ t('guest.about.features.title') }}
                     </div>
 
                     <div v-if="features.length" class="mt-8">
@@ -350,19 +339,19 @@ async function getStats() {
                         </div>
                     </div>
 
-                    <div class="w-full text-sm text-gray-600 text-center my-2">no features</div>
+                    <div class="w-full text-sm text-gray-600 text-center my-2">{{ t('guest.about.features.empty') }}</div>
                 </div>
             </div>
 
             <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
                 <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg min-h-[50vh] p-4">
                     <div class="mt-4 ml-2 text-2xl font-bold w-fit bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent uppercase">
-                        Statistics
+                        {{ t('guest.about.stats.title') }}
                     </div>
 
                     <div class="mt-10 mb-5">
                         <div class="w-full text-pretty text-center">
-                            <div class="text-lg uppercase text-center"><span class="bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent font-bold">Users</span></div>
+                            <div class="text-lg uppercase text-center"><span class="bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent font-bold">{{ t('guest.about.stats.users') }}</span></div>
                             <div class="w-full flex justify-center items-center">
                                 <div class="w-8 h-1 bg-gray-400 rounded mb-2"></div>
                             </div>
@@ -374,7 +363,7 @@ async function getStats() {
 
                     <div class="mt-10 mb-5">
                         <div class="w-full text-pretty text-center">
-                            <div class="text-lg uppercase text-center"><span class="bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent font-bold">Counsellors</span></div>
+                            <div class="text-lg uppercase text-center"><span class="bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent font-bold">{{ t('guest.about.stats.counsellors') }}</span></div>
                             <div class="w-full flex justify-center items-center">
                                 <div class="w-20 h-1 bg-gray-400 rounded mb-2"></div>
                             </div>
@@ -386,7 +375,7 @@ async function getStats() {
 
                     <div class="mt-10 mb-5">
                         <div class="w-full text-pretty text-center">
-                            <div class="text-lg uppercase text-center"><span class="bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent font-bold">Therapies</span></div>
+                            <div class="text-lg uppercase text-center"><span class="bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent font-bold">{{ t('guest.about.stats.therapies') }}</span></div>
                             <div class="w-full flex justify-center items-center">
                                 <div class="w-16 h-1 bg-gray-400 rounded mb-2"></div>
                             </div>
@@ -399,7 +388,7 @@ async function getStats() {
             <!-- Call to Action -->
             <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-12">
                 <div class="overflow-hidden p-4 py-8 text-center">
-                    <p class="text-gray-600 text-lg">Your mental wellness journey starts with a single conversation.</p>
+                    <p class="text-gray-600 text-lg">{{ t('guest.about.closing') }}</p>
                 </div>
             </div>
 
