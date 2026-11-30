@@ -4,6 +4,7 @@ import MiniTherapyComponent from '@/Components/MiniTherapyComponent.vue'
 import MiniGroupTherapyComponent from '@/Components/MiniGroupTherapyComponent.vue'
 import { Head } from '@inertiajs/vue3'
 import { onBeforeMount, ref } from 'vue'
+import { t } from '@/Support/i18n'
 
 const props = defineProps({
   therapies: { default: () => ({ data: [], links: {}, meta: {} }) }
@@ -60,12 +61,12 @@ function joinedGroup(group, { joined, membersCount }) {
 </script>
 
 <template>
-  <Head title="Public Therapies" />
+  <Head :title="t('guest.public_therapies.title')" />
 
   <AuthenticatedLayout>
     <template #header>
       <h2 class="font-semibold text-xl text-gray-800 leading-tight">
-        Public Therapies
+        {{ t('guest.public_therapies.title') }}
       </h2>
     </template>
 
@@ -74,7 +75,7 @@ function joinedGroup(group, { joined, membersCount }) {
         <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
           <div class="p-6">
             <div class="text-gray-900 text-lg font-semibold mb-6">
-              Discover Available Therapy Sessions
+              {{ t('guest.public_therapies.heading') }}
             </div>
             
             <div v-if="loading" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
@@ -97,11 +98,11 @@ function joinedGroup(group, { joined, membersCount }) {
             </div>
 
             <div v-if="!therapies.data.length && !loading" class="text-center text-gray-600 py-12">
-              No public therapies available at the moment.
+              {{ t('guest.public_therapies.empty') }}
             </div>
 
             <div v-if="loading" class="text-center text-blue-600 py-8">
-              Loading therapies...
+              {{ t('guest.public_therapies.loading') }}
             </div>
 
             <div v-if="therapies.page > 0 && !loading" class="text-center mt-8">
@@ -109,12 +110,12 @@ function joinedGroup(group, { joined, membersCount }) {
                 @click="getTherapies"
                 class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
               >
-                Load More
+                {{ t('guest.public_therapies.load_more') }}
               </button>
             </div>
 
             <div v-if="therapies.page === 0 && therapies.data.length" class="text-center text-gray-500 mt-8">
-              No more therapies to load
+              {{ t('guest.public_therapies.no_more') }}
             </div>
           </div>
         </div>

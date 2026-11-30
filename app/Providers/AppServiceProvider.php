@@ -18,6 +18,7 @@ use Illuminate\Auth\Events\CurrentDeviceLogout;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Auth\Events\Registered;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Contracts\Validation\UncompromisedVerifier;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Events\DiagnosingHealth;
@@ -26,6 +27,7 @@ use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Markdown;
 use Illuminate\Notifications\Events\NotificationSent;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Lang;
@@ -63,6 +65,20 @@ class AppServiceProvider extends ServiceProvider
     {
         // SCRUM-424 (ops review): a two-factor reset by the team only applies once its warning email went out.
         Event::listen(NotificationSent::class, fn (NotificationSent $event) => TwoFactorResetRequestedNotification::markSent($event));
+
+        // SCRUM-482: the password-reset email worded from lang/{locale}/mail.php (Laravel's own English, as real keys),
+        // in the recipient's language like every notification. The link is built exactly as ResetPassword builds it.
+        // toMailUsing replaces the whole mail, so a ResetPassword::createUrlUsing() callback would be ignored: change the
+        // reset link here.
+        ResetPassword::toMailUsing(fn (object $notifiable, string $token) => (new MailMessage)
+            ->subject(__('mail.reset_password.subject'))
+            ->line(__('mail.reset_password.reason'))
+            ->action(__('mail.reset_password.action'), url(route('password.reset', [
+                'token' => $token,
+                'email' => $notifiable->getEmailForPasswordReset(),
+            ], false)))
+            ->line(__('mail.reset_password.expiry', ['count' => config('auth.passwords.'.config('auth.defaults.passwords').'.expire')]))
+            ->line(__('mail.reset_password.not_you')));
 
         // SCRUM-35: the policy every new password meets (PasswordRules adds "not your username or email").
         Password::defaults(function () {

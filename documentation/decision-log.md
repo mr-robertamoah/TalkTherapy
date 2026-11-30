@@ -14562,3 +14562,50 @@ User decisions (2026-11-27), and the judgment calls of the first slice (SCRUM-47
   `legal_reviewed`), Journal, Help chat, Suspended, Links/Confirm, the counsellor dashboard, organisation pages, admin,
   and every therapy/session/group component. `commissionFree.js` deliberately stays on UTC with its GMT label
   (SCRUM-468) and is not routed through `format.js`; `RequestBadge`'s fixed `en-GB`/UTC month stays too.
+
+---
+
+## SCRUM-482 — guest, auth, privacy and help-now strings (TT-9.3d, 2026-11-30)
+
+- **Group names:** `guest` (About, Find Therapy), `auth_pages` (the six Breeze auth pages plus what only they show:
+  `GoogleSignInButton`, `OrDivider`, `PasswordHints`), `legal` (Privacy), `safety` (everything in
+  `Components/HelpNow`), `mail` (the verify-email and password-reset emails), and `common` gained `app.name` and
+  `errors.generic`. Not nested in Laravel's own `auth` group: that one is server-only (never shipped to the browser),
+  so the pages couldn't read it. `mail` joins the server-only list in `localeMessages.js`.
+- **The generic failure message is `common.errors.generic`, shipped to the browser** rather than in a server-only group:
+  it's one ~60-byte line, and a dozen pages show the very same words themselves (UnifiedTherapy, TherapyChat, ...), so
+  their later slices can use this key instead of adding a copy.
+- **Password-reset email:** still Laravel's `ResetPassword` (tests assert that class), worded through
+  `ResetPassword::toMailUsing()` in `AppServiceProvider` with `mail.reset_password.*` keys and the identical English;
+  the link is built exactly as Laravel builds it. Like every notification it renders in the recipient's language
+  (SCRUM-479). The shared mail layout (`resources/views/vendor/notifications`, "Hello!", "Regards") is not in scope.
+- **Throttle messages:** `LoginRequest` already used `trans('auth.throttle')`. The password-form limit in
+  `bootstrap/app.php` ("Too many tries...", shown on Confirm Password and the profile forms) is now `auth.too_many_tries`
+  -- server-worded, so in Laravel's server-only `auth` group.
+- **Mixed markup:** no `v-html` with translated text. A sentence with bold words or a link is split into keys around
+  the element (`…_start` / `…_end`, `…_lead` / `…_body`), keeping the original spacing and punctuation -- a few keys
+  therefore begin with a comma (`legal.privacy.sharing.administrators_body` is ", as described below."). The brand in
+  bold on About is `common.app.name`. A rendered-text comparison of every changed template (old vs new, English, each
+  branch) came out identical, apart from leading/trailing spaces inside two flex-item links on Login (not visible).
+- **Privacy / help-now through `<LocalizedText>`:** text-only elements became `<LocalizedText as="h2|p|li|…">`, so the
+  DOM is the same element; inline pieces are `<span>`s. Labels built in script (report reasons, ring notices) use `t()`,
+  the reasons carry `langFor()`. `EmergencyNumbersPanel`'s `heading` / `countryLabel` props now default to null and fall
+  back to `safety.numbers.*` (callers passing their own text are unchanged).
+- **Crisis-term check exempts two named privacy lines** (`legal.privacy.urgent.request`, `legal.privacy.safety_flags.raised`):
+  they describe urgent help and safety concerns rather than give it. Named keys, not all of `legal.*` (security review):
+  `legal` unlocks on a legal review, not a counsellor's, so new crisis wording there still fails the check.
+- **HelpNowRoot:** "A counsellor is with you." now also shows when `counsellorName` is an empty string (was only null).
+  With `:name is with you.` an empty name would read " is with you.".
+- **Not in this slice:** `SafetyFlagModal` still passes English props (`heading="Emergency services"`) to
+  `EmergencyNumbersPanel`; it moves with the Safety components' slice. Split sentences (`…_start`/`…_end`) fix the
+  English word order around a bold or linked word; later slices should prefer one line with a placeholder.
+- **Welcome.vue deferred:** it is Breeze's unrouted placeholder (the `/` route that rendered it is commented out in
+  `routes/web.php`) with Laravel marketing copy. Translating it would add its lines to every English user's bundle for
+  a page nobody can reach; it stays as is and out of the enforced lint list. Deleting it is a separate chore.
+- **Raw-text lint enforced** for this slice's files (`ENFORCED` in `tests/js/rawTextLint.test.mjs`); later slices append.
+  Everything else stays warning-only; admin stays skipped.
+- **Bundle:** English is bundled with the app (SCRUM-480's design), so text moved out of lazily loaded pages now ships
+  with every page: main chunk 554.73 kB / 186.96 kB gzip before, 590.78 kB / 198.04 kB after (+~11 kB gzip, ~6%);
+  the Privacy chunk went from 23.8 kB to 14.2 kB. `legal` is most of it (~21.6 kB raw / ~6.8 kB gzip as JSON).
+  Follow-up **SCRUM-487** loads page-only groups (`legal`) with their page instead of with the app -- it changes the
+  SCRUM-480 loader and the review gate, so it gets its own ticket and review.

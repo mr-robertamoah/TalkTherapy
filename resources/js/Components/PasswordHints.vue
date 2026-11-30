@@ -3,6 +3,7 @@
 // passwordPolicy prop), so the two can't drift.
 import { computed } from 'vue'
 import { usePage } from '@inertiajs/vue3'
+import { t } from '@/Support/i18n'
 
 defineProps({
     id: { type: String, default: 'password-hints' },
@@ -13,8 +14,8 @@ const policy = computed(() => usePage().props.passwordPolicy)
 
 <template>
     <ul v-if="policy" :id="id" class="mt-2 list-disc space-y-0.5 pl-5 text-xs text-gray-600">
-        <li>At least {{ policy.min }} characters, with letters and numbers. A few words together work well.</li>
-        <li>Not your username or email.</li>
-        <li v-if="policy.uncompromised">Not one that has turned up in a known data breach.</li>
+        <li>{{ t('auth_pages.password_hints.length', { min: policy.min }) }}</li>
+        <li>{{ t('auth_pages.password_hints.not_identity') }}</li>
+        <li v-if="policy.uncompromised">{{ t('auth_pages.password_hints.not_breached') }}</li>
     </ul>
 </template>

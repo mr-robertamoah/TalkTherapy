@@ -8,6 +8,7 @@ import PasswordHints from '@/Components/PasswordHints.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
+import { t } from '@/Support/i18n';
 
 defineProps({
     // SCRUM-454: "Continue with Google" -- only when it's switched on and configured.
@@ -32,7 +33,7 @@ const submit = () => {
 
 <template>
     <GuestLayout>
-        <Head title="Register" />
+        <Head :title="t('auth_pages.register.title')" />
 
         <template v-if="googleSignIn">
             <GoogleSignInButton :href="route('auth.google.redirect')" />
@@ -41,7 +42,7 @@ const submit = () => {
 
         <form @submit.prevent="submit">
             <div>
-                <InputLabel for="username" value="Username" />
+                <InputLabel for="username" :value="t('auth_pages.fields.username')" />
 
                 <TextInput
                     id="username"
@@ -57,7 +58,7 @@ const submit = () => {
             </div>
 
             <div class="mt-4">
-                <InputLabel for="password" value="Password" />
+                <InputLabel for="password" :value="t('auth_pages.fields.password')" />
 
                 <TextInput
                     id="password"
@@ -74,7 +75,7 @@ const submit = () => {
             </div>
 
             <div class="mt-4">
-                <InputLabel for="password_confirmation" value="Confirm Password" />
+                <InputLabel for="password_confirmation" :value="t('auth_pages.fields.confirm_password')" />
 
                 <TextInput
                     id="password_confirmation"
@@ -93,11 +94,11 @@ const submit = () => {
                     :href="route('login')"
                     class="underline text-sm text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
                 >
-                    Already registered?
+                    {{ t('auth_pages.register.login_link') }}
                 </Link>
 
                 <PrimaryButton class="ms-4 text-nowrap" :class="{ 'opacity-25': form.processing }" :disabled="form.processing">
-                    Register
+                    {{ t('auth_pages.register.submit') }}
                 </PrimaryButton>
             </div>
         </form>

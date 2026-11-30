@@ -30,7 +30,7 @@ class FailureResponse
     // Decided from the resolved status, so an uncoded exception never shows its raw message.
     public static function message(Throwable $th, int $status): string
     {
-        return $status == 500 ? 'Something unfortunate happened. Please try again shortly.' : $th->getMessage();
+        return $status == 500 ? __('common.errors.generic') : $th->getMessage();
     }
 
     // SCRUM-288: a stable code for a refusal the frontend must tell apart (HasErrorCode), only for the

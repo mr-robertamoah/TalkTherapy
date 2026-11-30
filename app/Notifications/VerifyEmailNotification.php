@@ -65,16 +65,16 @@ class VerifyEmailNotification extends Notification implements ShouldQueue
      */
     protected function buildMailMessage($url)
     {
-        // SCRUM-41: why it matters, and how long the link lasts.
+        // SCRUM-41: why it matters, and how long the link lasts. SCRUM-482: worded in lang/{locale}/mail.php.
         $minutes = Config::get('auth.verification.expire', 60);
 
         return (new MailMessage)
-            ->subject(Lang::get('Verify your email for TalkTherapy'))
-            ->line(Lang::get('Please confirm this is your email address.'))
-            ->line(Lang::get('Once it is verified, we can email you session reminders and other updates, you can reset your password if you forget it, and you can start a therapy.'))
-            ->action(Lang::get('Verify Email Address'), $url)
-            ->line(Lang::get('This link works for :minutes minutes. If it has expired, ask for a new one from your profile.', ['minutes' => $minutes]))
-            ->line(Lang::get('If you did not add this email to a TalkTherapy account, you can ignore this message.'));
+            ->subject(Lang::get('mail.verify_email.subject'))
+            ->line(Lang::get('mail.verify_email.confirm'))
+            ->line(Lang::get('mail.verify_email.why'))
+            ->action(Lang::get('mail.verify_email.action'), $url)
+            ->line(Lang::get('mail.verify_email.expiry', ['minutes' => $minutes]))
+            ->line(Lang::get('mail.verify_email.not_you'));
     }
 
     /**

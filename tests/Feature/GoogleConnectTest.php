@@ -444,11 +444,14 @@ test('the downloaded copy says the same, and never holds the Google id', functio
 });
 
 test('/privacy says what Google sign-in keeps, and how to disconnect it', function () {
+    // SCRUM-482: the wording lives in lang/en/legal.php.
     $privacy = file_get_contents(resource_path('js/Pages/Privacy.vue'));
+    $wording = __('legal.privacy.google');
 
     expect($privacy)->toContain('id="google-sign-in"')
-        ->and($privacy)->toContain('Google account\'s id and when you connected it')
-        ->and($privacy)->toContain('disconnect Google from your profile');
+        ->and($privacy)->toContain('legal.privacy.google.keep_body')
+        ->and($wording['keep_body'])->toContain('Google account\'s id and when you connected it')
+        ->and($wording['disconnect_body'])->toContain('disconnect Google from your profile');
     $this->get(route('privacy'))->assertOk();
 });
 

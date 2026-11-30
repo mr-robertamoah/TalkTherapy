@@ -16,5 +16,7 @@ return [
     'failed' => 'These credentials do not match our records.',
     'password' => 'The provided password is incorrect.',
     'throttle' => 'Too many login attempts. Please try again in :seconds seconds.',
+    // SCRUM-482: the limit on forms that check a password (bootstrap/app.php), shown under the field.
+    'too_many_tries' => 'Too many tries. Please wait a minute and try again.',
 
 ];

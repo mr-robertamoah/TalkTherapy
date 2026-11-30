@@ -9,6 +9,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
+import { t } from '@/Support/i18n';
 
 defineProps({
     canResetPassword: {
@@ -49,13 +50,13 @@ const submit = () => {
 
 <template>
     <GuestLayout>
-        <Head title="Log in" />
+        <Head :title="t('auth_pages.login.title')" />
 
         <div v-if="status" class="mb-4 font-medium text-sm text-green-600">
             {{ status }}
         </div>
         <div v-else-if="sessionEnded" role="status" class="mb-4 rounded-md border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
-            Your session ended. Please sign in again.
+            {{ t('auth_pages.login.session_ended') }}
         </div>
 
         <div v-if="googleError" role="alert" class="mb-4 rounded-md border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
@@ -69,7 +70,7 @@ const submit = () => {
 
         <form @submit.prevent="submit">
             <div v-if="useUsername">
-                <InputLabel for="username" value="Username" />
+                <InputLabel for="username" :value="t('auth_pages.fields.username')" />
 
                 <TextInput
                     id="username"
@@ -85,7 +86,7 @@ const submit = () => {
             </div>
 
             <div v-if="!useUsername">
-                <InputLabel for="email" value="Email" />
+                <InputLabel for="email" :value="t('auth_pages.fields.email')" />
 
                 <TextInput
                     id="email"
@@ -101,7 +102,7 @@ const submit = () => {
             </div>
 
             <div class="mt-4">
-                <InputLabel for="password" value="Password" />
+                <InputLabel for="password" :value="t('auth_pages.fields.password')" />
 
                 <TextInput
                     id="password"
@@ -118,14 +119,14 @@ const submit = () => {
             <div class="block mt-4">
                 <label class="flex items-center">
                     <Checkbox name="use username" v-model:checked="useUsername" />
-                    <span class="ms-2 text-sm text-gray-600">Login with username</span>
+                    <span class="ms-2 text-sm text-gray-600">{{ t('auth_pages.login.use_username') }}</span>
                 </label>
             </div>
 
             <div class="block mt-4">
                 <label class="flex items-center">
                     <Checkbox name="remember" v-model:checked="form.remember" />
-                    <span class="ms-2 text-sm text-gray-600">Remember me</span>
+                    <span class="ms-2 text-sm text-gray-600">{{ t('auth_pages.login.remember') }}</span>
                 </label>
             </div>
 
@@ -134,7 +135,7 @@ const submit = () => {
                     :href="route('register')"
                     class="underline text-sm mr-2 text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
                 >
-                    Want to register?
+                    {{ t('auth_pages.login.register_link') }}
                 </Link>
 
                 <Link
@@ -142,11 +143,11 @@ const submit = () => {
                     :href="route('password.request')"
                     class="underline text-sm text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
                 >
-                    Forgot your password?
+                    {{ t('auth_pages.login.forgot_link') }}
                 </Link>
 
                 <PrimaryButton class="ms-4 text-nowrap" :class="{ 'opacity-25': form.processing }" :disabled="form.processing">
-                    Log in
+                    {{ t('auth_pages.login.submit') }}
                 </PrimaryButton>
             </div>
         </form>

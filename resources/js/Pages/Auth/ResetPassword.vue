@@ -6,6 +6,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import { Head, useForm } from '@inertiajs/vue3';
+import { t } from '@/Support/i18n';
 
 const props = defineProps({
     email: {
@@ -39,7 +40,7 @@ const submit = () => {
 
 <template>
     <GuestLayout>
-        <Head title="Reset Password" />
+        <Head :title="t('auth_pages.reset_password.title')" />
 
         <p v-if="otherAccount" role="alert" class="rounded-md border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
             {{ otherAccount }}
@@ -47,7 +48,7 @@ const submit = () => {
 
         <form v-else @submit.prevent="submit">
             <div>
-                <InputLabel for="email" value="Email" />
+                <InputLabel for="email" :value="t('auth_pages.fields.email')" />
 
                 <TextInput
                     id="email"
@@ -63,7 +64,7 @@ const submit = () => {
             </div>
 
             <div class="mt-4">
-                <InputLabel for="password" value="Password" />
+                <InputLabel for="password" :value="t('auth_pages.fields.password')" />
 
                 <TextInput
                     id="password"
@@ -80,7 +81,7 @@ const submit = () => {
             </div>
 
             <div class="mt-4">
-                <InputLabel for="password_confirmation" value="Confirm Password" />
+                <InputLabel for="password_confirmation" :value="t('auth_pages.fields.confirm_password')" />
 
                 <TextInput
                     id="password_confirmation"
@@ -96,7 +97,7 @@ const submit = () => {
 
             <div class="flex items-center justify-end mt-4">
                 <PrimaryButton :class="{ 'opacity-25': form.processing }" :disabled="form.processing">
-                    Reset Password
+                    {{ t('auth_pages.reset_password.submit') }}
                 </PrimaryButton>
             </div>
         </form>
