@@ -73,7 +73,8 @@ watchEffect(() => {
   }
 
   // SCRUM-427: back from the link confirming a new email (signed in).
-  // SCRUM-483: worded only when shown, so a late-arriving language swaps in just the message on screen.
+  // SCRUM-483: worded only when shown, so the effect below depends on the locale only on a page with such a status
+  // (a late-arriving language there re-shows that page's flash alerts -- accepted, see the decision log).
   const emailChange = {
     'email-change-confirmed': ['successs', () => t('layout.alerts.email_change.confirmed')],
     'email-change-waiting': ['successs', () => t('layout.alerts.email_change.waiting')],

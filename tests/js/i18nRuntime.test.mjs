@@ -13,7 +13,7 @@ globalThis.document = { documentElement: { lang: 'ak', setAttribute(name, value)
 process.env.LARAVEL_VUE_I18N_HAS_PHP = '1'
 
 const { I18n } = await import('laravel-vue-i18n')
-const { escapeReplacements, fellBack, i18nOptions } = await import('../../resources/js/Support/localeMessages.js')
+const { fellBack, i18nOptions, replaceOnce } = await import('../../resources/js/Support/localeMessages.js')
 
 const SUPPORTED = [
     { code: 'en', label: 'English', safetyReviewed: true, legalReviewed: true },
@@ -104,10 +104,10 @@ describe('the loader through laravel-vue-i18n', () => {
         assert.equal(i18n.trans('safety.help.call_now'), 'Call now')
     })
 
-    it('a $ in a replacement value comes out as itself once escaped', async () => {
+    it('replacements filled by replaceOnce, not the library: a $ or another placeholder in a value stays as typed', async () => {
         const { i18n } = await boot('en')
-        assert.equal(i18n.trans('common.greeting', escapeReplacements({ name: '$& $1' })), 'Hello $& $1')
-        // Unescaped, the library would read it as a pattern.
+        assert.equal(replaceOnce(i18n.trans('common.greeting'), { name: '$& $1 :name' }), 'Hello $& $1 :name')
+        // Left to the library, the value would be read as a pattern.
         assert.notEqual(i18n.trans('common.greeting', { name: '$&' }), 'Hello $&')
     })
 })
