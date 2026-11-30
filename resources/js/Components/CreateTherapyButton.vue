@@ -6,6 +6,7 @@ import PrimaryButton from "./PrimaryButton.vue";
 import MiniModal from "./MiniModal.vue";
 import IndividualTherapyFormModal from "./IndividualTherapyFormModal.vue";
 import GroupTherapyFormModal from "./GroupTherapyFormModal.vue";
+import { t } from "@/Support/i18n";
 
 const { modalData, closeModal, showModal } = useModal()
 
@@ -35,7 +36,7 @@ function clickedCreate() {
 
 <template>
     <div>
-        <PrimaryButton @click="clickedCreate" class="capitalize text-center text-nowrap">create therapy</PrimaryButton>
+        <PrimaryButton @click="clickedCreate" class="capitalize text-center text-nowrap">{{ t('layout.create_therapy.button') }}</PrimaryButton>
         
         <IndividualTherapyFormModal
             :show="modalData.show && modalData.type == 'individual'"
@@ -53,19 +54,19 @@ function clickedCreate() {
             @close="closeModal"
         >
             <div class="text-center text-sm text-gray-600 mb-4 mt-2">
-                Which kind of therapy are you looking for?
+                {{ t('layout.create_therapy.question') }}
             </div>
             <div class="flex flex-col justify-center items-center">
                 <PrimaryButton @click="() => {
                     closeModal()
                     showModal('individual')
                     }" class="mb-4"
-                >individual therapy</PrimaryButton>
+                >{{ t('layout.create_therapy.individual') }}</PrimaryButton>
                 <PrimaryButton @click="() => {
                     closeModal()
                     showModal('group')
                     }"
-                >group therapy</PrimaryButton>
+                >{{ t('layout.create_therapy.group') }}</PrimaryButton>
             </div>
         </MiniModal>
     </div>

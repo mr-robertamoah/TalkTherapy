@@ -11,6 +11,8 @@ return [
     // pages that show the same words themselves can use this line too.
     'errors' => [
         'generic' => 'Something unfortunate happened. Please try again shortly.',
+        // SCRUM-483: the same message as many dialogs word it themselves ("later").
+        'try_later' => 'Something unfortunate happened. Please try again later.',
     ],
     'locale' => [
         'label' => 'Language',

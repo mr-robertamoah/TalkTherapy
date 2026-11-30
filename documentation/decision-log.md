@@ -14609,3 +14609,51 @@ User decisions (2026-11-27), and the judgment calls of the first slice (SCRUM-47
   the Privacy chunk went from 23.8 kB to 14.2 kB. `legal` is most of it (~21.6 kB raw / ~6.8 kB gzip as JSON).
   Follow-up **SCRUM-487** loads page-only groups (`legal`) with their page instead of with the app -- it changes the
   SCRUM-480 loader and the review gate, so it gets its own ticket and review.
+
+---
+
+## SCRUM-483 — layout, nav, footer and shared-component strings (TT-9.3e, 2026-11-30)
+
+- **Group names:** `layout` for the signed-in layout and everything it shows on every page -- nav and menus (desktop
+  dropdown, mobile nav, signed-out links), the layout's own alerts, the notification bell, the email-verification
+  notice, the footer and its Contact Us dialog, `CreateTherapyButton` and `BecomeCounsellorButton` (both in the nav;
+  the latter also on Profile, which passes no text). `ui` for generic shared components with text of their own: the
+  alert's close mark (`ui.close_mark`, "x") and the guided-tour `HelpButton` / `HelpModal`. `common.errors.try_later`
+  is the "...Please try again later." variant that two of these dialogs (and many pages) word themselves -- kept
+  separate from `common.errors.generic` ("shortly") so the English stays byte-for-byte.
+- **GuestLayout** had no text (already in the enforced list from SCRUM-482). `Components/AuthenticatedLayout.vue` is
+  an old, unimported copy of the layout -- left alone.
+- **Layout alerts:** the email-verified / email-change messages are worded only when shown (the status map holds
+  functions, not strings), so the layout's `watchEffect` depends on the locale only while such an alert applies -- a
+  late-arriving language then re-words that alert instead of re-firing every alert. The live notification alerts
+  (session/discussion due, removed, invitation response) became whole lines with `:name` / `:for_name` / `:for_type` /
+  `:status` placeholders; the therapy kind word ("therapy" / "group therapy", "session" / "discussion") picks one of
+  two full lines rather than being a placeholder, so word order stays the translator's. `:for_type` and `:status` are
+  still the server's raw values (`Therapy`, `GroupTherapy`, `accepted`), as before. The old code's quirks (it reads
+  `notification.session.name` before checking for a discussion) are kept as they were -- mechanical diff.
+- **Mixed markup:** the email notice's "Please verify **address** so you don't miss..." is split
+  (`verify_start` / `verify_end`) around the bold address; everything else is a single line.
+- **BecomeCounsellorButton** `text` prop now defaults to null and falls back to `layout.become_counsellor.button` in a
+  `computed` (same pattern as SCRUM-482's `EmergencyNumbersPanel`), so a late locale swaps in.
+- **Contact Us:** the type options (`GENERAL`, `SPONSORSHIP`, `HELP`, `SUGGESTION`) and the "Contacting as
+  User/Counsellor" value are the values sent to the server and shown as-is -- left untranslated (as placeholders where
+  inside a sentence); labelling them needs a Select change, not a mechanical one.
+- **Excluded:** `TwoFactorRequirementNotice` (shown only to platform administrators -- admin UI stays English);
+  `RequestModal` and `RequestBadge` (the nav's Requests dialog is request/therapy content, not chrome -- with the
+  request picker in TT-9.3f or a later slice); `CounsellorCreationSteps` inside the become-counsellor dialog (counsellor
+  onboarding content, with Profile in TT-9.3g); `GuidedTour` / `Tour` (admin-authored tour steps); `Pagination` (its
+  labels come from the server's `pagination.*`, already translated there); the Therapy/GroupTherapy pages,
+  `UnifiedTherapy` and therapy components (TT-1.1 in flight) -- `Alert` and `HelpButton` are used there too, but only
+  the shared component files changed. There is no generic empty-state or toast component besides `Alert`.
+- **Raw-text lint:** the ten converted files plus the text-free shared ones the layout and first-language pages render
+  (`Modal`, `MiniModal`, `Dropdown`, `DropdownLink`, `NavLink`, `ResponsiveNavLink`, `StyledLink`, `FormLoader`,
+  the three buttons, `Pagination`, `ApplicationLogo`) are in `ENFORCED`, so none gains typed-in English later.
+- **Rendered-text comparison:** each changed template rendered old vs new through Vue SSR in English (63 scenarios:
+  guest / signed-in / on the login and about pages; unverified, no email, link sent, throttled; each email-change
+  status; user, counsellor at steps 1/2/4, admin; the create-therapy, contact and become-counsellor dialogs open,
+  minor without a full name; the bell closed with 0/3/12 unread, loading, failed, empty, mixed items, loading more;
+  the help button and its dialog; Contact Us as guest and counsellor) plus the layout's seven live alert messages
+  fired with sample payloads (including a `$1` in a name). Identical, apart from leading/trailing spaces just inside
+  a block or flex element where the text became a lone `{{ t() }}` (Vue drops whitespace-only nodes beside it) --
+  not visible, same as SCRUM-482 noted on Login.
+- **Bundle:** main chunk 590.80 kB / 198.02 kB gzip before, 598.27 kB / 199.93 kB after (+~1.9 kB gzip, ~1%).

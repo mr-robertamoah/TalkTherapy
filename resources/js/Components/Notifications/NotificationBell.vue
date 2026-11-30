@@ -9,6 +9,7 @@ import { router, usePage } from '@inertiajs/vue3'
 import useNotifications, { forUser } from '@/Composables/useNotifications'
 import useSafetyNotice from '@/Composables/useSafetyNotice'
 import useFormat from '@/Composables/useFormat'
+import { t } from '@/Support/i18n'
 
 const page = usePage()
 const { unread, available, items, nextCursor, loading, loadingMore, failed, panelOpen, refreshNotificationCount, loadFirst, loadMore, markRead, markAllRead } = useNotifications()
@@ -20,7 +21,7 @@ const button = ref(null)
 const heading = ref(null)
 
 const badge = computed(() => (unread.value > 9 ? '9+' : String(unread.value)))
-const label = computed(() => (unread.value > 0 ? `Notifications, ${unread.value} unread` : 'Notifications'))
+const label = computed(() => (unread.value > 0 ? t('layout.notifications.label_unread', { count: unread.value }) : t('layout.notifications.label')))
 const canMarkAll = computed(() => items.value.some((item) => !item.read && !item.safetyNotice))
 
 function when(value) {
@@ -186,24 +187,24 @@ watch(available, (isAvailable) => { if (!isAvailable) panelOpen.value = false })
             class="fixed inset-x-2 top-16 z-50 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 bg-white rounded-lg shadow-lg border border-gray-200 text-gray-900"
         >
             <div class="flex items-center justify-between gap-2 px-4 py-3 border-b border-gray-100">
-                <h2 id="notification-panel-title" ref="heading" tabindex="-1" class="text-base font-semibold focus:outline-none">Notifications</h2>
+                <h2 id="notification-panel-title" ref="heading" tabindex="-1" class="text-base font-semibold focus:outline-none">{{ t('layout.notifications.title') }}</h2>
                 <button
                     v-if="canMarkAll"
                     type="button"
                     class="text-sm text-indigo-700 hover:text-indigo-900 underline focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded"
                     @click="markAll"
-                >Mark all as read</button>
+                >{{ t('layout.notifications.mark_all') }}</button>
             </div>
 
             <div class="max-h-[70vh] sm:max-h-[28rem] overflow-y-auto">
-                <p v-if="loading" class="px-4 py-6 text-sm text-gray-500">Loading…</p>
+                <p v-if="loading" class="px-4 py-6 text-sm text-gray-500">{{ t('layout.notifications.loading') }}</p>
                 <div v-else-if="failed" class="px-4 py-6 text-sm text-gray-600 space-y-2">
-                    <p>Your notifications couldn't be loaded.</p>
-                    <button type="button" class="underline text-gray-800 hover:text-gray-900" @click="loadFirst">Try again</button>
+                    <p>{{ t('layout.notifications.failed') }}</p>
+                    <button type="button" class="underline text-gray-800 hover:text-gray-900" @click="loadFirst">{{ t('layout.notifications.retry') }}</button>
                 </div>
-                <p v-else-if="items.length === 0" class="px-4 py-6 text-sm text-gray-500">No notifications yet.</p>
+                <p v-else-if="items.length === 0" class="px-4 py-6 text-sm text-gray-500">{{ t('layout.notifications.empty') }}</p>
 
-                <ul v-else class="divide-y divide-gray-100" aria-label="Your notifications">
+                <ul v-else class="divide-y divide-gray-100" :aria-label="t('layout.notifications.list_label')">
                     <li v-for="item in items" :key="item.id" class="flex items-start gap-2 px-4 py-3" :class="item.read ? 'bg-white' : 'bg-indigo-50'">
                         <button
                             :id="itemButtonId(item)"
@@ -214,21 +215,21 @@ watch(available, (isAvailable) => { if (!isAvailable) panelOpen.value = false })
                             data-testid="notification-item"
                             @click="openItem(item)"
                         >
-                            <span v-if="!item.read" class="sr-only">Unread: </span>
+                            <span v-if="!item.read" class="sr-only">{{ t('layout.notifications.unread_prefix') }}</span>
                             <span class="block text-sm break-words" :class="item.read ? 'text-gray-700' : 'font-semibold text-gray-900'">{{ item.title }}</span>
                             <span v-if="item.message" class="block mt-0.5 text-sm text-gray-600 break-words line-clamp-3">{{ item.message }}</span>
                             <span class="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-gray-600">
                                 <span>{{ when(item.createdAt) }}</span>
-                                <span v-if="item.audience === 'counsellor'" class="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700">As counsellor</span>
-                                <span v-if="item.safetyNotice && !item.read">Opens the message</span>
+                                <span v-if="item.audience === 'counsellor'" class="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700">{{ t('layout.notifications.as_counsellor') }}</span>
+                                <span v-if="item.safetyNotice && !item.read">{{ t('layout.notifications.opens_message') }}</span>
                             </span>
                         </button>
                         <button
                             v-if="!item.read && !item.safetyNotice"
                             type="button"
                             class="shrink-0 p-1 rounded text-gray-500 hover:text-gray-800 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                            :aria-label="`Mark '${item.title}' as read`"
-                            title="Mark as read"
+                            :aria-label="t('layout.notifications.mark_one_label', { title: item.title })"
+                            :title="t('layout.notifications.mark_one_title')"
                             @click="markOne(item)"
                         >
                             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -245,7 +246,7 @@ watch(available, (isAvailable) => { if (!isAvailable) panelOpen.value = false })
                         :class="loadingMore ? 'text-gray-500 cursor-wait' : 'text-gray-800 hover:text-gray-900'"
                         :aria-disabled="loadingMore ? 'true' : 'false'"
                         @click="showMore"
-                    >{{ loadingMore ? 'Loading…' : 'Show more' }}</button>
+                    >{{ loadingMore ? t('layout.notifications.loading') : t('layout.notifications.show_more') }}</button>
                 </div>
             </div>
         </div>

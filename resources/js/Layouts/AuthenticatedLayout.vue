@@ -20,6 +20,7 @@ import NotificationBell from '@/Components/Notifications/NotificationBell.vue';
 import EmailVerificationNotice from '@/Components/EmailVerificationNotice.vue';
 import TwoFactorRequirementNotice from '@/Components/TwoFactorRequirementNotice.vue';
 import { notificationsChanged } from '@/Composables/useNotifications';
+import { t } from '@/Support/i18n';
 
 const { modalData, showModal, closeModal } = useModal()
 
@@ -67,19 +68,20 @@ watchEffect(() => {
       show: true,
       type: "successs",
       time: 5000,
-      message: "Your email is verified.",
+      message: t('layout.alerts.email_verified'),
     });
   }
 
   // SCRUM-427: back from the link confirming a new email (signed in).
+  // SCRUM-483: worded only when shown, so a late-arriving language swaps in just the message on screen.
   const emailChange = {
-    'email-change-confirmed': ['successs', 'Your new email address is confirmed.'],
-    'email-change-waiting': ['successs', 'Confirmed. The new address becomes your email in a couple of days -- your current address has been told.'],
-    'email-change-invalid': ['failed', 'That link is no longer valid -- the change may have been cancelled or replaced.'],
-    'email-change-taken': ['failed', 'That address is now used by another account, so the change was cancelled.'],
+    'email-change-confirmed': ['successs', () => t('layout.alerts.email_change.confirmed')],
+    'email-change-waiting': ['successs', () => t('layout.alerts.email_change.waiting')],
+    'email-change-invalid': ['failed', () => t('layout.alerts.email_change.invalid')],
+    'email-change-taken': ['failed', () => t('layout.alerts.email_change.taken')],
   }[page.props.verificationStatus];
   if (emailChange) {
-    setAlertData({ show: true, type: emailChange[0], time: 6000, message: emailChange[1] });
+    setAlertData({ show: true, type: emailChange[0], time: 6000, message: emailChange[1]() });
   }
 
   if (page.props.message?.length) {
@@ -128,8 +130,9 @@ watchEffect(() => {
             type = "discussion";
           }
 
+          const replacements = { for_type: notification.forType, name, for_name: notification.forName };
           setSuccessAlertData({
-            message: `The ${type} with name: '${name}' for ${notification.forType} with name: '${notification.forName}' is about to start in less than 30 minutes time. Visit the ${notification.forType} page by click this alert.`,
+            message: type == "session" ? t('layout.alerts.session_soon', replacements) : t('layout.alerts.discussion_soon', replacements),
             time: 20000,
             data: {
               [key]: notification.forId,
@@ -163,7 +166,7 @@ watchEffect(() => {
           if (notification.type == "discussion.counsellor.removed") {
 
             setSuccessAlertData({
-              message: `You have been removed from discussion regarding ${notification.forName} (${notification.forType})`,
+              message: t('layout.alerts.discussion_removed', { for_type: notification.forType, for_name: notification.forName }),
               time: 20000,
             });
           }
@@ -171,17 +174,18 @@ watchEffect(() => {
           if (notification.type == "discussion.due") {
 
             setSuccessAlertData({
-              message: `The discussion with name ${notification.discussion.name} regarding ${notification.forName} (${notification.forType}) is due.`,
+              message: t('layout.alerts.discussion_due', { for_type: notification.forType, name: notification.discussion.name, for_name: notification.forName }),
               time: 20000,
             });
           }
         })
         .listen(".discussion.request.response", (data) => {
           const key = data.forType == "Therapy" ? "therapyId" : "groupTherapyId";
+          const replacements = { counsellor: data.counsellorName ?? t('layout.alerts.a_counsellor'), status: data.status.toLowerCase(), for_name: data.forName };
 
           setSuccessAlertData({
             // SCRUM-372: this listener lacked its leading dot, so it never fired.
-            message: `${data.counsellorName ?? "A counsellor"} has ${data.status.toLowerCase()} your invitation to join the discussion "${data.forName}". Click this alert to visit the ${data.forType == "Therapy" ? "therapy" : "group therapy"}.`,
+            message: data.forType == "Therapy" ? t('layout.alerts.discussion_response_therapy', replacements) : t('layout.alerts.discussion_response_group', replacements),
             time: 20000,
             data: {
               [key]: data.forId,
@@ -270,7 +274,7 @@ function goToTherapy(data) {
                 <BecomeCounsellorButton
                   v-if="showBecomeCounsellorButton"
                   class="flex items-center"
-                  :text="'become counsellor'"
+                  :text="t('layout.nav.become_counsellor')"
                 />
               </div>
             </div>
@@ -311,7 +315,7 @@ function goToTherapy(data) {
                         v-if="route().current() !== 'profile.show'"
                         :href="route('profile.show')"
                       >
-                        User Profile
+                        {{ t('layout.nav.user_profile') }}
                       </DropdownLink>
                       <DropdownLink
                         v-if="showCounsellorLink"
@@ -319,19 +323,19 @@ function goToTherapy(data) {
                           route('counsellor.show', $page.props.auth.user?.counsellor.id)
                         "
                       >
-                        Counsellor Profile
+                        {{ t('layout.nav.counsellor_profile') }}
                       </DropdownLink>
                       <DropdownLink v-if="showTherapiesLink" :href="route('therapies')">
-                        Therapies
+                        {{ t('layout.nav.therapies') }}
                       </DropdownLink>
                       <DropdownLink v-if="showMyOrganizationsLink" :href="route('organizations.mine.dashboard')">
-                        My Organizations
+                        {{ t('layout.nav.my_organizations') }}
                       </DropdownLink>
                       <DropdownLink v-if="showDashboardLink" :href="route('counsellor.dashboard')">
-                        My Dashboard
+                        {{ t('layout.nav.my_dashboard') }}
                       </DropdownLink>
                       <DropdownLink v-if="showCalendarLink" :href="route('counsellor.calendar')">
-                        My Calendar
+                        {{ t('layout.nav.my_calendar') }}
                       </DropdownLink>
                       <div
                         v-if="showRequestLink"
@@ -342,22 +346,22 @@ function goToTherapy(data) {
                         "
                         class="cursor-pointer block w-full px-4 py-2 text-start text-sm leading-5 text-gray-700 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 transition duration-150 ease-in-out"
                       >
-                        Requests
+                        {{ t('layout.nav.requests') }}
                       </div>
                       <DropdownLink
                         v-if="showAdministratorLink"
                         :href="route('administrator')"
                       >
-                        Administrator
+                        {{ t('layout.nav.administrator') }}
                       </DropdownLink>
                       <DropdownLink
                         v-if="!route().current('about')"
                         :href="route('about')"
                       >
-                        About
+                        {{ t('layout.nav.about') }}
                       </DropdownLink>
                       <DropdownLink :href="route('logout')" method="post" as="button">
-                        Log Out
+                        {{ t('layout.nav.log_out') }}
                       </DropdownLink>
                     </template>
                   </Dropdown>
@@ -407,17 +411,17 @@ function goToTherapy(data) {
                 <StyledLink
                   :href="route('login')"
                   v-if="!route().current('login')"
-                  :text="'login'"
+                  :text="t('layout.nav.guest_login')"
                 />
                 <StyledLink
                   :href="route('register')"
                   v-if="!route().current('register')"
-                  :text="'register'"
+                  :text="t('layout.nav.guest_register')"
                 />
                 <StyledLink
                   :href="route('about')"
                   v-if="!route().current('about')"
-                  :text="'about'"
+                  :text="t('layout.nav.guest_about')"
                 />
               </div>
 
@@ -479,7 +483,7 @@ function goToTherapy(data) {
                         </ResponsiveNavLink> -->
             <BecomeCounsellorButton
               v-if="showBecomeCounsellorButton"
-              :text="'become counsellor'"
+              :text="t('layout.nav.become_counsellor')"
               class="ml-4"
             />
           </div>
@@ -501,25 +505,25 @@ function goToTherapy(data) {
                 v-if="route().current() !== 'profile.show'"
                 :href="route('profile.show')"
               >
-                User Profile
+                {{ t('layout.nav.user_profile') }}
               </ResponsiveNavLink>
               <ResponsiveNavLink
                 v-if="showCounsellorLink"
                 :href="route('counsellor.show', $page.props.auth.user?.counsellor.id)"
               >
-                Counsellor Profile
+                {{ t('layout.nav.counsellor_profile') }}
               </ResponsiveNavLink>
               <ResponsiveNavLink v-if="showTherapiesLink" :href="route('therapies')">
-                Therapies
+                {{ t('layout.nav.therapies') }}
               </ResponsiveNavLink>
               <ResponsiveNavLink v-if="showMyOrganizationsLink" :href="route('organizations.mine.dashboard')">
-                My Organizations
+                {{ t('layout.nav.my_organizations') }}
               </ResponsiveNavLink>
               <ResponsiveNavLink v-if="showDashboardLink" :href="route('counsellor.dashboard')">
-                My Dashboard
+                {{ t('layout.nav.my_dashboard') }}
               </ResponsiveNavLink>
               <ResponsiveNavLink v-if="showCalendarLink" :href="route('counsellor.calendar')">
-                My Calendar
+                {{ t('layout.nav.my_calendar') }}
               </ResponsiveNavLink>
               <div
                 v-if="showRequestLink"
@@ -535,19 +539,19 @@ function goToTherapy(data) {
                     : 'block w-full ps-3 pe-4 py-2 border-l-4 border-transparent text-start text-sm font-medium text-gray-600 hover:text-gray-800 hover:bg-gray-50 hover:border-gray-300 focus:outline-none focus:text-gray-800 focus:bg-gray-50 focus:border-gray-300 transition duration-150 ease-in-out',
                 ]"
               >
-                Requests
+                {{ t('layout.nav.requests') }}
               </div>
               <ResponsiveNavLink
                 v-if="showAdministratorLink"
                 :href="route('administrator')"
               >
-                Administrator
+                {{ t('layout.nav.administrator') }}
               </ResponsiveNavLink>
               <ResponsiveNavLink v-if="!route().current('about')" :href="route('about')">
-                About
+                {{ t('layout.nav.about') }}
               </ResponsiveNavLink>
               <ResponsiveNavLink :href="route('logout')" method="post" as="button">
-                Log Out
+                {{ t('layout.nav.log_out') }}
               </ResponsiveNavLink>
             </div>
           </div>
@@ -555,17 +559,17 @@ function goToTherapy(data) {
             <StyledLink
               :href="route('login')"
               v-if="!route().current('login')"
-              :text="'login'"
+              :text="t('layout.nav.guest_login')"
             />
             <StyledLink
               :href="route('register')"
               v-if="!route().current('register')"
-              :text="'register'"
+              :text="t('layout.nav.guest_register')"
             />
             <StyledLink
               :href="route('about')"
               v-if="!route().current('about')"
-              :text="'about'"
+              :text="t('layout.nav.guest_about')"
             />
           </div>
         </div>

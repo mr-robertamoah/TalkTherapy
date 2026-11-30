@@ -1,5 +1,6 @@
 <script setup>
 import { computed, watch } from 'vue';
+import { t } from '@/Support/i18n';
 
 const emits = defineEmits(['clicked', 'close'])
 
@@ -59,7 +60,7 @@ function clickedClose() {
                     @click="clickedClose"
                     class="absolute -top-2 -right-2 w-7 h-7 leading-none text-sm rounded-full p-2 cursor-pointer flex justify-center items-center border-2"
                     :class="closeClasses"
-                >x</div>
+                >{{ t('ui.close_mark') }}</div>
             </div>
         </div>
     </Teleport>

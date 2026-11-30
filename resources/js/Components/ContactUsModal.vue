@@ -13,6 +13,7 @@ import Select from "./Select.vue";
 import { usePage } from '@inertiajs/vue3';
 import useAuth from '@/Composables/useAuth';
 import useErrorHandler from '@/Composables/useErrorHandler';
+import { t } from '@/Support/i18n';
 
 const { goToLogin } = useAuth()
 const { clearErrorData, setErrorData } = useErrorHandler()
@@ -58,24 +59,24 @@ const computedIsCounsellor = computed(() => {
 })
 const computedType = computed(() => {
     return {
-        SUGGESTION: "Have any suggestion for us?",
-        GENERAL: "Have any general information for us?",
-        SPONSORSHIP: "Interested in supporting our noble cause of improving the mental health of individuals.",
-        HELP: "Finding trouble doing something on this app? Let us know about it.",
+        SUGGESTION: t('layout.contact.type_hints.suggestion'),
+        GENERAL: t('layout.contact.type_hints.general'),
+        SPONSORSHIP: t('layout.contact.type_hints.sponsorship'),
+        HELP: t('layout.contact.type_hints.help'),
     }[contactData.value.type]
 })
 
 async function createContact() {
     if (!contactData.value.content) {
         setFailedAlertData({
-            message: "Content is required, Please tell us something.",
+            message: t('layout.contact.content_required'),
         });
         return
     }
 
     if (!contactData.value.type) {
         setFailedAlertData({
-            message: "Type is required. Select from the select box.",
+            message: t('layout.contact.type_required'),
         });
         return
     }
@@ -89,14 +90,14 @@ async function createContact() {
 
     if (!user && !contactData.value.name) {
         setFailedAlertData({
-            message: "Name is required since you are not a user of the app or have not logged in.",
+            message: t('layout.contact.name_required'),
         });
         return
     }
 
     if (!user && !contactData.value.email) {
         setFailedAlertData({
-            message: "Email is required since you are not a user of the app or have not logged in.",
+            message: t('layout.contact.email_required'),
         });
         return
     }
@@ -111,7 +112,7 @@ async function createContact() {
             console.log(res)
             
             setSuccessAlertData({
-                message: 'Your message to us has successfully been sent.',
+                message: t('layout.contact.sent'),
             })
 
             if (res.data.contact)
@@ -135,7 +136,7 @@ async function createContact() {
             }
 
             setFailedAlertData({
-                message: 'Something unfortunate happened. Please try again later.',
+                message: t('common.errors.try_later'),
             })
         
         })
@@ -179,11 +180,11 @@ function closeModal() {
             <div class="p-4 w-full mt-2 mb-4">
                 <div
                     class="capitalize w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >Contact Us</div>
+                >{{ t('layout.contact.title') }}</div>
                 <hr>
             </div>
 
-            <FormLoader class="mx-auto" :show="loading" :text="`contacting us`"/>
+            <FormLoader class="mx-auto" :show="loading" :text="t('layout.contact.sending')"/>
             <div class="p-4 relative">
                 <form 
                     @submit.prevent="createContact"
@@ -191,10 +192,10 @@ function closeModal() {
                     <div class="overflow-hidden overflow-y-auto h-[65vh] px-4 pb-4">
                         <div class="mb-4 text-sm text-gray-600" v-if="user">
                             <div class="p-4 rounded bg-gray-200 shadow-sm">
-                                Contacting as {{ contactData.addedbyType }}
+                                {{ t('layout.contact.contacting_as', { type: contactData.addedbyType }) }}
                             </div>
                             <div v-if="computedIsCounsellor" class="p-4 rounded bg-gray-200 shadow-sm mt-4">
-                                <div class="text-left text-sm font-bold mb-2">You may contact as</div>
+                                <div class="text-left text-sm font-bold mb-2">{{ t('layout.contact.may_contact_as') }}</div>
                                 <div
                                     class="bg-white rounded p-2 mx-auto w-[80%] cursor-pointer my-2"
                                     v-if="contactData.addedbyType !== 'User'"
@@ -203,7 +204,7 @@ function closeModal() {
                                         contactData.addedbyId = user.id
                                     }"
                                 >
-                                    Contacting as User
+                                    {{ t('layout.contact.as_user') }}
                                 </div>
                                 <div
                                     class="bg-white rounded p-2 mx-auto w-[80%] cursor-pointer my-2"
@@ -213,7 +214,7 @@ function closeModal() {
                                         contactData.addedbyId = user.counsellor?.id
                                     }"
                                 >
-                                    Contacting as Counsellor
+                                    {{ t('layout.contact.as_counsellor') }}
                                 </div>
                             </div>
 
@@ -221,9 +222,9 @@ function closeModal() {
                         </div>
                         
                         <div class="p-4 mb-4 rounded bg-gray-200 shadow-sm">
-                            <div class="text-left text-sm font-bold mb-2">What are you contacting us about</div>
+                            <div class="text-left text-sm font-bold mb-2">{{ t('layout.contact.about_heading') }}</div>
                             <div class="mt-4 mx-auto max-w-[400px]">
-                                <InputLabel for="type" value="Type" />
+                                <InputLabel for="type" :value="t('layout.contact.type')" />
 
                                 <Select
                                     id="type"
@@ -231,7 +232,7 @@ function closeModal() {
                                     v-model="contactData.type"
                                     autocomplete="type"
                                     :options="['GENERAL', 'SPONSORSHIP', 'HELP', 'SUGGESTION']"
-                                    :default-option="'select type'"
+                                    :default-option="t('layout.contact.select_type')"
                                     required
                                 />
 
@@ -241,10 +242,10 @@ function closeModal() {
                         </div>
                         
                         <div class="p-4 mb-4 rounded bg-gray-200 shadow-sm">
-                            <div class="text-left text-sm font-bold mb-2">Details</div>
+                            <div class="text-left text-sm font-bold mb-2">{{ t('layout.contact.details') }}</div>
                             <template v-if="!user">
                                 <div class="mt-4 mx-auto max-w-[400px]">
-                                    <InputLabel for="name" value="Name" />
+                                    <InputLabel for="name" :value="t('layout.contact.name')" />
 
                                     <TextInput
                                         id="name"
@@ -256,7 +257,7 @@ function closeModal() {
                                 </div>
                                 
                                 <div class="mt-4 mx-auto max-w-[400px]">
-                                    <InputLabel for="email" value="Email" />
+                                    <InputLabel for="email" :value="t('layout.contact.email')" />
 
                                     <TextInput
                                         id="email"
@@ -270,7 +271,7 @@ function closeModal() {
                             </template>
 
                             <div class="mt-4 mx-auto max-w-[400px]">
-                                <InputLabel for="organisation" value="Organisation" />
+                                <InputLabel for="organisation" :value="t('layout.contact.organisation')" />
 
                                 <TextInput
                                     id="organisation"
@@ -282,7 +283,7 @@ function closeModal() {
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]">
-                                <InputLabel for="content" value="Content" />
+                                <InputLabel for="content" :value="t('layout.contact.content')" />
 
                                 <TextBox
                                     id="content"
@@ -291,7 +292,7 @@ function closeModal() {
                                     rows="5"
                                 />
 
-                                <div class="mt-2 text-xs text-gray-500">Give us enough information as possible.</div>
+                                <div class="mt-2 text-xs text-gray-500">{{ t('layout.contact.content_hint') }}</div>
                                 <InputError class="mt-2" :message="contactErrors.content" />
                             </div>
                         </div>
@@ -300,7 +301,7 @@ function closeModal() {
                     <div class="flex items-center justify-end mt-4">
 
                         <PrimaryButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
-                            send
+                            {{ t('layout.contact.send') }}
                         </PrimaryButton>
                     </div>
                 </form>

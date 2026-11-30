@@ -12,12 +12,12 @@
                 <div
                     class="capitalize w-fit mx-auto text-2xl font-bold text-neutral-800
                         mb-2 bg-white rounded p-2 shadow-sm"
-                >Guided Tours</div>
+                >{{ t('ui.guided_tours.title') }}</div>
             </div>
 
-            <FormLoader v-if="loading" class="mx-auto" :show="loading" :text="`getting help`"/>
+            <FormLoader v-if="loading" class="mx-auto" :show="loading" :text="t('ui.guided_tours.loading')"/>
             <div class="p-2 pt-0 max-w-96 mx-auto relative">
-                <div v-if="howTos.length" class="text-sm text-center text-gray-800 mb-2">double click/tap a Guided Tour to view steps</div>
+                <div v-if="howTos.length" class="text-sm text-center text-gray-800 mb-2">{{ t('ui.guided_tours.hint') }}</div>
                 <div class="overflow-hidden overflow-y-auto h-[65vh] px-4 pb-4">
                     <div v-if="howTos.length" class="space-y-3">
                         <HowToComponent
@@ -29,7 +29,7 @@
                         />
                     </div>
 
-                    <div v-else class="h-96 flex justify-center items-center text-sm text-gray-600">no guided tours</div>
+                    <div v-else class="h-96 flex justify-center items-center text-sm text-gray-600">{{ t('ui.guided_tours.empty') }}</div>
                 </div>
             </div>
                     <div
@@ -37,7 +37,7 @@
                             p-2 px-4 rounded bg-red-600 text-red-200 
                             shadow-red-300 cursor-pointer"
                         v-on:click="() => closeModal()"
-                    >x</div>
+                    >{{ t('ui.close_mark') }}</div>
 
         </div>
     </Modal>
@@ -61,6 +61,7 @@ import useAuth from '@/Composables/useAuth';
 import useAlert from '@/Composables/useAlert';
 import { usePage } from '@inertiajs/vue3';
 import GuidedTour from './GuidedTour.vue';
+import { t } from '@/Support/i18n';
 
 
 const { goToLogin } = useAuth()
@@ -130,7 +131,7 @@ async function getHowTos() {
         .catch((err) => {
             console.log(err)
             setFailedAlertData({
-                message: "Something unfortunate happened. Please try again in a short while."
+                message: t('ui.guided_tours.load_failed')
             })
             goToLogin(err)
         })
