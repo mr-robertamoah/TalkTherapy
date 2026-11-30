@@ -380,15 +380,15 @@ async function clickedResponse(response, extra = {}) {
             v-if="request.type == RequestTypeEnum.dobChange"
             class="text-xs text-gray-500 mt-2"
         >{{ t('requests.badge.dob_proposed', {
-            proposed: request.dobChange?.newDob ? formatDateString(request.dobChange.newDob) : '--',
-            current: request.dobChange?.priorDob ? formatDateString(request.dobChange.priorDob) : '--',
+            proposed: request.dobChange?.newDob ? (formatDateString(request.dobChange.newDob) || '--') : '--',
+            current: request.dobChange?.priorDob ? (formatDateString(request.dobChange.priorDob) || '--') : '--',
         }) }}</div>
 
         <div
             v-if="request.type == RequestTypeEnum.ageVerification"
             class="text-xs text-gray-500 mt-2 space-y-1"
         >
-            <div>{{ t('requests.badge.dob_attested', { date: request.ageVerification?.attestedDob ? formatDateString(request.ageVerification.attestedDob) : '--' }) }}</div>
+            <div>{{ t('requests.badge.dob_attested', { date: request.ageVerification?.attestedDob ? (formatDateString(request.ageVerification.attestedDob) || '--') : '--' }) }}</div>
             <div v-if="request.ageVerification?.attestation" class="text-gray-700 italic">"{{ request.ageVerification.attestation }}"</div>
             <a
                 v-if="request.ageVerification?.documentUrl"
@@ -403,7 +403,7 @@ async function clickedResponse(response, extra = {}) {
             v-if="request.type == RequestTypeEnum.safeguardingException && !request.safeguardingException?.involved"
             class="text-xs text-gray-500 mt-2 space-y-1"
         >
-            <div>{{ t('requests.badge.proposed_end', { date: request.safeguardingException?.proposedEndsAt ? formatDateTime(request.safeguardingException.proposedEndsAt) : '--' }) }}</div>
+            <div>{{ t('requests.badge.proposed_end', { date: request.safeguardingException?.proposedEndsAt ? (formatDateTime(request.safeguardingException.proposedEndsAt) || '--') : '--' }) }}</div>
             <div v-if="request.safeguardingException?.reason" class="text-gray-700 italic whitespace-pre-line">"{{ request.safeguardingException.reason }}"</div>
         </div>
 

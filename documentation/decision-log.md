@@ -14758,3 +14758,8 @@ User decisions (2026-11-27), and the judgment calls of the first slice (SCRUM-47
   licensing authority, a copied link) were compared line by line: 64 identical.
 - **Bundle:** main chunk 598.57 kB / 200.08 kB gzip before, 626.01 kB / 205.35 kB after (+~5.3 kB gzip, ~2.6%) --
   `counsellors` and `requests` ship with the app like every group (SCRUM-487 is the follow-up for page-only groups).
+- **Review follow-ups:** an unparseable date in RequestBadge shows `--` again (`formatDateString(x) || '--'`), not
+  an empty gap. Known gap for TT-9.3h: RequestBadge and the counsellor card/dialog render the viewer's language inside
+  `AdminLayout`'s `lang="en"` root on admin pages (as `Alert` does since SCRUM-483) -- give the badge root a `:lang`
+  when a real translation ships or admin is localised. A placeholder with no value still reads "undefined"/"null",
+  as the old template literals did.
