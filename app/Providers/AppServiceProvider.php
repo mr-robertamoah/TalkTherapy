@@ -68,6 +68,8 @@ class AppServiceProvider extends ServiceProvider
 
         // SCRUM-482: the password-reset email worded from lang/{locale}/mail.php (Laravel's own English, as real keys),
         // in the recipient's language like every notification. The link is built exactly as ResetPassword builds it.
+        // toMailUsing replaces the whole mail, so a ResetPassword::createUrlUsing() callback would be ignored: change the
+        // reset link here.
         ResetPassword::toMailUsing(fn (object $notifiable, string $token) => (new MailMessage)
             ->subject(__('mail.reset_password.subject'))
             ->line(__('mail.reset_password.reason'))

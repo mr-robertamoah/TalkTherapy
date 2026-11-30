@@ -3,7 +3,7 @@
 // it is ringing. The administrators review it; who asked is masked for them until they reveal it (logged).
 // Reporting changes nothing for the person: the request isn't cancelled, others are still rung, and they
 // aren't told.
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import axios from 'axios'
 import Modal from '@/Components/Modal.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
@@ -18,11 +18,12 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'reported'])
 
-const reasons = [
+// Computed, so lines that arrive late (after the load timeout) still swap in.
+const reasons = computed(() => [
     { value: 'prank', label: t('safety.report.reasons.prank'), lang: langFor('safety.report.reasons.prank') },
     { value: 'abuse', label: t('safety.report.reasons.abuse'), lang: langFor('safety.report.reasons.abuse') },
     { value: 'other', label: t('safety.report.reasons.other'), lang: langFor('safety.report.reasons.other') },
-]
+])
 
 const reason = ref('')
 const details = ref('')

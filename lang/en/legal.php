@@ -121,6 +121,7 @@ return [
         ],
         'urgent' => [
             'title' => 'Urgent help',
+            // Quotes the help-now button (safety.help_now.button): keep the two the same when translating.
             'request' => 'When you tap "I need help now" and ask for a counsellor, we keep a record of your request: when you asked, your country and whether you were under 18 at the time, the one-line note you wrote (if any), whether you asked anonymously, which counsellor answered, and how it ended. The emergency numbers shown are public numbers; looking them up isn\'t recorded against you.',
             'summary' => 'Counsellors who are asked see only a short summary: your first name (or "Anonymous"), whether you are an adult or under 18, your country, your languages and your note. The counsellor who answers and you can both read the chat afterwards. It isn\'t shared with your guardian or anyone else, and if the counsellor invites you to a regular therapy afterwards, the chat isn\'t copied into it.',
             'administrators' => "Administrators look after urgent help requests, but don't see who asked unless one of them chooses to look, and every such look is recorded, as below. If an administrator needs to read an urgent help chat's messages -- for example, to look into a report -- they can, in the same way as other conversations, and each read is recorded too.",

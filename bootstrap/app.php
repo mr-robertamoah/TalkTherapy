@@ -99,7 +99,7 @@ return Application::configure(basePath: dirname(__DIR__))
                 'profile.google.connect' => 'google', 'profile.google.disconnect' => 'google', 'profile.password.link' => 'password_link'][$request->route()?->getName()] ?? null;
 
             return $field && ! $request->expectsJson()
-                ? back(303)->withErrors([$field => 'Too many tries. Please wait a minute and try again.'])
+                ? back(303)->withErrors([$field => __('auth.too_many_tries')])
                 : null;
         });
     })->create();

@@ -14579,7 +14579,9 @@ User decisions (2026-11-27), and the judgment calls of the first slice (SCRUM-47
   `ResetPassword::toMailUsing()` in `AppServiceProvider` with `mail.reset_password.*` keys and the identical English;
   the link is built exactly as Laravel builds it. Like every notification it renders in the recipient's language
   (SCRUM-479). The shared mail layout (`resources/views/vendor/notifications`, "Hello!", "Regards") is not in scope.
-- **Login throttle:** `LoginRequest` already uses `trans('auth.throttle')`; no other throttle text on these surfaces.
+- **Throttle messages:** `LoginRequest` already used `trans('auth.throttle')`. The password-form limit in
+  `bootstrap/app.php` ("Too many tries...", shown on Confirm Password and the profile forms) is now `auth.too_many_tries`
+  -- server-worded, so in Laravel's server-only `auth` group.
 - **Mixed markup:** no `v-html` with translated text. A sentence with bold words or a link is split into keys around
   the element (`…_start` / `…_end`, `…_lead` / `…_body`), keeping the original spacing and punctuation -- a few keys
   therefore begin with a comma (`legal.privacy.sharing.administrators_body` is ", as described below."). The brand in
@@ -14589,8 +14591,14 @@ User decisions (2026-11-27), and the judgment calls of the first slice (SCRUM-47
   DOM is the same element; inline pieces are `<span>`s. Labels built in script (report reasons, ring notices) use `t()`,
   the reasons carry `langFor()`. `EmergencyNumbersPanel`'s `heading` / `countryLabel` props now default to null and fall
   back to `safety.numbers.*` (callers passing their own text are unchanged).
-- **Crisis-term check exempts `legal.*`:** the privacy policy describes the emergency numbers and safety concerns; the
-  `legal` group is gated like `safety` (English until `legal_reviewed`), so those lines stay in the policy.
+- **Crisis-term check exempts two named privacy lines** (`legal.privacy.urgent.request`, `legal.privacy.safety_flags.raised`):
+  they describe urgent help and safety concerns rather than give it. Named keys, not all of `legal.*` (security review):
+  `legal` unlocks on a legal review, not a counsellor's, so new crisis wording there still fails the check.
+- **HelpNowRoot:** "A counsellor is with you." now also shows when `counsellorName` is an empty string (was only null).
+  With `:name is with you.` an empty name would read " is with you.".
+- **Not in this slice:** `SafetyFlagModal` still passes English props (`heading="Emergency services"`) to
+  `EmergencyNumbersPanel`; it moves with the Safety components' slice. Split sentences (`…_start`/`…_end`) fix the
+  English word order around a bold or linked word; later slices should prefer one line with a placeholder.
 - **Welcome.vue deferred:** it is Breeze's unrouted placeholder (the `/` route that rendered it is commented out in
   `routes/web.php`) with Laravel marketing copy. Translating it would add its lines to every English user's bundle for
   a page nobody can reach; it stays as is and out of the enforced lint list. Deleting it is a separate chore.
@@ -14599,5 +14607,5 @@ User decisions (2026-11-27), and the judgment calls of the first slice (SCRUM-47
 - **Bundle:** English is bundled with the app (SCRUM-480's design), so text moved out of lazily loaded pages now ships
   with every page: main chunk 554.73 kB / 186.96 kB gzip before, 590.78 kB / 198.04 kB after (+~11 kB gzip, ~6%);
   the Privacy chunk went from 23.8 kB to 14.2 kB. `legal` is most of it (~21.6 kB raw / ~6.8 kB gzip as JSON).
-  Flagged for review: if that's too much, a later change could load `legal.*` (only Privacy, later Your Data) with its
-  page instead of with the app.
+  Follow-up **SCRUM-487** loads page-only groups (`legal`) with their page instead of with the app -- it changes the
+  SCRUM-480 loader and the review gate, so it gets its own ticket and review.

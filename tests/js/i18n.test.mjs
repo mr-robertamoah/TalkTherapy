@@ -232,14 +232,16 @@ describe('replacement values', () => {
 
 // The loader gate keeps `safety.*` English until a language is reviewed; crisis wording under any other key would slip
 // past it. A small list on purpose: it catches the obvious, review catches the rest.
-// SCRUM-482: legal.* is exempt -- the privacy policy describes the emergency numbers and safety concerns, and that group
-// is gated the same way (English until legal_reviewed).
+// SCRUM-482: two privacy-policy lines are exempt by name -- they describe (not give) urgent help and safety concerns,
+// and legal.* is gated too (English until legal_reviewed). Named keys, not all of legal.*: legal is unlocked by a
+// legal review, not a counsellor's, so new crisis wording there must still be caught and moved to safety.*.
 const CRISIS_TERMS = /crisis|suicid|self-harm|emergenc|hotline|helpline|call now/i
+const CRISIS_TERM_EXEMPT = ['legal.privacy.urgent.request', 'legal.privacy.safety_flags.raised']
 
 describe('safety wording', () => {
-    it('no English line outside safety.* (or the gated legal.*) uses crisis terms', () => {
+    it('no English line outside safety.* (bar the named privacy-policy lines) uses crisis terms', () => {
         const misplaced = Object.entries(allLines().en ?? {})
-            .filter(([key, line]) => !key.startsWith('safety.') && !key.startsWith('legal.') && CRISIS_TERMS.test(line))
+            .filter(([key, line]) => !key.startsWith('safety.') && !CRISIS_TERM_EXEMPT.includes(key) && CRISIS_TERMS.test(line))
             .map(([key]) => key)
 
         assert.deepEqual(misplaced, [], 'Move these to lang/en/safety.php so the loader gate covers them')

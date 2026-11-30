@@ -71,3 +71,12 @@ test('the generic failure message is common.errors.generic, English unchanged', 
 
     expect(FailureResponse::message($hidden, 500))->toBe('Biribi ankɔ yie.');
 });
+
+test('the password-form limit message is auth.too_many_tries, English unchanged', function () {
+    expect(__('auth.too_many_tries'))->toBe('Too many tries. Please wait a minute and try again.');
+
+    Lang::addLines(['auth.too_many_tries' => 'Twɛn kakra.'], 'tw');
+    App::setLocale('tw');
+
+    expect(__('auth.too_many_tries'))->toBe('Twɛn kakra.');
+});
