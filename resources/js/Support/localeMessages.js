@@ -100,10 +100,25 @@ export function i18nOptions({ locale, supportedLocales, linesFor, ownLines, onLo
     }
 }
 
-// The library puts replacement values into the line with String.prototype.replace, where `$&`, `$1`... in a value
-// (a name someone typed) would be read as patterns: each `$` is doubled so it comes out as itself.
-export function escapeReplacements(replacements) {
-    return Object.fromEntries(Object.entries(replacements ?? {}).map(([name, value]) => [name, String(value).replace(/\$/g, '$$$$')]))
+// SCRUM-483 (security review): fills a line's placeholders in one pass, as Laravel's strtr() does on the server -- the
+// library replaces one key at a time over the whole line, so a value someone typed that contains another placeholder
+// (a name like "Eve :status") would be filled in again, and `$&` / `$1` in a value would be read as patterns. Like
+// Laravel: `:name`, `:NAME` (value upper-cased) and `:Name` (first letter capitalised); the longest token wins.
+const capitalise = (text) => text.charAt(0).toUpperCase() + text.slice(1)
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+export function replaceOnce(line, replacements = {}) {
+    const values = {}
+    for (const [name, raw] of Object.entries(replacements ?? {})) {
+        const value = String(raw)
+        values[`:${name}`] = value
+        values[`:${name.toUpperCase()}`] = value.toUpperCase()
+        values[`:${capitalise(name)}`] = capitalise(value)
+    }
+    const tokens = Object.keys(values).sort((a, b) => b.length - a.length)
+    if (tokens.length === 0) return String(line)
+
+    return String(line).replace(new RegExp(tokens.map(escapeRegExp).join('|'), 'g'), (token) => values[token])
 }
 
 // Whether a key shows English in place of the active locale's own line: the locale isn't English and its (gated) lines

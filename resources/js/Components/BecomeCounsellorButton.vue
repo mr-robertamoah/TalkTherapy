@@ -15,15 +15,17 @@ import PrimaryButton from "./PrimaryButton.vue";
 import StyledLink from "./StyledLink.vue";
 import CounsellorCreationSteps from "./CounsellorCreationSteps.vue";
 import { computed } from "vue";
+import { t } from "@/Support/i18n";
 
 const { modalData, closeModal, showModal } = useModal()
 const { setErrorData } = useErrorHandler()
 const { alertData, clearAlertData, setAlertData } = useAlert()
 
-defineProps({
+const props = defineProps({
+    // SCRUM-483: null shows layout.become_counsellor.button ("become").
     text: {
         type: String,
-        default: 'become'
+        default: null
     }
 })
 
@@ -72,7 +74,7 @@ async function becomeCounsellor() {
         console.log(res)
         
         setAlertData({
-            message: 'Your counsellor account has been created successfully. Get the account verified.',
+            message: t('layout.become_counsellor.created'),
             type: 'success',
             show: true,
         })
@@ -99,7 +101,7 @@ async function becomeCounsellor() {
         }
 
         setAlertData({
-            message: 'Something unfortunate happened. Please try again later.',
+            message: t('common.errors.try_later'),
             type: 'failed',
             show: true,
         })
@@ -110,6 +112,7 @@ async function becomeCounsellor() {
 }
 
 const nameError = computed(() => registrationErrors.value.name)
+const buttonText = computed(() => props.text ?? t('layout.become_counsellor.button'))
 
 function clearData() {
     registrationData.value.name = ''
@@ -123,19 +126,19 @@ function clickedBecome() {
 
 <template>
     <div>
-        <PrimaryButton v-if="step < 1" @click="clickedBecome" class="capitalize text-center text-nowrap">{{ text }}</PrimaryButton>
+        <PrimaryButton v-if="step < 1" @click="clickedBecome" class="capitalize text-center text-nowrap">{{ buttonText }}</PrimaryButton>
         <StyledLink
             v-else-if="step == 1"
             :href="route('counsellor.show', counsellorId)"
-            :text="'verify counsellor account'"
+            :text="t('layout.become_counsellor.verify_link')"
             class="text-center"
         />
         <div
             class="p-2 bg-green-700 text-green-200 rounded select-none cursor-none w-fit"
-            v-else-if="step == 4">certified counsellor</div>
+            v-else-if="step == 4">{{ t('layout.become_counsellor.certified') }}</div>
         <div
             class="p-2 bg-blue-700 text-blue-200 rounded select-none cursor-none w-fit"
-            v-else-if="step > 1">verified counsellor</div>
+            v-else-if="step > 1">{{ t('layout.become_counsellor.verified') }}</div>
         <Modal
             :show="modalData.show"
             @close="closeModal"
@@ -145,11 +148,11 @@ function clickedBecome() {
                 <div class="w-full mt-2 mb-4">
                     <div
                         class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                    >Become Counsellor</div>
+                    >{{ t('layout.become_counsellor.title') }}</div>
                     <hr>
                 </div>
                 <p class="mt-1 text-sm text-gray-600" v-if="!$page.props.auth.user?.isAdult">
-                    You must be an adult (above 18 years), hence, make sure you update your date of birth before you continue with this registration.
+                    {{ t('layout.become_counsellor.adult_notice') }}
                 </p>
 
                 <CounsellorCreationSteps
@@ -159,13 +162,13 @@ function clickedBecome() {
                 />
 
                 <div class="relative">
-                    <FormLoader class="mx-auto" :show="loading" :text="'getting you registered'"/>
+                    <FormLoader class="mx-auto" :show="loading" :text="t('layout.become_counsellor.sending')"/>
                     <form 
                         @submit.prevent="becomeCounsellor"
                     >
 
                         <div class="mt-4 mx-auto max-w-[400px]">
-                            <InputLabel for="name" value="Name" />
+                            <InputLabel for="name" :value="t('layout.become_counsellor.name')" />
 
                             <TextInput
                                 id="name"
@@ -179,15 +182,15 @@ function clickedBecome() {
                             <div class="mt-2 text-xs text-gray-500">
                                 {{
                                     $page.props.auth.user?.fullName
-                                        ? 'if you leave this out, the name will be constructed from your information from your user profile.'
-                                        : 'This field is required because you have not set the names on your user profile.'
+                                        ? t('layout.become_counsellor.name_optional_hint')
+                                        : t('layout.become_counsellor.name_required_hint')
                                 }}
                             </div>
                             <InputError class="mt-2" :message="nameError" />
                         </div>
 
                         <div class="mt-4 mx-auto max-w-[400px]">
-                            <InputLabel for="about" value="About" />
+                            <InputLabel for="about" :value="t('layout.become_counsellor.about')" />
 
                             <TextBox
                                 id="about"
@@ -195,14 +198,14 @@ function clickedBecome() {
                                 v-model="registrationData.about"
                             />
 
-                            <div class="mt-2 text-xs text-gray-500">What a potential patient should know about you</div>
+                            <div class="mt-2 text-xs text-gray-500">{{ t('layout.become_counsellor.about_hint') }}</div>
                             <InputError class="mt-2" :message="registrationErrors.about" />
                         </div>
 
                         <div class="flex items-center justify-end mt-4">
 
                             <PrimaryButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
-                                register
+                                {{ t('layout.become_counsellor.submit') }}
                             </PrimaryButton>
                         </div>
                     </form>

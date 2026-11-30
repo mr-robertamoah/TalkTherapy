@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { init_loader, parseAll } from 'laravel-vue-i18n/loader'
-import { escapeReplacements, fellBack, gateLines, i18nOptions, reviewFlags, withoutServerOnlyGroups } from '../../resources/js/Support/localeMessages.js'
+import { fellBack, replaceOnce, gateLines, i18nOptions, reviewFlags, withoutServerOnlyGroups } from '../../resources/js/Support/localeMessages.js'
 
 const ROOT = new URL('../../', import.meta.url).pathname
 
@@ -222,9 +222,26 @@ describe('imports of the translation helpers', () => {
 })
 
 describe('replacement values', () => {
-    it('doubles each $ so the library\'s String.replace puts it in literally', () => {
-        assert.deepEqual(escapeReplacements({ name: "$& $1 $'", count: 3 }), { name: "$$& $$1 $$'", count: '3' })
-        assert.equal('Hello :name'.replace(/:name/g, escapeReplacements({ name: '$&' }).name), 'Hello $&')
+    it('puts a $ in a value in as itself', () => {
+        assert.equal(replaceOnce('Hello :name', { name: "$& $1 $'" }), "Hello $& $1 $'")
+    })
+
+    it('never fills a placeholder that came in with a value (one pass, like Laravel\'s strtr)', () => {
+        const line = ':counsellor has :status your invitation to ":for_name".'
+        assert.equal(replaceOnce(line, { counsellor: 'Eve :for_name :STATUS', status: 'declined', for_name: 'X :status :Counsellor' }),
+            'Eve :for_name :STATUS has declined your invitation to "X :status :Counsellor".')
+    })
+
+    it('gives the same result whichever order same-length keys come in', () => {
+        const line = ':for_name (:for_type)'
+        assert.equal(replaceOnce(line, { for_name: 'A :for_type', for_type: 'B' }), 'A :for_type (B)')
+        assert.equal(replaceOnce(line, { for_type: 'B', for_name: 'A :for_type' }), 'A :for_type (B)')
+    })
+
+    it('fills :NAME upper-cased and :Name capitalised, longest token first, numbers too', () => {
+        assert.equal(replaceOnce(':NAME / :Name / :name / :names', { name: 'ama', names: 'all' }), 'AMA / Ama / ama / all')
+        assert.equal(replaceOnce(':count items', { count: 3 }), '3 items')
+        assert.equal(replaceOnce('No placeholders', {}), 'No placeholders')
     })
 })
 

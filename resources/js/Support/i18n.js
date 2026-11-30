@@ -19,7 +19,7 @@
 import axios from 'axios'
 import { shallowReactive } from 'vue'
 import { i18nVue, loadLanguageAsync, trans, transChoice } from 'laravel-vue-i18n'
-import { escapeReplacements, fellBack, i18nOptions } from './localeMessages'
+import { fellBack, i18nOptions, replaceOnce } from './localeMessages'
 
 const BUNDLED = import.meta.glob('/lang/php_en.json', { eager: true, import: 'default' })
 const LAZY = import.meta.glob(['/lang/php_*.json', '!/lang/php_en.json'], { import: 'default' })
@@ -55,7 +55,7 @@ export function installI18n(app, { locale, supportedLocales }) {
             },
             onLate: (code) => loadLanguageAsync(code),
         }))
-        // The plugin's own $t / $tChoice go through the wrappers too (escaping, dev warnings).
+        // The plugin's own $t / $tChoice go through the wrappers too (one-pass replacements, dev warnings).
         app.config.globalProperties.$t = t
         app.config.globalProperties.$tChoice = tChoice
     })
@@ -82,16 +82,18 @@ function warnIfMissing(key) {
     }
 }
 
+// Replacements are filled here, in one pass (replaceOnce), never by the library. transChoice() with no replacements
+// only fills :count, with the number.
 export function t(key, replacements = {}) {
     warnIfMissing(key)
 
-    return trans(key, escapeReplacements(replacements))
+    return replaceOnce(trans(key), replacements)
 }
 
 export function tChoice(key, count, replacements = {}) {
     warnIfMissing(key)
 
-    return transChoice(key, count, escapeReplacements(replacements))
+    return replaceOnce(transChoice(key, count), replacements)
 }
 
 // Choosing a language: saved (POST /locale), then a full reload, so every line, <html lang> and the server-rendered

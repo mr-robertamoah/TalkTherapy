@@ -1,7 +1,7 @@
 <template>
     <div
         v-bind="$attrs"
-        :title="`Start Guilded Tour on ${page} page`"
+        :title="t('ui.guided_tours.start', { page })"
         @click="() => clickedHelp()"
         class="w-8 h-8 rounded-full bg-blue-600 text-blue-200 justify-center items-center flex cursor-pointer p-2"
     >?</div>
@@ -31,6 +31,7 @@ import useModal from "@/Composables/useModal"
 import HelpModal from "./HelpModal.vue";
 import { ref } from "vue";
 import GuidedTour from "./GuidedTour.vue";
+import { t } from "@/Support/i18n";
 
 
 const { modalData, closeModal, showModal } = useModal()

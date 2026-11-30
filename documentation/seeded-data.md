@@ -791,9 +791,10 @@ The suspended counsellor's row is written directly, because the service refuses 
 it has the same `added` and `consent_accepted` events. The report is made once (found by its "[Recognition demo: open
 report]" prefix). To approve someone else for last month on the admin page, skip one of these first.
 
-It also gives this month's new-rule stars for Home's **Leading (current month)** row, which only signed-in users see:
-`james_wilson` 5, `lisa_anderson` 4, `david_brown` 3, `michael_chen` 2. James is left out because of his open report,
-so the row reads Lisa, David, Michael. The stars are backdated a day apart within this month, so the daily caps don't
+It also gives this month's new-rule stars, which the super admin's recognition page ranks when this month is picked:
+`james_wilson` 5, `lisa_anderson` 4, `david_brown` 3, `michael_chen` 2 (James's open report blocks recognising him).
+They used to feed Home's "Leading (current month)" row, removed in SCRUM-483 -- "Counsellors of the month" replaced it.
+The stars are backdated a day apart within this month, so the daily caps don't
 stop them. On the 1st of a month only the first of each counsellor's stars can be given.
 
 ### Her own commission-free period (SCRUM-475)

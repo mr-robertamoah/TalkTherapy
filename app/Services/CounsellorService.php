@@ -21,9 +21,7 @@ use App\Actions\Counsellor\VerifyEmailAction;
 use App\Actions\CounsellorVerification\EnsureCounsellorCanRequestVerificationAction;
 use App\Actions\EnsureNameStaysRetrievableAction;
 use App\Actions\Payout\GetCounsellorPayoutOverviewAction;
-use App\Actions\Recognition\GetRecognitionSuggestionsAction;
 use App\Actions\Recognition\GetVisibleRecognitionsAction;
-use App\Actions\Star\CountCounsellorStarsAction;
 use App\Actions\Suspension\EnsureCanDeleteOwnAccountWhileSuspendedAction;
 use App\DTOs\CheckNameRetrievabilityDTO;
 use App\DTOs\CreateCounsellorDTO;
@@ -45,22 +43,10 @@ use App\Models\User;
 use App\Notifications\VerifyCounsellorEmailNotification;
 use App\Support\PreferenceMatch;
 use App\Support\PreferenceRanking;
-use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
 
 class CounsellorService extends Service
 {
-    public const LEADING_LIMIT = 5;
-
-    // How many ranked counsellors Leading considers (some may be hidden by a report), and how long the ranking is cached.
-    public const LEADING_CANDIDATES = 50;
-
-    public const LEADING_CACHE_SECONDS = 300;
-
-    public const LEADING_CACHE_KEY = 'home.leading.';
-
     public function verifyEmail(UpdateCounsellorDTO $updateCounsellorDTO)
     {
         EnsureCounsellorExistsAction::new()->execute($updateCounsellorDTO);
@@ -279,52 +265,6 @@ class CounsellorService extends Service
         }
 
         return new AdminCounsellorStatsResource($getCounsellorStatsForAdminDTO->counsellor);
-    }
-
-    // TT-7.11f/SCRUM-476: Home's "Leading (current month)", step 1 -- who could lead: counsellors ranked on the new-rule
-    // stars they earned this UTC month (CountCounsellorStarsAction; legacy stars never count; most stars, then the
-    // earliest first star, then the lowest id -- GetRecognitionSuggestionsAction::rank()), the first LEADING_CANDIDATES.
-    // The ranking is cached for LEADING_CACHE_SECONDS (security M2: it groups the whole month's stars); who is
-    // recognisable now (verified, not suspended, not deleted) is checked live on every request. Open reports are left
-    // to step 2, so Home reads them once for the showcase and Leading together (GetHomeCounsellorsAction).
-    /** @return array<int, int> */
-    public function getLeadingCandidateIds(): array
-    {
-        $month = CarbonImmutable::now('UTC')->startOfMonth();
-
-        $ranked = Cache::remember(self::LEADING_CACHE_KEY.$month->format('Y-m'), self::LEADING_CACHE_SECONDS, fn () => GetRecognitionSuggestionsAction::rank(
-            CountCounsellorStarsAction::new()->execute(null, $month, $month->addMonth())
-        )->keys()->take(self::LEADING_CANDIDATES)->all());
-
-        if ($ranked === []) {
-            return [];
-        }
-
-        $recognisable = Counsellor::query()->whereIn('id', $ranked)->whereRecognisableNow()->pluck('id')->map(fn ($id) => (int) $id)->all();
-
-        return array_values(array_intersect($ranked, $recognisable));
-    }
-
-    // Step 2: the first LEADING_LIMIT of $candidateIds (in order) not in $hiddenIds
-    // (GetVisibleRecognitionsAction::publiclyHiddenIds() -- the same reports that hide a recognition), as cards. Their
-    // counts are never sent, and only signed-in users get the list (HomeController).
-    public function getLeadingCounsellors(array $candidateIds, array $hiddenIds): Collection
-    {
-        $ids = array_slice(array_values(array_diff($candidateIds, $hiddenIds)), 0, self::LEADING_LIMIT);
-
-        if ($ids === []) {
-            return collect();
-        }
-
-        // CounsellorCardResource reads ->avatar and ->cover (MorphToMany relations: eager-loaded, see
-        // GetOrganizationCounsellorsAction), and getName() may fall back to the user's name.
-        $counsellors = Counsellor::query()
-            ->with(['user', 'avatarFile', 'coverFile'])
-            ->whereIn('id', $ids)
-            ->get()
-            ->keyBy('id');
-
-        return collect($ids)->map(fn (int $id) => $counsellors->get($id))->filter()->values();
     }
 
     // SCRUM-113: ranked by the viewer's saved preferences, in a seeded order for the visit.

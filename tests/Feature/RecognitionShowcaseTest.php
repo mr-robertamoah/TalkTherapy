@@ -29,14 +29,13 @@ use App\Services\CounsellorRecognitionService;
 use Database\Seeders\RecognitionSeeder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Inertia\Testing\AssertableInertia;
 
 // TT-7.11f/SCRUM-476: the recognition showcase -- Home's "Counsellors of the month", the profile badge and the owner's
-// consent controls, all through GetVisibleRecognitionsAction; Home's "Leading" on new-rule stars, signed-in only; and no
-// star counts sent to anyone on Home, the profile or the counsellor APIs.
+// consent controls, all through GetVisibleRecognitionsAction; and no star counts sent to anyone on Home, the profile or
+// the counsellor APIs. SCRUM-483: Home's older "Leading Counsellors (current month)" row is gone (the showcase replaced it).
 
 beforeEach(function () {
     Carbon::setTestNow(Carbon::parse('2026-11-20 12:00:00', 'UTC'));
@@ -336,62 +335,25 @@ test('no star count or rank reaches a guest on Home, the profile or the counsell
 
     $home = rscHomeProps($this);
 
-    expect($home['leadingCounsellors'])->toBe([])
-        ->and($home['recognisedCounsellors'])->toHaveCount(1)
+    expect($home['recognisedCounsellors'])->toHaveCount(1)
         ->and(rscStarKeys($home))->toBe([])
         ->and(rscStarKeys(rscProfileProps($this, $counsellor)))->toBe([])
         ->and(rscStarKeys($this->getJson(route('api.counsellors.random'))->assertOk()->json()))->toBe([])
         ->and(rscStarKeys($this->getJson(route('api.counsellors'))->assertOk()->json()))->toBe([]);
 });
 
-test('signed-in users get Leading, but no counts either -- the owner included', function () {
+test('signed-in users get no counts either, and no Leading row -- the owner included', function () {
     $counsellor = rscCounsellor();
     rscStars($counsellor, 4);
     rscRecognition($counsellor);
 
     $home = rscHomeProps($this, User::factory()->adult()->create());
 
-    expect($home['leadingCounsellors'])->toHaveCount(1)
+    expect($home)->not->toHaveKey('leadingCounsellors')
+        ->and($home['recognisedCounsellors'])->toHaveCount(1)
         ->and(rscStarKeys($home))->toBe([])
         ->and(rscStarKeys(rscProfileProps($this, $counsellor, $counsellor->user)))->toBe([])
         ->and(rscStarKeys($this->actingAs($counsellor->user)->getJson(route('api.counsellors.random'))->json()))->toBe([]);
-});
-
-// ---- Leading ----
-
-test('Leading ranks this month\'s new-rule stars among counsellors eligible now', function () {
-    $first = rscCounsellor();
-    $second = rscCounsellor();
-    $legacyHeavy = rscCounsellor();
-    $suspended = rscCounsellor();
-    $reported = rscCounsellor();
-    $lastMonth = rscCounsellor();
-
-    rscStars($first, 3);
-    rscStars($second, 2, '2026-11-02 08:00:00');
-    rscStars($legacyHeavy, 1);
-    foreach (range(1, 6) as $i) {
-        rscLegacyStar($legacyHeavy);
-        rscLegacyStar($legacyHeavy->user);
-    }
-    rscStars($suspended, 9);
-    rscSuspend($suspended);
-    rscStars($reported, 9);
-    rscReport($reported->user, rscCounsellor(), ['counsellorId' => $reported->id]);
-    rscStars($lastMonth, 9, '2026-10-30 10:00:00');
-
-    $leading = rscHomeProps($this, User::factory()->adult()->create())['leadingCounsellors'];
-
-    expect(array_column($leading, 'id'))->toBe([$first->id, $second->id, $legacyHeavy->id])
-        ->and(array_keys($leading[0]))->toBe(['id', 'name', 'avatar', 'cover', 'verification', 'matchesPreferences']);
-});
-
-test('Leading shows at most 5', function () {
-    foreach (range(1, 7) as $i) {
-        rscStars(rscCounsellor(), $i);
-    }
-
-    expect(rscHomeProps($this, User::factory()->adult()->create())['leadingCounsellors'])->toHaveCount(5);
 });
 
 // ---- The owner's consent controls ----
@@ -456,14 +418,13 @@ test('declining from the profile keeps it the counsellor\'s alone', function () 
 
 // ---- Queries ----
 
-test('Home\'s query count doesn\'t grow with the recognised or leading counsellors', function (bool $signedIn) {
+test('Home\'s query count doesn\'t grow with the recognised counsellors', function (bool $signedIn) {
     $profession = Profession::forceCreate(['name' => 'counsellor']);
     $cases = collect(['anxiety', 'grief', 'stress', 'sleep'])->map(fn (string $name) => TherapyCase::forceCreate(['name' => $name]));
     $viewer = $signedIn ? User::factory()->adult()->create() : null;
 
     $count = function () use ($viewer) {
         $this->app['auth']->forgetGuards();
-        Cache::flush(); // Leading's cached ranking: each request reads it afresh.
         DB::flushQueryLog();
         DB::enableQueryLog();
         rscHomeProps($this, $viewer);
@@ -543,15 +504,11 @@ test('the seeder makes each showcase state once, and running it again adds nothi
     expect($names(null))->toBe(['michael_chen'])
         ->and($names(User::factory()->adult()->create()))->toBe(['sarah_johnson', 'michael_chen'])
         ->and($names(User::query()->where('username', 'emma_williams')->sole()))->toBe(['sarah_johnson', 'michael_chen', 'emma_williams']);
-
-    // Leading: this month's stars, without the reported James.
-    $leading = rscHomeProps($this, User::factory()->adult()->create())['leadingCounsellors'];
-    expect(array_column($leading, 'id'))->toBe(array_map($counsellorId, ['lisa_anderson', 'david_brown', 'michael_chen']));
 });
 
 // ---- Review and security fixes ----
 
-test('a report about an urgent help request hides nobody publicly: Home, Leading and the badge are unchanged', function () {
+test('a report about an urgent help request hides nobody publicly: Home and the badge are unchanged', function () {
     $counsellor = rscCounsellor();
     rscRecognition($counsellor);
     rscStars($counsellor, 4);
@@ -564,24 +521,21 @@ test('a report about an urgent help request hides nobody publicly: Home, Leading
     ];
 
     rscReport(HelpRequest::create(['user_id' => $counsellor->user_id, 'status' => HelpRequestStatusEnum::ended->value]), rscCounsellor(), []);
-    Cache::flush();
     $this->app['auth']->forgetGuards();
 
     $after = rscHomeProps($this, $signedIn);
 
     expect($before['guest'])->toHaveCount(1)
-        ->and(array_column($before['signed in']['leadingCounsellors'], 'id'))->toBe([$counsellor->id])
         ->and(rscHomeProps($this)['recognisedCounsellors'])->toBe($before['guest']);
 
     expect($after['recognisedCounsellors'])->toBe($before['signed in']['recognisedCounsellors'])
-        ->and($after['leadingCounsellors'])->toBe($before['signed in']['leadingCounsellors'])
         ->and(rscProfileProps($this, $counsellor)['recognitionBadges'])->toBe($before['badge'])
         ->and(rscProfileProps($this, $counsellor, $signedIn)['recognitionBadges'])->toBe(['October 2026'])
         // ...while the admin side still keeps them from a new recognition or waiver.
         ->and(GetRecognitionEligibleCounsellorIdsAction::new()->execute([$counsellor->id]))->toBe([]);
 });
 
-test('Home sends both rows as plain arrays, to guests and signed-in users alike', function () {
+test('Home sends the showcase as a plain array, to guests and signed-in users alike', function () {
     $counsellor = rscCounsellor();
     rscRecognition($counsellor);
     rscStars($counsellor, 2);
@@ -590,11 +544,8 @@ test('Home sends both rows as plain arrays, to guests and signed-in users alike'
         $props = rscHomeProps($this, $viewer);
 
         expect(array_is_list($props['recognisedCounsellors']))->toBeTrue()
-            ->and($props['recognisedCounsellors'][0]['id'])->toBe($counsellor->id)
-            ->and(array_is_list($props['leadingCounsellors']))->toBeTrue();
+            ->and($props['recognisedCounsellors'][0]['id'])->toBe($counsellor->id);
     }
-
-    expect(rscHomeProps($this, User::factory()->adult()->create())['leadingCounsellors'][0]['id'])->toBe($counsellor->id);
 });
 
 test('the showcase shows at most recognition.per_month cards', function () {
@@ -614,7 +565,6 @@ test('Home\'s query count doesn\'t grow with unrelated open reports', function (
     $viewer = User::factory()->adult()->create();
 
     $count = function () use ($viewer) {
-        Cache::flush();
         DB::flushQueryLog();
         DB::enableQueryLog();
         rscHomeProps($this, $viewer);
@@ -676,24 +626,4 @@ test('a second open report by the same person on the same thing is refused, and 
 
     expect(Report::query()->count())->toBe(2)
         ->and(app('router')->getRoutes()->getByName('api.reports.create')->gatherMiddleware())->toContain('throttle:10,1,api.reports.create');
-});
-
-test('Leading re-checks who is recognisable on every request, though its ranking is cached', function () {
-    $first = rscCounsellor();
-    $second = rscCounsellor();
-    rscStars($first, 3);
-    rscStars($second, 2);
-    $viewer = User::factory()->adult()->create();
-
-    expect(array_column(rscHomeProps($this, $viewer)['leadingCounsellors'], 'id'))->toBe([$first->id, $second->id]);
-
-    rscSuspend($first);
-    $late = rscCounsellor();
-    rscStars($late, 9);
-
-    // The suspension shows at once; the newcomer waits for the cached ranking to expire.
-    expect(array_column(rscHomeProps($this, $viewer)['leadingCounsellors'], 'id'))->toBe([$second->id]);
-
-    Cache::flush();
-    expect(array_column(rscHomeProps($this, $viewer)['leadingCounsellors'], 'id'))->toBe([$late->id, $second->id]);
 });

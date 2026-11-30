@@ -7,7 +7,7 @@ use App\Support\PreferenceRanking;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
-// A counsellor's card on Home (the "Leading" and "Counsellors" rows, and api.counsellors.random). TT-7.11f/SCRUM-476:
+// A counsellor's card on Home (the "Counsellors" row, and api.counsellors.random). TT-7.11f/SCRUM-476:
 // was StarredCounsellorResource -- no star counts any more, for anyone (the user's decision: no public counts).
 class CounsellorCardResource extends JsonResource
 {

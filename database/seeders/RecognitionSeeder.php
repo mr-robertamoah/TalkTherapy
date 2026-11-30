@@ -38,8 +38,9 @@ use Illuminate\Validation\ValidationException;
 // TT-7.11e/SCRUM-475: sarah_johnson's approved recognition also gets her own commission-free period for next month (UTC),
 // made through PlatformFeeWaiverService -- skipped once she has any period of her own.
 //
-// TT-7.11f/SCRUM-476: the showcase's states for last month (showcase()) and this month's stars for Home's "Leading"
-// (leading()). See documentation/seeded-data.md, "Counsellor recognition".
+// TT-7.11f/SCRUM-476: the showcase's states for last month (showcase()) and this month's stars (leading() -- they fed
+// Home's old "Leading" row, removed in SCRUM-483; they now give the admin page's this-month suggestions a ranking). See
+// documentation/seeded-data.md, "Counsellor recognition".
 class RecognitionSeeder extends Seeder
 {
     use RefusesOutsideLocal;
@@ -56,7 +57,7 @@ class RecognitionSeeder extends Seeder
 
     public const APPROVED = 'sarah_johnson';
 
-    // Username => new-rule stars earned this month (Home's "Leading").
+    // Username => new-rule stars earned this month (the admin page's this-month suggestions).
     public const LEADING_STARS = [
         'james_wilson' => 5,
         'lisa_anderson' => 4,
@@ -213,8 +214,8 @@ class RecognitionSeeder extends Seeder
         RecordCounsellorRecognitionEventAction::new()->execute($recognition, CounsellorRecognitionEventEnum::consentAccepted, $counsellor->user);
     }
 
-    // TT-7.11f/SCRUM-476: this month's new-rule stars, for Home's "Leading (current month)" (signed-in users). james_wilson
-    // has the most, but his open report keeps him out. Keyed per month, so running it again adds nothing. Backdated to
+    // TT-7.11f/SCRUM-476: this month's new-rule stars (SCRUM-483: Home's "Leading" row that showed them is gone; the admin
+    // page ranks them when this month is picked). james_wilson has the most, but his open report blocks recognising him. Keyed per month, so running it again adds nothing. Backdated to
     // earlier days of the month where there are any, so the daily caps don't stop the next one.
     private function leading(): void
     {

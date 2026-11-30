@@ -34,6 +34,32 @@ export const ENFORCED = [
     'resources/js/Components/HelpNow/HelpPushSettings.vue',
     'resources/js/Components/HelpNow/HelpRingModal.vue',
     'resources/js/Components/HelpNow/ReportHelpRequestModal.vue',
+    // TT-9.3e (SCRUM-483): the signed-in layout and what it shows on every page (layout.*), the generic shared
+    // components with text of their own (ui.*), and the text-free ones (modals, buttons, nav links, pagination) so
+    // none gains English later.
+    'resources/js/Layouts/AuthenticatedLayout.vue',
+    'resources/js/Components/Footer.vue',
+    'resources/js/Components/Notifications/NotificationBell.vue',
+    'resources/js/Components/EmailVerificationNotice.vue',
+    'resources/js/Components/ContactUsModal.vue',
+    'resources/js/Components/CreateTherapyButton.vue',
+    'resources/js/Components/BecomeCounsellorButton.vue',
+    'resources/js/Components/Alert.vue',
+    'resources/js/Components/HelpButton.vue',
+    'resources/js/Components/HelpModal.vue',
+    'resources/js/Components/ApplicationLogo.vue',
+    'resources/js/Components/Dropdown.vue',
+    'resources/js/Components/DropdownLink.vue',
+    'resources/js/Components/NavLink.vue',
+    'resources/js/Components/ResponsiveNavLink.vue',
+    'resources/js/Components/StyledLink.vue',
+    'resources/js/Components/Modal.vue',
+    'resources/js/Components/MiniModal.vue',
+    'resources/js/Components/FormLoader.vue',
+    'resources/js/Components/PrimaryButton.vue',
+    'resources/js/Components/SecondaryButton.vue',
+    'resources/js/Components/DangerButton.vue',
+    'resources/js/Components/Pagination.vue',
 ]
 
 export function rawText(vueSource) {

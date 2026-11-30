@@ -684,7 +684,7 @@ test('who liked or commented is never sent: no starredby in the post, counsellor
         // SCRUM-479: the page's language, the enabled ones and the browser's suggestion -- nothing about anyone else.
         'errors', 'auth', 'supportedCurrencies', 'locale', 'supportedLocales', 'suggestedLocale', 'videoProvider', 'features', 'passwordPolicy', 'failureAlert',
         'verificationStatus', 'twoFactorRequirement', 'adminNavigation', 'counsellorCreationStep', 'recentTherapies',
-        'recentGroupTherapies', 'recognisedCounsellors', 'leadingCounsellors', 'post', 'alert', 'paymentRequired',
+        'recentGroupTherapies', 'recognisedCounsellors', 'post', 'alert', 'paymentRequired',
         'paymentRequiredTherapyId', 'paymentRequiredGroupTherapyId', 'paymentRequiredMessage',
     ])
         ->and(array_keys($homePost))->toBe(['id', 'fromAdmin', 'counsellor', 'content', 'likesCount', 'isLiked', 'comments', 'files', 'createdAt'])
