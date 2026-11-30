@@ -26,9 +26,6 @@ use Illuminate\Support\Collection;
 // Without $for: the showcase -- the latest month that has an approved recognition (whoever is visible in it), at most
 // recognition.per_month, with what RecognisedCounsellorResource reads eager-loaded. With $for: every month of that
 // counsellor's (the profile badge; nothing extra loaded).
-//
-// Home asks for candidates() and withoutHidden() separately, so the showcase and "Leading" share one report pass
-// (GetHomeCounsellorsAction); execute() is both for one caller.
 class GetVisibleRecognitionsAction extends Action
 {
     public const CASES_SHOWN = 3;
@@ -57,7 +54,7 @@ class GetVisibleRecognitionsAction extends Action
 
     // Every row the rule allows, open reports aside. $withCards: the showcase's eager loads (showcase only).
     /** @return Collection<int, CounsellorRecognition> */
-    public function candidates(?User $viewer, ?Counsellor $for = null, bool $withCards = true): Collection
+    private function candidates(?User $viewer, ?Counsellor $for = null, bool $withCards = true): Collection
     {
         return CounsellorRecognition::query()
             ->approved()
@@ -87,7 +84,7 @@ class GetVisibleRecognitionsAction extends Action
      * @param  array<int, int>  $hiddenIds  from publiclyHiddenIds()
      * @return Collection<int, CounsellorRecognition>
      */
-    public function withoutHidden(Collection $candidates, array $hiddenIds, bool $showcase = true): Collection
+    private function withoutHidden(Collection $candidates, array $hiddenIds, bool $showcase = true): Collection
     {
         $visible = $candidates->reject(fn (CounsellorRecognition $recognition) => in_array((int) $recognition->counsellor_id, $hiddenIds, true));
 
@@ -98,7 +95,7 @@ class GetVisibleRecognitionsAction extends Action
     // about an urgent help request (`flaggableCounsellorIds`, the user's decision of 2026-11-23). If those hid a
     // counsellor, a reporter watching Home could see who disappeared, and so learn who asked for urgent help. They
     // still block a new recognition and a new waiver (the admin side reads the full `counsellorIds`). Reads only the
-    // reports that could be about these counsellors. Also Home's "Leading".
+    // reports that could be about these counsellors.
     /**
      * @param  array<int, int|string>  $counsellorIds
      * @return array<int, int>

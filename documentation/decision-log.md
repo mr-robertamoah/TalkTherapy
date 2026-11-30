@@ -14658,6 +14658,14 @@ User decisions (2026-11-27), and the judgment calls of the first slice (SCRUM-47
   (`localeMessages.js`): one regex pass, like Laravel's `strtr()` on the server (`:name`, `:NAME`, `:Name`; longest
   token first). It never reads `$` patterns, so `escapeReplacements` is gone. Text-only either way (alerts render via
   `{{ }}`), but it would bite every later slice.
+- **Home's "Leading Counsellors (current month)" row removed (the user's request, 2026-11-30, folded into this PR):**
+  it did the same job as "Counsellors of the month" (SCRUM-476), the newer of the two. Gone: the section in `Home.vue`,
+  the `leadingCounsellors` prop, `CounsellorService::getLeadingCandidateIds()` / `getLeadingCounsellors()` and their
+  5-minute cached ranking (`home.leading.*`, which simply expires), `GetHomeCounsellorsAction` (Home now calls
+  `GetVisibleRecognitionsAction::execute()`; its `candidates()` / `withoutHidden()` split existed only to share a report
+  pass with Leading, so they are private again), and `CounsellorCard`'s `position` badge (only Leading passed one).
+  Kept: the seeded this-month stars (`RecognitionSeeder::LEADING_STARS`, same idempotency keys) -- the admin page ranks
+  them when this month is picked; `GetRecognitionSuggestionsAction::rank()` (the admin suggestions).
 - **Kept as is, for the translation pass (TT-9.3h):** the "Guilded Tour" typo in `ui.guided_tours` (wording unchanged
   here); `common.errors.try_later` / `ui.guided_tours.load_failed` near-duplicating `common.errors.generic`;
   `ui.close_mark` ("x") -- an `aria-label` would serve screen readers better when that control is next touched.

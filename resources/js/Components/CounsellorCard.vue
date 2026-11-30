@@ -1,5 +1,5 @@
 <script setup>
-// A counsellor's card on Home ("Leading" and "Counsellors"; CounsellorCardResource). SCRUM-476: was
+// A counsellor's card on Home ("Counsellors"; CounsellorCardResource). SCRUM-476: was
 // StarredCounsellorComponent -- no star counts on a card any more (the user's decision: no public counts).
 import Avatar from './Avatar.vue';
 import CounsellorVerificationBadge from './CounsellorVerificationBadge.vue';
@@ -10,9 +10,6 @@ import { Link } from '@inertiajs/vue3';
 defineProps({
     counsellor: {
         default: null
-    },
-    position: {
-        type: Number
     },
 })
 
@@ -42,11 +39,6 @@ defineProps({
                         <!-- SCRUM-113 -->
                         <PreferenceMatchMark v-if="counsellor.matchesPreferences" placement="above" class="ml-1 mt-1 align-middle" />
                     </div>
-                </div>
-                
-                <!-- Position Badge -->
-                <div v-if="position" class="absolute top-3 left-3 bg-blue-600 text-white w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold">
-                    {{ position }}
                 </div>
                 
                 <!-- Visit Profile Button -->

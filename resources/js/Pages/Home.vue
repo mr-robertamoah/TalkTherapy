@@ -33,11 +33,8 @@ const props = defineProps({
     recentGroupTherapies: {
         default: []
     },
-    // SCRUM-476: the latest month's Counsellors of the month this viewer may see; Leading is sent to signed-in users only.
+    // SCRUM-476: the latest month's Counsellors of the month this viewer may see.
     recognisedCounsellors: {
-        default: []
-    },
-    leadingCounsellors: {
         default: []
     },
     post: {
@@ -367,22 +364,6 @@ function showPost() {
                                 />
                             </div>
                             <div v-else class="text-center text-sm w-full mb-6 text-gray-600">no counsellors of the month to show yet.</div>
-                        </div>
-                    </div>
-
-                    <div v-if="$page.props.auth.user" class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
-                        <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                            <h2 class="p-6 text-gray-900">Leading Counsellors (current month)</h2>
-                            <div class="m-2 px-4 pb-6 overflow-hidden overflow-x-auto space-x-4 flex justify-start items-center" v-if="leadingCounsellors?.length">
-                                <CounsellorCard
-                                    v-for="(counsellor, idx) in leadingCounsellors"
-                                    :key="counsellor.id"
-                                    :position="idx + 1"
-                                    :counsellor="counsellor"
-                                    class="w-[250px] shrink-0"
-                                />
-                            </div>
-                            <div v-else class="text-center text-sm w-full my-4 text-gray-600">there are no leading counsellors for this month.</div>
                         </div>
                     </div>
 

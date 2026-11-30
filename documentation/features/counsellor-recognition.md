@@ -242,15 +242,11 @@ month. Each card shows:
 The cards are in approval order, never by stars. When nothing is visible, it reads "no counsellors of the month to
 show yet". This guest Home section is the public showcase; `/about` is unchanged.
 
-### Home: "Leading Counsellors (current month)"
+### Home: "Leading Counsellors (current month)" -- removed (SCRUM-483)
 
-Signed-in users only; a guest doesn't get the section, or its data. The 5 counsellors with the most **new-rule** stars
-so far this UTC month, among those who could be recognised now (verified, not suspended or deleted) and not hidden by
-an open report (the same reports that hide a recognition). Legacy stars never count. Ranked like the admin
-suggestions: most stars, then the earliest first star, then the lowest id. The cards show the position but no counts.
-The star ranking is cached for 5 minutes, so a newly earned star can take that long to show; who is suspended,
-unverified or reported is checked on every request. Home reads the open reports once for both rows, and only those
-that could be about the counsellors on them.
+Home used to show signed-in users a "Leading Counsellors (current month)" row ranked on this month's new-rule stars.
+It did the same job as "Counsellors of the month" above, which replaced it; the row, its `leadingCounsellors` prop and
+its cached ranking were removed in SCRUM-483.
 
 The "Counsellors" row and `GET /api/counsellors/random` no longer send star counts, and no longer load every star row
 of every counsellor on the page.
@@ -311,7 +307,7 @@ featured", "you chose not to be featured", ...). A month an administrator skippe
 | `POST /administrator/settings/recognition-caps` | super admin, 10/min | `caps[session, help_chat, discussion, post, session_per_client, session_per_group]` |
 | `POST /administrator/counsellors/{counsellor}/fee-waivers` | super admin, 10/min | `starts_at`, `ends_at`, `reason`, `counsellor_recognition_id` (the page posts it after an approval) |
 | `POST /administrator/counsellors/{counsellor}/fee-waivers/{waiver}/{end,delete}` | super admin, 10/min | the column's **end now** / **delete** |
-| `GET /` (`home`) | anyone | `recognisedCounsellors` (`id, name, avatar, profession, cases, month`); `leadingCounsellors` (signed-in only) |
+| `GET /` (`home`) | anyone | `recognisedCounsellors` (`id, name, avatar, profession, cases, month`) |
 | `GET /counsellor/{id}` (`counsellor.show`) | anyone | `recognitionBadges` (month labels); `recognitions` for the counsellor only |
 | `POST /counsellor/recognitions/{id}/consent` | the counsellor, 10/min | `action`: `withdraw` or `restore` |
 | `POST /api/requests/{id}` (`requests.respond`) | the counsellor | `response`: `accepted` or `rejected`, for a pending one |
@@ -330,7 +326,7 @@ recognition". It stars the six demo counsellors for **last month (UTC)**, counte
 - and `suspended_counsellor_demo`, accepted but **suspended**.
 
 That is 5 of 5 approved for last month. This month, `james_wilson`, `lisa_anderson`, `david_brown` and `michael_chen`
-have 5, 4, 3 and 2 new-rule stars (Home's "Leading").
+have 5, 4, 3 and 2 new-rule stars (ranked on the admin page when this month is picked).
 
 Stars from post interactions (SCRUM-472) come from `PostInteractionStarSeeder` (also called by `DatabaseSeeder`; see
 `documentation/seeded-data.md`, "Stars from post interactions"): `lisa_anderson` has a counsellor post starting
@@ -398,11 +394,10 @@ Accounts (the demo password for all but the super admin; see `documentation/seed
 
 1. **Guest:** sign out and open http://localhost:8000/. "Counsellors of the month" shows last month's label and one
    card: **Dr. Michael Chen**, with "Counsellor of the month, <Month Year>", his profession, up to 3 cases and View
-   profile. There is no "Leading" section and no star counts anywhere. His profile (View profile) shows the badge
+   profile. There are no star counts anywhere. His profile (View profile) shows the badge
    under his name and no star box.
-2. **Signed in:** sign in as `maria_garcia`. Home shows **Sarah** (pending) and **Michael**, and a "Leading
-   Counsellors (current month)" row: Lisa Anderson (1), David Brown (2), Michael Chen (3), with no counts. James isn't
-   in either: his open report hides him. Open Emma's profile: no badge (she declined).
+2. **Signed in:** sign in as `maria_garcia`. Home shows **Sarah** (pending) and **Michael**. James isn't there: his
+   open report hides him. Open Emma's profile: no badge (she declined).
 3. **The counsellor:**
    - Sign in as `sarah_johnson` and open your profile (`/counsellor/{her id}`). The "Counsellor of the month" card lists
      last month, "Waiting for your answer". Click **Agree to be featured**: "Featured on Home and on your profile while your profile is verified and
@@ -414,5 +409,5 @@ Accounts (the demo password for all but the super admin; see `documentation/seed
      on her own profile and her own Home only. **Feature me** makes her public.
    - `/profile/your-data`, "As a counsellor", lists the month and the consent.
 4. **Hidden and back:** as the super admin, dismiss or resolve the "[Recognition demo: open report]" report at
-   `/administrator/reports`. James then shows on Home for everyone, and leads "Leading". Lift
+   `/administrator/reports`. James then shows on Home for everyone. Lift
    `suspended_counsellor_demo`'s suspension at `/administrator/suspensions`; their card appears on Home too.
