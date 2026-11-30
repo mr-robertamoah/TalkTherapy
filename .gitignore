@@ -26,3 +26,6 @@ supervisord.pid
 
 # Playwright MCP scratch output (screenshots/snapshots from browser QA sessions)
 /.playwright-mcp
+
+# SCRUM-480: generated from lang/{locale}/*.php by laravel-vue-i18n at build/dev time
+/lang/php_*.json
