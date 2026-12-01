@@ -12,6 +12,7 @@ import PrimaryButton from "./PrimaryButton.vue";
 import Modal from "./Modal.vue";
 import ProfileProfessionSection from "@/Pages/Profile/Partials/ProfileProfessionSection.vue";
 import TextBox from "./TextBox.vue";
+import { t } from "@/Support/i18n";
 
 const { modalData, closeModal } = useModal()
 const { alertData, setAlertData, clearAlertData } = useAlert()
@@ -83,7 +84,7 @@ function updateCounsellor() {
         setAlertData({
             show: true,
             type: 'failed',
-            message: "Nothing was provided to update your profile."
+            message: t('counsellors.edit.nothing_to_update')
         })
         return
     }
@@ -140,19 +141,19 @@ function thereIsNoData() {
             <div class="w-full mt-2 mb-4">
                 <div
                     class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >Update Counsellor Account</div>
+                >{{ t('counsellors.edit.title') }}</div>
                 <hr>
             </div>
 
-            <FormLoader class="top-14 mx-auto" :show="loading" :text="'updating account information'"/>
+            <FormLoader class="top-14 mx-auto" :show="loading" :text="t('counsellors.edit.information.updating')"/>
             <div class="max-h-[80vh] overflow-hidden p-2 overflow-y-auto">
                 <form 
                     @submit.prevent="updateCounsellor"
                 >
                     <div class="w-full mx-auto max-w-[700px] bg-gray-200 sm:rounded-lg p-6 mt-4">
-                        <div class="w-full text-justify capitalize mt-4 mb-1 text-lg font-medium text-gray-900">Main Counsellor Information</div>
+                        <div class="w-full text-justify capitalize mt-4 mb-1 text-lg font-medium text-gray-900">{{ t('counsellors.edit.information.title') }}</div>
                         <div class="w-full mt-4 mx-auto max-w-[400px]">
-                            <InputLabel for="name" value="Name" />
+                            <InputLabel for="name" :value="t('counsellors.edit.information.name')" />
 
                             <TextInput
                                 id="name"
@@ -165,15 +166,15 @@ function thereIsNoData() {
                             <div class="mt-2 text-xs text-gray-500">
                                 {{
                                     $page.props.auth.user?.fullName
-                                        ? 'if you leave this out, the name will be constructed from your information from your user profile.'
-                                        : 'This field is required because you have not set the names on your user profile.'
+                                        ? t('counsellors.edit.information.name_optional')
+                                        : t('counsellors.edit.information.name_required')
                                 }}
                             </div>
                             <InputError class="mt-2" :message="updateForm.errors.name" />
                         </div>
 
                         <div class="w-full my-4 mx-auto max-w-[400px]">
-                            <InputLabel for="about" value="About" />
+                            <InputLabel for="about" :value="t('counsellors.edit.information.about')" />
 
                             <TextBox
                                 id="about"
@@ -181,7 +182,7 @@ function thereIsNoData() {
                                 v-model="updateForm.about"
                             />
 
-                            <div class="mt-2 text-xs text-gray-500">What a potential patient should know about you</div>
+                            <div class="mt-2 text-xs text-gray-500">{{ t('counsellors.edit.information.about_hint') }}</div>
                             <InputError class="mt-2" :message="updateForm.errors.about" />
                         </div>
                     </div>
@@ -204,7 +205,7 @@ function thereIsNoData() {
                     <div class="w-full flex items-center justify-end mt-4">
 
                         <PrimaryButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="!formDataChanged || loading">
-                            update
+                            {{ t('counsellors.edit.update') }}
                         </PrimaryButton>
                     </div>
                 </form>

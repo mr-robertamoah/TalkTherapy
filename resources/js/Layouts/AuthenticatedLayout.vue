@@ -19,6 +19,7 @@ import { checkSession } from '@/Support/sessionEnded';
 import NotificationBell from '@/Components/Notifications/NotificationBell.vue';
 import EmailVerificationNotice from '@/Components/EmailVerificationNotice.vue';
 import TwoFactorRequirementNotice from '@/Components/TwoFactorRequirementNotice.vue';
+import LocaleOfferBar from '@/Components/LocaleOfferBar.vue';
 import { notificationsChanged } from '@/Composables/useNotifications';
 import { t } from '@/Support/i18n';
 
@@ -580,6 +581,8 @@ function goToTherapy(data) {
       <EmailVerificationNotice />
       <!-- SCRUM-34d: administrators who still need two-factor sign-in. -->
       <TwoFactorRequirementNotice />
+      <!-- SCRUM-485: the one-time offer to switch to the browser's language. -->
+      <LocaleOfferBar />
 
       <!-- Page Heading -->
       <header class="bg-white shadow" v-if="$slots.header">
@@ -589,7 +592,8 @@ function goToTherapy(data) {
       </header>
 
       <!-- Page Content -->
-      <main class="flex-1">
+      <!-- SCRUM-485: focusable by script only (LocaleOfferBar moves focus here once answered). -->
+      <main id="main-content" tabindex="-1" class="flex-1 focus:outline-none">
         <slot />
       </main>
       

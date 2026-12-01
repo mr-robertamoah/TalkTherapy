@@ -1,6 +1,6 @@
 <script setup>
 import CountrySelect from '@/Components/CountrySelect.vue';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import FormLoader from './FormLoader.vue';
 import InputError from './InputError.vue';
 import InputLabel from './InputLabel.vue';
@@ -12,6 +12,7 @@ import useErrorHandler from '@/Composables/useErrorHandler';
 import useAlert from '@/Composables/useAlert';
 import Alert from './Alert.vue';
 import Select from './Select.vue';
+import { t } from '@/Support/i18n';
 
 const { setErrorData, clearError } = useErrorHandler()
 const { alertData, clearAlertData, setAlertData, setFailedAlertData } = useAlert()
@@ -32,6 +33,19 @@ const props = defineProps({
 })
 
 const emits = defineEmits(['closeModal', 'afterCreating'])
+
+// The Select sends each value upper-cased (GOVERNMENTAL, NUMBER...) and shows the name capitalised.
+const typeOptions = computed(() => [
+    { value: 'Governmental', name: t('counsellors.edit.licensing_authority.types.governmental') },
+    { value: 'International', name: t('counsellors.edit.licensing_authority.types.international') },
+    { value: 'Religious', name: t('counsellors.edit.licensing_authority.types.religious') },
+    { value: 'Other', name: t('counsellors.edit.licensing_authority.types.other') },
+])
+const licenseTypeOptions = computed(() => [
+    { value: 'Number', name: t('counsellors.edit.licensing_authority.license_types.number') },
+    { value: 'File', name: t('counsellors.edit.licensing_authority.license_types.file') },
+    { value: 'Both', name: t('counsellors.edit.licensing_authority.license_types.both') },
+])
 
 const backendPhone = ref('')
 const code = ref('')
@@ -103,7 +117,7 @@ async function createLicensingAuthory() {
     ) {
         setAlertData({
             show: true,
-            message: 'Please provide email or phone number of licensing body.',
+            message: t('counsellors.edit.licensing_authority.contact_required'),
             type: 'failed',
         })
         return
@@ -114,7 +128,7 @@ async function createLicensingAuthory() {
     ) {
         setAlertData({
             show: true,
-            message: 'Please the name of the licensing authority.',
+            message: t('counsellors.edit.licensing_authority.name_required'),
             type: 'failed',
         })
         return
@@ -125,7 +139,7 @@ async function createLicensingAuthory() {
     ) {
         setAlertData({
             show: true,
-            message: 'Please the type (governmental, international, etc) the licensing authority.',
+            message: t('counsellors.edit.licensing_authority.type_required'),
             type: 'failed',
         })
         return
@@ -136,7 +150,7 @@ async function createLicensingAuthory() {
     ) {
         setAlertData({
             show: true,
-            message: 'Select the type of institution this licensing authority is (governmental, international, etc).',
+            message: t('counsellors.edit.licensing_authority.type_select'),
             type: 'failed',
         })
         return
@@ -147,7 +161,7 @@ async function createLicensingAuthory() {
     ) {
         setAlertData({
             show: true,
-            message: 'Please provide the type licensing authority since you selected OTHER.',
+            message: t('counsellors.edit.licensing_authority.type_other'),
             type: 'failed',
         })
         return
@@ -191,7 +205,7 @@ async function createLicensingAuthory() {
         }
 
         setAlertData({
-            message: 'Something unfortunate happened. Please try again later.',
+            message: t('common.errors.try_later'),
             type: 'failed',
             show: true,
         })
@@ -213,18 +227,18 @@ async function createLicensingAuthory() {
             <div class="w-full mt-2 mb-4">
                 <div
                     class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >Create Licensing Authority</div>
+                >{{ t('counsellors.edit.licensing_authority.title') }}</div>
                 <hr>
             </div>
             
             <div class="overflow-hidden overflow-y-auto h-[80vh]">
-                <FormLoader class="mx-auto" :show="loading" :text="'creating licensing authority'"/>
+                <FormLoader class="mx-auto" :show="loading" :text="t('counsellors.edit.licensing_authority.creating')"/>
                 <form 
                     @submit.prevent="createLicensingAuthory"
                 >
 
                     <div class="mt-4 mx-auto max-w-[400px]">
-                        <InputLabel for="name" value="Name" />
+                        <InputLabel for="name" :value="t('counsellors.edit.licensing_authority.name')" />
 
                         <TextInput
                             id="name"
@@ -239,7 +253,7 @@ async function createLicensingAuthory() {
                     </div>
 
                     <div class="mt-4 mx-auto max-w-[400px]">
-                        <InputLabel for="about" value="About" />
+                        <InputLabel for="about" :value="t('counsellors.edit.licensing_authority.about')" />
 
                         <TextBox
                             id="about"
@@ -251,15 +265,15 @@ async function createLicensingAuthory() {
                     </div>
 
                     <div class="mt-4 mx-auto max-w-[400px]">
-                        <InputLabel for="type" value="Type" />
+                        <InputLabel for="type" :value="t('counsellors.edit.licensing_authority.type')" />
 
                         <Select
                             id="type"
                             class="mt-1 block w-full"
                             v-model="licensingAuthorityData.type"
                             autocomplete="type"
-                            :options="['Governmental', 'International', 'Religious', 'Other']"
-                            :default-option="'select type'"
+                            :options="typeOptions"
+                            :default-option="t('counsellors.edit.licensing_authority.select_type')"
                             required
                         />
 
@@ -276,34 +290,40 @@ async function createLicensingAuthory() {
                     </div>
 
                     <div class="mt-4 mx-auto max-w-[400px]">
-                        <InputLabel for="licenseType" value="License Type" />
+                        <InputLabel for="licenseType" :value="t('counsellors.edit.licensing_authority.license_type')" />
 
                         <Select
                             id="licenseType"
                             class="mt-1 block w-full"
                             v-model="licensingAuthorityData.licenseType"
                             autocomplete="licenseType"
-                            :options="['Number', 'File', 'Both']"
-                            :default-option="'select license type'"
+                            :options="licenseTypeOptions"
+                            :default-option="t('counsellors.edit.licensing_authority.select_license_type')"
                             required
                         />
 
                         <div class="mt-2 text-xs text-gray-500">
-                            Number represents ID, File means you are required to upload a file, and both means you can do any one of them or both.
+                            {{ t('counsellors.edit.licensing_authority.license_type_hint') }}
                         </div>
                         <InputError class="mt-2" :message="licensingAuthorityErrors.licenseType" />
                     </div>
 
                     <div class="mt-4 mx-auto max-w-[400px]">
-                        <InputLabel for="country" value="Country" />
+                        <InputLabel for="country" :value="t('counsellors.edit.licensing_authority.country')" />
 
-                        <CountrySelect v-model="licensingAuthorityData.country" input-id="country" class="mt-1 block w-full" />
+                        <CountrySelect
+                            v-model="licensingAuthorityData.country"
+                            input-id="country"
+                            class="mt-1 block w-full"
+                            :placeholder="t('counsellors.edit.licensing_authority.country_placeholder')"
+                            :aria-label="t('counsellors.edit.licensing_authority.country')"
+                        />
 
                         <InputError class="mt-2" :message="licensingAuthorityErrors.country" />
                     </div>
 
                     <div class="w-full mt-4 mx-auto max-w-[400px]">
-                        <InputLabel for="email" value="Email" />
+                        <InputLabel for="email" :value="t('counsellors.edit.licensing_authority.email')" />
 
                         <TextInput
                             id="email"
@@ -316,7 +336,7 @@ async function createLicensingAuthory() {
                     </div>
 
                     <div class="w-full my-4 mx-auto max-w-[400px]">
-                        <InputLabel for="phone" value="Phone Number" />
+                        <InputLabel for="phone" :value="t('counsellors.edit.licensing_authority.phone')" />
                         <div class="flex justify-start items-center">
                         <TextInput
                             type="text"
@@ -329,7 +349,7 @@ async function createLicensingAuthory() {
                         <TextInput
                             type="tel"
                             id="phone"
-                            placeholder="xxxxxxxxx"
+                            :placeholder="t('counsellors.edit.contact.phone_placeholder')"
                             class="mt-1 block w-full"
                             v-model="phoneNumber"
                         />
@@ -341,7 +361,7 @@ async function createLicensingAuthory() {
                     <div class="flex items-center justify-end mt-4">
 
                         <PrimaryButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
-                            create
+                            {{ t('counsellors.edit.licensing_authority.create') }}
                         </PrimaryButton>
                     </div>
                 </form>

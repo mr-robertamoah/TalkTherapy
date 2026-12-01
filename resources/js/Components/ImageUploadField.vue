@@ -4,6 +4,7 @@ import Avatar from "./Avatar.vue";
 import CameraIcon from "@/Icons/CameraIcon.vue";
 import InputError from "./InputError.vue";
 import { ALLOWED_MIME_TYPES, MAX_SIZE_KB } from "@/Constants/imageUploadLimits";
+import { t } from "@/Support/i18n";
 
 // Shared upload control used by every image-upload surface in the app (counsellor
 // avatar/cover, organization logo, user avatar - SCRUM-182/TT-10) so they share one
@@ -39,7 +40,7 @@ const props = defineProps({
     },
     label: {
         type: String,
-        required: true, // e.g. 'avatar', 'cover image', 'logo'
+        required: true, // e.g. 'avatar', 'cover image', 'logo' -- worded by the caller (SCRUM-485: ui.image_upload.* lines wrap it)
     },
     error: {
         type: String,
@@ -95,7 +96,12 @@ const previewUrl = computed(() => {
 
 const canRemoveOrRestore = computed(() => !!props.existingUrl && !props.modelValue)
 
-const changeLabel = computed(() => previewUrl.value ? `change ${props.label}` : `add ${props.label}`)
+const changeLabel = computed(() => previewUrl.value ? t('ui.image_upload.change', { label: props.label }) : t('ui.image_upload.add', { label: props.label }))
+
+// The corner badge: cancel a just-picked file, restore a removed image, or remove the current one.
+const removeLabel = computed(() => (!props.modelValue && props.removed)
+    ? t('ui.image_upload.restore', { label: props.label })
+    : t('ui.image_upload.remove', { label: props.label }))
 
 function triggerFileInput() {
     if (props.disabled) return
@@ -109,13 +115,13 @@ function onFileSelected(e) {
     const file = e.target.files[0]
 
     if (!ALLOWED_MIME_TYPES.includes(file.type)) {
-        clientError.value = `${props.label} must be a jpg, png, or webp image.`
+        clientError.value = t('ui.image_upload.wrong_type', { label: props.label })
         if (input.value) input.value.value = ''
         return
     }
 
     if (file.size > MAX_SIZE_KB * 1024) {
-        clientError.value = `${props.label} must be smaller than ${MAX_SIZE_KB / 1024}MB.`
+        clientError.value = t('ui.image_upload.too_big', { label: props.label, size: `${MAX_SIZE_KB / 1024}MB` })
         if (input.value) input.value.value = ''
         return
     }
@@ -161,7 +167,7 @@ function toggleRemoveOrRestore() {
                     class="w-full h-full object-cover"
                 >
                 <div v-else class="text-sm w-full h-full flex items-center justify-center" :class="dark ? 'text-white/70' : 'text-gray-400'">
-                    {{ emptyText || `no ${label}` }}
+                    {{ emptyText || t('ui.image_upload.none', { label }) }}
                 </div>
             </template>
 
@@ -181,8 +187,8 @@ function toggleRemoveOrRestore() {
                 v-if="canRemoveOrRestore || modelValue"
                 type="button"
                 :disabled="disabled"
-                :title="modelValue ? `remove ${label}` : (removed ? `restore ${label}` : `remove ${label}`)"
-                :aria-label="modelValue ? `remove ${label}` : (removed ? `restore ${label}` : `remove ${label}`)"
+                :title="removeLabel"
+                :aria-label="removeLabel"
                 @click="toggleRemoveOrRestore"
                 class="absolute top-1.5 right-1.5 z-10 flex items-center justify-center w-6 h-6 rounded-full text-white text-sm shadow leading-none transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50"
                 :class="removed ? 'bg-green-600 hover:bg-green-700' : 'bg-red-600 hover:bg-red-700'"

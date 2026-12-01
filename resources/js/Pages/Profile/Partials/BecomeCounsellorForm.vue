@@ -2,6 +2,7 @@
 import CardActions from '@/Components/CardActions.vue';
 import CounsellorCreationSteps from '@/Components/CounsellorCreationSteps.vue';
 import BecomeCounsellorButton from '@/Components/BecomeCounsellorButton.vue';
+import { t } from '@/Support/i18n';
 
 defineProps({
     counsellorCreationStep: {
@@ -21,13 +22,13 @@ function onSuccessful() {
     <div>
         <section>
             <header>
-                <h2 class="text-lg font-medium text-gray-300">Become Counsellor</h2>
+                <h2 class="text-lg font-medium text-gray-300">{{ t('profile.become_counsellor.title') }}</h2>
 
                 <p class="mt-1 text-sm text-gray-100 text-justify">
-                    There are millions of people with several conditions that require <span class="font-bold">Talk Therapy</span>.
+                    {{ t('profile.become_counsellor.need_start') }} <span class="font-bold">{{ t('profile.become_counsellor.need_bold') }}</span>{{ t('profile.become_counsellor.need_end') }}
                 </p>
                 <p class="mt-1 text-sm text-gray-100 text-justify">
-                    If you are a licensed counsellor from a recognised institution (governmental, medical, religious, etc) and willing to engage individuals on this platform, kindly start the process by clicking the button below to register as a counsellor.
+                    {{ t('profile.become_counsellor.intro') }}
                 </p>
 
                 <CounsellorCreationSteps

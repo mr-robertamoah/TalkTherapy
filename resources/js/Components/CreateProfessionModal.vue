@@ -10,6 +10,7 @@ import TextInput from './TextInput.vue';
 import useErrorHandler from '@/Composables/useErrorHandler';
 import useAlert from '@/Composables/useAlert';
 import Alert from './Alert.vue';
+import { t } from '@/Support/i18n';
 
 const { setErrorData } = useErrorHandler()
 const { alertData, clearAlertData, setAlertData, setFailedAlertData } = useAlert()
@@ -90,7 +91,7 @@ async function createProfession() {
         }
 
         setAlertData({
-            message: 'Something unfortunate happened. Please try again later.',
+            message: t('common.errors.try_later'),
             type: 'failed',
             show: true,
         })
@@ -112,18 +113,18 @@ async function createProfession() {
             <div class="w-full mt-2 mb-4">
                 <div
                     class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >Create Profession</div>
+                >{{ t('profile.pickers.professions.dialog_title') }}</div>
                 <hr>
             </div>
             
             <div>
-                <FormLoader class="mx-auto" :show="loading" :text="'creating profession'"/>
+                <FormLoader class="mx-auto" :show="loading" :text="t('profile.pickers.professions.creating')"/>
                 <form 
                     @submit.prevent="createProfession"
                 >
 
                     <div class="mt-4 mx-auto max-w-[400px]">
-                        <InputLabel for="name" value="Name" />
+                        <InputLabel for="name" :value="t('profile.pickers.dialog.name')" />
 
                         <TextInput
                             id="name"
@@ -137,7 +138,7 @@ async function createProfession() {
                     </div>
 
                     <div class="mt-4 mx-auto max-w-[400px]">
-                        <InputLabel for="description" value="Description" />
+                        <InputLabel for="description" :value="t('profile.pickers.dialog.description')" />
 
                         <TextBox
                             id="description"
@@ -151,7 +152,7 @@ async function createProfession() {
                     <div class="flex items-center justify-end mt-4">
 
                         <PrimaryButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
-                            create
+                            {{ t('profile.pickers.dialog.create') }}
                         </PrimaryButton>
                     </div>
                 </form>

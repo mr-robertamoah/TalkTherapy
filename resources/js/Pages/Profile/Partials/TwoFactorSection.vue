@@ -12,6 +12,7 @@ import TextInput from '@/Components/TextInput.vue'
 import SetPasswordPointer from '@/Components/SetPasswordPointer.vue'
 import usePasswordSet from '@/Composables/usePasswordSet'
 import useFormat from '@/Composables/useFormat'
+import { t } from '@/Support/i18n'
 
 const page = usePage()
 const enabled = computed(() => !!page.props.auth?.user?.twoFactorEnabled)
@@ -30,7 +31,7 @@ async function cancelReset() {
         await axios.delete(route('two_factor.reset.cancel'))
         router.reload({ only: ['auth'] })
     } catch (error) {
-        resetError.value = error?.response?.data?.message || 'Something went wrong. Please try again.'
+        resetError.value = error?.response?.data?.message || t('profile.common.something_wrong')
     } finally {
         cancellingReset.value = false
     }
@@ -69,7 +70,7 @@ function ask(forWhat) {
 function failed(error) {
     const data = error?.response?.data ?? {}
     const fieldErrors = Object.fromEntries(Object.entries(data.errors ?? {}).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value]))
-    errors.value = Object.keys(fieldErrors).length ? fieldErrors : { alert: data.message || 'Something went wrong. Please try again.' }
+    errors.value = Object.keys(fieldErrors).length ? fieldErrors : { alert: data.message || t('profile.common.something_wrong') }
 }
 
 async function submitPassword() {
@@ -131,7 +132,7 @@ async function copyCodes() {
 
 // The user's TODO: keep the codes as a file too. Made in the browser -- they never travel again.
 function downloadCodes() {
-    const text = ['TalkTherapy two-factor recovery codes', 'Each one signs you in once. Keep them somewhere safe.', '', ...recoveryCodes.value, ''].join('\n')
+    const text = [t('profile.two_factor.codes.file_title'), t('profile.two_factor.codes.file_note'), '', ...recoveryCodes.value, ''].join('\n')
     const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }))
     const link = Object.assign(document.createElement('a'), { href: url, download: 'talktherapy-recovery-codes.txt' })
     document.body.appendChild(link)
@@ -150,51 +151,47 @@ function doneWithCodes() {
 const qrSrc = computed(() => (setup.value?.qrSvg ? `data:image/svg+xml;base64,${btoa(setup.value.qrSvg)}` : ''))
 
 const passwordTitle = computed(() => ({
-    setup: 'Confirm it\'s you to start',
-    codes: 'Confirm it\'s you to make new recovery codes',
-    disable: 'Confirm it\'s you to turn two-factor sign-in off',
-}[purpose.value] ?? ''))
+    setup: () => t('profile.two_factor.confirm.setup'),
+    codes: () => t('profile.two_factor.confirm.codes'),
+    disable: () => t('profile.two_factor.confirm.disable'),
+}[purpose.value]?.() ?? ''))
 </script>
 
 <template>
     <section>
         <header>
-            <h2 class="text-lg font-medium text-gray-900">Two-Factor Sign-In</h2>
+            <h2 class="text-lg font-medium text-gray-900">{{ t('profile.two_factor.title') }}</h2>
             <p class="mt-1 text-sm text-gray-600">
-                Add a second step when you sign in: a 6-digit code from an authenticator app on your phone (such as
-                Google Authenticator, Microsoft Authenticator or 1Password). Someone who learns your password still
-                can't get in without it. Turning it on or off, or making new recovery codes, signs you out on your other
-                devices.
+                {{ t('profile.two_factor.intro') }}
             </p>
             <p class="mt-3 text-sm">
-                Status:
-                <span v-if="enabled" class="font-medium text-green-700">on</span>
-                <span v-else class="font-medium text-gray-700">off</span>
+                {{ t('profile.common.status') }}
+                <span v-if="enabled" class="font-medium text-green-700">{{ t('profile.two_factor.on') }}</span>
+                <span v-else class="font-medium text-gray-700">{{ t('profile.two_factor.off') }}</span>
             </p>
         </header>
 
         <!-- SCRUM-424: a reset the team scheduled. -->
         <div v-if="enabled && resetDueAt" role="status" class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
             <p>
-                <span class="font-medium">A reset of your two-factor sign-in is scheduled</span> for
-                {{ formatDateTime(resetDueAt) }}. If you didn't ask the TalkTherapy team for it, cancel it and
-                change your password.
+                <span class="font-medium">{{ t('profile.two_factor.reset.scheduled_lead') }}</span>
+                {{ t('profile.two_factor.reset.scheduled_body', { date: formatDateTime(resetDueAt) }) }}
             </p>
             <div class="mt-3 flex flex-wrap items-center gap-3">
-                <SecondaryButton type="button" :disabled="cancellingReset" @click="cancelReset">Cancel the reset</SecondaryButton>
+                <SecondaryButton type="button" :disabled="cancellingReset" @click="cancelReset">{{ t('profile.two_factor.reset.cancel') }}</SecondaryButton>
             </div>
             <InputError class="mt-2" :message="resetError" />
         </div>
 
         <!-- SCRUM-455: every step asks for the password, which an account made with Google may not have. -->
-        <SetPasswordPointer v-if="!passwordSet" class="mt-6" :action="enabled ? 'change two-factor sign-in' : 'turn on two-factor sign-in'" />
+        <SetPasswordPointer v-if="!passwordSet" class="mt-6" :action="enabled ? t('profile.password_pointer.actions.change_two_factor') : t('profile.password_pointer.actions.turn_on_two_factor')" />
 
         <!-- Not started -->
         <div v-else-if="step === 'idle'" class="mt-6 flex flex-wrap gap-3">
-            <PrimaryButton v-if="!enabled" @click="ask('setup')">Turn on</PrimaryButton>
+            <PrimaryButton v-if="!enabled" @click="ask('setup')">{{ t('profile.two_factor.turn_on') }}</PrimaryButton>
             <template v-else>
-                <SecondaryButton @click="ask('codes')">New recovery codes</SecondaryButton>
-                <DangerButton @click="ask('disable')">Turn off</DangerButton>
+                <SecondaryButton @click="ask('codes')">{{ t('profile.two_factor.new_codes') }}</SecondaryButton>
+                <DangerButton @click="ask('disable')">{{ t('profile.two_factor.turn_off') }}</DangerButton>
             </template>
         </div>
 
@@ -202,7 +199,7 @@ const passwordTitle = computed(() => ({
         <form v-else-if="step === 'password'" class="mt-6 space-y-4" @submit.prevent="submitPassword">
             <p class="text-sm font-medium text-gray-800">{{ passwordTitle }}</p>
             <div>
-                <InputLabel for="two_factor_password" value="Your password" />
+                <InputLabel for="two_factor_password" :value="t('profile.common.your_password')" />
                 <TextInput
                     id="two_factor_password"
                     ref="passwordInput"
@@ -214,7 +211,7 @@ const passwordTitle = computed(() => ({
                 <InputError class="mt-2" :message="errors.current_password" />
             </div>
             <div v-if="purpose !== 'setup'">
-                <InputLabel for="two_factor_code" value="A code from your app, or a recovery code" />
+                <InputLabel for="two_factor_code" :value="t('profile.two_factor.code_label')" />
                 <TextInput
                     id="two_factor_code"
                     v-model="code"
@@ -227,25 +224,25 @@ const passwordTitle = computed(() => ({
             </div>
             <InputError :message="errors.alert" />
             <div class="flex items-center gap-3">
-                <PrimaryButton type="submit" :disabled="busy || !password || (purpose !== 'setup' && !code)">Continue</PrimaryButton>
-                <SecondaryButton type="button" :disabled="busy" @click="reset">Cancel</SecondaryButton>
+                <PrimaryButton type="submit" :disabled="busy || !password || (purpose !== 'setup' && !code)">{{ t('profile.common.continue') }}</PrimaryButton>
+                <SecondaryButton type="button" :disabled="busy" @click="reset">{{ t('profile.common.cancel') }}</SecondaryButton>
             </div>
         </form>
 
         <!-- Scan and confirm -->
         <form v-else-if="step === 'scan'" class="mt-6 space-y-4" @submit.prevent="confirm">
             <ol class="list-decimal space-y-1 pl-5 text-sm text-gray-700">
-                <li>Open your authenticator app and add an account.</li>
-                <li>Scan this code, or type the key below instead.</li>
-                <li>Enter the 6-digit code the app shows.</li>
+                <li>{{ t('profile.two_factor.scan.open_app') }}</li>
+                <li>{{ t('profile.two_factor.scan.scan') }}</li>
+                <li>{{ t('profile.two_factor.scan.enter') }}</li>
             </ol>
-            <img :src="qrSrc" alt="QR code to scan with your authenticator app" width="192" height="192" class="rounded-lg border border-gray-200 bg-white p-3" />
+            <img :src="qrSrc" :alt="t('profile.two_factor.scan.qr_alt')" width="192" height="192" class="rounded-lg border border-gray-200 bg-white p-3" />
             <div>
-                <p class="text-xs text-gray-600">Key</p>
+                <p class="text-xs text-gray-600">{{ t('profile.two_factor.scan.key') }}</p>
                 <code class="mt-1 block break-all rounded-md border border-gray-200 bg-gray-50 px-3 py-2 font-mono text-sm text-gray-900">{{ setup.secret }}</code>
             </div>
             <div>
-                <InputLabel for="two_factor_confirm_code" value="6-digit code" />
+                <InputLabel for="two_factor_confirm_code" :value="t('profile.two_factor.scan.code')" />
                 <TextInput
                     id="two_factor_confirm_code"
                     ref="codeInput"
@@ -260,25 +257,25 @@ const passwordTitle = computed(() => ({
             </div>
             <InputError :message="errors.alert" />
             <div class="flex items-center gap-3">
-                <PrimaryButton type="submit" :disabled="busy || !code">Turn on</PrimaryButton>
-                <SecondaryButton type="button" :disabled="busy" @click="reset">Cancel</SecondaryButton>
+                <PrimaryButton type="submit" :disabled="busy || !code">{{ t('profile.two_factor.turn_on') }}</PrimaryButton>
+                <SecondaryButton type="button" :disabled="busy" @click="reset">{{ t('profile.common.cancel') }}</SecondaryButton>
             </div>
         </form>
 
         <!-- Recovery codes, shown once -->
         <div v-else-if="step === 'codes'" class="mt-6 space-y-4">
             <div role="status" class="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                <span class="font-medium">Save these recovery codes somewhere safe.</span>
-                Each one signs you in once if you lose your phone. They won't be shown again.
+                <span class="font-medium">{{ t('profile.two_factor.codes.save_lead') }}</span>
+                {{ t('profile.two_factor.codes.save_body') }}
             </div>
             <ul class="grid grid-cols-2 gap-2 rounded-md border border-gray-200 bg-gray-50 p-4 font-mono text-sm text-gray-900">
                 <li v-for="recoveryCode in recoveryCodes" :key="recoveryCode">{{ recoveryCode }}</li>
             </ul>
             <div class="flex flex-wrap items-center gap-3">
-                <SecondaryButton type="button" @click="copyCodes">Copy</SecondaryButton>
-                <SecondaryButton type="button" @click="downloadCodes">Download</SecondaryButton>
-                <PrimaryButton type="button" @click="doneWithCodes">I've saved them</PrimaryButton>
-                <p v-if="copied" class="text-sm text-gray-600" role="status">Copied.</p>
+                <SecondaryButton type="button" @click="copyCodes">{{ t('profile.two_factor.codes.copy') }}</SecondaryButton>
+                <SecondaryButton type="button" @click="downloadCodes">{{ t('profile.two_factor.codes.download') }}</SecondaryButton>
+                <PrimaryButton type="button" @click="doneWithCodes">{{ t('profile.two_factor.codes.done') }}</PrimaryButton>
+                <p v-if="copied" class="text-sm text-gray-600" role="status">{{ t('profile.two_factor.codes.copied') }}</p>
             </div>
         </div>
     </section>

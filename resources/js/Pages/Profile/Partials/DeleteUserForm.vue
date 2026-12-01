@@ -10,6 +10,7 @@ import SetPasswordPointer from '@/Components/SetPasswordPointer.vue';
 import { Link, useForm } from '@inertiajs/vue3';
 import { nextTick, ref } from 'vue';
 import usePasswordSet from '@/Composables/usePasswordSet';
+import { t } from '@/Support/i18n';
 
 const passwordSet = usePasswordSet();
 
@@ -45,17 +46,16 @@ const closeModal = () => {
 <template>
     <section class="space-y-6">
         <header>
-            <h2 class="text-lg font-medium text-gray-900">Delete Account</h2>
+            <h2 class="text-lg font-medium text-gray-900">{{ t('profile.delete.title') }}</h2>
 
             <p class="mt-1 text-sm text-gray-600">
-                Once your account is deleted, all of its resources and data will be permanently deleted. Before deleting
-                your account, see <Link :href="route('profile.your-data')" class="underline text-gray-800 hover:text-gray-900">what we hold about you</Link>
-                -- contact us if you'd like a copy of any of it.
+                {{ t('profile.delete.intro_start') }} <Link :href="route('profile.your-data')" class="underline text-gray-800 hover:text-gray-900">{{ t('profile.delete.intro_link') }}</Link>
+                {{ t('profile.delete.intro_end') }}
             </p>
             <!-- SCRUM-455: closing asks for the password, which an account made with Google may not have. -->
-            <SetPasswordPointer v-if="!passwordSet" class="mt-4" action="close your account" />
+            <SetPasswordPointer v-if="!passwordSet" class="mt-4" :action="t('profile.password_pointer.actions.close_account')" />
             <CardActions v-else>
-                <DangerButton @click="confirmUserDeletion">Delete Account</DangerButton>
+                <DangerButton @click="confirmUserDeletion">{{ t('profile.delete.button') }}</DangerButton>
             </CardActions>
         </header>
 
@@ -63,16 +63,15 @@ const closeModal = () => {
         <Modal :show="confirmingUserDeletion" @close="closeModal">
             <div class="p-6">
                 <h2 class="text-lg font-medium text-gray-900">
-                    Are you sure you want to delete your account?
+                    {{ t('profile.delete.confirm_title') }}
                 </h2>
 
                 <p class="mt-1 text-sm text-gray-600">
-                    Once your account is deleted, all of its resources and data will be permanently deleted. Please
-                    enter your password to confirm you would like to permanently delete your account.
+                    {{ t('profile.delete.confirm_body') }}
                 </p>
 
                 <div class="mt-6">
-                    <InputLabel for="password" value="Password" class="sr-only" />
+                    <InputLabel for="password" :value="t('profile.delete.password')" class="sr-only" />
 
                     <TextInput
                         id="password"
@@ -80,7 +79,7 @@ const closeModal = () => {
                         v-model="form.password"
                         type="password"
                         class="mt-1 block w-3/4"
-                        placeholder="Password"
+                        :placeholder="t('profile.delete.password')"
                         @keyup.enter="deleteUser"
                     />
 
@@ -88,7 +87,7 @@ const closeModal = () => {
                 </div>
 
                 <div class="mt-6 flex justify-end">
-                    <SecondaryButton @click="closeModal"> Cancel </SecondaryButton>
+                    <SecondaryButton @click="closeModal"> {{ t('profile.common.cancel') }} </SecondaryButton>
 
                     <DangerButton
                         class="ms-3"
@@ -96,7 +95,7 @@ const closeModal = () => {
                         :disabled="form.processing"
                         @click="deleteUser"
                     >
-                        Delete Account
+                        {{ t('profile.delete.button') }}
                     </DangerButton>
                 </div>
             </div>

@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cookie;
+use Illuminate\Support\Facades\Lang;
 
 // SCRUM-479 (TT-9.3a): the interface language -- which ones this deployment offers (config/locales.php), the
 // person's choice (users.locale for an account, the tt_locale cookie for anyone), and the one their browser asks for,
@@ -80,6 +81,36 @@ class Locales
         }
 
         return null;
+    }
+
+    // SCRUM-485 (TT-9.3g): the one-time offer to switch to the browser's language, worded in that language (its lines
+    // aren't loaded in the page, which only has the active locale's), with English where it has no line yet. Only when
+    // there is a suggestion (SetLocale: nothing chosen, and the browser's first language is an enabled non-English
+    // one); whether this device already answered (the tt_locale_offer cookie) is the page's check, so it isn't read
+    // here. tt_locale_offer is client-only (set in the browser, not in EncryptCookies::$except): the server must never
+    // decide anything on it.
+    /**
+     * @return array{locale: string, lang: string, label: string, question: string, switch: string, keep: string, failed: string}|null
+     */
+    public static function offer(?string $suggested): ?array
+    {
+        if (! self::isEnabled($suggested) || $suggested === self::DEFAULT) {
+            return null;
+        }
+
+        $line = fn (string $key, array $replace = []) => __("common.locale.{$key}", $replace, $suggested);
+
+        return [
+            'locale' => $suggested,
+            // The language the bar's text is really in: the suggested one's tag only once it has the offer's lines,
+            // else English's (the fallback they're shown in until then).
+            'lang' => self::htmlTag(Lang::hasForLocale('common.locale.offer.question', $suggested) ? $suggested : self::DEFAULT),
+            'label' => $line('offer.label'),
+            'question' => $line('offer.question', ['language' => config("locales.supported.{$suggested}.label")]),
+            'switch' => $line('offer.switch'),
+            'keep' => $line('offer.keep'),
+            'failed' => $line('change_failed'),
+        ];
     }
 
     // The tag for <html lang> and the browser's Intl APIs: the Intl tag where the app's code isn't one (Twi: `ak`).

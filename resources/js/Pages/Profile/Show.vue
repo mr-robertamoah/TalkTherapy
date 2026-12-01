@@ -11,6 +11,7 @@ import UpdateProfileInformationForm from './Partials/UpdateProfileInformationFor
 import VerifyEmailSection from './Partials/VerifyEmailSection.vue';
 import BecomeCounsellorForm from './Partials/BecomeCounsellorForm.vue';
 import TherapiesSection from './Partials/TherapiesSection.vue';
+import DisplayLanguageSection from './Partials/DisplayLanguageSection.vue';
 import TestimonialSection from '@/Components/TestimonialSection.vue';
 import GuardianshipSection from '@/Components/GuardianshipSection.vue';
 import AgeVerificationSection from '@/Components/AgeVerificationSection.vue';
@@ -18,6 +19,8 @@ import { ref, computed } from 'vue';
 import { Head, Link } from '@inertiajs/vue3';
 import HelpButton from '@/Components/HelpButton.vue';
 import useGuidedTours from '@/Composables/useGuidedTours';
+import { t } from '@/Support/i18n';
+import { hasLocaleChoice } from '@/Support/localeOffer';
 
 
 const { PAGES } = useGuidedTours()
@@ -70,17 +73,17 @@ function changeStep(value) {
 </script>
 
 <template>
-    <Head title="Profile" />
+    <Head :title="t('profile.page.title')" />
 
     <AuthenticatedLayout>
         <template #header>
-            <h2 class="font-semibold text-xl text-gray-800 leading-tight">Profile</h2>
+            <h2 class="font-semibold text-xl text-gray-800 leading-tight">{{ t('profile.page.title') }}</h2>
         </template>
 
         <div class="py-12 bg-gray-50 min-h-screen">
             <div class="sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 my-4 flex justify-end">
                 <HelpButton
-                    title="get help on your profile page"
+                    :title="t('profile.page.help')"
                     :page="PAGES.profile"
                     class="mr-4"
                 />
@@ -91,7 +94,7 @@ function changeStep(value) {
                 <div class="bg-gradient-to-r from-blue-600 to-indigo-700 rounded-xl shadow-xl p-8 text-white">
                     <div class="text-center">
                         <UpdateAvatarForm class="mb-4" />
-                        <div class="text-4xl font-bold mb-2">Welcome Back!</div>
+                        <div class="text-4xl font-bold mb-2">{{ t('profile.page.welcome') }}</div>
                         <div class="text-xl opacity-90">@{{ $page.props.auth.user.username }}</div>
                         <div class="w-16 h-1 bg-white mx-auto mt-4"></div>
                     </div>
@@ -144,6 +147,11 @@ function changeStep(value) {
                     <AgeVerificationSection class="max-w-xl" :has-submitted-request="hasSubmittedAgeVerification" />
                 </div>
 
+                <!-- SCRUM-485: the language the app is shown in -- only while more than one is enabled. -->
+                <div v-if="hasLocaleChoice($page.props.supportedLocales)" class="p-8 bg-white shadow-sm border border-gray-200 rounded-xl">
+                    <DisplayLanguageSection class="max-w-xl" />
+                </div>
+
                 <div id="profile-pref-id" class="relative"></div>
                 <div class="p-8 bg-gradient-to-r from-purple-600 to-indigo-600 shadow-xl rounded-xl text-white">
                     <section class="max-w-xl">
@@ -153,13 +161,13 @@ function changeStep(value) {
                                     <path d="M5 4a1 1 0 00-2 0v7.268a2 2 0 000 3.464V16a1 1 0 102 0v-1.268a2 2 0 000-3.464V4zM11 4a1 1 0 10-2 0v1.268a2 2 0 000 3.464V16a1 1 0 102 0V8.732a2 2 0 000-3.464V4zM16 3a1 1 0 011 1v7.268a2 2 0 010 3.464V16a1 1 0 11-2 0v-1.268a2 2 0 010-3.464V4a1 1 0 011-1z"></path>
                                 </svg>
                             </div>
-                            <h2 class="text-xl font-bold">Set Preferences</h2>
+                            <h2 class="text-xl font-bold">{{ t('profile.page.preferences.title') }}</h2>
                         </div>
                         <p class="text-white/90 mb-6 leading-relaxed">
-                            Customize your preferences to match with the right counsellors for your needs.
+                            {{ t('profile.page.preferences.intro') }}
                         </p>
                         <Link :href="route('preferences')" class="inline-flex items-center px-6 py-3 bg-white text-purple-600 font-semibold rounded-lg hover:bg-gray-100 transition-colors">
-                            Manage Preferences
+                            {{ t('profile.page.preferences.manage') }}
                             <svg class="ml-2 w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
                             </svg>
@@ -204,12 +212,12 @@ function changeStep(value) {
                 <!-- SCRUM-36 -->
                 <div class="p-8 bg-white shadow-sm border border-gray-200 rounded-xl">
                     <section class="max-w-xl">
-                        <h2 class="text-lg font-medium text-gray-900">Your journal</h2>
+                        <h2 class="text-lg font-medium text-gray-900">{{ t('profile.page.journal.title') }}</h2>
                         <p class="mt-1 text-sm text-gray-600">
-                            A private place to write about how you're doing. Only you can read it.
+                            {{ t('profile.page.journal.intro') }}
                         </p>
                         <Link :href="route('profile.journal')" class="mt-4 inline-block text-sm text-indigo-700 underline hover:text-indigo-900">
-                            Open your journal
+                            {{ t('profile.page.journal.open') }}
                         </Link>
                     </section>
                 </div>
@@ -217,12 +225,12 @@ function changeStep(value) {
                 <!-- SCRUM-50 -->
                 <div class="p-8 bg-white shadow-sm border border-gray-200 rounded-xl">
                     <section class="max-w-xl">
-                        <h2 class="text-lg font-medium text-gray-900">What we hold about you</h2>
+                        <h2 class="text-lg font-medium text-gray-900">{{ t('profile.page.your_data.title') }}</h2>
                         <p class="mt-1 text-sm text-gray-600">
-                            See the information TalkTherapy keeps about you, why, for how long, and who can see it.
+                            {{ t('profile.page.your_data.intro') }}
                         </p>
                         <Link :href="route('profile.your-data')" class="mt-4 inline-block text-sm text-indigo-700 underline hover:text-indigo-900">
-                            What we hold about you
+                            {{ t('profile.page.your_data.link') }}
                         </Link>
                     </section>
                 </div>

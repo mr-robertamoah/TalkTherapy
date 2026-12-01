@@ -8,6 +8,7 @@ import TextInput from '@/Components/TextInput.vue';
 import { useForm, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import usePasswordSet from '@/Composables/usePasswordSet'
+import { t } from '@/Support/i18n'
 
 const update = ref(false);
 const passwordInput = ref(null);
@@ -42,10 +43,10 @@ const updatePassword = () => {
 // SCRUM-35b: why their password doesn't meet today's rules (from their last sign-in), or null.
 const weakReason = computed(() => usePage().props.auth?.user?.passwordWeakReason)
 const weakReasonText = computed(() => ({
-    short_or_simple: 'It is shorter than the rules ask, or doesn\'t mix letters and numbers.',
-    identity: 'It contains your username or email.',
-    breached: 'It has turned up in a known data breach, so others may try it.',
-}[weakReason.value] ?? ''))
+    short_or_simple: () => t('profile.password.weak.short_or_simple'),
+    identity: () => t('profile.password.weak.identity'),
+    breached: () => t('profile.password.weak.breached'),
+}[weakReason.value]?.() ?? ''))
 
 function clickedUpdate() {
     update.value = true
@@ -67,44 +68,43 @@ function sendLink() {
 
 <template>
     <section v-if="!passwordSet" aria-labelledby="set-password-title">
-        <h2 id="set-password-title" class="text-lg font-medium text-gray-900">Set a password</h2>
+        <h2 id="set-password-title" class="text-lg font-medium text-gray-900">{{ t('profile.password.set.title') }}</h2>
         <p class="mt-1 text-sm text-gray-600">
-            Your account has no password. Set one to change your email, close your account, turn on two-factor or
-            download your data.
+            {{ t('profile.password.set.intro') }}
         </p>
         <p v-if="hasVerifiedEmail" class="mt-1 text-sm text-gray-600">
-            We'll email a link to {{ page.props.auth.user.email }}. Open it to choose your password; you'll then sign in again.
+            {{ t('profile.password.set.link_to', { email: page.props.auth.user.email }) }}
         </p>
         <p v-else class="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-            Add an email address to your account and confirm it first -- the link to set a password is sent there.
+            {{ t('profile.password.set.no_email') }}
         </p>
         <p v-if="linkSent" role="status" class="mt-3 rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-900">
-            We've sent the link -- check your email.
+            {{ t('profile.password.set.sent') }}
         </p>
         <InputError class="mt-3" :message="linkError" />
         <CardActions v-if="hasVerifiedEmail">
-            <PrimaryButton type="button" :disabled="linkForm.processing" @click="sendLink">Email me a link</PrimaryButton>
+            <PrimaryButton type="button" :disabled="linkForm.processing" @click="sendLink">{{ t('profile.password.set.send') }}</PrimaryButton>
         </CardActions>
     </section>
 
     <section v-else>
         <header>
-            <h2 class="text-lg font-medium text-gray-900">Update Password</h2>
+            <h2 class="text-lg font-medium text-gray-900">{{ t('profile.password.title') }}</h2>
 
             <!-- SCRUM-35b: checked when they last signed in; never blocks anything. -->
             <div v-if="weakReason" role="status" class="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-                <span class="font-medium">Your password could be stronger.</span>
-                {{ weakReasonText }} Please choose a new one{{ update ? ' below' : ': press "Update"' }}.
+                <span class="font-medium">{{ t('profile.password.weak.lead') }}</span>
+                {{ weakReasonText }} {{ update ? t('profile.password.weak.choose_below') : t('profile.password.weak.choose_update') }}
             </div>
 
             <p v-if="update" class="mt-1 text-sm text-gray-600">
-                Ensure your account is using a long, random password to stay secure.
+                {{ t('profile.password.intro_editing') }}
             </p>
             <p v-else class="mt-1 text-sm text-gray-600">
-                Ensure your account is well protected from other persons. Use strong password. You can have your password changed here. Start by clicking update.
+                {{ t('profile.password.intro') }}
             </p>
             <CardActions v-if="!update">
-                <PrimaryButton @click="clickedUpdate">Update</PrimaryButton>
+                <PrimaryButton @click="clickedUpdate">{{ t('profile.password.update') }}</PrimaryButton>
             </CardActions>
         </header>
 
@@ -113,7 +113,7 @@ function sendLink() {
             @submit.prevent="updatePassword" 
             class="mt-8 space-y-6">
             <div>
-                <InputLabel for="current_password" value="Current Password" />
+                <InputLabel for="current_password" :value="t('profile.password.current')" />
 
                 <TextInput
                     id="current_password"
@@ -128,7 +128,7 @@ function sendLink() {
             </div>
 
             <div>
-                <InputLabel for="password" value="New Password" />
+                <InputLabel for="password" :value="t('profile.password.new')" />
 
                 <TextInput
                     id="password"
@@ -145,7 +145,7 @@ function sendLink() {
             </div>
 
             <div>
-                <InputLabel for="password_confirmation" value="Confirm Password" />
+                <InputLabel for="password_confirmation" :value="t('profile.password.confirm')" />
 
                 <TextInput
                     id="password_confirmation"
@@ -159,7 +159,7 @@ function sendLink() {
             </div>
 
             <div class="flex items-center gap-4">
-                <PrimaryButton :disabled="form.processing">Save</PrimaryButton>
+                <PrimaryButton :disabled="form.processing">{{ t('profile.common.save') }}</PrimaryButton>
                 <div
                     @click="() => {
                         if (form.processing) return
@@ -167,7 +167,7 @@ function sendLink() {
                     }" 
                     :disabled="form.processing"
                     class="cursor-pointer ml-2 inline-flex items-center px-4 py-2 bg-gray-800 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-gray-700 focus:bg-gray-700 active:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition ease-in-out duration-150"
-                >cancel</div>
+                >{{ t('profile.password.cancel') }}</div>
 
                 <Transition
                     enter-active-class="transition ease-in-out"
@@ -175,7 +175,7 @@ function sendLink() {
                     leave-active-class="transition ease-in-out"
                     leave-to-class="opacity-0"
                 >
-                    <p v-if="form.recentlySuccessful" class="text-sm text-gray-600">Saved.</p>
+                    <p v-if="form.recentlySuccessful" class="text-sm text-gray-600">{{ t('profile.common.saved') }}</p>
                 </Transition>
             </div>
         </form>

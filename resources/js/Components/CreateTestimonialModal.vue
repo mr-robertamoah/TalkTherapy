@@ -11,6 +11,7 @@ import PrimaryButton from "./PrimaryButton.vue";
 import { usePage } from '@inertiajs/vue3';
 import useAuth from '@/Composables/useAuth';
 import useErrorHandler from '@/Composables/useErrorHandler';
+import { t } from '@/Support/i18n';
 
 const { goToLogin } = useAuth()
 const { clearErrorData } = useErrorHandler()
@@ -50,7 +51,7 @@ const computedIsCounsellor = computed(() => {
 async function createTestimonial() {
     if (!testimonialData.value.content) {
         setFailedAlertData({
-            message: "Content is required for a testimonial.",
+            message: t('profile.testimonials.content_required'),
         });
         return
     }
@@ -73,7 +74,7 @@ async function createTestimonial() {
             console.log(res)
             
             setSuccessAlertData({
-                message: 'Your testimonial has been added successfully.',
+                message: t('profile.testimonials.added'),
             })
 
             if (res.data.testimonial)
@@ -93,7 +94,7 @@ async function createTestimonial() {
             }
 
             setFailedAlertData({
-                message: 'Something unfortunate happened. Please try again later.',
+                message: t('common.errors.try_later'),
             })
         
         })
@@ -133,11 +134,11 @@ function closeModal() {
             <div class="p-4 w-full mt-2 mb-4">
                 <div
                     class="capitalize w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >Add a Testimonial</div>
+                >{{ t('profile.testimonials.add_title') }}</div>
                 <hr>
             </div>
 
-            <FormLoader class="mx-auto" :show="loading" :text="`adding testimonial`"/>
+            <FormLoader class="mx-auto" :show="loading" :text="t('profile.testimonials.adding')"/>
             <div class="p-4 relative">
                 <form 
                     @submit.prevent="createTestimonial"
@@ -145,10 +146,10 @@ function closeModal() {
                     <div class="overflow-hidden overflow-y-auto h-[65vh] px-4 pb-4">
                         <div class="mb-4 text-sm text-gray-600">
                             <div class="p-4 rounded bg-gray-200 shadow-sm">
-                                Adding as {{ testimonialData.addedbyType }}
+                                {{ t('profile.testimonials.adding_as', { type: testimonialData.addedbyType }) }}
                             </div>
                             <div v-if="computedIsCounsellor" class="p-4 rounded bg-gray-200 shadow-sm mt-4">
-                                <div class="text-left text-sm font-bold mb-2">You may add the testimonial as</div>
+                                <div class="text-left text-sm font-bold mb-2">{{ t('profile.testimonials.add_as') }}</div>
                                 <div
                                     class="bg-white rounded p-2 mx-auto w-[80%] cursor-pointer my-2"
                                     v-if="testimonialData.addedbyType !== 'User'"
@@ -157,7 +158,7 @@ function closeModal() {
                                         testimonialData.addedbyId = user.id
                                     }"
                                 >
-                                    Add as User
+                                    {{ t('profile.testimonials.add_as_user') }}
                                 </div>
                                 <div
                                     class="bg-white rounded p-2 mx-auto w-[80%] cursor-pointer my-2"
@@ -167,7 +168,7 @@ function closeModal() {
                                         testimonialData.addedbyId = user.counsellor?.id
                                     }"
                                 >
-                                    Add as Counsellor
+                                    {{ t('profile.testimonials.add_as_counsellor') }}
                                 </div>
                             </div>
 
@@ -175,9 +176,9 @@ function closeModal() {
                         </div>
                         
                         <div class="p-4 mb-4 rounded bg-gray-200 shadow-sm">
-                            <div class="text-left text-sm font-bold mb-2">Details</div>
+                            <div class="text-left text-sm font-bold mb-2">{{ t('profile.testimonials.details') }}</div>
                             <div class="mt-4 mx-auto max-w-[400px]">
-                                <InputLabel for="content" value="Content" />
+                                <InputLabel for="content" :value="t('profile.testimonials.content')" />
 
                                 <TextBox
                                     id="content"
@@ -186,7 +187,7 @@ function closeModal() {
                                     rows="8"
                                 />
 
-                                <div class="mt-2 text-xs text-gray-500">What do you really think of #TalkTherapy app.</div>
+                                <div class="mt-2 text-xs text-gray-500">{{ t('profile.testimonials.content_hint') }}</div>
                                 <InputError class="mt-2" :message="testimonialErrors.content" />
                             </div>
                         </div>
@@ -195,7 +196,7 @@ function closeModal() {
                     <div class="flex items-center justify-end mt-4">
 
                         <PrimaryButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
-                            add
+                            {{ t('profile.testimonials.add_button') }}
                         </PrimaryButton>
                     </div>
                 </form>

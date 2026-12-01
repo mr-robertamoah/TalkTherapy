@@ -5,6 +5,7 @@ import { computed } from 'vue'
 import { useForm, usePage } from '@inertiajs/vue3'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import InputError from '@/Components/InputError.vue'
+import { t } from '@/Support/i18n'
 
 const props = defineProps({
     categories: { type: Array, required: true }, // [{ key, label, description, mail, database }]
@@ -28,25 +29,23 @@ function save() {
 <template>
     <section>
         <header>
-            <h2 class="text-lg font-medium text-gray-900">What you're told about</h2>
+            <h2 class="text-lg font-medium text-gray-900">{{ t('profile.notifications.channels.title') }}</h2>
             <p class="mt-1 text-sm text-gray-600">
-                Choose which notifications you get by email and in the app{{ isCounsellor ? ', for you and your counsellor profile' : '' }}.
-                Notices about your safety, your account's security, suspensions, guardianship (and your wards) and urgent
-                help are always sent both ways. "In the app" covers the bell and pop-up reminders.
+                {{ isCounsellor ? t('profile.notifications.channels.intro_counsellor') : t('profile.notifications.channels.intro') }}
             </p>
             <p v-if="!emailVerified" class="mt-2 text-sm text-amber-900">
-                You'll only get emails once your account has a verified email address.
+                {{ t('profile.notifications.channels.email_unverified') }}
             </p>
         </header>
 
         <form class="mt-6" @submit.prevent="save">
             <table class="w-full text-sm">
-                <caption class="sr-only">Notifications by email and in the app</caption>
+                <caption class="sr-only">{{ t('profile.notifications.channels.caption') }}</caption>
                 <thead>
                     <tr class="text-left text-gray-600 border-b border-gray-200">
-                        <th scope="col" class="py-2 pr-3 font-medium">Kind</th>
-                        <th scope="col" class="py-2 px-2 font-medium text-center w-16">Email</th>
-                        <th scope="col" class="py-2 pl-2 font-medium text-center w-16">In app</th>
+                        <th scope="col" class="py-2 pr-3 font-medium">{{ t('profile.notifications.channels.kind') }}</th>
+                        <th scope="col" class="py-2 px-2 font-medium text-center w-16">{{ t('profile.notifications.channels.email') }}</th>
+                        <th scope="col" class="py-2 pl-2 font-medium text-center w-16">{{ t('profile.notifications.channels.in_app') }}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -60,7 +59,7 @@ function save() {
                                 v-model="form.channels[category.key].mail"
                                 type="checkbox"
                                 class="h-5 w-5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                                :aria-label="`${category.label} by email`"
+                                :aria-label="t('profile.notifications.channels.kind_by_email', { kind: category.label })"
                                 :aria-describedby="`channels-${category.key}-about`"
                             />
                         </td>
@@ -69,7 +68,7 @@ function save() {
                                 v-model="form.channels[category.key].database"
                                 type="checkbox"
                                 class="h-5 w-5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                                :aria-label="`${category.label} in the app`"
+                                :aria-label="t('profile.notifications.channels.kind_in_app', { kind: category.label })"
                                 :aria-describedby="`channels-${category.key}-about`"
                             />
                         </td>
@@ -78,13 +77,13 @@ function save() {
             </table>
 
             <p class="text-sm text-amber-900" :class="{ 'mt-3': bothOff.length }" role="status">
-                <template v-if="bothOff.length">You won't hear about {{ bothOff.join(', ').toLowerCase() }} at all -- not by email, not in the app.</template>
+                <template v-if="bothOff.length">{{ t('profile.notifications.channels.both_off', { kinds: bothOff.join(', ').toLowerCase() }) }}</template>
             </p>
             <InputError class="mt-2" :message="form.errors.channels" />
 
             <div class="mt-4 flex items-center gap-4">
-                <PrimaryButton type="submit" :disabled="form.processing">Save</PrimaryButton>
-                <p v-if="form.recentlySuccessful" class="text-sm text-gray-600" role="status">Saved.</p>
+                <PrimaryButton type="submit" :disabled="form.processing">{{ t('profile.common.save') }}</PrimaryButton>
+                <p v-if="form.recentlySuccessful" class="text-sm text-gray-600" role="status">{{ t('profile.common.saved') }}</p>
             </div>
         </form>
     </section>

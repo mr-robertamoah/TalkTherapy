@@ -10,6 +10,7 @@ import Modal from "./Modal.vue";
 import ProfileReligionSection from "@/Pages/Profile/Partials/ProfileReligionSection.vue";
 import ProfileLanguageSection from "@/Pages/Profile/Partials/ProfileLanguageSection.vue";
 import ProfileCaseSection from "@/Pages/Profile/Partials/ProfileCaseSection.vue";
+import { t } from "@/Support/i18n";
 
 const { modalData, closeModal } = useModal()
 const { alertData, setAlertData, clearAlertData } = useAlert()
@@ -103,7 +104,7 @@ function updateCounsellor() {
         setAlertData({
             show: true,
             type: 'failed',
-            message: "Nothing was provided to update your profile."
+            message: t('counsellors.edit.nothing_to_update')
         })
         return
     }
@@ -159,11 +160,11 @@ function thereIsNoData() {
             <div class="w-full mt-2 mb-4">
                 <div
                     class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >Update Counsellor Account</div>
+                >{{ t('counsellors.edit.title') }}</div>
                 <hr>
             </div>
 
-            <FormLoader class="top-14 mx-auto" :show="loading" :text="'updating preferences'"/>
+            <FormLoader class="top-14 mx-auto" :show="loading" :text="t('counsellors.edit.preferences.updating')"/>
             <div class="max-h-[80vh] overflow-hidden p-2 overflow-y-auto">
                 <form 
                     @submit.prevent="updateCounsellor"
@@ -216,7 +217,7 @@ function thereIsNoData() {
                     <div class="w-full flex items-center justify-end mt-4">
 
                         <PrimaryButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="!formDataChanged || loading">
-                            update
+                            {{ t('counsellors.edit.update') }}
                         </PrimaryButton>
                     </div>
                 </form>
