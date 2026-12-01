@@ -60,6 +60,17 @@ export function formatDateTime(value, options = undefined, language = {}) {
     return toDate(value)?.toLocaleString(intlLocale(language), options) ?? ''
 }
 
+// SCRUM-484: Date.toDateString's equivalent ("Mon Nov 30 2026") -- in English exactly that (toDateString ignores the
+// locale, so it is the same in every browser); in another language the same parts in that language's own order and
+// words. '' when there's no (valid) date.
+export function formatDateString(value, language = {}) {
+    const date = toDate(value)
+    if (!date) return ''
+    if (isEnglish(language.locale)) return date.toDateString()
+
+    return date.toLocaleDateString(intlLocale(language), { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })
+}
+
 // Number.toLocaleString's equivalent; '' when there's no number (like the date helpers).
 export function formatNumber(value, options = undefined, language = {}) {
     if (value == null || value === '' || Number.isNaN(Number(value))) return ''

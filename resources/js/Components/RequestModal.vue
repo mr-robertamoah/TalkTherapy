@@ -8,6 +8,7 @@ import useAuth from '@/Composables/useAuth';
 import Alert from './Alert.vue';
 import useAlert from '@/Composables/useAlert';
 import useEnums from '@/Composables/useEnums';
+import { t } from '@/Support/i18n';
 
 const { goToLogin } = useAuth()
 const { alertData, clearAlertData, setAlertData } = useAlert()
@@ -21,13 +22,21 @@ const RequestStatus = {
     closed: 'INCONSEQUENCIAL',
 }
 
-// One tab per status, in this order.
+// One tab per status, in this order. SCRUM-484: each tab's label and its loading / empty lines are worded in a
+// computed (tabTexts), so a language arriving late swaps in; whole lines, not the label lower-cased into a sentence.
 const tabs = [
-    { status: RequestStatus.pending, label: 'Pending' },
-    { status: RequestStatus.accepted, label: 'Accepted' },
-    { status: RequestStatus.rejected, label: 'Rejected' },
-    { status: RequestStatus.closed, label: 'Closed' },
+    { status: RequestStatus.pending },
+    { status: RequestStatus.accepted },
+    { status: RequestStatus.rejected },
+    { status: RequestStatus.closed },
 ]
+
+const tabTexts = computed(() => ({
+    [RequestStatus.pending]: { label: t('requests.status.pending'), loading: t('requests.modal.loading.pending'), empty: t('requests.modal.empty.pending') },
+    [RequestStatus.accepted]: { label: t('requests.status.accepted'), loading: t('requests.modal.loading.accepted'), empty: t('requests.modal.empty.accepted') },
+    [RequestStatus.rejected]: { label: t('requests.status.rejected'), loading: t('requests.modal.loading.rejected'), empty: t('requests.modal.empty.rejected') },
+    [RequestStatus.closed]: { label: t('requests.status.closed'), loading: t('requests.modal.loading.closed'), empty: t('requests.modal.empty.closed') },
+}))
 
 const props = defineProps({
     show: {
@@ -145,7 +154,7 @@ const shownRequests = computed(() => requests.value[requestStatus.value] ?? [])
 
 const hasRequests = computed(() => shownRequests.value.length > 0)
 
-const shownStatusLabel = computed(() => tabs.find((tab) => tab.status == requestStatus.value)?.label.toLowerCase())
+const shownTabTexts = computed(() => tabTexts.value[requestStatus.value] ?? {})
 
 function removeFromPendingRequests(request) {
     requests.value[RequestStatus.pending] = requests.value[RequestStatus.pending].filter((c) => c.id !== request.id)
@@ -171,7 +180,7 @@ function respondedTo(request) {
         <div class="p-6">
             <div class="w-full mb-6">
                 <div class="text-center">
-                    <h2 class="text-2xl font-bold text-gray-800 mb-2">User Requests</h2>
+                    <h2 class="text-2xl font-bold text-gray-800 mb-2">{{ t('requests.modal.title') }}</h2>
                     <div class="w-16 h-1 bg-blue-600 mx-auto rounded-full"></div>
                 </div>
             </div>
@@ -184,11 +193,11 @@ function respondedTo(request) {
                     @click="() => requestStatus = tab.status"
                     class="shrink-0 min-w-[6rem] text-center px-4 py-1.5 text-sm rounded-md transition duration-75"
                     :class="requestStatus == tab.status ? 'bg-gray-800 text-white' : 'text-gray-600 hover:bg-gray-200'"
-                >{{ tab.label }}</button>
+                >{{ tabTexts[tab.status].label }}</button>
             </div>
 
             <div class="min-h-[10rem] max-h-[60vh] overflow-hidden overflow-y-auto p-4 bg-gray-50 rounded-lg">
-                <div v-if="loading" class="p-3 text-center text-sm text-blue-700 bg-blue-50 border border-blue-200 rounded-lg mb-4">Loading {{ shownStatusLabel }} requests...</div>
+                <div v-if="loading" class="p-3 text-center text-sm text-blue-700 bg-blue-50 border border-blue-200 rounded-lg mb-4">{{ shownTabTexts.loading }}</div>
                 <div v-if="hasRequests" class="space-y-3">
                     <template v-if="requestStatus == RequestStatus.pending">
                         <RequestBadge
@@ -214,11 +223,11 @@ function respondedTo(request) {
                 <div v-else-if="!loading" class="flex justify-center items-center h-24 text-gray-500 text-sm">
                     <div class="text-center">
                         <div class="text-4xl mb-2">📭</div>
-                        <div>No {{ shownStatusLabel }} requests</div>
+                        <div>{{ shownTabTexts.empty }}</div>
                     </div>
                 </div>
 
-                <div v-if="pages[requestStatus] && !loading" @click="debouncedGet" title="get more requests" class="mt-4 flex justify-center text-gray-500 text-sm cursor-pointer hover:text-gray-700">
+                <div v-if="pages[requestStatus] && !loading" @click="debouncedGet" :title="t('requests.modal.more_title')" class="mt-4 flex justify-center text-gray-500 text-sm cursor-pointer hover:text-gray-700">
                     <div class="text-lg">...</div>
                 </div>
             </div>

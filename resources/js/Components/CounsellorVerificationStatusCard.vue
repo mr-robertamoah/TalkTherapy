@@ -4,6 +4,7 @@
 // Everything comes from the server (CounsellorVerification::projection for the owner).
 import { computed } from 'vue'
 import useFormat from '@/Composables/useFormat'
+import { t } from '@/Support/i18n'
 import PrimaryButton from './PrimaryButton.vue'
 import CounsellorVerificationBadge from './CounsellorVerificationBadge.vue'
 
@@ -24,32 +25,32 @@ const message = computed(() => {
 
     if (v.hasPendingRequest) {
         return v.state === 'verified'
-            ? `Your re-verification is being reviewed. You stay verified until ${formatDate(v.expiresAt)}.`
-            : 'Your verification request is being reviewed.'
+            ? t('counsellors.verification.own.re_verification_pending', { date: formatDate(v.expiresAt) })
+            : t('counsellors.verification.own.request_pending')
     }
 
     switch (v.state) {
         case 'verified':
             return v.renewalOpen
-                ? `Your verification ends on ${formatDate(v.expiresAt)}. Re-verify now so you can keep taking on new clients.`
-                : `You are verified until ${formatDate(v.expiresAt)}.`
+                ? t('counsellors.verification.own.renewal_open', { date: formatDate(v.expiresAt) })
+                : t('counsellors.verification.own.verified_until', { date: formatDate(v.expiresAt) })
         case 'lapsed':
-            return `Your verification ended on ${formatDate(v.expiresAt)}. Your current clients carry on, but you can't take on new clients, join groups, post or link to an organisation until you re-verify.`
+            return t('counsellors.verification.own.lapsed', { date: formatDate(v.expiresAt) })
         case 'revoked':
-            return 'An administrator revoked your verification. Your current clients carry on, but you can\'t take on new work until you are verified again. Check your notifications for the reason.'
+            return t('counsellors.verification.own.revoked')
         default:
-            return 'You aren\'t verified yet. Clients see this on your profile, and you can take on clients once an administrator has checked your ID and licence.'
+            return t('counsellors.verification.own.unverified')
     }
 })
 
-const buttonLabel = computed(() => props.verification.state === 'unverified' ? 'Request verification' : 'Re-verify now')
+const buttonLabel = computed(() => props.verification.state === 'unverified' ? t('counsellors.verification.own.request') : t('counsellors.verification.own.re_verify'))
 const canRequest = computed(() => props.verification.mayRequest && !props.verification.hasPendingRequest)
 </script>
 
 <template>
     <div class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
         <div class="flex flex-wrap items-center gap-2">
-            <div class="text-sm font-semibold text-gray-900">Your verification</div>
+            <div class="text-sm font-semibold text-gray-900">{{ t('counsellors.verification.own.title') }}</div>
             <CounsellorVerificationBadge :verification="verification" />
         </div>
         <p class="mt-2 text-sm text-gray-600">{{ message }}</p>

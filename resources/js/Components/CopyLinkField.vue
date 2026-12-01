@@ -5,6 +5,7 @@
 // one (phones), in place of nothing.
 import { ref } from 'vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
+import { t } from '@/Support/i18n'
 
 const props = defineProps({
     url: { type: String, required: true },
@@ -52,12 +53,12 @@ async function shareLink() {
                 @focus="(event) => event.target.select()"
             />
             <div class="flex gap-2">
-                <SecondaryButton type="button" @click="copy">{{ copied ? 'copied' : 'copy' }}</SecondaryButton>
-                <SecondaryButton v-if="share && canShare" type="button" @click="shareLink">share</SecondaryButton>
+                <SecondaryButton type="button" @click="copy">{{ copied ? t('ui.copy_link.copied') : t('ui.copy_link.copy') }}</SecondaryButton>
+                <SecondaryButton v-if="share && canShare" type="button" @click="shareLink">{{ t('ui.copy_link.share') }}</SecondaryButton>
             </div>
         </div>
         <p class="text-xs text-gray-500" role="status" aria-live="polite">
-            {{ copied ? 'Link copied.' : (copyFailed ? "Couldn't copy -- select the link and copy it yourself." : '') }}
+            {{ copied ? t('ui.copy_link.copied_status') : (copyFailed ? t('ui.copy_link.copy_failed') : '') }}
         </p>
     </div>
 </template>

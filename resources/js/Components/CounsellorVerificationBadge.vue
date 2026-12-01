@@ -3,37 +3,39 @@
 // `verification` comes from the server (App\Support\CounsellorVerification::projection) -- this never
 // works anything out from dates. Neutral wording: "not verified" is a fact to know, not an accusation.
 import { computed } from 'vue'
+import { t } from '@/Support/i18n'
 
 const props = defineProps({
     verification: { type: Object, default: null },
     size: { type: String, default: 'sm' }, // 'sm' | 'md'
 })
 
-const STATES = {
+// Worded in a computed, so a language arriving late swaps in.
+const states = computed(() => ({
     verified: {
-        label: 'Verified',
-        title: 'TalkTherapy has checked this counsellor\'s ID and licence.',
+        label: t('counsellors.verification.verified'),
+        title: t('counsellors.verification.verified_title'),
         classes: 'bg-green-50 text-green-800 border-green-200',
     },
     unverified: {
-        label: 'Not verified yet',
-        title: 'TalkTherapy hasn\'t checked this counsellor\'s ID and licence yet.',
+        label: t('counsellors.verification.unverified'),
+        title: t('counsellors.verification.unverified_title'),
         classes: 'bg-gray-50 text-gray-700 border-gray-300',
     },
     lapsed: {
-        label: 'Verification ended',
-        title: 'This counsellor\'s verification has ended and hasn\'t been renewed yet.',
+        label: t('counsellors.verification.lapsed'),
+        title: t('counsellors.verification.lapsed_title'),
         classes: 'bg-amber-50 text-amber-800 border-amber-200',
     },
     // Only the counsellor themselves and administrators are ever sent this state.
     revoked: {
-        label: 'Verification revoked',
-        title: 'An administrator revoked this verification.',
+        label: t('counsellors.verification.revoked'),
+        title: t('counsellors.verification.revoked_title'),
         classes: 'bg-red-50 text-red-800 border-red-200',
     },
-}
+}))
 
-const state = computed(() => STATES[props.verification?.state] ?? null)
+const state = computed(() => states.value[props.verification?.state] ?? null)
 </script>
 
 <template>

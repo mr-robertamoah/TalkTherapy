@@ -4,7 +4,7 @@
             v-for="(step, idx) in computedSteps"
             :key="idx"
             class="cursor-pointer"
-            title="double click to show more information about step"
+            :title="t('counsellors.steps.hint')"
             @dblclick="() => clickedStep(step)"
         >
             <div class="flex justify-start items-center">
@@ -19,7 +19,7 @@
                 <div
                     :class="[currentStep >= (idx + 1) ? (light ? 'bg-green-400' : 'text-green-900') : (light ? 'bg-slate-400' : 'text-slate-900')]"
                     class="text-sm shrink-0"
-                >{{ step.name }} . step {{ idx + 1 }}</div>
+                >{{ t('counsellors.steps.step', { name: step.name, number: idx + 1 }) }}</div>
                 <div v-if="showingStepName == step.name && step.title"
                     class="ml-2 shrink text-xs text-pretty"
                     :class="[light ? 'text-slate-300' : 'text-slate-900']"
@@ -39,6 +39,7 @@
 <script setup>
 import { computed } from "vue";
 import { ref } from "vue"
+import { t } from '@/Support/i18n';
 
 
 const props = defineProps({
@@ -56,11 +57,11 @@ const props = defineProps({
 })
 
 const showingStepName = ref('')
-const defaultSteps = ref([
-    {name: 'Register', title: 'This is where you register as a counsellor.'},
-    {name: 'Be verified', title: 'Here, you submit appropriate and verifiable documentation as proof.'},
-    {name: 'Accept to assist', title: 'Once you are verified, you can start to receive requests to assist or you can request to assist someone.'},
-    {name: 'Talk therapy', title: 'Get into sessions and talk.'},
+const defaultSteps = computed(() => [
+    {name: t('counsellors.steps.register'), title: t('counsellors.steps.register_title')},
+    {name: t('counsellors.steps.verify'), title: t('counsellors.steps.verify_title')},
+    {name: t('counsellors.steps.assist'), title: t('counsellors.steps.assist_title')},
+    {name: t('counsellors.steps.talk'), title: t('counsellors.steps.talk_title')},
 ])
 
 const computedSteps = computed(() => {

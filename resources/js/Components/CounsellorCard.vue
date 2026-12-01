@@ -5,6 +5,7 @@ import Avatar from './Avatar.vue';
 import CounsellorVerificationBadge from './CounsellorVerificationBadge.vue';
 import PreferenceMatchMark from './PreferenceMatchMark.vue';
 import { Link } from '@inertiajs/vue3';
+import { t } from '@/Support/i18n';
 
 
 defineProps({
@@ -24,7 +25,7 @@ defineProps({
                 v-if="counsellor?.cover"
                 class="w-full h-full object-cover"
             >
-            <div v-else class="text-sm w-full h-full flex justify-center items-center text-gray-500 bg-gradient-to-br from-blue-50 to-indigo-100">No cover image</div>
+            <div v-else class="text-sm w-full h-full flex justify-center items-center text-gray-500 bg-gradient-to-br from-blue-50 to-indigo-100">{{ t('counsellors.card.no_cover') }}</div>
             
             <!-- Overlay -->
             <div class="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent">
@@ -33,7 +34,7 @@ defineProps({
                     <Avatar :size="60" :src="counsellor?.avatar ?? ''" class="shrink-0 ring-2 ring-white" alt=""/>
                     <div class="text-white">
                         <div class="font-bold text-base capitalize truncate max-w-[120px]">{{ counsellor.name }}</div>
-                        <div class="text-xs text-gray-200 opacity-90">Counsellor</div>
+                        <div class="text-xs text-gray-200 opacity-90">{{ t('counsellors.card.role') }}</div>
                         <!-- SCRUM-30 -->
                         <CounsellorVerificationBadge v-if="counsellor.verification" class="mt-1" :verification="counsellor.verification" />
                         <!-- SCRUM-113 -->
@@ -51,9 +52,9 @@ defineProps({
                 <div class="absolute top-3 right-3">
                     <Link
                         :href="route('counsellor.show', { counsellorId: counsellor.id })"
-                        :aria-label="`View ${counsellor.name}'s profile`"
+                        :aria-label="t('counsellors.card.view_profile_label', { name: counsellor.name })"
                         class="bg-white text-gray-800 px-3 py-1 rounded-full text-xs font-medium hover:bg-gray-100 transition-colors shadow-sm inline-block"
-                    >View</Link>
+                    >{{ t('counsellors.card.view') }}</Link>
                 </div>
             </div>
         </div>

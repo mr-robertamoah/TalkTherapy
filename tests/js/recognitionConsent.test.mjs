@@ -1,21 +1,28 @@
 // TT-7.11f/SCRUM-476: resources/js/Support/recognitionConsent.js -- run with `npm run test:js`.
+// SCRUM-484 (TT-9.3f): the wording moved to lang/en/counsellors.php (`counsellors.recognition.*`); its English lines are
+// checked here against the same sentences the helpers used to build, through the build's own parser.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import {
-    badgeLabel,
-    consentActionLabel,
-    consentActions,
-    consentDoneMessage,
-    consentStateText,
-    consentSummary,
-} from '../../resources/js/Support/recognitionConsent.js'
+import { join } from 'node:path'
+import { init_loader, parseAll } from 'laravel-vue-i18n/loader'
+import { replaceOnce } from '../../resources/js/Support/localeMessages.js'
+import { consentActions, consentSummary } from '../../resources/js/Support/recognitionConsent.js'
 
 const keys = (recognition) => consentActions(recognition).map((action) => action.key)
 
+function englishLines() {
+    init_loader()
+
+    return parseAll(join(new URL('../../', import.meta.url).pathname, 'lang')).find(({ name }) => name === 'php_en.json').translations
+}
+
+const en = englishLines()
+const line = (key, replacements) => replaceOnce(en[`counsellors.recognition.${key}`], replacements)
+
 describe('the badge', () => {
     it('names the month', () => {
-        assert.equal(badgeLabel('November 2026'), 'Counsellor of the month, November 2026')
-        assert.equal(badgeLabel(null), 'Counsellor of the month')
+        assert.equal(line('badge_month', { month: 'November 2026' }), 'Counsellor of the month, November 2026')
+        assert.equal(line('badge'), 'Counsellor of the month')
     })
 })
 
@@ -44,24 +51,28 @@ describe('consent actions', () => {
         assert.deepEqual(keys({ consent: null }), [])
         assert.deepEqual(keys(null), [])
     })
+
+    it('names each button\'s line, worded as before', () => {
+        const wording = (recognition) => consentActions(recognition).map((action) => en[`counsellors.recognition.consent.action.${action.wording}`])
+        assert.deepEqual(wording({ consent: 'pending', consentRequestId: 9 }), ['Agree to be featured', 'Don\'t feature me'])
+        assert.deepEqual(wording({ consent: 'pending', consentRequestId: null }), ['Don\'t feature me'])
+        assert.deepEqual(wording({ consent: 'accepted' }), ['Stop featuring me'])
+        assert.deepEqual(wording({ consent: 'declined' }), ['Feature me'])
+    })
 })
 
 describe('texts', () => {
     it('describes each state and each change', () => {
         for (const consent of ['pending', 'accepted', 'declined', 'withdrawn']) {
-            assert.ok(consentStateText(consent).length > 0, consent)
+            assert.ok(line(`consent.state.${consent}`).length > 0, consent)
         }
-        assert.equal(consentStateText('nonsense'), '')
-        assert.match(consentDoneMessage({ key: 'restore' }), /featured again/)
-        assert.equal(consentDoneMessage(null), 'Saved.')
-        assert.match(consentStateText('accepted'), /verified and in good standing/)
+        assert.match(line('consent.done.restore'), /featured again/)
+        assert.equal(line('consent.done.saved'), 'Saved.')
+        assert.match(line('consent.state.accepted'), /verified and in good standing/)
     })
 
     it('names the month on each button for screen readers', () => {
-        const [withdraw] = consentActions({ consent: 'accepted' })
-        assert.equal(consentActionLabel(withdraw, 'October 2026'), 'Stop featuring me for October 2026')
-        assert.equal(consentActionLabel(withdraw, null), 'Stop featuring me')
-        assert.equal(consentActionLabel(null, 'October 2026'), '')
+        assert.equal(line('consent.action_for_month', { action: line('consent.action.stop'), month: 'October 2026' }), 'Stop featuring me for October 2026')
     })
 
     it('summarises each state for Your Data', () => {

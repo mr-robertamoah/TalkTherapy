@@ -2,13 +2,15 @@
 // TT-7.11f/SCRUM-476: "Counsellor of the month, <Month Year>" -- on a recognised counsellor's showcase card and their
 // profile. The month only: never stars or rank.
 import { computed } from 'vue'
-import { badgeLabel } from '@/Support/recognitionConsent.js'
+import { t } from '@/Support/i18n'
 
 const props = defineProps({
     month: { type: String, default: null },
 })
 
-const label = computed(() => badgeLabel(props.month))
+const label = computed(() => (props.month
+    ? t('counsellors.recognition.badge_month', { month: props.month })
+    : t('counsellors.recognition.badge')))
 </script>
 
 <template>

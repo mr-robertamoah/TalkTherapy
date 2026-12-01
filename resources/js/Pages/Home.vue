@@ -20,6 +20,8 @@ import Alert from '@/Components/Alert.vue';
 import GuidedTour from '@/Components/GuidedTour.vue';
 import useGuidedTours from '@/Composables/useGuidedTours';
 import PaymentRequiredBanner from '@/Components/PaymentRequiredBanner.vue';
+// SCRUM-484: only the two counsellor lists are worded through lang/ so far; the rest of Home moves later.
+import { t } from '@/Support/i18n';
 
 
 const { modalData, showModal, closeModal } = useModal()
@@ -352,7 +354,7 @@ function showPost() {
                     <div id="home-recognised-counsellors" class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
                         <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                             <div class="p-6 text-gray-900">
-                                <h2>Counsellors of the month</h2>
+                                <h2>{{ t('counsellors.home.recognised_title') }}</h2>
                                 <p v-if="recognisedMonth" class="text-sm text-gray-600">{{ recognisedMonth }}</p>
                             </div>
                             <div v-if="recognisedCounsellors?.length" class="m-2 px-4 pb-6 overflow-hidden overflow-x-auto space-x-4 flex justify-start items-stretch">
@@ -363,13 +365,13 @@ function showPost() {
                                     class="w-[250px] shrink-0"
                                 />
                             </div>
-                            <div v-else class="text-center text-sm w-full mb-6 text-gray-600">no counsellors of the month to show yet.</div>
+                            <div v-else class="text-center text-sm w-full mb-6 text-gray-600">{{ t('counsellors.home.recognised_empty') }}</div>
                         </div>
                     </div>
 
                     <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
                         <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                            <h2 class="p-6 text-gray-900">Counsellors</h2>
+                            <h2 class="p-6 text-gray-900">{{ t('counsellors.home.list_title') }}</h2>
                             <div v-if="loading" class="m-2 px-4 pb-6 overflow-hidden overflow-x-auto space-x-4 flex justify-start items-center">
                                 <CounsellorCardLoader v-for="i in 3" :key="i" />
                             </div>
@@ -381,8 +383,8 @@ function showPost() {
                                     class="w-[250px] shrink-0"
                                 />
                             </div>
-                            <div v-else-if="!getting.show && getting.type !== 'counsellors'" class="text-center text-sm w-full my-4 text-gray-600">we have no counsellors for now.</div>
-                            <div v-if="getting.show && getting.type == 'counsellors'" class="text-center text-sm w-full text-green-600">getting more therapies.</div>
+                            <div v-else-if="!getting.show && getting.type !== 'counsellors'" class="text-center text-sm w-full my-4 text-gray-600">{{ t('counsellors.home.list_empty') }}</div>
+                            <div v-if="getting.show && getting.type == 'counsellors'" class="text-center text-sm w-full text-green-600">{{ t('counsellors.home.list_loading_more') }}</div>
                             <div
                                 v-if="randomCounsellors.page > 1 && !getting.show && getting.type !== 'counsellors'"
                                 class="text-center text-sm w-fit mx-auto p-4 text-gray-600 cursor-pointer"

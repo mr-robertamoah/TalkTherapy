@@ -4,6 +4,7 @@
 // hover, so touch and screen-reader users get it too. Never which period, nor its reason.
 import { computed } from 'vue'
 import useFormat from '@/Composables/useFormat'
+import { t } from '@/Support/i18n'
 
 const props = defineProps({
     label: { type: String, required: true },
@@ -13,12 +14,14 @@ const props = defineProps({
 
 const { formatMoney } = useFormat()
 const amountText = computed(() => (props.amount != null && props.currency ? formatMoney(props.amount, props.currency) : null))
-const spoken = computed(() => (amountText.value ? `${props.label}: platform fee of ${amountText.value} waived` : `${props.label}: platform fee waived`))
+const spoken = computed(() => (amountText.value
+    ? t('ui.fee_waived.spoken_amount', { label: props.label, amount: amountText.value })
+    : t('ui.fee_waived.spoken', { label: props.label })))
 </script>
 
 <template>
     <span class="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800 whitespace-nowrap" :title="spoken">
-        <span aria-hidden="true">{{ label }}<template v-if="amountText"> · {{ amountText }} waived</template></span>
+        <span aria-hidden="true">{{ label }}<template v-if="amountText"> · {{ t('ui.fee_waived.amount', { amount: amountText }) }}</template></span>
         <span class="sr-only">{{ spoken }}</span>
     </span>
 </template>
