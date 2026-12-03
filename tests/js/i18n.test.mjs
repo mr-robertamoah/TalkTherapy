@@ -5,12 +5,13 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { init_loader, parseAll } from 'laravel-vue-i18n/loader'
-import { fellBack, replaceOnce, gateLines, i18nOptions, reviewFlags, withoutServerOnlyGroups } from '../../resources/js/Support/localeMessages.js'
+import { langGroups } from '../../vite.config.js'
+import { fellBack, replaceOnce, gateLines, groupsForPage, i18nOptions, mainLines, PAGE_GROUPS, PAGE_GROUPS_BY_PAGE, pageGroupLines, reviewFlags } from '../../resources/js/Support/localeMessages.js'
 
 const ROOT = new URL('../../', import.meta.url).pathname
 
 // Each locale's lines as the build generates them (the same parser laravel-vue-i18n's Vite plugin uses), minus the
-// server-only groups, as vite.config.js ships them.
+// server-only and page groups, as vite.config.js ships them in the main bundle (English) or a locale's chunk.
 function allLines() {
     init_loader()
 
@@ -18,7 +19,7 @@ function allLines() {
 }
 
 function shippedLines() {
-    return Object.fromEntries(Object.entries(allLines()).map(([locale, lines]) => [locale, withoutServerOnlyGroups(lines)]))
+    return Object.fromEntries(Object.entries(allLines()).map(([locale, lines]) => [locale, mainLines(lines)]))
 }
 
 const SUPPORTED = [
@@ -101,6 +102,78 @@ describe('what the build ships', () => {
         const keys = Object.keys(shippedLines().en)
         assert.equal(keys.some((key) => /^(auth|mail|pagination|passwords|validation)\./.test(key)), false)
     })
+
+    // SCRUM-487: legal ships with Privacy, not with every page.
+    it('leaves the page groups out of the main lines -- no legal.* in what every page downloads', () => {
+        assert.deepEqual(PAGE_GROUPS, ['legal'])
+        const keys = Object.keys(shippedLines().en)
+        assert.equal(keys.some((key) => key.startsWith('legal.')), false)
+        assert.ok(Object.keys(allLines().en).some((key) => key.startsWith('legal.')), 'lang/en/legal.php has lines')
+    })
+
+    it('a page group\'s chunk is that group alone, and only a page group can be asked for', () => {
+        const english = allLines().en
+        const legal = pageGroupLines(english, 'legal')
+        assert.ok(Object.keys(legal).length > 0)
+        assert.equal(Object.keys(legal).every((key) => key.startsWith('legal.')), true)
+        assert.deepEqual(legal, Object.fromEntries(Object.entries(english).filter(([key]) => key.startsWith('legal.'))))
+
+        // Main + page groups + server-only groups = everything: nothing is lost between the chunks.
+        const serverOnly = Object.keys(english).filter((key) => /^(auth|mail|pagination|passwords|validation)\./.test(key))
+        assert.equal(Object.keys(mainLines(english)).length + Object.keys(legal).length + serverOnly.length, Object.keys(english).length)
+
+        for (const group of ['auth', 'validation', 'common', 'nope']) assert.throws(() => pageGroupLines(english, group))
+    })
+
+    it('every page group is shown by a page, every mapped page exists, and i18n.js has each group\'s glob', () => {
+        const i18nSource = readFileSync(join(ROOT, 'resources/js/Support/i18n.js'), 'utf8')
+        const mapped = Object.values(PAGE_GROUPS_BY_PAGE).flat()
+
+        for (const group of PAGE_GROUPS) {
+            assert.ok(mapped.includes(group), `no page shows ${group}`)
+            const glob = new RegExp(`\\b${group}\\s*:\\s*import\\.meta\\.glob\\(\\s*['"]/lang/php_\\*\\.json['"]\\s*,\\s*\\{[^}]*query\\s*:\\s*['"]\\?group=${group}['"]`)
+            assert.match(i18nSource, glob, `i18n.js has no glob for ${group}`)
+        }
+        for (const [page, groups] of Object.entries(PAGE_GROUPS_BY_PAGE)) {
+            assert.ok(statSync(join(ROOT, `resources/js/Pages/${page}.vue`)).isFile(), `${page}.vue`)
+            groups.forEach((group) => assert.ok(PAGE_GROUPS.includes(group), `${page}: ${group} isn't a page group`))
+        }
+        assert.deepEqual(groupsForPage('Privacy'), ['legal'])
+        assert.deepEqual(groupsForPage('Profile/Show'), [])
+    })
+})
+
+// SCRUM-487 (code review): vite.config.js's transform of the generated lang files, as the build calls it.
+describe('the lang-groups build transform', () => {
+    const FILE = JSON.stringify({ 'common.locale.label': 'Language', 'legal.privacy.title': 'Privacy', 'auth.failed': 'Nope' })
+    const transform = (id) => {
+        const result = langGroups.transform(FILE, id)
+
+        return result && JSON.parse(result.code)
+    }
+
+    it('plain: the main lines, without page or server-only groups', () => {
+        assert.deepEqual(transform('/app/lang/php_en.json'), { 'common.locale.label': 'Language' })
+        assert.deepEqual(transform('C:\\app\\lang\\php_tw.json?import'), { 'common.locale.label': 'Language' })
+    })
+
+    it('?group=legal: that group alone, whatever Vite adds to the query', () => {
+        for (const id of ['/app/lang/php_en.json?group=legal', '/app/lang/php_en.json?import&group=legal', '/app/lang/php_en.json?group=legal&v=1&t=2']) {
+            assert.deepEqual(transform(id), { 'legal.privacy.title': 'Privacy' }, id)
+        }
+    })
+
+    it('fails the build for a group that isn\'t a page group, or any other query (?url, ?raw would ship the whole file)', () => {
+        for (const id of ['/app/lang/php_en.json?group=auth', '/app/lang/php_en.json?group=common', '/app/lang/php_en.json?url', '/app/lang/php_en.json?raw', '/app/lang/php_en.json?inline', '/app/lang/php_en.json?url&group=legal']) {
+            assert.throws(() => langGroups.transform(FILE, id), undefined, id)
+        }
+    })
+
+    it('leaves anything that isn\'t a generated lang file alone', () => {
+        assert.equal(langGroups.transform(FILE, '/app/resources/data/php_en.json'), null)
+        assert.equal(langGroups.transform(FILE, '/app/lang/en/legal.php'), null)
+        assert.equal(langGroups.transform(FILE, '/app/lang/countries.json'), null)
+    })
 })
 
 // --- every key the frontend uses exists in lang/en ---
@@ -169,9 +242,11 @@ describe('translation keys used in resources/js', () => {
         assert.deepEqual(usedKeys(`const x = t('not.a.key')`, { importsHelpers: false }), { keys: [], dynamic: [] })
     })
 
-    it('every one exists in lang/en, and none is dynamic', () => {
+    // SCRUM-487: a page group's keys count only in the page that loads it (PAGE_GROUPS_BY_PAGE) -- anywhere else they'd
+    // show raw.
+    it('every one exists in lang/en (a page group\'s only in its own page), and none is dynamic', () => {
         const english = shippedLines().en
-        const has = (key) => Object.hasOwn(english, key) || Object.hasOwn(english, `${key}.0`)
+        const everything = allLines().en
         const missing = []
         const dynamic = []
 
@@ -179,13 +254,16 @@ describe('translation keys used in resources/js', () => {
             const name = relative(ROOT, file)
             if (HELPER_FILES.includes(name)) continue
 
+            const page = name.match(/^resources\/js\/Pages\/(.+)\.vue$/)?.[1]
+            const lines = { ...english, ...Object.assign({}, ...groupsForPage(page).map((group) => pageGroupLines(everything, group))) }
+            const has = (key) => Object.hasOwn(lines, key) || Object.hasOwn(lines, `${key}.0`)
             const source = readFileSync(file, 'utf8')
             const found = usedKeys(source, { importsHelpers: importsHelpers(source) })
             found.keys.filter((key) => !has(key)).forEach((key) => missing.push(`${name}: ${key}`))
             found.dynamic.forEach((expression) => dynamic.push(`${name}: ${expression}`))
         }
 
-        assert.deepEqual(missing, [], 'Keys used in resources/js but missing from lang/en (or in a server-only group)')
+        assert.deepEqual(missing, [], 'Keys used in resources/js but missing from lang/en (or in a server-only group, or a page group outside its page)')
         assert.deepEqual(dynamic, [], 'Dynamic translation keys -- pass a literal key')
     })
 })

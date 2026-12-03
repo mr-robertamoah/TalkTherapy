@@ -9,7 +9,7 @@ import VueSelect from 'vue-select';
 import HelpNowRoot from './Components/HelpNow/HelpNowRoot.vue';
 import { forgetThisDevice } from './Composables/useWebPush';
 import { announceSignOut, watchSession } from './Support/sessionEnded';
-import { installI18n } from './Support/i18n';
+import { installI18n, loadPageGroups } from './Support/i18n';
 
 // SCRUM-399: every sign-out link (whichever layout) first stops urgent help alerts on this browser -- the session
 // it was turned on in may be long gone (a remember-me sign-in), so the server can't tell which device this is.
@@ -27,7 +27,15 @@ const appName = import.meta.env.VITE_APP_NAME || 'TalkTherapy';
 
 createInertiaApp({
     title: (title) => title ? `${appName} - ${title}` : appName,
-    resolve: (name) => resolvePageComponent(`./Pages/${name}.vue`, import.meta.glob('./Pages/**/*.vue')),
+    // SCRUM-487: the page's own translation groups (Privacy's `legal`) load alongside it, so they're in before it renders
+    // -- on the first visit and on every client-side visit.
+    resolve: async (name) => {
+        const [page] = await Promise.all([
+            resolvePageComponent(`./Pages/${name}.vue`, import.meta.glob('./Pages/**/*.vue')),
+            loadPageGroups(name),
+        ]);
+        return page;
+    },
     async setup({ el, App, props, plugin }) {
         // SCRUM-423: a page whose session ends leaves for sign-in and closes its live connection.
         watchSession(router, props.initialPage);

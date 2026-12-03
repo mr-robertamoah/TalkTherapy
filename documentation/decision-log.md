@@ -14866,3 +14866,99 @@ User decisions (2026-11-27), and the judgment calls of the first slice (SCRUM-47
   only, an English browser, a language not on offer, a chosen cookie and an account with a saved language; the bar's
   `lang` is `en` until the language has the offer's lines; signing out expires `tt_locale` and doesn't touch
   `tt_locale_offer`). `tests/js/localeOffer.test.mjs` covers every show/hide condition and the cookie.
+
+---
+
+## SCRUM-487 — page translation groups: `legal` loads with Privacy (TT-9.3d follow-up, 2026-12-03)
+
+- **Why:** English ships in the main bundle (SCRUM-480), so SCRUM-482's move of the Privacy text into
+  `lang/en/legal.php` put ~7 kB gzip on every page for one rarely visited page. Page groups load with their pages.
+- **The list and the mapping** live in `resources/js/Support/localeMessages.js`: `PAGE_GROUPS = ['legal']` and
+  `PAGE_GROUPS_BY_PAGE = { Privacy: ['legal'] }` (Inertia component name → groups), read by `groupsForPage(name)`.
+  Chosen over a static export on the page: the page module isn't loaded yet when its groups should start loading
+  (they're fetched in parallel with it), and one map next to the list is the single place to see what's split out.
+  Only the page's own file may use a page group's keys -- `legal.*` is used by `Pages/Privacy.vue` alone (grepped: no
+  footer link or shared component uses it). A shared component would show raw keys on other pages, so its lines must
+  stay in a main group; the Node key check enforces it.
+- **Build:** `vite.config.js`'s transform (renamed `lang-groups`) strips the server-only *and* page groups from
+  `lang/php_{locale}.json` (`mainLines()`), and for `lang/php_{locale}.json?group=legal` emits that group alone
+  (`pageGroupLines()`, which throws for anything not in `PAGE_GROUPS`, so no query can ship a server-only group).
+  `i18n.js` has one lazy `import.meta.glob(..., { query: '?group=legal' })` per page group (a glob's query must be a
+  literal) -- a Node test fails if a group in the list lacks its glob.
+- **Loading:** `app.js`'s `resolve` awaits `loadPageGroups(name)` alongside the page component, so a page group is in
+  before the page renders -- on the first visit and on every client-side visit (Inertia calls `resolve` for each).
+  SSR isn't used (no `ssr.js`, no SSR build). The first page's `resolve` runs before `setup` (before the i18n library
+  exists), so its groups are queued (English fetch started right away, in parallel with the page chunk) and
+  `installI18n` resolves -- the app mounts -- only once they're in. A group loads once per page load.
+- **`pageGroupLoader` (`localeMessages.js`)** is the `loadGroup(group)` the ticket asks for: English plus the active
+  locale's lines for the group; the locale's lines go through the same `gateLines(reviewFlags())` as its main lines,
+  so `legal.*` stays English until the locale is `legal_reviewed` (fails closed: missing/non-`true` flag = unreviewed).
+  English goes into the library's fallback and wherever the active locale has no line; the locale's lines go in only
+  while the library is showing that locale -- if its main chunk is late (showing English) they wait in `pageLines`,
+  which `i18nOptions`' resolve adds to a locale whenever the library loads it, so the late swap brings them in with the
+  gate already applied. A locale group chunk that fails gives no lines (English shows); a slow one gets
+  `LOCALE_LOAD_TIMEOUT` and then swaps in. `i18n.js` is still the only importer of laravel-vue-i18n.
+- **Library internals:** laravel-vue-i18n 2.9.0 has no "add lines" method, so the loader writes its
+  `fallbackMessages` / `activeMessages` (TypeScript-private, plain JS properties). The version is pinned, and
+  `tests/js/i18nRuntime.test.mjs` drives the real library through every path, so an upgrade that changes them fails.
+  **Pin rationale (review):** the exact `2.9.0` pin in package.json (which can't hold a comment) is load-bearing for the
+  review gate -- any upgrade must rerun the gate runtime tests (`node --test tests/js/i18nRuntime.test.mjs`) and
+  re-read `setLanguage()` / `fallbackMessages` / `activeMessages` / `I18n.loaded` in the new version.
+- **English group failing to load:** `loadGroup` rejects (and the next call retries) rather than resolve with keys
+  missing. On a client-side visit the visit fails and the current page stays, as when a page chunk fails. On the first
+  page the wait is capped (`PAGE_GROUP_START_TIMEOUT`, 10 s) and never rejects -- a failure or the timeout is logged
+  and the app mounts anyway: "I need help now" sits beside every page and must not disappear because a page's text
+  failed. Privacy may then show keys briefly -- but Inertia resolves the first page again once mounted (its initial
+  visit calls `page.set()` → `resolve`), so the group is tried again then and its lines swap in if it loads.
+- **Bundle** (`npm run build`, node:20, after the review fixes): main chunk 659.04 kB / 212.60 kB gzip before,
+  639.89 kB / 206.92 kB after (−19.2 kB raw, −5.7 kB gzip: legal's ~6.8 kB gzip out, ~1.1 kB of loader in). The new English legal chunk
+  (`php_en-*.js`) is 21.62 kB / 6.82 kB gzip, fetched only with Privacy; the Privacy chunk is unchanged (14.22 kB). The
+  main chunk contains no `legal.*` key (146 before). Not back to SCRUM-482's 554.73 kB: the other slices' groups
+  (`layout`, `counsellors`, `requests`, `profile`...) legitimately ship with the app.
+- **Privacy renders identically:** a throwaway harness rendered `Pages/Privacy.vue` with Vue SSR through Vite (the
+  tree's own vite.config.js plugins and `Support/i18n.js`; Inertia's `Head`/`Link` stubbed) on origin/develop and on
+  this branch, English and an unreviewed `tw`: the HTML is byte-identical (23,739 chars English; Twi with all 145
+  `lang="en"` fallback marks), no raw key. Without `loadPageGroups` the same render shows 146 raw `legal.privacy.*`
+  keys, so the harness does exercise the new path.
+- **Tests:** `tests/js/i18n.test.mjs` -- the main English lines have no `legal.*`; a page-group chunk is that group
+  only, and main + page + server-only groups add up to everything; only page groups can be asked for; every page group
+  has a mapped page, an existing page file and a glob in `i18n.js`; the missing-key check counts a page group's keys
+  only in the page that loads it. `tests/js/i18nRuntime.test.mjs` (real library) -- English group loads; a locale not
+  `legal_reviewed` keeps `legal.*` English through `loadGroup` (and marked fallen back); a reviewed one shows its own
+  with English gaps; a failed locale group chunk leaves English; a failed English rejects and retries; a group loads
+  once; a slow locale group swaps in; a group loaded while a late locale shows English arrives with the locale, gated.
+- **Review outcome (2026-12-03):** security approved, architect approved with changes -- all applied:
+  - **No waiting for lines that can't show** (architect Medium): while the library still shows English (the locale's
+    main chunk is late), `loadGroup` resolves straight after English and the locale's group lines come in with the
+    swap -- no extra `LOCALE_LOAD_TIMEOUT` on mount or on a visit. The loader is now `{ load, configure, start,
+    reapply }`: fetching is separate from applying, and `configure()` (in `installI18n`) starts the queued groups'
+    locale fetch before the library's first load, so it isn't a waterfall. The queue/hand-off moved from `i18n.js`
+    into the loader (architect Low 7a), so it's Node-tested.
+  - **Re-gated on merge** (security Low 1): `i18nOptions`' resolve gates the locale's lines *after* adding
+    `pageLines`, not just before.
+  - **Gate under every arrival order** (security Low 2): runtime tests for unreviewed `tw` with a slow group chunk,
+    main chunk on time and late -- `legal.*` English and marked fallen back after the lines arrive.
+  - **`fallbackMessages` write documented as load-bearing** (architect Low 2): `setLanguage()` nulls active keys in
+    neither the new lines nor `fallbackMessages`, so the late swap would otherwise wipe `legal.*`. The library's cached
+    `I18n.loaded` entries are kept in step (`Object.assign` into the cached messages); `ownLines[code]` is still
+    replaced, not mutated, because it's a `shallowReactive` property and `langFor()` must recompute.
+  - **`reapply()`** (architect Low 3) on each `onLoad` that lands on the active locale: lines that arrive between the
+    late locale's resolve and the library switching are put back. Its runtime test fails without it.
+  - **First load capped and caught** (architect Low 4): see "English group failing" above.
+  - **Other queries refused at build** (architect Low 5): the transform throws for any query on `lang/php_*.json`
+    other than `group` and Vite's `import` / `v` / `t`. Verified with real `vite build`s of a throwaway entry:
+    `?url`, `?raw` and `?inline` all reach the transform (Vite's asset/raw plugins load the file, then every plugin's
+    transform runs) and fail the build; `?group=legal` builds. So the transform guard closes it -- no resolveId/load
+    hook needed.
+  - **Transform exported and unit-tested** (architect Low 7b/c): `langGroups` from `vite.config.js` -- plain,
+    `?import`, `?group=legal`, `?import&group=legal`, `?group=legal&v=&t=`, `?group=auth` / `?group=common` /
+    `?url` / `?raw` / `?inline` throw, other paths untouched; the glob-presence check is a whitespace-tolerant regex.
+  - **Not done, noted:** the Vite *dev server* serves the whole generated `lang/php_*.json` to anyone who requests it
+    without `?import` -- dev-only (the files aren't in the production build output) and as before this ticket.
+  - Privacy re-rendered after the fixes: still byte-identical to origin/develop (English and unreviewed `tw`).
+- **Prerequisites for the Your Data slice** (architect Low 6, not now): (1) the key check counts a page group's keys
+  only in the page file itself -- Your Data's wording sits in partials (`YourDataSection`, shown on `Profile/Show`
+  too), so before it moves, the check must follow the partials reachable from a mapped page (and the mapping must
+  cover every page that shows such a partial); (2) page groups are top-level only -- `legal` is one chunk, so Privacy
+  and Your Data would share it (both pages map to `legal`); split into `legal_privacy` / `legal_your_data` groups only
+  if the size makes it worth it.
