@@ -1,11 +1,15 @@
 <?php
 
 use App\Models\User;
+use App\Support\Locales;
 use App\Support\ReviewGatedTranslator;
 use Database\Seeders\LocaleDemoSeeder;
+use Illuminate\Contracts\Translation\Translator as TranslatorContract;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\App;
+use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Mail;
@@ -100,6 +104,84 @@ test('a safety/ folder group and trans_choice are gated too, the plural picked b
         ->and(trans_choice('safety.mlg_calls', 3))->toBe('3 appels');
 });
 
+test('a lang/{locale}.json line keyed safety.* is gated too; other JSON lines are not', function () {
+    $dir = sys_get_temp_dir().'/mlg-json-'.uniqid();
+    File::ensureDirectoryExists($dir);
+    File::put("{$dir}/fr.json", json_encode(['safety.help_now.button' => "J'ai besoin d'aide", 'Plain sentence' => 'Phrase simple']));
+
+    try {
+        Lang::addJsonPath($dir);
+        App::setLocale('fr');
+
+        expect(__('safety.help_now.button'))->toBe('I need help now')
+            ->and(__('Plain sentence'))->toBe('Phrase simple');
+
+        config()->set('locales.supported.fr.safety_reviewed', true);
+        expect(__('safety.help_now.button'))->toBe("J'ai besoin d'aide");
+    } finally {
+        File::deleteDirectory($dir);
+    }
+});
+
+test('a package\'s safety or legal group (pkg::safety.x) is gated too', function () {
+    Lang::addLines(['safety.mlg_line' => 'Package English'], 'en', 'mlgpkg');
+    Lang::addLines(['safety.mlg_line' => 'Paquet français'], 'fr', 'mlgpkg');
+    Lang::addLines(['other.mlg_line' => 'Autre'], 'fr', 'mlgpkg');
+    App::setLocale('fr');
+
+    expect(__('mlgpkg::safety.mlg_line'))->toBe('Package English')
+        ->and(__('mlgpkg::other.mlg_line'))->toBe('Autre');
+
+    config()->set('locales.supported.fr.safety_reviewed', true);
+    expect(__('mlgpkg::safety.mlg_line'))->toBe('Paquet français');
+});
+
+test('has() and hasForLocale() say a gated key is not there in that language', function () {
+    mlgAddFrenchLines();
+    App::setLocale('fr');
+
+    expect(Lang::hasForLocale('safety.help_now.button', 'fr'))->toBeFalse()
+        ->and(Lang::has('safety.help_now.button'))->toBeFalse()
+        ->and(Lang::has('legal.mlg_line', 'fr', false))->toBeFalse()
+        ->and(Lang::hasForLocale('common.locale.label', 'fr'))->toBeTrue()
+        // English always has its own.
+        ->and(Lang::hasForLocale('safety.help_now.button', 'en'))->toBeTrue();
+
+    config()->set('locales.supported.fr.safety_reviewed', true);
+    expect(Lang::hasForLocale('safety.help_now.button', 'fr'))->toBeTrue();
+});
+
+test('one definition of reviewed: the server gate and the flags shared with the browser agree', function (mixed $flag, bool $reviewed) {
+    config()->set('locales.supported.fr.safety_reviewed', $flag);
+    mlgEnable('fr');
+
+    expect(Locales::isReviewed('fr', 'safety'))->toBe($reviewed)
+        ->and(Locales::options()[1]['safetyReviewed'])->toBe($reviewed)
+        ->and(app('translator')->isGated('safety.x', 'fr'))->toBe(! $reviewed);
+})->with([
+    'true' => [true, true],
+    'false' => [false, false],
+    'truthy int' => [1, false],
+    'truthy string' => ['yes', false],
+    'missing' => [null, false],
+]);
+
+test('an unknown language is never reviewed', function () {
+    expect(Locales::isReviewed('de', 'safety'))->toBeFalse()
+        ->and(Locales::isReviewed('fr.safety', 'legal'))->toBeFalse()
+        ->and(Locales::isReviewed('en', 'safety'))->toBeTrue();
+});
+
+test('the validator, the Lang facade and Blade views (mails included) all use the gated translator', function () {
+    mlgAddFrenchLines();
+    App::setLocale('fr');
+
+    expect(app('validator')->getTranslator())->toBeInstanceOf(ReviewGatedTranslator::class)
+        ->and(app(TranslatorContract::class))->toBeInstanceOf(ReviewGatedTranslator::class)
+        ->and(Lang::getFacadeRoot())->toBeInstanceOf(ReviewGatedTranslator::class)
+        ->and(Blade::render("@lang('safety.help_now.button') {{ __('common.locale.label') }}"))->toBe('I need help now Langue');
+});
+
 test('a group merely starting with safety or legal is not gated', function () {
     Lang::addLines(['safetynet.mlg_line' => 'Filet'], 'fr');
     App::setLocale('fr');
@@ -185,6 +267,10 @@ test('the email layout\'s English is unchanged now that it is worded from mail.l
     expect($text)->toContain('Hello!')
         ->toContain('Regards,')
         ->toContain("If you're having trouble clicking the \"Verify Email Address\" button, copy and paste the URL below\ninto your web browser:");
+
+    // An error-level mail with no greeting of its own opens with "Whoops!".
+    $error = html_entity_decode(strip_tags((string) (new MailMessage)->error()->line('Something failed.')->render()), ENT_QUOTES);
+    expect($error)->toContain('Whoops!')->not->toContain('Hello!');
 });
 
 test('the locale demo accounts seed once, with Twi and French saved, English until those are enabled', function () {

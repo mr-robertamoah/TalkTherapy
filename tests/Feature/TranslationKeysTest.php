@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\Lang;
 
 // The literal keys passed to __(), trans(), trans_choice(), Lang::get()/choice() and @lang/@choice in one source file.
 // A variable or interpolated key (`__($status)`, "x.{$y}") can't be checked here and is skipped. Only `file.key` style
-// keys count: text used as its own key (Lang::get('Hello!') in a mail) is English already -- the source language -- and
-// needs no line (as App\Support\MissingTranslationKeys treats it).
+// keys count: text used as its own key (`__('All rights reserved.')` in Laravel's mail footer) is English already --
+// the source language -- and needs no line (as App\Support\MissingTranslationKeys treats it).
 function ttkKeysIn(string $source): array
 {
     preg_match_all('/(?<![\w>:$])(?:__|trans|trans_choice|Lang::get|Lang::choice|@lang|@choice)\(\s*([\'"])((?:(?!\1).)+)\1/', $source, $matches);
@@ -105,17 +105,18 @@ test('each supported language declares its complete groups, and those groups are
         ->and($gaps)->toBe([]);
 });
 
-// Safety / legal translations present for an enabled language that isn't reviewed for them. SCRUM-486: both gates now
-// keep those lines English (the frontend loader, and App\Support\ReviewGatedTranslator on the server), so such a file
-// would never be shown -- the check stays as a second line of defence: an unreviewed safety or legal translation has
-// no use until the review flips the flag, so the reviewed file and the flag land together, and a gate regression
-// can't leak a file that was never meant to be there.
+// Safety / legal translations present for a language that isn't reviewed for them. SCRUM-486: both gates now keep
+// those lines English (the frontend loader, and App\Support\ReviewGatedTranslator on the server), so such a file would
+// never be shown -- the check stays as a second line of defence: an unreviewed safety or legal translation has no use
+// until the review flips the flag, so the reviewed file and the flag land together, and a gate regression can't leak a
+// file that was never meant to be there. Every supported language is checked, not only the enabled ones (security
+// review): enabling is an env change, not a code change, so nothing would run this check at that moment.
 function ttkUnreviewedGatedFiles(array $codes, string $langPath): array
 {
     $found = [];
     foreach ($codes as $code) {
-        foreach (['safety' => 'safety_reviewed', 'legal' => 'legal_reviewed'] as $group => $flag) {
-            if (config("locales.supported.{$code}.{$flag}") === true) {
+        foreach (['safety', 'legal'] as $group) {
+            if (Locales::isReviewed($code, $group)) {
                 continue;
             }
             foreach (["{$langPath}/{$code}/{$group}.php", "{$langPath}/{$code}/{$group}"] as $path) {
@@ -129,8 +130,74 @@ function ttkUnreviewedGatedFiles(array $codes, string $langPath): array
     return $found;
 }
 
-test('no enabled language has safety or legal translations it is not reviewed for (behind both gates)', function () {
-    expect(ttkUnreviewedGatedFiles(config('locales.enabled'), lang_path()))->toBe([]);
+test('no supported language has safety or legal translations it is not reviewed for (behind both gates)', function () {
+    expect(ttkUnreviewedGatedFiles(array_keys(config('locales.supported')), lang_path()))->toBe([]);
+});
+
+// SCRUM-486 (security review): crisis wording outside safety.* would slip past both gates -- the PHP side of
+// tests/js/i18n.test.mjs's check (same terms, same exempt privacy-policy lines), for every non-English lang/ file:
+// each `{locale}.json` (Laravel's sentence-keyed lines) and each group but safety (and safety/).
+const TTK_CRISIS_TERMS = '/crisis|suicid|self-harm|emergenc|hotline|helpline|call now/i';
+const TTK_CRISIS_TERM_EXEMPT = ['legal.privacy.urgent.request', 'legal.privacy.safety_flags.raised'];
+
+function ttkMisplacedCrisisLines(string $langPath): array
+{
+    $misplaced = [];
+    // $where names the file in the result; $keyPrefix makes the key as the app uses it (`legal.privacy...`).
+    $lines = function (string $where, string $keyPrefix, array $group) use (&$misplaced) {
+        foreach (Arr::dot($group) as $key => $line) {
+            $key = $keyPrefix.$key;
+            if (is_string($line) && ! in_array($key, TTK_CRISIS_TERM_EXEMPT, true) && preg_match(TTK_CRISIS_TERMS, $line)) {
+                $misplaced[] = $where.$key;
+            }
+        }
+    };
+
+    // php_*.json are the frontend build's generated copies of the PHP groups (safety included), not sources.
+    foreach (File::glob("{$langPath}/*.json") as $json) {
+        if (basename($json, '.json') !== 'en' && ! str_starts_with(basename($json), 'php_')) {
+            // Not Arr::dot(): a JSON key is a whole sentence and may contain dots.
+            foreach (json_decode(File::get($json), true) ?? [] as $key => $line) {
+                $lines(basename($json).': ', '', [$key => $line]);
+            }
+        }
+    }
+    foreach (File::directories($langPath) as $dir) {
+        if (basename($dir) === 'en') {
+            continue;
+        }
+        foreach (File::allFiles($dir) as $file) {
+            $group = str_replace('\\', '/', substr($file->getRelativePathname(), 0, -strlen('.'.$file->getExtension())));
+            if ($file->getExtension() === 'php' && explode('/', $group)[0] !== 'safety') {
+                $lines(basename($dir).'/', "{$group}.", require $file->getPathname());
+            }
+        }
+    }
+
+    return $misplaced;
+}
+
+test('no non-English line outside safety.* uses crisis terms', function () {
+    expect(ttkMisplacedCrisisLines(lang_path()))->toBe([]);
+});
+
+test('the crisis-term check finds them in a JSON file and a group, but not in safety or English', function () {
+    $dir = sys_get_temp_dir().'/ttk-crisis-'.uniqid();
+    File::ensureDirectoryExists("{$dir}/fr/safety");
+    File::ensureDirectoryExists("{$dir}/en");
+    File::put("{$dir}/fr.json", json_encode(['Get help' => "Appelez la ligne d'écoute (helpline)", 'Hello' => 'Bonjour']));
+    File::put("{$dir}/en.json", json_encode(['Crisis' => 'Crisis']));
+    File::put("{$dir}/fr/common.php", "<?php return ['help' => ['now' => 'Call now: 112'], 'ok' => 'Bien'];");
+    File::put("{$dir}/fr/safety.php", "<?php return ['call' => 'Call now'];");
+    File::put("{$dir}/fr/safety/numbers.php", "<?php return ['call' => 'Emergency'];");
+    File::put("{$dir}/fr/legal.php", "<?php return ['privacy' => ['urgent' => ['request' => 'emergency']], 'other' => 'emergency'];");
+    File::put("{$dir}/en/common.php", "<?php return ['x' => 'crisis'];");
+
+    try {
+        expect(ttkMisplacedCrisisLines($dir))->toEqualCanonicalizing(['fr.json: Get help', 'fr/common.help.now', 'fr/legal.other']);
+    } finally {
+        File::deleteDirectory($dir);
+    }
 });
 
 test('the unreviewed-translations check finds safety.php, a safety/ folder and legal.php', function () {

@@ -45,9 +45,17 @@ class Locales
             'code' => $code,
             'label' => config("locales.supported.{$code}.label"),
             'intl' => self::htmlTag($code),
-            'safetyReviewed' => (bool) config("locales.supported.{$code}.safety_reviewed"),
-            'legalReviewed' => (bool) config("locales.supported.{$code}.legal_reviewed"),
+            'safetyReviewed' => self::isReviewed($code, 'safety'),
+            'legalReviewed' => self::isReviewed($code, 'legal'),
         ], self::enabled());
+    }
+
+    // SCRUM-486: the one definition of "reviewed" for the safety / legal gates, server (ReviewGatedTranslator) and
+    // browser (the flags options() shares) alike. Fails closed: only a `true` `{gate}_reviewed` flag on a supported
+    // language counts -- an unknown language, a missing flag or anything else (`1`, `'yes'`) is unreviewed.
+    public static function isReviewed(string $code, string $gate): bool
+    {
+        return config("locales.supported.{$code}.{$gate}_reviewed") === true;
     }
 
     // The person's choice: their account's, else this browser's cookie -- only ever an enabled one.

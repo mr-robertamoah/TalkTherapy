@@ -14983,8 +14983,7 @@ still defaults to `en`.
   and notification (rendered under the recipient's locale). `localeForChoice()` is overridden too, so a gated plural
   is picked by English rules. Fails closed: an unknown locale, a missing flag, or a non-`true` value means English.
   Groups merely starting with the word (`safetynet`) aren't gated; a namespaced `pkg::safety.x` is (any group named
-  safety/legal). Side effect, accepted: `Lang::hasForLocale('safety.x', 'fr')` is true when English has the line,
-  because the gated lookup is English -- nothing calls it for these groups.
+  safety/legal). (`has()` was changed in review, see below.)
 - **Interim Pest guard kept** (`TranslationKeysTest`: no `lang/{code}/safety|legal` file or folder for an enabled
   language not reviewed for it): with both gates such a file can never be shown, but it has no use before the review
   either. Keeping it means the reviewed file and the `*_reviewed: true` flag land in one change, and a regression in
@@ -15012,3 +15011,22 @@ still defaults to `en`.
   owed before launch" section (fluent-checked files, safety/legal review, `complete` lists, enabling, Playwright).
 - **Not done here (needs the translations or a decision then):** month names in recognition labels (still English, see
   SCRUM-484), the mail footer line above, Playwright launch QA (nothing visible changes while text is English).
+- **Review fixes (reviewer and security-engineer approved 9d36fec; no Required/Critical/High -- all Lows applied):**
+  - **One definition of "reviewed":** `Locales::isReviewed($code, 'safety'|'legal')` (`=== true`, fails closed) is
+    used by `ReviewGatedTranslator` and by `Locales::options()` (which used `(bool)`, so a truthy non-`true` flag
+    like `1` or `'yes'` could have told the browser "reviewed" while the server said no) and the Pest guard.
+  - **`has()` / `hasForLocale()` are false for a gated key** in a non-English language (whatever `$fallback` says): the
+    language has no line it may serve, so nothing can decide on one (e.g. `Locales::offer()`'s `lang` pick). `get()`
+    still returns the English line.
+  - **Mail layout echoes escaped:** `{{ __('mail.layout.*') }}` instead of `@lang(...)`, so the secured Markdown
+    encoding covers the subcopy's `:actionText` too. Rendered HTML and text of an info and an error mail compared
+    byte-for-byte before/after: identical. `MailMarkdownInjectionTest` covers crafted button text in the subcopy.
+  - **Guard over every supported language**, not just enabled ones -- enabling is an env change, so no test runs then.
+  - **PHP crisis-term check** (`TranslationKeysTest`, mirroring `tests/js/i18n.test.mjs`'s terms and exemptions):
+    no non-English `lang/*.json` line, or non-`safety` group line, uses crisis wording (the gate only sees `safety.*`).
+  - **More gate tests:** a `safety.*` key in `lang/fr.json` (temporary JSON path), a package's `pkg::safety.x`,
+    `has()`, the flag edge cases through both `isReviewed` and `options()`, and the validator / Lang facade / Blade
+    (mail views) all resolving the gated translator. The English layout test covers `->error()` ("Whoops!").
+  - Docs/comments: the six notifications with a literal English greeting listed in the feature doc's "Still owed";
+    stale `Lang::get('Hello!')` examples updated; `isGated()` noted as public on purpose; the Twi date test's header
+    corrected (separate imports only separate this file's scenarios) and its real-`ak` block labelled a control.

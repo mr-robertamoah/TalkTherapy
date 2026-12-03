@@ -8,9 +8,9 @@
 # {{ \App\Support\MailText::inline($greeting) }}
 @else
 @if ($level === 'error')
-# @lang('mail.layout.whoops')
+# {{ __('mail.layout.whoops') }}
 @else
-# @lang('mail.layout.hello')
+# {{ __('mail.layout.hello') }}
 @endif
 @endif
 
@@ -43,14 +43,14 @@
 @if (! empty($salutation))
 {{ \App\Support\MailText::inline($salutation) }}
 @else
-@lang('mail.layout.regards'),<br>
+{{ __('mail.layout.regards') }},<br>
 {{ config('app.name') }}
 @endif
 
 {{-- Subcopy --}}
 @isset($actionText)
 <x-slot:subcopy>
-@lang('mail.layout.trouble_clicking', ['actionText' => $actionText]) <span class="break-all">[{{ $displayableActionUrl }}]({{ $actionUrl }})</span>
+{{ __('mail.layout.trouble_clicking', ['actionText' => $actionText]) }} <span class="break-all">[{{ $displayableActionUrl }}]({{ $actionUrl }})</span>
 </x-slot:subcopy>
 @endisset
 </x-mail::message>

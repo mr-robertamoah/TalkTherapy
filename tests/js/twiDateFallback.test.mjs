@@ -1,7 +1,9 @@
 // SCRUM-486 (TT-9.3h groundwork): Twi is `tw` to the app and `ak` to Intl, and not every browser's Intl has Akan data.
 // Where Intl.DateTimeFormat.supportedLocalesOf(['ak']) comes back empty, Twi dates (and numbers) are formatted as Ghana's
-// English, en-GH -- never the browser's default (US dates, say). Node's full ICU has `ak`, so this stubs it away, and
-// imports a fresh copy of format.js (its tag cache is per module) so format.test.mjs's real-`ak` results don't leak in.
+// English, en-GH -- never the browser's default (US dates, say). Node's full ICU has `ak`, so this stubs it away.
+// format.js caches each tag's answer per module, so each scenario below imports its own copy (a query string makes a new
+// module) -- otherwise the first scenario's answer would stick for the rest of this file. (Other test files don't
+// matter: `node --test` runs each file in its own process.)
 import { after, before, describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 
@@ -50,7 +52,9 @@ describe('Twi dates where Intl has no Akan', () => {
     })
 })
 
-describe('Twi dates where Intl has Akan', () => {
+// Control (format.test.mjs covers it too): without the stub the same Twi dates use `ak`, so the scenario above really
+// exercises the fallback rather than an always-en-GH path.
+describe('control: Twi dates where Intl has Akan', () => {
     it('uses ak itself', async () => {
         const { formatDate, intlLocale } = await freshFormat('with-ak')
 

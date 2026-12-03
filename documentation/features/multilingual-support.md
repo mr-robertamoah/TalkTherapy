@@ -113,3 +113,9 @@ TT-9.3h (SCRUM-486) stays open and **blocked on translations** until all of this
    `RequestBadge`); the mail layout's footer ("All rights reserved.") comes from Laravel's own mail component, which
    isn't published, so it stays English unless a `lang/{locale}.json` line is added or the component published;
    admin pages are English-only (`lang="en"` root).
+7. **Notifications' own English:** beyond the account emails, notifications are still written in English text, not
+   keys. Six set a literal greeting that would stay English over a translated layout -- `->greeting('Hello!')` or
+   `"Hello {$notifiable->name}!"` in `ConfirmNewEmailNotification`, `EmailChangedNotification`,
+   `TwoFactorResetRequestedNotification`, `DataCopyDownloadedNotification`, `JournalExportedNotification` and
+   `TherapyNotesExportedNotification` (`app/Notifications/`). Move them to `mail.*` keys (reusing `mail.layout.hello`
+   where it fits) with the rest of each notification's lines.

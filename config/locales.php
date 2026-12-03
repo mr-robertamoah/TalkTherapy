@@ -10,7 +10,8 @@
 // null means the code itself. `safety_reviewed` / `legal_reviewed`: whether a fluent counsellor has reviewed the
 // safety wording / a lawyer the legal pages in this language -- until then those stay English (the frontend loader
 // drops a locale's `safety.*` / `legal.*` lines until then, SCRUM-480; on the server App\Support\ReviewGatedTranslator
-// serves them in English, SCRUM-486). Both fail closed: anything but `true` (or no entry at all) means English.
+// serves them in English, SCRUM-486). Both read the flags through Locales::isReviewed() and fail closed: anything but
+// `true` (or no entry at all) means English.
 // So every safety line (crisis help, emergency numbers' wording...) must live in lang/{locale}/safety.php (or
 // lang/{locale}/safety/), and legal text in legal.php (or legal/) -- the gate can't see them under any other group.
 //
