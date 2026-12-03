@@ -105,8 +105,11 @@ test('each supported language declares its complete groups, and those groups are
         ->and($gaps)->toBe([]);
 });
 
-// Safety / legal translations present for an enabled language that isn't reviewed for them. Until the server-side gate
-// ships (before TT-9.3h), PHP would serve those lines as they are -- so they mustn't exist yet.
+// Safety / legal translations present for an enabled language that isn't reviewed for them. SCRUM-486: both gates now
+// keep those lines English (the frontend loader, and App\Support\ReviewGatedTranslator on the server), so such a file
+// would never be shown -- the check stays as a second line of defence: an unreviewed safety or legal translation has
+// no use until the review flips the flag, so the reviewed file and the flag land together, and a gate regression
+// can't leak a file that was never meant to be there.
 function ttkUnreviewedGatedFiles(array $codes, string $langPath): array
 {
     $found = [];
@@ -126,7 +129,7 @@ function ttkUnreviewedGatedFiles(array $codes, string $langPath): array
     return $found;
 }
 
-test('no enabled language has safety or legal translations it is not reviewed for (until the server-side gate)', function () {
+test('no enabled language has safety or legal translations it is not reviewed for (behind both gates)', function () {
     expect(ttkUnreviewedGatedFiles(config('locales.enabled'), lang_path()))->toBe([]);
 });
 

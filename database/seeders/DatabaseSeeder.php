@@ -292,6 +292,8 @@ class DatabaseSeeder extends Seeder
         $this->call(RecognitionSeeder::class);
         // SCRUM-472: likes and a comment on lisa_anderson's counsellor post that earn her stars (post_fan_* accounts).
         $this->call(PostInteractionStarSeeder::class);
+        // SCRUM-486: accounts whose display language is Twi (locale_twi_demo) and French (locale_french_demo).
+        $this->call(LocaleDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:

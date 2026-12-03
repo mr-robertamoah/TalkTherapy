@@ -13,6 +13,7 @@ use App\Support\MinishlinkPushSender;
 use App\Support\MissingTranslationKeys;
 use App\Support\PasswordRules;
 use App\Support\PwnedPasswordVerifier;
+use App\Support\ReviewGatedTranslator;
 use App\Support\TrustedProxies;
 use Illuminate\Auth\Events\CurrentDeviceLogout;
 use Illuminate\Auth\Events\Login;
@@ -34,6 +35,7 @@ use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Translation\Translator;
 use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
@@ -56,6 +58,16 @@ class AppServiceProvider extends ServiceProvider
 
         // SCRUM-479: scoped -- each request or queued job logs a missing translation key afresh.
         $this->app->scoped(MissingTranslationKeys::class);
+
+        // SCRUM-486: safety and legal lines stay English in a language not yet reviewed for them (ReviewGatedTranslator).
+        // extend(), not singleton(), for the same reason as above: TranslationServiceProvider is deferred. Nothing has
+        // been set on Laravel's translator yet but its loader, locale and fallback, so those are all that carry over.
+        $this->app->extend('translator', function (Translator $translator) {
+            $gated = new ReviewGatedTranslator($translator->getLoader(), $translator->getLocale());
+            $gated->setFallback($translator->getFallback());
+
+            return $gated;
+        });
     }
 
     /**

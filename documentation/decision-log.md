@@ -14962,3 +14962,53 @@ User decisions (2026-11-27), and the judgment calls of the first slice (SCRUM-47
   cover every page that shows such a partial); (2) page groups are top-level only -- `legal` is one chunk, so Privacy
   and Your Data would share it (both pages map to `legal`); split into `legal_privacy` / `legal_your_data` groups only
   if the size makes it worth it.
+
+---
+
+## SCRUM-486 groundwork — translation-independent parts of TT-9.3h (2026-12-03)
+
+The real Twi and French lines need a fluent person and aren't available, so this slice does everything else; the
+ticket stays open and blocked on translations. No `lang/tw` / `lang/fr` files were written, and `ENABLED_LOCALES`
+still defaults to `en`.
+
+- **Server-side safety/legal gate (closes "Server-side gate still owed before TT-9.3h"):** `App\Support\
+  ReviewGatedTranslator` extends Laravel's `Translator` and overrides `get()` -- if the key's group is `safety` (or a
+  `safety/...` folder group) and the target locale's `safety_reviewed` isn't exactly `true`, the lookup runs as `en`;
+  likewise `legal` / `legal_reviewed`. Bound with `$this->app->extend('translator', ...)` in
+  `AppServiceProvider::register()` (extend, because `TranslationServiceProvider` is deferred and would re-register over
+  a plain singleton), carrying over the loader, locale and fallback -- nothing else is set on the translator by then.
+  Chosen over a loader wrapper: the loader can't see Laravel's JSON lookup (which `get()` checks first) or lines added
+  with `addLines`, and the translator is where the locale is decided. `get()` is the single funnel for `__()`,
+  `trans()`, `Lang::get()`/`has()`, `@lang`, `trans_choice()`/`Lang::choice()` (which call `get()`) and so every mail
+  and notification (rendered under the recipient's locale). `localeForChoice()` is overridden too, so a gated plural
+  is picked by English rules. Fails closed: an unknown locale, a missing flag, or a non-`true` value means English.
+  Groups merely starting with the word (`safetynet`) aren't gated; a namespaced `pkg::safety.x` is (any group named
+  safety/legal). Side effect, accepted: `Lang::hasForLocale('safety.x', 'fr')` is true when English has the line,
+  because the gated lookup is English -- nothing calls it for these groups.
+- **Interim Pest guard kept** (`TranslationKeysTest`: no `lang/{code}/safety|legal` file or folder for an enabled
+  language not reviewed for it): with both gates such a file can never be shown, but it has no use before the review
+  either. Keeping it means the reviewed file and the `*_reviewed: true` flag land in one change, and a regression in
+  either gate can't expose a file that was never meant to be there. Its comment and test name now say it sits behind
+  both gates. Revisit only if translators need to stage unreviewed safety files in the repo (they shouldn't: the
+  reviewer works from the draft outside it).
+- **Auth emails:** already sent in `User::preferredLocale()` (an enabled saved locale, else null -> English, SCRUM-479)
+  with `mail.*` keys (SCRUM-482). What was still hard-coded English was the notification layout's own words
+  (`resources/views/vendor/notifications/email.blade.php`: "Hello!", "Whoops!", "Regards", and the "trouble clicking"
+  subcopy, as Laravel's English-as-key `@lang('...')`), now `mail.layout.*` with the same English. Not moved: the
+  "All rights reserved." footer -- it is inside Laravel's own mail `message` component (not published); publishing the
+  whole mail component set for one line wasn't worth it now (listed in the feature doc's "still owed"). Individual
+  notifications' greetings (`->greeting('Hello!')` in a few) are English text, not keys, and stay with the
+  notification-by-notification translation work. Tests send real mail through the array mailer with test-only French
+  lines (`Lang::addLines`) and `locales.enabled` set in the test.
+- **Twi dates:** `format.js` already fell back to `en-GH` for any tag that `supportedLocalesOf` on DateTimeFormat,
+  NumberFormat or RelativeTimeFormat rejects (SCRUM-481); no code change beyond a comment. New
+  `tests/js/twiDateFallback.test.mjs` stubs `Intl.DateTimeFormat.supportedLocalesOf` to drop `ak` and imports a fresh
+  copy of `format.js` (query-string import, since its tag cache is per module) -- Twi dates are `en-GH`, French is
+  unaffected, and with real `ak` Twi uses `ak`.
+- **Seeded users:** a dedicated `LocaleDemoSeeder` (local/testing only via `RefusesOutsideLocal`, skipped once each
+  exists): `locale_twi_demo` (`tw`) and `locale_french_demo` (`fr`), verified, password `password`. Their language only
+  applies once enabled. Added to `SeederProductionGuardTest`'s refusal list.
+- **Feature doc:** `documentation/features/multilingual-support.md`, a draft covering all of SCRUM-53 with a "Still
+  owed before launch" section (fluent-checked files, safety/legal review, `complete` lists, enabling, Playwright).
+- **Not done here (needs the translations or a decision then):** month names in recognition labels (still English, see
+  SCRUM-484), the mail footer line above, Playwright launch QA (nothing visible changes while text is English).

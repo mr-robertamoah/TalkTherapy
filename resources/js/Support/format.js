@@ -18,6 +18,8 @@ const isEnglish = (locale) => !locale || locale === DEFAULT_LOCALE
 // config/locales.php (shared on each supportedLocales entry -- Twi is `tw` to the app, `ak` to Intl) for any other, if
 // every Intl API used here can format it; otherwise en-GH.
 // Checked once per tag (code review): every format call in another language would otherwise repeat the checks.
+// SCRUM-486: Twi is the case this is for -- many browsers' Intl has no `ak`, and then Twi pages show en-GH dates
+// (tests/js/twiDateFallback.test.mjs).
 const resolvedTags = new Map()
 
 export function intlLocale({ locale, supportedLocales = [] } = {}) {
