@@ -85,7 +85,7 @@ async function createContact() {
         (!contactData.value.addedbyType || !contactData.value.addedbyId) && user
     ) {
         contactData.value.addedbyId = user.id
-        contactData.value.addedbyId = 'User'
+        contactData.value.addedbyType = 'User'
     }
 
     if (!user && !contactData.value.name) {
@@ -109,8 +109,6 @@ async function createContact() {
     loading.value = true
     await axios.post(route(`api.contacts.create`), {...unref(contactData)})
         .then((res) => {
-            console.log(res)
-            
             setSuccessAlertData({
                 message: t('layout.contact.sent'),
             })
@@ -121,8 +119,6 @@ async function createContact() {
             closeModal()
         })
         .catch((err) => {
-            console.log(err)
-
             if (err.response?.status == 422 && err.response?.data?.errors) {
                 setErrorData(contactErrors, err.response.data.errors, ['name', 'organisation', 'email', 'type'])
                 return
@@ -148,7 +144,8 @@ function clearData() {
     contactData.value.content = ''
     contactData.value.name = ''
     contactData.value.email = ''
-    contactData.value.type = ''
+    // Back to the form's starting type, so a reopened form isn't left without one.
+    contactData.value.type = 'GENERAL'
     contactData.value.addedbyId = user ? user.id : ''
     contactData.value.addedbyType = 'User'
     contactData.value.organisation = ''
@@ -173,14 +170,16 @@ function closeModal() {
 <template>
     <Modal
         :show="show"
+        labelledby="contact-us-title"
         @close="closeModal"
     >
         <div class="select-none relative">
 
             <div class="p-4 w-full mt-2 mb-4">
-                <div
+                <h2
+                    id="contact-us-title"
                     class="capitalize w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >{{ t('layout.contact.title') }}</div>
+                >{{ t('layout.contact.title') }}</h2>
                 <hr>
             </div>
 

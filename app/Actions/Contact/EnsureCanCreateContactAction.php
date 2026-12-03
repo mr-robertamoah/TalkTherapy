@@ -11,16 +11,24 @@ class EnsureCanCreateContactAction extends Action
 {
     public function execute(CreateContactDTO $createContactDTO)
     {
-        if (!$createContactDTO->user) return;
+        if (! $createContactDTO->addedby) {
+            return;
+        }
+
+        if (! $createContactDTO->user) {
+            throw new ContactException('You are not allowed to contact us with the account provided.', 422);
+        }
 
         if (
             $createContactDTO->user->is($createContactDTO->addedby) ||
             (
-                $createContactDTO->addedby::class == Counsellor::class && 
+                $createContactDTO->addedby::class == Counsellor::class &&
                 $createContactDTO->addedby?->user->is($createContactDTO->user)
             )
-        ) return;
+        ) {
+            return;
+        }
 
-        throw new ContactException("You are not allowed to contact us with the account provided.", 422);
+        throw new ContactException('You are not allowed to contact us with the account provided.', 422);
     }
 }
