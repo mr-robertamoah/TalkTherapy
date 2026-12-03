@@ -73,3 +73,13 @@ test('a line the app writes over several lines is kept on one line', function ()
         ->and(MailText::inline('O\'Brien can\'t make 3pm'))->toBe('O\'Brien can\'t make 3pm')
         ->and(MailText::inline('# heading'))->toBe("\u{200B}# heading");
 });
+
+// SCRUM-486 (security review): the layout's "trouble clicking the :actionText button" subcopy is an escaped echo, so
+// crafted button text can't become a link, an image or a tag there either.
+test('crafted button text renders inert in the subcopy too', function (string $payload) {
+    $html = mailInjectionHtml((new MailMessage)->line('A line.')->action("Open {$payload}", 'https://talktherapy.test/ok'));
+
+    expect($html)->not->toMatch('/<a[^>]+href="https:\/\/evil\.example/')
+        ->and($html)->not->toMatch('/<img[^>]+evil\.example/')
+        ->and($html)->toContain('trouble clicking');
+})->with(MAIL_INJECTIONS);

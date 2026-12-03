@@ -836,3 +836,19 @@ nothing. Add it to an
 existing local database with
 `docker compose exec -u www-data php php artisan db:seed --class=PostInteractionStarSeeder`.
 See `documentation/features/counsellor-recognition.md`, "Stars from likes and comments".
+
+## Accounts with a non-English display language (SCRUM-486, `LocaleDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last; each account is skipped if it already exists. Adults, email
+verified, password `password`.
+
+| Username | Email | Name | Saved display language (`users.locale`) |
+|---|---|---|---|
+| `locale_twi_demo` | locale.twi.demo@example.com | Kofi Twi | `tw` (Twi) |
+| `locale_french_demo` | locale.french.demo@example.com | Claire Français | `fr` (French) |
+
+A saved language only applies where it is enabled: with the default `ENABLED_LOCALES` (English only) both accounts see
+English pages and get English emails. Set `ENABLED_LOCALES=en,tw,fr` to see theirs (no real Twi or French lines exist
+yet, so the text stays English; `<html lang>`, the `locale` prop and date/number formatting change). Add them to an
+existing local database with `docker compose exec -u www-data php php artisan db:seed --class=LocaleDemoSeeder`.
+See `documentation/features/multilingual-support.md`.

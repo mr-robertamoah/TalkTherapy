@@ -9,7 +9,8 @@ use Illuminate\Support\Str;
 // language for each request or job (bound scoped in AppServiceProvider, so a long-lived worker starts afresh each
 // time). The validator's own lookups for optional overrides (validation.custom.*, validation.attributes.*,
 // validation.values.*) are expected to miss and aren't. In English, only a `file.key` style key is: text used as its
-// own key (Lang::get('Hello!') in a mail) is English already -- the source language -- so it's a gap only in another.
+// own key (`__('All rights reserved.')` in Laravel's mail footer) is English already -- the source language -- so
+// it's a gap only in another.
 //
 // Limitation: Laravel only calls this once the fallback (English) has no line either. A `file.key` that English has
 // but French or Twi lacks falls back to English silently and is not logged here -- per-language completeness is

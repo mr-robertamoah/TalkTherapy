@@ -4,6 +4,14 @@
 // your password (Laravel's ResetPassword, built in AppServiceProvider). Worded by the server in the recipient's language
 // (User::preferredLocale()), so this group is never shipped to the browser (localeMessages.js SERVER_ONLY_GROUPS).
 return [
+    // SCRUM-486: the words every notification email's layout adds around its lines
+    // (resources/views/vendor/notifications/email.blade.php) -- Laravel's own English, as real keys.
+    'layout' => [
+        'hello' => 'Hello!',
+        'whoops' => 'Whoops!',
+        'regards' => 'Regards',
+        'trouble_clicking' => "If you're having trouble clicking the \":actionText\" button, copy and paste the URL below\ninto your web browser:",
+    ],
     'verify_email' => [
         'subject' => 'Verify your email for TalkTherapy',
         'confirm' => 'Please confirm this is your email address.',
