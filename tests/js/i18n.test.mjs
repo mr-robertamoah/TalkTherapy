@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { init_loader, parseAll } from 'laravel-vue-i18n/loader'
+import { langGroups } from '../../vite.config.js'
 import { fellBack, replaceOnce, gateLines, groupsForPage, i18nOptions, mainLines, PAGE_GROUPS, PAGE_GROUPS_BY_PAGE, pageGroupLines, reviewFlags } from '../../resources/js/Support/localeMessages.js'
 
 const ROOT = new URL('../../', import.meta.url).pathname
@@ -130,7 +131,8 @@ describe('what the build ships', () => {
 
         for (const group of PAGE_GROUPS) {
             assert.ok(mapped.includes(group), `no page shows ${group}`)
-            assert.ok(i18nSource.includes(`${group}: import.meta.glob('/lang/php_*.json', { query: '?group=${group}', import: 'default' })`), `i18n.js has no glob for ${group}`)
+            const glob = new RegExp(`\\b${group}\\s*:\\s*import\\.meta\\.glob\\(\\s*['"]/lang/php_\\*\\.json['"]\\s*,\\s*\\{[^}]*query\\s*:\\s*['"]\\?group=${group}['"]`)
+            assert.match(i18nSource, glob, `i18n.js has no glob for ${group}`)
         }
         for (const [page, groups] of Object.entries(PAGE_GROUPS_BY_PAGE)) {
             assert.ok(statSync(join(ROOT, `resources/js/Pages/${page}.vue`)).isFile(), `${page}.vue`)
@@ -138,6 +140,39 @@ describe('what the build ships', () => {
         }
         assert.deepEqual(groupsForPage('Privacy'), ['legal'])
         assert.deepEqual(groupsForPage('Profile/Show'), [])
+    })
+})
+
+// SCRUM-487 (code review): vite.config.js's transform of the generated lang files, as the build calls it.
+describe('the lang-groups build transform', () => {
+    const FILE = JSON.stringify({ 'common.locale.label': 'Language', 'legal.privacy.title': 'Privacy', 'auth.failed': 'Nope' })
+    const transform = (id) => {
+        const result = langGroups.transform(FILE, id)
+
+        return result && JSON.parse(result.code)
+    }
+
+    it('plain: the main lines, without page or server-only groups', () => {
+        assert.deepEqual(transform('/app/lang/php_en.json'), { 'common.locale.label': 'Language' })
+        assert.deepEqual(transform('C:\\app\\lang\\php_tw.json?import'), { 'common.locale.label': 'Language' })
+    })
+
+    it('?group=legal: that group alone, whatever Vite adds to the query', () => {
+        for (const id of ['/app/lang/php_en.json?group=legal', '/app/lang/php_en.json?import&group=legal', '/app/lang/php_en.json?group=legal&v=1&t=2']) {
+            assert.deepEqual(transform(id), { 'legal.privacy.title': 'Privacy' }, id)
+        }
+    })
+
+    it('fails the build for a group that isn\'t a page group, or any other query (?url, ?raw would ship the whole file)', () => {
+        for (const id of ['/app/lang/php_en.json?group=auth', '/app/lang/php_en.json?group=common', '/app/lang/php_en.json?url', '/app/lang/php_en.json?raw', '/app/lang/php_en.json?inline', '/app/lang/php_en.json?url&group=legal']) {
+            assert.throws(() => langGroups.transform(FILE, id), undefined, id)
+        }
+    })
+
+    it('leaves anything that isn\'t a generated lang file alone', () => {
+        assert.equal(langGroups.transform(FILE, '/app/resources/data/php_en.json'), null)
+        assert.equal(langGroups.transform(FILE, '/app/lang/en/legal.php'), null)
+        assert.equal(langGroups.transform(FILE, '/app/lang/countries.json'), null)
     })
 })
 

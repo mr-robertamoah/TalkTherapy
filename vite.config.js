@@ -7,15 +7,24 @@ import { mainLines, pageGroupLines } from './resources/js/Support/localeMessages
 // SCRUM-480 (TT-9.3b): Laravel's own groups (auth, validation...) are worded by the server, so they're left out of the
 // generated lang/php_{locale}.json the browser loads -- English users' bundle doesn't carry them.
 // SCRUM-487: so are the page groups (`legal`): `php_{locale}.json?group=legal` is that group alone, its own chunk,
-// loaded with the pages that show it (resources/js/Support/i18n.js).
-const langGroups = {
+// loaded with the pages that show it (resources/js/Support/i18n.js). Any other query fails the build (code review):
+// `?url`, `?raw`, `?inline`... would ship the whole unfiltered file -- Vite's asset/raw handling reads it from disk,
+// so the transform's job is to refuse them (every module, `?url` ones included, goes through transform). Exported
+// for tests/js/i18n.test.mjs.
+const LANG_QUERY_PARAMS = ['group', 'import', 'v', 't'];
+
+export const langGroups = {
     name: 'lang-groups',
     enforce: 'pre',
     transform(code, id) {
         const match = id.match(/[\\/]lang[\\/]php_[\w-]+\.json(?:\?(.*))?$/);
         if (!match) return null;
 
-        const group = new URLSearchParams(match[1] ?? '').get('group');
+        const query = new URLSearchParams(match[1] ?? '');
+        const unexpected = [...query.keys()].filter((key) => !LANG_QUERY_PARAMS.includes(key));
+        if (unexpected.length) throw new Error(`lang-groups: ${id} -- only ?group= may be used on the generated lang files (got ${unexpected.join(', ')})`);
+
+        const group = query.get('group');
         const lines = JSON.parse(code);
 
         return { code: JSON.stringify(group ? pageGroupLines(lines, group) : mainLines(lines)), map: null };

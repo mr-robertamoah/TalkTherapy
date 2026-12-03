@@ -41,10 +41,6 @@ const ownLines = shallowReactive({})
 const pageLines = {}
 const warned = new Set()
 
-// Set once the library has loaded (installI18n); page groups asked for before then wait in `queuedGroups`.
-let loadGroup = null
-const queuedGroups = new Set()
-
 async function linesFor(locale) {
     const file = `/lang/php_${locale}.json`
 
@@ -55,19 +51,19 @@ async function groupLinesFor(group, locale) {
     return (await PAGE_GROUP_FILES[group]?.[`/lang/php_${locale}.json`]?.()) ?? {}
 }
 
+const pageGroups = pageGroupLoader({
+    groupLinesFor,
+    ownLines,
+    pageLines,
+    onProblem: (what, error) => console.error(`[i18n] The page's own lines ${what}.`, error ?? ''),
+})
+
 // The page groups a page shows (localeMessages.js PAGE_GROUPS_BY_PAGE), loaded -- app.js's resolve awaits this before
-// the page renders. The first page's resolve runs before installI18n, so its groups are queued and installI18n resolves
-// (the app mounts) only once they're in. Rejects if a group's English can't be loaded (see pageGroupLoader).
+// the page renders. The first page's resolve runs before installI18n, so its groups are queued (fetching alongside the
+// page's own chunk) and installI18n resolves (the app mounts) once they're in. Rejects if a group's English can't be
+// loaded (see pageGroupLoader).
 export function loadPageGroups(page) {
-    const groups = groupsForPage(page)
-    if (loadGroup) return Promise.all(groups.map((group) => loadGroup(group)))
-
-    groups.forEach((group) => {
-        queuedGroups.add(group)
-        groupLinesFor(group, 'en').catch(() => {}) // fetched alongside the page's own chunk; loaded properly below
-    })
-
-    return Promise.resolve()
+    return Promise.all(groupsForPage(page).map((group) => pageGroups.load(group)))
 }
 
 // Resolves once the active locale (and English, the fallback) has loaded, with the first page's groups -- mount after it.
@@ -76,6 +72,8 @@ export function installI18n(app, { locale, supportedLocales }) {
     // The server's <html lang> is the Intl tag (Twi is `ak`); the library sets it to the app code, so it's put back --
     // or set to English while the page is showing English (its locale's chunk is late or failed).
     const htmlLang = document.documentElement.lang
+    pageGroups.configure({ locale: activeLocale, supportedLocales })
+    let started = false
 
     return new Promise((loaded) => {
         app.use(i18nVue, i18nOptions({
@@ -86,15 +84,13 @@ export function installI18n(app, { locale, supportedLocales }) {
             pageLines,
             onLoad: (lang) => {
                 document.documentElement.lang = lang === activeLocale ? htmlLang : 'en'
-                if (loadGroup) return
+                if (lang === activeLocale) pageGroups.reapply()
+                if (started) return
 
-                // The library's first load is done: page groups can go in now.
-                loadGroup = pageGroupLoader({ i18n: I18n.getSharedInstance(), locale: activeLocale, supportedLocales, groupLinesFor, ownLines, pageLines })
-                // Mounted even if a group's English failed: the page would show raw keys for it, but "I need help now"
-                // (beside every page) must still be there. Client-side visits reject instead and stay on their page.
-                Promise.all([...queuedGroups].map((group) => loadGroup(group)))
-                    .catch((error) => console.error('[i18n] A page\'s lines failed to load.', error))
-                    .finally(loaded)
+                // The library's first load is done: the first page's groups go in, then the app mounts (start() never
+                // rejects and gives up waiting after PAGE_GROUP_START_TIMEOUT -- see pageGroupLoader).
+                started = true
+                pageGroups.start(I18n.getSharedInstance()).then(loaded)
             },
             onLate: (code) => loadLanguageAsync(code),
         }))

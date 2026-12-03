@@ -14901,13 +14901,17 @@ User decisions (2026-11-27), and the judgment calls of the first slice (SCRUM-47
 - **Library internals:** laravel-vue-i18n 2.9.0 has no "add lines" method, so the loader writes its
   `fallbackMessages` / `activeMessages` (TypeScript-private, plain JS properties). The version is pinned, and
   `tests/js/i18nRuntime.test.mjs` drives the real library through every path, so an upgrade that changes them fails.
+  **Pin rationale (review):** the exact `2.9.0` pin in package.json (which can't hold a comment) is load-bearing for the
+  review gate -- any upgrade must rerun the gate runtime tests (`node --test tests/js/i18nRuntime.test.mjs`) and
+  re-read `setLanguage()` / `fallbackMessages` / `activeMessages` / `I18n.loaded` in the new version.
 - **English group failing to load:** `loadGroup` rejects (and the next call retries) rather than resolve with keys
   missing. On a client-side visit the visit fails and the current page stays, as when a page chunk fails. On the first
-  page the app mounts anyway (logged): "I need help now" sits beside every page and must not disappear because a
-  page's text failed -- Privacy itself would then show keys, the one case where a raw key can show (both chunks come
-  from the same server in the same moment, so the page chunk failing too is the likelier outcome).
-- **Bundle** (`npm run build`, node:20): main chunk 659.04 kB / 212.60 kB gzip before, 639.03 kB / 206.56 kB after
-  (−20.0 kB raw, −6.0 kB gzip: legal's ~6.8 kB gzip out, ~0.8 kB of loader in). The new English legal chunk
+  page the wait is capped (`PAGE_GROUP_START_TIMEOUT`, 10 s) and never rejects -- a failure or the timeout is logged
+  and the app mounts anyway: "I need help now" sits beside every page and must not disappear because a page's text
+  failed. Privacy may then show keys briefly -- but Inertia resolves the first page again once mounted (its initial
+  visit calls `page.set()` → `resolve`), so the group is tried again then and its lines swap in if it loads.
+- **Bundle** (`npm run build`, node:20, after the review fixes): main chunk 659.04 kB / 212.60 kB gzip before,
+  639.89 kB / 206.92 kB after (−19.2 kB raw, −5.7 kB gzip: legal's ~6.8 kB gzip out, ~1.1 kB of loader in). The new English legal chunk
   (`php_en-*.js`) is 21.62 kB / 6.82 kB gzip, fetched only with Privacy; the Privacy chunk is unchanged (14.22 kB). The
   main chunk contains no `legal.*` key (146 before). Not back to SCRUM-482's 554.73 kB: the other slices' groups
   (`layout`, `counsellors`, `requests`, `profile`...) legitimately ship with the app.
@@ -14923,4 +14927,38 @@ User decisions (2026-11-27), and the judgment calls of the first slice (SCRUM-47
   `legal_reviewed` keeps `legal.*` English through `loadGroup` (and marked fallen back); a reviewed one shows its own
   with English gaps; a failed locale group chunk leaves English; a failed English rejects and retries; a group loads
   once; a slow locale group swaps in; a group loaded while a late locale shows English arrives with the locale, gated.
-- **Next:** Your Data (TT-9.3 later slice) adds itself to `PAGE_GROUPS_BY_PAGE` when its legal wording moves.
+- **Review outcome (2026-12-03):** security approved, architect approved with changes -- all applied:
+  - **No waiting for lines that can't show** (architect Medium): while the library still shows English (the locale's
+    main chunk is late), `loadGroup` resolves straight after English and the locale's group lines come in with the
+    swap -- no extra `LOCALE_LOAD_TIMEOUT` on mount or on a visit. The loader is now `{ load, configure, start,
+    reapply }`: fetching is separate from applying, and `configure()` (in `installI18n`) starts the queued groups'
+    locale fetch before the library's first load, so it isn't a waterfall. The queue/hand-off moved from `i18n.js`
+    into the loader (architect Low 7a), so it's Node-tested.
+  - **Re-gated on merge** (security Low 1): `i18nOptions`' resolve gates the locale's lines *after* adding
+    `pageLines`, not just before.
+  - **Gate under every arrival order** (security Low 2): runtime tests for unreviewed `tw` with a slow group chunk,
+    main chunk on time and late -- `legal.*` English and marked fallen back after the lines arrive.
+  - **`fallbackMessages` write documented as load-bearing** (architect Low 2): `setLanguage()` nulls active keys in
+    neither the new lines nor `fallbackMessages`, so the late swap would otherwise wipe `legal.*`. The library's cached
+    `I18n.loaded` entries are kept in step (`Object.assign` into the cached messages); `ownLines[code]` is still
+    replaced, not mutated, because it's a `shallowReactive` property and `langFor()` must recompute.
+  - **`reapply()`** (architect Low 3) on each `onLoad` that lands on the active locale: lines that arrive between the
+    late locale's resolve and the library switching are put back. Its runtime test fails without it.
+  - **First load capped and caught** (architect Low 4): see "English group failing" above.
+  - **Other queries refused at build** (architect Low 5): the transform throws for any query on `lang/php_*.json`
+    other than `group` and Vite's `import` / `v` / `t`. Verified with real `vite build`s of a throwaway entry:
+    `?url`, `?raw` and `?inline` all reach the transform (Vite's asset/raw plugins load the file, then every plugin's
+    transform runs) and fail the build; `?group=legal` builds. So the transform guard closes it -- no resolveId/load
+    hook needed.
+  - **Transform exported and unit-tested** (architect Low 7b/c): `langGroups` from `vite.config.js` -- plain,
+    `?import`, `?group=legal`, `?import&group=legal`, `?group=legal&v=&t=`, `?group=auth` / `?group=common` /
+    `?url` / `?raw` / `?inline` throw, other paths untouched; the glob-presence check is a whitespace-tolerant regex.
+  - **Not done, noted:** the Vite *dev server* serves the whole generated `lang/php_*.json` to anyone who requests it
+    without `?import` -- dev-only (the files aren't in the production build output) and as before this ticket.
+  - Privacy re-rendered after the fixes: still byte-identical to origin/develop (English and unreviewed `tw`).
+- **Prerequisites for the Your Data slice** (architect Low 6, not now): (1) the key check counts a page group's keys
+  only in the page file itself -- Your Data's wording sits in partials (`YourDataSection`, shown on `Profile/Show`
+  too), so before it moves, the check must follow the partials reachable from a mapped page (and the mapping must
+  cover every page that shows such a partial); (2) page groups are top-level only -- `legal` is one chunk, so Privacy
+  and Your Data would share it (both pages map to `legal`); split into `legal_privacy` / `legal_your_data` groups only
+  if the size makes it worth it.
