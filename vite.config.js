@@ -2,17 +2,23 @@ import { defineConfig } from 'vite';
 import laravel from 'laravel-vite-plugin';
 import vue from '@vitejs/plugin-vue';
 import i18n from 'laravel-vue-i18n/vite';
-import { withoutServerOnlyGroups } from './resources/js/Support/localeMessages.js';
+import { mainLines, pageGroupLines } from './resources/js/Support/localeMessages.js';
 
 // SCRUM-480 (TT-9.3b): Laravel's own groups (auth, validation...) are worded by the server, so they're left out of the
 // generated lang/php_{locale}.json the browser loads -- English users' bundle doesn't carry them.
-const serverOnlyLangGroups = {
-    name: 'server-only-lang-groups',
+// SCRUM-487: so are the page groups (`legal`): `php_{locale}.json?group=legal` is that group alone, its own chunk,
+// loaded with the pages that show it (resources/js/Support/i18n.js).
+const langGroups = {
+    name: 'lang-groups',
     enforce: 'pre',
     transform(code, id) {
-        if (!/[\\/]lang[\\/]php_[\w-]+\.json(\?.*)?$/.test(id)) return null;
+        const match = id.match(/[\\/]lang[\\/]php_[\w-]+\.json(?:\?(.*))?$/);
+        if (!match) return null;
 
-        return { code: JSON.stringify(withoutServerOnlyGroups(JSON.parse(code))), map: null };
+        const group = new URLSearchParams(match[1] ?? '').get('group');
+        const lines = JSON.parse(code);
+
+        return { code: JSON.stringify(group ? pageGroupLines(lines, group) : mainLines(lines)), map: null };
     },
 };
 
@@ -33,7 +39,7 @@ export default defineConfig({
         // SCRUM-480 (TT-9.3b): lang/{locale}/*.php -> lang/php_{locale}.json (gitignored), parsed in JavaScript -- the
         // build needs no PHP. Read by resources/js/Support/i18n.js.
         i18n(),
-        serverOnlyLangGroups,
+        langGroups,
     ],
     server: {
         host: '0.0.0.0',

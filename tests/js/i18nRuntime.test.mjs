@@ -13,7 +13,7 @@ globalThis.document = { documentElement: { lang: 'ak', setAttribute(name, value)
 process.env.LARAVEL_VUE_I18N_HAS_PHP = '1'
 
 const { I18n } = await import('laravel-vue-i18n')
-const { fellBack, i18nOptions, replaceOnce } = await import('../../resources/js/Support/localeMessages.js')
+const { fellBack, i18nOptions, pageGroupLoader, replaceOnce } = await import('../../resources/js/Support/localeMessages.js')
 
 const SUPPORTED = [
     { code: 'en', label: 'English', safetyReviewed: true, legalReviewed: true },
@@ -109,5 +109,130 @@ describe('the loader through laravel-vue-i18n', () => {
         assert.equal(replaceOnce(i18n.trans('common.greeting'), { name: '$& $1 :name' }), 'Hello $& $1 :name')
         // Left to the library, the value would be read as a pattern.
         assert.notEqual(i18n.trans('common.greeting', { name: '$&' }), 'Hello $&')
+    })
+})
+
+// SCRUM-487: a page group (`legal`) loaded into the running library after the main lines, as loadPageGroups() does
+// when app.js resolves Privacy.
+describe('page groups through laravel-vue-i18n', () => {
+    const LEGAL = {
+        en: { 'legal.privacy.title': 'Privacy policy', 'legal.privacy.back': 'Back' },
+        tw: { 'legal.privacy.title': 'Kokoam nhyehyɛe' },
+    }
+    const REVIEWED = [{ code: 'en', safetyReviewed: true, legalReviewed: true }, { code: 'tw', safetyReviewed: false, legalReviewed: true }]
+
+    async function bootWithGroups(locale, { supportedLocales = SUPPORTED, groupLinesFor = async (group, code) => LEGAL[code] ?? {}, timeoutMs } = {}) {
+        I18n.loaded = []
+        const ownLines = {}
+        const pageLines = {}
+        let i18n
+        await new Promise((loaded) => {
+            i18n = new I18n(i18nOptions({ locale, supportedLocales, linesFor: async (code) => FILES[code] ?? {}, ownLines, pageLines, onLoad: () => loaded() }))
+        })
+        const loadGroup = pageGroupLoader({ i18n, locale, supportedLocales, groupLinesFor, ownLines, pageLines, timeoutMs })
+
+        return { i18n, ownLines, pageLines, loadGroup }
+    }
+
+    it('before the group loads its keys aren\'t there; after, English shows them', async () => {
+        const { i18n, ownLines, loadGroup } = await bootWithGroups('en')
+        assert.equal(Object.hasOwn(ownLines.en, 'legal.privacy.title'), false)
+        await loadGroup('legal')
+        assert.equal(i18n.trans('legal.privacy.title'), 'Privacy policy')
+        assert.equal(i18n.trans('common.locale.label'), 'Language')
+        assert.equal(fellBack('legal.privacy.title', 'en', ownLines.en), false)
+    })
+
+    it('a locale not legal_reviewed keeps legal.* English through loadGroup, marked as fallen back', async () => {
+        const { i18n, ownLines, loadGroup } = await bootWithGroups('tw')
+        await loadGroup('legal')
+        assert.equal(i18n.trans('legal.privacy.title'), 'Privacy policy')
+        assert.equal(fellBack('legal.privacy.title', 'tw', ownLines.tw), true)
+        // Its main lines are untouched.
+        assert.equal(i18n.trans('common.locale.label'), 'Kasa')
+    })
+
+    it('once legal_reviewed, the locale\'s own legal lines show, English filling what it lacks', async () => {
+        const { i18n, ownLines, loadGroup } = await bootWithGroups('tw', { supportedLocales: REVIEWED })
+        await loadGroup('legal')
+        assert.equal(i18n.trans('legal.privacy.title'), 'Kokoam nhyehyɛe')
+        assert.equal(fellBack('legal.privacy.title', 'tw', ownLines.tw), false)
+        assert.equal(i18n.trans('legal.privacy.back'), 'Back')
+        assert.equal(fellBack('legal.privacy.back', 'tw', ownLines.tw), true)
+    })
+
+    it('the locale\'s group chunk failing leaves English, never a raw key', async () => {
+        const { i18n, loadGroup } = await bootWithGroups('tw', {
+            supportedLocales: REVIEWED,
+            groupLinesFor: async (group, code) => (code === 'tw' ? Promise.reject(new Error('chunk failed')) : LEGAL.en),
+        })
+        await loadGroup('legal')
+        assert.equal(i18n.trans('legal.privacy.title'), 'Privacy policy')
+    })
+
+    it('English failing rejects (the caller never renders raw keys), and the next call tries again', async () => {
+        let fail = true
+        const { i18n, loadGroup } = await bootWithGroups('en', {
+            groupLinesFor: async (group, code) => {
+                if (fail) throw new Error('chunk failed')
+
+                return LEGAL[code]
+            },
+        })
+        await assert.rejects(loadGroup('legal'))
+        fail = false
+        await loadGroup('legal')
+        assert.equal(i18n.trans('legal.privacy.title'), 'Privacy policy')
+    })
+
+    it('loads a group once', async () => {
+        let calls = 0
+        const { loadGroup } = await bootWithGroups('en', { groupLinesFor: async (group, code) => { calls++; return LEGAL[code] } })
+        await Promise.all([loadGroup('legal'), loadGroup('legal')])
+        await loadGroup('legal')
+        assert.equal(calls, 1)
+    })
+
+    it('a slow locale group chunk: English at the timeout, its lines swap in when they arrive', async () => {
+        const { i18n, loadGroup } = await bootWithGroups('tw', {
+            supportedLocales: REVIEWED,
+            timeoutMs: 30,
+            groupLinesFor: async (group, code) => (code === 'tw' ? wait(120).then(() => LEGAL.tw) : LEGAL.en),
+        })
+        await loadGroup('legal')
+        const title = i18n.wTrans('legal.privacy.title')
+        assert.equal(title.value, 'Privacy policy')
+        await wait(200)
+        assert.equal(title.value, 'Kokoam nhyehyɛe')
+    })
+
+    it('a group loaded while a late locale still shows English comes in with the locale, gate and all', async () => {
+        for (const [supportedLocales, title] of [[REVIEWED, 'Kokoam nhyehyɛe'], [SUPPORTED, 'Privacy policy']]) {
+            I18n.loaded = []
+            const ownLines = {}
+            const pageLines = {}
+            let i18n
+            await new Promise((resolve) => {
+                i18n = new I18n(i18nOptions({
+                    locale: 'tw',
+                    supportedLocales,
+                    ownLines,
+                    pageLines,
+                    timeoutMs: 30,
+                    linesFor: async (code) => (code === 'tw' ? wait(120).then(() => FILES.tw) : FILES.en),
+                    onLoad: () => resolve(),
+                    onLate: (code) => i18n.loadLanguageAsync(code),
+                }))
+            })
+            await pageGroupLoader({ i18n, locale: 'tw', supportedLocales, groupLinesFor: async (group, code) => LEGAL[code], ownLines, pageLines })('legal')
+            // Still English (the main Twi chunk is late), and not claimed as Twi.
+            assert.equal(i18n.trans('legal.privacy.title'), 'Privacy policy')
+            assert.equal(fellBack('legal.privacy.title', 'tw', ownLines.tw), true)
+
+            await wait(200)
+            assert.equal(i18n.trans('common.locale.label'), 'Kasa')
+            assert.equal(i18n.trans('legal.privacy.title'), title)
+            assert.equal(i18n.trans('legal.privacy.back'), 'Back')
+        }
     })
 })

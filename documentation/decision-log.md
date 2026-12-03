@@ -14866,3 +14866,61 @@ User decisions (2026-11-27), and the judgment calls of the first slice (SCRUM-47
   only, an English browser, a language not on offer, a chosen cookie and an account with a saved language; the bar's
   `lang` is `en` until the language has the offer's lines; signing out expires `tt_locale` and doesn't touch
   `tt_locale_offer`). `tests/js/localeOffer.test.mjs` covers every show/hide condition and the cookie.
+
+---
+
+## SCRUM-487 — page translation groups: `legal` loads with Privacy (TT-9.3d follow-up, 2026-12-03)
+
+- **Why:** English ships in the main bundle (SCRUM-480), so SCRUM-482's move of the Privacy text into
+  `lang/en/legal.php` put ~7 kB gzip on every page for one rarely visited page. Page groups load with their pages.
+- **The list and the mapping** live in `resources/js/Support/localeMessages.js`: `PAGE_GROUPS = ['legal']` and
+  `PAGE_GROUPS_BY_PAGE = { Privacy: ['legal'] }` (Inertia component name → groups), read by `groupsForPage(name)`.
+  Chosen over a static export on the page: the page module isn't loaded yet when its groups should start loading
+  (they're fetched in parallel with it), and one map next to the list is the single place to see what's split out.
+  Only the page's own file may use a page group's keys -- `legal.*` is used by `Pages/Privacy.vue` alone (grepped: no
+  footer link or shared component uses it). A shared component would show raw keys on other pages, so its lines must
+  stay in a main group; the Node key check enforces it.
+- **Build:** `vite.config.js`'s transform (renamed `lang-groups`) strips the server-only *and* page groups from
+  `lang/php_{locale}.json` (`mainLines()`), and for `lang/php_{locale}.json?group=legal` emits that group alone
+  (`pageGroupLines()`, which throws for anything not in `PAGE_GROUPS`, so no query can ship a server-only group).
+  `i18n.js` has one lazy `import.meta.glob(..., { query: '?group=legal' })` per page group (a glob's query must be a
+  literal) -- a Node test fails if a group in the list lacks its glob.
+- **Loading:** `app.js`'s `resolve` awaits `loadPageGroups(name)` alongside the page component, so a page group is in
+  before the page renders -- on the first visit and on every client-side visit (Inertia calls `resolve` for each).
+  SSR isn't used (no `ssr.js`, no SSR build). The first page's `resolve` runs before `setup` (before the i18n library
+  exists), so its groups are queued (English fetch started right away, in parallel with the page chunk) and
+  `installI18n` resolves -- the app mounts -- only once they're in. A group loads once per page load.
+- **`pageGroupLoader` (`localeMessages.js`)** is the `loadGroup(group)` the ticket asks for: English plus the active
+  locale's lines for the group; the locale's lines go through the same `gateLines(reviewFlags())` as its main lines,
+  so `legal.*` stays English until the locale is `legal_reviewed` (fails closed: missing/non-`true` flag = unreviewed).
+  English goes into the library's fallback and wherever the active locale has no line; the locale's lines go in only
+  while the library is showing that locale -- if its main chunk is late (showing English) they wait in `pageLines`,
+  which `i18nOptions`' resolve adds to a locale whenever the library loads it, so the late swap brings them in with the
+  gate already applied. A locale group chunk that fails gives no lines (English shows); a slow one gets
+  `LOCALE_LOAD_TIMEOUT` and then swaps in. `i18n.js` is still the only importer of laravel-vue-i18n.
+- **Library internals:** laravel-vue-i18n 2.9.0 has no "add lines" method, so the loader writes its
+  `fallbackMessages` / `activeMessages` (TypeScript-private, plain JS properties). The version is pinned, and
+  `tests/js/i18nRuntime.test.mjs` drives the real library through every path, so an upgrade that changes them fails.
+- **English group failing to load:** `loadGroup` rejects (and the next call retries) rather than resolve with keys
+  missing. On a client-side visit the visit fails and the current page stays, as when a page chunk fails. On the first
+  page the app mounts anyway (logged): "I need help now" sits beside every page and must not disappear because a
+  page's text failed -- Privacy itself would then show keys, the one case where a raw key can show (both chunks come
+  from the same server in the same moment, so the page chunk failing too is the likelier outcome).
+- **Bundle** (`npm run build`, node:20): main chunk 659.04 kB / 212.60 kB gzip before, 639.03 kB / 206.56 kB after
+  (−20.0 kB raw, −6.0 kB gzip: legal's ~6.8 kB gzip out, ~0.8 kB of loader in). The new English legal chunk
+  (`php_en-*.js`) is 21.62 kB / 6.82 kB gzip, fetched only with Privacy; the Privacy chunk is unchanged (14.22 kB). The
+  main chunk contains no `legal.*` key (146 before). Not back to SCRUM-482's 554.73 kB: the other slices' groups
+  (`layout`, `counsellors`, `requests`, `profile`...) legitimately ship with the app.
+- **Privacy renders identically:** a throwaway harness rendered `Pages/Privacy.vue` with Vue SSR through Vite (the
+  tree's own vite.config.js plugins and `Support/i18n.js`; Inertia's `Head`/`Link` stubbed) on origin/develop and on
+  this branch, English and an unreviewed `tw`: the HTML is byte-identical (23,739 chars English; Twi with all 145
+  `lang="en"` fallback marks), no raw key. Without `loadPageGroups` the same render shows 146 raw `legal.privacy.*`
+  keys, so the harness does exercise the new path.
+- **Tests:** `tests/js/i18n.test.mjs` -- the main English lines have no `legal.*`; a page-group chunk is that group
+  only, and main + page + server-only groups add up to everything; only page groups can be asked for; every page group
+  has a mapped page, an existing page file and a glob in `i18n.js`; the missing-key check counts a page group's keys
+  only in the page that loads it. `tests/js/i18nRuntime.test.mjs` (real library) -- English group loads; a locale not
+  `legal_reviewed` keeps `legal.*` English through `loadGroup` (and marked fallen back); a reviewed one shows its own
+  with English gaps; a failed locale group chunk leaves English; a failed English rejects and retries; a group loads
+  once; a slow locale group swaps in; a group loaded while a late locale shows English arrives with the locale, gated.
+- **Next:** Your Data (TT-9.3 later slice) adds itself to `PAGE_GROUPS_BY_PAGE` when its legal wording moves.

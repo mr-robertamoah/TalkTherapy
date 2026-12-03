@@ -16,19 +16,34 @@
 //
 // Use t() / tChoice() for text, and <LocalizedText> (or :lang="langFor(key)") where a line may have fallen back to
 // English, so screen readers and the browser know that bit is English on a page in another language.
+//
+// SCRUM-487: a page group's lines (localeMessages.js PAGE_GROUPS -- `legal`, which only Privacy shows) aren't bundled:
+// each is its own chunk per locale, loaded by loadPageGroups() when app.js resolves a page that shows it.
 import axios from 'axios'
 import { shallowReactive } from 'vue'
-import { i18nVue, loadLanguageAsync, trans, transChoice } from 'laravel-vue-i18n'
-import { fellBack, i18nOptions, replaceOnce } from './localeMessages'
+import { I18n, i18nVue, loadLanguageAsync, trans, transChoice } from 'laravel-vue-i18n'
+import { fellBack, groupsForPage, i18nOptions, pageGroupLoader, replaceOnce } from './localeMessages'
 
 const BUNDLED = import.meta.glob('/lang/php_en.json', { eager: true, import: 'default' })
 const LAZY = import.meta.glob(['/lang/php_*.json', '!/lang/php_en.json'], { import: 'default' })
+
+// One glob per page group, every locale (English too) lazily -- vite.config.js keeps only that group's lines for
+// `?group=`. A glob's query must be a literal, so a new page group adds its line here.
+const PAGE_GROUP_FILES = {
+    legal: import.meta.glob('/lang/php_*.json', { query: '?group=legal', import: 'default' }),
+}
 
 let activeLocale = 'en'
 // Each loaded locale's own lines, after the gate -- what fellBack() checks against.
 // Reactive (code review): after a late locale swap, langFor()/isFallback() recompute even where the text itself is unchanged.
 const ownLines = shallowReactive({})
+// The page groups' lines loaded so far, per locale (gated), for the library to add whenever it loads a locale.
+const pageLines = {}
 const warned = new Set()
+
+// Set once the library has loaded (installI18n); page groups asked for before then wait in `queuedGroups`.
+let loadGroup = null
+const queuedGroups = new Set()
 
 async function linesFor(locale) {
     const file = `/lang/php_${locale}.json`
@@ -36,7 +51,26 @@ async function linesFor(locale) {
     return BUNDLED[file] ?? (await LAZY[file]?.()) ?? {}
 }
 
-// Resolves once the active locale (and English, the fallback) has loaded -- mount after it.
+async function groupLinesFor(group, locale) {
+    return (await PAGE_GROUP_FILES[group]?.[`/lang/php_${locale}.json`]?.()) ?? {}
+}
+
+// The page groups a page shows (localeMessages.js PAGE_GROUPS_BY_PAGE), loaded -- app.js's resolve awaits this before
+// the page renders. The first page's resolve runs before installI18n, so its groups are queued and installI18n resolves
+// (the app mounts) only once they're in. Rejects if a group's English can't be loaded (see pageGroupLoader).
+export function loadPageGroups(page) {
+    const groups = groupsForPage(page)
+    if (loadGroup) return Promise.all(groups.map((group) => loadGroup(group)))
+
+    groups.forEach((group) => {
+        queuedGroups.add(group)
+        groupLinesFor(group, 'en').catch(() => {}) // fetched alongside the page's own chunk; loaded properly below
+    })
+
+    return Promise.resolve()
+}
+
+// Resolves once the active locale (and English, the fallback) has loaded, with the first page's groups -- mount after it.
 export function installI18n(app, { locale, supportedLocales }) {
     activeLocale = locale || 'en'
     // The server's <html lang> is the Intl tag (Twi is `ak`); the library sets it to the app code, so it's put back --
@@ -49,9 +83,18 @@ export function installI18n(app, { locale, supportedLocales }) {
             supportedLocales,
             linesFor,
             ownLines,
+            pageLines,
             onLoad: (lang) => {
                 document.documentElement.lang = lang === activeLocale ? htmlLang : 'en'
-                loaded()
+                if (loadGroup) return
+
+                // The library's first load is done: page groups can go in now.
+                loadGroup = pageGroupLoader({ i18n: I18n.getSharedInstance(), locale: activeLocale, supportedLocales, groupLinesFor, ownLines, pageLines })
+                // Mounted even if a group's English failed: the page would show raw keys for it, but "I need help now"
+                // (beside every page) must still be there. Client-side visits reject instead and stay on their page.
+                Promise.all([...queuedGroups].map((group) => loadGroup(group)))
+                    .catch((error) => console.error('[i18n] A page\'s lines failed to load.', error))
+                    .finally(loaded)
             },
             onLate: (code) => loadLanguageAsync(code),
         }))
