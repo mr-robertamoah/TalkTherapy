@@ -15,6 +15,7 @@ import { computed, nextTick, ref } from 'vue';
 import { format, subYears } from 'date-fns';
 import usePasswordSet from '@/Composables/usePasswordSet';
 import useFormat from '@/Composables/useFormat';
+import { t } from '@/Support/i18n';
 
 defineProps({
     dobChangePendingApproval: {
@@ -72,9 +73,9 @@ async function resendPending() {
     pendingMessage.value = '';
     try {
         await axios.post(route('profile.email.resend'));
-        pendingMessage.value = 'Sent.';
+        pendingMessage.value = t('profile.info.pending.sent');
     } catch (error) {
-        pendingMessage.value = error?.response?.status === 429 ? 'Please wait a minute before asking again.' : (error?.response?.data?.message || 'Something went wrong. Please try again.');
+        pendingMessage.value = error?.response?.status === 429 ? t('profile.info.pending.wait') : (error?.response?.data?.message || t('profile.common.something_wrong'));
     } finally {
         pendingBusy.value = false;
     }
@@ -88,7 +89,7 @@ async function cancelPending() {
         await axios.delete(route('profile.email.cancel'));
         router.reload({ only: ['auth'] });
     } catch (error) {
-        pendingMessage.value = error?.response?.data?.message || 'Something went wrong. Please try again.';
+        pendingMessage.value = error?.response?.data?.message || t('profile.common.something_wrong');
     } finally {
         pendingBusy.value = false;
     }
@@ -98,17 +99,48 @@ const editButton = ref(null);
 const firstField = ref(null);
 
 // Stored as GenderEnum values (MALE, FEMALE, NON_BINARY).
-const GENDERS = { MALE: 'Male', FEMALE: 'Female', NON_BINARY: 'Non-binary' };
+const GENDERS = {
+    MALE: () => t('profile.info.genders.male'),
+    FEMALE: () => t('profile.info.genders.female'),
+    NON_BINARY: () => t('profile.info.genders.non_binary'),
+};
 
 const details = computed(() => [
-    { label: 'First name', value: user.value.firstName },
-    { label: 'Last name', value: user.value.lastName },
-    { label: 'Other names', value: user.value.otherNames },
-    { label: 'Email', value: user.value.email, email: true },
-    { label: 'Date of birth', value: showDay(dayOf(user.value.dob)) },
-    { label: 'Gender', value: GENDERS[String(user.value.gender ?? '').toUpperCase()] ?? user.value.gender },
-    { label: 'Country', value: user.value.country },
+    { key: 'firstName', label: t('profile.info.fields.first_name'), value: user.value.firstName },
+    { key: 'lastName', label: t('profile.info.fields.last_name'), value: user.value.lastName },
+    { key: 'otherNames', label: t('profile.info.fields.other_names'), value: user.value.otherNames },
+    { key: 'email', label: t('profile.info.fields.email'), value: user.value.email, email: true },
+    { key: 'dob', label: t('profile.info.fields.dob'), value: showDay(dayOf(user.value.dob)) },
+    { key: 'gender', label: t('profile.info.fields.gender'), value: GENDERS[String(user.value.gender ?? '').toUpperCase()]?.() ?? user.value.gender },
+    { key: 'country', label: t('profile.info.fields.country'), value: user.value.country },
 ]);
+
+// The gender picker's choices, from the same lines as the details list (the Select sends the upper-cased value --
+// MALE, FEMALE, NON_BINARY -- and shows the name capitalised).
+const genderOptions = computed(() => Object.entries(GENDERS).map(([value, name]) => ({ value, name: name() })));
+
+// The pending new address's sentence after the address: whether it waits 48 hours, and whether there is a current
+// address to keep using until then.
+const pendingSentEnd = computed(() => {
+    const waits = !!user.value.pendingEmailWaits;
+    const current = !!user.value.email;
+    if (waits && current) return t('profile.info.pending.sent_end_later_current');
+    if (waits) return t('profile.info.pending.sent_end_later');
+    if (current) return t('profile.info.pending.sent_end_current');
+
+    return t('profile.info.pending.sent_end');
+});
+
+// What changing the email does: two days' wait once the current one is verified, and the current address is told.
+const emailChangeNote = computed(() => {
+    const waits = !!user.value.emailVerifiedAt;
+    const current = !!user.value.email;
+    if (waits && current) return t('profile.info.email_change.note_later_tell');
+    if (waits) return t('profile.info.email_change.note_later');
+    if (current) return t('profile.info.email_change.note_tell');
+
+    return t('profile.info.email_change.note');
+});
 
 // The same test the server makes (ProfileUpdateRequest::changesEmail): the address as typed, against the saved one.
 const changingEmail = computed(() => (form.email.trim() || null) !== (user.value.email || null));
@@ -153,15 +185,15 @@ function save() {
 <template>
     <section>
         <header>
-            <h2 class="text-lg font-medium text-gray-900">Profile Information</h2>
+            <h2 class="text-lg font-medium text-gray-900">{{ t('profile.info.title') }}</h2>
             <p class="mt-1 text-sm text-gray-600">
-                {{ editing ? 'Update your name, email and other details.' : 'Your personal details on the app.' }}
+                {{ editing ? t('profile.info.intro_editing') : t('profile.info.intro') }}
             </p>
         </header>
 
         <template v-if="!editing">
             <dl class="mt-6 grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-[10rem,1fr] sm:gap-y-3">
-                <template v-for="detail in details" :key="detail.label">
+                <template v-for="detail in details" :key="detail.key">
                     <dt class="pt-2 font-medium text-gray-500 sm:pt-0">{{ detail.label }}</dt>
                     <dd class="break-words text-gray-900">
                         <template v-if="detail.value">
@@ -170,9 +202,9 @@ function save() {
                                 v-if="detail.email"
                                 class="ml-2 inline-block rounded-full border px-2 py-0.5 text-xs font-medium"
                                 :class="user.emailVerifiedAt ? 'border-green-200 bg-green-50 text-green-800' : 'border-amber-200 bg-amber-50 text-amber-900'"
-                            >{{ user.emailVerifiedAt ? 'Verified' : 'Not verified' }}</span>
+                            >{{ user.emailVerifiedAt ? t('profile.info.verified') : t('profile.info.not_verified') }}</span>
                         </template>
-                        <template v-else><span class="text-gray-400" aria-hidden="true">—</span><span class="sr-only">Not set</span></template>
+                        <template v-else><span class="text-gray-400" aria-hidden="true">—</span><span class="sr-only">{{ t('profile.info.not_set') }}</span></template>
                     </dd>
                 </template>
             </dl>
@@ -180,17 +212,15 @@ function save() {
             <!-- SCRUM-427: a new address waiting for its owner to open the link sent to it. -->
             <div v-if="user.pendingEmail" role="status" class="mt-6 rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-900">
                 <p v-if="user.pendingEmailEffectiveAt">
-                    <span class="font-medium break-all">{{ user.pendingEmail }}</span> is confirmed. It becomes your email
-                    on {{ formatDateTime(user.pendingEmailEffectiveAt) }} -- until then your current address stays
-                    in use, for signing in and password resets too.
+                    <span class="font-medium break-all">{{ user.pendingEmail }}</span>
+                    {{ t('profile.info.pending.confirmed', { date: formatDateTime(user.pendingEmailEffectiveAt) }) }}
                 </p>
                 <p v-else>
-                    We sent a link to <span class="font-medium break-all">{{ user.pendingEmail }}</span>. Once you confirm it,
-                    it becomes your email{{ user.pendingEmailWaits ? ' 48 hours later' : '' }}{{ user.email ? ' -- until then your current address stays in use, for signing in and password resets too' : '' }}.
+                    {{ t('profile.info.pending.sent_start') }} <span class="font-medium break-all">{{ user.pendingEmail }}</span>{{ pendingSentEnd }}
                 </p>
                 <div class="mt-3 flex flex-wrap items-center gap-3">
-                    <SecondaryButton v-if="!user.pendingEmailEffectiveAt" type="button" :disabled="pendingBusy" @click="resendPending">Send the link again</SecondaryButton>
-                    <SecondaryButton type="button" :disabled="pendingBusy" @click="cancelPending">Keep my current email</SecondaryButton>
+                    <SecondaryButton v-if="!user.pendingEmailEffectiveAt" type="button" :disabled="pendingBusy" @click="resendPending">{{ t('profile.info.pending.resend') }}</SecondaryButton>
+                    <SecondaryButton type="button" :disabled="pendingBusy" @click="cancelPending">{{ t('profile.info.pending.keep') }}</SecondaryButton>
                     <span v-if="pendingMessage" class="text-sm">{{ pendingMessage }}</span>
                 </div>
             </div>
@@ -199,46 +229,45 @@ function save() {
                 v-if="dobChangePendingApproval"
                 role="status"
                 class="mt-6 rounded-md border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-800"
-            >Your date-of-birth change has been submitted for your guardian's (or an admin's) approval and will take effect once approved. Everything else you changed has already been saved.</div>
+            >{{ t('profile.info.dob_pending') }}</div>
 
             <CardActions>
-                <PrimaryButton ref="editButton" @click="edit">Edit</PrimaryButton>
-                <p v-if="saved" role="status" class="text-sm text-gray-600">Saved.</p>
+                <PrimaryButton ref="editButton" @click="edit">{{ t('profile.info.edit') }}</PrimaryButton>
+                <p v-if="saved" role="status" class="text-sm text-gray-600">{{ t('profile.common.saved') }}</p>
             </CardActions>
         </template>
 
         <form v-else class="mt-6 space-y-6" @submit.prevent="save">
             <div>
-                <InputLabel for="firstName" value="First name" />
+                <InputLabel for="firstName" :value="t('profile.info.fields.first_name')" />
                 <TextInput id="firstName" ref="firstField" v-model="form.firstName" type="text" class="mt-1 block w-full" autocomplete="given-name" />
                 <InputError class="mt-2" :message="form.errors.firstName" />
             </div>
 
             <div>
-                <InputLabel for="lastName" value="Last name" />
+                <InputLabel for="lastName" :value="t('profile.info.fields.last_name')" />
                 <TextInput id="lastName" v-model="form.lastName" type="text" class="mt-1 block w-full" autocomplete="family-name" />
                 <InputError class="mt-2" :message="form.errors.lastName" />
             </div>
 
             <div>
-                <InputLabel for="otherNames" value="Other names" />
+                <InputLabel for="otherNames" :value="t('profile.info.fields.other_names')" />
                 <TextInput id="otherNames" v-model="form.otherNames" type="text" class="mt-1 block w-full" autocomplete="additional-name" />
                 <InputError class="mt-2" :message="form.errors.otherNames" />
             </div>
 
             <div>
-                <InputLabel for="email" value="Email" />
+                <InputLabel for="email" :value="t('profile.info.fields.email')" />
                 <TextInput id="email" v-model="form.email" type="email" class="mt-1 block w-full" autocomplete="email" />
                 <InputError class="mt-2" :message="form.errors.email" />
             </div>
 
             <!-- SCRUM-455: an account made with Google may have no password to confirm the change with. -->
-            <SetPasswordPointer v-if="changingEmail && !passwordSet" action="change your email" />
+            <SetPasswordPointer v-if="changingEmail && !passwordSet" :action="t('profile.password_pointer.actions.change_email')" />
             <div v-else-if="changingEmail" class="rounded-md border border-gray-200 bg-gray-50 p-4">
-                <InputLabel for="profile_current_password" value="Your current password" />
+                <InputLabel for="profile_current_password" :value="t('profile.info.email_change.current_password')" />
                 <p class="mt-1 text-xs text-gray-600">
-                    Needed to change your email. We'll send a link to the new address; once it's confirmed it becomes your
-                    email{{ user.emailVerifiedAt ? ' two days later' : '' }}{{ user.email ? ", and we'll let your current address know" : '' }}.
+                    {{ emailChangeNote }}
                 </p>
                 <TextInput
                     id="profile_current_password"
@@ -251,34 +280,40 @@ function save() {
             </div>
 
             <div>
-                <InputLabel for="dob" value="Date of birth" />
+                <InputLabel for="dob" :value="t('profile.info.fields.dob')" />
                 <TextInput id="dob" v-model="form.dob" type="date" class="mt-1 block w-full" :max="maxDob" autocomplete="bday" />
                 <InputError class="mt-2" :message="form.errors.dob" />
             </div>
 
             <div>
-                <InputLabel for="gender" value="Gender" />
+                <InputLabel for="gender" :value="t('profile.info.fields.gender')" />
                 <Select
                     id="gender"
                     v-model="form.gender"
                     class="mt-1 block w-full"
-                    :options="['male', 'female', { value: 'NON_BINARY', name: 'non-binary' }]"
-                    :default-option="'select gender'"
+                    :options="genderOptions"
+                    :default-option="t('profile.info.select_gender')"
                 />
                 <InputError class="mt-2" :message="form.errors.gender" />
             </div>
 
             <div>
-                <InputLabel for="country" value="Country" />
-                <CountrySelect v-model="form.country" input-id="country" class="mt-1 block w-full" />
+                <InputLabel for="country" :value="t('profile.info.fields.country')" />
+                <CountrySelect
+                    v-model="form.country"
+                    input-id="country"
+                    class="mt-1 block w-full"
+                    :placeholder="t('profile.info.country_placeholder')"
+                    :aria-label="t('profile.info.fields.country')"
+                />
                 <InputError class="mt-2" :message="form.errors.country" />
             </div>
 
             <InputError :message="form.errors.profile" />
 
             <CardActions>
-                <PrimaryButton type="submit" :disabled="form.processing">Save</PrimaryButton>
-                <SecondaryButton type="button" :disabled="form.processing" @click="cancel">Cancel</SecondaryButton>
+                <PrimaryButton type="submit" :disabled="form.processing">{{ t('profile.common.save') }}</PrimaryButton>
+                <SecondaryButton type="button" :disabled="form.processing" @click="cancel">{{ t('profile.common.cancel') }}</SecondaryButton>
             </CardActions>
         </form>
     </section>

@@ -682,7 +682,8 @@ test('who liked or commented is never sent: no starredby in the post, counsellor
     $homePost = $home['post']['data'] ?? $home['post'];
     expect(array_keys($home))->toBe([
         // SCRUM-479: the page's language, the enabled ones and the browser's suggestion -- nothing about anyone else.
-        'errors', 'auth', 'supportedCurrencies', 'locale', 'supportedLocales', 'suggestedLocale', 'videoProvider', 'features', 'passwordPolicy', 'failureAlert',
+        // SCRUM-485: localeOffer is that suggestion's offer wording (null without one).
+        'errors', 'auth', 'supportedCurrencies', 'locale', 'supportedLocales', 'suggestedLocale', 'localeOffer', 'videoProvider', 'features', 'passwordPolicy', 'failureAlert',
         'verificationStatus', 'twoFactorRequirement', 'adminNavigation', 'counsellorCreationStep', 'recentTherapies',
         'recentGroupTherapies', 'recognisedCounsellors', 'post', 'alert', 'paymentRequired',
         'paymentRequiredTherapyId', 'paymentRequiredGroupTherapyId', 'paymentRequiredMessage',

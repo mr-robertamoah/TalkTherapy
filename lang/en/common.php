@@ -17,5 +17,16 @@ return [
     'locale' => [
         'label' => 'Language',
         'change_failed' => "We couldn't change the language. Please try again.",
+        // SCRUM-485: the button beside a language picker (the guest footer, the profile's "Display language").
+        'change' => 'Change',
+        // SCRUM-485: the one-time offer to someone whose browser asks for another enabled language. The server words
+        // these in *that* language (Locales::offer()), so this English is only the fallback; :language is the
+        // language's name in itself ("Français").
+        'offer' => [
+            'label' => 'Language suggestion',
+            'question' => 'Would you like to use TalkTherapy in :language?',
+            'switch' => 'Switch',
+            'keep' => 'Keep English',
+        ],
     ],
 ];

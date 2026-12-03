@@ -13,6 +13,7 @@ import DangerButton from "./DangerButton.vue";
 import Modal from "./Modal.vue";
 import MiniModal from "./MiniModal.vue";
 import Select from "./Select.vue";
+import { t } from "@/Support/i18n";
 
 // SCRUM-155 (TT-7.2c): informational only -- this never touches CreateTherapyRequest or the
 // charge pipeline (see GetPayableAmountAction's guardrail comment). A counsellor is in exactly
@@ -40,9 +41,9 @@ const supportedCurrencies = usePage().props.supportedCurrencies ?? []
 const defaultCurrency = supportedCurrencies.includes('GHS') ? 'GHS' : (supportedCurrencies[0] ?? '')
 const currencyOptions = computed(() => supportedCurrencies.map(code => ({ name: code, value: code })))
 
-const perOptions = [{ name: 'Per Therapy', value: 'PER_THERAPY' }, { name: 'Per Session', value: 'PER_SESSION' }]
-const therapyTypeOptions = [{ name: 'Individual', value: 'INDIVIDUAL' }, { name: 'Group', value: 'GROUP' }]
-const sessionTypeOptions = [{ name: 'Online', value: 'ONLINE' }, { name: 'In Person', value: 'IN_PERSON' }]
+const perOptions = computed(() => [{ name: t('counsellors.edit.pricing.per_therapy'), value: 'PER_THERAPY' }, { name: t('counsellors.edit.pricing.per_session'), value: 'PER_SESSION' }])
+const therapyTypeOptions = computed(() => [{ name: t('counsellors.edit.pricing.individual'), value: 'INDIVIDUAL' }, { name: t('counsellors.edit.pricing.group'), value: 'GROUP' }])
+const sessionTypeOptions = computed(() => [{ name: t('counsellors.edit.pricing.online'), value: 'ONLINE' }, { name: t('counsellors.edit.pricing.in_person'), value: 'IN_PERSON' }])
 
 const mode = ref('flat') // 'flat' | 'override'
 const loading = ref(false)
@@ -146,10 +147,10 @@ function savePricing() {
             show: true,
             type: 'failed',
             message: mode.value === 'flat'
-                ? 'A valid amount (a whole number of at least 1) and currency are required.'
+                ? t('counsellors.edit.pricing.invalid_flat')
                 : hasDuplicateScope.value
-                    ? 'Two override rows cannot share the same therapy type, session type, and per combination.'
-                    : 'Each override row requires a therapy type, session type, per, and a valid amount (a whole number of at least 1).',
+                    ? t('counsellors.edit.pricing.duplicate_scope')
+                    : t('counsellors.edit.pricing.invalid_override'),
         })
         return
     }
@@ -214,16 +215,15 @@ function clearPricing() {
             <div class="w-full mt-2 mb-4">
                 <div
                     class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >Update Pricing</div>
+                >{{ t('counsellors.edit.pricing.title') }}</div>
                 <hr>
             </div>
 
             <div class="text-sm text-gray-600 text-center mb-4">
-                This is a listed rate shown to prospective clients -- informational only, not a binding quote.
-                Clients still propose their own amount when booking a therapy.
+                {{ t('counsellors.edit.pricing.intro') }}
             </div>
 
-            <FormLoader class="top-14 mx-auto" :show="loading" :text="'updating pricing'"/>
+            <FormLoader class="top-14 mx-auto" :show="loading" :text="t('counsellors.edit.pricing.updating')"/>
             <div class="max-h-[80vh] overflow-hidden p-2 overflow-y-auto">
                 <form
                     @submit.prevent="savePricing"
@@ -234,24 +234,24 @@ function clearPricing() {
                                 type="button"
                                 :class="mode == 'flat' ? '' : 'opacity-40'"
                                 @click="() => switchMode('flat')"
-                            >flat rate</PrimaryButton>
+                            >{{ t('counsellors.edit.pricing.flat_rate') }}</PrimaryButton>
                             <PrimaryButton
                                 type="button"
                                 :class="mode == 'override' ? '' : 'opacity-40'"
                                 @click="() => switchMode('override')"
-                            >per service</PrimaryButton>
+                            >{{ t('counsellors.edit.pricing.per_service') }}</PrimaryButton>
                         </div>
 
                         <template v-if="mode == 'flat'">
                             <div class="w-full mx-auto max-w-[400px]">
-                                <InputLabel for="flatAmount" value="Amount" />
+                                <InputLabel for="flatAmount" :value="t('counsellors.edit.pricing.amount')" />
                                 <div class="flex justify-start items-center">
                                     <Select
                                         id="flatCurrency"
                                         class="mt-1 block w-[30%] max-w-[100px]"
                                         v-model="flatCurrency"
                                         :options="currencyOptions"
-                                        :default-option="'currency'"
+                                        :default-option="t('counsellors.edit.pricing.currency')"
                                     />
                                     <TextInput
                                         id="flatAmount"
@@ -261,7 +261,7 @@ function clearPricing() {
                                         v-model="flatAmount"
                                     />
                                 </div>
-                                <div class="mt-2 text-xs text-gray-500">Applies to every therapy type, session type, and payment granularity.</div>
+                                <div class="mt-2 text-xs text-gray-500">{{ t('counsellors.edit.pricing.flat_hint') }}</div>
                                 <InputError class="mt-2" :message="pricingForm.errors.pricings" />
                             </div>
                         </template>
@@ -273,25 +273,25 @@ function clearPricing() {
                                 class="w-full mx-auto max-w-[500px] bg-white rounded-lg p-4 mb-4"
                             >
                                 <div class="flex justify-between items-center mb-2">
-                                    <div class="text-sm font-medium text-gray-700">Override {{ index + 1 }}</div>
+                                    <div class="text-sm font-medium text-gray-700">{{ t('counsellors.edit.pricing.override', { number: index + 1 }) }}</div>
                                     <button
                                         type="button"
                                         class="text-xs text-red-600"
                                         v-if="overrideRows.length > 1"
                                         @click="() => removeOverrideRow(index)"
-                                    >remove</button>
+                                    >{{ t('counsellors.edit.pricing.remove') }}</button>
                                 </div>
 
                                 <div class="grid grid-cols-2 gap-2 mb-2">
                                     <Select
                                         v-model="row.therapyType"
                                         :options="therapyTypeOptions"
-                                        :default-option="'therapy type'"
+                                        :default-option="t('counsellors.edit.pricing.therapy_type')"
                                     />
                                     <Select
                                         v-model="row.sessionType"
                                         :options="sessionTypeOptions"
-                                        :default-option="'session type'"
+                                        :default-option="t('counsellors.edit.pricing.session_type')"
                                     />
                                 </div>
 
@@ -299,14 +299,14 @@ function clearPricing() {
                                     <Select
                                         v-model="row.per"
                                         :options="perOptions"
-                                        :default-option="'payment per?'"
+                                        :default-option="t('counsellors.edit.pricing.payment_per')"
                                     />
                                     <div class="flex justify-start items-center">
                                         <Select
                                             class="w-[40%] max-w-[100px]"
                                             v-model="row.currency"
                                             :options="currencyOptions"
-                                            :default-option="'currency'"
+                                            :default-option="t('counsellors.edit.pricing.currency')"
                                         />
                                         <TextInput
                                             type="number"
@@ -319,7 +319,7 @@ function clearPricing() {
                             </div>
 
                             <div class="w-full mx-auto max-w-[500px] flex justify-end mb-4">
-                                <PrimaryButton type="button" @click="addOverrideRow">add another override</PrimaryButton>
+                                <PrimaryButton type="button" @click="addOverrideRow">{{ t('counsellors.edit.pricing.add_override') }}</PrimaryButton>
                             </div>
                             <InputError class="mt-2 text-center" :message="pricingForm.errors.pricings" />
                         </template>
@@ -332,11 +332,11 @@ function clearPricing() {
                             :class="{ 'opacity-25': loading }"
                             :disabled="loading"
                             @click="confirmClearPricing"
-                        >clear pricing</DangerButton>
+                        >{{ t('counsellors.edit.pricing.clear') }}</DangerButton>
                         <div v-else></div>
 
                         <PrimaryButton :class="{ 'opacity-25': loading }" :disabled="!canSave || loading">
-                            save pricing
+                            {{ t('counsellors.edit.pricing.save') }}
                         </PrimaryButton>
                     </div>
                 </form>
@@ -349,21 +349,21 @@ function clearPricing() {
         @close="() => confirmingClear = false"
     >
         <div class="text-gray-600 text-center font-bold tracking-wide">
-            Clear Pricing
+            {{ t('counsellors.edit.pricing.clear_title') }}
         </div>
 
         <hr class="my-2">
 
         <div class="my-4 text-sm text-red-700 text-center w-[90%] mx-auto font-bold tracking-wide">
-            Are you sure you want to clear your listed pricing? This cannot be undone.
+            {{ t('counsellors.edit.pricing.clear_confirm') }}
         </div>
 
         <div class="flex items-center justify-end mt-4">
             <PrimaryButton class="ms-4" :disabled="loading" @click="() => confirmingClear = false">
-                cancel
+                {{ t('counsellors.edit.pricing.cancel') }}
             </PrimaryButton>
             <DangerButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading" @click="clearPricing">
-                clear pricing
+                {{ t('counsellors.edit.pricing.clear') }}
             </DangerButton>
         </div>
     </MiniModal>

@@ -1,17 +1,16 @@
 <template>
     <section aria-labelledby="guardianship-title">
         <header>
-            <h2 id="guardianship-title" class="text-lg font-medium text-gray-900">Guardianship</h2>
+            <h2 id="guardianship-title" class="text-lg font-medium text-gray-900">{{ t('profile.guardianship.title') }}</h2>
             <p class="mt-1 text-sm text-gray-600">
-                A guardian is an adult who looks out for someone under 18 on TalkTherapy. Their ward's therapies and
-                organisations wait for a guardian, and the guardian is told about them.
+                {{ t('profile.guardianship.intro') }}
             </p>
         </header>
 
-        <p v-if="loading" class="mt-4 text-sm text-gray-600" role="status">Loading guardianship…</p>
+        <p v-if="loading" class="mt-4 text-sm text-gray-600" role="status">{{ t('profile.guardianship.loading') }}</p>
         <div v-else-if="loadError" class="mt-4">
             <InputError role="alert" :message="loadError" />
-            <SecondaryButton class="mt-2" type="button" @click="getGuardians">Try again</SecondaryButton>
+            <SecondaryButton class="mt-2" type="button" @click="getGuardians">{{ t('profile.guardianship.try_again') }}</SecondaryButton>
         </div>
 
         <template v-else>
@@ -30,47 +29,46 @@
                         </span>
                         <div class="min-w-0 flex-1">
                             <p class="font-medium text-gray-900 [overflow-wrap:anywhere]">
-                                {{ row.person.deleted ? 'A deleted account' : (row.person.fullName || row.person.username) }}
+                                {{ row.person.deleted ? t('profile.guardianship.deleted_account') : (row.person.fullName || row.person.username) }}
                             </p>
                             <p class="text-xs text-gray-500 [overflow-wrap:anywhere]">
-                                <template v-if="!row.person.deleted">@{{ row.person.username }} · </template>{{ group.key === 'wards' ? 'Your ward' : 'Your guardian' }} since {{ day(row.since) }}
+                                <template v-if="!row.person.deleted">@{{ row.person.username }} · </template>{{ group.key === 'wards' ? t('profile.guardianship.ward_since', { date: day(row.since) }) : t('profile.guardianship.guardian_since', { date: day(row.since) }) }}
                             </p>
                         </div>
                         <SecondaryButton
                             v-if="group.key === 'wards'"
                             type="button"
                             class="min-h-[44px]"
-                            :aria-label="`Remove ${name(row.person)} as your ward`"
+                            :aria-label="t('profile.guardianship.remove_label', { name: name(row.person) })"
                             @click="confirming = row"
-                        >Remove</SecondaryButton>
+                        >{{ t('profile.guardianship.remove') }}</SecondaryButton>
                     </li>
                 </ul>
 
                 <p v-else class="mt-2 text-sm text-gray-600">{{ group.empty }}</p>
                 <p v-if="group.key === 'guardians' && group.rows.length" class="mt-2 text-xs text-gray-500">
-                    Only a guardian, or the TalkTherapy team, can end a guardianship.
+                    {{ t('profile.guardianship.guardian_only') }}
                 </p>
             </div>
 
             <!-- SCRUM-441 (the user's decision): guardians are for under-18s only. -->
             <div v-if="!isAdult" class="mt-6 flex flex-wrap items-center gap-3">
-                <PrimaryButton type="button" @click="() => showModal('add')">Add a guardian</PrimaryButton>
-                <p class="text-xs text-gray-500">Send a request to an adult who has an account, or share a guardianship link.</p>
+                <PrimaryButton type="button" @click="() => showModal('add')">{{ t('profile.guardianship.add') }}</PrimaryButton>
+                <p class="text-xs text-gray-500">{{ t('profile.guardianship.add_hint') }}</p>
             </div>
         </template>
 
         <!-- Removing a ward: who, and what follows. -->
         <MiniModal :show="!!confirming" max-width="md" labelledby="guardianship-remove-title" @close="closeConfirm">
             <div class="p-6">
-                <h3 id="guardianship-remove-title" class="text-lg font-semibold text-gray-900">Remove {{ confirming ? name(confirming.person) : '' }} as your ward?</h3>
+                <h3 id="guardianship-remove-title" class="text-lg font-semibold text-gray-900">{{ t('profile.guardianship.confirm_title', { name: confirming ? name(confirming.person) : '' }) }}</h3>
                 <p class="mt-2 text-sm text-gray-700">
-                    They'll be told. If you're their only guardian and they're under 18, their therapies and organisations
-                    pause until they have a guardian again.
+                    {{ t('profile.guardianship.confirm_body') }}
                 </p>
                 <InputError class="mt-2" role="alert" :message="removeError" />
                 <div class="mt-6 flex justify-end gap-3">
-                    <SecondaryButton type="button" :disabled="removing" @click="closeConfirm">Cancel</SecondaryButton>
-                    <DangerButton type="button" :disabled="removing" @click="remove">{{ removing ? 'Removing…' : 'Remove' }}</DangerButton>
+                    <SecondaryButton type="button" :disabled="removing" @click="closeConfirm">{{ t('profile.common.cancel') }}</SecondaryButton>
+                    <DangerButton type="button" :disabled="removing" @click="remove">{{ removing ? t('profile.guardianship.removing') : t('profile.guardianship.remove') }}</DangerButton>
                 </div>
             </div>
         </MiniModal>
@@ -97,6 +95,7 @@ import InputError from './InputError.vue';
 import MiniModal from './MiniModal.vue';
 import { usePage } from '@inertiajs/vue3';
 import useFormat from '@/Composables/useFormat';
+import { t } from '@/Support/i18n';
 
 const { goToLogin } = useAuth()
 const { modalData, showModal, closeModal } = useModal()
@@ -116,17 +115,17 @@ const guardians = computed(() => guardianship.value.filter((g) => !g.isWard).map
 const groups = computed(() => {
     const guardianGroup = {
         key: 'guardians',
-        title: 'Your guardians',
+        title: t('profile.guardianship.guardians_title'),
         rows: guardians.value,
         empty: isAdult.value
-            ? 'You have no guardians.'
-            : "You don't have a guardian yet. Until you do, your therapies and organisations wait. Add a guardian -- an adult you trust who has an account.",
+            ? t('profile.guardianship.guardians_empty')
+            : t('profile.guardianship.guardians_empty_minor'),
     }
     const wardGroup = {
         key: 'wards',
-        title: 'Your wards',
+        title: t('profile.guardianship.wards_title'),
         rows: wards.value,
-        empty: 'You have no wards. Someone under 18 can make you their guardian by sending you a request or a guardianship link.',
+        empty: t('profile.guardianship.wards_empty'),
     }
 
     if (!isAdult.value) return [guardianGroup]
@@ -143,7 +142,7 @@ async function getGuardians() {
         guardianship.value = [...res.data.data]
     } catch (err) {
         goToLogin(err)
-        loadError.value = err.response?.data?.message ?? 'Your guardianship details could not be loaded.'
+        loadError.value = err.response?.data?.message ?? t('profile.guardianship.load_failed')
     } finally {
         loading.value = false
     }
@@ -168,17 +167,17 @@ async function remove() {
         const who = name(confirming.value.person)
         guardianship.value = guardianship.value.filter((g) => g.id !== confirming.value.id)
         confirming.value = null
-        status.value = `${who} is no longer your ward.`
+        status.value = t('profile.guardianship.removed', { name: who })
         nextTick(() => document.getElementById('guardianship-wards')?.focus())
     } catch (err) {
-        removeError.value = err.response?.data?.message ?? 'It could not be removed. Please try again.'
+        removeError.value = err.response?.data?.message ?? t('profile.guardianship.remove_failed')
     } finally {
         removing.value = false
     }
 }
 
 function name(person) {
-    return person?.deleted ? 'a deleted account' : (person?.fullName || `@${person?.username}`)
+    return person?.deleted ? t('profile.guardianship.a_deleted_account') : (person?.fullName || `@${person?.username}`)
 }
 
 function initials(person) {

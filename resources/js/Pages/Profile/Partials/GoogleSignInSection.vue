@@ -14,6 +14,7 @@ import TextInput from '@/Components/TextInput.vue'
 import SetPasswordPointer from '@/Components/SetPasswordPointer.vue'
 import usePasswordSet from '@/Composables/usePasswordSet'
 import useFormat from '@/Composables/useFormat'
+import { t } from '@/Support/i18n'
 
 const props = defineProps({
     // { connected, connectedAt, canConnect }
@@ -25,9 +26,9 @@ const passwordSet = usePasswordSet()
 const { formatDate } = useFormat()
 const error = computed(() => page.props.errors?.google)
 const statusText = computed(() => ({
-    'google-connected': 'Google is connected. You can now sign in with it.',
-    'google-disconnected': 'Google is disconnected.',
-}[page.props.status] ?? ''))
+    'google-connected': () => t('profile.google.connected_status'),
+    'google-disconnected': () => t('profile.google.disconnected_status'),
+}[page.props.status]?.() ?? ''))
 
 const connectedSince = computed(() => formatDate(props.google.connectedAt, { year: 'numeric', month: 'long', day: 'numeric' }))
 
@@ -75,15 +76,14 @@ function submit() {
 <template>
     <section aria-labelledby="google-sign-in-title">
         <header>
-            <h2 id="google-sign-in-title" class="text-lg font-medium text-gray-900">Google sign-in</h2>
+            <h2 id="google-sign-in-title" class="text-lg font-medium text-gray-900">{{ t('profile.google.title') }}</h2>
             <p class="mt-1 text-sm text-gray-600">
-                Sign in with your Google account as well. We keep only Google's id for that account and when you
-                connected it -- never your Google password. Connecting or disconnecting signs you out on your other devices.
+                {{ t('profile.google.intro') }}
             </p>
             <p class="mt-3 text-sm">
-                Status:
-                <span v-if="google.connected" class="font-medium text-green-700">connected{{ connectedSince ? ` since ${connectedSince}` : '' }}</span>
-                <span v-else class="font-medium text-gray-700">not connected</span>
+                {{ t('profile.common.status') }}
+                <span v-if="google.connected" class="font-medium text-green-700">{{ connectedSince ? t('profile.google.connected_since', { date: connectedSince }) : t('profile.google.connected') }}</span>
+                <span v-else class="font-medium text-gray-700">{{ t('profile.google.not_connected') }}</span>
             </p>
         </header>
 
@@ -92,34 +92,34 @@ function submit() {
 
         <!-- Not connected and connecting isn't offered here (switched off, or no connect callback configured). -->
         <p v-if="!google.connected && !google.canConnect" class="mt-4 text-sm text-gray-600">
-            Connecting a Google account isn't available right now.
+            {{ t('profile.google.unavailable') }}
         </p>
 
         <!-- No password: connected, Google is the only way in; not connected, there's no password to confirm it with. -->
         <template v-else-if="!passwordSet">
             <div v-if="google.connected" class="mt-6">
-                <DangerButton type="button" disabled aria-describedby="google-disconnect-why">Disconnect</DangerButton>
+                <DangerButton type="button" disabled aria-describedby="google-disconnect-why">{{ t('profile.google.disconnect') }}</DangerButton>
             </div>
             <SetPasswordPointer
                 id="google-disconnect-why"
                 class="mt-3"
-                :action="google.connected ? 'disconnect Google -- it\'s your only way to sign in' : 'connect Google'"
+                :action="google.connected ? t('profile.password_pointer.actions.disconnect_google') : t('profile.password_pointer.actions.connect_google')"
             />
         </template>
 
         <div v-else-if="!asking" class="mt-6">
-            <DangerButton v-if="google.connected" type="button" @click="ask">Disconnect</DangerButton>
+            <DangerButton v-if="google.connected" type="button" @click="ask">{{ t('profile.google.disconnect') }}</DangerButton>
             <div v-else class="max-w-xs">
-                <GoogleSignInButton @click="ask">Connect Google</GoogleSignInButton>
+                <GoogleSignInButton @click="ask">{{ t('profile.google.connect') }}</GoogleSignInButton>
             </div>
         </div>
 
         <form v-else class="mt-6 space-y-4" @submit.prevent="submit">
             <p class="text-sm font-medium text-gray-800">
-                {{ google.connected ? 'Confirm it\'s you to disconnect Google' : 'Confirm it\'s you, then choose your Google account' }}
+                {{ google.connected ? t('profile.google.confirm_disconnect') : t('profile.google.confirm_connect') }}
             </p>
             <div>
-                <InputLabel for="google_password" value="Your password" />
+                <InputLabel for="google_password" :value="t('profile.common.your_password')" />
                 <TextInput
                     id="google_password"
                     ref="passwordInput"
@@ -132,9 +132,9 @@ function submit() {
             </div>
             <div class="flex items-center gap-3">
                 <PrimaryButton type="submit" :disabled="form.processing || !form.current_password">
-                    {{ google.connected ? 'Disconnect' : 'Continue to Google' }}
+                    {{ google.connected ? t('profile.google.disconnect') : t('profile.google.continue') }}
                 </PrimaryButton>
-                <SecondaryButton type="button" :disabled="form.processing" @click="cancel">Cancel</SecondaryButton>
+                <SecondaryButton type="button" :disabled="form.processing" @click="cancel">{{ t('profile.common.cancel') }}</SecondaryButton>
             </div>
         </form>
     </section>

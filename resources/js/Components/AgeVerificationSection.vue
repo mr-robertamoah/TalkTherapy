@@ -9,6 +9,7 @@ import FormLoader from './FormLoader.vue';
 import Alert from './Alert.vue';
 import useAlert from '@/Composables/useAlert';
 import useAuth from '@/Composables/useAuth';
+import { t } from '@/Support/i18n';
 
 const props = defineProps({
     // TT-4.11e/SCRUM-306 closeout QA finding (two passes): without this, `submitted` was purely
@@ -72,7 +73,7 @@ async function submit() {
             attestation.value = ''
             clearDocument()
             setSuccessAlertData({
-                message: 'Your submission has been sent for review. Thank you.',
+                message: t('profile.age_verification.sent'),
             })
         })
         .catch((err) => {
@@ -84,7 +85,7 @@ async function submit() {
             }
 
             setFailedAlertData({
-                message: err.response?.data?.message ?? 'Something unfortunate happened. Please try again later.',
+                message: err.response?.data?.message ?? t('common.errors.try_later'),
             })
         })
 
@@ -95,59 +96,57 @@ async function submit() {
 <template>
     <section>
         <header>
-            <h2 class="text-lg font-medium text-gray-900">Age Verification</h2>
+            <h2 class="text-lg font-medium text-gray-900">{{ t('profile.age_verification.title') }}</h2>
 
             <p class="mt-1 text-sm text-gray-600">
-                Optionally strengthen your account's date of birth with a short statement and, if you'd
-                like, a supporting document. This is entirely optional and reviewed only by an
-                administrator -- it never delays or blocks your access to therapy.
+                {{ t('profile.age_verification.intro') }}
             </p>
         </header>
 
-        <FormLoader :text="'submitting'" :show="submitting" />
+        <FormLoader :text="t('profile.age_verification.submitting')" :show="submitting" />
 
         <div v-if="submitted && !open" class="mt-4 p-4 bg-indigo-50 border border-indigo-200 rounded-lg text-sm text-indigo-700">
-            Your submission has been sent to an administrator for review.
+            {{ t('profile.age_verification.submitted') }}
         </div>
 
         <PrimaryButton v-if="!open" @click="openForm" class="mt-4">
-            {{ submitted ? 'submit another statement' : 'submit a statement' }}
+            {{ submitted ? t('profile.age_verification.submit_another') : t('profile.age_verification.submit_one') }}
         </PrimaryButton>
 
         <form v-if="open" @submit.prevent="submit" class="mt-6 space-y-6">
             <div>
-                <InputLabel for="attestation" value="Your statement" />
+                <InputLabel for="attestation" :value="t('profile.age_verification.statement')" />
 
                 <TextBox
                     id="attestation"
                     rows="4"
                     class="mt-1 block w-full"
                     v-model="attestation"
-                    placeholder="e.g. I confirm that the date of birth on my account is accurate."
+                    :placeholder="t('profile.age_verification.statement_placeholder')"
                 />
 
                 <InputError class="mt-2" :message="errors.attestation?.[0]" />
             </div>
 
             <div>
-                <InputLabel for="document" value="Supporting document (optional)" />
+                <InputLabel for="document" :value="t('profile.age_verification.document')" />
 
                 <div class="mt-1 flex items-center gap-3">
                     <SecondaryButton type="button" @click="triggerDocumentInput">
-                        {{ document ? 'change file' : 'choose file' }}
+                        {{ document ? t('profile.age_verification.change_file') : t('profile.age_verification.choose_file') }}
                     </SecondaryButton>
 
                     <span v-if="document" class="text-sm text-gray-600 truncate max-w-[12rem]">{{ document.name }}</span>
-                    <span v-else class="text-sm text-gray-400">no file selected</span>
+                    <span v-else class="text-sm text-gray-400">{{ t('profile.age_verification.no_file') }}</span>
 
                     <button
                         v-if="document"
                         type="button"
                         @click="clearDocument"
-                        title="remove selected file"
-                        aria-label="remove selected file"
+                        :title="t('profile.age_verification.remove_file')"
+                        :aria-label="t('profile.age_verification.remove_file')"
                         class="text-gray-400 hover:text-red-600 text-lg leading-none"
-                    >&times;</button>
+                    >×</button>
                 </div>
 
                 <input
@@ -163,11 +162,11 @@ async function submit() {
             </div>
 
             <div class="flex items-center gap-4">
-                <PrimaryButton :disabled="submitting">submit</PrimaryButton>
+                <PrimaryButton :disabled="submitting">{{ t('profile.age_verification.submit') }}</PrimaryButton>
                 <div
                     @click="() => { if (!submitting) open = false }"
                     class="cursor-pointer ml-2 inline-flex items-center px-4 py-2 bg-gray-800 border border-transparent rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-gray-700 focus:bg-gray-700 active:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 transition ease-in-out duration-150"
-                >cancel</div>
+                >{{ t('profile.age_verification.cancel') }}</div>
             </div>
         </form>
     </section>

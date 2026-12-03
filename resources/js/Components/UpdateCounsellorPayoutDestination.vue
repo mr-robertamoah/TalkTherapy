@@ -11,6 +11,7 @@ import InputError from "./InputError.vue";
 import PrimaryButton from "./PrimaryButton.vue";
 import Modal from "./Modal.vue";
 import Select from "./Select.vue";
+import { t } from "@/Support/i18n";
 
 // TT-7.6d/SCRUM-228: mirrors UpdateCounsellorPricing.vue's structure -- a Modal wrapping a
 // useForm() submit to a named route, with the standard onError/onBefore/onFinish alert/loading
@@ -30,10 +31,10 @@ const props = defineProps({
     },
 })
 
-const typeOptions = [
-    { name: 'Bank Account', value: 'NUBAN' },
-    { name: 'Mobile Money', value: 'MOBILE_MONEY' },
-]
+const typeOptions = computed(() => [
+    { name: t('counsellors.edit.payout_destination.bank_account'), value: 'NUBAN' },
+    { name: t('counsellors.edit.payout_destination.mobile_money'), value: 'MOBILE_MONEY' },
+])
 const supportedCurrencies = usePage().props.supportedCurrencies ?? []
 const defaultCurrency = supportedCurrencies.includes('GHS') ? 'GHS' : (supportedCurrencies[0] ?? '')
 const currencyOptions = computed(() => supportedCurrencies.map(code => ({ name: code, value: code })))
@@ -79,7 +80,7 @@ function saveDestination() {
         setAlertData({
             show: true,
             type: 'failed',
-            message: 'Account type, account number, bank/network code, and currency are all required.',
+            message: t('counsellors.edit.payout_destination.required'),
         })
         return
     }
@@ -106,33 +107,32 @@ function saveDestination() {
             <div class="w-full mt-2 mb-4">
                 <div
                     class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >{{ payoutAccount ? 'Update Payout Destination' : 'Set Up Payout Destination' }}</div>
+                >{{ payoutAccount ? t('counsellors.edit.payout_destination.update_title') : t('counsellors.edit.payout_destination.set_up_title') }}</div>
                 <hr>
             </div>
 
             <div class="text-sm text-gray-600 text-center mb-4">
-                Where your withdrawn earnings are sent. Setting this up replaces any previous
-                destination -- future withdrawals go to the new one.
+                {{ t('counsellors.edit.payout_destination.intro') }}
             </div>
 
-            <FormLoader class="top-14 mx-auto" :show="destinationForm.processing" :text="'saving payout destination'"/>
+            <FormLoader class="top-14 mx-auto" :show="destinationForm.processing" :text="t('counsellors.edit.payout_destination.saving')"/>
             <div class="max-h-[80vh] overflow-hidden p-2 overflow-y-auto">
                 <form @submit.prevent="saveDestination">
                     <div class="w-full mt-4 mx-auto max-w-[500px] bg-gray-200 sm:rounded-lg p-6">
                         <div class="mb-4">
-                            <InputLabel for="destinationType" value="Destination Type" />
+                            <InputLabel for="destinationType" :value="t('counsellors.edit.payout_destination.type')" />
                             <Select
                                 id="destinationType"
                                 class="mt-1 block w-full"
                                 v-model="destinationForm.type"
                                 :options="typeOptions"
-                                :default-option="'destination type'"
+                                :default-option="t('counsellors.edit.payout_destination.type_placeholder')"
                             />
                             <InputError class="mt-2" :message="destinationForm.errors.type" />
                         </div>
 
                         <div class="mb-4">
-                            <InputLabel for="bankCode" :value="destinationForm.type === 'MOBILE_MONEY' ? 'Network Code' : 'Bank Code'" />
+                            <InputLabel for="bankCode" :value="destinationForm.type === 'MOBILE_MONEY' ? t('counsellors.edit.payout_destination.network_code') : t('counsellors.edit.payout_destination.bank_code')" />
                             <TextInput
                                 id="bankCode"
                                 type="text"
@@ -143,7 +143,7 @@ function saveDestination() {
                         </div>
 
                         <div class="mb-4">
-                            <InputLabel for="accountNumber" :value="destinationForm.type === 'MOBILE_MONEY' ? 'Mobile Money Number' : 'Account Number'" />
+                            <InputLabel for="accountNumber" :value="destinationForm.type === 'MOBILE_MONEY' ? t('counsellors.edit.payout_destination.mobile_money_number') : t('counsellors.edit.payout_destination.account_number')" />
                             <TextInput
                                 id="accountNumber"
                                 type="text"
@@ -154,13 +154,13 @@ function saveDestination() {
                         </div>
 
                         <div class="mb-2">
-                            <InputLabel for="currency" value="Currency" />
+                            <InputLabel for="currency" :value="t('counsellors.edit.payout_destination.currency')" />
                             <Select
                                 id="currency"
                                 class="mt-1 block w-[40%] max-w-[120px]"
                                 v-model="destinationForm.currency"
                                 :options="currencyOptions"
-                                :default-option="'currency'"
+                                :default-option="t('counsellors.edit.payout_destination.currency_placeholder')"
                             />
                             <InputError class="mt-2" :message="destinationForm.errors.currency" />
                         </div>
@@ -168,7 +168,7 @@ function saveDestination() {
 
                     <div class="w-full flex items-center justify-end mt-4">
                         <PrimaryButton :class="{ 'opacity-25': destinationForm.processing }" :disabled="!canSave || destinationForm.processing">
-                            save destination
+                            {{ t('counsellors.edit.payout_destination.save') }}
                         </PrimaryButton>
                     </div>
                 </form>

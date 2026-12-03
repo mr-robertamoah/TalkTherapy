@@ -32,4 +32,21 @@ return [
         'spoken' => ':label: platform fee waived',
         'spoken_amount' => ':label: platform fee of :amount waived',
     ],
+    // SCRUM-485: the shared image picker (avatars, covers, logos); :label is the caller's name for the image
+    // ("avatar", "cover image", "logo"), :size the limit ("5MB").
+    'image_upload' => [
+        'add' => 'add :label',
+        'change' => 'change :label',
+        'remove' => 'remove :label',
+        'restore' => 'restore :label',
+        'none' => 'no :label',
+        'wrong_type' => ':label must be a jpg, png, or webp image.',
+        'too_big' => ':label must be smaller than :size.',
+    ],
+    // SCRUM-485: a pickable item (a case, language, religion...) with its options.
+    'preference_item' => [
+        'select' => 'select',
+        'show_details' => 'show details',
+        'no_details' => 'no detail/description for now',
+    ],
 ];

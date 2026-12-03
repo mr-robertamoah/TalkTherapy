@@ -6,6 +6,7 @@ import { useForm } from '@inertiajs/vue3'
 import InputError from '@/Components/InputError.vue'
 import InputLabel from '@/Components/InputLabel.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
+import { t } from '@/Support/i18n'
 
 const props = defineProps({
     retention: { type: Object, required: true }, // { days, defaultDays, options }
@@ -14,15 +15,17 @@ const props = defineProps({
 const form = useForm({ days: props.retention.days ?? '' })
 
 function describe(days) {
-    if (days === 365) return '1 year'
-    return `${days} days`
+    if (days === 365) return t('profile.notifications.retention.one_year')
+    return t('profile.notifications.retention.days', { days })
 }
 
-const defaultLabel = computed(() => (props.retention.defaultDays ? `The default (${describe(props.retention.defaultDays)})` : 'The default'))
+const defaultLabel = computed(() => (props.retention.defaultDays
+    ? t('profile.notifications.retention.default_of', { period: describe(props.retention.defaultDays) })
+    : t('profile.notifications.retention.default')))
 
 // The same number as the default, chosen here, stays even if the default changes later (review).
 function optionLabel(days) {
-    return days === props.retention.defaultDays ? `${describe(days)} (stays even if the default changes)` : describe(days)
+    return days === props.retention.defaultDays ? t('profile.notifications.retention.stays', { period: describe(days) }) : describe(days)
 }
 
 function save() {
@@ -34,16 +37,15 @@ function save() {
 <template>
     <section>
         <header>
-            <h2 class="text-lg font-medium text-gray-900">Notifications</h2>
+            <h2 class="text-lg font-medium text-gray-900">{{ t('profile.notifications.retention.title') }}</h2>
             <p class="mt-1 text-sm text-gray-600">
-                Choose how long your notifications, and your counsellor profile's, are kept. Older ones are deleted
-                for good. A "check in" support message from the TalkTherapy team is kept until you dismiss it.
+                {{ t('profile.notifications.retention.intro') }}
             </p>
         </header>
 
         <form class="mt-6 space-y-4" @submit.prevent="save">
             <div>
-                <InputLabel for="notification_retention" value="Keep my notifications for" />
+                <InputLabel for="notification_retention" :value="t('profile.notifications.retention.label')" />
                 <select
                     id="notification_retention"
                     v-model="form.days"
@@ -56,8 +58,8 @@ function save() {
             </div>
 
             <div class="flex items-center gap-4">
-                <PrimaryButton type="submit" :disabled="form.processing">Save</PrimaryButton>
-                <p v-if="form.recentlySuccessful" class="text-sm text-gray-600" role="status">Saved.</p>
+                <PrimaryButton type="submit" :disabled="form.processing">{{ t('profile.common.save') }}</PrimaryButton>
+                <p v-if="form.recentlySuccessful" class="text-sm text-gray-600" role="status">{{ t('profile.common.saved') }}</p>
             </div>
         </form>
     </section>

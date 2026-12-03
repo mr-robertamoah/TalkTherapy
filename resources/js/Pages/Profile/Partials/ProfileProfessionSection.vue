@@ -1,5 +1,6 @@
 <script setup>
 import CreateProfessionModal from '@/Components/CreateProfessionModal.vue';
+import { t } from '@/Support/i18n';
 import PreferenceItem from '@/Components/PreferenceItem.vue';
 import TextInput from '@/Components/TextInput.vue';
 import { watch } from 'vue';
@@ -95,22 +96,22 @@ function removeProfessionFromSelected() {
     <div v-bind="$attrs" class="overflow-hidden shadow-sm sm:rounded-lg my-8">
         <div class="p-6 text-gray-900">
             <div>
-                <div class="w-full text-justify capitalize mt-4 mb-1 text-lg font-medium text-gray-900">professions</div>
+                <div class="w-full text-justify capitalize mt-4 mb-1 text-lg font-medium text-gray-900">{{ t('profile.pickers.professions.title') }}</div>
                 <div class="text-sm text-justify text-gray-600 mb-4">
-                    This is a way to set your profession on this platform. This goes a long way to indicate to a potential client what it is to expect from you. <em class="font-bold">You can only select one profession.</em>
+                    {{ t('profile.pickers.professions.intro') }} <em class="font-bold">{{ t('profile.pickers.professions.intro_bold') }}</em>
                 </div>
-                <div class="text-sm text-center capitalize mb-2 font-bold">select</div>
-                <div class="text-sm text-center mb-2 text-gray-600">double click/tap to a profession to see options.</div>
+                <div class="text-sm text-center capitalize mb-2 font-bold">{{ t('profile.pickers.select') }}</div>
+                <div class="text-sm text-center mb-2 text-gray-600">{{ t('profile.pickers.professions.hint') }}</div>
                 <div class="p-2 flex justify-start items-start flex-col overflow-hidden my-2 mb-4">
                     <div
                         class="mb-4 rounded text-sm p-2 min-w-[200px] text-white bg-blue-400 text-center"
                     >
-                        <div>did not find what you are looking for?</div>
+                        <div>{{ t('profile.pickers.not_found') }}</div>
                         <div
                             @click="() => showModal = true"
-                            title="create a profession"
+                            :title="t('profile.pickers.professions.create')"
                             class="my-2 py-1 px-2 rounded bg-blue-600 text-blue-200 transition duration-75 cursor-pointer hover:text-white hover:bg-blue-800 w-fit mx-auto"
-                        >create it</div>
+                        >{{ t('profile.pickers.create') }}</div>
                     </div>
                     <div class="w-full p-2 flex justify-start items-center overflow-hidden overflow-x-auto" v-if="professions.length">
                         <PreferenceItem
@@ -123,26 +124,26 @@ function removeProfessionFromSelected() {
                             v-if="professionsPage != 0"
                             class="p-2 text-gray-500 transition duration-75 cursor-pointer hover:text-gray-700"
                             @click="() => getProfessions()"
-                            title="get more professions"
+                            :title="t('profile.pickers.professions.more')"
                         >...</div>
                     </div>
-                    <div v-else class="w-full text-center text-sm text-gray-600">no professions</div>
+                    <div v-else class="w-full text-center text-sm text-gray-600">{{ t('profile.pickers.professions.empty') }}</div>
                 </div>
                 <div
                     class="w-full text-center text-green-700 mt-8 mb-2"
                     v-if="loading"
-                >getting{{ professionsPage < 2 ? '' : ' more' }} professions...</div>
+                >{{ professionsPage < 2 ? t('profile.pickers.professions.getting') : t('profile.pickers.professions.getting_more') }}</div>
                 <div class="mb-8">
                     <TextInput
                         id="name"
                         type="text"
                         class="mt-1 block w-full max-w-[500px]"
                         v-model="professionsSearch"
-                        placeholder="search for professions"
+                        :placeholder="t('profile.pickers.professions.search')"
                     />
                 </div>
 
-                <div class="text-sm text-center capitalize mb-2 font-bold">selected profession</div>
+                <div class="text-sm text-center capitalize mb-2 font-bold">{{ t('profile.pickers.professions.selected') }}</div>
                 <div class="p-2 flex justify-start items-center overflow-hidden overflow-x-auto my-2">
                     
                     <div
@@ -152,12 +153,12 @@ function removeProfessionFromSelected() {
                         {{ selectedProfession.name }}
                         <div 
                             @click="removeProfessionFromSelected"
-                            :title="`remove ${selectedProfession.name}`"
+                            :title="t('profile.pickers.remove', { name: selectedProfession.name })"
                             class="absolute -top-2 -right-2 text-sm flex justify-center items-center transition duration-75 text-center rounded-full
                                 border-2 border-gray-800 bg-gray-300 text-gray-800 cursor-pointer w-6 h-6 hover:bg-gray-600 hover:text-white"
-                        >x</div>
+                        >{{ t('ui.close_mark') }}</div>
                     </div>
-                    <div v-else class="w-full text-center text-sm text-gray-600">no selected professions</div>
+                    <div v-else class="w-full text-center text-sm text-gray-600">{{ t('profile.pickers.professions.none_selected') }}</div>
                 </div>
             </div>
         </div>

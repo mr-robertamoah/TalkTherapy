@@ -58,6 +58,11 @@
         <p class="text-gray-400 text-sm">
           {{ t('layout.footer.copyright', { year: new Date().getFullYear() }) }}
         </p>
+        <!-- SCRUM-485: guests choose a language here; signed-in people use the profile's "Display language". -->
+        <FooterLocaleSwitcher
+          v-if="!$page.props.auth?.user && hasLocaleChoice($page.props.supportedLocales)"
+          class="mt-4 md:mt-0"
+        />
       </div>
     </div>
   </footer>
@@ -66,6 +71,8 @@
 <script setup>
 import { Link } from '@inertiajs/vue3'
 import ApplicationLogo from '@/Components/ApplicationLogo.vue'
+import FooterLocaleSwitcher from '@/Components/FooterLocaleSwitcher.vue'
+import { hasLocaleChoice } from '@/Support/localeOffer'
 import { t } from '@/Support/i18n'
 
 defineEmits(['contact-us'])

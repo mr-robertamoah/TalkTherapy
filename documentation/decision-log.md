@@ -14763,3 +14763,106 @@ User decisions (2026-11-27), and the judgment calls of the first slice (SCRUM-47
   `AdminLayout`'s `lang="en"` root on admin pages (as `Alert` does since SCRUM-483) -- give the badge root a `:lang`
   when a real translation ships or admin is localised. A placeholder with no value still reads "undefined"/"null",
   as the old template literals did.
+
+---
+
+## SCRUM-485 — display language setting, guest switcher, one-time offer and profile-settings strings (TT-9.3g, 2026-12-01)
+
+- **The offer is worded by the server, in the suggested language.** Only the active locale's lines are loaded in the
+  page, so the bar can't word itself in another one. `Locales::offer($suggested)` builds the lines with
+  `__('common.locale.offer.*', [], $suggested)` (plus `common.locale.change_failed` for a failed switch) and
+  `HandleInertiaRequestsV2` shares them as `localeOffer` -- a closure shared prop, evaluated on every full Inertia
+  response and `null` on normal pages (no suggestion); the cost is negligible and it runs no query. Until TT-9.3h adds
+  `lang/fr` / `lang/tw` the lines fall back to English; the language's name is always its own (`Français`). The bar's
+  `lang` is the language its text is really in (review fix): the suggested language's Intl tag only once it has the
+  offer's lines (`Lang::hasForLocale('common.locale.offer.question', ...)`), else `en`.
+- **"Answered" is its own cookie, set in the browser:** `tt_locale_offer=1` (a year, `SameSite=Lax`, `Secure` on https),
+  written by `resources/js/Support/localeOffer.js`. Not `tt_locale`, and not forgotten on sign-out, so a device that
+  answered is never asked again. It is client-only: the server never reads it and must never decide anything on it
+  (it isn't in `EncryptCookies::$except`, so it couldn't anyway; comments in `localeOffer.js` and `Locales.php`). It (simpler than reading it there: no `EncryptCookies`
+  exception, and the bar can hide the moment it's answered), so it holds only `1`. **Keep English saves nothing
+  else** -- no language on the account, no `tt_locale`. **Switch** writes the cookie, then `switchLocale()` (POST
+  /locale, reload); if the POST fails the cookie is removed again and the bar shows the (server-worded) failure line.
+- **When it shows** -- `shouldOfferLocale({ suggestedLocale, supportedLocales, offer, answered, routeName })`, a pure
+  function with Node tests: a suggestion exists (SetLocale: a guest with no `tt_locale`, or an account with no saved
+  language, whose browser's first language is an enabled non-English one), more than one language is enabled, the
+  suggestion is among them and the server's wording is for it, this device hasn't answered, and the page isn't an
+  urgent-help one. `hasLocaleChoice(supportedLocales)` (more than one enabled) is the one test for "is there a
+  language to choose", shared by the offer, the profile setting and the footer switcher. **No-offer routes:** every `help.*` route (the quick help chat page, `help.chat`, is the only page
+  among them) and `administrator.help_requests` (the urgent-help queue). The "I need help now" dialog is a modal over
+  ordinary pages, not a page, so it isn't covered by a route rule.
+- **Where it shows:** in the page's flow under the nav (after the email-verification and two-factor notices) in
+  `AuthenticatedLayout`, and at the top of `GuestLayout`'s full-height column (login, register...) -- inside it, with
+  the centred logo and card in a `flex-1` area below, so those pages don't grow by the bar's height and look as before
+  when it's hidden. After "Keep English" focus moves to the page's `<main id="main-content" tabindex="-1">` (added to
+  both layouts; `GuestLayout`'s centred area is now that `<main>`), not to `<body>`. A solid white bar, `border-gray-200`
+  + `shadow-sm`, no blur or translucency. Admin pages render through `AuthenticatedLayout` too, so an administrator
+  without a saved language would see it there as well -- accepted: it's the same one-time question, with its own
+  `lang`.
+- **Shared picker state:** `resources/js/Composables/useLocaleSwitch.js` (`selected`, `saving`, `failed`, `save`) --
+  the setting and the switcher had identical logic (review).
+- **The setting and the switcher:** "Display language" on the profile (`Profile/Partials/DisplayLanguageSection.vue`,
+  its own card after age verification) and, for guests only, a "Language" picker in the footer
+  (`FooterLocaleSwitcher.vue`). Both are a labelled `<select>` of the enabled locales, each option named in itself with
+  its `lang`, plus a submit button -- not change-on-select, which would reload the page while someone is still moving
+  through the options with the keyboard (WCAG 3.2.2). Both call `switchLocale()`; on failure `common.locale.
+  change_failed` shows (`role="alert"`), and nothing changes. The reload sets `<html lang>` from the server. Both only
+  render while `supportedLocales.length > 1`, so nothing is visible until TT-9.3h enables a second language.
+- **New English wording (no previous text existed):** `profile.display_language.*` ("Display language", an intro
+  line, "Language", "Save"), `common.locale.change` ("Change", the footer button), `common.locale.offer.*` ("Language
+  suggestion" as the bar's label, "Would you like to use TalkTherapy in :language?", "Switch", "Keep English").
+- **Group names:** `profile` for the profile page and everything it shows -- the partials, `SetPasswordPointer`,
+  `GuardianshipSection` with its `AddGuardianModal`, `AgeVerificationSection`, `TestimonialSection` with
+  `Create`/`UpdateTestimonialModal` (also on the counsellor profile), and the cases / languages-spoken / religions /
+  profession pickers (`profile.pickers`, with their four "create a ..." dialogs). The counsellor owner's edit dialogs
+  (`UpdateCounsellorContact` / `Information` / `Preferences` / `Images` / `Pricing` / `PayoutDestination`) and
+  `CreateLicensingAuthorityModal` went under `counsellors.edit` -- they belong to the counsellor profile, whose lines
+  are already in `counsellors`. `ui` gained the shared image picker (`ui.image_upload`, `:label` filled by the caller)
+  and the pickable item (`ui.preference_item`). The languages picker's keys say `languages_spoken`.
+- **Mechanical choices:** sentences split around a bold word or a link use `_start` / `_end` (or `_lead` / `_body`)
+  keys, one of them just "." (`profile.become_counsellor.need_end`); sentences the old templates built from optional
+  pieces ("... becomes your email{ 48 hours later}{ -- until then ...}.", "...{ two days later}{, and we'll let
+  your current address know}.", the notification channels' "{, for you and your counsellor profile}") became one
+  whole line per combination. Values the server sends (notification kinds and descriptions, `User` / `Counsellor` in
+  the testimonial dialog, the currency codes) are shown as they are. Option lists built in script (gender, pricing
+  scope, payout type, licensing-authority type) moved into `computed`s; the `Select` still sends the same upper-cased
+  values; the gender picker's choices are built from the same `profile.info.genders.*` lines as the details list
+  (values MALE / FEMALE / NON_BINARY as before, rendered English unchanged -- the Select capitalises either way).
+  `PreferenceItem`'s `action` prop now defaults to null and falls back to `ui.preference_item.select`, like
+  SCRUM-483's `BecomeCounsellorButton`. `ImageUploadField`'s size error gets the limit as a whole value
+  (`:size` = "5MB") rather than a placeholder glued to a unit. `AgeVerificationSection`'s `&times;` is now the `×`
+  character (same glyph). `CountrySelect` callers on these pages pass a translated placeholder and label; its own
+  English defaults stay for its other callers.
+- **Kept as is, for the translation pass (TT-9.3h):** "Are sure you want to delete this testimonial?", "This settings
+  helps us", "Please the name of the licensing authority.", "Please the type (...) the licensing authority.",
+  "Use strong password.", "What a potential patient should know about you", "#TalkTherapy app." -- wording unchanged
+  here, as the slice requires.
+- **Deferred (not in this slice):** `YourDataSection` (a Your Data card -- legal wording, stays English until
+  `legal_reviewed`, with Your Data); `LinkComponent` (each guardianship link in the add-guardian dialog; shared with the
+  other link dialogs); `CountrySelect`'s default placeholder / label and the country names (a bundled list, shared with
+  admin and help-now); the notification kinds and descriptions in "What you're told about" (worded by the server --
+  a server-side slice); messages the server words and these forms only show (validation errors, `errors.alert`
+  refusals). `Home.vue` stays warning-only in the raw-text lint. `UpdateOrganizationForm` still passes `label="logo"`
+  in English into the now-translated `ui.image_upload` lines (with the organisation pages' slice).
+- **Accepted (review):** the "I need help now" dialog is a modal over ordinary pages, so the route rule doesn't hide
+  the bar behind it; the answered flag is per device, shared by every account on it (it carries no language, only
+  that the question was answered). The offer's "is it English" check stays a literal `'en'`: the only default-locale
+  constant on the frontend (`format.js`'s `DEFAULT_LOCALE`) isn't exported.
+- **Raw-text lint:** every converted file, the new components, and the text-free ones they render (`CardActions`,
+  `Checkbox`, `Select`, `TextBox`) are in `ENFORCED`.
+- **Review outcome (2026-12-01):** security found nothing blocking; code review approved with suggestions, all applied
+  here (the bar's `lang`, the shared composable, `hasLocaleChoice`, gender options from one set of lines, the unused
+  `profile-display-language-id` anchor removed -- nothing referenced it, focus after "Keep English", a stricter
+  sign-out test, the guest layout, and the notes above).
+- **Shared-props snapshot:** `PostInteractionStarsTest`'s list of Home's props gained `localeOffer` (null there --
+  nothing about anyone else).
+- **Bundle:** main chunk 626.01 kB / 205.35 kB gzip before, 659.01 kB / 212.61 kB after (+~7.3 kB gzip, ~3.5%) --
+  `profile` and `counsellors.edit` ship with the app like every group (SCRUM-487 is the follow-up for page-only
+  groups).
+- **Tests:** `tests/Feature/DisplayLanguageTest.php` (the setting saves to the account and cookie and the next page --
+  `<html lang>` included -- is in it; switching back to English; the guest switcher saves the cookie only; a disabled
+  language is refused with nothing saved; the profile lists enabled locales named in themselves; the offer prop's
+  presence and wording -- English fallback, French lines when they exist, Twi as `ak` -- and its absence for English
+  only, an English browser, a language not on offer, a chosen cookie and an account with a saved language; the bar's
+  `lang` is `en` until the language has the offer's lines; signing out expires `tt_locale` and doesn't touch
+  `tt_locale_offer`). `tests/js/localeOffer.test.mjs` covers every show/hide condition and the cookie.

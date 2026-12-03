@@ -1,9 +1,9 @@
 <template>
     <section>
         <header>
-            <h2 class="text-lg font-medium text-gray-900">Testimonial</h2>
+            <h2 class="text-lg font-medium text-gray-900">{{ t('profile.testimonials.title') }}</h2>
 
-            <FormLoader :text="'getting testimonial'" :show="loading && !modalData.type"/>
+            <FormLoader :text="t('profile.testimonials.getting')" :show="loading && !modalData.type"/>
 
             <div 
                 v-if="testimonial"
@@ -20,21 +20,21 @@
 
             <template v-else>
                 <div v-if="computedCanAdd" class="text-sm text-gray-600 mt-2">
-                    No testimonials to show for now. If you feel this app has had an impact, do share a testimonial.
+                    {{ t('profile.testimonials.empty_own') }}
                 </div>
 
                 <div v-else class="text-sm text-gray-600 mt-2">
-                    No testimonials to show for now. You may have a look around the app and you may want to testify soon
+                    {{ t('profile.testimonials.empty') }}
                 </div>
 
                 <CardActions v-if="!loading && computedCanAdd">
-                    <PrimaryButton @click="() => showModal('add')">add testimonial</PrimaryButton>
+                    <PrimaryButton @click="() => showModal('add')">{{ t('profile.testimonials.add') }}</PrimaryButton>
                 </CardActions>
             </template>
 
             <CardActions v-if="!loading && computedIsByYou">
-                <PrimaryButton @click="() => showModal('update')">update</PrimaryButton>
-                <DangerButton @click="() => showModal('delete')">delete</DangerButton>
+                <PrimaryButton @click="() => showModal('update')">{{ t('profile.testimonials.update') }}</PrimaryButton>
+                <DangerButton @click="() => showModal('delete')">{{ t('profile.testimonials.delete') }}</DangerButton>
             </CardActions>
         </header>
 
@@ -51,13 +51,13 @@
             @close="closeModal"
         >
             <div>
-                <div class="text-red-700 text-center font-bold tracking-wide">Delete Testimonial</div>
+                <div class="text-red-700 text-center font-bold tracking-wide">{{ t('profile.testimonials.delete_title') }}</div>
                 <hr class="my-2">
-                <FormLoader :danger="true" :show="loading && modalData.type == 'delete'" :text="'deleting testimonial'"/>
-                <div class="text-red-700 my-4 w-[90%] mx-auto text-center">Are sure you want to delete this testimonial?</div>
+                <FormLoader :danger="true" :show="loading && modalData.type == 'delete'" :text="t('profile.testimonials.deleting')"/>
+                <div class="text-red-700 my-4 w-[90%] mx-auto text-center">{{ t('profile.testimonials.delete_confirm') }}</div>
                 <div class="flex p-4 items-center justify-end mx-auto w-[90%] md:w-[75%]">
-                    <PrimaryButton @click="closeModal">cancel</PrimaryButton>
-                    <DangerButton class="ml-2" @click="deleteTestimonial">delete</DangerButton>
+                    <PrimaryButton @click="closeModal">{{ t('profile.testimonials.cancel') }}</PrimaryButton>
+                    <DangerButton class="ml-2" @click="deleteTestimonial">{{ t('profile.testimonials.delete') }}</DangerButton>
                 </div>
             </div>
         </MiniModal>
@@ -97,6 +97,7 @@ import { computed } from 'vue';
 import PrimaryButton from './PrimaryButton.vue';
 import CardActions from './CardActions.vue';
 import { usePage } from '@inertiajs/vue3';
+import { t } from '@/Support/i18n';
 
 const { goToLogin } = useAuth()
 const { modalData, showModal, closeModal } = useModal()
@@ -150,7 +151,7 @@ async function getTestimonial() {
             }
 
             setFailedAlertData({
-                message: 'Something unfortunate happened. Please try again later.',
+                message: t('common.errors.try_later'),
             })
         })
 
@@ -166,7 +167,7 @@ async function deleteTestimonial() {
             console.log(res)
             
             setSuccessAlertData({
-                message: 'Your testimonial has been successfully deleted.',
+                message: t('profile.testimonials.deleted'),
             })
 
             testimonial.value = null
@@ -189,7 +190,7 @@ async function deleteTestimonial() {
             }
 
             setFailedAlertData({
-                message: 'Something unfortunate happened. Please try again later.',
+                message: t('common.errors.try_later'),
             })
         })
         .finally(() => {

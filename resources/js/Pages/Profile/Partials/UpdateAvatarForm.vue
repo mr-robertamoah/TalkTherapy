@@ -2,6 +2,7 @@
 import ImageUploadField from '@/Components/ImageUploadField.vue';
 import { useForm, usePage } from '@inertiajs/vue3';
 import { computed, watch } from 'vue';
+import { t } from '@/Support/i18n';
 
 // Avatar has its own dedicated self-service endpoint (SCRUM-182/TT-10.6), decoupled from the
 // other profile fields UpdateProfileInformationForm.vue manages -- so unlike that combined form,
@@ -47,12 +48,12 @@ watch(() => form.deleteAvatar, (value) => {
             :existing-url="currentUser?.avatar ?? ''"
             shape="circle"
             :size="100"
-            label="avatar"
+            :label="t('profile.avatar.label')"
             input-id="user-avatar"
             :error="form.errors.avatar"
             :disabled="form.processing"
             dark
         />
-        <p v-if="form.processing" class="text-xs text-white/80">saving...</p>
+        <p v-if="form.processing" class="text-xs text-white/80">{{ t('profile.avatar.saving') }}</p>
     </div>
 </template>

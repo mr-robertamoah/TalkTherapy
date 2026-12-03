@@ -83,6 +83,8 @@ class HandleInertiaRequestsV2 extends Middleware
             'locale' => app()->getLocale(),
             'supportedLocales' => Locales::options(),
             'suggestedLocale' => $request->attributes->get(SetLocale::SUGGESTED),
+            // SCRUM-485 (TT-9.3g): the one-time offer's lines, worded in the suggested language; null without a suggestion.
+            'localeOffer' => fn () => Locales::offer($request->attributes->get(SetLocale::SUGGESTED)),
             // TT-3.1c/SCRUM-276: which VideoProviderInterface adapter is active, so the frontend
             // knows which provider SDK to dynamically import on join -- a deployment-level value,
             // not per-therapy/session, so it's shared globally like supportedCurrencies above
