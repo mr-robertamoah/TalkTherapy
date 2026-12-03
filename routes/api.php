@@ -78,7 +78,8 @@ Route::get('/counsellors', [CounsellorController::class, 'getCounsellors'])->nam
 
 Route::get('/testimonials', [TestimonialController::class, 'getTestimonials'])->name('api.testimonials');
 
-Route::post('/contacts', [ContactController::class, 'createContact'])->name('api.contacts.create');
+// Public (guests can write), so it's throttled as abuse protection.
+Route::post('/contacts', [ContactController::class, 'createContact'])->name('api.contacts.create')->middleware('throttle:5,1,api.contacts.create');
 
 // Unauthenticated by design -- Paystack's server calls this directly, not a browser. Trust
 // boundary is the signature check inside TransactionService::handleWebhook(), not auth:sanctum.
