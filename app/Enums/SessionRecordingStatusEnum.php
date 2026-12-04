@@ -17,6 +17,13 @@ enum SessionRecordingStatusEnum: string
 {
     use EnumTrait;
 
+    // SCRUM-491 (TT-3.4d): the only statuses the two people are ever told (publicStatus()).
+    public const PUBLIC_REQUESTED = 'requested';
+
+    public const PUBLIC_RECORDING = 'recording';
+
+    public const PUBLIC_NOT_RECORDING = 'not_recording';
+
     case requested = 'REQUESTED';
     case consenting = 'CONSENTING';
     case starting = 'STARTING';
@@ -47,6 +54,18 @@ enum SessionRecordingStatusEnum: string
     public static function valuesOf(array $statuses): array
     {
         return array_map(fn (self $status) => $status->value, $statuses);
+    }
+
+    // SCRUM-491 (TT-3.4d): asked for or starting => requested; running => recording; anything else (stopping,
+    // processing, available, deleted, not_recorded, failed) => not_recording. A decline and no answer both stay
+    // requested until the window runs out, then not_recording.
+    public function publicStatus(): string
+    {
+        return match ($this) {
+            self::requested, self::consenting, self::starting => self::PUBLIC_REQUESTED,
+            self::recording => self::PUBLIC_RECORDING,
+            default => self::PUBLIC_NOT_RECORDING,
+        };
     }
 
     public function isTerminal(): bool

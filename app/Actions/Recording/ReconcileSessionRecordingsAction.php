@@ -7,6 +7,7 @@ use App\Contracts\RecordingProviderInterface;
 use App\DTOs\Recording\ProviderRecording;
 use App\DTOs\Recording\RecordingStatusDTO;
 use App\Enums\RecordingProviderStateEnum;
+use App\Enums\SessionRecordingConsentDecisionEnum;
 use App\Enums\SessionRecordingStatusEnum;
 use App\Models\SessionRecording;
 use App\Models\VideoSession;
@@ -48,6 +49,11 @@ use Throwable;
 //    recordings past their start are secured again (enable_recording cleared and read back).
 //
 // At most video.recording.reconcile_max_provider_calls provider calls per run, and a 429 ends the run.
+//
+// SCRUM-491 (TT-3.4d), first and for every provider: requests to record whose window closed are not_recorded
+// (ExpireSessionRecordingRequestsAction -- the backstop to the delayed ExpireSessionRecordingRequestJob), and any
+// recording not yet deleted in a session where someone withdrew is stopped and deleted (the backstop to a withdrawal
+// whose delete failed). Neither calls through the run's provider budget: they are the safe direction.
 class ReconcileSessionRecordingsAction extends Action
 {
     private const WORKING = [
@@ -70,7 +76,7 @@ class ReconcileSessionRecordingsAction extends Action
     private array $counts = [
         'adopted' => 0, 'unknownDiscarded' => 0, 'unstoppable' => 0, 'foreignIgnored' => 0, 'ambiguous' => 0,
         'providerCopiesDeleted' => 0, 'stoppedSwitchedOff' => 0, 'settled' => 0, 'awaitingProvider' => 0, 'failed' => 0,
-        'roomsSecured' => 0, 'errors' => 0,
+        'roomsSecured' => 0, 'expired' => 0, 'withdrawnDeleted' => 0, 'errors' => 0,
     ];
 
     /** @var list<int> recordings whose provider copy was found still running this run */
@@ -85,6 +91,8 @@ class ReconcileSessionRecordingsAction extends Action
     {
         $providers = app(RecordingProviders::class);
         $recordingOn = SessionRecordingFeature::isOn();
+
+        $this->settleConsent();
 
         try {
             foreach ($this->providersInUse() as $name) {
@@ -115,6 +123,35 @@ class ReconcileSessionRecordingsAction extends Action
         }
 
         return $this->counts;
+    }
+
+    // SCRUM-491: expired requests, and withdrawn sessions' recordings not deleted yet.
+    private function settleConsent(): void
+    {
+        try {
+            $this->counts['expired'] += ExpireSessionRecordingRequestsAction::new()->execute();
+        } catch (Throwable $exception) {
+            $this->counts['errors']++;
+            Log::warning('Could not end expired requests to record.', ['error' => class_basename($exception)]);
+        }
+
+        $withdrawn = SessionRecording::query()
+            ->where('status', '!=', SessionRecordingStatusEnum::deleted->value)
+            ->whereExists(fn ($consents) => $consents
+                ->from('session_recording_consents')
+                ->whereColumn('session_recording_consents.session_id', 'session_recordings.session_id')
+                ->where('decision', SessionRecordingConsentDecisionEnum::withdraw->value))
+            ->distinct()
+            ->pluck('session_id');
+
+        foreach ($withdrawn as $sessionId) {
+            try {
+                $this->counts['withdrawnDeleted'] += WithdrawSessionRecordingConsentAction::new()->deleteSessionRecordings((int) $sessionId);
+            } catch (Throwable $exception) {
+                $this->counts['errors']++;
+                Log::warning('Could not delete a withdrawn session\'s recordings.', ['session_id' => $sessionId, 'error' => class_basename($exception)]);
+            }
+        }
     }
 
     // The configured provider (for recordings we may not hold at all), plus any other a recording still needs

@@ -89,6 +89,15 @@ class SessionRecordingConsent extends Model
             ->exists();
     }
 
+    // SCRUM-491 (TT-3.4d): this person's current answer is an agreement naming THIS recording (an agreement to an
+    // earlier recording in the session doesn't count -- consent is per recording).
+    public static function hasAgreedTo(SessionRecording $recording, int $userId): bool
+    {
+        $answer = static::currentFor($recording->session_id, $userId);
+
+        return $answer?->isAgreement() && (int) $answer->session_recording_id === (int) $recording->id;
+    }
+
     public function isAgreement(): bool
     {
         return $this->decision === SessionRecordingConsentDecisionEnum::agree;

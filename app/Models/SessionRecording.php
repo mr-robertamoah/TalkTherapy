@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\SessionRecordingDeletionReasonEnum;
 use App\Enums\SessionRecordingStatusEnum;
+use App\Events\SessionRecordingChangedEvent;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -14,7 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class SessionRecording extends Model
 {
     protected $fillable = [
-        'video_session_id', 'session_id', 'requested_by_user_id', 'status', 'provider', 'provider_recording_id',
+        'video_session_id', 'session_id', 'requested_by_user_id', 'status', 'consent_expires_at', 'consented_at', 'provider', 'provider_recording_id',
         'provider_instance_id', 'start_sent_at', 'disk', 'path', 'duration_seconds', 'provider_ready_at', 'stop_requested_at', 'available_at', 'expires_at',
         'deleted_at', 'deletion_reason', 'provider_deleted_at',
     ];
@@ -23,6 +24,8 @@ class SessionRecording extends Model
         'status' => SessionRecordingStatusEnum::class,
         'deletion_reason' => SessionRecordingDeletionReasonEnum::class,
         'duration_seconds' => 'integer',
+        'consent_expires_at' => 'datetime',
+        'consented_at' => 'datetime',
         'start_sent_at' => 'datetime',
         'provider_ready_at' => 'datetime',
         'stop_requested_at' => 'datetime',
@@ -52,6 +55,45 @@ class SessionRecording extends Model
         return $this->hasMany(SessionRecordingConsent::class);
     }
 
+    // SCRUM-491 (TT-3.4d): a request still waiting for answers: consenting, nobody asked to stop it, the second
+    // agreement not in yet, and its window still open.
+    public function isAwaitingConsent(): bool
+    {
+        return $this->status === SessionRecordingStatusEnum::consenting
+            && ! $this->stop_requested_at && ! $this->consented_at
+            && $this->consent_expires_at?->isFuture();
+    }
+
+    // SCRUM-491 (TT-3.4d): what the two people in a session are told about its recording -- one of three words, from
+    // the statuses alone (never who asked, answered or withdrew): 'recording' while one is running, 'requested' while
+    // one is asked for or starting, otherwise 'not_recording'.
+    public static function publicStatusForSession(int $sessionId): string
+    {
+        $public = static::query()
+            ->where('session_id', $sessionId)
+            ->whereNonTerminal()
+            ->pluck('status')
+            ->map(fn (SessionRecordingStatusEnum $status) => $status->publicStatus());
+
+        foreach ([SessionRecordingStatusEnum::PUBLIC_RECORDING, SessionRecordingStatusEnum::PUBLIC_REQUESTED] as $status) {
+            if ($public->contains($status)) {
+                return $status;
+            }
+        }
+
+        return SessionRecordingStatusEnum::PUBLIC_NOT_RECORDING;
+    }
+
+    // SCRUM-491: the live update, after commit, when the session's public status is no longer $before.
+    public static function announceIfChanged(int $sessionId, string $before): void
+    {
+        $after = static::publicStatusForSession($sessionId);
+
+        if ($after !== $before) {
+            SessionRecordingChangedEvent::sendAfterCommit($sessionId, $after);
+        }
+    }
+
     public function isTerminal(): bool
     {
         return $this->status->isTerminal();
@@ -65,9 +107,14 @@ class SessionRecording extends Model
     // SCRUM-490 (TT-3.4c): every status change is a conditional update -- this row, only while its status is one of
     // $from (and $constrain's extra conditions hold) -- so two workers racing over one recording can't both move it.
     // True when this call moved it. Refreshes this instance either way.
+    //
+    // SCRUM-491 (TT-3.4d): every status change passes here, so this is where the session's live update is sent from
+    // (SessionRecordingChangedEvent, after commit, only when the public status changed).
     /** @param  list<SessionRecordingStatusEnum>  $from */
     public function transition(array $from, SessionRecordingStatusEnum $to, array $attributes = [], ?callable $constrain = null): bool
     {
+        $before = static::publicStatusForSession($this->session_id);
+
         $query = static::query()
             ->whereKey($this->getKey())
             ->whereIn('status', SessionRecordingStatusEnum::valuesOf($from));
@@ -79,6 +126,10 @@ class SessionRecording extends Model
         $moved = $query->update(['status' => $to->value] + $attributes) === 1;
 
         $this->refresh();
+
+        if ($moved) {
+            static::announceIfChanged($this->session_id, $before);
+        }
 
         return $moved;
     }

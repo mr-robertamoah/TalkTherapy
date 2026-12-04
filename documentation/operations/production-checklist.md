@@ -251,6 +251,17 @@ Check every item before going live.
     needs the room's `enable_recording` and that setting it to `null` clears it.
   - Migration `2026_12_21_100000` only adds two nullable columns (`start_sent_at`, `provider_ready_at`); safe to roll
     back with `--path=` (they're only reconciler bookkeeping).
+- [ ] **Session recording consent flow (SCRUM-491):**
+  - New routes `POST /sessions/{id}/video/recording` (ask, counsellor only, 6/min), `.../recording/{recordingId}/agree`
+    (20/min) and `.../recording/withdraw` (20/min), each on its own throttle counter. All refuse while recording is off
+    except withdraw, which never depends on `RECORDING_ENABLED`.
+  - `RECORDING_CONSENT_WINDOW_SECONDS` (30-600, default 120): how long a request to record waits for both agreements
+    before it ends as not recorded. Safe at the default.
+  - A request's expiry is a delayed queue job (`ExpireSessionRecordingRequestJob`), so the queue worker must run;
+    `recordings:reconcile` sweeps up any it missed (and deletes the recordings of any session where someone withdrew
+    but the delete failed).
+  - Migration `2026_12_22_100000` only adds two nullable columns (`consent_expires_at`, `consented_at`) and an index;
+    safe to roll back with `--path=` before recording is live.
 - [ ] **Video against a real provider (SCRUM-317):** before launch, work through
   `documentation/operations/video-real-provider-checklist.md` on the provider being deployed.
 - [ ] **Platform fee waivers (SCRUM-467):**

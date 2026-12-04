@@ -15369,3 +15369,66 @@ SCRUM-490 security re-check fixes (N1-N5):
   has finished.
 - **Room read-back:** `false`, `""` and `null`/absent all count as a cleared `enable_recording` (Daily's form is
   UNVERIFIED -- SCRUM-317 item 13), so a `false` can't log critical on every run.
+
+### SCRUM-491 (TT-3.4d): consent flow and withdrawal, backend (2026-12-04)
+
+- **Routes** (`SessionRecordingController`, each on its own throttle counter, apart from `video-provider` so a
+  withdrawal can't be refused because join/end used up a shared allowance): `POST /sessions/{id}/video/recording` (ask,
+  6/min), `.../recording/{recordingId}/agree` (20/min), `.../recording/withdraw` (20/min). An unknown session, and
+  anyone who isn't allowed, gets the video gate's generic denial ("You are not allowed to join this session.").
+- **Asking is not agreeing.** Decision: the counsellor's ask creates the request with nobody's agreement; the
+  counsellor presses agree like the client. Two explicit acts by two people is the plainest reading of "both must
+  agree", and it keeps one code path for an agreement. Only the session's counsellor may ask -- the client, a guardian,
+  an administrator and strangers all get the generic denial (taken literally from the ticket rather than giving the
+  client a "only the counsellor can ask" message). The ask runs the eligibility gate (so `isOn()`), then under the
+  session's row lock (`VideoJoinLock::lockSessionRows`, the lock a withdrawal and each agreement take) refuses a session
+  with a withdrawal ("Recording has been turned off for the rest of this session.") and one with no open call. The
+  request is created straight as `consenting` (`requested` stays unused: there's no step between asking and asking for
+  answers) with `consent_expires_at`. Idempotent: while the call has a recording in progress, that one is returned; a
+  concurrent ask that loses the unique-index insert returns the winner's; a request whose window has closed but wasn't
+  swept yet is ended and replaced.
+- **Agreeing:** the gate again (generic denial for a non-participant, "Recording is not available." when switched off),
+  the recording looked up only among the session's own (`where session_id`, never a bare id), and under the row lock:
+  no withdrawal, still open (consenting, no stop asked for, inside its window), then
+  `SessionRecordingConsent::record(..., agree, $recording)`. The agreement that completes the pair sets the new
+  `consented_at` by conditional update and queues `StartSessionRecordingJob` once, after commit (the start re-checks
+  everything). Agreeing again is a no-op. Agreements are per recording: an agreement to an earlier request doesn't
+  count.
+- **Decline is indistinguishable from no answer.** There is no decline endpoint at all: a "Don't record" press in the
+  UI (slice e) only closes the prompt. A request without both agreements stays `consenting` until `consent_expires_at`,
+  then becomes `not_recorded` -- the same status, at the same time, with the same broadcasts, whoever did or didn't
+  answer (tested as exactly that comparison). Slice e has to remember a dismissed prompt client-side (the join payload
+  still lists the request until it expires).
+- **Expiry window:** `video.recording.consent_window_seconds` (`RECORDING_CONSENT_WINDOW_SECONDS`, default 120, valid
+  30-600, anything else 120 -- the same parse as the retention days). Ended by `ExpireSessionRecordingRequestJob`,
+  queued with the window as its delay (a no-op if run early, so the sync queue is harmless), with the reconciler's
+  five-minute run as the backstop (new first step, provider-independent, not counted against its provider-call budget).
+  New migration `2026_12_22_100000`: `consent_expires_at`, `consented_at` and an index. A request both agreed to no
+  longer expires on its window (the start may land just after), but is `not_recorded` once its start has been missing
+  for `reconcile_after_minutes` (a lost job must not hold the call's one active-recording slot).
+- **Withdrawal ends recording for the session**, by either person, at any status (consenting through available), during
+  or after the session, never gated on `isOn()` or the eligibility gate -- only on being the 1:1 therapy's client or
+  counsellor. Under the row lock a withdraw row via `record()` (not repeated by the same person); then, for every
+  recording of the session not already deleted -- earlier calls' included -- `StopSessionRecordingAction` (so
+  `stop_requested_at` is set and a start in flight abandons) and `DeleteSessionRecordingAction` with
+  `consent_withdrawn`. A withdrawal before anything was asked is allowed and blocks later asks too. A delete that fails
+  is logged and retried by the reconciler (also a new step: every session with a withdrawal and a recording not yet
+  deleted). A provider copy that becomes ready after a withdrawal is deleted by the reconciler as a dead row's copy,
+  never brought back (tested).
+- **The call ending stops recording, keeping it:** `EndVideoSessionAction` (before the room ends) and
+  `RemovePersonFromLiveCallsAction` (after an eject) run the new `StopVideoSessionRecordingsAction`: a normal stop --
+  running -> processing, an open request -> not_recorded, starting -> abandoned by the start. Never throws; a provider
+  failure is retried by `StopSessionRecordingJob`. Not done on a person's own leave (the call goes on).
+- **Public status mapping** (`SessionRecordingStatusEnum::publicStatus()`): requested, consenting, starting =>
+  `requested`; recording => `recording`; everything else => `not_recording`. The session's status is the strongest
+  among its in-progress recordings (recording > requested > not_recording), so a late change to an earlier call's
+  recording can't announce `not_recording` over a running one.
+- **Live update:** `SessionRecordingChangedEvent`, `video-session.recording-changed` on `sessions.{id}`, payload exactly
+  `{status}`. Sent from `SessionRecording::transition()` (every status change passes there) and the ask, after commit,
+  only when the session's public status changed -- so consenting -> starting sends nothing and a decline sends nothing.
+- **Join payload:** a `recording` key -- `status`, `canAsk` (the session's counsellor, the gate passes, no withdrawal)
+  and `pendingConsent` (`{recordingId, wordingVersion}` for an open request the joiner hasn't agreed to, else null).
+  Only about the joiner: the counsellor's stays pending after the client agrees.
+- **Not in this slice:** no UI (slice e); no re-ask cooldown beyond the 6/min throttle (a counsellor can ask again right
+  after a request expires -- slice e may want a pause); a session marked ended without the call being ended doesn't
+  stop recording here (the start's gate refuses new ones; the call's own end does stop it).

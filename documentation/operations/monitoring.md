@@ -322,7 +322,7 @@ these server-side waits on a Reverb terminate API that works with private channe
   The same `reset_id` repeating means a stuck row -- look at it, or cancel it (`user:two-factor-reset <user> --cancel`).
 - `The two-factor reset sweep failed.` (error): the whole sweep threw -- no reset is applying. Alert on two in a row.
 
-## Session recording (SCRUM-490)
+## Session recording (SCRUM-490, SCRUM-491)
 
 Recording is off by default (`RECORDING_ENABLED`), but `recordings:reconcile` runs every 5 minutes whenever the video
 provider supports recording (see `production-checklist.md`). Until recording is switched on in production, any of the
@@ -348,5 +348,9 @@ lines below other than the info lines is unexpected.
 | error | `A session recording could not be started at the provider.` | `StartSessionRecordingAction` | The start call failed; the recording is `failed` (not retried). | More than a few a day: check Daily. |
 | error | `A session recording could not be stopped at the provider; the reconciler will keep trying.` | `StopSessionRecordingJob::failed()` | Every retry failed; the recording may still be running at Daily. | Any: check the call; the reconciler re-sends the stop every run. |
 | error | `The session recording reconciler failed.` | `routes/console.php` (`onFailure`) | The whole run threw. | Two runs in a row. |
-| info | `Session recordings reconciled.` | reconciler | The run's counts (`adopted`, `unknownDiscarded`, `unstoppable`, `foreignIgnored`, `ambiguous`, `providerCopiesDeleted`, `stoppedSwitchedOff`, `settled`, `awaitingProvider`, `failed`, `roomsSecured`, `errors`). | Dashboard. `foreignIgnored` above 0 in production means another environment shares the Daily domain -- break the "one domain per environment" rule's cause. |
+| info | `Session recordings reconciled.` | reconciler | The run's counts (`adopted`, `unknownDiscarded`, `unstoppable`, `foreignIgnored`, `ambiguous`, `providerCopiesDeleted`, `stoppedSwitchedOff`, `settled`, `awaitingProvider`, `failed`, `roomsSecured`, `expired`, `withdrawnDeleted`, `errors`; `expired` and `withdrawnDeleted` since SCRUM-491). | Dashboard. `foreignIgnored` above 0 in production means another environment shares the Daily domain -- break the "one domain per environment" rule's cause. |
 | info | `The recording provider lists recordings outside this environment's rooms; they were left alone.` | reconciler | Once a day. | As `foreignIgnored`. |
+| error | `A withdrawn session recording could not be deleted yet; the reconciler will retry.` | `WithdrawSessionRecordingConsentAction` (SCRUM-491) | Someone withdrew and a recording of the session couldn't be deleted (usually our file on the disk; context: `session_recording_id`). The withdrawal itself is saved; the reconciler retries every run. | **Any production occurrence:** a withdrawn recording still exists -- check the disk; the same id twice means the retry fails too. |
+| warning | `A withdrawn session recording could not be stopped at the provider; it is deleted anyway.` | `WithdrawSessionRecordingConsentAction` (SCRUM-491) | The stop failed; the delete path stops it again and the reconciler after that. | A spike only. |
+| warning | `A session recording could not be stopped when its call ended; retrying from the queue.` | `StopVideoSessionRecordingsAction` (SCRUM-491) | Ending the call or taking a person out couldn't stop the recording at the provider; `StopSessionRecordingJob` retries it. | A spike only; the job's own error line follows if every retry fails. |
+| warning | `Could not end expired requests to record.` / `Could not delete a withdrawn session's recordings.` | reconciler (SCRUM-491) | The consent sweep threw (context names the session); retried every run. | Two runs in a row. |

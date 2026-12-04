@@ -63,6 +63,12 @@ return [
         // Outside local/testing, recording on Daily stays off without it.
         'webhook_secret' => env('RECORDING_WEBHOOK_SECRET', ''),
 
+        // SCRUM-491 (TT-3.4d): how long a request to record stays open for both people's answers, in seconds. A
+        // request nobody (or only one person) agreed to becomes not_recorded when this runs out -- a decline is never
+        // sent, so declining and not answering end the same way at the same time. 30-600; anything else (blank, 0, a
+        // typo) is the default of 120.
+        'consent_window_seconds' => ($recordingWindow = (int) env('RECORDING_CONSENT_WINDOW_SECONDS', 120)) >= 30 && $recordingWindow <= 600 ? $recordingWindow : 120,
+
         // SCRUM-490 (TT-3.4c): the longest a recording may run, sent with every provider start (Daily's own default is
         // about four hours). 900-10800 seconds; anything else (blank, 0, a typo) is the default of 90 minutes.
         'max_duration_seconds' => ($recordingMax = (int) env('RECORDING_MAX_DURATION_SECONDS', 5400)) >= 900 && $recordingMax <= 10800 ? $recordingMax : 5400,

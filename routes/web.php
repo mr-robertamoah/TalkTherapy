@@ -49,6 +49,7 @@ use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\SafetyFlagController;
 use App\Http\Controllers\SafetyNoticeController;
 use App\Http\Controllers\SessionController;
+use App\Http\Controllers\SessionRecordingController;
 use App\Http\Controllers\SuspensionController;
 use App\Http\Controllers\TherapyController;
 use App\Http\Controllers\TransactionController;
@@ -361,6 +362,12 @@ Route::middleware('auth')->group(function () {
     // TT-3.2f-h/SCRUM-325: a periodic background ping -- its own named limiter so it never eats
     // into the per-user `throttle:N,1` bucket join/raise/grant share (SCRUM-323 security F6).
     Route::post('/sessions/{sessionId}/video/speaking-activity', [VideoSessionController::class, 'speakingActivity'])->name('sessions.video.speaking_activity')->middleware('throttle:video-speaking-activity');
+    // SCRUM-491 (TT-3.4d): recording consent. Each its own counter, apart from `video-provider` -- a withdrawal must
+    // never be refused because join/end used up a shared allowance. Asking is the tightest (it puts a question to the
+    // client); there is no decline route (not agreeing is the decline).
+    Route::post('/sessions/{sessionId}/video/recording', [SessionRecordingController::class, 'ask'])->name('sessions.video.recording.ask')->middleware('throttle:6,1,sessions.video.recording.ask');
+    Route::post('/sessions/{sessionId}/video/recording/{recordingId}/agree', [SessionRecordingController::class, 'agree'])->name('sessions.video.recording.agree')->whereNumber('recordingId')->middleware('throttle:20,1,sessions.video.recording.agree');
+    Route::post('/sessions/{sessionId}/video/recording/withdraw', [SessionRecordingController::class, 'withdraw'])->name('sessions.video.recording.withdraw')->middleware('throttle:20,1,sessions.video.recording.withdraw');
 
     // throttle: this calls out to Paystack's own API per request, on top of being a real
     // money-initiation endpoint -- unlike most routes here, an unthrottled version is a genuine

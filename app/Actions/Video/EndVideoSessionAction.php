@@ -3,6 +3,7 @@
 namespace App\Actions\Video;
 
 use App\Actions\Action;
+use App\Actions\Recording\StopVideoSessionRecordingsAction;
 use App\Contracts\VideoProviderInterface;
 use App\Events\VideoSessionStatusChangedEvent;
 use App\Exceptions\VideoException;
@@ -55,6 +56,10 @@ class EndVideoSessionAction extends Action
         }
 
         $videoSession->participants()->whereNull('left_at')->update(['left_at' => now()]);
+
+        // SCRUM-491 (TT-3.4d): ending the call stops its recording -- a normal stop, so a running one is kept. Before
+        // the room goes, and never throws (a failed stop is retried from the queue).
+        StopVideoSessionRecordingsAction::new()->execute($videoSession);
 
         // Best-effort -- a provider-side failure here must never block marking the room ended
         // locally (see VideoProviderInterface::endRoom()'s own contract). TT-3.1c/SCRUM-276 QA
