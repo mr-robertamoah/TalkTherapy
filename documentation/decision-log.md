@@ -15030,3 +15030,85 @@ still defaults to `en`.
   - Docs/comments: the six notifications with a literal English greeting listed in the feature doc's "Still owed";
     stale `Lang::get('Hello!')` examples updated; `isGated()` noted as public on purpose; the Twi date test's header
     corrected (separate imports only separate this file's scenarios) and its real-`ak` block labelled a control.
+
+---
+
+## SCRUM-29 (TT-3.4): session recording -- planning and spike (SCRUM-488)
+
+Planned 2026-12-04 through `/start-feature` (product-owner, project-manager, architect); the user's decisions below.
+TT-3.4a (SCRUM-488) is the docs-only research spike: `documentation/operations/session-recording-providers.md`.
+
+User decisions (2026-12-04):
+
+- **MVP scope:** 1:1 adult therapy sessions only, audio only. Never minors (either side), anonymous therapies, urgent
+  help chats or group sessions -- the server refuses them, not just the UI.
+- **Consent:** the counsellor asks; both people must agree, per session, to the current versioned wording. Consent
+  lasts for that Session; a withdrawal by either person ends it for the rest of the Session (no re-asking).
+- **A decline looks like no answer:** one `not_recorded` outcome for both, and the request stays open until a fixed
+  expiry, so neither the outcome nor its timing tells the counsellor the client said no.
+- **Withdrawal** stops the recording and deletes the whole session's recording, through one shared delete path.
+- **Purpose is client listen-back, but configurable** in `config/video.php`: who may play (default client and
+  counsellor; admins only through the complaint-review unlock, as a separate setting, logged as an admin content read)
+  and the retention days (default 30, bounded). Changing either is a config change with its reasoning logged here, not
+  a code change.
+- **Built now, switched off:** behind `RECORDING_ENABLED` (default off) until SCRUM-364's legal review covers the
+  recording wording.
+- **Storage deferred:** our copy goes on a private `session_recordings` disk (local driver now, S3-compatible later).
+  The production bucket is TT-3.4h with the deployment decision -- the user: "leave the aws work for now".
+- **Chime recording unsupported** until that AWS decision (`UnsupportedRecordingProvider`; the eligibility gate
+  refuses when Chime is the active provider).
+
+Architect's design choices:
+
+- **A separate `RecordingProviderInterface`** (start, stop, status, artifact, deleteProviderCopy,
+  listProviderRecordings), bound from the same `video.provider` setting -- not new methods on `VideoProviderInterface`,
+  which every video adapter would then have to stub.
+- **No reuse of `video_consents`:** that table is guardian consent for a minor's video, polymorphic to Therapy or
+  Session, with WATCH/SPEAK levels. Recording consent is per person, per session, with a wording version, so it gets
+  its own append-only `session_recording_consents`; each person's current answer is their latest row.
+- **At most one active recording per video session,** enforced by the database (stored generated column + unique index).
+- **Reconciler first, webhook as trigger:** a scheduled `ReconcileSessionRecordingsAction` (`SchedulerOnce`) is the
+  source of truth -- it settles stuck recordings and deletes any provider recording we have no row for. Daily's
+  webhook only dispatches that work sooner.
+- **Streaming playback through the app:** a `URL::temporarySignedRoute` link valid for 5 minutes or less, access
+  re-checked on every request, `Content-Disposition: inline` with Range support. Daily's own access links are never
+  given to a browser.
+- **Recording never touches billing:** session status, attendance and earnings unchanged (regression test in TT-3.4c).
+
+Slicing (SCRUM-29, 8 parts; estimate ~43–45 pts for a–g, plus 5–8 for h; re-scoped from 8):
+**a** SCRUM-488 spike (this); **b** SCRUM-489 data model, eligibility gate, config and flag; **c** SCRUM-490
+`RecordingProviderInterface`, fake and Daily providers, reconciler; **d** SCRUM-491 consent flow and withdrawal
+(backend; security review mandatory); **e** SCRUM-492 recording UI; **f** SCRUM-493 playback, access log, retention,
+deletion, erasure, Your Data; **g** SCRUM-494 closeout (privacy copy for SCRUM-364, feature doc, seeded data,
+two-browser QA with the fake provider); **h** SCRUM-495 production storage and live provider test -- blocked on the
+deployment decision, SCRUM-317 and SCRUM-364. Order a → b → c → d → e → f → g; h last.
+
+Spike conclusions (SCRUM-488; desk research only, no sandbox keys -- live checks go to SCRUM-317):
+
+- **Browser-started recording is not ruled out.** Daily's docs contradict each other: room-level `enable_recording`
+  "allow[s] any participant to start a recording", while `canAdmin` `'streaming'` is documented as what lets a
+  participant start cloud recordings. Until SCRUM-317 settles it, we assume our `is_owner:false`, `canAdmin:false`
+  participants *could* start one whenever the room has the property. So: `enable_recording` never goes on a token;
+  the room gets it only if the REST start turns out to need it, set just before the server's start and cleared right
+  after; every recording carries our own `instanceId`; and any recording we didn't start (webhook or reconciler) is
+  stopped and deleted.
+- **The room property can probably be cleared:** `enable_recording` is `nullable` in Daily's update-room schema, so
+  `null` should turn it off. The ticket assumed it couldn't be; marked UNVERIFIED.
+- **Audio-only:** `type: "cloud-audio-only"` on `POST /rooms/:name/recordings/start` (asynchronous, `{"status":
+  "sent"}`), one `.m4a` file; stop with `POST /rooms/:name/recordings/stop`. Always pass `maxDuration`.
+- **Webhooks:** `recording.started` / `recording.ready-to-download` / `recording.error`, one webhook per domain,
+  HMAC-SHA256 (base64 secret) over `X-Webhook-Timestamp + "." + body`, base64 in `X-Webhook-Signature`. No documented
+  timestamp tolerance, so we enforce ~5 minutes; dedupe on event `id`; use `retryType: exponential`.
+- **Recordings API:** list (by room, paginated), get (status `finished`/`in-progress`/`canceled`), access link
+  (900 s to 12 h; 1 h max for our own S3), `DELETE /recordings/:id`. Daily's default retention is undocumented and
+  irrelevant: we copy in and delete Daily's copy at once.
+- **`recordings_bucket` is AWS S3 (IAM role, versioned bucket) or OCI only** -- not DigitalOcean Spaces.
+- **New dependency on the deployment decision:** with Daily's Healthcare (HIPAA) add-on, Daily-hosted recording
+  storage is disabled, so Daily recording would then also need the AWS (or OCI) bucket of TT-3.4h. Recorded as an
+  open question for the deployment decision, not a change to slices b–g (which use the fake provider and the copy-in
+  path).
+- **Chime:** media capture is S3-only in our own AWS account (5-second audio chunks with `MuxType: AudioOnly`, then a
+  concatenation pipeline; events via EventBridge), which is why it waits for the AWS decision.
+- **Costs (list, 2026-12-04):** Daily audio-only recording $0.005 per recorded minute (~$0.25 for a 50-minute
+  session); Chime $0.0017/min capture + $0.002/min concatenation plus S3. Daily's Healthcare add-on is listed at
+  $500/month, which doesn't match TT-3.1's "cheap self-serve BAA" note -- to recheck with the deployment decision.
