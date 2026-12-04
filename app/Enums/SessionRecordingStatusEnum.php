@@ -41,6 +41,13 @@ enum SessionRecordingStatusEnum: string
         return [self::requested, self::consenting, self::starting, self::recording, self::stopping, self::processing];
     }
 
+    // SCRUM-491 (review): the statuses StopSessionRecordingAction acts on (processing has already stopped).
+    /** @return list<self> */
+    public static function stoppable(): array
+    {
+        return [self::requested, self::consenting, self::starting, self::recording, self::stopping];
+    }
+
     /** @return list<self> */
     public static function terminal(): array
     {

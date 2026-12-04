@@ -8,6 +8,7 @@ use App\Jobs\StopSessionRecordingJob;
 use App\Models\SessionRecording;
 use App\Models\VideoSession;
 use App\Support\BestEffort;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -16,15 +17,21 @@ use Throwable;
 // recording is kept (stopping -> processing, then available), a request still waiting for answers is not_recorded,
 // and one still starting is stopped and deleted by the start (SCRUM-490). Never throws: a stop the provider didn't
 // take is retried from the queue (StopSessionRecordingJob), and the reconciler after that.
+//
+// Review (security L-, devops Low 1): it calls the provider, so it runs once the caller's database transaction (if
+// any) has committed -- some callers end a call from inside one (e.g. a guardianship removal invalidating video
+// consent). With no transaction open it runs at once.
 class StopVideoSessionRecordingsAction extends Action
 {
     public function execute(VideoSession $videoSession): void
     {
+        DB::afterCommit(fn () => $this->stopNow($videoSession));
+    }
+
+    private function stopNow(VideoSession $videoSession): void
+    {
         $videoSession->recordings()
-            ->whereIn('status', SessionRecordingStatusEnum::valuesOf([
-                SessionRecordingStatusEnum::requested, SessionRecordingStatusEnum::consenting, SessionRecordingStatusEnum::starting,
-                SessionRecordingStatusEnum::recording, SessionRecordingStatusEnum::stopping,
-            ]))
+            ->whereIn('status', SessionRecordingStatusEnum::valuesOf(SessionRecordingStatusEnum::stoppable()))
             ->get()
             ->each(function (SessionRecording $recording) {
                 try {

@@ -3,14 +3,21 @@
 use App\Actions\Recording\ExpireSessionRecordingRequestsAction;
 use App\Actions\Recording\ReconcileSessionRecordingsAction;
 use App\Actions\Recording\StartSessionRecordingAction;
+use App\Actions\Recording\StopSessionRecordingAction;
+use App\Actions\Therapy\DeleteTherapyAction;
+use App\Actions\Video\EndVideoSessionAction;
 use App\Actions\Video\EnsureVideoIsAvailableForSessionAction;
 use App\Actions\Video\RemovePersonFromLiveCallsAction;
+use App\DTOs\CreateTherapyDTO;
 use App\Enums\AdministratorTypeEnum;
 use App\Enums\SessionRecordingConsentDecisionEnum;
 use App\Enums\SessionRecordingDeletionReasonEnum;
 use App\Enums\SessionRecordingStatusEnum;
 use App\Events\SessionRecordingChangedEvent;
+use App\Exceptions\RecordingInProgressException;
 use App\Exceptions\RecordingNotAllowedException;
+use App\Jobs\DeleteWithdrawnSessionRecordingsJob;
+use App\Jobs\EndSessionRecordingsJob;
 use App\Jobs\ExpireSessionRecordingRequestJob;
 use App\Jobs\StartSessionRecordingJob;
 use App\Jobs\StopSessionRecordingJob;
@@ -120,13 +127,13 @@ function srcfAdmin(): User
     return User::factory()->adult()->has(Administrator::factory()->state(['type' => AdministratorTypeEnum::super->value]))->create();
 }
 
-/** @return list<string> the statuses broadcast so far for this session */
-function srcfBroadcasts(Session $session): array
+/** @return list<string|array> the statuses (or whole payloads) broadcast so far for this session */
+function srcfBroadcasts(Session $session, bool $withVersions = false): array
 {
     return Event::dispatched(SessionRecordingChangedEvent::class)
         ->map(fn (array $args) => $args[0])
         ->filter(fn (SessionRecordingChangedEvent $event) => $event->broadcastOn()[0]->name === "private-sessions.{$session->id}")
-        ->map(fn (SessionRecordingChangedEvent $event) => $event->broadcastWith()['status'])
+        ->map(fn (SessionRecordingChangedEvent $event) => $withVersions ? $event->broadcastWith() : $event->broadcastWith()['status'])
         ->values()
         ->all();
 }
@@ -238,25 +245,80 @@ test('asking again while a request is open returns the same one', function () {
     expect(SessionRecording::query()->count())->toBe(1);
 });
 
-test('asking while the call is being recorded returns that recording', function () {
+test('asking while the call\'s recording is past the asking stage is refused with its own code', function (SessionRecordingStatusEnum $status, array $attributes) {
     $f = srcfSession();
-    $running = srcfRecordingIn($f, SessionRecordingStatusEnum::recording);
+    srcfRecordingIn($f, $status, $attributes);
 
-    srcfAsk($f)->assertOk()->assertJson(['recordingId' => $running->id, 'status' => 'recording']);
+    srcfAsk($f)->assertStatus(409)->assertJson(['message' => RecordingInProgressException::MESSAGE, 'code' => RecordingInProgressException::CODE]);
 
     expect(SessionRecording::query()->count())->toBe(1);
-});
+})->with([
+    'both agreed, starting soon' => [SessionRecordingStatusEnum::consenting, ['consented_at' => now()]],
+    'starting' => [SessionRecordingStatusEnum::starting, []],
+    'recording' => [SessionRecordingStatusEnum::recording, []],
+    'stopping' => [SessionRecordingStatusEnum::stopping, []],
+]);
 
-test('a request whose window closed but wasn\'t swept yet makes way for a new one', function () {
+test('after a request runs out, the counsellor waits one consent window before asking again', function () {
     $f = srcfSession();
     $old = srcfAsked($f);
-    $this->travel(121)->seconds();
 
+    $this->travel(121)->seconds();
+    srcfAsk($f)->assertStatus(422)->assertJson(['message' => RecordingNotAllowedException::ASK_LIMIT]);
+    expect(srcfJoin($f, $f['counsellorUser'])['canAsk'])->toBeFalse();
+
+    $this->travel(120)->seconds();
+    Event::fake([SessionRecordingChangedEvent::class]);
     $response = srcfAsk($f)->assertOk();
 
+    // The unswept request is ended quietly and replaced: no not_recording flicker in between.
     expect($old->fresh()->status)->toBe(SessionRecordingStatusEnum::not_recorded)
         ->and($response->json('recordingId'))->not->toBe($old->id)
-        ->and(SessionRecording::query()->find($response->json('recordingId'))->status)->toBe(SessionRecordingStatusEnum::consenting);
+        ->and(SessionRecording::query()->find($response->json('recordingId'))->status)->toBe(SessionRecordingStatusEnum::consenting)
+        ->and(srcfBroadcasts($f['session']))->toBe([]);
+});
+
+test('the counsellor may ask at most max_asks_per_session times in a session', function () {
+    config(['video.recording.max_asks_per_session' => 2]);
+    $f = srcfSession();
+
+    foreach ([1, 2] as $ask) {
+        // Each ended by a stop, not by running out, so no wait applies.
+        StopSessionRecordingAction::new()->execute(srcfAsked($f));
+    }
+
+    srcfAsk($f)->assertStatus(422)->assertJson(['message' => RecordingNotAllowedException::ASK_LIMIT]);
+    expect(SessionRecording::query()->count())->toBe(2)
+        ->and(srcfJoin($f, $f['counsellorUser'])['canAsk'])->toBeFalse();
+});
+
+test('the ask limit comes from config, bounded', function (string $value, int $expected) {
+    putenv("RECORDING_MAX_ASKS_PER_SESSION={$value}");
+
+    try {
+        $config = (require base_path('config/video.php'))['recording'];
+    } finally {
+        putenv('RECORDING_MAX_ASKS_PER_SESSION');
+    }
+
+    expect($config['max_asks_per_session'])->toBe($expected);
+})->with([['', 3], ['5', 5], ['0', 3], ['11', 3], ['lots', 3]]);
+
+test('asking needs the counsellor to be in the call', function () {
+    $f = srcfSession();
+    $f['call']->participantRowsFor($f['counsellorUser']->id)->update(['left_at' => now()]);
+
+    srcfAsk($f)->assertStatus(422)->assertJson(['message' => RecordingNotAllowedException::NO_CALL]);
+    expect(SessionRecording::query()->count())->toBe(0);
+});
+
+test('agreeing needs the person to still be in the call', function () {
+    $f = srcfSession();
+    $recording = srcfAsked($f);
+    $f['call']->participantRowsFor($f['client']->id)->update(['left_at' => now(), 'removed_at' => now()]);
+
+    srcfAgree($f, $f['client'], $recording->id)->assertStatus(422)->assertJson(['message' => RecordingNotAllowedException::NOT_IN_CALL]);
+    expect(SessionRecordingConsent::query()->count())->toBe(0);
 });
 
 test('a finished recording earlier in the call doesn\'t stop a new request', function () {
@@ -325,7 +387,7 @@ test('consent is per recording: an agreement to an earlier request doesn\'t coun
     $f = srcfSession();
     $first = srcfAsked($f);
     srcfAgree($f, $f['client'], $first->id)->assertOk();
-    $this->travel(121)->seconds();
+    $this->travel(241)->seconds();
     ExpireSessionRecordingRequestsAction::new()->execute();
 
     $second = srcfAsked($f);
@@ -398,14 +460,17 @@ test('there is no decline route', function () {
         ->toBe(['sessions.video.recording.agree', 'sessions.video.recording.ask', 'sessions.video.recording.withdraw']);
 });
 
-test('a request without both agreements becomes not_recorded at its expiry, the same whoever did or didn\'t answer', function () {
-    // The counsellor agreed in both; the client didn't answer in one and "declined" (sent nothing) in the other.
-    $outcome = function () {
+test('a request without both agreements ends at its expiry the same way whether nobody answered or only the counsellor agreed', function () {
+    // A client's "Don't record" sends nothing, so their side is the same in both; what differs is only whether the
+    // counsellor agreed. Neither the outcome, its timing nor the broadcasts may differ.
+    $outcome = function (bool $counsellorAgrees) {
         $f = srcfSession();
         Event::fake([SessionRecordingChangedEvent::class]);
         $recording = srcfAsked($f);
-        srcfAgree($f, $f['counsellorUser'], $recording->id)->assertOk();
-        $answeredAt = now();
+
+        if ($counsellorAgrees) {
+            srcfAgree($f, $f['counsellorUser'], $recording->id)->assertOk();
+        }
 
         test()->travel(119)->seconds();
         (new ExpireSessionRecordingRequestJob($recording->id))->handle();
@@ -420,20 +485,18 @@ test('a request without both agreements becomes not_recorded at its expiry, the 
             'status' => $recording->status,
             'endedAfterAsking' => (int) round($recording->updated_at->diffInSeconds($recording->created_at, true)),
             'deletionReason' => $recording->deletion_reason,
-            'broadcasts' => srcfBroadcasts($f['session']),
-            'consents' => SessionRecordingConsent::query()->where('session_id', $f['session']->id)->count(),
-            'asOfAnswer' => $answeredAt->lte($recording->updated_at),
+            'broadcasts' => srcfBroadcasts($f['session'], withVersions: true),
         ];
     };
 
-    $noAnswer = $outcome();
-    $declined = $outcome();
+    $nobodyAnswered = $outcome(false);
+    $counsellorOnly = $outcome(true);
 
-    expect($noAnswer)->toBe($declined)
-        ->and($noAnswer['stillOpenJustBefore'])->toBe(SessionRecordingStatusEnum::consenting)
-        ->and($noAnswer['status'])->toBe(SessionRecordingStatusEnum::not_recorded)
-        ->and($noAnswer['endedAfterAsking'])->toBe(121)
-        ->and($noAnswer['broadcasts'])->toBe(['requested', 'not_recording']);
+    expect($nobodyAnswered)->toBe($counsellorOnly)
+        ->and($nobodyAnswered['stillOpenJustBefore'])->toBe(SessionRecordingStatusEnum::consenting)
+        ->and($nobodyAnswered['status'])->toBe(SessionRecordingStatusEnum::not_recorded)
+        ->and($nobodyAnswered['endedAfterAsking'])->toBe(121)
+        ->and($nobodyAnswered['broadcasts'])->toBe([['status' => 'requested', 'version' => 1], ['status' => 'not_recording', 'version' => 2]]);
 });
 
 test('the reconciler sweeps up expired requests its job missed', function () {
@@ -671,12 +734,12 @@ test('taking one of the two people out of the call stops its recording', functio
 
 // --- The live update ---------------------------------------------------------------------------------------------------
 
-test('the live update is on the session\'s private channel and carries only the status', function () {
-    $event = new SessionRecordingChangedEvent(42, 'requested');
+test('the live update is on the session\'s private channel and carries only the status and its version', function () {
+    $event = new SessionRecordingChangedEvent(42, 'requested', 7);
 
     expect($event->broadcastOn())->toEqual([new PrivateChannel('sessions.42')])
         ->and($event->broadcastAs())->toBe('video-session.recording-changed')
-        ->and($event->broadcastWith())->toBe(['status' => 'requested']);
+        ->and($event->broadcastWith())->toBe(['status' => 'requested', 'version' => 7]);
 });
 
 test('every status maps to one of three public words', function () {
@@ -726,8 +789,8 @@ function srcfJoin(array $f, User $as): array
 test('a join says the recording status, whether the joiner may ask, and nothing else', function () {
     $f = srcfSession();
 
-    expect(srcfJoin($f, $f['counsellorUser']))->toBe(['status' => 'not_recording', 'canAsk' => true, 'pendingConsent' => null])
-        ->and(srcfJoin($f, $f['client']))->toBe(['status' => 'not_recording', 'canAsk' => false, 'pendingConsent' => null]);
+    expect(srcfJoin($f, $f['counsellorUser']))->toBe(['status' => 'not_recording', 'version' => 0, 'canAsk' => true, 'pendingConsent' => null])
+        ->and(srcfJoin($f, $f['client']))->toBe(['status' => 'not_recording', 'version' => 0, 'canAsk' => false, 'pendingConsent' => null]);
 });
 
 test('a join shows each person their own pending request, until they agree', function () {
@@ -740,9 +803,9 @@ test('a join shows each person their own pending request, until they agree', fun
 
     srcfAgree($f, $f['client'], $recording->id)->assertOk();
 
-    expect(srcfJoin($f, $f['client']))->toBe(['status' => 'requested', 'canAsk' => false, 'pendingConsent' => null])
+    expect(srcfJoin($f, $f['client']))->toBe(['status' => 'requested', 'version' => 1, 'canAsk' => false, 'pendingConsent' => null])
         // Nothing about the client's answer reaches the counsellor.
-        ->and(srcfJoin($f, $f['counsellorUser']))->toBe(['status' => 'requested', 'canAsk' => true, 'pendingConsent' => $pending]);
+        ->and(srcfJoin($f, $f['counsellorUser']))->toBe(['status' => 'requested', 'version' => 1, 'canAsk' => true, 'pendingConsent' => $pending]);
 
     $this->travel(121)->seconds();
     expect(srcfJoin($f, $f['counsellorUser'])['pendingConsent'])->toBeNull();
@@ -757,7 +820,7 @@ test('a join can\'t ask with recording off or after a withdrawal', function () {
     $recording = srcfAsked($f);
     SessionRecordingConsent::record($f['session'], $f['client'], SessionRecordingConsentDecisionEnum::withdraw);
 
-    expect(srcfJoin($f, $f['counsellorUser']))->toBe(['status' => 'requested', 'canAsk' => false, 'pendingConsent' => null])
+    expect(srcfJoin($f, $f['counsellorUser']))->toBe(['status' => 'requested', 'version' => 1, 'canAsk' => false, 'pendingConsent' => null])
         ->and($recording->id)->toBeInt();
 });
 
@@ -793,4 +856,200 @@ test('asking, agreeing and withdrawing leave the session and its money untouched
     srcfWithdraw($f, $f['client'])->assertOk();
 
     expect($snapshot())->toBe($before);
+});
+
+// --- Review fixes: withdrawal stays reachable, and does only database work in the request ------------------------------
+
+test('withdrawing does only database work in the request; the provider side is queued on the urgent queue', function () {
+    $f = srcfSession();
+    $recording = srcfAsked($f);
+    srcfBothAgree($f, $recording);
+    $stoppedBefore = srcfFake()->stopped;
+    Queue::fake([DeleteWithdrawnSessionRecordingsJob::class]);
+
+    srcfWithdraw($f, $f['client'])->assertOk()->assertExactJson(['status' => 'not_recording']);
+
+    $recording->refresh();
+    expect($recording->status)->toBe(SessionRecordingStatusEnum::stopping)
+        ->and($recording->stop_requested_at)->not->toBeNull()
+        ->and(srcfFake()->stopped)->toBe($stoppedBefore);
+    Queue::assertPushedOn('urgent', DeleteWithdrawnSessionRecordingsJob::class, fn ($job) => $job->sessionId === $f['session']->id);
+
+    (new DeleteWithdrawnSessionRecordingsJob($f['session']->id))->handle();
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted)
+        ->and($recording->fresh()->deletion_reason)->toBe(SessionRecordingDeletionReasonEnum::consent_withdrawn)
+        ->and(srcfFake()->stopped)->toContain($recording->id);
+});
+
+test('withdrawing ends an open request at once', function () {
+    Queue::fake([DeleteWithdrawnSessionRecordingsJob::class]);
+    $f = srcfSession();
+    $recording = srcfAsked($f);
+
+    srcfWithdraw($f, $f['counsellorUser'])->assertOk()->assertExactJson(['status' => 'not_recording']);
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::not_recorded);
+});
+
+test('the people recorded can still withdraw once the therapy or the session is deleted', function (string $deleted, string $who) {
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::available);
+    $deleted === 'therapy' ? $f['therapy']->delete() : $f['session']->delete();
+
+    srcfWithdraw($f, $f[$who])->assertOk();
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted)
+        ->and($recording->fresh()->deletion_reason)->toBe(SessionRecordingDeletionReasonEnum::consent_withdrawn);
+})->with(['therapy', 'session'])->with(['client', 'counsellorUser']);
+
+test('a stranger still gets the generic denial on a deleted session', function () {
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::available);
+    $f['session']->delete();
+
+    srcfWithdraw($f, User::factory()->adult()->create())->assertStatus(422)->assertJson(['message' => EnsureVideoIsAvailableForSessionAction::NOT_ALLOWED_TO_JOIN]);
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available);
+});
+
+test('someone who answered or asked in the session may withdraw after leaving the therapy', function (string $who) {
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::available);
+    SessionRecordingConsent::record($f['session'], $f['client'], SessionRecordingConsentDecisionEnum::agree, $recording);
+    // The therapy moves to another counsellor, and its client changes too (as far as this check can tell).
+    $f['therapy']->update([
+        'counsellor_id' => Counsellor::factory()->create(['user_id' => User::factory()->adult()->create()->id])->id,
+        'addedby_id' => User::factory()->adult()->create()->id,
+    ]);
+
+    srcfWithdraw($f, $f[$who])->assertOk();
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted);
+})->with([
+    'the client, by their answer' => ['client'],
+    'the counsellor, by their request' => ['counsellorUser'],
+]);
+
+test('draining the ask allowance never blocks a withdrawal', function () {
+    $f = srcfSession();
+
+    for ($i = 0; $i < 6; $i++) {
+        srcfAsk($f);
+    }
+    srcfAsk($f)->assertStatus(429);
+
+    srcfWithdraw($f, $f['counsellorUser'])->assertOk();
+});
+
+// --- Review fixes: a recording can't outlive its session or therapy ----------------------------------------------------
+
+test('abandoning the session stops its recording, kept', function () {
+    $f = srcfSession();
+    $recording = srcfAsked($f);
+    srcfBothAgree($f, $recording);
+
+    $this->actingAs($f['counsellorUser'])->postJson(route('sessions.abandon', ['sessionId' => $f['session']->id]));
+
+    expect($f['session']->fresh()->status)->toBe('ABANDONED')
+        ->and($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::processing)
+        ->and(srcfFake()->stopped)->toBe([$recording->id]);
+});
+
+test('a session ended with its therapy queues its recording\'s stop on the urgent queue', function () {
+    Queue::fake([EndSessionRecordingsJob::class]);
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::recording);
+
+    $f['therapy']->endSessions();
+
+    Queue::assertPushedOn('urgent', EndSessionRecordingsJob::class, fn ($job) => $job->sessionId === $f['session']->id && $job->deleteWith === null);
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::recording);
+});
+
+test('ending an ordinary session queues nothing', function () {
+    Queue::fake([EndSessionRecordingsJob::class]);
+    $f = srcfSession();
+
+    $f['therapy']->endSessions();
+
+    Queue::assertNotPushed(EndSessionRecordingsJob::class);
+});
+
+test('deleting the therapy deletes every recording of its sessions', function () {
+    $f = srcfSession();
+    $running = srcfRecordingIn($f, SessionRecordingStatusEnum::recording, ['provider_instance_id' => (string) Str::uuid(), 'provider_recording_id' => 'fake-rec-del']);
+    $earlierSession = Session::factory()->create(['for_id' => $f['therapy']->id, 'for_type' => Therapy::class, 'status' => 'HELD']);
+    $earlierCall = VideoSession::create(['session_id' => $earlierSession->id, 'provider' => 'fake', 'provider_room_id' => 'earlier', 'started_at' => now()->subDay(), 'ended_at' => now()->subDay()]);
+    $kept = SessionRecording::create([
+        'video_session_id' => $earlierCall->id, 'session_id' => $earlierSession->id, 'requested_by_user_id' => $f['counsellorUser']->id,
+        'status' => SessionRecordingStatusEnum::available, 'provider' => 'fake',
+    ]);
+    config(['video.recording.enabled' => false]);
+
+    DeleteTherapyAction::new()->execute(tap(new CreateTherapyDTO, fn ($dto) => $dto->therapy = $f['therapy']));
+
+    foreach ([$running, $kept] as $recording) {
+        expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted)
+            ->and($recording->fresh()->deletion_reason)->toBe(SessionRecordingDeletionReasonEnum::therapy_deleted);
+    }
+});
+
+test('the reconciler stops a recording whose session is over or deleted, and deletes a deleted therapy\'s', function (Closure $end, SessionRecordingStatusEnum $expected, ?SessionRecordingDeletionReasonEnum $reason) {
+    Queue::fake([EndSessionRecordingsJob::class, StopSessionRecordingJob::class]);
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::recording, ['provider_instance_id' => (string) Str::uuid(), 'provider_recording_id' => 'fake-rec-over']);
+    $end($f);
+
+    ReconcileSessionRecordingsAction::new()->execute();
+
+    expect($recording->fresh()->status)->toBe($expected)
+        ->and($recording->fresh()->deletion_reason)->toBe($reason)
+        ->and(srcfFake()->stopped)->toContain($recording->id);
+})->with([
+    'held (no stop hook on this path)' => [fn (array $f) => $f['session']->update(['status' => 'HELD']), SessionRecordingStatusEnum::processing, null],
+    'session deleted' => [fn (array $f) => $f['session']->delete(), SessionRecordingStatusEnum::processing, null],
+    'therapy deleted' => [fn (array $f) => $f['therapy']->delete(), SessionRecordingStatusEnum::deleted, SessionRecordingDeletionReasonEnum::therapy_deleted],
+]);
+
+test('a recording in a session still in progress is left alone by that step', function () {
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::recording, ['provider_instance_id' => (string) Str::uuid(), 'provider_recording_id' => 'fake-rec-live']);
+
+    $counts = ReconcileSessionRecordingsAction::new()->execute();
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::recording)
+        ->and($counts['stoppedSessionOver'])->toBe(0);
+});
+
+test('a call ended inside a database transaction stops its recording only after commit', function () {
+    $f = srcfSession();
+    $recording = srcfAsked($f);
+    srcfBothAgree($f, $recording);
+    $inside = null;
+
+    DB::transaction(function () use ($f, &$inside) {
+        EndVideoSessionAction::new()->execute($f['session']);
+        $inside = srcfFake()->stopped;
+    });
+
+    expect($inside)->toBe([])
+        ->and(srcfFake()->stopped)->toBe([$recording->id]);
+});
+
+// --- Review fixes: the version -----------------------------------------------------------------------------------------
+
+test('every announcement carries a version higher than the last, and the join payload the current one', function () {
+    Event::fake([SessionRecordingChangedEvent::class]);
+    $f = srcfSession();
+    $recording = srcfAsked($f);
+    srcfBothAgree($f, $recording);
+    $this->actingAs($f['client'])->postJson(route('sessions.video.end', ['sessionId' => $f['session']->id]))->assertOk();
+
+    $sent = srcfBroadcasts($f['session'], withVersions: true);
+
+    expect($sent)->toBe([
+        ['status' => 'requested', 'version' => 1], ['status' => 'recording', 'version' => 2], ['status' => 'not_recording', 'version' => 3],
+    ])
+        ->and(SessionRecording::publicStateForSession($f['session']->id))->toBe(['not_recording', 3]);
 });

@@ -15397,7 +15397,8 @@ SCRUM-490 security re-check fixes (N1-N5):
 - **Decline is indistinguishable from no answer.** There is no decline endpoint at all: a "Don't record" press in the
   UI (slice e) only closes the prompt. A request without both agreements stays `consenting` until `consent_expires_at`,
   then becomes `not_recorded` -- the same status, at the same time, with the same broadcasts, whoever did or didn't
-  answer (tested as exactly that comparison). Slice e has to remember a dismissed prompt client-side (the join payload
+  answer. (Corrected in review: since a decline sends nothing, the test compares "nobody answered" with "only the
+  counsellor agreed" -- the two cases a counsellor could try to tell apart.) Slice e has to remember a dismissed prompt client-side (the join payload
   still lists the request until it expires).
 - **Expiry window:** `video.recording.consent_window_seconds` (`RECORDING_CONSENT_WINDOW_SECONDS`, default 120, valid
   30-600, anything else 120 -- the same parse as the retention days). Ended by `ExpireSessionRecordingRequestJob`,
@@ -15424,7 +15425,7 @@ SCRUM-490 security re-check fixes (N1-N5):
   among its in-progress recordings (recording > requested > not_recording), so a late change to an earlier call's
   recording can't announce `not_recording` over a running one.
 - **Live update:** `SessionRecordingChangedEvent`, `video-session.recording-changed` on `sessions.{id}`, payload exactly
-  `{status}`. Sent from `SessionRecording::transition()` (every status change passes there) and the ask, after commit,
+  `{status}` (*review: now `{status, version}`, below*). Sent from `SessionRecording::transition()` (every status change passes there) and the ask, after commit,
   only when the session's public status changed -- so consenting -> starting sends nothing and a decline sends nothing.
 - **Join payload:** a `recording` key -- `status`, `canAsk` (the session's counsellor, the gate passes, no withdrawal)
   and `pendingConsent` (`{recordingId, wordingVersion}` for an open request the joiner hasn't agreed to, else null).
@@ -15432,3 +15433,61 @@ SCRUM-490 security re-check fixes (N1-N5):
 - **Not in this slice:** no UI (slice e); no re-ask cooldown beyond the 6/min throttle (a counsellor can ask again right
   after a request expires -- slice e may want a pause); a session marked ended without the call being ended doesn't
   stop recording here (the start's gate refuses new ones; the call's own end does stop it).
+
+SCRUM-491 review fixes (reviewer, security-engineer, devops-engineer):
+
+- **Withdrawal stays reachable (security H1/M2).** Authorised by who was recorded, not only the live therapy: a
+  participant of the 1:1 therapy (the therapy loaded with trashed ones), anyone with a consent answer in the session,
+  or whoever asked for one of its recordings; the session is loaded with trashed ones too (withdraw route only).
+  Everyone else keeps the generic denial. So a deleted therapy or session, or a therapy that has since changed
+  counsellor, never strands a recording.
+- **Withdrawal does only database work in the request (devops R1).** Under the session's row lock: the withdraw row,
+  `stop_requested_at` on every stoppable recording, an open request -> `not_recorded`, a running one -> `stopping`
+  (no provider call needed for either). After commit, `DeleteWithdrawnSessionRecordingsJob` (**urgent** queue, 4 tries
+  with backoff) stops at the provider and deletes everything with `consent_withdrawn`, through the new
+  `EndSessionRecordingsAction` (StopSessionRecordingAction, then the delete path -- the SCRUM-490 rule). A recording
+  still `starting` keeps the public status `requested` until its start abandons (seconds).
+- **A recording can't outlive its session or therapy (security H1/M1).** `SessionService` held/abandoned/failed,
+  `TherapyTrait::endSessions` (ending or deleting a therapy) and `DeleteSessionAction` queue `EndSessionRecordingsJob`
+  (stop, kept) after commit, only when the session has something to stop. Decision: they **stop the recording, not
+  the call** -- calling `EndVideoSessionAction` there would change video behaviour well beyond this ticket.
+  **Deleting a therapy deletes every recording of its sessions** (deleted sessions' too), with the new deletion
+  reason `therapy_deleted`, queued and never gated on the toggle. Reconciler backstops (step b): recordings of a
+  withdrawn session or a deleted therapy are deleted; a recording still asked for, starting or running whose session
+  is no longer `IN_SESSION`/`IN_SESSION_CONFIRMATION`, was deleted, or whose therapy was deleted is stopped -- which
+  also covers every other path that ends a session (the scheduler, admin tools) without a hook of its own. Each
+  recording's provider work there counts against `reconcile_max_provider_calls` (devops R2), still first in the run;
+  each step is wrapped and counted in `errors` (reviewer 5). New counts: `therapyDeleted`, `stoppedSessionOver`.
+- **No provider call inside a database transaction.** `StopVideoSessionRecordingsAction` (call end, participant removal)
+  now runs after the caller's transaction commits (straight away when none is open) -- some callers end a call from
+  inside one (guardianship removal -> InvalidateVideoConsentAction; never a recorded 1:1 adult call, but cheap to make
+  safe). `EndVideoSessionAction`'s own older `endRoom()` provider call is left as it was, with a comment.
+  `ApplySuspensionAction` already ends rooms after its transaction (checked).
+- **Asking is limited (security L1).** `video.recording.max_asks_per_session` (`RECORDING_MAX_ASKS_PER_SESSION`,
+  default 3, valid 1-10, anything else 3) requests per session, whatever became of them, and none for one consent
+  window after a request ran out unanswered. One message for both: "You can't ask to record again in this session."
+  `canAsk` is false while either applies.
+- **Asking needs the counsellor in the call, and agreeing the person (security L4):** an active participant row in the
+  open call (not left or taken out). The ask also runs `EnsureTherapyCanProceedAction`, as a join does. Refusals:
+  `NO_CALL` for the ask, "Join the video call to answer." for an agreement.
+- **Asking into a recording already past the asking stage is a 409 with code `recording_in_progress`** (reviewer 2,
+  `RecordingInProgressException`); an open request is still simply returned. A request whose window closed and
+  wasn't swept is ended quietly (no `not_recording` broadcast) when it is replaced, so the status doesn't flicker.
+- **The completing agreement's conditional update** also requires `stop_requested_at` null and `consent_expires_at` in
+  the future (reviewer 3).
+- **Broadcast ordering (security L3).** The payload is now `{status, version}` -- still never a user id, recording id,
+  reason, or who asked, agreed, declined or withdrew. `version` is the new `sessions.recording_status_version`
+  (migration `2026_12_22_100001`), raised by an atomic database increment inside a transaction before the status is
+  read, so a higher version always carries a status read later; only raised when the public status changes. The join
+  payload's `recording` key carries the same `version`. **Rule for slice e:** keep the highest version seen (join or
+  broadcast) and drop any event whose version is not higher.
+- **`transition()` skips the status lookups** when every from/to status maps to the same public word (reviewer 1).
+  `SessionRecordingStatusEnum::stoppable()` is the shared list (Stop action, call end, withdrawal). The join payload
+  looks nothing else up when recording is off and nothing is in progress. Unexpected (500) failures in
+  `SessionRecordingController` are reported (security L5).
+- **Notes for SCRUM-492 (slice e, security L2/L6):** the consent prompt has no "No/Don't record" that calls withdraw --
+  "Don't record" only dismisses the prompt locally (and should be remembered client-side until the request expires);
+  withdraw is a separate, always-visible control worded "this ends recording for this session". One person leaving the
+  call does **not** stop recording (only ending the call or being taken out does); the consent wording (slice e/g,
+  SCRUM-364) should say so.
+

@@ -260,8 +260,15 @@ Check every item before going live.
   - A request's expiry is a delayed queue job (`ExpireSessionRecordingRequestJob`), so the queue worker must run;
     `recordings:reconcile` sweeps up any it missed (and deletes the recordings of any session where someone withdrew
     but the delete failed).
+  - `RECORDING_MAX_ASKS_PER_SESSION` (1-10, default 3): how many times a counsellor may ask to record in one session
+    (plus a wait of one consent window after a request runs out). Safe at the default.
+  - Withdrawals, session ends and therapy deletions queue their provider work (`DeleteWithdrawnSessionRecordingsJob`,
+    `EndSessionRecordingsJob`) on the **`urgent`** queue, so the `queue-urgent` worker (docker/queue/supervisord.conf)
+    must run in production. Nothing provider-bound stays in the withdraw request, so it needs no special timeout.
   - Migration `2026_12_22_100000` only adds two nullable columns (`consent_expires_at`, `consented_at`) and an index;
-    safe to roll back with `--path=` before recording is live.
+    safe to roll back with `--path=` before recording is live. `2026_12_22_100001` adds
+    `sessions.recording_status_version` (unsigned big int, default 0, added last -- instant on MySQL 8, no table copy);
+    rolling it back only loses the broadcast ordering counter.
 - [ ] **Video against a real provider (SCRUM-317):** before launch, work through
   `documentation/operations/video-real-provider-checklist.md` on the provider being deployed.
 - [ ] **Platform fee waivers (SCRUM-467):**

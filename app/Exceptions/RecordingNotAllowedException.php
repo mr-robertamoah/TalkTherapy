@@ -16,6 +16,13 @@ class RecordingNotAllowedException extends VideoException
     // SCRUM-491: a request to record needs the video call to be on.
     public const NO_CALL = 'Recording can only be asked for during the video call.';
 
+    // SCRUM-491 (review L1): the per-session limit on asking (video.recording.max_asks_per_session), or the pause after
+    // a request ran out. One message for both, so it says nothing about why the last request ended.
+    public const ASK_LIMIT = 'You can\'t ask to record again in this session.';
+
+    // SCRUM-491 (review L4): answering needs the person to be in the call (not taken out of it).
+    public const NOT_IN_CALL = 'Join the video call to answer.';
+
     public function __construct(string $message = self::NOT_FOR_THIS_SESSION)
     {
         parent::__construct($message, 422);

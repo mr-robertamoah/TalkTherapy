@@ -30,13 +30,15 @@ class ExpireSessionRecordingRequestsAction extends Action
     }
 
     // Whether this call ended it (a conditional update: an agreement or a start that won the race keeps it).
-    public function expire(SessionRecording $recording): bool
+    // $announce false: the caller replaces it at once (AskToRecordSessionAction), so there is no change to announce.
+    public function expire(SessionRecording $recording, bool $announce = true): bool
     {
         return $recording->transition(
             [SessionRecordingStatusEnum::consenting],
             SessionRecordingStatusEnum::not_recorded,
             [],
             fn ($query) => $this->expired($query),
+            $announce,
         );
     }
 

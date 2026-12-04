@@ -15,7 +15,7 @@ use App\Models\User;
 use App\Support\VideoJoinLock;
 use Illuminate\Support\Facades\DB;
 
-// SCRUM-491 (TT-3.4d): one of the two people agrees to a request to record -- the client or the counsellor (asking
+// SCRUM-491 (TT-3.4d): one of the two people, in the call, agrees to a request to record -- the client or the counsellor (asking
 // isn't agreeing, so the counsellor agrees here too). The eligibility gate runs first (a non-participant gets the
 // video gate's generic denial; recording switched off or the session no longer recordable refuses). The recording is
 // looked up only among this session's own, never by its id alone.
@@ -49,6 +49,11 @@ class AgreeToRecordSessionAction extends Action
                 throw new VideoException(self::NOT_OPEN, 409);
             }
 
+            // Review L4: in the call, not left or taken out of it.
+            if (! $recording->videoSession?->hasActiveParticipant($user)) {
+                throw new RecordingNotAllowedException(RecordingNotAllowedException::NOT_IN_CALL);
+            }
+
             if (! SessionRecordingConsent::hasAgreedTo($recording, $user->id)) {
                 SessionRecordingConsent::record($session, $user, SessionRecordingConsentDecisionEnum::agree, $recording);
             }
@@ -61,6 +66,9 @@ class AgreeToRecordSessionAction extends Action
                 ->whereKey($recording->id)
                 ->where('status', SessionRecordingStatusEnum::consenting->value)
                 ->whereNull('consented_at')
+                // Review: the same "still open" as above, in the update itself.
+                ->whereNull('stop_requested_at')
+                ->where('consent_expires_at', '>', now())
                 ->update(['consented_at' => now()]) === 1;
 
             if ($consented) {

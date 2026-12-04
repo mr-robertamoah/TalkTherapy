@@ -69,6 +69,11 @@ return [
         // typo) is the default of 120.
         'consent_window_seconds' => ($recordingWindow = (int) env('RECORDING_CONSENT_WINDOW_SECONDS', 120)) >= 30 && $recordingWindow <= 600 ? $recordingWindow : 120,
 
+        // SCRUM-491 (review): how many times the counsellor may ask to record in one session (every request counts,
+        // whatever became of it), so a client who doesn't agree isn't asked over and over. 1-10; anything else is the
+        // default of 3. After a request runs out unanswered, the next ask also waits one consent window.
+        'max_asks_per_session' => ($recordingAsks = (int) env('RECORDING_MAX_ASKS_PER_SESSION', 3)) >= 1 && $recordingAsks <= 10 ? $recordingAsks : 3,
+
         // SCRUM-490 (TT-3.4c): the longest a recording may run, sent with every provider start (Daily's own default is
         // about four hours). 900-10800 seconds; anything else (blank, 0, a typo) is the default of 90 minutes.
         'max_duration_seconds' => ($recordingMax = (int) env('RECORDING_MAX_DURATION_SECONDS', 5400)) >= 900 && $recordingMax <= 10800 ? $recordingMax : 5400,

@@ -21,4 +21,6 @@ enum SessionRecordingDeletionReasonEnum: string
     // SCRUM-490 (TT-3.4c): a stop (a withdrawal or the session ending) came while the provider was being told to
     // start; whatever it started is stopped and deleted at once.
     case stopped_while_starting = 'STOPPED_WHILE_STARTING';
+    // SCRUM-491 (TT-3.4d, review): the therapy was deleted -- every recording of its sessions goes with it.
+    case therapy_deleted = 'THERAPY_DELETED';
 }

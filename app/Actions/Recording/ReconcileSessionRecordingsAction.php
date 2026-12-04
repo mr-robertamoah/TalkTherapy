@@ -8,8 +8,11 @@ use App\DTOs\Recording\ProviderRecording;
 use App\DTOs\Recording\RecordingStatusDTO;
 use App\Enums\RecordingProviderStateEnum;
 use App\Enums\SessionRecordingConsentDecisionEnum;
+use App\Enums\SessionRecordingDeletionReasonEnum;
 use App\Enums\SessionRecordingStatusEnum;
+use App\Enums\SessionStatusEnum;
 use App\Models\SessionRecording;
+use App\Models\Therapy;
 use App\Models\VideoSession;
 use App\Services\Daily\DailyRecordingProvider;
 use App\Services\Recording\RecordingProviders;
@@ -50,10 +53,14 @@ use Throwable;
 //
 // At most video.recording.reconcile_max_provider_calls provider calls per run, and a 429 ends the run.
 //
-// SCRUM-491 (TT-3.4d), first and for every provider: requests to record whose window closed are not_recorded
-// (ExpireSessionRecordingRequestsAction -- the backstop to the delayed ExpireSessionRecordingRequestJob), and any
-// recording not yet deleted in a session where someone withdrew is stopped and deleted (the backstop to a withdrawal
-// whose delete failed). Neither calls through the run's provider budget: they are the safe direction.
+// SCRUM-491 (TT-3.4d), first and for every provider:
+// a. Requests to record whose window closed are not_recorded (ExpireSessionRecordingRequestsAction -- the backstop to
+//    the delayed ExpireSessionRecordingRequestJob). No provider call.
+// b. Backstops to the queued jobs, each recording's provider calls counted in the run's budget (devops R2):
+//    a recording not yet deleted in a session where someone withdrew is stopped and deleted (consent_withdrawn); one
+//    whose therapy was deleted likewise (therapy_deleted); and one still asked for, starting or running whose session
+//    is no longer in progress (not in_session / in_session_confirmation), was deleted, or whose therapy was deleted is
+//    stopped (security review H1/M1).
 class ReconcileSessionRecordingsAction extends Action
 {
     private const WORKING = [
@@ -76,7 +83,8 @@ class ReconcileSessionRecordingsAction extends Action
     private array $counts = [
         'adopted' => 0, 'unknownDiscarded' => 0, 'unstoppable' => 0, 'foreignIgnored' => 0, 'ambiguous' => 0,
         'providerCopiesDeleted' => 0, 'stoppedSwitchedOff' => 0, 'settled' => 0, 'awaitingProvider' => 0, 'failed' => 0,
-        'roomsSecured' => 0, 'expired' => 0, 'withdrawnDeleted' => 0, 'errors' => 0,
+        'roomsSecured' => 0, 'expired' => 0, 'withdrawnDeleted' => 0, 'therapyDeleted' => 0, 'stoppedSessionOver' => 0,
+        'errors' => 0,
     ];
 
     /** @var list<int> recordings whose provider copy was found still running this run */
@@ -92,9 +100,11 @@ class ReconcileSessionRecordingsAction extends Action
         $providers = app(RecordingProviders::class);
         $recordingOn = SessionRecordingFeature::isOn();
 
-        $this->settleConsent();
+        $this->expireRequests();
 
         try {
+            $this->endRecordingsThatMustGo();
+
             foreach ($this->providersInUse() as $name) {
                 if (! $providers->supports($name)) {
                     continue;
@@ -125,8 +135,8 @@ class ReconcileSessionRecordingsAction extends Action
         return $this->counts;
     }
 
-    // SCRUM-491: expired requests, and withdrawn sessions' recordings not deleted yet.
-    private function settleConsent(): void
+    // SCRUM-491, a.
+    private function expireRequests(): void
     {
         try {
             $this->counts['expired'] += ExpireSessionRecordingRequestsAction::new()->execute();
@@ -134,23 +144,52 @@ class ReconcileSessionRecordingsAction extends Action
             $this->counts['errors']++;
             Log::warning('Could not end expired requests to record.', ['error' => class_basename($exception)]);
         }
+    }
 
-        $withdrawn = SessionRecording::query()
-            ->where('status', '!=', SessionRecordingStatusEnum::deleted->value)
-            ->whereExists(fn ($consents) => $consents
-                ->from('session_recording_consents')
-                ->whereColumn('session_recording_consents.session_id', 'session_recordings.session_id')
-                ->where('decision', SessionRecordingConsentDecisionEnum::withdraw->value))
-            ->distinct()
-            ->pluck('session_id');
+    // SCRUM-491, b.
+    private function endRecordingsThatMustGo(): void
+    {
+        $notDeleted = fn () => SessionRecording::query()->where('status', '!=', SessionRecordingStatusEnum::deleted->value);
+        $trashedTherapy = fn ($sessions) => $sessions->where('for_type', Therapy::class)
+            ->whereIn('for_id', Therapy::onlyTrashed()->select('id'));
 
-        foreach ($withdrawn as $sessionId) {
-            try {
-                $this->counts['withdrawnDeleted'] += WithdrawSessionRecordingConsentAction::new()->deleteSessionRecordings((int) $sessionId);
-            } catch (Throwable $exception) {
-                $this->counts['errors']++;
-                Log::warning('Could not delete a withdrawn session\'s recordings.', ['session_id' => $sessionId, 'error' => class_basename($exception)]);
+        $this->endEach('withdrawnDeleted', fn () => $notDeleted()->whereExists(fn ($consents) => $consents
+            ->from('session_recording_consents')
+            ->whereColumn('session_recording_consents.session_id', 'session_recordings.session_id')
+            ->where('decision', SessionRecordingConsentDecisionEnum::withdraw->value)), SessionRecordingDeletionReasonEnum::consent_withdrawn);
+
+        $this->endEach('therapyDeleted', fn () => $notDeleted()->whereHas('session', $trashedTherapy), SessionRecordingDeletionReasonEnum::therapy_deleted);
+
+        $this->endEach('stoppedSessionOver', fn () => SessionRecording::query()
+            ->whereIn('status', SessionRecordingStatusEnum::valuesOf([
+                SessionRecordingStatusEnum::requested, SessionRecordingStatusEnum::consenting,
+                SessionRecordingStatusEnum::starting, SessionRecordingStatusEnum::recording,
+            ]))
+            ->whereDoesntHave('session', fn ($sessions) => $sessions
+                ->whereNull('sessions.deleted_at')
+                ->whereIn('status', [SessionStatusEnum::in_session->value, SessionStatusEnum::in_session_confirmation->value])
+                ->whereHasMorph('for', [Therapy::class])));
+    }
+
+    // Each recording the query finds is ended (EndSessionRecordingsAction::endOne), one provider-budgeted step at a time;
+    // a failure is counted and retried next run (review: the query itself too).
+    private function endEach(string $count, callable $query, ?SessionRecordingDeletionReasonEnum $deleteWith = null): void
+    {
+        try {
+            $recordings = $query()->lazyById();
+
+            foreach ($recordings as $recording) {
+                if ($this->call(fn () => EndSessionRecordingsAction::new()->endOne($recording, $deleteWith))) {
+                    $this->counts[$count]++;
+                } else {
+                    $this->counts['errors']++;
+                }
             }
+        } catch (ReconcileRunStopped $stopped) {
+            throw $stopped;
+        } catch (Throwable $exception) {
+            $this->counts['errors']++;
+            Log::warning('Could not end a session\'s recordings that must stop or go.', ['step' => $count, 'error' => class_basename($exception)]);
         }
     }
 

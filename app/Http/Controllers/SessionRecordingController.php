@@ -49,7 +49,8 @@ class SessionRecordingController extends Controller
     public function withdraw(Request $request)
     {
         try {
-            WithdrawSessionRecordingConsentAction::new()->execute($session = $this->session($request), $request->user());
+            // Security review H1/M2: a deleted session too -- withdrawal stays reachable for the people recorded in it.
+            WithdrawSessionRecordingConsentAction::new()->execute($session = $this->session($request, withTrashed: true), $request->user());
 
             return response()->json(['status' => SessionRecording::publicStatusForSession($session->id)]);
         } catch (Throwable $th) {
@@ -58,15 +59,20 @@ class SessionRecordingController extends Controller
     }
 
     // $request->route('sessionId'), never the body (SessionController's convention, SCRUM-116).
-    private function session(Request $request): Session
+    private function session(Request $request, bool $withTrashed = false): Session
     {
-        return Session::find($request->route('sessionId'))
+        return Session::query()->when($withTrashed, fn ($query) => $query->withTrashed())->find($request->route('sessionId'))
             ?? throw new VideoException(EnsureVideoIsAvailableForSessionAction::NOT_ALLOWED_TO_JOIN, 422);
     }
 
     private function failure(Throwable $th)
     {
         $status = $this->statusFor($th);
+
+        // Review L5: an unexpected failure is reported, not just answered with the generic message.
+        if ($status === 500) {
+            report($th);
+        }
 
         return response()->json(FailureResponse::withCode(['message' => $this->messageFor($th, $status)], $th), $status);
     }
