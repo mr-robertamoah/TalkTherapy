@@ -3,6 +3,7 @@
 namespace App\Actions\Video;
 
 use App\Actions\Action;
+use App\Actions\Recording\StopVideoSessionRecordingsAction;
 use App\Actions\VideoConsent\HasValidVideoConsentForSessionAction;
 use App\Enums\SpeakingPermissionRevocationReasonEnum;
 use App\Enums\SuspensionScopeEnum;
@@ -95,6 +96,9 @@ class RemovePersonFromLiveCallsAction extends Action
                 EndVideoSessionAction::new()->execute($session);
             } else {
                 EjectVideoParticipantAction::new()->execute($live->videoSession, $live);
+                // SCRUM-491 (TT-3.4d): a recorded call is a 1:1, so taking one of its two people out ends its recording
+                // (a normal stop; ending the call above already does it). A group's call is never recorded.
+                StopVideoSessionRecordingsAction::new()->execute($live->videoSession);
             }
 
             return true;

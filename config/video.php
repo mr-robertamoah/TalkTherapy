@@ -63,6 +63,27 @@ return [
         // Outside local/testing, recording on Daily stays off without it.
         'webhook_secret' => env('RECORDING_WEBHOOK_SECRET', ''),
 
+        // SCRUM-491 (TT-3.4d): how long a request to record stays open for both people's answers, in seconds. A
+        // request nobody (or only one person) agreed to becomes not_recorded when this runs out -- a decline is never
+        // sent, so declining and not answering end the same way at the same time. 30-600; anything else (blank, 0, a
+        // typo) is the default of 120.
+        'consent_window_seconds' => ($recordingWindow = (int) env('RECORDING_CONSENT_WINDOW_SECONDS', 120)) >= 30 && $recordingWindow <= 600 ? $recordingWindow : 120,
+
+        // SCRUM-491 (the user's decision): when a therapy is deleted while a session of it has an open complaint
+        // (App\Support\RecordingComplaintHold), that session's recordings are kept for at most this many days from the
+        // deletion -- and not deleted while the complaint stays open. 1-30; anything else is the default of 7.
+        'deleted_therapy_retention_days' => ($recordingDeletedTherapyDays = (int) env('RECORDING_DELETED_THERAPY_RETENTION_DAYS', 7)) >= 1 && $recordingDeletedTherapyDays <= 30 ? $recordingDeletedTherapyDays : 7,
+
+        // SCRUM-491 (security review M3, the user's decision): the longest an open complaint may keep a recording past the
+        // moment it was due to be deleted (App\Support\RecordingComplaintHold); after that it goes even while the
+        // complaint is open. 1-365; anything else is the default of 90.
+        'complaint_hold_max_days' => ($recordingHoldDays = (int) env('RECORDING_COMPLAINT_HOLD_MAX_DAYS', 90)) >= 1 && $recordingHoldDays <= 365 ? $recordingHoldDays : 90,
+
+        // SCRUM-491 (review): how many times the counsellor may ask to record in one session (every request counts,
+        // whatever became of it), so a client who doesn't agree isn't asked over and over. 1-10; anything else is the
+        // default of 3. After a request runs out unanswered, the next ask also waits one consent window.
+        'max_asks_per_session' => ($recordingAsks = (int) env('RECORDING_MAX_ASKS_PER_SESSION', 3)) >= 1 && $recordingAsks <= 10 ? $recordingAsks : 3,
+
         // SCRUM-490 (TT-3.4c): the longest a recording may run, sent with every provider start (Daily's own default is
         // about four hours). 900-10800 seconds; anything else (blank, 0, a typo) is the default of 90 minutes.
         'max_duration_seconds' => ($recordingMax = (int) env('RECORDING_MAX_DURATION_SECONDS', 5400)) >= 900 && $recordingMax <= 10800 ? $recordingMax : 5400,

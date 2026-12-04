@@ -251,6 +251,32 @@ Check every item before going live.
     needs the room's `enable_recording` and that setting it to `null` clears it.
   - Migration `2026_12_21_100000` only adds two nullable columns (`start_sent_at`, `provider_ready_at`); safe to roll
     back with `--path=` (they're only reconciler bookkeeping).
+- [ ] **Session recording consent flow (SCRUM-491):**
+  - New routes `POST /sessions/{id}/video/recording` (ask, counsellor only, 6/min), `.../recording/{recordingId}/agree`
+    (20/min) and `.../recording/withdraw` (20/min), each on its own throttle counter. All refuse while recording is off
+    except withdraw, which never depends on `RECORDING_ENABLED`.
+  - `RECORDING_CONSENT_WINDOW_SECONDS` (30-600, default 120): how long a request to record waits for both agreements
+    before it ends as not recorded. Safe at the default.
+  - A request's expiry is a delayed queue job (`ExpireSessionRecordingRequestJob`), so the queue worker must run;
+    `recordings:reconcile` sweeps up any it missed (and deletes the recordings of any session where someone withdrew
+    but the delete failed).
+  - `RECORDING_DELETED_THERAPY_RETENTION_DAYS` (1-30, default 7): when a therapy is deleted while a session of it has
+    an open complaint, that session's recordings are kept at most this long, and not deleted while the complaint is
+    open. An administrator can tick "Also delete this therapy's recordings now" when deleting a therapy. Migration
+    `2026_12_22_100002` adds four nullable columns to `session_recordings` (`kept_after_therapy_deletion_at`,
+    `admin_delete_requested_at`, `admin_delete_requested_by`, `withdrawal_pending_at`).
+  - `RECORDING_COMPLAINT_HOLD_MAX_DAYS` (1-365, default 90): the longest an open complaint keeps a recording past its due
+    deletion. Under an open complaint only the client's withdrawal deletes at once; a counsellor's waits for the
+    complaint to close (or this cap).
+  - `RECORDING_MAX_ASKS_PER_SESSION` (1-10, default 3): how many times a counsellor may ask to record in one session
+    (plus a wait of one consent window after a request runs out). Safe at the default.
+  - Withdrawals, session ends and therapy deletions queue their provider work (`DeleteWithdrawnSessionRecordingsJob`,
+    `EndSessionRecordingsJob`) on the **`urgent`** queue, so the `queue-urgent` worker (docker/queue/supervisord.conf)
+    must run in production. Nothing provider-bound stays in the withdraw request, so it needs no special timeout.
+  - Migration `2026_12_22_100000` only adds two nullable columns (`consent_expires_at`, `consented_at`) and an index;
+    safe to roll back with `--path=` before recording is live. `2026_12_22_100001` adds
+    `sessions.recording_status_version` (unsigned big int, default 0, added last -- instant on MySQL 8, no table copy);
+    rolling it back only loses the broadcast ordering counter.
 - [ ] **Video against a real provider (SCRUM-317):** before launch, work through
   `documentation/operations/video-real-provider-checklist.md` on the provider being deployed.
 - [ ] **Platform fee waivers (SCRUM-467):**

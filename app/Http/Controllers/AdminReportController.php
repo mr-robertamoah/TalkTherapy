@@ -18,6 +18,7 @@ use App\Models\Session;
 use App\Services\ReportService;
 use App\Support\AdminSearch;
 use App\Support\FailureResponse;
+use App\Support\RecordingComplaintHold;
 use App\Traits\StreamsPrivateDocuments;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
@@ -73,6 +74,8 @@ class AdminReportController extends Controller
         return Inertia::render('Admin/ReportShow', [
             'report' => (new AdminReportResource($model))->detailed()->resolve($request),
             'outcomes' => ReportOutcomeEnum::values(),
+            // SCRUM-491 (security review M3): how many session recordings this report is keeping from deletion.
+            'heldRecordings' => RecordingComplaintHold::recordingsHeldBy($model),
         ]);
     }
 

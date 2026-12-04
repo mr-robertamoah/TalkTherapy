@@ -211,7 +211,8 @@ class GroupTherapyController extends Controller
                 ])
             );
 
-            return $this->successResponse($request, ['status' => true], Redirect::route('home'));
+            // Flashed for the page they land on (home); the group's page they left can't show it.
+            return $this->successResponse($request, ['status' => true], Redirect::route('home')->with('successAlert', __('therapy.delete.group_done')));
         } catch (Throwable $th) {
             return $this->failureResponse($request, $th);
         }

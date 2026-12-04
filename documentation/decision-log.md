@@ -15369,3 +15369,280 @@ SCRUM-490 security re-check fixes (N1-N5):
   has finished.
 - **Room read-back:** `false`, `""` and `null`/absent all count as a cleared `enable_recording` (Daily's form is
   UNVERIFIED -- SCRUM-317 item 13), so a `false` can't log critical on every run.
+
+### SCRUM-491 (TT-3.4d): consent flow and withdrawal, backend (2026-12-04)
+
+- **Routes** (`SessionRecordingController`, each on its own throttle counter, apart from `video-provider` so a
+  withdrawal can't be refused because join/end used up a shared allowance): `POST /sessions/{id}/video/recording` (ask,
+  6/min), `.../recording/{recordingId}/agree` (20/min), `.../recording/withdraw` (20/min). An unknown session, and
+  anyone who isn't allowed, gets the video gate's generic denial ("You are not allowed to join this session.").
+- **Asking is not agreeing.** Decision: the counsellor's ask creates the request with nobody's agreement; the
+  counsellor presses agree like the client. Two explicit acts by two people is the plainest reading of "both must
+  agree", and it keeps one code path for an agreement. Only the session's counsellor may ask -- the client, a guardian,
+  an administrator and strangers all get the generic denial (taken literally from the ticket rather than giving the
+  client a "only the counsellor can ask" message). The ask runs the eligibility gate (so `isOn()`), then under the
+  session's row lock (`VideoJoinLock::lockSessionRows`, the lock a withdrawal and each agreement take) refuses a session
+  with a withdrawal ("Recording has been turned off for the rest of this session.") and one with no open call. The
+  request is created straight as `consenting` (`requested` stays unused: there's no step between asking and asking for
+  answers) with `consent_expires_at`. Idempotent: while the call has a recording in progress, that one is returned; a
+  concurrent ask that loses the unique-index insert returns the winner's; a request whose window has closed but wasn't
+  swept yet is ended and replaced.
+- **Agreeing:** the gate again (generic denial for a non-participant, "Recording is not available." when switched off),
+  the recording looked up only among the session's own (`where session_id`, never a bare id), and under the row lock:
+  no withdrawal, still open (consenting, no stop asked for, inside its window), then
+  `SessionRecordingConsent::record(..., agree, $recording)`. The agreement that completes the pair sets the new
+  `consented_at` by conditional update and queues `StartSessionRecordingJob` once, after commit (the start re-checks
+  everything). Agreeing again is a no-op. Agreements are per recording: an agreement to an earlier request doesn't
+  count.
+- **Decline is indistinguishable from no answer.** There is no decline endpoint at all: a "Don't record" press in the
+  UI (slice e) only closes the prompt. A request without both agreements stays `consenting` until `consent_expires_at`,
+  then becomes `not_recorded` -- the same status, at the same time, with the same broadcasts, whoever did or didn't
+  answer. (Corrected in review: since a decline sends nothing, the test compares "nobody answered" with "only the
+  counsellor agreed" -- the two cases a counsellor could try to tell apart.) Slice e has to remember a dismissed prompt client-side (the join payload
+  still lists the request until it expires).
+- **Expiry window:** `video.recording.consent_window_seconds` (`RECORDING_CONSENT_WINDOW_SECONDS`, default 120, valid
+  30-600, anything else 120 -- the same parse as the retention days). Ended by `ExpireSessionRecordingRequestJob`,
+  queued with the window as its delay (a no-op if run early, so the sync queue is harmless), with the reconciler's
+  five-minute run as the backstop (new first step, provider-independent, not counted against its provider-call budget).
+  New migration `2026_12_22_100000`: `consent_expires_at`, `consented_at` and an index. A request both agreed to no
+  longer expires on its window (the start may land just after), but is `not_recorded` once its start has been missing
+  for `reconcile_after_minutes` (a lost job must not hold the call's one active-recording slot).
+- **Withdrawal ends recording for the session**, by either person, at any status (consenting through available), during
+  or after the session, never gated on `isOn()` or the eligibility gate -- only on being the 1:1 therapy's client or
+  counsellor. Under the row lock a withdraw row via `record()` (not repeated by the same person); then, for every
+  recording of the session not already deleted -- earlier calls' included -- `StopSessionRecordingAction` (so
+  `stop_requested_at` is set and a start in flight abandons) and `DeleteSessionRecordingAction` with
+  `consent_withdrawn`. A withdrawal before anything was asked is allowed and blocks later asks too. A delete that fails
+  is logged and retried by the reconciler (also a new step: every session with a withdrawal and a recording not yet
+  deleted). A provider copy that becomes ready after a withdrawal is deleted by the reconciler as a dead row's copy,
+  never brought back (tested).
+- **The call ending stops recording, keeping it:** `EndVideoSessionAction` (before the room ends) and
+  `RemovePersonFromLiveCallsAction` (after an eject) run the new `StopVideoSessionRecordingsAction`: a normal stop --
+  running -> processing, an open request -> not_recorded, starting -> abandoned by the start. Never throws; a provider
+  failure is retried by `StopSessionRecordingJob`. Not done on a person's own leave (the call goes on).
+- **Public status mapping** (`SessionRecordingStatusEnum::publicStatus()`): requested, consenting, starting =>
+  `requested`; recording => `recording`; everything else => `not_recording`. The session's status is the strongest
+  among its in-progress recordings (recording > requested > not_recording), so a late change to an earlier call's
+  recording can't announce `not_recording` over a running one.
+- **Live update:** `SessionRecordingChangedEvent`, `video-session.recording-changed` on `sessions.{id}`, payload exactly
+  `{status}` (*review: now `{status, version}`, below*). Sent from `SessionRecording::transition()` (every status change passes there) and the ask, after commit,
+  only when the session's public status changed -- so consenting -> starting sends nothing and a decline sends nothing.
+- **Join payload:** a `recording` key -- `status`, `canAsk` (the session's counsellor, the gate passes, no withdrawal)
+  and `pendingConsent` (`{recordingId, wordingVersion}` for an open request the joiner hasn't agreed to, else null).
+  Only about the joiner: the counsellor's stays pending after the client agrees.
+- **Not in this slice:** no UI (slice e); no re-ask cooldown beyond the 6/min throttle (a counsellor can ask again right
+  after a request expires -- slice e may want a pause); a session marked ended without the call being ended doesn't
+  stop recording here (the start's gate refuses new ones; the call's own end does stop it).
+
+SCRUM-491 review fixes (reviewer, security-engineer, devops-engineer):
+
+- **Withdrawal stays reachable (security H1/M2).** Authorised by who was recorded, not only the live therapy: a
+  participant of the 1:1 therapy (the therapy loaded with trashed ones), anyone with a consent answer in the session,
+  or whoever asked for one of its recordings; the session is loaded with trashed ones too (withdraw route only).
+  Everyone else keeps the generic denial. So a deleted therapy or session, or a therapy that has since changed
+  counsellor, never strands a recording.
+- **Withdrawal does only database work in the request (devops R1).** Under the session's row lock: the withdraw row,
+  `stop_requested_at` on every stoppable recording, an open request -> `not_recorded`, a running one -> `stopping`
+  (no provider call needed for either). After commit, `DeleteWithdrawnSessionRecordingsJob` (**urgent** queue, 4 tries
+  with backoff) stops at the provider and deletes everything with `consent_withdrawn`, through the new
+  `EndSessionRecordingsAction` (StopSessionRecordingAction, then the delete path -- the SCRUM-490 rule). A recording
+  still `starting` keeps the public status `requested` until its start abandons (seconds).
+- **A recording can't outlive its session or therapy (security H1/M1).** `SessionService` held/abandoned/failed,
+  `TherapyTrait::endSessions` (ending or deleting a therapy) and `DeleteSessionAction` queue `EndSessionRecordingsJob`
+  (stop, kept) after commit, only when the session has something to stop. Decision: they **stop the recording, not
+  the call** -- calling `EndVideoSessionAction` there would change video behaviour well beyond this ticket.
+  **Deleting a therapy deletes every recording of its sessions** (deleted sessions' too), with the new deletion
+  reason `therapy_deleted`, queued and never gated on the toggle. Reconciler backstops (step b): recordings of a
+  withdrawn session or a deleted therapy are deleted; a recording still asked for, starting or running whose session
+  is no longer `IN_SESSION`/`IN_SESSION_CONFIRMATION`, was deleted, or whose therapy was deleted is stopped -- which
+  also covers every other path that ends a session (the scheduler, admin tools) without a hook of its own. Each
+  recording's provider work there counts against `reconcile_max_provider_calls` (devops R2), still first in the run;
+  each step is wrapped and counted in `errors` (reviewer 5). New counts: `therapyDeleted`, `stoppedSessionOver`.
+- **No provider call inside a database transaction.** `StopVideoSessionRecordingsAction` (call end, participant removal)
+  now runs after the caller's transaction commits (straight away when none is open) -- some callers end a call from
+  inside one (guardianship removal -> InvalidateVideoConsentAction; never a recorded 1:1 adult call, but cheap to make
+  safe). `EndVideoSessionAction`'s own older `endRoom()` provider call is left as it was, with a comment.
+  `ApplySuspensionAction` already ends rooms after its transaction (checked).
+- **Asking is limited (security L1).** `video.recording.max_asks_per_session` (`RECORDING_MAX_ASKS_PER_SESSION`,
+  default 3, valid 1-10, anything else 3) requests per session, whatever became of them, and none for one consent
+  window after a request ran out unanswered. One message for both: "You can't ask to record again in this session."
+  `canAsk` is false while either applies.
+- **Asking needs the counsellor in the call, and agreeing the person (security L4):** an active participant row in the
+  open call (not left or taken out). The ask also runs `EnsureTherapyCanProceedAction`, as a join does. Refusals:
+  `NO_CALL` for the ask, "Join the video call to answer." for an agreement.
+- **Asking into a recording already past the asking stage is a 409 with code `recording_in_progress`** (reviewer 2,
+  `RecordingInProgressException`); an open request is still simply returned. A request whose window closed and
+  wasn't swept is ended quietly (no `not_recording` broadcast) when it is replaced, so the status doesn't flicker.
+- **The completing agreement's conditional update** also requires `stop_requested_at` null and `consent_expires_at` in
+  the future (reviewer 3).
+- **Broadcast ordering (security L3).** The payload is now `{status, version}` -- still never a user id, recording id,
+  reason, or who asked, agreed, declined or withdrew. `version` is the new `sessions.recording_status_version`
+  (migration `2026_12_22_100001`), raised by an atomic database increment inside a transaction before the status is
+  read, so a higher version always carries a status read later; only raised when the public status changes. The join
+  payload's `recording` key carries the same `version`. **Rule for slice e:** keep the highest version seen (join or
+  broadcast) and drop any event whose version is not higher.
+- **`transition()` skips the status lookups** when every from/to status maps to the same public word (reviewer 1).
+  `SessionRecordingStatusEnum::stoppable()` is the shared list (Stop action, call end, withdrawal). The join payload
+  looks nothing else up when recording is off and nothing is in progress. Unexpected (500) failures in
+  `SessionRecordingController` are reported (security L5).
+- **Notes for SCRUM-492 (slice e, security L2/L6):** the consent prompt has no "No/Don't record" that calls withdraw --
+  "Don't record" only dismisses the prompt locally (and should be remembered client-side until the request expires);
+  withdraw is a separate, always-visible control worded "this ends recording for this session". One person leaving the
+  call does **not** stop recording (only ending the call or being taken out does); the consent wording (slice e/g,
+  SCRUM-364) should say so.
+
+SCRUM-491 security re-check lows:
+
+- **Withdraw: the counsellor side only by what they did in the session (L1).** The therapy grants withdrawal to its
+  client only (`addedby`, therapy with trashed ones). A counsellor needs a consent answer in the session or to have
+  asked for one of its recordings -- so a counsellor assigned to the therapy later can't withdraw for, and so delete,
+  past sessions they weren't in; the counsellor who was there always asked for the recording. A current counsellor
+  of a session with no recording can't withdraw (there is nothing to withdraw).
+- *Superseded by "Therapy deletion and complaints" below (the user, 2026-12-04).* **Deleting a therapy deletes its recordings for good (L2, product decision, privacy-first).** Whoever deletes the
+  therapy -- the client or an administrator -- every recording of its sessions is deleted permanently
+  (`therapy_deleted`); restoring the therapy does **not** bring them back. The reconciler's `therapyDeleted` step acts
+  on any soft-deleted therapy, so any future soft-delete path (an admin tool, account erasure) triggers the deletion
+  too -- a later "restore therapy" feature must not assume recordings survive.
+- **Withdrawal's status move reads with a lock (L3):** `markStopped()` re-reads the session's recordings with
+  `lockForUpdate()`, so a starting -> recording that committed after the transaction's snapshot is moved to
+  `stopping` rather than left running. (Not testable on SQLite, which has no row locks; the start's own conditional
+  updates and the reconciler were already the backstop.)
+- **Backstop limits (L4):** the reconciler's backstop steps use at most `BACKSTOP_BUDGET_SHARE` (half) of
+  `reconcile_max_provider_calls` per run, and a recording they fail to end `BACKSTOP_FAILURES_BEFORE_SKIP` (5) runs in
+  a row is skipped -- counted in `backstopSkipped`, logged at error once a day -- until its failure count expires a day
+  after the last failure (scheduler cache store, as the missing-listing count), then retried.
+- **`recording_status_version` is in `Session::$hidden`** -- the join payload and the broadcasts read it explicitly;
+  nothing else serialises it.
+
+SCRUM-491 therapy deletion and complaints (the user's decisions, 2026-12-04 -- supersede the L2 entry above):
+
+- **Deleting a therapy no longer always deletes its recordings.** For each session's recordings not yet deleted: with
+  no open complaint about the session, they are stopped and deleted now (`therapy_deleted`), as before. With one,
+  they are kept: a working one is stopped normally (kept, so it goes on to `processing`), and the expiry is brought
+  forward to `min(expires_at -- or now + retention_days if not set yet --, now + deleted_therapy_retention_days)`
+  (`RECORDING_DELETED_THERAPY_RETENTION_DAYS`, default 7, valid 1-30, anything else 7, same parse as the other day
+  settings). They are deleted at that expiry unless the complaint is still open. The complaint check runs when the
+  queued job runs (`EndSessionRecordingsAction::endOne`), not only when the therapy is deleted.
+- **New column `session_recordings.kept_after_therapy_deletion_at`** (migration `2026_12_22_100002`), set once when a
+  recording is kept this way. Judgment call: without it the reconciler's `therapyDeleted` backstop can't tell "a
+  deleted therapy's recording nobody has dealt with" (delete now, unless held) from "one kept for a complaint" (leave
+  to its brought-forward expiry), and would delete a kept recording the moment its complaint closed -- before its
+  expiry, contrary to the decision. The backstop now takes a deleted therapy's recordings that are either unmarked
+  (held ones are kept and marked, the rest deleted) or marked, past `expires_at` and no longer held (deleted). Until
+  TT-3.4f's retention sweep exists, that backstop is what deletes kept recordings at their expiry. New count:
+  `keptForComplaint`.
+- **Administrator checkbox.** When an administrator deletes an individual therapy, the delete dialog
+  (`UnifiedTherapy.vue`, solid bordered panel, `lang/en/therapy.php` -- a new main-bundle group, no collision) offers
+  "Also delete this therapy's recordings now"; ticked, every recording of its sessions is deleted at once, complaint
+  or not, with the new reason `admin_deleted`. `deleteRecordingsNow` (CreateTherapyDTO) counts only when the user is
+  an administrator (`DeleteTherapyAction`); anyone else's is ignored (tested). Judgment call: shown to every
+  administrator on every individual therapy, not only when recordings exist -- the page has no recording data, and
+  ticking it with none is harmless. Not on group therapies (never recorded). There is no admin audit table for
+  deletions (`admin_content_accesses` is for reads), so the choice is logged: `Log::notice('An administrator deleted a
+  therapy's session recordings with the therapy.')` with `admin_user_id`, `therapy_id`, `session_ids`. If that queued
+  delete fails every try, the reconciler's backstop applies the complaint rule instead (it can't know the
+  administrator's choice) -- the recording is then kept, not deleted, which is the safe way round for a complaint.
+- **Complaint hold for all recordings: `App\Support\RecordingComplaintHold`.** "Open complaint" = a row in `reports`
+  with `status` `open` or `under_review` (`ReportStatusEnum::isActive()`, the same states that unlock confidential
+  messages) whose `reportable` is the session itself or the individual therapy it belongs to. Unlike
+  `ResolveReportUnlockScopeAction` it doesn't require the report to name a reported person, and it resolves the
+  subject including deleted sessions and therapies (the case it exists for). Reports about a person, a post or a
+  discussion don't hold anything. `isHeld(Session|int)` for one session, `scope($recordings, held: bool)` for a
+  `session_recordings` query. A held recording is never deleted by expiry, retention or the therapy-deletion rule
+  while the complaint is open; once every such report is resolved or dismissed, normal expiry applies (already past
+  it: deleted on the next sweep). **Withdrawal and the administrator's checkbox override the hold** -- the client's
+  withdrawal is their right (the user's decision). **Rule for TT-3.4f (SCRUM-493): the retention sweep must use
+  `RecordingComplaintHold` (the scope form) and skip held recordings.**
+
+SCRUM-491 complaint hold review fixes (security review of the therapy-deletion change; the user's decisions 2026-12-04):
+
+- **Only the client's withdrawal overrides a complaint (M1, the user).** Under an open complaint
+  (`RecordingComplaintHold::isHeld`), a withdrawal by anyone but the therapy's client still records the withdraw row,
+  blocks further asks and stops any working recording, but keeps the files: they are marked `withdrawal_pending_at`
+  (normal expiry, nothing extended) and the reconciler deletes them (`consent_withdrawn`) once nothing holds them. The
+  client's own withdrawal deletes at once, as before. Both log a notice with session, recording and report ids only.
+  Judgment call: "the client" is the therapy's `addedby` (deleted therapies too); a former client who withdraws only
+  by their consent answer is treated as "anyone else".
+- **A hold has a cap (M3, the user).** `video.recording.complaint_hold_max_days` (`RECORDING_COMPLAINT_HOLD_MAX_DAYS`,
+  default 90, valid 1-365, anything else 90): a hold keeps a recording at most that long past the moment it was due
+  to go -- the earlier of its `expires_at` and a deferred withdrawal's `withdrawal_pending_at`; then it is deleted even
+  with the complaint open (notice "the hold reached its limit"). A recording with neither has nothing to cap yet.
+  `RecordingComplaintHold` now has two levels: `isHeld`/`scope` (is there an open complaint) and, with the cap,
+  `holds(SessionRecording)`/`scopeHolding` (may this recording not be deleted yet). The therapy-deleted keep and the
+  reconciler's backstops use the recording-level forms. **TT-3.4f's retention sweep must use `scopeHolding`.**
+- **The administrator's report page says "Holding N session recordings"** (`heldRecordings` prop from
+  `RecordingComplaintHold::recordingsHeldBy()`: recordings with content -- not deleted, not a request that never
+  recorded -- in the report's session or its therapy's sessions, within the cap; 0 once the report is closed). Solid
+  amber note under the report's title, `therapy.recordings.held_by_report`.
+- **The administrator's "delete now" is persisted (M2):** `admin_delete_requested_at`/`admin_delete_requested_by` on
+  the recordings, written in the deletion's own request before the job is queued (folded into the unpushed migration
+  `2026_12_22_100002`, with `withdrawal_pending_at`; a user id without a foreign key, so the record outlives the
+  account). The reconciler's first backstop step deletes those rows with `admin_deleted`, ignoring any hold -- so a job
+  that fails every try no longer falls back to the complaint rule (this replaces the earlier accepted limitation). An
+  administrator who takes part in the therapy (L1, `isParticipant`) can't use it: the flag is ignored and a notice
+  logged.
+- **The person deleting is told (M3):** when an open complaint keeps some of a deleted therapy's recordings (anyone but
+  an administrator using "delete now"), the response says so -- `therapy.recordings.kept_after_delete` with the window
+  in days, as `recordingsKeptMessage` in JSON and as a new `successAlert` flash shown by the signed-in layout after
+  the redirect (it had no success flash before; `failureAlert`'s twin).
+- **Smaller fixes:** the delete dialog's checkbox is reset whenever it opens or closes (L2); keeping a recording whose
+  stop failed reports failure so the queued run retries the stop (L3); keeping one logs at info with the recording,
+  session and report ids and the new `expires_at` (L4).
+- **Deferred:** a withdraw control for a deleted therapy's sessions (the endpoint already allows it -- security review
+  H1/M2 above -- but no page shows those sessions any more). Follow-up for SCRUM-492/SCRUM-493.
+- **Rules for TT-3.4f (SCRUM-493, L5):** kept recordings of a deleted therapy are viewable only by administrators
+  reviewing the complaint (not the counsellor, nor the client through the deleted therapy); never overwrite a
+  shortened `expires_at` when a recording becomes available (take the earlier); the retention sweep uses
+  `RecordingComplaintHold::scopeHolding` and so enforces the hold (with its cap) for every recording, not only a deleted
+  therapy's.
+
+SCRUM-491 administrator therapy deletion UI (browser QA found the "delete recordings now" box unreachable; the user's
+decision 2026-12-04):
+
+- **Therapy page:** an administrator who takes no part in a therapy now gets its actions panel with only "delete
+  therapy"/"delete group therapy" (`TherapyActions.vue`, `computedIsAdminViewer` from `auth.user.isAdmin` and the page's
+  participant check) -- never update, report or the participant actions. The server already allowed it for both kinds
+  (`EnsureCanUpdateTherapyAction` admits administrators for `Therapy` and `GroupTherapy`; tested for a group).
+  Judgment call: shown whatever the therapy's state (ended or in session too), unlike the owner's delete, since an
+  administrator cleaning up is the reason it exists. The delete dialog's "recordings now" box shows only for an
+  administrator outside the therapy on an individual one (the server ignores it from a participant, L1).
+- **Admin therapies page:** `GET /administrator/therapies` (`administrator.therapies`, in the `admin` middleware group
+  like `administrator.users`, no throttle as its siblings), `AdministratorController::therapies` +
+  `GetTherapiesForAdminAction`, `Pages/Admin/Therapies.vue`, sidebar item "Therapies" under People after Counsellors.
+  One kind at a time (`?type=individual|group`, tabs), newest first, 15 a page, `?search=` through `AdminSearch`
+  (therapy name; the client's and counsellor's names/username; a group's creator). Each row: name, kind, status,
+  created, and usernames only -- client and counsellor for an individual therapy, the creator for a group -- what the
+  People pages already show; never anything said in it. Judgment calls: an anonymous therapy's client is shown as
+  "anonymous" and isn't searchable (the list would otherwise tie them to it), and quick help chats aren't listed
+  (they can't be deleted as therapies). Delete opens a confirm dialog (the recordings box for an individual therapy
+  the viewer takes no part in, unticked on open/close) and calls the therapy's own delete route over axios (JSON), so
+  every server rule applies -- the complaint keep and its message (`recordingsKeptMessage`, shown as the success
+  alert), the participant-admin rule -- then reloads the list.
+
+SCRUM-491 admin therapies review fixes (security review of the complaint-hold and admin-deletion commits):
+
+- **The list masks what the therapy's own pages mask (H1, L2 -- the user decided the privacy default).** A group's
+  creator is hidden (`ownerHidden`) whenever `GroupTherapy::isMaskedToOthers()` hides them -- an anonymous group, or
+  their own anonymous membership -- and the creator search only matches groups that are not anonymous and where the
+  creator has no current anonymous membership. A private therapy's name isn't listed ("Private therapy #id" /
+  "Private group therapy #id"), and name search matches public therapies only; an administrator opens a private
+  therapy to see it (recorded as an admin content read). An anonymous individual therapy's client stays hidden.
+  Statuses show as words (`therapy.admin.statuses.*`, computed server-side as `statusLabel`).
+- **"Involved" means `TherapyTrait::involvesInOversight()` (M1):** a participant, a guardian of the client or of a
+  member, a former member... It now decides `DeleteTherapyAction`'s "recordings now" rule (ignored, with a notice, for
+  an involved administrator), the list's `viewerTakesPart`, and the therapy page's checkbox -- now the server-computed
+  `canDeleteRecordingsNow` page prop instead of a client-side participant check.
+- **Every deletion by an administrator outside the therapy is logged (M2):** `Log::notice('An administrator deleted a
+  therapy.')` with `admin_user_id`, `therapy_type`, `therapy_id`, `recordings_deleted_now` and (when ticked) the
+  session ids -- for both kinds; it replaces the earlier recordings-only notice.
+- **What the person deleting is told is neutral (L1):** "Therapy deleted. Some session recordings are being retained for
+  a review and will be deleted automatically." -- it names no complaint and promises no date -- and only when a hold
+  really keeps a recording (`RecordingComplaintHold::holds()` per recording, so one past the cap doesn't count).
+- **The withdrawal reads the hold under its lock (L3).**
+- **Rules for TT-3.4f / playback (SCRUM-493, L4):** refuse playback of any recording with `withdrawal_pending_at`,
+  `kept_after_therapy_deletion_at` or `admin_delete_requested_at` set (the person who withdrew must not keep viewing
+  it). The retention sweep must handle `expires_at IS NULL`: `capReached()` treats "no due date" as nothing to cap, so
+  set a due date when a recording becomes available (and keep the earlier of any shortened one), or treat
+  `created_at` + retention as due. By design, a counsellor's withdrawal before any complaint exists deletes at once --
+  the hold only defers withdrawals made while a complaint is open.
+

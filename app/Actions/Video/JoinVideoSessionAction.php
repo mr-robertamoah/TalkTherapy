@@ -5,6 +5,7 @@ namespace App\Actions\Video;
 use App\Actions\Action;
 use App\Actions\Guardianship\EnsureMinorHasActiveGuardianAction;
 use App\Actions\Message\EnsureUserCanAccessTherapyContentAction;
+use App\Actions\Recording\GetSessionRecordingStateAction;
 use App\Actions\Therapy\EnsureTherapyCanProceedAction;
 use App\Contracts\VideoProviderInterface;
 use App\Enums\ConstantsEnum;
@@ -128,6 +129,8 @@ class JoinVideoSessionAction extends Action
             'participant' => $this->participantStateFor($session, $user, $videoSession, $receiveOnly, $withholdsCamera),
             // TT-3.3b/SCRUM-459: the call epoch just joined -- an automatic rejoin names it.
             'videoSessionId' => $videoSession->id,
+            // SCRUM-491 (TT-3.4d): the recording status, whether the joiner may ask, and a request awaiting their answer.
+            'recording' => GetSessionRecordingStateAction::new()->execute($session, $user, $videoSession),
         ];
     }
 

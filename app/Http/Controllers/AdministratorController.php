@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\Admin\GetAdminToDoCountsAction;
 use App\Actions\Admin\GetPlatformStatsAction;
+use App\Actions\Admin\GetTherapiesForAdminAction;
 use App\DTOs\DeleteCounsellorDTO;
 use App\DTOs\GetCounsellorStatsForAdminDTO;
 use App\DTOs\GetModelsForAdminDTO;
@@ -55,6 +56,23 @@ class AdministratorController extends Controller
     public function users(Request $request)
     {
         return $this->refuseNonAdmin($request) ?? Inertia::render('Admin/People/Users', ['search' => AdminSearch::term($request) ?? '']);
+    }
+
+    // SCRUM-491: every therapy, to delete one from the admin area (GetTherapiesForAdminAction). ?type=group for groups.
+    public function therapies(Request $request)
+    {
+        if ($redirect = $this->refuseNonAdmin($request)) {
+            return $redirect;
+        }
+
+        $type = $request->query('type') === GetTherapiesForAdminAction::GROUP ? GetTherapiesForAdminAction::GROUP : GetTherapiesForAdminAction::INDIVIDUAL;
+        $search = AdminSearch::term($request);
+
+        return Inertia::render('Admin/Therapies', [
+            'therapies' => GetTherapiesForAdminAction::new()->execute($request->user(), $type, $search),
+            'type' => $type,
+            'search' => $search ?? '',
+        ]);
     }
 
     public function counsellors(Request $request)

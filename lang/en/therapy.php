@@ -1,0 +1,63 @@
+<?php
+
+// SCRUM-491 (TT-3.4d): text about deleting therapies and their session recordings -- on a therapy's page, the
+// administrator's therapies page and report page, and what the person deleting a therapy is told.
+return [
+    'recordings' => [
+        // Told to whoever deleted the therapy (TherapyController) when a hold keeps some recordings -- deliberately
+        // neutral: it neither names a complaint nor promises a date.
+        'kept_after_delete' => 'Therapy deleted. Some session recordings are being retained for a review and will be deleted automatically.',
+        // The administrator's report page: recordings this open report keeps from deletion.
+        'held_by_report' => 'Holding :count session recording|Holding :count session recordings',
+    ],
+    'delete' => [
+        // Shown on the page the person deleting lands on (home) -- the old client-side alert was set on the therapy
+        // page just before the redirect replaced it, so it never appeared.
+        'done' => 'Therapy deleted.',
+        'group_done' => 'Group therapy deleted.',
+        // The therapy page, for an administrator who takes no part in it.
+        'admin_action' => 'delete therapy',
+        'admin_group_action' => 'delete group therapy',
+        'recordings_now' => "Also delete this therapy's recordings now",
+        'recordings_now_hint' => 'Deletes every session recording at once, even one kept because of an open complaint.',
+    ],
+    // The administrator's therapies page (Admin/Therapies.vue).
+    'admin' => [
+        'title' => 'Therapies',
+        'intro' => 'Every individual and group therapy. Open one to look at it, or delete it.',
+        'search' => 'Search by a public therapy\'s name, or a client\'s or counsellor\'s name or username',
+        'empty' => 'No therapies here.',
+        'types' => [
+            'individual' => 'individual',
+            'group' => 'group',
+        ],
+        'columns' => [
+            'name' => 'Name',
+            'people' => 'Client and counsellor',
+            'owner' => 'Created by',
+            'status' => 'Status',
+            'created' => 'Created',
+            'actions' => 'Actions',
+        ],
+        'client' => 'Client:',
+        'counsellor' => 'Counsellor:',
+        'anonymous' => 'anonymous',
+        'private_name' => 'Private therapy #:id',
+        'private_group_name' => 'Private group therapy #:id',
+        'statuses' => [
+            'pending' => 'Pending',
+            'in_session' => 'In session',
+            'ended' => 'Ended',
+        ],
+        'open' => 'Open',
+        'open_label' => 'Open :name',
+        'delete' => 'Delete',
+        'delete_label' => 'Delete :name',
+        'confirm_title' => 'Delete therapy',
+        'confirm' => 'Delete ":name"? Its sessions end and it can no longer be opened.',
+        'takes_part' => 'You take part in this therapy, so its recordings follow the usual rules rather than being deleted now.',
+        'cancel' => 'Cancel',
+        'deleted' => '":name" was deleted.',
+        'delete_failed' => 'The therapy could not be deleted. Please try again.',
+    ],
+];

@@ -181,14 +181,23 @@ class TherapyController extends Controller
     public function deleteTherapy(Request $request)
     {
         try {
-            TherapyService::new()->deleteTherapy(
-                CreateTherapyDTO::new()->fromArray([
-                    'user' => $request->user(),
-                    'therapy' => Therapy::find($request->route('therapyId')),
-                ])
-            );
+            TherapyService::new()->deleteTherapy($dto = CreateTherapyDTO::new()->fromArray([
+                'user' => $request->user(),
+                'therapy' => Therapy::find($request->route('therapyId')),
+                // SCRUM-491: only an administrator's counts (DeleteTherapyAction).
+                'deleteRecordingsNow' => $request->boolean('deleteRecordingsNow'),
+            ]));
 
-            return $this->successResponse($request, ['status' => true], Redirect::route('home'));
+            // SCRUM-491 (security review M3/L1): tell them when some recordings are retained -- neutrally, without
+            // naming a complaint or promising a date.
+            $kept = $dto->recordingsKeptForComplaint ? __('therapy.recordings.kept_after_delete') : null;
+
+            return $this->successResponse(
+                $request,
+                ['status' => true, ...($kept ? ['recordingsKeptMessage' => $kept] : [])],
+                // Flashed for the page they land on (home); the therapy page they left can't show it.
+                Redirect::route('home')->with('successAlert', $kept ?? __('therapy.delete.done')),
+            );
         } catch (Throwable $th) {
             return $this->failureResponse($request, $th);
         }
@@ -234,6 +243,9 @@ class TherapyController extends Controller
                 'transactionStatus' => session('transactionStatus'),
                 'pendingRequest' => $pendingRequest ? new RequestResource($pendingRequest) : null,
                 'pendingSessionScheduleProposal' => $pendingSessionScheduleProposal ? new RequestResource($pendingSessionScheduleProposal) : null,
+                // SCRUM-491 (security review M1): the delete dialog's "recordings now" box -- only for an administrator
+                // the therapy doesn't involve in oversight (DeleteTherapyAction ignores it from anyone else).
+                'canDeleteRecordingsNow' => (bool) $request->user()?->isAdmin() && ! $therapy->involvesInOversight($request->user()),
                 // TT-7.7e/SCRUM-253 (reviewer finding): nested-eager-load successfulRefund too --
                 // SessionResource's refundStatus field reads it for every individual-Therapy
                 // session in this bulk render (GroupTherapy sessions never touch it, so

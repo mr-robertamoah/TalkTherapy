@@ -2,6 +2,7 @@
 
 namespace App\Traits;
 
+use App\Actions\Recording\EndSessionRecordingsAction;
 use App\Enums\ConstantsEnum;
 use App\Enums\RequestTypeEnum;
 use App\Enums\SessionStatusEnum;
@@ -408,6 +409,9 @@ trait TherapyTrait
                     ], true) ? SessionStatusEnum::failed->value : SessionStatusEnum::abandoned->value,
                     'ended_at' => $session->ended_at ?? now(),
                 ]);
+
+                // SCRUM-491 (review H1/M1): its recording stops with it (queued, after commit).
+                EndSessionRecordingsAction::queue($session->id);
             }));
     }
 

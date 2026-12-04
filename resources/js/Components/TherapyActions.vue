@@ -9,15 +9,21 @@
       <div
         class="flex space-x-2 justify-start items-center w-full overflow-hidden overflow-x-auto p-2"
       >
-        <!-- SCRUM-347: every participant may report, the client included (this panel only renders
-             for participants). -->
+        <!-- SCRUM-347: every participant may report, the client included (this panel renders for
+             participants, and -- SCRUM-491 -- for an administrator who isn't one, who only gets "delete"). -->
         <PrimaryButton
+          v-if="!computedIsAdminViewer"
           @click="$emit('clicked-report')"
           class="shrink-0"
           >make a report</PrimaryButton
         >
-        
-        <template v-if="therapy.status !== 'ENDED'">
+
+        <!-- SCRUM-491: an administrator outside the therapy may delete it, whatever its state; never update it. -->
+        <DangerButton v-if="computedIsAdminViewer" @click="$emit('clicked-delete')" class="shrink-0"
+          >{{ therapyType === 'group' ? t('therapy.delete.admin_group_action') : t('therapy.delete.admin_action') }}</DangerButton
+        >
+
+        <template v-if="therapy.status !== 'ENDED' && !computedIsAdminViewer">
           <PrimaryButton
             @click="$emit('clicked-create-session')"
             class="shrink-0"
@@ -83,11 +89,14 @@
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import DangerButton from '@/Components/DangerButton.vue'
 import { computed } from 'vue'
+import { t } from '@/Support/i18n'
 
 const props = defineProps({
   therapy: { default: null },
   therapyType: { type: String, default: 'individual' },
   computedIsUser: { type: Boolean, default: false },
+  // SCRUM-491: an administrator who takes no part in the therapy.
+  computedIsAdminViewer: { type: Boolean, default: false },
   computedIsCounsellor: { type: Boolean, default: false },
   computedIsParticipant: { type: Boolean, default: false },
   computedIsInSession: { type: Boolean, default: false },

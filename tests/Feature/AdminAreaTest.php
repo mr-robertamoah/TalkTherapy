@@ -27,6 +27,8 @@ const AAR_PAGES = [
     'administrator.requests' => 'Admin/Requests',
     'administrator.users' => 'Admin/People/Users',
     'administrator.counsellors' => 'Admin/People/Counsellors',
+    // SCRUM-491
+    'administrator.therapies' => 'Admin/Therapies',
     'administrator.counsellor_verification' => 'Admin/People/CounsellorVerification',
     'administrator.testimonials' => 'Admin/Content/Testimonials',
     'administrator.how_tos' => 'Admin/Content/HowTos',
@@ -95,7 +97,7 @@ test('the sidebar is grouped in order and the read log is for super admins only'
 
     $keys = fn (array $groups) => collect($groups)->flatMap(fn ($group) => array_column($group['items'], 'key'))->all();
     expect($keys($admin))->toBe([
-        'overview', 'users', 'counsellors', 'counsellor-verification', 'requests',
+        'overview', 'users', 'counsellors', 'therapies', 'counsellor-verification', 'requests',
         'help-requests', 'reports', 'suspensions', 'safeguarding-exceptions', 'emergency-numbers',
         'payouts', 'recognition', 'refund-requests', 'organization-billing', 'testimonials', 'how-tos',
     ]);

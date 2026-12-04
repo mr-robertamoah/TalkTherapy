@@ -25,10 +25,7 @@ class StopSessionRecordingAction extends Action
         SessionRecording::query()
             ->whereKey($recording->id)
             // Not processing: that one has already stopped.
-            ->whereIn('status', SessionRecordingStatusEnum::valuesOf([
-                SessionRecordingStatusEnum::requested, SessionRecordingStatusEnum::consenting, SessionRecordingStatusEnum::starting,
-                SessionRecordingStatusEnum::recording, SessionRecordingStatusEnum::stopping,
-            ]))
+            ->whereIn('status', SessionRecordingStatusEnum::valuesOf(SessionRecordingStatusEnum::stoppable()))
             ->whereNull('stop_requested_at')
             ->update(['stop_requested_at' => now()]);
 

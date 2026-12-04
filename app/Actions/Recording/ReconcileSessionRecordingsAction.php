@@ -7,11 +7,16 @@ use App\Contracts\RecordingProviderInterface;
 use App\DTOs\Recording\ProviderRecording;
 use App\DTOs\Recording\RecordingStatusDTO;
 use App\Enums\RecordingProviderStateEnum;
+use App\Enums\SessionRecordingConsentDecisionEnum;
+use App\Enums\SessionRecordingDeletionReasonEnum;
 use App\Enums\SessionRecordingStatusEnum;
+use App\Enums\SessionStatusEnum;
 use App\Models\SessionRecording;
+use App\Models\Therapy;
 use App\Models\VideoSession;
 use App\Services\Daily\DailyRecordingProvider;
 use App\Services\Recording\RecordingProviders;
+use App\Support\RecordingComplaintHold;
 use App\Support\SchedulerOnce;
 use App\Support\SessionRecordingFeature;
 use Illuminate\Http\Client\RequestException;
@@ -48,6 +53,19 @@ use Throwable;
 //    recordings past their start are secured again (enable_recording cleared and read back).
 //
 // At most video.recording.reconcile_max_provider_calls provider calls per run, and a 429 ends the run.
+//
+// SCRUM-491 (TT-3.4d), first and for every provider:
+// a. Requests to record whose window closed are not_recorded (ExpireSessionRecordingRequestsAction -- the backstop to
+//    the delayed ExpireSessionRecordingRequestJob). No provider call.
+// b. Backstops to the queued jobs, each recording's provider calls counted in the run's budget (devops R2) -- first
+//    an administrator's recorded "delete the recordings now" (admin_deleted, whatever any complaint says), then:
+//    a recording not yet deleted in a session where someone withdrew is stopped and deleted (consent_withdrawn) --
+//    a withdrawal a complaint deferred (withdrawal_pending_at) only once nothing holds the recording; one
+//    whose therapy was deleted likewise (therapy_deleted) -- unless an open complaint holds it (RecordingComplaintHold,
+//    the user's decision): then it is stopped and kept once (kept_after_therapy_deletion_at, expiry brought forward),
+//    and deleted here when that expiry has passed and no complaint holds it; and one still asked for, starting or running whose session
+//    is no longer in progress (not in_session / in_session_confirmation), was deleted, or whose therapy was deleted is
+//    stopped (security review H1/M1).
 class ReconcileSessionRecordingsAction extends Action
 {
     private const WORKING = [
@@ -67,10 +85,19 @@ class ReconcileSessionRecordingsAction extends Action
     // Complete listings a recording without a provider id must be missing from before it is failed.
     public const MISSES_BEFORE_FAILED = 3;
 
+    // SCRUM-491 (security re-check L4): the backstop steps (withdrawn, therapy deleted, session over) may use at most
+    // this share of the run's provider-call budget, so a backlog there can't starve the rest of the run; and a
+    // recording they failed to end this many runs in a row is skipped (logged once a day) until its failure count
+    // expires a day after the last failure, then tried again.
+    public const BACKSTOP_BUDGET_SHARE = 0.5;
+
+    public const BACKSTOP_FAILURES_BEFORE_SKIP = 5;
+
     private array $counts = [
         'adopted' => 0, 'unknownDiscarded' => 0, 'unstoppable' => 0, 'foreignIgnored' => 0, 'ambiguous' => 0,
         'providerCopiesDeleted' => 0, 'stoppedSwitchedOff' => 0, 'settled' => 0, 'awaitingProvider' => 0, 'failed' => 0,
-        'roomsSecured' => 0, 'errors' => 0,
+        'roomsSecured' => 0, 'expired' => 0, 'adminDeleted' => 0, 'withdrawnDeleted' => 0, 'therapyDeleted' => 0, 'stoppedSessionOver' => 0,
+        'backstopSkipped' => 0, 'keptForComplaint' => 0, 'errors' => 0,
     ];
 
     /** @var list<int> recordings whose provider copy was found still running this run */
@@ -81,12 +108,18 @@ class ReconcileSessionRecordingsAction extends Action
 
     private int $providerCalls = 0;
 
+    private int $backstopCalls = 0;
+
     public function execute(): array
     {
         $providers = app(RecordingProviders::class);
         $recordingOn = SessionRecordingFeature::isOn();
 
+        $this->expireRequests();
+
         try {
+            $this->endRecordingsThatMustGo();
+
             foreach ($this->providersInUse() as $name) {
                 if (! $providers->supports($name)) {
                     continue;
@@ -115,6 +148,142 @@ class ReconcileSessionRecordingsAction extends Action
         }
 
         return $this->counts;
+    }
+
+    // SCRUM-491, a.
+    private function expireRequests(): void
+    {
+        try {
+            $this->counts['expired'] += ExpireSessionRecordingRequestsAction::new()->execute();
+        } catch (Throwable $exception) {
+            $this->counts['errors']++;
+            Log::warning('Could not end expired requests to record.', ['error' => class_basename($exception)]);
+        }
+    }
+
+    // SCRUM-491, b.
+    private function endRecordingsThatMustGo(): void
+    {
+        $notDeleted = fn () => SessionRecording::query()->where('status', '!=', SessionRecordingStatusEnum::deleted->value);
+        $trashedTherapy = fn ($sessions) => $sessions->where('for_type', Therapy::class)
+            ->whereIn('for_id', Therapy::onlyTrashed()->select('id'));
+
+        // Security review M2: an administrator's "delete the recordings now", recorded with the therapy's deletion --
+        // first, and whatever any complaint says.
+        $this->endEach('adminDeleted', fn () => $notDeleted()->whereNotNull('admin_delete_requested_at'), SessionRecordingDeletionReasonEnum::admin_deleted);
+
+        // A withdrawal deferred by a complaint (withdrawal_pending_at, M1) waits until nothing holds the recording.
+        $this->endEach('withdrawnDeleted', fn () => $notDeleted()
+            ->whereNull('admin_delete_requested_at')
+            ->whereExists(fn ($consents) => $consents
+                ->from('session_recording_consents')
+                ->whereColumn('session_recording_consents.session_id', 'session_recordings.session_id')
+                ->where('decision', SessionRecordingConsentDecisionEnum::withdraw->value))
+            ->where(fn ($query) => $query
+                ->whereNull('withdrawal_pending_at')
+                ->orWhere(fn ($query) => RecordingComplaintHold::scopeHolding($query, holding: false))), SessionRecordingDeletionReasonEnum::consent_withdrawn);
+
+        // The user's decision: a deleted therapy's recordings are deleted unless a complaint holds them -- then they are
+        // kept (marked) once, and deleted at their brought-forward expiry when no complaint holds them any more (or
+        // the hold's cap is reached).
+        $this->endEach('therapyDeleted', fn () => $notDeleted()
+            ->whereNull('admin_delete_requested_at')
+            ->whereHas('session', $trashedTherapy)
+            ->where(fn ($query) => $query
+                ->whereNull('kept_after_therapy_deletion_at')
+                ->orWhere(fn ($query) => RecordingComplaintHold::scopeHolding($query->where('expires_at', '<=', now()), holding: false))), SessionRecordingDeletionReasonEnum::therapy_deleted);
+
+        $this->endEach('stoppedSessionOver', fn () => SessionRecording::query()
+            ->whereIn('status', SessionRecordingStatusEnum::valuesOf([
+                SessionRecordingStatusEnum::requested, SessionRecordingStatusEnum::consenting,
+                SessionRecordingStatusEnum::starting, SessionRecordingStatusEnum::recording,
+            ]))
+            ->whereDoesntHave('session', fn ($sessions) => $sessions
+                ->whereNull('sessions.deleted_at')
+                ->whereIn('status', [SessionStatusEnum::in_session->value, SessionStatusEnum::in_session_confirmation->value])
+                ->whereHasMorph('for', [Therapy::class])));
+    }
+
+    // Each recording the query finds is ended (EndSessionRecordingsAction::endOne), one provider-budgeted step at a time,
+    // within the backstop's share of the budget (L4). A failure is counted and retried next run -- up to
+    // BACKSTOP_FAILURES_BEFORE_SKIP runs in a row, then skipped for a day (logged once a day). The query itself failing
+    // is counted too (review).
+    private function endEach(string $count, callable $query, ?SessionRecordingDeletionReasonEnum $deleteWith = null): void
+    {
+        $budget = (int) floor((int) config('video.recording.reconcile_max_provider_calls') * self::BACKSTOP_BUDGET_SHARE);
+
+        try {
+            foreach ($query()->lazyById() as $recording) {
+                if ($this->backstopCalls >= $budget) {
+                    return;
+                }
+
+                if ($this->backstopFailures($recording) >= self::BACKSTOP_FAILURES_BEFORE_SKIP) {
+                    $this->counts['backstopSkipped']++;
+
+                    if (SchedulerOnce::key("session-recording-backstop-skipped:{$recording->id}:".now()->toDateString(), now()->addDay())) {
+                        Log::error('A session recording that must stop or be deleted keeps failing; the reconciler skips it for a day.', [
+                            'session_recording_id' => $recording->id, 'step' => $count,
+                        ]);
+                    }
+
+                    continue;
+                }
+
+                $this->backstopCalls++;
+                // M3: going although a complaint is still open -- the hold's cap was reached.
+                $capReached = in_array($count, ['withdrawnDeleted', 'therapyDeleted'], true)
+                    && ($count === 'therapyDeleted' || $recording->withdrawal_pending_at)
+                    && RecordingComplaintHold::capReached($recording) && RecordingComplaintHold::isHeld($recording->session_id);
+
+                try {
+                    $ended = $this->call(fn () => EndSessionRecordingsAction::new()->endOne($recording, $deleteWith));
+                } catch (ReconcileRunStopped $stopped) {
+                    throw $stopped;
+                } catch (Throwable $exception) {
+                    $ended = false;
+                    Log::warning('Could not end a session\'s recordings that must stop or go.', ['step' => $count, 'session_recording_id' => $recording->id, 'error' => class_basename($exception)]);
+                }
+
+                if ($ended) {
+                    // A deleted therapy's recording kept because a complaint holds it (EndSessionRecordingsAction).
+                    $this->counts[$deleteWith && $recording->fresh()?->status !== SessionRecordingStatusEnum::deleted ? 'keptForComplaint' : $count]++;
+                    Cache::store(config('cache.scheduler_store'))->forget($this->backstopFailureKey($recording));
+
+                    if ($capReached) {
+                        Log::notice('A session recording held by an open complaint was deleted: the hold reached its limit.', [
+                            'session_recording_id' => $recording->id, 'session_id' => $recording->session_id,
+                            'report_ids' => RecordingComplaintHold::openReportIdsFor($recording->session_id),
+                        ]);
+                    }
+                } else {
+                    $this->counts['errors']++;
+                    $this->countBackstopFailure($recording);
+                }
+            }
+        } catch (ReconcileRunStopped $stopped) {
+            throw $stopped;
+        } catch (Throwable $exception) {
+            $this->counts['errors']++;
+            Log::warning('Could not end a session\'s recordings that must stop or go.', ['step' => $count, 'error' => class_basename($exception)]);
+        }
+    }
+
+    private function backstopFailureKey(SessionRecording $recording): string
+    {
+        return "session-recording-backstop-failures:{$recording->id}";
+    }
+
+    private function backstopFailures(SessionRecording $recording): int
+    {
+        return (int) Cache::store(config('cache.scheduler_store'))->get($this->backstopFailureKey($recording), 0);
+    }
+
+    // In the scheduler's cache store, as countMiss(): transient bookkeeping, a day after the last failure.
+    private function countBackstopFailure(SessionRecording $recording): void
+    {
+        $store = Cache::store(config('cache.scheduler_store'));
+        $store->put($this->backstopFailureKey($recording), $this->backstopFailures($recording) + 1, now()->addDay());
     }
 
     // The configured provider (for recordings we may not hold at all), plus any other a recording still needs

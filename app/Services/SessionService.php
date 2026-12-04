@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Actions\Admin\RecordAdminContentReadAction;
 use App\Actions\Message\EnsureUserCanAccessTherapyContentAction;
+use App\Actions\Recording\EndSessionRecordingsAction;
 use App\Actions\Session\AfterSessionCreatedAction;
 use App\Actions\Session\ChangeSessionStatusAction;
 use App\Actions\Session\CreateSessionAction;
@@ -177,6 +178,9 @@ class SessionService extends Service
             return ChangeSessionStatusAction::new()->execute($createSessionDTO, SessionStatusEnum::held->value);
         });
 
+        // SCRUM-491 (review H1/M1): a recording can't outlive its session -- stopped from the queue (kept, not deleted).
+        EndSessionRecordingsAction::queue($session->id);
+
         broadcast(new SessionUpdatedEvent($session))->toOthers();
 
         Notification::send(
@@ -231,6 +235,9 @@ class SessionService extends Service
             return ChangeSessionStatusAction::new()->execute($createSessionDTO, SessionStatusEnum::abandoned->value);
         });
 
+        // SCRUM-491 (review H1/M1): a recording can't outlive its session -- stopped from the queue (kept, not deleted).
+        EndSessionRecordingsAction::queue($session->id);
+
         broadcast(new SessionUpdatedEvent($session))->toOthers();
 
         Notification::send(
@@ -259,6 +266,9 @@ class SessionService extends Service
 
             return ChangeSessionStatusAction::new()->execute($createSessionDTO, SessionStatusEnum::failed->value);
         });
+
+        // SCRUM-491 (review H1/M1): a recording can't outlive its session -- stopped from the queue (kept, not deleted).
+        EndSessionRecordingsAction::queue($session->id);
 
         Notification::send(
             $createSessionDTO->session->otherParticipants($createSessionDTO->user),

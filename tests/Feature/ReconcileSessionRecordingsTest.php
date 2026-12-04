@@ -8,6 +8,7 @@ use App\Enums\SessionRecordingDeletionReasonEnum;
 use App\Enums\SessionRecordingStatusEnum;
 use App\Models\Session;
 use App\Models\SessionRecording;
+use App\Models\Therapy;
 use App\Models\User;
 use App\Models\VideoSession;
 use App\Services\Fake\FakeRecordingProvider;
@@ -33,7 +34,8 @@ function rsrFake(): FakeRecordingProvider
 function rsrRoom(string $provider = 'fake', ?string $room = null): VideoSession
 {
     return VideoSession::factory()->create([
-        'session_id' => Session::factory()->create()->id, 'provider' => $provider, 'provider_room_id' => $room ?? 'room-'.Str::random(8),
+        // SCRUM-491: a real therapy's session in progress, or the reconciler stops its recordings as the session's over.
+        'session_id' => Session::factory()->create(['for_id' => Therapy::factory()->create()->id, 'for_type' => Therapy::class])->id, 'provider' => $provider, 'provider_room_id' => $room ?? 'room-'.Str::random(8),
     ]);
 }
 
