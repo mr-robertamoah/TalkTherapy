@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Schema;
 // SCRUM-489 (TT-3.4b): each person's answers about recording a session, one row per answer (agree, or withdraw), with
 // the version of the consent wording they were shown. Deliberately not video_consents (a guardian's consent for a
 // minor's video, polymorphic, with WATCH/SPEAK levels). A person's current answer is their latest row
-// (SessionRecordingConsent::currentFor). session_recording_id is the recording the answer was given for, where one
+// (by id -- SessionRecordingConsent::currentFor; written only through SessionRecordingConsent::record). session_recording_id is the recording the answer was given for, where one
 // exists. Append-only -- the model refuses updates/deletes and so does the database (the admin_content_accesses
 // triggers; MySQL with binlog needs log_bin_trust_function_creators=1). Foreign keys restrict, so no foreign-key action
 // ever rewrites a row (SQLite would fire the triggers on one).
@@ -29,7 +29,8 @@ return new class extends Migration
                 $table->string('wording_version', 40);
                 $table->timestamp('created_at')->useCurrent();
 
-                $table->index(['session_id', 'user_id', 'created_at', 'id'], 'src_session_user_latest_index');
+                // A person's latest answer is their highest id (insert order), never created_at.
+                $table->index(['session_id', 'user_id', 'id'], 'src_session_user_latest_index');
             });
         }
 
@@ -44,8 +45,14 @@ return new class extends Migration
         }
     }
 
+    // Security review: rolling this back destroys the consent trail for every recording. Refused in production --
+    // once recording has been live, never roll back past this migration.
     public function down(): void
     {
+        if (app()->environment('production')) {
+            throw new RuntimeException('session_recording_consents is the recording consent record and is never dropped in production.');
+        }
+
         DB::unprepared('DROP TRIGGER IF EXISTS src_no_update');
         DB::unprepared('DROP TRIGGER IF EXISTS src_no_delete');
         Schema::dropIfExists('session_recording_consents');

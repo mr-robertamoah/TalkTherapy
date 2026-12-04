@@ -17,14 +17,14 @@ beforeEach(function () {
 });
 
 // Everything a production deployment on Daily needs.
-function srfProductionReady(): void
+function srtProductionReady(): void
 {
     app()['env'] = 'production';
     config([
         'video.provider' => 'daily',
         'video.recording.enabled' => true,
         'video.recording.webhook_secret' => 'c2VjcmV0',
-        'filesystems.disks.session_recordings.driver' => 's3',
+        'filesystems.disks.session_recordings' => ['driver' => 's3', 'bucket' => 'recordings', 'throw' => true],
     ]);
 }
 
@@ -37,7 +37,7 @@ test('locally, the flag and a supported provider are enough', function (string $
 })->with([['local', 'fake'], ['testing', 'fake'], ['local', 'daily']]);
 
 test('the flag off means off, everywhere, and nothing is logged', function () {
-    srfProductionReady();
+    srtProductionReady();
     config(['video.recording.enabled' => false]);
     Log::spy();
 
@@ -47,13 +47,13 @@ test('the flag off means off, everywhere, and nothing is logged', function () {
 });
 
 test('in production with everything in place, recording is on', function () {
-    srfProductionReady();
+    srtProductionReady();
 
     expect(SessionRecordingFeature::isOn())->toBeTrue();
 });
 
 test('in production, each missing prerequisite alone turns it off', function (Closure $break, array $missing) {
-    srfProductionReady();
+    srtProductionReady();
     $break();
 
     expect(SessionRecordingFeature::isOn())->toBeFalse()
@@ -63,10 +63,22 @@ test('in production, each missing prerequisite alone turns it off', function (Cl
     'an unknown provider' => [fn () => config(['video.provider' => 'zoom']), [SessionRecordingFeature::SUPPORTED_PROVIDER]],
     'the fake provider' => [fn () => config(['video.provider' => 'fake']), [SessionRecordingFeature::FAKE_PROVIDER_OUTSIDE_LOCAL]],
     'local storage' => [fn () => config(['filesystems.disks.session_recordings.driver' => 'local']), [SessionRecordingFeature::PRIVATE_OBJECT_STORAGE]],
+    'sftp storage' => [fn () => config(['filesystems.disks.session_recordings.driver' => 'sftp']), [SessionRecordingFeature::PRIVATE_OBJECT_STORAGE]],
+    'a scoped disk' => [fn () => config(['filesystems.disks.session_recordings' => ['driver' => 'scoped', 'disk' => 's3', 'prefix' => 'recordings']]), [SessionRecordingFeature::PRIVATE_OBJECT_STORAGE]],
+    'public s3' => [fn () => config(['filesystems.disks.session_recordings.visibility' => 'public']), [SessionRecordingFeature::PRIVATE_OBJECT_STORAGE]],
+    's3 with a public url' => [fn () => config(['filesystems.disks.session_recordings.url' => 'https://cdn.example.com']), [SessionRecordingFeature::PRIVATE_OBJECT_STORAGE]],
     'no disk at all' => [fn () => config(['filesystems.disks.session_recordings' => null]), [SessionRecordingFeature::PRIVATE_OBJECT_STORAGE]],
-    'no webhook secret' => [fn () => config(['video.recording.webhook_secret' => '']), [SessionRecordingFeature::WEBHOOK_SECRET]],
-    'a blank webhook secret' => [fn () => config(['video.recording.webhook_secret' => '   ']), [SessionRecordingFeature::WEBHOOK_SECRET]],
+    'no webhook secret' => [fn () => config(['video.recording.webhook_secret' => '']), [SessionRecordingFeature::PROVIDER_SECRET]],
+    'a blank webhook secret' => [fn () => config(['video.recording.webhook_secret' => '   ']), [SessionRecordingFeature::PROVIDER_SECRET]],
+    'a supported provider with no known secret' => [fn () => config(['video.provider' => 'zoom', 'video.recording.supported_providers' => ['daily', 'fake', 'zoom']]), [SessionRecordingFeature::PROVIDER_SECRET]],
 ]);
+
+test('private s3 is accepted with an explicit private visibility too', function () {
+    srtProductionReady();
+    config(['filesystems.disks.session_recordings.visibility' => 'private']);
+
+    expect(SessionRecordingFeature::isOn())->toBeTrue();
+});
 
 test('staging is held to production\'s prerequisites, not local\'s', function () {
     app()['env'] = 'staging';
@@ -74,11 +86,11 @@ test('staging is held to production\'s prerequisites, not local\'s', function ()
 
     expect(SessionRecordingFeature::isOn())->toBeFalse()
         ->and(SessionRecordingFeature::missingPrerequisites())
-        ->toBe([SessionRecordingFeature::PRIVATE_OBJECT_STORAGE, SessionRecordingFeature::WEBHOOK_SECRET]);
+        ->toBe([SessionRecordingFeature::PRIVATE_OBJECT_STORAGE, SessionRecordingFeature::PROVIDER_SECRET]);
 });
 
 test('switched on but not ready: one warning per process, naming what is missing and never a secret', function () {
-    srfProductionReady();
+    srtProductionReady();
     config(['filesystems.disks.session_recordings.driver' => 'local', 'video.recording.webhook_secret' => 'c2VjcmV0']);
     Log::spy();
 
@@ -98,7 +110,7 @@ test('the recording gate uses it: production without object storage refuses even
     $session = Session::factory()->create([
         'for_id' => $therapy->id, 'for_type' => Therapy::class, 'type' => 'ONLINE', 'status' => 'IN_SESSION', 'start_time' => now(),
     ]);
-    srfProductionReady();
+    srtProductionReady();
 
     expect(fn () => EnsureRecordingIsAllowedForSessionAction::new()->execute($session, $client))->not->toThrow(VideoException::class);
 
@@ -106,4 +118,32 @@ test('the recording gate uses it: production without object storage refuses even
 
     expect(fn () => EnsureRecordingIsAllowedForSessionAction::new()->execute($session, $client))
         ->toThrow(RecordingNotAllowedException::class, RecordingNotAllowedException::UNAVAILABLE);
+});
+
+// Security review: nothing reads the raw flag except the toggle itself, so no later slice can skip its prerequisites.
+test('only SessionRecordingFeature reads the recording flag, and only config/video.php reads its env var', function () {
+    $offenders = [];
+
+    foreach (['app', 'routes', 'bootstrap', 'resources/js'] as $dir) {
+        $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(base_path($dir), FilesystemIterator::SKIP_DOTS));
+
+        foreach ($files as $file) {
+            $path = str_replace(base_path().'/', '', $file->getPathname());
+
+            if (! $file->isFile() || $path === 'app/Support/SessionRecordingFeature.php' || str_starts_with($path, 'bootstrap/cache/')) {
+                continue;
+            }
+
+            $contents = file_get_contents($file->getPathname());
+
+            if (str_contains($contents, 'video.recording.enabled') || str_contains($contents, 'RECORDING_ENABLED')) {
+                $offenders[] = $path;
+            }
+        }
+    }
+
+    $envReaders = array_values(array_filter(glob(config_path('*.php')), fn ($file) => str_contains(file_get_contents($file), "env('RECORDING_ENABLED'")));
+
+    expect($offenders)->toBe([])
+        ->and($envReaders)->toBe([config_path('video.php')]);
 });

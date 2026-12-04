@@ -5,11 +5,14 @@ namespace App\Support;
 use Illuminate\Support\Facades\Log;
 
 // SCRUM-489 (TT-3.4b, the user's requirement): the one answer to "is session recording on?". Every recording entry
-// point asks this, never config('video.recording.enabled') directly: the flag only takes effect once everything
-// recording needs is in place, and anything missing turns it off (fails closed).
+// point asks this, never config('video.recording.enabled') directly (an architecture test holds that): the flag only
+// takes effect once everything recording needs is in place, and anything missing turns it off (fails closed).
 //
-// Outside local/testing (production, and staging alike) recording also needs real private object storage for the
-// session_recordings disk (not the local driver -- TT-3.4h) and, for Daily, the recording webhook secret.
+// Outside local/testing (production, staging -- any other environment) recording also needs real private object
+// storage for the session_recordings disk (TT-3.4h) and its provider's recording secret.
+//
+// Only starting new recording work depends on this. Deleting, withdrawing, retention and erasure must never check it
+// (see the SCRUM-489 decision-log entry).
 class SessionRecordingFeature
 {
     public const ENABLED = 'enabled';
@@ -20,21 +23,28 @@ class SessionRecordingFeature
 
     public const PRIVATE_OBJECT_STORAGE = 'private_object_storage';
 
-    public const WEBHOOK_SECRET = 'webhook_secret';
+    public const PROVIDER_SECRET = 'provider_secret';
+
+    // The config key of each real provider's recording secret (Daily: its webhook HMAC secret). A supported provider
+    // with no entry here counts as missing one outside local/testing, so a new provider can't skip it by omission.
+    // The fake needs none: it is refused outside local/testing anyway.
+    private const PROVIDER_SECRETS = [
+        'daily' => 'video.recording.webhook_secret',
+    ];
 
     private static bool $warned = false;
 
     public static function isOn(): bool
     {
-        $missing = static::missingPrerequisites();
+        $missing = self::missingPrerequisites();
 
         if ($missing === []) {
             return true;
         }
 
         // Switched on but not ready: say what's missing, once per process (names only, never a value).
-        if (! in_array(self::ENABLED, $missing, true) && ! static::$warned) {
-            static::$warned = true;
+        if (! in_array(self::ENABLED, $missing, true) && ! self::$warned) {
+            self::$warned = true;
             Log::warning('Session recording is switched on (RECORDING_ENABLED) but stays off until these are in place: '.implode(', ', $missing).'.');
         }
 
@@ -62,21 +72,32 @@ class SessionRecordingFeature
         }
 
         if (! $isLocal) {
-            if (in_array(config('filesystems.disks.session_recordings.driver'), [null, 'local'], true)) {
+            if (! self::diskIsPrivateObjectStorage((array) config('filesystems.disks.session_recordings'))) {
                 $missing[] = self::PRIVATE_OBJECT_STORAGE;
             }
 
-            if ($provider === 'daily' && blank(config('video.recording.webhook_secret'))) {
-                $missing[] = self::WEBHOOK_SECRET;
+            $secretKey = self::PROVIDER_SECRETS[$provider] ?? null;
+
+            if ($provider !== 'fake' && ! in_array(self::SUPPORTED_PROVIDER, $missing, true) && ($secretKey === null || blank(config($secretKey)))) {
+                $missing[] = self::PROVIDER_SECRET;
             }
         }
 
         return $missing;
     }
 
+    // Security review: S3 (or S3-compatible) only -- never local, sftp or a scoped wrapper -- and nothing that could
+    // hand out a public link: no public visibility, no public url.
+    private static function diskIsPrivateObjectStorage(array $disk): bool
+    {
+        return ($disk['driver'] ?? null) === 's3'
+            && ($disk['visibility'] ?? 'private') !== 'public'
+            && blank($disk['url'] ?? null);
+    }
+
     // Tests only: lets the once-per-process warning be seen again.
     public static function forgetWarning(): void
     {
-        static::$warned = false;
+        self::$warned = false;
     }
 }

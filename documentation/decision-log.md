@@ -15132,8 +15132,10 @@ Spike conclusions (SCRUM-488; desk research only, no sandbox keys -- live checks
   the append-only triggers on those).
 - **Consents** (`session_recording_consents`): append-only (model + triggers, as `admin_content_accesses`), `agree` or
   `withdraw` only -- a decline is never stored, so it can't be told from no answer. Current answer = the person's
-  latest row for the session by `created_at`, ties by `id` (`SessionRecordingConsent::currentFor` /
-  `currentForSession`).
+  latest row for the session by `id` (insert order, never `created_at`; `SessionRecordingConsent::currentFor` /
+  `currentForSession`). Written only through `SessionRecordingConsent::record($session, $user, $decision, $recording)`
+  (security review): the user and wording version come from it, `created_at` isn't fillable, and a recording of another
+  session is refused. `sessionHasWithdrawal()` says whether either person has withdrawn.
 - **Eligibility gate** (`EnsureRecordingIsAllowedForSessionAction`): runs the video gate first, so a non-participant
   always gets its generic denial; then refuses (`RecordingNotAllowedException`, 422 like every `VideoException`) when
   recording isn't on (`SessionRecordingFeature::isOn()`, below: "Recording is not available."), or for a group, an
@@ -15166,3 +15168,39 @@ Spike conclusions (SCRUM-488; desk research only, no sandbox keys -- live checks
   environment other than local/testing (staging included), since that is the fail-closed reading.
   `missingPrerequisites()` lists what's missing (names only); flag on but not ready logs one warning per process, never
   a value.
+
+SCRUM-489 review fixes (reviewer, security-engineer, devops-engineer):
+
+- **Storage prerequisite tightened:** outside local/testing the `session_recordings` disk must be driver `s3` (local,
+  sftp and scoped wrappers are refused), not `visibility` public, and with no `url`. The provider secret is a
+  per-provider map (`daily` => `video.recording.webhook_secret`); a supported provider with no entry counts as missing
+  one (fail closed); the fake needs none since it's refused outside local/testing anyway.
+- **Database hardening:** a MySQL CHECK constraint on `session_recordings.status` (all enum values; SQLite can't add
+  one after CREATE TABLE, so MySQL only). The consents migration's `down()` refuses in production. The MySQL-sensitive
+  tests are in the `mysql-triggers` group (CI's MySQL job); verified on a throwaway MySQL 8.0 with
+  `phpunit.mysql.xml`. `video_session_id`'s foreign key must stay restrict: MySQL refuses CASCADE/SET NULL on a base
+  column of a stored generated column.
+- **An architecture test** holds that only `SessionRecordingFeature` reads `video.recording.enabled`/`RECORDING_ENABLED`
+  and only `config/video.php` reads the env var.
+- **`admin_via_complaint_review` stays default true** (the approved plan). The security reviewer suggested defaulting it
+  to false; not taken, but slice f must log every admin play as an admin content read and re-check, on every play,
+  that a linked complaint is still open.
+- **Follow-up migrations** for TT-3.4c–h must be dated after `2026_12_20_100001`.
+- **`scripts/deploy.sh`'s `mkdir` list** doesn't need `storage/app/private/session-recordings` while the disk is local
+  and therefore refused outside local/testing; revisit in TT-3.4h.
+
+Rules slices c–f must follow (security review):
+
+- **Toggle and gate at run time:** every queued job (start, stop, copy-in) re-checks `SessionRecordingFeature::isOn()`
+  and `EnsureRecordingIsAllowedForSessionAction` when it runs, not only when it was dispatched.
+- **Deleting never depends on the toggle:** withdrawal, participant delete, the retention sweep, account erasure and
+  the reconciler's deletion of provider recordings we don't hold must all work with recording switched off.
+- **Withdrawal is final for the session:** slice d must refuse any new ask or agreement once
+  `SessionRecordingConsent::sessionHasWithdrawal()` is true.
+- **Consent writes go only through `SessionRecordingConsent::record()`.**
+- **Webhooks:** verify the HMAC over `X-Webhook-Timestamp + "." + body` with the base64 secret, in constant time; reject
+  timestamps more than ~5 minutes off; dedupe on the event id; act only on recordings we hold (match by instance or
+  recording id), and treat anything else as unknown (stop and delete). A webhook only triggers the reconciler.
+- **Playback** re-authorises on every request (a signed link of 5 minutes or less is not authorisation by itself),
+  streams through the app, and never uses `Storage::url` or a provider's access link in a browser.
+- **Broadcasts** carry the recording status only -- never who consented, declined or withdrew.

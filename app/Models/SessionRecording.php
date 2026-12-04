@@ -57,6 +57,6 @@ class SessionRecording extends Model
 
     public function scopeWhereNonTerminal($query)
     {
-        return $query->whereIn('status', array_map(fn ($status) => $status->value, SessionRecordingStatusEnum::nonTerminal()));
+        return $query->whereIn('status', SessionRecordingStatusEnum::nonTerminal());
     }
 }

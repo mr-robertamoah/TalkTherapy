@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -20,6 +21,8 @@ return new class extends Migration
     {
         Schema::create('session_recordings', function (Blueprint $table) {
             $table->id();
+            // Must stay restrict: MySQL refuses ON DELETE/UPDATE CASCADE or SET NULL on a base column of a stored
+            // generated column (active_video_session_id below).
             $table->foreignId('video_session_id')->constrained();
             // Denormalised from video_sessions, for per-session lookups (consents, playback lists, erasure).
             $table->foreignId('session_id')->constrained();
@@ -52,6 +55,13 @@ return new class extends Migration
             // The retention sweep (TT-3.4f).
             $table->index(['status', 'expires_at']);
         });
+
+        // Security review: only known statuses, so a typo can't make a row silently "terminal" and slip past the
+        // unique index. MySQL 8.0.16+ enforces CHECK; SQLite can't add one after CREATE TABLE (the tests run there),
+        // so it's MySQL only. Like the CASE list above, it must list every SessionRecordingStatusEnum value.
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement("ALTER TABLE session_recordings ADD CONSTRAINT session_recordings_status_check CHECK (status IN ('REQUESTED', 'CONSENTING', 'STARTING', 'RECORDING', 'STOPPING', 'PROCESSING', 'AVAILABLE', 'DELETED', 'NOT_RECORDED', 'FAILED'))");
+        }
     }
 
     public function down(): void

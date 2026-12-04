@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Models\VideoConsent;
 use App\Models\VideoSession;
 use App\Support\RetentionPeriods;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -69,14 +70,9 @@ function srecRecording(VideoSession $videoSession, SessionRecordingStatusEnum $s
     ]);
 }
 
-function srecConsent(Session $session, User $user, SessionRecordingConsentDecisionEnum $decision, array $overrides = []): SessionRecordingConsent
+function srecConsent(Session $session, User $user, SessionRecordingConsentDecisionEnum $decision, ?SessionRecording $recording = null): SessionRecordingConsent
 {
-    return SessionRecordingConsent::create(array_merge([
-        'session_id' => $session->id,
-        'user_id' => $user->id,
-        'decision' => $decision,
-        'wording_version' => config('video.recording.consent_wording_version'),
-    ], $overrides));
+    return SessionRecordingConsent::record($session, $user, $decision, $recording);
 }
 
 function srecAllow(Session $session, User $user): void
@@ -183,6 +179,15 @@ test('a therapy without exactly a client and a different counsellor is not recor
         ->toThrow(RecordingNotAllowedException::class, RecordingNotAllowedException::NOT_FOR_THIS_SESSION);
 });
 
+test('a therapy whose counsellor is gone is not recorded', function () {
+    $session = srecSession();
+    $client = $session->for->addedby;
+    $session->for->update(['counsellor_id' => null]);
+
+    expect(fn () => srecAllow($session, $client))
+        ->toThrow(RecordingNotAllowedException::class, RecordingNotAllowedException::NOT_FOR_THIS_SESSION);
+});
+
 test('a non-participant gets the video gate\'s generic denial, whatever the reason recording would be refused', function (array $therapyOverrides, bool $enabled) {
     config(['video.recording.enabled' => $enabled]);
     $session = srecSession($therapyOverrides);
@@ -217,7 +222,7 @@ test('a second recording in progress for the same video session is refused by th
 
     expect(fn () => srecRecording($videoSession, SessionRecordingStatusEnum::requested))
         ->toThrow(UniqueConstraintViolationException::class);
-});
+})->group('mysql-triggers');
 
 test('finished recordings never block a new one, and moving one back to in progress is refused while another is', function () {
     $videoSession = srecVideoSession(srecSession());
@@ -230,7 +235,7 @@ test('finished recordings never block a new one, and moving one back to in progr
     expect(SessionRecording::where('video_session_id', $videoSession->id)->count())->toBe(5)
         ->and(fn () => $available->update(['status' => SessionRecordingStatusEnum::stopping]))
         ->toThrow(UniqueConstraintViolationException::class);
-});
+})->group('mysql-triggers');
 
 test('different video sessions each have their own recording in progress', function () {
     $first = srecVideoSession(srecSession());
@@ -255,7 +260,21 @@ test('the generated column follows the enum: set only while a status is non-term
             $recording->update(['status' => SessionRecordingStatusEnum::failed]);
         }
     }
-});
+})->group('mysql-triggers');
+
+// MySQL only: SQLite can't add the CHECK constraint after CREATE TABLE (see the migration).
+test('the database refuses a status that is not one of the enum\'s', function () {
+    if (DB::getDriverName() !== 'mysql') {
+        $this->markTestSkipped('The status CHECK constraint is MySQL only.');
+    }
+
+    $videoSession = srecVideoSession(srecSession());
+
+    expect(fn () => DB::table('session_recordings')->insert([
+        'video_session_id' => $videoSession->id, 'session_id' => $videoSession->session_id,
+        'requested_by_user_id' => srecCounsellorOf($videoSession->session)->id, 'status' => 'RECORDNG', 'provider' => 'fake',
+    ]))->toThrow(QueryException::class);
+})->group('mysql-triggers');
 
 test('the status helpers split every case into terminal and non-terminal', function () {
     expect(array_merge(SessionRecordingStatusEnum::nonTerminal(), SessionRecordingStatusEnum::terminal()))
@@ -275,6 +294,10 @@ test('a deleted recording keeps its row as a tombstone', function () {
         ->and($recording->fresh()->isTerminal())->toBeTrue();
 });
 
+test('recordings are never soft-deleted: a tombstone stays visible to every query', function () {
+    expect(class_uses_recursive(SessionRecording::class))->not->toHaveKey(SoftDeletes::class);
+});
+
 // --- Consents --------------------------------------------------------------------------------------------------------
 
 test('each person\'s current consent is their latest row', function () {
@@ -282,11 +305,11 @@ test('each person\'s current consent is their latest row', function () {
     $client = $session->for->addedby;
     $counsellor = srecCounsellorOf($session);
 
-    srecConsent($session, $client, SessionRecordingConsentDecisionEnum::agree, ['created_at' => now()->subMinutes(5)]);
-    srecConsent($session, $client, SessionRecordingConsentDecisionEnum::withdraw, ['created_at' => now()->subMinute()]);
+    srecConsent($session, $client, SessionRecordingConsentDecisionEnum::agree);
+    srecConsent($session, $client, SessionRecordingConsentDecisionEnum::withdraw);
     srecConsent($session, $counsellor, SessionRecordingConsentDecisionEnum::agree);
     // Another session's answer is never this one's.
-    srecConsent(srecSession(client: $client), $client, SessionRecordingConsentDecisionEnum::agree, ['created_at' => now()->addMinute()]);
+    srecConsent(srecSession(client: $client), $client, SessionRecordingConsentDecisionEnum::agree);
 
     $current = SessionRecordingConsent::currentForSession($session->id);
 
@@ -297,26 +320,56 @@ test('each person\'s current consent is their latest row', function () {
         ->and(SessionRecordingConsent::currentFor($session->id, User::factory()->create()->id))->toBeNull();
 });
 
-test('two answers in the same second: the later row wins', function () {
+test('the latest answer is the last one written, whatever created_at says', function () {
     $session = srecSession();
     $client = $session->for->addedby;
-    $at = now()->startOfSecond();
 
-    srecConsent($session, $client, SessionRecordingConsentDecisionEnum::withdraw, ['created_at' => $at]);
-    $later = srecConsent($session, $client, SessionRecordingConsentDecisionEnum::agree, ['created_at' => $at]);
+    $this->travel(5)->minutes();
+    srecConsent($session, $client, SessionRecordingConsentDecisionEnum::withdraw);
+    $this->travelBack();
+    $later = srecConsent($session, $client, SessionRecordingConsentDecisionEnum::agree);
 
     expect(SessionRecordingConsent::currentFor($session->id, $client->id)->id)->toBe($later->id)
         ->and(SessionRecordingConsent::currentForSession($session->id)[$client->id]->id)->toBe($later->id);
 });
 
-test('a consent can name the recording it was given for', function () {
+test('record() writes this person\'s answer with the current wording, and can name this session\'s recording', function () {
     $session = srecSession();
     $recording = srecRecording(srecVideoSession($session), SessionRecordingStatusEnum::consenting);
-    $consent = srecConsent($session, $session->for->addedby, SessionRecordingConsentDecisionEnum::agree, ['session_recording_id' => $recording->id]);
+    $consent = srecConsent($session, $session->for->addedby, SessionRecordingConsentDecisionEnum::agree, $recording);
 
     expect($consent->recording->is($recording))->toBeTrue()
+        ->and($consent->user_id)->toBe($session->for->addedby->id)
         ->and($recording->consents()->count())->toBe(1)
         ->and($consent->wording_version)->toBe('2026-12-04');
+});
+
+test('record() refuses another session\'s recording', function () {
+    $session = srecSession();
+    $otherRecording = srecRecording(srecVideoSession(srecSession()), SessionRecordingStatusEnum::consenting);
+
+    expect(fn () => srecConsent($session, $session->for->addedby, SessionRecordingConsentDecisionEnum::agree, $otherRecording))
+        ->toThrow(InvalidArgumentException::class)
+        ->and(SessionRecordingConsent::count())->toBe(0);
+});
+
+test('created_at and the id can\'t be mass-assigned', function () {
+    expect((new SessionRecordingConsent)->isFillable('created_at'))->toBeFalse()
+        ->and((new SessionRecordingConsent)->isFillable('id'))->toBeFalse();
+});
+
+test('a withdrawal by either person marks the session, for good', function () {
+    $session = srecSession();
+    $client = $session->for->addedby;
+
+    srecConsent($session, $client, SessionRecordingConsentDecisionEnum::agree);
+    expect(SessionRecordingConsent::sessionHasWithdrawal($session->id))->toBeFalse();
+
+    srecConsent($session, srecCounsellorOf($session), SessionRecordingConsentDecisionEnum::withdraw);
+    srecConsent($session, srecCounsellorOf($session), SessionRecordingConsentDecisionEnum::agree);
+
+    expect(SessionRecordingConsent::sessionHasWithdrawal($session->id))->toBeTrue()
+        ->and(SessionRecordingConsent::sessionHasWithdrawal(srecSession()->id))->toBeFalse();
 });
 
 test('consents are append-only, in the model and in the database', function () {
@@ -331,7 +384,7 @@ test('consents are append-only, in the model and in the database', function () {
         ->toThrow(QueryException::class);
 
     expect($consent->fresh()->decision)->toBe(SessionRecordingConsentDecisionEnum::agree);
-});
+})->group('mysql-triggers');
 
 // --- Config ----------------------------------------------------------------------------------------------------------
 
