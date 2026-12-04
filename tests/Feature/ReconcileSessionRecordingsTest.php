@@ -13,13 +13,15 @@ use App\Models\VideoSession;
 use App\Services\Fake\FakeRecordingProvider;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 // SCRUM-490 (TT-3.4c): ReconcileSessionRecordingsAction -- settling stuck recordings, and stopping and deleting
-// provider recordings we don't hold. Recording is switched off throughout: cleaning up never waits for the toggle.
+// provider recordings in our rooms we don't hold. Recording is on unless a test says otherwise; deleting our own
+// recordings' copies never waits for it.
 
 beforeEach(function () {
-    config(['video.provider' => 'fake', 'video.recording.enabled' => false]);
+    config(['video.provider' => 'fake', 'video.recording.enabled' => true]);
 });
 
 function rsrFake(): FakeRecordingProvider
@@ -27,18 +29,28 @@ function rsrFake(): FakeRecordingProvider
     return app(FakeRecordingProvider::class);
 }
 
-function rsrRecording(SessionRecordingStatusEnum $status, array $attributes = [], string $provider = 'fake', ?string $room = null): SessionRecording
+// One of this database's rooms (a video session) on the provider.
+function rsrRoom(string $provider = 'fake', ?string $room = null): VideoSession
 {
-    $session = Session::factory()->create();
-    $videoSession = VideoSession::factory()->create([
-        'session_id' => $session->id, 'provider' => $provider, 'provider_room_id' => $room ?? 'room-'.Str::random(8),
+    return VideoSession::factory()->create([
+        'session_id' => Session::factory()->create()->id, 'provider' => $provider, 'provider_room_id' => $room ?? 'room-'.Str::random(8),
     ]);
+}
+
+function rsrRecording(SessionRecordingStatusEnum $status, array $attributes = [], string $provider = 'fake', ?VideoSession $videoSession = null): SessionRecording
+{
+    $videoSession ??= rsrRoom($provider);
 
     return SessionRecording::create(array_merge([
-        'video_session_id' => $videoSession->id, 'session_id' => $session->id,
+        'video_session_id' => $videoSession->id, 'session_id' => $videoSession->session_id,
         'requested_by_user_id' => User::factory()->create()->id, 'status' => $status, 'provider' => $provider,
-        'provider_instance_id' => (string) Str::uuid(),
+        'provider_instance_id' => (string) Str::uuid(), 'start_sent_at' => now()->subMinutes(30),
     ], $attributes));
+}
+
+function rsrRoomOf(SessionRecording $recording): string
+{
+    return $recording->videoSession->provider_room_id;
 }
 
 // Not touched for longer than the reconciler waits.
@@ -49,9 +61,9 @@ function rsrStale(SessionRecording $recording): SessionRecording
     return $recording->fresh();
 }
 
-function rsrListed(string $id, RecordingProviderStateEnum $state = RecordingProviderStateEnum::ready, ?string $room = 'some-room', ?string $instanceId = null): ProviderRecording
+function rsrListed(string $id, RecordingProviderStateEnum $state = RecordingProviderStateEnum::ready, ?string $room = null, ?string $instanceId = null, $startedAt = null): ProviderRecording
 {
-    $item = new ProviderRecording($id, $room, $instanceId, $state, now()->subMinutes(30));
+    $item = new ProviderRecording($id, $room ?? rsrRoom()->provider_room_id, $instanceId, $state, $startedAt ?? now()->subMinutes(30));
     rsrFake()->addProviderRecording($item);
 
     return $item;
@@ -62,9 +74,9 @@ function rsrRun(): array
     return ReconcileSessionRecordingsAction::new()->execute();
 }
 
-// --- Provider recordings we don't hold --------------------------------------------------------------------------------
+// --- Provider recordings in our rooms we don't hold -------------------------------------------------------------------
 
-test('a finished provider recording we hold no row for is deleted', function () {
+test('a finished provider recording in our room we hold no row for is deleted', function () {
     rsrListed('rogue-1');
 
     expect(rsrRun()['unknownDiscarded'])->toBe(1)
@@ -83,29 +95,89 @@ test('a running provider recording we hold no row for is stopped, then deleted o
         ->and(rsrFake()->discarded)->toBe(['rogue-2', 'rogue-2']);
 });
 
+test('an unknown recording in our room is only discarded while recording is on', function () {
+    config(['video.recording.enabled' => false]);
+    rsrListed('rogue-off');
+
+    expect(rsrRun()['unknownLeft'])->toBe(1)
+        ->and(rsrFake()->discarded)->toBe([]);
+
+    config(['video.recording.enabled' => true]);
+
+    expect(rsrRun()['unknownDiscarded'])->toBe(1)
+        ->and(rsrFake()->discarded)->toBe(['rogue-off']);
+});
+
 test('a provider recording with an instance id we never issued is not ours', function () {
-    rsrRecording(SessionRecordingStatusEnum::recording, room: 'shared-room');
-    rsrListed('rogue-3', room: 'shared-room', instanceId: (string) Str::uuid());
+    $recording = rsrRecording(SessionRecordingStatusEnum::recording);
+    rsrListed('rogue-3', room: rsrRoomOf($recording), instanceId: (string) Str::uuid());
 
     rsrRun();
 
-    expect(rsrFake()->discarded)->toBe(['rogue-3']);
+    expect(rsrFake()->discarded)->toBe(['rogue-3'])
+        ->and($recording->fresh()->provider_recording_id)->toBeNull();
 });
 
-test('a provider recording of a deleted, failed or not-recorded recording is deleted, and the row records it', function (SessionRecordingStatusEnum $status) {
+// --- Recordings that aren't in our rooms ------------------------------------------------------------------------------
+
+test('a recording in a room we never created is never discarded or adopted', function (bool $recordingOn) {
+    config(['video.recording.enabled' => $recordingOn]);
+    $recording = rsrRecording(SessionRecordingStatusEnum::recording);
+    rsrListed('elsewhere-1', room: 'a-room-we-never-made', startedAt: $recording->start_sent_at);
+    Log::spy();
+
+    $counts = rsrRun();
+
+    expect($counts['foreignIgnored'])->toBe(1)
+        ->and(rsrFake()->discarded)->toBe([])
+        ->and(rsrFake()->providerRecordings())->toHaveKey('elsewhere-1')
+        ->and($recording->fresh()->provider_recording_id)->toBeNull();
+    Log::shouldHaveReceived('info')->withArgs(fn ($message) => str_contains($message, 'outside this environment\'s rooms'))->once();
+
+    // Logged once a day, not every run.
+    rsrRun();
+    Log::shouldHaveReceived('info')->withArgs(fn ($message) => str_contains($message, 'outside this environment\'s rooms'))->once();
+})->with(['recording on' => true, 'recording off' => false]);
+
+test('on Daily, another environment\'s room is ignored even if its name is in our database', function () {
+    config(['video.provider' => 'daily', 'services.daily.base_url' => 'https://api.daily.test/v1', 'video.room_prefix' => 'tt-production-']);
+    // A room name without our prefix -- e.g. staging's, on a shared Daily domain.
+    rsrRoom('daily', 'tt-staging-session-1-1');
+    rsrRoom('daily', 'tt-production-session-2-2');
+    Http::fake([
+        'api.daily.test/v1/recordings?*' => Http::response(['total_count' => 2, 'data' => [
+            ['id' => 'staging-rec', 'room_name' => 'tt-staging-session-1-1', 'start_ts' => now()->subMinutes(20)->timestamp, 'status' => 'finished'],
+            ['id' => 'ours-rogue', 'room_name' => 'tt-production-session-2-2', 'start_ts' => now()->subMinutes(20)->timestamp, 'status' => 'finished'],
+        ]]),
+        'api.daily.test/v1/recordings/ours-rogue' => Http::response(['id' => 'ours-rogue', 'room_name' => 'tt-production-session-2-2', 'status' => 'finished']),
+    ]);
+
+    $counts = rsrRun();
+
+    expect($counts['foreignIgnored'])->toBe(1)
+        ->and($counts['unknownDiscarded'])->toBe(1);
+    Http::assertSent(fn ($request) => $request->method() === 'DELETE' && str_ends_with($request->url(), '/recordings/ours-rogue'));
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), 'staging-rec'));
+});
+
+// --- Matching and adoption --------------------------------------------------------------------------------------------
+
+test('a provider recording of a deleted, failed or not-recorded recording is deleted, and the row records it', function (SessionRecordingStatusEnum $status, bool $recordingOn) {
+    config(['video.recording.enabled' => $recordingOn]);
     $recording = rsrRecording($status, ['provider_recording_id' => 'dead-1', 'deleted_at' => now()]);
-    rsrListed('dead-1');
+    rsrListed('dead-1', room: rsrRoomOf($recording));
 
     $counts = rsrRun();
 
     expect(rsrFake()->deleted)->toBe([$recording->id])
         ->and($recording->fresh()->provider_deleted_at)->not->toBeNull()
         ->and($counts['providerCopiesDeleted'])->toBe(1);
-})->with([SessionRecordingStatusEnum::deleted, SessionRecordingStatusEnum::failed, SessionRecordingStatusEnum::not_recorded]);
+})->with([SessionRecordingStatusEnum::deleted, SessionRecordingStatusEnum::failed, SessionRecordingStatusEnum::not_recorded])
+    ->with(['recording on' => true, 'recording off' => false]);
 
 test('a provider recording still running for a deleted recording is stopped first', function () {
     $recording = rsrRecording(SessionRecordingStatusEnum::deleted, ['provider_recording_id' => 'dead-2']);
-    rsrListed('dead-2', RecordingProviderStateEnum::in_progress);
+    rsrListed('dead-2', RecordingProviderStateEnum::in_progress, room: rsrRoomOf($recording));
 
     rsrRun();
 
@@ -118,9 +190,19 @@ test('a provider recording still running for a deleted recording is stopped firs
         ->and($recording->fresh()->provider_deleted_at)->not->toBeNull();
 });
 
+test('a dead recording whose provider copy is already deleted is left alone', function () {
+    $recording = rsrRecording(SessionRecordingStatusEnum::deleted, ['provider_recording_id' => 'dead-3', 'provider_deleted_at' => now()]);
+    rsrListed('dead-3', room: rsrRoomOf($recording));
+
+    rsrRun();
+
+    expect(rsrFake()->deleted)->toBe([])
+        ->and(rsrFake()->discarded)->toBe([]);
+});
+
 test('a recording matched by our instance id learns the provider\'s id, and a live one is left alone', function () {
     $recording = rsrRecording(SessionRecordingStatusEnum::recording);
-    rsrListed('ours-1', RecordingProviderStateEnum::in_progress, instanceId: $recording->provider_instance_id);
+    rsrListed('ours-1', RecordingProviderStateEnum::in_progress, room: rsrRoomOf($recording), instanceId: $recording->provider_instance_id);
 
     $counts = rsrRun();
 
@@ -130,20 +212,72 @@ test('a recording matched by our instance id learns the provider\'s id, and a li
         ->and($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::recording);
 });
 
-test('without an instance id, the earliest recording in our room is adopted and any later one is discarded', function () {
-    // Started after our row, as a real start is.
-    $recording = rsrRecording(SessionRecordingStatusEnum::recording, room: 'our-room');
-    rsrFake()->addProviderRecording(new ProviderRecording('later', 'our-room', null, RecordingProviderStateEnum::in_progress, now()->addMinutes(2)));
-    rsrFake()->addProviderRecording(new ProviderRecording('first', 'our-room', null, RecordingProviderStateEnum::in_progress, now()->addMinute()));
+test('the instance id the list leaves out is fetched from the recording itself', function () {
+    $recording = rsrRecording(SessionRecordingStatusEnum::recording, ['start_sent_at' => now()->subHours(2)]);
+    $fake = Mockery::mock(FakeRecordingProvider::class)->makePartial();
+    $fake->addProviderRecording(new ProviderRecording('ours-2', rsrRoomOf($recording), null, RecordingProviderStateEnum::in_progress, now()->subMinutes(30)));
+    $fake->shouldReceive('findProviderRecording')->with('ours-2')->andReturn(
+        new ProviderRecording('ours-2', rsrRoomOf($recording), $recording->provider_instance_id, RecordingProviderStateEnum::in_progress, now()->subMinutes(30)),
+    );
+    app()->instance(FakeRecordingProvider::class, $fake);
 
     rsrRun();
 
-    expect($recording->fresh()->provider_recording_id)->toBe('first')
-        ->and(rsrFake()->discarded)->toBe(['later']);
+    // Adopted by instance id, though its start time is far from ours.
+    expect($recording->fresh()->provider_recording_id)->toBe('ours-2');
+});
+
+test('without an instance id, a recording is adopted by the start we sent just before it', function () {
+    $recording = rsrRecording(SessionRecordingStatusEnum::recording, ['start_sent_at' => now()->subMinutes(10)]);
+    rsrListed('timed', RecordingProviderStateEnum::in_progress, room: rsrRoomOf($recording), startedAt: now()->subMinutes(10)->addSeconds(20));
+
+    rsrRun();
+
+    expect($recording->fresh()->provider_recording_id)->toBe('timed');
+});
+
+test('without an instance id, a recording that started too long after, or before, our start is not ours', function (int $offsetSeconds) {
+    $recording = rsrRecording(SessionRecordingStatusEnum::recording, ['start_sent_at' => now()->subMinutes(10)]);
+    rsrListed('untimely', RecordingProviderStateEnum::in_progress, room: rsrRoomOf($recording), startedAt: now()->subMinutes(10)->addSeconds($offsetSeconds));
+
+    rsrRun();
+
+    expect($recording->fresh()->provider_recording_id)->toBeNull()
+        ->and(rsrFake()->discarded)->toBe(['untimely']);
+})->with(['three minutes after' => 180, 'a minute before' => -60]);
+
+test('an orphan from a failed start is deleted as that start\'s, and the next start adopts its own', function () {
+    // A's start threw after Daily had started recording #1; B then started #2 in the same call.
+    $videoSession = rsrRoom();
+    $a = rsrRecording(SessionRecordingStatusEnum::failed, ['start_sent_at' => now()->subMinutes(10)], videoSession: $videoSession);
+    $b = rsrRecording(SessionRecordingStatusEnum::recording, ['start_sent_at' => now()->subMinutes(8)], videoSession: $videoSession);
+    rsrListed('orphan-1', RecordingProviderStateEnum::ready, room: $videoSession->provider_room_id, startedAt: now()->subMinutes(10)->addSeconds(5));
+    rsrListed('second-2', RecordingProviderStateEnum::in_progress, room: $videoSession->provider_room_id, startedAt: now()->subMinutes(8)->addSeconds(5));
+
+    rsrRun();
+
+    expect($a->fresh()->provider_recording_id)->toBe('orphan-1')
+        ->and($a->fresh()->provider_deleted_at)->not->toBeNull()
+        ->and(rsrFake()->deleted)->toBe([$a->id])
+        ->and($b->fresh()->provider_recording_id)->toBe('second-2')
+        ->and($b->fresh()->status)->toBe(SessionRecordingStatusEnum::recording)
+        ->and(rsrFake()->providerRecordings())->toHaveKey('second-2');
+});
+
+test('a recording that could be either of two of ours is left for a later run', function () {
+    $videoSession = rsrRoom();
+    $a = rsrRecording(SessionRecordingStatusEnum::failed, ['start_sent_at' => now()->subMinutes(10)], videoSession: $videoSession);
+    $b = rsrRecording(SessionRecordingStatusEnum::recording, ['start_sent_at' => now()->subMinutes(10)->addSeconds(10)], videoSession: $videoSession);
+    rsrListed('which', RecordingProviderStateEnum::in_progress, room: $videoSession->provider_room_id, startedAt: now()->subMinutes(10)->addSeconds(15));
+
+    expect(rsrRun()['ambiguous'])->toBe(1)
+        ->and($a->fresh()->provider_recording_id)->toBeNull()
+        ->and($b->fresh()->provider_recording_id)->toBeNull()
+        ->and(rsrFake()->discarded)->toBe([]);
 });
 
 test('a provider recording older than the lookback is not considered', function () {
-    rsrFake()->addProviderRecording(new ProviderRecording('ancient', 'r', null, RecordingProviderStateEnum::ready, now()->subHours(25)));
+    rsrListed('ancient', startedAt: now()->subHours(25));
 
     rsrRun();
 
@@ -151,8 +285,8 @@ test('a provider recording older than the lookback is not considered', function 
 });
 
 test('an available recording\'s provider copy is left for the copy-in', function () {
-    rsrRecording(SessionRecordingStatusEnum::available, ['provider_recording_id' => 'kept-1']);
-    rsrListed('kept-1');
+    $recording = rsrRecording(SessionRecordingStatusEnum::available, ['provider_recording_id' => 'kept-1']);
+    rsrListed('kept-1', room: rsrRoomOf($recording));
 
     rsrRun();
 
@@ -173,15 +307,18 @@ test('a provider copy the delete path couldn\'t delete is deleted by a later run
     expect(rsrFake()->deleted)->toBe([$recording->id]);
 });
 
-test('one provider failure doesn\'t stop the rest', function () {
+test('one provider failure doesn\'t stop the rest, and failures are counted', function () {
     rsrListed('rogue-a');
     rsrListed('rogue-b');
     rsrFake()->failNext('discardProviderRecording');
+    $left = rsrRecording(SessionRecordingStatusEnum::deleted, ['provider_recording_id' => 'left-2']);
+    rsrFake()->failNext('deleteProviderCopy');
 
     $counts = rsrRun();
 
-    expect($counts['errors'])->toBe(1)
-        ->and(rsrFake()->discarded)->toBe(['rogue-b']);
+    expect($counts['errors'])->toBe(2)
+        ->and(rsrFake()->discarded)->toBe(['rogue-b'])
+        ->and($left->fresh()->provider_deleted_at)->toBeNull();
 });
 
 // --- Stuck recordings -------------------------------------------------------------------------------------------------
@@ -242,6 +379,19 @@ test('a running recording nobody asked to stop is left recording', function () {
         ->and(rsrFake()->stopped)->toBe([]);
 });
 
+test('switching recording off stops what is still asked for or running', function () {
+    config(['video.recording.enabled' => false]);
+    $asked = rsrRecording(SessionRecordingStatusEnum::consenting);
+    $running = rsrRecording(SessionRecordingStatusEnum::recording, ['provider_recording_id' => 'live-2']);
+    $starting = rsrRecording(SessionRecordingStatusEnum::starting, ['provider_recording_id' => 'live-3']);
+
+    expect(rsrRun()['stoppedSwitchedOff'])->toBe(3)
+        ->and($asked->fresh()->status)->toBe(SessionRecordingStatusEnum::not_recorded)
+        ->and($running->fresh()->status)->toBe(SessionRecordingStatusEnum::processing)
+        ->and($starting->fresh()->stop_requested_at)->not->toBeNull()
+        ->and(rsrFake()->stopped)->toBe([$running->id]);
+});
+
 test('a processing recording the provider has ready is marked ready for the copy-in, once', function () {
     $recording = rsrStale(rsrRecording(SessionRecordingStatusEnum::processing, ['provider_recording_id' => 'ready-1']));
     rsrFake()->scriptStatus('ready-1', RecordingStatusDTO::ready(1234));
@@ -279,27 +429,69 @@ test('a recording that moved recently is not checked yet', function () {
     expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::starting);
 });
 
-test('when the provider couldn\'t be listed, a recording with no provider id is not failed for it', function () {
+test('a recording with no provider id is only failed after a complete listing', function (Closure $breakListing) {
     $recording = rsrStale(rsrRecording(SessionRecordingStatusEnum::starting));
-    rsrFake()->failNext('listProviderRecordings');
+    $breakListing();
 
     rsrRun();
 
     expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::starting);
 
-    // Listed fine, and still nowhere: failed.
+    rsrFake()->listComplete = true;
     rsrRun();
 
     expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::failed);
+})->with([
+    'the listing failed' => [fn () => rsrFake()->failNext('listProviderRecordings')],
+    'the listing was cut short' => [fn () => rsrFake()->listComplete = false],
+]);
+
+// --- Rooms, budget, providers -----------------------------------------------------------------------------------------
+
+test('while the room setting is in use, rooms of recent recordings past their start are secured again', function () {
+    config(['video.recording.daily_room_enable_for_start' => true]);
+    $recording = rsrRecording(SessionRecordingStatusEnum::recording, ['provider_recording_id' => 'sec-1']);
+    $starting = rsrRecording(SessionRecordingStatusEnum::starting, ['provider_recording_id' => 'sec-2']);
+
+    expect(rsrRun()['roomsSecured'])->toBe(1)
+        ->and(rsrFake()->secured)->toBe([$recording->video_session_id]);
+
+    config(['video.recording.daily_room_enable_for_start' => false]);
+    rsrRun();
+
+    expect(rsrFake()->secured)->toHaveCount(1);
 });
 
-// --- Providers --------------------------------------------------------------------------------------------------------
+test('a run stops once its provider-call budget is spent', function () {
+    config(['video.recording.reconcile_max_provider_calls' => 2]);
+    foreach (range(1, 4) as $i) {
+        rsrListed("budget-{$i}", instanceId: (string) Str::uuid());
+    }
+
+    rsrRun();
+
+    // One call listed them; one more discarded the first.
+    expect(rsrFake()->discarded)->toBe(['budget-1']);
+});
+
+test('a run stops at the provider\'s first 429', function () {
+    config(['video.provider' => 'daily', 'services.daily.base_url' => 'https://api.daily.test/v1']);
+    Http::fake(['*' => Http::response(['error' => 'rate-limit'], 429)]);
+    rsrRecording(SessionRecordingStatusEnum::deleted, ['provider_recording_id' => 'left-a'], 'daily');
+    rsrRecording(SessionRecordingStatusEnum::deleted, ['provider_recording_id' => 'left-b'], 'daily');
+    Log::spy();
+
+    rsrRun();
+
+    Http::assertSentCount(1);
+    Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context = []) => str_contains($message, 'stopped early') && str_contains($context['reason'] ?? '', '429'));
+});
 
 test('on a provider recording doesn\'t support, the reconciler does nothing', function () {
     config(['video.provider' => 'chime']);
     rsrListed('rogue-c');
 
-    expect(rsrRun())->toBe(['adopted' => 0, 'unknownDiscarded' => 0, 'providerCopiesDeleted' => 0, 'settled' => 0, 'failed' => 0, 'errors' => 0])
+    expect(array_sum(rsrRun()))->toBe(0)
         ->and(rsrFake()->discarded)->toBe([]);
 });
 
@@ -312,18 +504,31 @@ test('after a switch to an unsupported provider, recordings made on a supported 
     expect(rsrFake()->deleted)->toBe([$recording->id]);
 });
 
-test('on Daily it lists and deletes over Daily\'s API', function () {
-    config(['video.provider' => 'daily', 'services.daily.base_url' => 'https://api.daily.test/v1']);
-    Http::fake([
-        'api.daily.test/v1/recordings?*' => Http::response(['total_count' => 1, 'data' => [
-            ['id' => 'daily-rogue', 'room_name' => 'session-9-9', 'start_ts' => now()->subMinutes(20)->timestamp, 'status' => 'finished', 'duration' => 30],
-        ]]),
-        'api.daily.test/v1/recordings/daily-rogue' => Http::response(['deleted' => true, 'id' => 'daily-rogue']),
-    ]);
+// --- The command and its schedule -------------------------------------------------------------------------------------
 
-    expect(rsrRun()['unknownDiscarded'])->toBe(1);
-    Http::assertSent(fn ($request) => $request->method() === 'DELETE' && str_ends_with($request->url(), '/recordings/daily-rogue'));
+test('the command runs the reconciler, unless its kill switch is off', function () {
+    rsrListed('rogue-k');
+    config(['video.recording.reconcile_enabled' => false]);
+
+    $this->artisan('recordings:reconcile')->expectsOutputToContain('switched off')->assertSuccessful();
+    expect(rsrFake()->discarded)->toBe([]);
+
+    config(['video.recording.reconcile_enabled' => true]);
+    $this->artisan('recordings:reconcile')->assertSuccessful();
+    expect(rsrFake()->discarded)->toBe(['rogue-k']);
 });
+
+test('the kill switch is on unless set to false', function (?string $value, bool $expected) {
+    if ($value !== null) {
+        putenv("RECORDING_RECONCILE_ENABLED={$value}");
+    }
+
+    try {
+        expect((require base_path('config/video.php'))['recording']['reconcile_enabled'])->toBe($expected);
+    } finally {
+        putenv('RECORDING_RECONCILE_ENABLED');
+    }
+})->with([[null, true], ['true', true], ['false', false]]);
 
 test('the reconciler is scheduled every five minutes, on one server, without overlapping', function () {
     $this->artisan('schedule:list')->expectsOutputToContain('recordings:reconcile');
@@ -333,5 +538,6 @@ test('the reconciler is scheduled every five minutes, on one server, without ove
         ->and($event->expression)->toBe('*/5 * * * *')
         ->and($event->onOneServer)->toBeTrue()
         ->and($event->withoutOverlapping)->toBeTrue()
+        ->and($event->expiresAt)->toBe(30)
         ->and($event->runInBackground)->toBeTrue();
 });

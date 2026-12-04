@@ -26,4 +26,9 @@ final class RecordingStatusDTO
     {
         return new self(RecordingProviderStateEnum::failed);
     }
+
+    public static function unknown(): self
+    {
+        return new self(RecordingProviderStateEnum::unknown);
+    }
 }

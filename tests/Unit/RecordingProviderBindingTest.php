@@ -77,6 +77,8 @@ test('the unsupported provider refuses every call', function (Closure $call) {
     'deleteProviderCopy' => [fn ($provider, $recording) => $provider->deleteProviderCopy($recording)],
     'listProviderRecordings' => [fn ($provider) => $provider->listProviderRecordings(now())],
     'discardProviderRecording' => [fn ($provider) => $provider->discardProviderRecording(new ProviderRecording('x', 'r', null, RecordingProviderStateEnum::ready))],
+    'findProviderRecording' => [fn ($provider) => $provider->findProviderRecording('x')],
+    'secureRoom' => [fn ($provider, $recording) => $provider->secureRoom($recording->videoSession)],
 ]);
 
 test('a recording is acted on through the provider it was made on', function () {
@@ -93,7 +95,7 @@ test('the fake starts with a fake id and lists what it started', function () {
     $recording = rpbRecording();
 
     $id = $fake->start($recording->videoSession, $recording);
-    $listed = iterator_to_array($fake->listProviderRecordings(now()->subMinute()));
+    $listed = $fake->listProviderRecordings(now()->subMinute())->items;
 
     expect($id)->toStartWith('fake-rec-')
         ->and($fake->started)->toBe(['rpb-instance'])
@@ -115,8 +117,8 @@ test('the fake\'s status follows the row unless scripted', function () {
     $fake->scriptStatus('fake-rec-1', RecordingStatusDTO::failed());
     expect($fake->status($recording)->state)->toBe(RecordingProviderStateEnum::failed);
 
-    // A row the fake never gave an id to never reached it.
-    expect($fake->status(rpbRecording(attributes: ['provider_instance_id' => 'rpb-3']))->state)->toBe(RecordingProviderStateEnum::failed);
+    // As Daily: nothing to ask about until the provider's id is known.
+    expect($fake->status(rpbRecording(attributes: ['provider_instance_id' => 'rpb-3']))->state)->toBe(RecordingProviderStateEnum::unknown);
 });
 
 test('the fake\'s artifact is a tiny valid silent audio file', function () {

@@ -40,6 +40,15 @@ enum SessionRecordingStatusEnum: string
         return array_values(array_filter(self::cases(), fn (self $status) => $status->isTerminal()));
     }
 
+    /**
+     * @param  list<self>  $statuses
+     * @return list<string>
+     */
+    public static function valuesOf(array $statuses): array
+    {
+        return array_map(fn (self $status) => $status->value, $statuses);
+    }
+
     public function isTerminal(): bool
     {
         return ! in_array($this, self::nonTerminal(), true);

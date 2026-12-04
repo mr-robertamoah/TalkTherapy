@@ -67,6 +67,9 @@ test('in production, each missing prerequisite alone turns it off', function (Cl
     'a scoped disk' => [fn () => config(['filesystems.disks.session_recordings' => ['driver' => 'scoped', 'disk' => 's3', 'prefix' => 'recordings']]), [SessionRecordingFeature::PRIVATE_OBJECT_STORAGE]],
     'public s3' => [fn () => config(['filesystems.disks.session_recordings.visibility' => 'public']), [SessionRecordingFeature::PRIVATE_OBJECT_STORAGE]],
     's3 with a public url' => [fn () => config(['filesystems.disks.session_recordings.url' => 'https://cdn.example.com']), [SessionRecordingFeature::PRIVATE_OBJECT_STORAGE]],
+    // SCRUM-490 review: a disk that returns false on a failed delete instead of throwing.
+    's3 without throw' => [fn () => config(['filesystems.disks.session_recordings.throw' => false]), [SessionRecordingFeature::PRIVATE_OBJECT_STORAGE]],
+    's3 with throw left unset' => [fn () => config(['filesystems.disks.session_recordings' => ['driver' => 's3', 'bucket' => 'recordings']]), [SessionRecordingFeature::PRIVATE_OBJECT_STORAGE]],
     'no disk at all' => [fn () => config(['filesystems.disks.session_recordings' => null]), [SessionRecordingFeature::PRIVATE_OBJECT_STORAGE]],
     'no webhook secret' => [fn () => config(['video.recording.webhook_secret' => '']), [SessionRecordingFeature::PROVIDER_SECRET]],
     'a blank webhook secret' => [fn () => config(['video.recording.webhook_secret' => '   ']), [SessionRecordingFeature::PROVIDER_SECRET]],

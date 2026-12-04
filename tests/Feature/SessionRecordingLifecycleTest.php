@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Models\VideoSession;
 use App\Services\Fake\FakeRecordingProvider;
 use App\Services\Recording\RecordingProviderException;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
 // SCRUM-490 (TT-3.4c): the start, stop and delete actions and their jobs, on the fake recording provider.
@@ -130,6 +131,38 @@ test('the start re-checks both consents when it runs', function (Closure $consen
     }],
 ]);
 
+test('an agreement to an earlier recording in the session doesn\'t start a new one', function () {
+    $first = srlcStart(srlcRecording());
+    StopSessionRecordingAction::new()->execute($first);
+    $first->update(['status' => SessionRecordingStatusEnum::available]);
+    $second = SessionRecording::create([
+        'video_session_id' => $first->video_session_id, 'session_id' => $first->session_id,
+        'requested_by_user_id' => $first->requested_by_user_id, 'status' => SessionRecordingStatusEnum::consenting, 'provider' => 'fake',
+    ]);
+
+    expect(srlcStart($second)->status)->toBe(SessionRecordingStatusEnum::not_recorded)
+        ->and(srlcFake()->started)->toHaveCount(1);
+});
+
+test('a fresh agreement from both to the new recording starts it', function () {
+    $first = srlcStart(srlcRecording());
+    StopSessionRecordingAction::new()->execute($first);
+    $first->update(['status' => SessionRecordingStatusEnum::available]);
+    $second = SessionRecording::create([
+        'video_session_id' => $first->video_session_id, 'session_id' => $first->session_id,
+        'requested_by_user_id' => $first->requested_by_user_id, 'status' => SessionRecordingStatusEnum::consenting, 'provider' => 'fake',
+    ]);
+    foreach ([srlcClientOf($second), $second->requestedBy] as $person) {
+        SessionRecordingConsent::record($second->session, $person, SessionRecordingConsentDecisionEnum::agree, $second);
+    }
+
+    expect(srlcStart($second)->status)->toBe(SessionRecordingStatusEnum::recording);
+});
+
+test('the start sets start_sent_at when it tells the provider', function () {
+    expect(srlcStart(srlcRecording())->start_sent_at)->not->toBeNull();
+});
+
 test('the start is refused once the call has ended', function () {
     $recording = srlcRecording();
     $recording->videoSession->update(['ended_at' => now()]);
@@ -198,6 +231,40 @@ test('a stop that comes while the provider is starting stops and deletes what it
     'the session ended' => [false, SessionRecordingDeletionReasonEnum::stopped_while_starting],
     'a withdrawal' => [true, SessionRecordingDeletionReasonEnum::consent_withdrawn],
 ]);
+
+test('a withdrawal that lands while the provider is starting is enough to stop and delete it, even without a stop', function () {
+    $recording = srlcRecording();
+    $fake = Mockery::mock(FakeRecordingProvider::class)->makePartial();
+    $fake->shouldReceive('start')->once()->andReturnUsing(function ($videoSession, SessionRecording $starting) {
+        SessionRecordingConsent::record($starting->session, srlcClientOf($starting), SessionRecordingConsentDecisionEnum::withdraw, $starting);
+
+        return 'fake-rec-withdrawn';
+    });
+    app()->instance(FakeRecordingProvider::class, $fake);
+
+    $recording = srlcStart($recording);
+
+    expect($recording->status)->toBe(SessionRecordingStatusEnum::deleted)
+        ->and($recording->deletion_reason)->toBe(SessionRecordingDeletionReasonEnum::consent_withdrawn)
+        ->and($fake->deleted)->toBe([$recording->id]);
+});
+
+test('a start moved on by the reconciler meanwhile only records the provider id', function () {
+    $recording = srlcRecording();
+    $fake = Mockery::mock(FakeRecordingProvider::class)->makePartial();
+    $fake->shouldReceive('start')->once()->andReturnUsing(function ($videoSession, SessionRecording $starting) {
+        $starting->transition([SessionRecordingStatusEnum::starting], SessionRecordingStatusEnum::recording);
+
+        return 'fake-rec-raced';
+    });
+    app()->instance(FakeRecordingProvider::class, $fake);
+
+    $recording = srlcStart($recording);
+
+    expect($recording->status)->toBe(SessionRecordingStatusEnum::recording)
+        ->and($recording->provider_recording_id)->toBe('fake-rec-raced')
+        ->and($fake->deleted)->toBe([]);
+});
 
 // --- Stop -------------------------------------------------------------------------------------------------------------
 
@@ -340,6 +407,46 @@ test('deleting a recording that never reached the provider asks the provider not
     expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted)
         ->and($recording->fresh()->provider_deleted_at)->toBeNull()
         ->and(srlcFake()->deleted)->toBe([]);
+});
+
+test('a disk that reports a failed delete leaves the recording as it was', function () {
+    $recording = srlcStart(srlcRecording());
+    $recording->update(['status' => SessionRecordingStatusEnum::available, 'disk' => 'srlc-quiet', 'path' => 'x.m4a']);
+    $disk = Mockery::mock();
+    $disk->shouldReceive('delete')->with('x.m4a')->andReturnFalse();
+    Storage::shouldReceive('disk')->with('srlc-quiet')->andReturn($disk);
+
+    expect(fn () => DeleteSessionRecordingAction::new()->execute($recording, SessionRecordingDeletionReasonEnum::participant_request))
+        ->toThrow(RuntimeException::class, 'could not be deleted')
+        ->and($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available);
+});
+
+test('our file and the tombstone don\'t depend on the provider being resolvable', function () {
+    Storage::fake('session_recordings');
+    $recording = srlcStart(srlcRecording());
+    Storage::disk('session_recordings')->put('recordings/two.m4a', 'audio');
+    $recording->update(['status' => SessionRecordingStatusEnum::available, 'disk' => 'session_recordings', 'path' => 'recordings/two.m4a']);
+    // The fake can't be resolved outside local/testing.
+    app()->detectEnvironment(fn () => 'production');
+    Log::spy();
+
+    $recording = DeleteSessionRecordingAction::new()->execute($recording, SessionRecordingDeletionReasonEnum::account_erased);
+
+    Storage::disk('session_recordings')->assertMissing('recordings/two.m4a');
+    expect($recording->status)->toBe(SessionRecordingStatusEnum::deleted)
+        ->and($recording->provider_deleted_at)->toBeNull();
+    Log::shouldHaveReceived('warning')->withArgs(fn ($message) => str_contains($message, 'could not be deleted yet'));
+});
+
+test('a stop that fails while deleting is logged, and the delete goes on', function () {
+    $recording = srlcStart(srlcRecording());
+    srlcFake()->failNext('stop');
+    Log::spy();
+
+    DeleteSessionRecordingAction::new()->execute($recording, SessionRecordingDeletionReasonEnum::consent_withdrawn);
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted);
+    Log::shouldHaveReceived('warning')->withArgs(fn ($message) => str_contains($message, 'could not be stopped at the provider'));
 });
 
 test('a failed delete of our file leaves the recording as it was', function () {

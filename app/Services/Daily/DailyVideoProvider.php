@@ -19,7 +19,9 @@ class DailyVideoProvider implements VideoProviderInterface
         // anyone debugging a specific VideoSession find its Daily room directly. $videoSession
         // must already be persisted (has an id) before this is called -- see
         // JoinVideoSessionAction's own ordering.
-        $name = "session-{$videoSession->session_id}-{$videoSession->id}";
+        // SCRUM-490 (review): prefixed per environment (config('video.room_prefix')), so the recording reconciler can
+        // tell this deployment's rooms from another's on the same Daily domain. Nothing parses the name back.
+        $name = config('video.room_prefix')."session-{$videoSession->session_id}-{$videoSession->id}";
 
         $room = $this->client->createRoom([
             'name' => $name,

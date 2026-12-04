@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Support\Str;
+
 return [
 
     // TT-3.1a/SCRUM-274: which VideoProviderInterface adapter is active for this deployment --
@@ -9,6 +11,15 @@ return [
     // SCRUM-458: 'fake' (App\Services\Fake\FakeVideoProvider) is for local/testing only -- it
     // throws when resolved in any other environment.
     'provider' => env('VIDEO_PROVIDER', 'daily'),
+
+    // SCRUM-490 (review): every Daily room this deployment creates starts with this, so rooms (and their recordings)
+    // from another environment on the same Daily domain can never be taken for ours -- the recording reconciler
+    // ignores any room without it. VIDEO_ROOM_PREFIX if set, else the app's name and environment (e.g.
+    // "talktherapy-production-"). Slugged, always ending in "-". Changing it only affects new rooms; rooms already
+    // created keep their stored name. The rule stays one Daily domain and API key per environment
+    // (documentation/operations/session-recording-providers.md); this is the backstop.
+    'room_prefix' => (Str::slug((string) env('VIDEO_ROOM_PREFIX', ''))
+        ?: (Str::limit(Str::slug((string) env('APP_NAME', '')) ?: 'app', 20, '').'-'.(Str::slug((string) env('APP_ENV', '')) ?: 'production'))).'-',
 
     // TT-3.2f-h/SCRUM-325: seconds a granted speaking permission may go without an activity ping
     // from the member's client before the scheduled sweep reverts them to receive-only. A client
@@ -66,6 +77,14 @@ return [
         // settings.
         'reconcile_after_minutes' => 10,
         'reconcile_lookback_hours' => 24,
+
+        // SCRUM-490 (review): the reconciler's kill switch (RECORDING_RECONCILE_ENABLED, default on) -- for an incident
+        // where it is doing something wrong at the provider. Off, nothing settles stuck recordings or deletes provider
+        // copies, so turn it back on once the cause is fixed.
+        'reconcile_enabled' => filter_var(env('RECORDING_RECONCILE_ENABLED', true), FILTER_VALIDATE_BOOL),
+
+        // At most this many provider calls per reconciler run (a run also stops at the provider's first 429).
+        'reconcile_max_provider_calls' => 100,
     ],
 
 ];

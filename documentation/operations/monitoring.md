@@ -321,3 +321,31 @@ these server-side waits on a Reverb terminate API that works with private channe
 - `A two-factor reset could not be applied` (error; `reset_id`, `error`): one row threw; it's retried every minute.
   The same `reset_id` repeating means a stuck row -- look at it, or cancel it (`user:two-factor-reset <user> --cancel`).
 - `The two-factor reset sweep failed.` (error): the whole sweep threw -- no reset is applying. Alert on two in a row.
+
+## Session recording (SCRUM-490)
+
+Recording is off by default (`RECORDING_ENABLED`), but `recordings:reconcile` runs every 5 minutes whenever the video
+provider supports recording (see `production-checklist.md`). Until recording is switched on in production, any of the
+lines below other than the info lines is unexpected.
+
+| Level | Message (starts with) | Where | What it means | What rate is a problem / what to do |
+|---|---|---|---|---|
+| critical | `A Daily room may still let participants start a recording: clearing enable_recording after a start could not be confirmed.` | `DailyRecordingProvider::start()` | Only with `RECORDING_DAILY_ROOM_ENABLE_FOR_START` on: the room kept `enable_recording` after the start (context: `room`, `session_recording_id`). Anyone in the call might start a recording from their browser. The reconciler re-secures the room every run. | Any occurrence: page. Check the room in Daily's dashboard; end the call if it can't be cleared. |
+| critical | `A video room may still let participants start a recording: securing it failed.` | `ReconcileSessionRecordingsAction` (step 5) | The reconciler's re-clear of a room failed or didn't take (context: `video_session_id`). | Any occurrence: page, as above. |
+| warning | `A provider recording we do not hold was stopped or deleted.` | `ReconcileSessionRecordingsAction` | A recording in one of this environment's own rooms that matches none of ours (context: `provider`, `providerRecordingId`, `room`, `inProgress`) -- someone started one we didn't, or a start's answer was lost. | **Alert on any production occurrence**; investigate who started it (Daily's dashboard / `started_by`). |
+| warning | `A provider recording could be one of two of ours; left for a later run.` | reconciler | Two of our starts in one room were close enough that a recording can't be told apart (once a day per recording). | More than one a day: look at the rows by hand. |
+| warning | `The session recording reconciler stopped early; the next run carries on.` | reconciler | `reason`: the 100-call budget was spent, or Daily answered 429. | Every run for an hour: Daily is rate limiting or there's a backlog -- check Daily's status and the counts. |
+| warning | `Could not list the recording provider's recordings.` | reconciler | Daily's list call failed (at most once an hour per provider). Recordings without a provider id are not judged meanwhile. | Several hours in a row: check the API key and outbound HTTPS to `api.daily.co`. |
+| warning | `Daily's recordings list was longer than one reconciler run reads` | `DailyRecordingProvider` | More than 1,000 recordings at Daily: the listing isn't complete, so nothing is judged by absence. | Every run: Daily's copies aren't being deleted -- look for a failing copy-in or delete. |
+| warning | `Daily's recordings list is not newest first, as assumed (SCRUM-317)` | `DailyRecordingProvider` | The order assumption is wrong (harmless: the listing reads to its cap regardless). | Note it for SCRUM-317. |
+| warning | `Could not reconcile a provider recording.` / `Could not settle a session recording with its provider.` / `Could not stop a session recording after recording was switched off.` | reconciler | One item or row threw (context names it); the rest went ahead and it's retried every run. | The same id for an hour or more. |
+| warning | `A deleted or failed session recording's provider copy could not be deleted yet.` | reconciler | Daily still holds a copy we've deleted (once a day per recording). Normal for a few minutes after a stop. | Same `session_recording_id` two days running: delete it in Daily by hand. |
+| warning | `A deleted session recording's provider copy could not be deleted yet; the reconciler will retry.` / `A session recording being deleted could not be stopped at the provider; the reconciler will stop it.` / `A recording stopped while starting could not be stopped at the provider` | `DeleteSessionRecordingAction`, `StartSessionRecordingAction` | The provider side of a delete is left to the reconciler; the row is already deleted. | A spike only. |
+| warning | `A session recording failed at the provider.` | reconciler | A stuck recording was marked failed (context: `was`). | More than a few a day. |
+| warning | `A session recording is still being processed by the provider an hour after it stopped.` | reconciler | Once a day per recording. | Look at it in Daily's dashboard. |
+| warning | `The session recording reconciler is switched off (RECORDING_RECONCILE_ENABLED)` | `recordings:reconcile` | The kill switch is on (once a day). | Turn it back on once the incident is over. |
+| error | `A session recording could not be started at the provider.` | `StartSessionRecordingAction` | The start call failed; the recording is `failed` (not retried). | More than a few a day: check Daily. |
+| error | `A session recording could not be stopped at the provider; the reconciler will keep trying.` | `StopSessionRecordingJob::failed()` | Every retry failed; the recording may still be running at Daily. | Any: check the call; the reconciler re-sends the stop every run. |
+| error | `The session recording reconciler failed.` | `routes/console.php` (`onFailure`) | The whole run threw. | Two runs in a row. |
+| info | `Session recordings reconciled.` | reconciler | The run's counts (`adopted`, `unknownDiscarded`, `unknownLeft`, `foreignIgnored`, `ambiguous`, `providerCopiesDeleted`, `stoppedSwitchedOff`, `settled`, `failed`, `roomsSecured`, `errors`). | Dashboard. `foreignIgnored` above 0 in production means another environment shares the Daily domain -- break the "one domain per environment" rule's cause. |
+| info | `The recording provider lists recordings outside this environment's rooms; they were left alone.` | reconciler | Once a day. | As `foreignIgnored`. |

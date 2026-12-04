@@ -4,6 +4,7 @@ namespace App\Services\Recording;
 
 use App\Contracts\RecordingProviderInterface;
 use App\DTOs\Recording\ProviderRecording;
+use App\DTOs\Recording\ProviderRecordingList;
 use App\DTOs\Recording\RecordingArtifact;
 use App\DTOs\Recording\RecordingStatusDTO;
 use App\Models\SessionRecording;
@@ -42,12 +43,22 @@ class UnsupportedRecordingProvider implements RecordingProviderInterface
         $this->refuse();
     }
 
-    public function listProviderRecordings(CarbonInterface $since): iterable
+    public function listProviderRecordings(CarbonInterface $since): ProviderRecordingList
+    {
+        $this->refuse();
+    }
+
+    public function findProviderRecording(string $providerRecordingId): ?ProviderRecording
     {
         $this->refuse();
     }
 
     public function discardProviderRecording(ProviderRecording $recording): void
+    {
+        $this->refuse();
+    }
+
+    public function secureRoom(VideoSession $videoSession): void
     {
         $this->refuse();
     }

@@ -13,6 +13,8 @@ use App\Services\Recording\RecordingProviderException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 // SCRUM-490 (TT-3.4c): the requests DailyRecordingProvider sends, faked at the HTTP layer so the real bodies
 // DailyClient builds are what's checked, to the SCRUM-488 spike's shapes.
@@ -70,7 +72,56 @@ test('when the room must allow it, start sets enable_recording just before and c
         ['POST', '/v1/rooms/session-7-3', ['properties' => ['enable_recording' => 'cloud-audio-only']]],
         ['POST', '/v1/rooms/session-7-3/recordings/start', ['type' => 'cloud-audio-only', 'instanceId' => $recording->provider_instance_id, 'maxDuration' => 5400]],
         ['POST', '/v1/rooms/session-7-3', ['properties' => ['enable_recording' => null]]],
+        // Read back to confirm the clear.
+        ['GET', '/v1/rooms/session-7-3', []],
     ]);
+});
+
+test('a clear that doesn\'t take is logged as critical, without failing a start that worked', function () {
+    Http::fake([
+        'api.daily.test/v1/rooms/session-7-3/recordings/start' => Http::response(['status' => 'sent']),
+        // Daily still reports the room allowing recording after the clear.
+        'api.daily.test/v1/rooms/session-7-3' => Http::response(['name' => 'session-7-3', 'config' => ['enable_recording' => 'cloud-audio-only']]),
+    ]);
+    config(['video.recording.daily_room_enable_for_start' => true]);
+    Log::spy();
+    $recording = drpRecording();
+
+    expect(drpProvider()->start($recording->videoSession, $recording))->toBe($recording->provider_instance_id);
+    Log::shouldHaveReceived('critical')->once()->withArgs(fn ($message) => str_contains($message, 'may still let participants start a recording'));
+});
+
+test('securing a room reads it, and clears and re-reads only when it allows recording', function () {
+    $recording = drpRecording();
+    Http::fake(['*' => Http::sequence()
+        ->push(['name' => 'session-7-3', 'config' => []])
+        ->push(['config' => ['enable_recording' => 'cloud-audio-only']])
+        ->push(['name' => 'session-7-3'])
+        ->push(['config' => ['enable_recording' => null]])]);
+
+    drpProvider()->secureRoom($recording->videoSession);
+    drpProvider()->secureRoom($recording->videoSession);
+
+    expect(drpSent())->toBe([
+        ['GET', '/v1/rooms/session-7-3', []],
+        ['GET', '/v1/rooms/session-7-3', []],
+        ['POST', '/v1/rooms/session-7-3', ['properties' => ['enable_recording' => null]]],
+        ['GET', '/v1/rooms/session-7-3', []],
+    ]);
+});
+
+test('securing a room throws when the setting won\'t clear', function () {
+    Http::fake(['*' => Http::response(['config' => ['enable_recording' => 'cloud-audio-only']])]);
+
+    expect(fn () => drpProvider()->secureRoom(drpRecording()->videoSession))->toThrow(RecordingProviderException::class);
+});
+
+test('securing a room that is gone needs nothing', function () {
+    Http::fake(['*' => Http::response(['error' => 'not-found'], 404)]);
+
+    drpProvider()->secureRoom(drpRecording()->videoSession);
+
+    Http::assertSentCount(1);
 });
 
 test('the room is cleared even when the start fails', function () {
@@ -146,11 +197,11 @@ test('status maps Daily\'s recording states', function (string $daily, Recording
     ['canceled', RecordingProviderStateEnum::failed, null],
 ]);
 
-test('status is failed when Daily has no such recording, or we never learned its id', function () {
+test('status is failed when Daily has no such recording, and unknown while we haven\'t learned its id', function () {
     Http::fake(['*' => Http::response(['error' => 'not-found'], 404)]);
 
     expect(drpProvider()->status(drpRecording(['provider_recording_id' => 'rec-gone']))->state)->toBe(RecordingProviderStateEnum::failed)
-        ->and(drpProvider()->status(drpRecording(['provider_instance_id' => 'other-instance']))->state)->toBe(RecordingProviderStateEnum::failed);
+        ->and(drpProvider()->status(drpRecording(['provider_instance_id' => 'other-instance']))->state)->toBe(RecordingProviderStateEnum::unknown);
 
     Http::assertSentCount(1);
 });
@@ -188,22 +239,55 @@ test('deleteProviderCopy has nothing to do for a recording never sent to Daily',
     Http::assertNothingSent();
 });
 
-test('listProviderRecordings pages through recent recordings and stops at the lookback', function () {
+test('listProviderRecordings pages to Daily\'s end, keeping recent recordings, and says it is complete', function () {
     $page = fn (int $from, int $count, int $minutesAgo) => collect(range($from, $from + $count - 1))->map(fn ($i) => [
         'id' => "rec-{$i}", 'room_name' => "session-{$i}-1", 'start_ts' => now()->subMinutes($minutesAgo)->timestamp, 'status' => 'finished',
     ])->all();
+    // Old ones in the middle don't end the listing (the order is UNVERIFIED): a recent one after them is still kept.
     Http::fakeSequence('*/recordings*')
-        ->push(['total_count' => 150, 'data' => $page(1, 100, 10)])
-        ->push(['total_count' => 150, 'data' => [...$page(101, 2, 20), ...$page(103, 48, 60 * 30)]]);
+        ->push(['total_count' => 151, 'data' => [...$page(1, 50, 10), ...$page(51, 50, 60 * 30)]])
+        ->push(['total_count' => 151, 'data' => [...$page(101, 2, 20), ...$page(103, 49, 60 * 30)]]);
+    Log::spy();
 
-    $listed = iterator_to_array(drpProvider()->listProviderRecordings(now()->subDay()), false);
+    $list = drpProvider()->listProviderRecordings(now()->subDay());
 
-    expect($listed)->toHaveCount(102)
-        ->and($listed[0])->toBeInstanceOf(ProviderRecording::class)
-        ->and($listed[0]->roomName)->toBe('session-1-1')
-        ->and($listed[0]->state)->toBe(RecordingProviderStateEnum::ready)
+    expect($list->complete)->toBeTrue()
+        ->and($list->items)->toHaveCount(52)
+        ->and($list->items[0])->toBeInstanceOf(ProviderRecording::class)
+        ->and($list->items[0]->roomName)->toBe('session-1-1')
+        ->and($list->items[0]->state)->toBe(RecordingProviderStateEnum::ready)
+        ->and($list->items[51]->id)->toBe('rec-102')
         ->and(drpSent()[0][1])->toBe('/v1/recordings?limit=100')
         ->and(drpSent()[1][1])->toBe('/v1/recordings?limit=100&starting_after=rec-100');
+    Log::shouldHaveReceived('warning')->once()->withArgs(fn ($message) => str_contains($message, 'not newest first'));
+});
+
+test('a listing cut short by the page cap is not complete, and says so', function () {
+    Http::fake(['*/recordings*' => fn () => Http::response(['data' => collect(range(1, 100))->map(fn ($i) => [
+        'id' => 'rec-'.Str::random(6), 'room_name' => 'r', 'start_ts' => now()->timestamp, 'status' => 'finished',
+    ])->all()])]);
+    Log::spy();
+
+    $list = drpProvider()->listProviderRecordings(now()->subDay());
+
+    expect($list->complete)->toBeFalse()
+        ->and($list->items)->toHaveCount(1000);
+    Http::assertSentCount(10);
+    Log::shouldHaveReceived('warning')->withArgs(fn ($message) => str_contains($message, 'longer than one reconciler run'));
+});
+
+test('findProviderRecording reads one recording, with its instance id and type when Daily gives them', function () {
+    Http::fake([
+        '*/recordings/rec-5' => Http::response(['id' => 'rec-5', 'room_name' => 'session-7-3', 'status' => 'in-progress', 'instanceId' => 'inst-5', 'type' => 'cloud-audio-only', 'start_ts' => now()->timestamp]),
+        '*/recordings/rec-6' => Http::response(['error' => 'not-found'], 404),
+    ]);
+
+    $found = drpProvider()->findProviderRecording('rec-5');
+
+    expect($found->instanceId)->toBe('inst-5')
+        ->and($found->type)->toBe('cloud-audio-only')
+        ->and($found->isInProgress())->toBeTrue()
+        ->and(drpProvider()->findProviderRecording('rec-6'))->toBeNull();
 });
 
 test('discarding a finished recording deletes it; a running one is stopped in its room', function () {

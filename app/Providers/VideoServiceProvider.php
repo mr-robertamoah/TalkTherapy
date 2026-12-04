@@ -35,7 +35,9 @@ class VideoServiceProvider extends ServiceProvider
         });
 
         // SCRUM-490 (TT-3.4c): recording, from the same setting -- daily, the fake (local/testing only, the same guard
-        // as above), and for anything else (Chime) an adapter that refuses every call. See RecordingProviders.
+        // as above), and for anything else (Chime) an adapter that refuses every call. The app's own code goes through
+        // RecordingProviders (an existing recording is always acted on through the provider it was made on); this
+        // binding is the configured provider's, for anything that just needs "the" recording provider.
         $this->app->bind(RecordingProviderInterface::class, fn () => $this->app->make(RecordingProviders::class)->named((string) config('video.provider')));
 
         // One instance per app, so a test (or a local process) sees what it started and deleted.

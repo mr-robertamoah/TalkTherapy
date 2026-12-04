@@ -69,6 +69,14 @@ class DailyClient extends Service
             ->json();
     }
 
+    // https://docs.daily.co/reference/rest-api/rooms/get-room-config -- null when the room is gone.
+    public function getRoom(string $roomName): ?array
+    {
+        $response = $this->request()->get("/rooms/{$roomName}");
+
+        return $response->notFound() ? null : $response->throw()->json();
+    }
+
     // https://docs.daily.co/reference/rest-api/rooms/recordings/start -- asynchronous: answers {"status": "sent"}.
     public function startRecording(string $roomName, array $options): array
     {

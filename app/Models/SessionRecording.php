@@ -15,7 +15,7 @@ class SessionRecording extends Model
 {
     protected $fillable = [
         'video_session_id', 'session_id', 'requested_by_user_id', 'status', 'provider', 'provider_recording_id',
-        'provider_instance_id', 'disk', 'path', 'duration_seconds', 'provider_ready_at', 'stop_requested_at', 'available_at', 'expires_at',
+        'provider_instance_id', 'start_sent_at', 'disk', 'path', 'duration_seconds', 'provider_ready_at', 'stop_requested_at', 'available_at', 'expires_at',
         'deleted_at', 'deletion_reason', 'provider_deleted_at',
     ];
 
@@ -23,6 +23,7 @@ class SessionRecording extends Model
         'status' => SessionRecordingStatusEnum::class,
         'deletion_reason' => SessionRecordingDeletionReasonEnum::class,
         'duration_seconds' => 'integer',
+        'start_sent_at' => 'datetime',
         'provider_ready_at' => 'datetime',
         'stop_requested_at' => 'datetime',
         'available_at' => 'datetime',
@@ -69,7 +70,7 @@ class SessionRecording extends Model
     {
         $query = static::query()
             ->whereKey($this->getKey())
-            ->whereIn('status', array_map(fn (SessionRecordingStatusEnum $status) => $status->value, $from));
+            ->whereIn('status', SessionRecordingStatusEnum::valuesOf($from));
 
         if ($constrain) {
             $constrain($query);

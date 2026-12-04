@@ -25,7 +25,7 @@ class StopSessionRecordingAction extends Action
         SessionRecording::query()
             ->whereKey($recording->id)
             // Not processing: that one has already stopped.
-            ->whereIn('status', array_map(fn ($status) => $status->value, [
+            ->whereIn('status', SessionRecordingStatusEnum::valuesOf([
                 SessionRecordingStatusEnum::requested, SessionRecordingStatusEnum::consenting, SessionRecordingStatusEnum::starting,
                 SessionRecordingStatusEnum::recording, SessionRecordingStatusEnum::stopping,
             ]))

@@ -4,6 +4,7 @@ namespace App\Services\Fake;
 
 use App\Contracts\RecordingProviderInterface;
 use App\DTOs\Recording\ProviderRecording;
+use App\DTOs\Recording\ProviderRecordingList;
 use App\DTOs\Recording\RecordingArtifact;
 use App\DTOs\Recording\RecordingStatusDTO;
 use App\Enums\RecordingProviderStateEnum;
@@ -40,6 +41,12 @@ class FakeRecordingProvider implements RecordingProviderInterface
 
     /** @var list<string> provider recording ids discarded */
     public array $discarded = [];
+
+    /** @var list<int> video sessions secureRoom() was asked about */
+    public array $secured = [];
+
+    // What listProviderRecordings() says about its own completeness.
+    public bool $listComplete = true;
 
     /** @var array<string, ProviderRecording> what listProviderRecordings() returns, by provider recording id */
     private array $providerRecordings = [];
@@ -87,9 +94,9 @@ class FakeRecordingProvider implements RecordingProviderInterface
             }
         }
 
-        // start() always hands back an id, so a row without one never reached the fake.
+        // As Daily: nothing to ask about until the provider's id is known (the fake's start always hands one back).
         if (! $recording->provider_recording_id) {
-            return RecordingStatusDTO::failed();
+            return RecordingStatusDTO::unknown();
         }
 
         $stopped = $recording->stop_requested_at
@@ -120,14 +127,21 @@ class FakeRecordingProvider implements RecordingProviderInterface
         unset($this->providerRecordings[(string) $recording->provider_recording_id]);
     }
 
-    public function listProviderRecordings(CarbonInterface $since): iterable
+    public function listProviderRecordings(CarbonInterface $since): ProviderRecordingList
     {
         $this->throwIfScripted('listProviderRecordings');
 
-        return array_values(array_filter(
+        return new ProviderRecordingList(array_values(array_filter(
             $this->providerRecordings,
             fn (ProviderRecording $recording) => ! $recording->startedAt || $recording->startedAt->gte($since),
-        ));
+        )), $this->listComplete);
+    }
+
+    public function findProviderRecording(string $providerRecordingId): ?ProviderRecording
+    {
+        $this->throwIfScripted('findProviderRecording');
+
+        return $this->providerRecordings[$providerRecordingId] ?? null;
     }
 
     public function discardProviderRecording(ProviderRecording $recording): void
@@ -144,6 +158,12 @@ class FakeRecordingProvider implements RecordingProviderInterface
         }
 
         unset($this->providerRecordings[$recording->id]);
+    }
+
+    // Nothing to secure: the fake has no room setting.
+    public function secureRoom(VideoSession $videoSession): void
+    {
+        $this->secured[] = $videoSession->id;
     }
 
     // --- For tests -------------------------------------------------------------------------------------------------
@@ -181,7 +201,7 @@ class FakeRecordingProvider implements RecordingProviderInterface
 
     private function withState(ProviderRecording $recording, RecordingProviderStateEnum $state): ProviderRecording
     {
-        return new ProviderRecording($recording->id, $recording->roomName, $recording->instanceId, $state, $recording->startedAt);
+        return new ProviderRecording($recording->id, $recording->roomName, $recording->instanceId, $state, $recording->startedAt, $recording->type);
     }
 
     // As the fake video provider's ensureOwnRoom(): never pretend to act on a real provider's recording.

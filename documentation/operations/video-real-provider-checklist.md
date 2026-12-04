@@ -19,6 +19,15 @@ feature doc `documentation/features/scrum-28-video-weak-connections.md`.
 
 ## Daily
 
+> **Hard rule (SCRUM-490):** one Daily domain and API key per environment. Never run these live tests against the
+> production Daily account: the recording reconciler acts on every recording in its environment's rooms, and a test
+> recording there would be treated as production's. Use a dedicated sandbox domain and key.
+
+- [ ] **Session recording (SCRUM-490/SCRUM-29):** work through "Open items for SCRUM-317" in
+  `documentation/operations/session-recording-providers.md` (REST start with/without the room's `enable_recording`,
+  `null` clearing it, `instanceId` on stop and on list/get items, list order and paging, deleting an in-progress
+  recording) before turning `RECORDING_DAILY_ROOM_ENABLE_FOR_START` on or `RECORDING_ENABLED` on in production.
+
 - [ ] **Token / room expiry is reported as expected** (SCRUM-459). Mint a short-lived room or token
   (or let one expire) during a call and log the `error` event's `errorMsg.type`. Expected: token
   expiry as `exp-token` (recoverable -- the app rejoins, the server mints a new token only while
