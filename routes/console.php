@@ -14,6 +14,7 @@ use App\Actions\Notification\PruneNotificationsAction;
 use App\Actions\Organization\ExpireStaleCompensationRequestsAction;
 use App\Actions\Organization\SendCompensationRequestExpiryRemindersAction;
 use App\Actions\Organization\SettleDueOrganizationInvoicesAction;
+use App\Actions\Recording\ReconcileSessionRecordingsAction;
 use App\Actions\Request\DeleteExpiredIdentityDocumentsAction;
 use App\Actions\Safety\ReAlertSafetyFlagsAction;
 use App\Actions\Safety\SendDueSafetyNoticesAction;
@@ -72,6 +73,18 @@ Artisan::command('payments:reconcile-stale-org-charges', function () {
 Schedule::command('payments:reconcile-stale-org-charges')
     ->name('reconcile-stale-org-charges')->everyFifteenMinutes()
     ->runInBackground()->withoutOverlapping(30)->onOneServer();
+
+// SCRUM-490 (TT-3.4c): session recordings -- settles stuck ones with their provider and stops and deletes any
+// provider recording we don't hold (ReconcileSessionRecordingsAction). Runs with recording switched off too: deleting
+// never waits for the toggle. A background command, as the org-charge reconciler, since each provider call can be slow.
+Artisan::command('recordings:reconcile', function () {
+    $this->info(json_encode(ReconcileSessionRecordingsAction::new()->execute()));
+})->purpose('Settle session recordings with their provider and delete provider recordings we do not hold');
+
+Schedule::command('recordings:reconcile')
+    ->name('reconcile-session-recordings')->everyFiveMinutes()
+    ->runInBackground()->withoutOverlapping(15)->onOneServer()
+    ->onFailure(fn () => Log::error('The session recording reconciler failed.'));
 
 // SCRUM-373: proof of life for /health/scheduler (SchedulerHealthController).
 Schedule::call(fn () => SchedulerHeartbeat::beat())->name('scheduler-heartbeat')->everyMinute();

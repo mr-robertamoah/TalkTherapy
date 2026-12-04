@@ -2,10 +2,13 @@
 
 namespace App\Providers;
 
+use App\Contracts\RecordingProviderInterface;
 use App\Contracts\VideoProviderInterface;
 use App\Services\Chime\ChimeVideoProvider;
 use App\Services\Daily\DailyVideoProvider;
+use App\Services\Fake\FakeRecordingProvider;
 use App\Services\Fake\FakeVideoProvider;
+use App\Services\Recording\RecordingProviders;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
@@ -30,6 +33,13 @@ class VideoServiceProvider extends ServiceProvider
                 ),
             };
         });
+
+        // SCRUM-490 (TT-3.4c): recording, from the same setting -- daily, the fake (local/testing only, the same guard
+        // as above), and for anything else (Chime) an adapter that refuses every call. See RecordingProviders.
+        $this->app->bind(RecordingProviderInterface::class, fn () => $this->app->make(RecordingProviders::class)->named((string) config('video.provider')));
+
+        // One instance per app, so a test (or a local process) sees what it started and deleted.
+        $this->app->singleton(FakeRecordingProvider::class);
     }
 
     // Security review (SCRUM-458): fakeProvider() only refuses lazily, at the first join, so a

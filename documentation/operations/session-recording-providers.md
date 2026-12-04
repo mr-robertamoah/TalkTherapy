@@ -326,3 +326,8 @@ To be added to `documentation/operations/video-real-provider-checklist.md` in TT
    `GET /recordings/:id` return 404?
 9. Ask Daily support: default retention of recordings in Daily storage, and whether the Healthcare
    add-on's price and terms match the pricing page.
+10. (SCRUM-490) Do `GET /recordings` items (or `GET /recordings/:id`) carry the `instanceId` we sent? Without it the
+    reconciler adopts the earliest recording in our room (see the SCRUM-490 decision-log entry). Is the list newest
+    first, and does `starting_after=<id>` give the next (older) page?
+11. (SCRUM-490) Does `DELETE /recordings/:id` refuse a recording still `in-progress`? (The reconciler stops a running
+    unknown recording first and deletes it on a later run.)

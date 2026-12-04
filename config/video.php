@@ -51,6 +51,21 @@ return [
         // Daily's recording webhook secret (base64, from Daily's webhook setup), for verifying its HMAC signature.
         // Outside local/testing, recording on Daily stays off without it.
         'webhook_secret' => env('RECORDING_WEBHOOK_SECRET', ''),
+
+        // SCRUM-490 (TT-3.4c): the longest a recording may run, sent with every provider start (Daily's own default is
+        // about four hours). 900-10800 seconds; anything else (blank, 0, a typo) is the default of 90 minutes.
+        'max_duration_seconds' => ($recordingMax = (int) env('RECORDING_MAX_DURATION_SECONDS', 5400)) >= 900 && $recordingMax <= 10800 ? $recordingMax : 5400,
+
+        // SCRUM-490: whether Daily's REST start needs the room's enable_recording. Unknown until SCRUM-317's live test
+        // (the SCRUM-488 spike), so off: the room never gets it. If the live test shows the start needs it, turning this
+        // on sets it on the room just before the server's start and clears it (null) straight after. Never on a token.
+        'daily_room_enable_for_start' => filter_var(env('RECORDING_DAILY_ROOM_ENABLE_FOR_START', false), FILTER_VALIDATE_BOOL),
+
+        // SCRUM-490: ReconcileSessionRecordingsAction. A recording that hasn't moved for this many minutes is checked
+        // with its provider; provider recordings this many hours old or newer are matched against ours. Not env
+        // settings.
+        'reconcile_after_minutes' => 10,
+        'reconcile_lookback_hours' => 24,
     ],
 
 ];
