@@ -15491,3 +15491,26 @@ SCRUM-491 review fixes (reviewer, security-engineer, devops-engineer):
   call does **not** stop recording (only ending the call or being taken out does); the consent wording (slice e/g,
   SCRUM-364) should say so.
 
+SCRUM-491 security re-check lows:
+
+- **Withdraw: the counsellor side only by what they did in the session (L1).** The therapy grants withdrawal to its
+  client only (`addedby`, therapy with trashed ones). A counsellor needs a consent answer in the session or to have
+  asked for one of its recordings -- so a counsellor assigned to the therapy later can't withdraw for, and so delete,
+  past sessions they weren't in; the counsellor who was there always asked for the recording. A current counsellor
+  of a session with no recording can't withdraw (there is nothing to withdraw).
+- **Deleting a therapy deletes its recordings for good (L2, product decision, privacy-first).** Whoever deletes the
+  therapy -- the client or an administrator -- every recording of its sessions is deleted permanently
+  (`therapy_deleted`); restoring the therapy does **not** bring them back. The reconciler's `therapyDeleted` step acts
+  on any soft-deleted therapy, so any future soft-delete path (an admin tool, account erasure) triggers the deletion
+  too -- a later "restore therapy" feature must not assume recordings survive.
+- **Withdrawal's status move reads with a lock (L3):** `markStopped()` re-reads the session's recordings with
+  `lockForUpdate()`, so a starting -> recording that committed after the transaction's snapshot is moved to
+  `stopping` rather than left running. (Not testable on SQLite, which has no row locks; the start's own conditional
+  updates and the reconciler were already the backstop.)
+- **Backstop limits (L4):** the reconciler's backstop steps use at most `BACKSTOP_BUDGET_SHARE` (half) of
+  `reconcile_max_provider_calls` per run, and a recording they fail to end `BACKSTOP_FAILURES_BEFORE_SKIP` (5) runs in
+  a row is skipped -- counted in `backstopSkipped`, logged at error once a day -- until its failure count expires a day
+  after the last failure (scheduler cache store, as the missing-listing count), then retried.
+- **`recording_status_version` is in `Session::$hidden`** -- the join payload and the broadcasts read it explicitly;
+  nothing else serialises it.
+

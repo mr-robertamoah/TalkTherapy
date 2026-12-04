@@ -20,9 +20,11 @@ use Illuminate\Support\Facades\DB;
 // SessionRecordingFeature::isOn() or the eligibility gate: withdrawing and deleting must work with recording off.
 //
 // Who may (security review H1/M2 -- withdrawal must stay reachable for the people who were recorded, even once the
-// session or therapy is deleted or the counsellor has changed): a participant of the 1:1 therapy (trashed included),
-// anyone with a consent answer in the session, or whoever asked for one of its recordings. The caller loads the
-// session with trashed ones. Anyone else gets the video gate's generic denial.
+// session or therapy is deleted or the counsellor has changed): the 1:1 therapy's client (trashed included), anyone
+// with a consent answer in the session, or whoever asked for one of its recordings. The caller loads the session with
+// trashed ones. Anyone else gets the video gate's generic denial. Security re-check L1: the therapy's CURRENT
+// counsellor is not let in by that alone -- a counsellor assigned later must not be able to withdraw for (and so
+// delete) past sessions they weren't in; the counsellor who was there asked for the recording or answered.
 //
 // The request does only database work (devops review R1), under the session's row lock (the one the ask and each
 // agreement take): a withdraw row through SessionRecordingConsent::record() (not repeated by the same person) --
@@ -62,7 +64,9 @@ class WithdrawSessionRecordingConsentAction extends Action
             return false;
         }
 
-        if (Therapy::withTrashed()->find($session->for_id)?->isParticipant($user)) {
+        $therapy = Therapy::withTrashed()->find($session->for_id);
+
+        if ($therapy && $therapy->addedby_type === User::class && (int) $therapy->addedby_id === (int) $user->id) {
             return true;
         }
 
@@ -84,6 +88,9 @@ class WithdrawSessionRecordingConsentAction extends Action
             ->whereIn('status', SessionRecordingStatusEnum::valuesOf([
                 SessionRecordingStatusEnum::requested, SessionRecordingStatusEnum::consenting, SessionRecordingStatusEnum::recording,
             ]))
+            // Security re-check L3: a locking read sees the latest committed status (a plain read in this transaction
+            // could still see a starting -> recording that committed after its snapshot, and leave it running).
+            ->lockForUpdate()
             ->get()
             ->each(fn (SessionRecording $recording) => $recording->status === SessionRecordingStatusEnum::recording
                 ? $recording->transition([SessionRecordingStatusEnum::recording], SessionRecordingStatusEnum::stopping)

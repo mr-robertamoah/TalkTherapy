@@ -37,8 +37,10 @@ use App\Services\Fake\FakeRecordingProvider;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 // SCRUM-491 (TT-3.4d): asking to record, agreeing (per recording), expiry that looks the same as a decline,
@@ -1052,4 +1054,63 @@ test('every announcement carries a version higher than the last, and the join pa
         ['status' => 'requested', 'version' => 1], ['status' => 'recording', 'version' => 2], ['status' => 'not_recording', 'version' => 3],
     ])
         ->and(SessionRecording::publicStateForSession($f['session']->id))->toBe(['not_recording', 3]);
+});
+
+// --- Security re-check lows ----------------------------------------------------------------------------------------------
+
+test('a counsellor assigned later can\'t withdraw for a past session; the one who was there still can', function () {
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::available);
+    $newCounsellorUser = User::factory()->adult()->create();
+    $f['therapy']->update(['counsellor_id' => Counsellor::factory()->create(['user_id' => $newCounsellorUser->id])->id]);
+
+    srcfWithdraw($f, $newCounsellorUser)->assertStatus(422)->assertJson(['message' => EnsureVideoIsAvailableForSessionAction::NOT_ALLOWED_TO_JOIN]);
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available)
+        ->and(SessionRecordingConsent::query()->count())->toBe(0);
+
+    srcfWithdraw($f, $f['counsellorUser'])->assertOk();
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted);
+});
+
+test('the reconciler\'s backstop steps use at most half the run\'s provider-call budget', function () {
+    config(['video.recording.reconcile_max_provider_calls' => 4]);
+    $recordings = collect(range(1, 3))->map(function () {
+        $f = srcfSession();
+        $f['session']->update(['status' => 'HELD']);
+
+        return srcfRecordingIn($f, SessionRecordingStatusEnum::consenting);
+    });
+
+    $counts = ReconcileSessionRecordingsAction::new()->execute();
+
+    expect($counts['stoppedSessionOver'])->toBe(2)
+        ->and($recordings->filter(fn ($recording) => $recording->fresh()->status === SessionRecordingStatusEnum::not_recorded))->toHaveCount(2);
+});
+
+test('a recording the backstop keeps failing to delete is skipped after five runs, logged once a day', function () {
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::available, ['disk' => 'session_recordings', 'path' => 'stuck.m4a']);
+    SessionRecordingConsent::record($f['session'], $f['client'], SessionRecordingConsentDecisionEnum::withdraw);
+    $disk = Mockery::mock();
+    $disk->shouldReceive('delete')->andReturn(false);
+    Storage::shouldReceive('disk')->andReturn($disk);
+    Log::spy();
+
+    foreach (range(1, 5) as $run) {
+        expect(ReconcileSessionRecordingsAction::new()->execute()['errors'])->toBeGreaterThanOrEqual(1);
+    }
+    $sixth = ReconcileSessionRecordingsAction::new()->execute();
+    $seventh = ReconcileSessionRecordingsAction::new()->execute();
+
+    expect($sixth['backstopSkipped'])->toBe(1)
+        ->and($seventh['backstopSkipped'])->toBe(1)
+        ->and($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available);
+    $disk->shouldHaveReceived('delete')->times(5);
+    Log::shouldHaveReceived('error')->withArgs(fn ($message) => str_contains($message, 'keeps failing'))->once();
+});
+
+test('the session\'s recording version never goes out with the session', function () {
+    $f = srcfSession();
+
+    expect($f['session']->fresh()->toArray())->not->toHaveKey('recording_status_version');
 });

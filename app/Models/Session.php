@@ -22,7 +22,9 @@ class Session extends Model
 
     // SCRUM-442 (security review): never on the wire from a raw model -- only through SessionResource, which shows
     // the place to the therapy's own participants and administrators (showsLocationTo()).
-    protected $hidden = ['latitude', 'longitude', 'landmark'];
+    // SCRUM-491 (security re-check): recording_status_version is bookkeeping for the recording broadcasts; the join
+    // payload reads it explicitly (SessionRecording::publicStateForSession), so it never goes out with a session.
+    protected $hidden = ['latitude', 'longitude', 'landmark', 'recording_status_version'];
 
     protected $fillable = [
         'name', 'about', 'start_time', 'end_time', 'ended_at', 'payment_type',

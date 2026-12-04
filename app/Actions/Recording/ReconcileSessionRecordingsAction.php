@@ -80,11 +80,19 @@ class ReconcileSessionRecordingsAction extends Action
     // Complete listings a recording without a provider id must be missing from before it is failed.
     public const MISSES_BEFORE_FAILED = 3;
 
+    // SCRUM-491 (security re-check L4): the backstop steps (withdrawn, therapy deleted, session over) may use at most
+    // this share of the run's provider-call budget, so a backlog there can't starve the rest of the run; and a
+    // recording they failed to end this many runs in a row is skipped (logged once a day) until its failure count
+    // expires a day after the last failure, then tried again.
+    public const BACKSTOP_BUDGET_SHARE = 0.5;
+
+    public const BACKSTOP_FAILURES_BEFORE_SKIP = 5;
+
     private array $counts = [
         'adopted' => 0, 'unknownDiscarded' => 0, 'unstoppable' => 0, 'foreignIgnored' => 0, 'ambiguous' => 0,
         'providerCopiesDeleted' => 0, 'stoppedSwitchedOff' => 0, 'settled' => 0, 'awaitingProvider' => 0, 'failed' => 0,
         'roomsSecured' => 0, 'expired' => 0, 'withdrawnDeleted' => 0, 'therapyDeleted' => 0, 'stoppedSessionOver' => 0,
-        'errors' => 0,
+        'backstopSkipped' => 0, 'errors' => 0,
     ];
 
     /** @var list<int> recordings whose provider copy was found still running this run */
@@ -94,6 +102,8 @@ class ReconcileSessionRecordingsAction extends Action
     private array $ourRooms = [];
 
     private int $providerCalls = 0;
+
+    private int $backstopCalls = 0;
 
     public function execute(): array
     {
@@ -171,18 +181,49 @@ class ReconcileSessionRecordingsAction extends Action
                 ->whereHasMorph('for', [Therapy::class])));
     }
 
-    // Each recording the query finds is ended (EndSessionRecordingsAction::endOne), one provider-budgeted step at a time;
-    // a failure is counted and retried next run (review: the query itself too).
+    // Each recording the query finds is ended (EndSessionRecordingsAction::endOne), one provider-budgeted step at a time,
+    // within the backstop's share of the budget (L4). A failure is counted and retried next run -- up to
+    // BACKSTOP_FAILURES_BEFORE_SKIP runs in a row, then skipped for a day (logged once a day). The query itself failing
+    // is counted too (review).
     private function endEach(string $count, callable $query, ?SessionRecordingDeletionReasonEnum $deleteWith = null): void
     {
-        try {
-            $recordings = $query()->lazyById();
+        $budget = (int) floor((int) config('video.recording.reconcile_max_provider_calls') * self::BACKSTOP_BUDGET_SHARE);
 
-            foreach ($recordings as $recording) {
-                if ($this->call(fn () => EndSessionRecordingsAction::new()->endOne($recording, $deleteWith))) {
+        try {
+            foreach ($query()->lazyById() as $recording) {
+                if ($this->backstopCalls >= $budget) {
+                    return;
+                }
+
+                if ($this->backstopFailures($recording) >= self::BACKSTOP_FAILURES_BEFORE_SKIP) {
+                    $this->counts['backstopSkipped']++;
+
+                    if (SchedulerOnce::key("session-recording-backstop-skipped:{$recording->id}:".now()->toDateString(), now()->addDay())) {
+                        Log::error('A session recording that must stop or be deleted keeps failing; the reconciler skips it for a day.', [
+                            'session_recording_id' => $recording->id, 'step' => $count,
+                        ]);
+                    }
+
+                    continue;
+                }
+
+                $this->backstopCalls++;
+
+                try {
+                    $ended = $this->call(fn () => EndSessionRecordingsAction::new()->endOne($recording, $deleteWith));
+                } catch (ReconcileRunStopped $stopped) {
+                    throw $stopped;
+                } catch (Throwable $exception) {
+                    $ended = false;
+                    Log::warning('Could not end a session\'s recordings that must stop or go.', ['step' => $count, 'session_recording_id' => $recording->id, 'error' => class_basename($exception)]);
+                }
+
+                if ($ended) {
                     $this->counts[$count]++;
+                    Cache::store(config('cache.scheduler_store'))->forget($this->backstopFailureKey($recording));
                 } else {
                     $this->counts['errors']++;
+                    $this->countBackstopFailure($recording);
                 }
             }
         } catch (ReconcileRunStopped $stopped) {
@@ -191,6 +232,23 @@ class ReconcileSessionRecordingsAction extends Action
             $this->counts['errors']++;
             Log::warning('Could not end a session\'s recordings that must stop or go.', ['step' => $count, 'error' => class_basename($exception)]);
         }
+    }
+
+    private function backstopFailureKey(SessionRecording $recording): string
+    {
+        return "session-recording-backstop-failures:{$recording->id}";
+    }
+
+    private function backstopFailures(SessionRecording $recording): int
+    {
+        return (int) Cache::store(config('cache.scheduler_store'))->get($this->backstopFailureKey($recording), 0);
+    }
+
+    // In the scheduler's cache store, as countMiss(): transient bookkeeping, a day after the last failure.
+    private function countBackstopFailure(SessionRecording $recording): void
+    {
+        $store = Cache::store(config('cache.scheduler_store'));
+        $store->put($this->backstopFailureKey($recording), $this->backstopFailures($recording) + 1, now()->addDay());
     }
 
     // The configured provider (for recordings we may not hold at all), plus any other a recording still needs
