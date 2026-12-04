@@ -179,12 +179,14 @@ class DailyRecordingProvider implements RecordingProviderInterface
             return;
         }
 
-        if (! $recording->roomName) {
-            throw new RecordingProviderException("Daily recording {$recording->id} is still running in an unknown room.");
+        // Never a bare room-wide stop (security re-check N5): without the instance id it could stop another recording
+        // in the room.
+        if (! $recording->roomName || ! $recording->instanceId) {
+            throw new RecordingProviderException("Daily recording {$recording->id} is still running and can't be stopped without its room and instance id.");
         }
 
         // A running recording is stopped; once Daily has finished it, the next reconciler run deletes it.
-        $this->client->stopRecording($recording->roomName, array_filter(['instanceId' => $recording->instanceId]));
+        $this->client->stopRecording($recording->roomName, ['instanceId' => $recording->instanceId]);
     }
 
     // Only ever needed while the room setting is used at all: a room is only given enable_recording by start().
@@ -233,10 +235,13 @@ class DailyRecordingProvider implements RecordingProviderInterface
         }
     }
 
-    // Daily's room object keeps its properties under `config`.
+    // Daily's room object keeps its properties under `config`. Null, absent, false or empty all count as cleared (how
+    // Daily reports a cleared value is UNVERIFIED, SCRUM-317).
     private function roomAllowsRecording(?array $room): bool
     {
-        return $room !== null && filled(data_get($room, 'config.enable_recording') ?? data_get($room, 'properties.enable_recording'));
+        $value = data_get($room, 'config.enable_recording') ?? data_get($room, 'properties.enable_recording');
+
+        return $room !== null && ! in_array($value, [null, false, ''], true);
     }
 
     private function warnIfOutOfOrder(bool $outOfOrder): void

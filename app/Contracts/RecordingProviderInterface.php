@@ -42,7 +42,8 @@ interface RecordingProviderInterface
     public function findProviderRecording(string $providerRecordingId): ?ProviderRecording;
 
     // For a provider recording we must not keep (one we don't hold, or whose row is deleted, failed or not recorded):
-    // stops it while it is still running, deletes it once it has finished. Succeeds or throws.
+    // stops it while it is still running -- by its instance id only, never a bare room-wide stop (throws without one)
+    // -- and deletes it once it has finished. Succeeds or throws.
     public function discardProviderRecording(ProviderRecording $recording): void;
 
     // Makes sure nobody but our server can start a recording in this video session's room (Daily: the room's

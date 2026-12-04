@@ -340,4 +340,6 @@ To be added to `documentation/operations/video-real-provider-checklist.md` in TT
 12. (SCRUM-490) Does `DELETE /recordings/:id` refuse a recording still `in-progress`? (The reconciler stops a running
     unknown recording first and deletes it on a later run.)
 13. (SCRUM-490) Item 3 again, as a gate: does update-room with `enable_recording: null` clear it, as read back by
-    `GET /rooms/:name` (`config.enable_recording`)? `RECORDING_DAILY_ROOM_ENABLE_FOR_START` stays off until it does.
+    `GET /rooms/:name` (`config.enable_recording`)? Does Daily report the cleared value as absent, `null` or `false`?
+    (The read-back treats all three, and `""`, as cleared.) `RECORDING_DAILY_ROOM_ENABLE_FOR_START` stays off until
+    it does.

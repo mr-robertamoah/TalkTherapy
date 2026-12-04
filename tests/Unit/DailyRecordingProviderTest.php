@@ -116,6 +116,14 @@ test('securing a room throws when the setting won\'t clear', function () {
     expect(fn () => drpProvider()->secureRoom(drpRecording()->videoSession))->toThrow(RecordingProviderException::class);
 });
 
+test('a room reporting enable_recording as false or empty counts as cleared', function ($value) {
+    Http::fake(['*' => Http::response(['name' => 'session-7-3', 'config' => ['enable_recording' => $value]])]);
+
+    drpProvider()->secureRoom(drpRecording()->videoSession);
+
+    Http::assertSentCount(1);
+})->with([[false], [''], [null]]);
+
 test('securing a room that is gone needs nothing', function () {
     Http::fake(['*' => Http::response(['error' => 'not-found'], 404)]);
 
@@ -294,14 +302,20 @@ test('discarding a finished recording deletes it; a running one is stopped in it
     Http::fake(['*' => Http::response(['status' => 'sent'])]);
 
     drpProvider()->discardProviderRecording(new ProviderRecording('rogue-1', 'session-7-3', null, RecordingProviderStateEnum::ready));
-    drpProvider()->discardProviderRecording(new ProviderRecording('rogue-2', 'session-7-3', null, RecordingProviderStateEnum::in_progress));
     drpProvider()->discardProviderRecording(new ProviderRecording('rogue-3', 'session-7-3', 'their-instance', RecordingProviderStateEnum::in_progress));
 
     expect(drpSent())->toBe([
         ['DELETE', '/v1/recordings/rogue-1', []],
-        ['POST', '/v1/rooms/session-7-3/recordings/stop', []],
         ['POST', '/v1/rooms/session-7-3/recordings/stop', ['instanceId' => 'their-instance']],
     ]);
+});
+
+test('a running recording is never stopped room-wide: without an instance id, discarding it refuses', function () {
+    Http::fake();
+
+    expect(fn () => drpProvider()->discardProviderRecording(new ProviderRecording('rogue-2', 'session-7-3', null, RecordingProviderStateEnum::in_progress)))
+        ->toThrow(RecordingProviderException::class);
+    Http::assertNothingSent();
 });
 
 // The SCRUM-488 spike: whatever recording is doing, no token ever carries enable_recording (nor auto-start), and the

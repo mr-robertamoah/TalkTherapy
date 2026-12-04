@@ -20,6 +20,12 @@ final class ProviderRecording
         public readonly ?string $type = null,
     ) {}
 
+    // The same recording with what a fetch (or our matched row) adds: its instance id, and its type if not known.
+    public function withInstanceId(?string $instanceId, ?string $type = null): self
+    {
+        return new self($this->id, $this->roomName, $instanceId, $this->state, $this->startedAt, $this->type ?? $type);
+    }
+
     public function isInProgress(): bool
     {
         return $this->state === RecordingProviderStateEnum::in_progress;

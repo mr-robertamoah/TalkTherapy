@@ -148,6 +148,11 @@ class FakeRecordingProvider implements RecordingProviderInterface
     {
         $this->throwIfScripted('discardProviderRecording');
 
+        // As Daily: never a stop without the instance id.
+        if ($recording->isInProgress() && ! $recording->instanceId) {
+            throw new RecordingProviderException("The fake won't stop recording {$recording->id} without its instance id.");
+        }
+
         $this->discarded[] = $recording->id;
 
         // As Daily: a running one is only stopped (it finishes, and a later run deletes it).

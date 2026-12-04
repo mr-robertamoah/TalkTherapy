@@ -15280,7 +15280,8 @@ Rules slices c–f must follow (security review):
 SCRUM-490 review fixes (reviewer, security-engineer, devops-engineer):
 
 - **Only our own rooms, per environment.** New `video.room_prefix` (`VIDEO_ROOM_PREFIX`; default the slugged app name
-  and `APP_ENV`, e.g. `talktherapy-production-`, always ending in `-`): new Daily rooms are
+  and `APP_ENV`, e.g. `talktherapy-production-`, always ending in `-` -- *the APP_URL host was added by the security
+  re-check below*): new Daily rooms are
   `{prefix}session-{session}-{video_session}`. Chosen over "required outside local/testing" because a safe default
   needs no deploy step and still differs per environment; the override is for keeping a prefix stable across an
   `APP_NAME`/`APP_ENV` change. Existing rooms keep their stored `provider_room_id` (nothing parses room names). The
@@ -15289,7 +15290,8 @@ SCRUM-490 review fixes (reviewer, security-engineer, devops-engineer):
   day. **Hard rule:** one Daily domain and API key per environment, and SCRUM-317's live tests never against
   production's (in session-recording-providers.md, production-checklist.md, video-real-provider-checklist.md and the env
   examples).
-- **Unknown recordings in our rooms are only stopped/deleted while `SessionRecordingFeature::isOn()`** (devops option
+- **Unknown recordings in our rooms are only stopped/deleted while `SessionRecordingFeature::isOn()`** (*superseded by
+  the security re-check below: always*) (devops option
   c): with recording off nothing of ours can be recording, so an unmatched one is likelier a misconfiguration.
   Deleting the provider copies of OUR deleted/failed/not_recorded recordings stays ungated.
 - **Kill switch** `video.recording.reconcile_enabled` (`RECORDING_RECONCILE_ENABLED`, default true), checked by the
@@ -15341,3 +15343,29 @@ SCRUM-490 review fixes (reviewer, security-engineer, devops-engineer):
   withdrawal or delete that raced it must never leave a file behind.
 - Monitoring rows for every new log line are in `documentation/operations/monitoring.md`; "A provider recording we do
   not hold was stopped or deleted" alerts on any production occurrence.
+
+SCRUM-490 security re-check fixes (N1-N5):
+
+- **N1: unknown recordings in our rooms are always stopped and deleted**, recording on or off -- they're unconsented by
+  definition, and the prefix plus "a `video_sessions` row of ours" checks are now the cross-environment protection
+  (supersedes devops option c above). Each one is logged at warning with the room and provider id.
+- **N2: a listing is only trusted when complete and nothing in our rooms errored or was ambiguous** that run (e.g. a
+  `findProviderRecording` 5xx); otherwise recordings without a provider id aren't judged. And even after a trusted
+  listing, such a recording is only failed once it has been missing from **3** of them
+  (`ReconcileSessionRecordingsAction::MISSES_BEFORE_FAILED`), counted per recording in the scheduler cache store
+  (`session-recording-missing:{id}`, a day's expiry) rather than a column -- it's transient bookkeeping, lost harmlessly
+  on a cache flush (the count just restarts).
+- **N3: the default room prefix includes the `APP_URL` host** (dots as dashes): app name (12) - `APP_ENV` (10) - host
+  (15), e.g. `talktherapy-production-talktherapy-com-`, so deployments sharing `APP_NAME` and `APP_ENV` still differ.
+  The whole prefix is at most 40 characters; a longer `VIDEO_ROOM_PREFIX` is slugged and cut, never refused, so room
+  creation can't break on it (`App\Support\VideoRoomPrefix`). The production checklist now recommends setting
+  `VIDEO_ROOM_PREFIX` explicitly.
+- **N4: time-window adoption is also refused when another unmatched provider recording in the same room falls inside
+  the candidate's window** -- either could be ours. Left for a later run, logged once a day.
+- **N5: a running recording is only ever stopped by its instance id.** The reconciler carries a fetched instance id onto
+  the item, or the matched dead row's `provider_instance_id`; `discardProviderRecording()` (Daily and fake) refuses a
+  running recording without one rather than send a bare room-wide stop that could hit another recording. With no
+  instance id known, the reconciler doesn't stop it (logged once a day, counted `unstoppable`) and deletes it once it
+  has finished.
+- **Room read-back:** `false`, `""` and `null`/absent all count as a cleared `enable_recording` (Daily's form is
+  UNVERIFIED -- SCRUM-317 item 13), so a `false` can't log critical on every run.

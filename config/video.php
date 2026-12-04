@@ -1,6 +1,6 @@
 <?php
 
-use Illuminate\Support\Str;
+use App\Support\VideoRoomPrefix;
 
 return [
 
@@ -14,12 +14,12 @@ return [
 
     // SCRUM-490 (review): every Daily room this deployment creates starts with this, so rooms (and their recordings)
     // from another environment on the same Daily domain can never be taken for ours -- the recording reconciler
-    // ignores any room without it. VIDEO_ROOM_PREFIX if set, else the app's name and environment (e.g.
-    // "talktherapy-production-"). Slugged, always ending in "-". Changing it only affects new rooms; rooms already
-    // created keep their stored name. The rule stays one Daily domain and API key per environment
+    // ignores any room without it. VIDEO_ROOM_PREFIX if set (recommended in production), else the app's name,
+    // environment and APP_URL host (e.g. "talktherapy-production-talktherapy-com-"); slugged, ending in "-", at most
+    // 40 characters (App\Support\VideoRoomPrefix). Changing it only affects new rooms; rooms already created keep their
+    // stored name. The rule stays one Daily domain and API key per environment
     // (documentation/operations/session-recording-providers.md); this is the backstop.
-    'room_prefix' => (Str::slug((string) env('VIDEO_ROOM_PREFIX', ''))
-        ?: (Str::limit(Str::slug((string) env('APP_NAME', '')) ?: 'app', 20, '').'-'.(Str::slug((string) env('APP_ENV', '')) ?: 'production'))).'-',
+    'room_prefix' => VideoRoomPrefix::from(env('VIDEO_ROOM_PREFIX'), env('APP_NAME'), env('APP_ENV'), env('APP_URL')),
 
     // TT-3.2f-h/SCRUM-325: seconds a granted speaking permission may go without an activity ping
     // from the member's client before the scheduled sweep reverts them to receive-only. A client

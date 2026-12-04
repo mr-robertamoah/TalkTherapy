@@ -234,13 +234,15 @@ Check every item before going live.
 - [ ] **Session recording providers and reconciler (SCRUM-490):**
   - **One Daily domain and API key per environment** -- never share production's with staging or local, and never run
     SCRUM-317's live tests against the production Daily account. New Daily rooms are named
-    `{VIDEO_ROOM_PREFIX}session-...` (default: the app name and `APP_ENV`, e.g. `talktherapy-production-`); set
-    `VIDEO_ROOM_PREFIX` only to keep a prefix stable across an `APP_NAME`/`APP_ENV` change. Rooms created before this
-    deploy keep their old names.
+    `{VIDEO_ROOM_PREFIX}session-...`. **Set `VIDEO_ROOM_PREFIX` explicitly** (recommended; e.g. `tt-prod-`, at most 40
+    characters -- longer is cut, slugged). Unset, it defaults to the app name, `APP_ENV` and the `APP_URL` host (e.g.
+    `talktherapy-production-talktherapy-com-`), which changes if any of those do. Rooms created before this deploy keep
+    their old names.
   - `recordings:reconcile` runs **every 5 minutes whenever `VIDEO_PROVIDER=daily`, whatever `RECORDING_ENABLED` says**
     (background, `withoutOverlapping(30)`, `onOneServer`). It only ever touches recordings in this environment's own
     rooms (prefix and a `video_sessions` row): it deletes Daily's copies of our deleted/failed recordings always, and
-    stops/deletes recordings in our rooms that we don't hold only while recording is on. At most 100 provider calls
+    stops/deletes recordings in our rooms that we don't hold (unconsented by definition) whether or not recording is
+    on -- a running one only by its instance id, never room-wide. At most 100 provider calls
     per run; a Daily 429 ends the run. `RECORDING_RECONCILE_ENABLED=false` is its kill switch (incidents only).
   - The scheduler host needs outbound HTTPS to `api.daily.co`. With more than one scheduler host, `SCHEDULER_CACHE_STORE`
     must be shared (Redis/database) -- `onOneServer` and the reconciler's once-a-day warnings rely on it.
