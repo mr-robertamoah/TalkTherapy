@@ -185,6 +185,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/administrator/requests', [AdminRequestController::class, 'index'])->name('administrator.requests');
         Route::get('/administrator/users', [AdministratorController::class, 'users'])->name('administrator.users');
         Route::get('/administrator/counsellors', [AdministratorController::class, 'counsellors'])->name('administrator.counsellors');
+        // SCRUM-491: every therapy, to delete one from here (the delete itself is therapies.delete / group.therapies.delete).
+        Route::get('/administrator/therapies', [AdministratorController::class, 'therapies'])->name('administrator.therapies');
         Route::get('/administrator/counsellor-verification', [AdministratorController::class, 'counsellorVerification'])->name('administrator.counsellor_verification');
         Route::get('/administrator/testimonials', [AdministratorController::class, 'testimonials'])->name('administrator.testimonials');
         Route::get('/administrator/how-tos', [AdministratorController::class, 'howTos'])->name('administrator.how_tos');

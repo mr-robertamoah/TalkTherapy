@@ -15596,3 +15596,26 @@ SCRUM-491 complaint hold review fixes (security review of the therapy-deletion c
   `RecordingComplaintHold::scopeHolding` and so enforces the hold (with its cap) for every recording, not only a deleted
   therapy's.
 
+SCRUM-491 administrator therapy deletion UI (browser QA found the "delete recordings now" box unreachable; the user's
+decision 2026-12-04):
+
+- **Therapy page:** an administrator who takes no part in a therapy now gets its actions panel with only "delete
+  therapy"/"delete group therapy" (`TherapyActions.vue`, `computedIsAdminViewer` from `auth.user.isAdmin` and the page's
+  participant check) -- never update, report or the participant actions. The server already allowed it for both kinds
+  (`EnsureCanUpdateTherapyAction` admits administrators for `Therapy` and `GroupTherapy`; tested for a group).
+  Judgment call: shown whatever the therapy's state (ended or in session too), unlike the owner's delete, since an
+  administrator cleaning up is the reason it exists. The delete dialog's "recordings now" box shows only for an
+  administrator outside the therapy on an individual one (the server ignores it from a participant, L1).
+- **Admin therapies page:** `GET /administrator/therapies` (`administrator.therapies`, in the `admin` middleware group
+  like `administrator.users`, no throttle as its siblings), `AdministratorController::therapies` +
+  `GetTherapiesForAdminAction`, `Pages/Admin/Therapies.vue`, sidebar item "Therapies" under People after Counsellors.
+  One kind at a time (`?type=individual|group`, tabs), newest first, 15 a page, `?search=` through `AdminSearch`
+  (therapy name; the client's and counsellor's names/username; a group's creator). Each row: name, kind, status,
+  created, and usernames only -- client and counsellor for an individual therapy, the creator for a group -- what the
+  People pages already show; never anything said in it. Judgment calls: an anonymous therapy's client is shown as
+  "anonymous" and isn't searchable (the list would otherwise tie them to it), and quick help chats aren't listed
+  (they can't be deleted as therapies). Delete opens a confirm dialog (the recordings box for an individual therapy
+  the viewer takes no part in, unticked on open/close) and calls the therapy's own delete route over axios (JSON), so
+  every server rule applies -- the complaint keep and its message (`recordingsKeptMessage`, shown as the success
+  alert), the participant-admin rule -- then reloads the list.
+

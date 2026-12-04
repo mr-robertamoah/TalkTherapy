@@ -177,9 +177,10 @@
 
       <!-- Therapy Actions -->
       <TherapyActions
-        v-if="computedIsParticipant"
+        v-if="computedIsParticipant || computedIsAdminViewer"
         :therapy="computedTherapy"
         :therapy-type="therapyType"
+        :computed-is-admin-viewer="computedIsAdminViewer"
         :computed-is-user="computedIsUser"
         :computed-is-counsellor="computedIsCounsellor"
         :computed-is-participant="computedIsParticipant"
@@ -220,11 +221,13 @@ import TherapyActions from '@/Components/TherapyActions.vue'
 import SessionScheduleProposalSection from '@/Components/SessionScheduleProposalSection.vue'
 import useLocalDateTimed from '@/Composables/useLocalDateTime'
 import useGuidedTours from '@/Composables/useGuidedTours'
+import { computed } from 'vue'
+import { usePage } from '@inertiajs/vue3'
 
 const { toDiffForHumans } = useLocalDateTimed()
 const { PAGES } = useGuidedTours()
 
-defineProps({
+const props = defineProps({
   // Therapy data
   therapy: { default: null },
   therapyType: { type: String, default: 'individual' },
@@ -270,6 +273,10 @@ defineProps({
   pendingSessionScheduleProposal: { default: null },
   scheduleProposalRequest: { default: () => ({ responding: false }) },
 })
+
+// SCRUM-491 (the user's decision): an administrator who isn't in the therapy gets its actions panel with only
+// "delete" (EnsureCanUpdateTherapyAction lets administrators delete either kind of therapy).
+const computedIsAdminViewer = computed(() => !!usePage().props.auth.user?.isAdmin && !props.computedIsParticipant)
 
 defineEmits([
   'clicked-show-all',

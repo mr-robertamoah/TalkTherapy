@@ -28,6 +28,8 @@ class AdminNavigation
             ['key' => 'people', 'label' => 'People', 'items' => [
                 self::item('users', 'Users', 'administrator.users'),
                 self::item('counsellors', 'Counsellors', 'administrator.counsellors'),
+                // SCRUM-491: every therapy, to delete one.
+                self::item('therapies', 'Therapies', 'administrator.therapies'),
                 self::item('counsellor-verification', 'Counsellor verification', 'administrator.counsellor_verification', AdminRequestQueue::countKey(RequestTypeEnum::counsellor->value)),
             ]],
             ['key' => 'requests', 'label' => 'Requests to resolve', 'items' => [

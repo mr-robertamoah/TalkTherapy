@@ -1,0 +1,165 @@
+<?php
+
+use App\Enums\AdministratorTypeEnum;
+use App\Enums\ReportStatusEnum;
+use App\Enums\SessionRecordingDeletionReasonEnum;
+use App\Enums\SessionRecordingStatusEnum;
+use App\Models\Administrator;
+use App\Models\Counsellor;
+use App\Models\GroupTherapy;
+use App\Models\Report;
+use App\Models\Session;
+use App\Models\SessionRecording;
+use App\Models\Therapy;
+use App\Models\User;
+use App\Models\VideoSession;
+
+// SCRUM-491 (the user's decision 2026-12-04): the administrator's therapies page, from which a therapy is deleted
+// through its own delete route.
+
+function atpAdmin(): User
+{
+    return User::factory()->adult()->has(Administrator::factory()->state(['type' => AdministratorTypeEnum::normal->value]))->create();
+}
+
+function atpTherapy(array $overrides = [], ?User $client = null, ?User $counsellorUser = null): Therapy
+{
+    $client ??= User::factory()->adult()->create();
+    $counsellorUser ??= User::factory()->adult()->create();
+
+    return Therapy::factory()->create(array_merge([
+        'addedby_type' => User::class, 'addedby_id' => $client->id,
+        'counsellor_id' => Counsellor::factory()->create(['user_id' => $counsellorUser->id])->id,
+        'anonymous' => false,
+    ], $overrides));
+}
+
+function atpRows($test, User $as, array $query = []): array
+{
+    $rows = null;
+    $test->actingAs($as)->get(route('administrator.therapies', $query))->assertOk()
+        ->assertInertia(function ($page) use (&$rows) {
+            $page->component('Admin/Therapies');
+            $rows = $page->toArray()['props']['therapies'];
+        });
+
+    return $rows;
+}
+
+function atpRecordingUnderComplaint(Therapy $therapy): SessionRecording
+{
+    $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class, 'type' => 'ONLINE', 'status' => 'HELD']);
+    $call = VideoSession::create(['session_id' => $session->id, 'provider' => 'fake', 'provider_room_id' => "fake-{$session->id}", 'started_at' => now(), 'ended_at' => now()]);
+    $report = new Report(['description' => 'A complaint.', 'data' => []]);
+    $report->addedby()->associate(User::factory()->adult()->create());
+    $report->reportable()->associate($session);
+    $report->save();
+    $report->forceFill(['status' => ReportStatusEnum::open->value])->save();
+
+    return SessionRecording::create([
+        'video_session_id' => $call->id, 'session_id' => $session->id, 'requested_by_user_id' => $therapy->counsellor->user_id,
+        'status' => SessionRecordingStatusEnum::available, 'provider' => 'fake',
+    ]);
+}
+
+beforeEach(function () {
+    config(['video.provider' => 'fake']);
+});
+
+test('only administrators reach the therapies page', function () {
+    $this->get(route('administrator.therapies'))->assertRedirect(route('login'));
+    $this->actingAs(User::factory()->adult()->create())->get(route('administrator.therapies'))->assertRedirect(route('home'));
+
+    expect(atpRows($this, atpAdmin())['data'])->toBe([]);
+});
+
+test('it lists individual therapies with only the client\'s and counsellor\'s usernames, newest first, 15 a page', function () {
+    $client = User::factory()->adult()->create(['username' => 'atp_client']);
+    $counsellorUser = User::factory()->adult()->create(['username' => 'atp_counsellor']);
+    $first = atpTherapy(['name' => 'Oldest'], $client, $counsellorUser);
+    Therapy::factory()->count(15)->create(['anonymous' => false]);
+
+    $rows = atpRows($this, atpAdmin());
+
+    expect($rows['total'])->toBe(16)
+        ->and($rows['data'])->toHaveCount(15)
+        ->and(atpRows($this, atpAdmin(), ['page' => 2])['data'][0])->toMatchArray([
+            'id' => $first->id, 'type' => 'individual', 'name' => 'Oldest', 'client' => 'atp_client', 'counsellor' => 'atp_counsellor',
+            'clientHidden' => false, 'owner' => null, 'viewerTakesPart' => false,
+        ])
+        ->and(array_keys($rows['data'][0]))->toBe(['id', 'type', 'name', 'status', 'createdAt', 'clientHidden', 'client', 'counsellor', 'owner', 'viewerTakesPart', 'url']);
+});
+
+test('an anonymous therapy\'s client is neither shown nor found, and help chats aren\'t listed', function () {
+    $client = User::factory()->adult()->create(['username' => 'atp_hidden_client']);
+    atpTherapy(['name' => 'Quiet one', 'anonymous' => true], $client);
+    atpTherapy(['name' => 'Help', 'is_help_chat' => true]);
+
+    $rows = atpRows($this, atpAdmin())['data'];
+
+    expect($rows)->toHaveCount(1)
+        ->and($rows[0]['client'])->toBeNull()
+        ->and($rows[0]['clientHidden'])->toBeTrue()
+        ->and(atpRows($this, atpAdmin(), ['search' => 'atp_hidden'])['data'])->toBe([]);
+});
+
+test('the search matches the therapy\'s name, the client and the counsellor', function (string $term) {
+    atpTherapy(['name' => 'Morning talks'], User::factory()->adult()->create(['username' => 'atp_searchclient']), User::factory()->adult()->create(['username' => 'atp_searchcounsellor']));
+    atpTherapy(['name' => 'Something else']);
+
+    expect(array_column(atpRows($this, atpAdmin(), ['search' => $term])['data'], 'name'))->toBe(['Morning talks']);
+})->with(['Morning', 'atp_searchclient', 'atp_searchcounsellor']);
+
+test('groups are listed with whoever created them', function () {
+    $owner = User::factory()->adult()->create(['username' => 'atp_owner']);
+    GroupTherapy::factory()->create(['name' => 'Circle', 'addedby_type' => User::class, 'addedby_id' => $owner->id]);
+    atpTherapy(['name' => 'Not a group']);
+
+    $rows = atpRows($this, atpAdmin(), ['type' => 'group'])['data'];
+
+    expect($rows)->toHaveCount(1)
+        ->and($rows[0])->toMatchArray(['type' => 'group', 'name' => 'Circle', 'owner' => 'atp_owner', 'client' => null, 'counsellor' => null])
+        ->and(array_column(atpRows($this, atpAdmin(), ['type' => 'group', 'search' => 'atp_owner'])['data'], 'name'))->toBe(['Circle']);
+});
+
+test('the page shows an administrator the therapies they take part in as such', function () {
+    $admin = atpAdmin();
+    atpTherapy([], $admin);
+
+    expect(atpRows($this, $admin)['data'][0]['viewerTakesPart'])->toBeTrue();
+});
+
+test('deleting from the page (JSON) honours the administrator\'s "recordings now" despite a complaint', function () {
+    $therapy = atpTherapy();
+    $recording = atpRecordingUnderComplaint($therapy);
+
+    $this->actingAs(atpAdmin())->deleteJson(route('therapies.delete', ['therapyId' => $therapy->id]), ['deleteRecordingsNow' => true])
+        ->assertOk()->assertExactJson(['status' => true]);
+
+    expect($therapy->fresh()->trashed())->toBeTrue()
+        ->and($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted)
+        ->and($recording->fresh()->deletion_reason)->toBe(SessionRecordingDeletionReasonEnum::admin_deleted);
+});
+
+test('deleting from the page without the box keeps recordings under complaint and says so', function () {
+    $therapy = atpTherapy();
+    $recording = atpRecordingUnderComplaint($therapy);
+
+    $this->actingAs(atpAdmin())->deleteJson(route('therapies.delete', ['therapyId' => $therapy->id]))
+        ->assertOk()->assertJson(['recordingsKeptMessage' => __('therapy.recordings.kept_after_delete', ['days' => 7])]);
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available);
+});
+
+test('an administrator can delete a group from the page', function () {
+    $group = GroupTherapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => User::factory()->adult()->create()->id]);
+
+    $this->actingAs(atpAdmin())->deleteJson(route('group.therapies.delete', ['groupTherapyId' => $group->id]))->assertOk();
+
+    expect($group->fresh()->trashed())->toBeTrue();
+});
+
+test('the sidebar lists the therapies page under People', function () {
+    $this->actingAs(atpAdmin())->get(route('administrator.therapies'))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('adminNavigation.1.items.2.route', 'administrator.therapies'));
+});

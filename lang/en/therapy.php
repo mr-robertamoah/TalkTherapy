@@ -1,8 +1,7 @@
 <?php
 
-// SCRUM-491 (TT-3.4d): text on a therapy's page. So far only the administrator's choice, when deleting an individual
-// therapy, to delete its session recordings at once (otherwise a session under an open complaint keeps its recordings
-// for a short while).
+// SCRUM-491 (TT-3.4d): text about deleting therapies and their session recordings -- on a therapy's page, the
+// administrator's therapies page and report page, and what the person deleting a therapy is told.
 return [
     'recordings' => [
         // Told to whoever deleted the therapy (TherapyController); :days is RECORDING_DELETED_THERAPY_RETENTION_DAYS.
@@ -11,7 +10,42 @@ return [
         'held_by_report' => 'Holding :count session recording|Holding :count session recordings',
     ],
     'delete' => [
+        // The therapy page, for an administrator who takes no part in it.
+        'admin_action' => 'delete therapy',
+        'admin_group_action' => 'delete group therapy',
         'recordings_now' => "Also delete this therapy's recordings now",
         'recordings_now_hint' => 'Deletes every session recording at once, even one kept because of an open complaint.',
+    ],
+    // The administrator's therapies page (Admin/Therapies.vue).
+    'admin' => [
+        'title' => 'Therapies',
+        'intro' => 'Every individual and group therapy. Open one to look at it, or delete it.',
+        'search' => 'Search by the therapy\'s name, or a client\'s or counsellor\'s name or username',
+        'empty' => 'No therapies here.',
+        'types' => [
+            'individual' => 'individual',
+            'group' => 'group',
+        ],
+        'columns' => [
+            'name' => 'Name',
+            'people' => 'Client and counsellor',
+            'owner' => 'Created by',
+            'status' => 'Status',
+            'created' => 'Created',
+            'actions' => 'Actions',
+        ],
+        'client' => 'Client:',
+        'counsellor' => 'Counsellor:',
+        'anonymous' => 'anonymous',
+        'open' => 'Open',
+        'open_label' => 'Open :name',
+        'delete' => 'Delete',
+        'delete_label' => 'Delete :name',
+        'confirm_title' => 'Delete therapy',
+        'confirm' => 'Delete ":name"? Its sessions end and it can no longer be opened.',
+        'takes_part' => 'You take part in this therapy, so its recordings follow the usual rules rather than being deleted now.',
+        'cancel' => 'Cancel',
+        'deleted' => '":name" was deleted.',
+        'delete_failed' => 'The therapy could not be deleted. Please try again.',
     ],
 ];
