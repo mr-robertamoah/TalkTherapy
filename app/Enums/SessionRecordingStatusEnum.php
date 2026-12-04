@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Enums;
+
+use App\Traits\EnumTrait;
+
+// SCRUM-489 (TT-3.4b): a recording attempt's life. The counsellor asks (requested), both people answer (consenting),
+// the provider is told to start (starting) and confirms (recording); then stopping, and processing while our copy is
+// fetched, until it is available. A request that doesn't end with both agreeing -- a decline and no answer alike --
+// is not_recorded (the user's decision: the two look the same). failed is the provider's error; deleted is the
+// tombstone left after a withdrawal, a participant's delete or the retention sweep.
+//
+// Terminal means "no longer in progress": at most one non-terminal recording per video session (the
+// session_recordings.active_video_session_id unique index -- its migration's CASE list must match nonTerminal()). An
+// available recording is terminal in that sense but can still become deleted.
+enum SessionRecordingStatusEnum: string
+{
+    use EnumTrait;
+
+    case requested = 'REQUESTED';
+    case consenting = 'CONSENTING';
+    case starting = 'STARTING';
+    case recording = 'RECORDING';
+    case stopping = 'STOPPING';
+    case processing = 'PROCESSING';
+    case available = 'AVAILABLE';
+    case deleted = 'DELETED';
+    case not_recorded = 'NOT_RECORDED';
+    case failed = 'FAILED';
+
+    /** @return list<self> */
+    public static function nonTerminal(): array
+    {
+        return [self::requested, self::consenting, self::starting, self::recording, self::stopping, self::processing];
+    }
+
+    /** @return list<self> */
+    public static function terminal(): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $status) => $status->isTerminal()));
+    }
+
+    public function isTerminal(): bool
+    {
+        return ! in_array($this, self::nonTerminal(), true);
+    }
+}

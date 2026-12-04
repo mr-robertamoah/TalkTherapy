@@ -15112,3 +15112,95 @@ Spike conclusions (SCRUM-488; desk research only, no sandbox keys -- live checks
 - **Costs (list, 2026-12-04):** Daily audio-only recording $0.005 per recorded minute (~$0.25 for a 50-minute
   session); Chime $0.0017/min capture + $0.002/min concatenation plus S3. Daily's Healthcare add-on is listed at
   $500/month, which doesn't match TT-3.1's "cheap self-serve BAA" note -- to recheck with the deployment decision.
+
+### SCRUM-489 (TT-3.4b): data model, eligibility gate and config (2026-12-04)
+
+- **Statuses** (`SessionRecordingStatusEnum`): `requested`, `consenting`, `starting`, `recording`, `stopping`,
+  `processing` are non-terminal (in progress); `available`, `deleted`, `not_recorded`, `failed` are terminal.
+  "Terminal" means "no longer in progress" -- `available` can still become `deleted`. Decline and no answer are one
+  status (`not_recorded`), per the user's decision. Deletion reasons (`SessionRecordingDeletionReasonEnum`):
+  `consent_withdrawn`, `participant_request`, `retention_expired`, `account_erased`. A deleted recording keeps its row
+  (status `deleted`, `deleted_at`, `deletion_reason`); the model deliberately doesn't use `SoftDeletes`.
+- **One active recording per video session, in the database:** a STORED generated column `active_video_session_id`
+  (`CASE WHEN status IN (<non-terminal>) THEN video_session_id ELSE NULL END`) with a unique index. Chosen over a
+  partial index (MySQL 8 has none) and over an app-level lock (races). Works on MySQL 8 and SQLite; verified on a
+  throwaway MySQL 8.0 container (migrate, rollback, a second active row refused, terminal rows don't conflict). The
+  status list is fixed in the migration; a test checks it against the enum, and a new non-terminal status needs a
+  migration redefining the column.
+- **Foreign keys restrict** (no cascade), as `video_sessions`' own: sessions and video sessions are never
+  hard-deleted, and a recording or consent row must never vanish or be rewritten by a foreign-key action (SQLite fires
+  the append-only triggers on those).
+- **Consents** (`session_recording_consents`): append-only (model + triggers, as `admin_content_accesses`), `agree` or
+  `withdraw` only -- a decline is never stored, so it can't be told from no answer. Current answer = the person's
+  latest row for the session by `id` (insert order, never `created_at`; `SessionRecordingConsent::currentFor` /
+  `currentForSession`). Written only through `SessionRecordingConsent::record($session, $user, $decision, $recording)`
+  (security review): the user and wording version come from it, `created_at` isn't fillable, and a recording of another
+  session is refused. `sessionHasWithdrawal()` says whether either person has withdrawn.
+- **Eligibility gate** (`EnsureRecordingIsAllowedForSessionAction`): runs the video gate first, so a non-participant
+  always gets its generic denial; then refuses (`RecordingNotAllowedException`, 422 like every `VideoException`) when
+  recording isn't on (`SessionRecordingFeature::isOn()`, below: "Recording is not available."), or for a group, an
+  anonymous therapy, an urgent help chat (therapy or session flag), a therapy without exactly a client and a different
+  counsellor, or a minor on either side ("This session can't be recorded." -- one message for all of these, since the
+  two participants already know these facts and nothing more is needed). Judgment call: **a minor is refused if the
+  therapy's `client_was_minor_at_creation` snapshot OR today's date of birth says so** -- stricter than video's
+  SCRUM-288 Q6 rule (which drops the requirement once the client turns 18), because "never minors" is a hard line for
+  recordings and a client who started as a minor can begin a new therapy as an adult. No date of birth counts as a
+  minor (fails closed); counsellors always have one (`EnsureUserCanBecomeCounsellorAction`).
+- **Settings** (`config/video.php` `recording`):
+  - `enabled` (`RECORDING_ENABLED`, default false): off until SCRUM-364 covers the wording.
+  - `retention_days` (`RECORDING_RETENTION_DAYS`, default 30, valid 1-365): out-of-range, blank or non-numeric falls
+    back to 30, following `EMAIL_STOP_RESTORE_DAYS` -- a bad value must never mean "delete tomorrow" (clamping 0 to 1)
+    or "keep a year" (clamping 9999 to 365). Also listed in `RetentionPeriods` as `sessionRecording` (so it appears in
+    the privacy page's and Your Data's `retentionDays` props; nothing renders it yet).
+  - `viewers` (`RECORDING_VIEWERS`, default `client,counsellor`): only `client`/`counsellor` survive; unknown values
+    are dropped and an empty list means nobody (fail closed). Admins are never a viewer value.
+  - `admin_via_complaint_review` (`RECORDING_ADMIN_VIA_COMPLAINT_REVIEW`, default true): the separate admin unlock.
+  - `consent_wording_version` (`'2026-12-04'`, not env): wording is code, so its version changes with it.
+  - `supported_providers` (`['daily', 'fake']`, not env): Chime waits for the AWS decision.
+- **Disk:** private `session_recordings` (local, `throw`, group-shared permissions as `message_attachments`), no
+  `links` entry.
+- **The feature toggle** (the user's added requirement): `App\Support\SessionRecordingFeature::isOn()` is the single
+  source of truth -- the gate and every later slice ask it, never `video.recording.enabled` directly. On only when ALL
+  hold, failing closed: the flag; `video.provider` in `supported_providers`; the fake provider only in
+  `local`/`testing` (VideoServiceProvider's guard); and outside `local`/`testing` the `session_recordings` disk is not
+  the `local` driver (real private object storage, TT-3.4h) and, on Daily, `video.recording.webhook_secret`
+  (`RECORDING_WEBHOOK_SECRET`, empty by default) is set. Judgment call: "in production" is applied to every
+  environment other than local/testing (staging included), since that is the fail-closed reading.
+  `missingPrerequisites()` lists what's missing (names only); flag on but not ready logs one warning per process, never
+  a value.
+
+SCRUM-489 review fixes (reviewer, security-engineer, devops-engineer):
+
+- **Storage prerequisite tightened:** outside local/testing the `session_recordings` disk must be driver `s3` (local,
+  sftp and scoped wrappers are refused), not `visibility` public, and with no `url`. The provider secret is a
+  per-provider map (`daily` => `video.recording.webhook_secret`); a supported provider with no entry counts as missing
+  one (fail closed); the fake needs none since it's refused outside local/testing anyway.
+- **Database hardening:** a MySQL CHECK constraint on `session_recordings.status` (all enum values; SQLite can't add
+  one after CREATE TABLE, so MySQL only). The consents migration's `down()` refuses in production. The MySQL-sensitive
+  tests are in the `mysql-triggers` group (CI's MySQL job); verified on a throwaway MySQL 8.0 with
+  `phpunit.mysql.xml`. `video_session_id`'s foreign key must stay restrict: MySQL refuses CASCADE/SET NULL on a base
+  column of a stored generated column.
+- **An architecture test** holds that only `SessionRecordingFeature` reads `video.recording.enabled`/`RECORDING_ENABLED`
+  and only `config/video.php` reads the env var.
+- **`admin_via_complaint_review` stays default true** (the approved plan). The security reviewer suggested defaulting it
+  to false; not taken, but slice f must log every admin play as an admin content read and re-check, on every play,
+  that a linked complaint is still open.
+- **Follow-up migrations** for TT-3.4c–h must be dated after `2026_12_20_100001`.
+- **`scripts/deploy.sh`'s `mkdir` list** doesn't need `storage/app/private/session-recordings` while the disk is local
+  and therefore refused outside local/testing; revisit in TT-3.4h.
+
+Rules slices c–f must follow (security review):
+
+- **Toggle and gate at run time:** every queued job (start, stop, copy-in) re-checks `SessionRecordingFeature::isOn()`
+  and `EnsureRecordingIsAllowedForSessionAction` when it runs, not only when it was dispatched.
+- **Deleting never depends on the toggle:** withdrawal, participant delete, the retention sweep, account erasure and
+  the reconciler's deletion of provider recordings we don't hold must all work with recording switched off.
+- **Withdrawal is final for the session:** slice d must refuse any new ask or agreement once
+  `SessionRecordingConsent::sessionHasWithdrawal()` is true.
+- **Consent writes go only through `SessionRecordingConsent::record()`.**
+- **Webhooks:** verify the HMAC over `X-Webhook-Timestamp + "." + body` with the base64 secret, in constant time; reject
+  timestamps more than ~5 minutes off; dedupe on the event id; act only on recordings we hold (match by instance or
+  recording id), and treat anything else as unknown (stop and delete). A webhook only triggers the reconciler.
+- **Playback** re-authorises on every request (a signed link of 5 minutes or less is not authorisation by itself),
+  streams through the app, and never uses `Storage::url` or a provider's access link in a browser.
+- **Broadcasts** carry the recording status only -- never who consented, declined or withdrew.

@@ -218,6 +218,19 @@ Check every item before going live.
     `php artisan migrate:rollback --path=database/migrations/2026_12_11_100000_add_removed_at_to_video_session_participants_table.php --force`,
     then deploy the old code. The ADD and DROP are `ALGORITHM=INSTANT` on MySQL >= 8.0.29 (INPLACE, non-blocking,
     below that).
+- [ ] **Session recording (SCRUM-29, from SCRUM-489):** leave `RECORDING_ENABLED` unset/`false` until SCRUM-364's
+  legal review covers the recording wording and TT-3.4h's production storage is in place. Even when it's `true`,
+  in production, staging or any environment other than local/testing, recording stays off (with a warning in the log
+  naming what's missing) until the `session_recordings` disk is private S3 (driver `s3`, not public visibility, no
+  `url`) and, on Daily, `RECORDING_WEBHOOK_SECRET` is set (`App\Support\SessionRecordingFeature`). The other settings
+  (`RECORDING_RETENTION_DAYS` 1-365, default 30; `RECORDING_VIEWERS` `client,counsellor`;
+  `RECORDING_ADMIN_VIA_COMPLAINT_REVIEW` `true`) are safe to leave at their defaults; changing one is logged with its
+  reasoning in `documentation/decision-log.md`. The deploy that brings `2026_12_20_100001` creates append-only
+  triggers (MySQL with binlog needs `log_bin_trust_function_creators=1`, as for the other append-only tables). If it
+  fails with error 1419, set `log_bin_trust_function_creators=1` and re-run `php artisan migrate` (the table is only
+  created once). `2026_12_20_100000` adds a CHECK constraint on `session_recordings.status` (MySQL 8.0.16+). Never roll
+  back past `2026_12_20_100001` once recording has been live: it drops the consent record (its `down()` refuses in
+  production).
 - [ ] **Video against a real provider (SCRUM-317):** before launch, work through
   `documentation/operations/video-real-provider-checklist.md` on the provider being deployed.
 - [ ] **Platform fee waivers (SCRUM-467):**

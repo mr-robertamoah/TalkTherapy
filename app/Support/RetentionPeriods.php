@@ -24,6 +24,8 @@ class RetentionPeriods
             'notifications' => PruneNotificationsAction::defaultDays(),
             // SCRUM-447 (TT-2.9f): an in-person session's exact map pin.
             'sessionPin' => ClearOldSessionPinsAction::days(),
+            // SCRUM-489 (TT-3.4b): a session recording, once available.
+            'sessionRecording' => config('video.recording.retention_days'),
         ];
     }
 }
