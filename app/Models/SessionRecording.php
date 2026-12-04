@@ -17,7 +17,7 @@ class SessionRecording extends Model
 {
     protected $fillable = [
         'video_session_id', 'session_id', 'requested_by_user_id', 'status', 'consent_expires_at', 'consented_at', 'provider', 'provider_recording_id',
-        'provider_instance_id', 'start_sent_at', 'disk', 'path', 'duration_seconds', 'provider_ready_at', 'kept_after_therapy_deletion_at', 'stop_requested_at', 'available_at', 'expires_at',
+        'provider_instance_id', 'start_sent_at', 'disk', 'path', 'duration_seconds', 'provider_ready_at', 'kept_after_therapy_deletion_at', 'admin_delete_requested_at', 'admin_delete_requested_by', 'withdrawal_pending_at', 'stop_requested_at', 'available_at', 'expires_at',
         'deleted_at', 'deletion_reason', 'provider_deleted_at',
     ];
 
@@ -30,6 +30,9 @@ class SessionRecording extends Model
         'start_sent_at' => 'datetime',
         'provider_ready_at' => 'datetime',
         'kept_after_therapy_deletion_at' => 'datetime',
+        'admin_delete_requested_at' => 'datetime',
+        'admin_delete_requested_by' => 'integer',
+        'withdrawal_pending_at' => 'datetime',
         'stop_requested_at' => 'datetime',
         'available_at' => 'datetime',
         'expires_at' => 'datetime',

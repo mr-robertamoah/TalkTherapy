@@ -13,6 +13,7 @@ import SuspensionCard from '@/Components/SuspensionCard.vue'
 import TextBox from '@/Components/TextBox.vue'
 import ReportStatusBadge from '@/Components/ReportStatusBadge.vue'
 import useAlert from '@/Composables/useAlert'
+import { tChoice } from '@/Support/i18n'
 
 // SCRUM-387: the admin area's shell (sidebar inside AuthenticatedLayout), kept across admin pages.
 defineOptions({ layout: AdminLayout })
@@ -24,6 +25,8 @@ defineOptions({ layout: AdminLayout })
 const props = defineProps({
     report: { type: Object, required: true },
     outcomes: { type: Array, required: true },
+    // SCRUM-491: session recordings this report keeps from deletion while it is open.
+    heldRecordings: { type: Number, default: 0 },
 })
 
 const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
@@ -193,6 +196,9 @@ const visibleConfidentialCount = computed(() =>
                     <ReportStatusBadge :status="report.status" />
                 </div>
                 <div class="w-16 h-1 bg-blue-600 mt-2"></div>
+                <p v-if="heldRecordings > 0" class="mt-3 inline-block rounded-md border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm text-amber-900">
+                    {{ tChoice('therapy.recordings.held_by_report', heldRecordings, { count: heldRecordings }) }}
+                </p>
             </div>
 
             <!-- Details -->

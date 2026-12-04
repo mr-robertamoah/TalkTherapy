@@ -54,4 +54,8 @@ class CreateTherapyDTO extends BaseDTO
     // SCRUM-491: deleting a therapy -- an administrator's "Also delete this therapy's recordings now". Honoured only
     // for an administrator (DeleteTherapyAction); anyone else's is ignored.
     public bool $deleteRecordingsNow = false;
+
+    // SCRUM-491 (security review M3): set by DeleteTherapyAction when an open complaint keeps some of the deleted
+    // therapy's recordings, so the person deleting it is told.
+    public bool $recordingsKeptForComplaint = false;
 }

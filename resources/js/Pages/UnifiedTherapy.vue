@@ -163,6 +163,8 @@ const therapyForm = useForm({})
 // even under an open complaint (the server ignores the flag from anyone else).
 const deleteForm = useForm({ deleteRecordingsNow: false })
 const computedCanDeleteRecordingsNow = computed(() => props.therapyType === 'individual' && !!usePage().props.auth.user?.isAdmin)
+// Review L2: never carried over -- unticked whenever the delete dialog opens or closes.
+watch(() => modalData.value.show && modalData.value.type === 'delete', () => deleteForm.reset())
 
 // Computed properties
 const computedCanParticipate = computed(() => {

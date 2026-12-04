@@ -263,7 +263,11 @@ Check every item before going live.
   - `RECORDING_DELETED_THERAPY_RETENTION_DAYS` (1-30, default 7): when a therapy is deleted while a session of it has
     an open complaint, that session's recordings are kept at most this long, and not deleted while the complaint is
     open. An administrator can tick "Also delete this therapy's recordings now" when deleting a therapy. Migration
-    `2026_12_22_100002` adds one nullable column (`session_recordings.kept_after_therapy_deletion_at`).
+    `2026_12_22_100002` adds four nullable columns to `session_recordings` (`kept_after_therapy_deletion_at`,
+    `admin_delete_requested_at`, `admin_delete_requested_by`, `withdrawal_pending_at`).
+  - `RECORDING_COMPLAINT_HOLD_MAX_DAYS` (1-365, default 90): the longest an open complaint keeps a recording past its due
+    deletion. Under an open complaint only the client's withdrawal deletes at once; a counsellor's waits for the
+    complaint to close (or this cap).
   - `RECORDING_MAX_ASKS_PER_SESSION` (1-10, default 3): how many times a counsellor may ask to record in one session
     (plus a wait of one consent window after a request runs out). Safe at the default.
   - Withdrawals, session ends and therapy deletions queue their provider work (`DeleteWithdrawnSessionRecordingsJob`,

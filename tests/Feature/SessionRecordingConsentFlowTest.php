@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Recording\EndSessionRecordingsAction;
 use App\Actions\Recording\ExpireSessionRecordingRequestsAction;
 use App\Actions\Recording\ReconcileSessionRecordingsAction;
 use App\Actions\Recording\StartSessionRecordingAction;
@@ -1293,3 +1294,187 @@ test('the deleted-therapy window comes from config, bounded', function (string $
 
     expect($config['deleted_therapy_retention_days'])->toBe($expected);
 })->with([['', 7], ['14', 14], ['0', 7], ['31', 7], ['a week', 7]]);
+
+// --- Complaint hold review fixes ---------------------------------------------------------------------------------------
+
+test('under an open complaint a counsellor\'s withdrawal stops and keeps the recordings, and they go once it closes', function () {
+    Log::spy();
+    $f = srcfSession();
+    $recording = srcfAsked($f);
+    srcfBothAgree($f, $recording);
+    $complaint = srcfComplaint($f['session']);
+
+    srcfWithdraw($f, $f['counsellorUser'])->assertOk();
+
+    $recording->refresh();
+    expect($recording->status)->toBe(SessionRecordingStatusEnum::processing)
+        ->and($recording->withdrawal_pending_at)->not->toBeNull()
+        ->and(srcfFake()->stopped)->toBe([$recording->id])
+        ->and(SessionRecordingConsent::sessionHasWithdrawal($f['session']->id))->toBeTrue();
+    srcfAsk($f)->assertStatus(422)->assertJson(['message' => RecordingNotAllowedException::WITHDRAWN]);
+    Log::shouldHaveReceived('notice')->withArgs(fn ($message, $context) => str_contains($message, 'deferred by an open complaint') && $context['report_ids'] === [$complaint->id])->once();
+
+    ReconcileSessionRecordingsAction::new()->execute();
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::processing);
+
+    $complaint->forceFill(['status' => ReportStatusEnum::dismissed->value])->save();
+    ReconcileSessionRecordingsAction::new()->execute();
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted)
+        ->and($recording->fresh()->deletion_reason)->toBe(SessionRecordingDeletionReasonEnum::consent_withdrawn);
+});
+
+test('the client\'s withdrawal under an open complaint deletes at once, and says so in the log', function () {
+    Log::spy();
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::available);
+    $complaint = srcfComplaint($f['therapy']);
+
+    srcfWithdraw($f, $f['client'])->assertOk();
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted);
+    Log::shouldHaveReceived('notice')->withArgs(fn ($message, $context) => str_contains($message, 'client\'s withdrawal deleted') && $context['report_ids'] === [$complaint->id])->once();
+});
+
+test('a hold keeps a recording at most complaint_hold_max_days past its due deletion, then it goes', function () {
+    Log::spy();
+    config(['video.recording.complaint_hold_max_days' => 10]);
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::available);
+    srcfComplaint($f['session']);
+    srcfDeleteTherapy($f, $f['client']);
+    $recording->refresh();
+    expect($recording->kept_after_therapy_deletion_at)->not->toBeNull()
+        ->and(RecordingComplaintHold::holds($recording))->toBeTrue();
+
+    $this->travel(7 + 10)->days();
+    $this->travel(1)->minutes();
+    expect(RecordingComplaintHold::holds($recording->fresh()))->toBeFalse()
+        ->and(RecordingComplaintHold::isHeld($f['session']))->toBeTrue();
+
+    ReconcileSessionRecordingsAction::new()->execute();
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted);
+    Log::shouldHaveReceived('notice')->withArgs(fn ($message) => str_contains($message, 'the hold reached its limit'))->once();
+});
+
+test('a deferred withdrawal is capped from when it was made', function () {
+    config(['video.recording.complaint_hold_max_days' => 5]);
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::available);
+    srcfComplaint($f['session']);
+    srcfWithdraw($f, $f['counsellorUser'])->assertOk();
+
+    $this->travel(4)->days();
+    ReconcileSessionRecordingsAction::new()->execute();
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available);
+
+    $this->travel(2)->days();
+    ReconcileSessionRecordingsAction::new()->execute();
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted);
+});
+
+test('the complaint hold cap comes from config, bounded', function (string $value, int $expected) {
+    putenv("RECORDING_COMPLAINT_HOLD_MAX_DAYS={$value}");
+
+    try {
+        $config = (require base_path('config/video.php'))['recording'];
+    } finally {
+        putenv('RECORDING_COMPLAINT_HOLD_MAX_DAYS');
+    }
+
+    expect($config['complaint_hold_max_days'])->toBe($expected);
+})->with([['', 90], ['30', 30], ['0', 90], ['366', 90], ['forever', 90]]);
+
+test('the administrator\'s report page says how many recordings the report is holding', function () {
+    $f = srcfSession();
+    srcfRecordingIn($f, SessionRecordingStatusEnum::available);
+    srcfRecordingIn($f, SessionRecordingStatusEnum::not_recorded, ['video_session_id' => VideoSession::create(['session_id' => $f['session']->id, 'provider' => 'fake', 'provider_room_id' => 'x', 'started_at' => now(), 'ended_at' => now()])->id]);
+    $open = srcfComplaint($f['therapy']);
+    $closed = srcfComplaint($f['session'], ReportStatusEnum::resolved);
+    $admin = srcfAdmin();
+
+    $this->actingAs($admin)->get(route('administrator.reports.show', ['report' => $open->id]))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('heldRecordings', 1));
+    $this->actingAs($admin)->get(route('administrator.reports.show', ['report' => $closed->id]))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('heldRecordings', 0));
+});
+
+test('the administrator\'s choice is recorded with the deletion, so the reconciler carries it out if the job never runs', function () {
+    Queue::fake([EndSessionRecordingsJob::class]);
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::available);
+    srcfComplaint($f['session']);
+    $admin = srcfAdmin();
+
+    srcfDeleteTherapy($f, $admin, deleteRecordingsNow: true);
+    $recording->refresh();
+    expect($recording->status)->toBe(SessionRecordingStatusEnum::available)
+        ->and($recording->admin_delete_requested_at)->not->toBeNull()
+        ->and($recording->admin_delete_requested_by)->toBe($admin->id);
+
+    $counts = ReconcileSessionRecordingsAction::new()->execute();
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted)
+        ->and($recording->fresh()->deletion_reason)->toBe(SessionRecordingDeletionReasonEnum::admin_deleted)
+        ->and($counts['adminDeleted'])->toBe(1);
+});
+
+test('an administrator who takes part in the therapy can\'t delete its recordings now', function () {
+    Log::spy();
+    $f = srcfSession();
+    Administrator::factory()->create(['user_id' => $f['counsellorUser']->id, 'type' => AdministratorTypeEnum::super->value]);
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::available);
+    srcfComplaint($f['session']);
+
+    srcfDeleteTherapy($f, $f['counsellorUser']->fresh(), deleteRecordingsNow: true);
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available)
+        ->and($recording->fresh()->admin_delete_requested_at)->toBeNull();
+    Log::shouldHaveReceived('notice')->withArgs(fn ($message) => str_contains($message, 'takes part in a therapy'))->once();
+});
+
+test('whoever deletes a therapy is told when a complaint keeps some recordings', function () {
+    $f = srcfSession();
+    srcfRecordingIn($f, SessionRecordingStatusEnum::available);
+    srcfComplaint($f['session']);
+
+    $this->actingAs($f['client'])->deleteJson(route('therapies.delete', ['therapyId' => $f['therapy']->id]))
+        ->assertOk()->assertJson(['recordingsKeptMessage' => __('therapy.recordings.kept_after_delete', ['days' => 7])]);
+
+    $g = srcfSession();
+    srcfRecordingIn($g, SessionRecordingStatusEnum::available);
+    $this->actingAs($g['client'])->delete(route('therapies.delete', ['therapyId' => $g['therapy']->id]))
+        ->assertRedirect(route('home'))->assertSessionMissing('successAlert');
+
+    $h = srcfSession();
+    srcfRecordingIn($h, SessionRecordingStatusEnum::available);
+    srcfComplaint($h['session']);
+    $this->actingAs($h['client'])->delete(route('therapies.delete', ['therapyId' => $h['therapy']->id]))
+        ->assertRedirect(route('home'))->assertSessionHas('successAlert', __('therapy.recordings.kept_after_delete', ['days' => 7]));
+});
+
+test('keeping a recording whose stop failed reports failure, so the queued run retries the stop', function () {
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::recording, ['provider_instance_id' => (string) Str::uuid(), 'provider_recording_id' => 'fake-rec-keep']);
+    srcfComplaint($f['session']);
+    srcfFake()->failNext('stop');
+
+    $ended = EndSessionRecordingsAction::new()->endOne($recording, SessionRecordingDeletionReasonEnum::therapy_deleted);
+
+    expect($ended)->toBeFalse()
+        ->and($recording->fresh()->kept_after_therapy_deletion_at)->not->toBeNull()
+        ->and($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::stopping);
+    expect(EndSessionRecordingsAction::new()->endOne($recording->fresh(), SessionRecordingDeletionReasonEnum::therapy_deleted))->toBeTrue()
+        ->and($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::processing);
+});
+
+test('keeping a recording for a complaint is logged with the report ids and the new expiry', function () {
+    Log::spy();
+    $f = srcfSession();
+    srcfRecordingIn($f, SessionRecordingStatusEnum::available);
+    $complaint = srcfComplaint($f['session']);
+
+    srcfDeleteTherapy($f, $f['client']);
+
+    Log::shouldHaveReceived('info')->withArgs(fn ($message, $context = []) => str_contains($message, 'kept because of an open complaint') && $context['report_ids'] === [$complaint->id] && isset($context['expires_at']))->once();
+});

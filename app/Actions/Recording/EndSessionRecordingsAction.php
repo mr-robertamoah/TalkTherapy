@@ -74,6 +74,8 @@ class EndSessionRecordingsAction extends Action
     // Stops one recording and, with a reason, deletes it. False when the delete failed (logged).
     public function endOne(SessionRecording $recording, ?SessionRecordingDeletionReasonEnum $deleteWith = null): bool
     {
+        $stopFailed = false;
+
         if (in_array($recording->status, SessionRecordingStatusEnum::stoppable(), true)) {
             try {
                 StopSessionRecordingAction::new()->execute($recording);
@@ -82,6 +84,8 @@ class EndSessionRecordingsAction extends Action
                 Log::warning('A session recording could not be stopped at the provider; it is retried.', [
                     'session_recording_id' => $recording->id, 'error' => class_basename($exception),
                 ]);
+
+                $stopFailed = true;
 
                 if (! $deleteWith) {
                     return false;
@@ -93,10 +97,12 @@ class EndSessionRecordingsAction extends Action
             return true;
         }
 
-        if ($deleteWith === SessionRecordingDeletionReasonEnum::therapy_deleted && RecordingComplaintHold::isHeld($recording->session_id)) {
+        // Kept, not deleted (and the cap reached means it goes after all). Review L3: a stop that failed makes this
+        // false, so the queued run retries the stop of a recording it is keeping.
+        if ($deleteWith === SessionRecordingDeletionReasonEnum::therapy_deleted && RecordingComplaintHold::holds($recording)) {
             $this->keepForComplaint($recording);
 
-            return true;
+            return ! $stopFailed;
         }
 
         try {
@@ -119,11 +125,21 @@ class EndSessionRecordingsAction extends Action
         $retention = $recording->expires_at ?? now()->addDays((int) config('video.recording.retention_days'));
         $window = now()->addDays((int) config('video.recording.deleted_therapy_retention_days'));
 
-        SessionRecording::query()
+        $expiresAt = $retention->lt($window) ? $retention : $window;
+
+        $kept = SessionRecording::query()
             ->whereKey($recording->id)
             ->whereNull('kept_after_therapy_deletion_at')
-            ->update(['kept_after_therapy_deletion_at' => now(), 'expires_at' => $retention->lt($window) ? $retention : $window]);
+            ->update(['kept_after_therapy_deletion_at' => now(), 'expires_at' => $expiresAt]) === 1;
 
         $recording->refresh();
+
+        // Review L4.
+        if ($kept) {
+            Log::info('A deleted therapy\'s session recording was kept because of an open complaint.', [
+                'session_recording_id' => $recording->id, 'session_id' => $recording->session_id,
+                'report_ids' => RecordingComplaintHold::openReportIdsFor($recording->session_id), 'expires_at' => $expiresAt->toIso8601String(),
+            ]);
+        }
     }
 }

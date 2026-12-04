@@ -57,8 +57,10 @@ use Throwable;
 // SCRUM-491 (TT-3.4d), first and for every provider:
 // a. Requests to record whose window closed are not_recorded (ExpireSessionRecordingRequestsAction -- the backstop to
 //    the delayed ExpireSessionRecordingRequestJob). No provider call.
-// b. Backstops to the queued jobs, each recording's provider calls counted in the run's budget (devops R2):
-//    a recording not yet deleted in a session where someone withdrew is stopped and deleted (consent_withdrawn); one
+// b. Backstops to the queued jobs, each recording's provider calls counted in the run's budget (devops R2) -- first
+//    an administrator's recorded "delete the recordings now" (admin_deleted, whatever any complaint says), then:
+//    a recording not yet deleted in a session where someone withdrew is stopped and deleted (consent_withdrawn) --
+//    a withdrawal a complaint deferred (withdrawal_pending_at) only once nothing holds the recording; one
 //    whose therapy was deleted likewise (therapy_deleted) -- unless an open complaint holds it (RecordingComplaintHold,
 //    the user's decision): then it is stopped and kept once (kept_after_therapy_deletion_at, expiry brought forward),
 //    and deleted here when that expiry has passed and no complaint holds it; and one still asked for, starting or running whose session
@@ -94,7 +96,7 @@ class ReconcileSessionRecordingsAction extends Action
     private array $counts = [
         'adopted' => 0, 'unknownDiscarded' => 0, 'unstoppable' => 0, 'foreignIgnored' => 0, 'ambiguous' => 0,
         'providerCopiesDeleted' => 0, 'stoppedSwitchedOff' => 0, 'settled' => 0, 'awaitingProvider' => 0, 'failed' => 0,
-        'roomsSecured' => 0, 'expired' => 0, 'withdrawnDeleted' => 0, 'therapyDeleted' => 0, 'stoppedSessionOver' => 0,
+        'roomsSecured' => 0, 'expired' => 0, 'adminDeleted' => 0, 'withdrawnDeleted' => 0, 'therapyDeleted' => 0, 'stoppedSessionOver' => 0,
         'backstopSkipped' => 0, 'keptForComplaint' => 0, 'errors' => 0,
     ];
 
@@ -166,18 +168,30 @@ class ReconcileSessionRecordingsAction extends Action
         $trashedTherapy = fn ($sessions) => $sessions->where('for_type', Therapy::class)
             ->whereIn('for_id', Therapy::onlyTrashed()->select('id'));
 
-        $this->endEach('withdrawnDeleted', fn () => $notDeleted()->whereExists(fn ($consents) => $consents
-            ->from('session_recording_consents')
-            ->whereColumn('session_recording_consents.session_id', 'session_recordings.session_id')
-            ->where('decision', SessionRecordingConsentDecisionEnum::withdraw->value)), SessionRecordingDeletionReasonEnum::consent_withdrawn);
+        // Security review M2: an administrator's "delete the recordings now", recorded with the therapy's deletion --
+        // first, and whatever any complaint says.
+        $this->endEach('adminDeleted', fn () => $notDeleted()->whereNotNull('admin_delete_requested_at'), SessionRecordingDeletionReasonEnum::admin_deleted);
+
+        // A withdrawal deferred by a complaint (withdrawal_pending_at, M1) waits until nothing holds the recording.
+        $this->endEach('withdrawnDeleted', fn () => $notDeleted()
+            ->whereNull('admin_delete_requested_at')
+            ->whereExists(fn ($consents) => $consents
+                ->from('session_recording_consents')
+                ->whereColumn('session_recording_consents.session_id', 'session_recordings.session_id')
+                ->where('decision', SessionRecordingConsentDecisionEnum::withdraw->value))
+            ->where(fn ($query) => $query
+                ->whereNull('withdrawal_pending_at')
+                ->orWhere(fn ($query) => RecordingComplaintHold::scopeHolding($query, holding: false))), SessionRecordingDeletionReasonEnum::consent_withdrawn);
 
         // The user's decision: a deleted therapy's recordings are deleted unless a complaint holds them -- then they are
-        // kept (marked) once, and deleted at their brought-forward expiry when no complaint holds them any more.
+        // kept (marked) once, and deleted at their brought-forward expiry when no complaint holds them any more (or
+        // the hold's cap is reached).
         $this->endEach('therapyDeleted', fn () => $notDeleted()
+            ->whereNull('admin_delete_requested_at')
             ->whereHas('session', $trashedTherapy)
             ->where(fn ($query) => $query
                 ->whereNull('kept_after_therapy_deletion_at')
-                ->orWhere(fn ($query) => RecordingComplaintHold::scope($query->where('expires_at', '<=', now()), held: false))), SessionRecordingDeletionReasonEnum::therapy_deleted);
+                ->orWhere(fn ($query) => RecordingComplaintHold::scopeHolding($query->where('expires_at', '<=', now()), holding: false))), SessionRecordingDeletionReasonEnum::therapy_deleted);
 
         $this->endEach('stoppedSessionOver', fn () => SessionRecording::query()
             ->whereIn('status', SessionRecordingStatusEnum::valuesOf([
@@ -217,6 +231,10 @@ class ReconcileSessionRecordingsAction extends Action
                 }
 
                 $this->backstopCalls++;
+                // M3: going although a complaint is still open -- the hold's cap was reached.
+                $capReached = in_array($count, ['withdrawnDeleted', 'therapyDeleted'], true)
+                    && ($count === 'therapyDeleted' || $recording->withdrawal_pending_at)
+                    && RecordingComplaintHold::capReached($recording) && RecordingComplaintHold::isHeld($recording->session_id);
 
                 try {
                     $ended = $this->call(fn () => EndSessionRecordingsAction::new()->endOne($recording, $deleteWith));
@@ -231,6 +249,13 @@ class ReconcileSessionRecordingsAction extends Action
                     // A deleted therapy's recording kept because a complaint holds it (EndSessionRecordingsAction).
                     $this->counts[$deleteWith && $recording->fresh()?->status !== SessionRecordingStatusEnum::deleted ? 'keptForComplaint' : $count]++;
                     Cache::store(config('cache.scheduler_store'))->forget($this->backstopFailureKey($recording));
+
+                    if ($capReached) {
+                        Log::notice('A session recording held by an open complaint was deleted: the hold reached its limit.', [
+                            'session_recording_id' => $recording->id, 'session_id' => $recording->session_id,
+                            'report_ids' => RecordingComplaintHold::openReportIdsFor($recording->session_id),
+                        ]);
+                    }
                 } else {
                     $this->counts['errors']++;
                     $this->countBackstopFailure($recording);

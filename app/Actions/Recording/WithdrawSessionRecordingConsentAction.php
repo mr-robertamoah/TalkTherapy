@@ -13,7 +13,9 @@ use App\Models\SessionRecording;
 use App\Models\SessionRecordingConsent;
 use App\Models\Therapy;
 use App\Models\User;
+use App\Support\RecordingComplaintHold;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 // SCRUM-491 (TT-3.4d): either person withdraws -- at any time, whatever the recording's status (asked for, starting,
 // running, stopping, processing, available), during the session or after it. Never gated on
@@ -32,8 +34,11 @@ use Illuminate\Support\Facades\DB;
 // conditional updates refuse too -- then a stop asked for (stop_requested_at) on every recording not deleted, a
 // request still waiting for answers not_recorded and a running recording stopping. After commit,
 // DeleteWithdrawnSessionRecordingsJob (urgent queue) stops them at the provider and deletes every one with
-// consent_withdrawn (the SCRUM-490 rule: through StopSessionRecordingAction, then the delete path); the reconciler
-// deletes whatever a failed job leaves.
+// consent_withdrawn -- unless an open complaint holds the session and the person withdrawing isn't the client (the
+// user's decision, security review M1): then the recordings are only stopped and kept, marked withdrawal_pending_at,
+// and the reconciler deletes them once nothing holds them (RecordingComplaintHold). Both cases log a notice when a
+// complaint was open. Either way through StopSessionRecordingAction, then the delete path (the SCRUM-490 rule); the
+// reconciler deletes whatever a failed job leaves.
 class WithdrawSessionRecordingConsentAction extends Action
 {
     public function execute(Session $session, User $user): void
@@ -42,7 +47,11 @@ class WithdrawSessionRecordingConsentAction extends Action
             throw new VideoException(EnsureVideoIsAvailableForSessionAction::NOT_ALLOWED_TO_JOIN, 422);
         }
 
-        DB::transaction(function () use ($session, $user) {
+        // The user's decision (security review M1): under an open complaint only the client's withdrawal deletes at once.
+        $reportIds = RecordingComplaintHold::openReportIdsFor($session);
+        $deferred = $reportIds !== [] && ! $this->isClient($session, $user);
+
+        DB::transaction(function () use ($session, $user, $deferred) {
             Session::withTrashed()->whereKey($session->id)->lockForUpdate()->get(['id']);
 
             if (SessionRecordingConsent::currentFor($session->id, $user->id)?->decision !== SessionRecordingConsentDecisionEnum::withdraw) {
@@ -51,11 +60,49 @@ class WithdrawSessionRecordingConsentAction extends Action
             }
 
             $this->markStopped($session->id);
+
+            if ($deferred) {
+                $this->notDeleted($session->id)->whereNull('withdrawal_pending_at')->update(['withdrawal_pending_at' => now()]);
+            }
         });
 
-        if (SessionRecording::query()->where('session_id', $session->id)->where('status', '!=', SessionRecordingStatusEnum::deleted->value)->exists()) {
-            DeleteWithdrawnSessionRecordingsJob::dispatch($session->id)->afterCommit();
+        $recordingIds = $this->notDeleted($session->id)->pluck('id')->all();
+
+        if ($recordingIds === []) {
+            return;
         }
+
+        if ($deferred) {
+            // Stopped (kept) now; deleted by the reconciler once nothing holds them (consent_withdrawn).
+            EndSessionRecordingsAction::queue($session->id);
+            Log::notice('A withdrawal from session recording was deferred by an open complaint; the recordings are kept until it closes.', [
+                'session_id' => $session->id, 'session_recording_ids' => $recordingIds, 'report_ids' => $reportIds,
+            ]);
+
+            return;
+        }
+
+        DeleteWithdrawnSessionRecordingsJob::dispatch($session->id)->afterCommit();
+
+        if ($reportIds !== []) {
+            Log::notice('A client\'s withdrawal deleted session recordings held by an open complaint.', [
+                'session_id' => $session->id, 'session_recording_ids' => $recordingIds, 'report_ids' => $reportIds,
+            ]);
+        }
+    }
+
+    // The therapy's client (deleted therapies too). Judgment call: by the therapy's client, so a former client let in
+    // only by their consent answer counts as "someone else" for the complaint rule.
+    private function isClient(Session $session, User $user): bool
+    {
+        $therapy = $session->for_type === Therapy::class ? Therapy::withTrashed()->find($session->for_id) : null;
+
+        return $therapy && $therapy->addedby_type === User::class && (int) $therapy->addedby_id === (int) $user->id;
+    }
+
+    private function notDeleted(int $sessionId)
+    {
+        return SessionRecording::query()->where('session_id', $sessionId)->where('status', '!=', SessionRecordingStatusEnum::deleted->value);
     }
 
     private function mayWithdraw(Session $session, User $user): bool
@@ -64,9 +111,7 @@ class WithdrawSessionRecordingConsentAction extends Action
             return false;
         }
 
-        $therapy = Therapy::withTrashed()->find($session->for_id);
-
-        if ($therapy && $therapy->addedby_type === User::class && (int) $therapy->addedby_id === (int) $user->id) {
+        if ($this->isClient($session, $user)) {
             return true;
         }
 

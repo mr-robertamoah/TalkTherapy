@@ -63,6 +63,16 @@ watchEffect(() => {
     });
   }
 
+  // SCRUM-491: a page visit that succeeded and has something to say (e.g. recordings kept for a complaint).
+  if (page.props.successAlert?.length) {
+    setAlertData({
+      show: true,
+      type: "success",
+      time: 8000,
+      message: page.props.successAlert,
+    });
+  }
+
   // SCRUM-41: back from the link in the verification email.
   if (page.props.verificationStatus === "email-verified") {
     setAlertData({

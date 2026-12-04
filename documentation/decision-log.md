@@ -15554,3 +15554,45 @@ SCRUM-491 therapy deletion and complaints (the user's decisions, 2026-12-04 -- s
   withdrawal is their right (the user's decision). **Rule for TT-3.4f (SCRUM-493): the retention sweep must use
   `RecordingComplaintHold` (the scope form) and skip held recordings.**
 
+SCRUM-491 complaint hold review fixes (security review of the therapy-deletion change; the user's decisions 2026-12-04):
+
+- **Only the client's withdrawal overrides a complaint (M1, the user).** Under an open complaint
+  (`RecordingComplaintHold::isHeld`), a withdrawal by anyone but the therapy's client still records the withdraw row,
+  blocks further asks and stops any working recording, but keeps the files: they are marked `withdrawal_pending_at`
+  (normal expiry, nothing extended) and the reconciler deletes them (`consent_withdrawn`) once nothing holds them. The
+  client's own withdrawal deletes at once, as before. Both log a notice with session, recording and report ids only.
+  Judgment call: "the client" is the therapy's `addedby` (deleted therapies too); a former client who withdraws only
+  by their consent answer is treated as "anyone else".
+- **A hold has a cap (M3, the user).** `video.recording.complaint_hold_max_days` (`RECORDING_COMPLAINT_HOLD_MAX_DAYS`,
+  default 90, valid 1-365, anything else 90): a hold keeps a recording at most that long past the moment it was due
+  to go -- the earlier of its `expires_at` and a deferred withdrawal's `withdrawal_pending_at`; then it is deleted even
+  with the complaint open (notice "the hold reached its limit"). A recording with neither has nothing to cap yet.
+  `RecordingComplaintHold` now has two levels: `isHeld`/`scope` (is there an open complaint) and, with the cap,
+  `holds(SessionRecording)`/`scopeHolding` (may this recording not be deleted yet). The therapy-deleted keep and the
+  reconciler's backstops use the recording-level forms. **TT-3.4f's retention sweep must use `scopeHolding`.**
+- **The administrator's report page says "Holding N session recordings"** (`heldRecordings` prop from
+  `RecordingComplaintHold::recordingsHeldBy()`: recordings with content -- not deleted, not a request that never
+  recorded -- in the report's session or its therapy's sessions, within the cap; 0 once the report is closed). Solid
+  amber note under the report's title, `therapy.recordings.held_by_report`.
+- **The administrator's "delete now" is persisted (M2):** `admin_delete_requested_at`/`admin_delete_requested_by` on
+  the recordings, written in the deletion's own request before the job is queued (folded into the unpushed migration
+  `2026_12_22_100002`, with `withdrawal_pending_at`; a user id without a foreign key, so the record outlives the
+  account). The reconciler's first backstop step deletes those rows with `admin_deleted`, ignoring any hold -- so a job
+  that fails every try no longer falls back to the complaint rule (this replaces the earlier accepted limitation). An
+  administrator who takes part in the therapy (L1, `isParticipant`) can't use it: the flag is ignored and a notice
+  logged.
+- **The person deleting is told (M3):** when an open complaint keeps some of a deleted therapy's recordings (anyone but
+  an administrator using "delete now"), the response says so -- `therapy.recordings.kept_after_delete` with the window
+  in days, as `recordingsKeptMessage` in JSON and as a new `successAlert` flash shown by the signed-in layout after
+  the redirect (it had no success flash before; `failureAlert`'s twin).
+- **Smaller fixes:** the delete dialog's checkbox is reset whenever it opens or closes (L2); keeping a recording whose
+  stop failed reports failure so the queued run retries the stop (L3); keeping one logs at info with the recording,
+  session and report ids and the new `expires_at` (L4).
+- **Deferred:** a withdraw control for a deleted therapy's sessions (the endpoint already allows it -- security review
+  H1/M2 above -- but no page shows those sessions any more). Follow-up for SCRUM-492/SCRUM-493.
+- **Rules for TT-3.4f (SCRUM-493, L5):** kept recordings of a deleted therapy are viewable only by administrators
+  reviewing the complaint (not the counsellor, nor the client through the deleted therapy); never overwrite a
+  shortened `expires_at` when a recording becomes available (take the earlier); the retention sweep uses
+  `RecordingComplaintHold::scopeHolding` and so enforces the hold (with its cap) for every recording, not only a deleted
+  therapy's.
+

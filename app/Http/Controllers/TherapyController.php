@@ -181,16 +181,23 @@ class TherapyController extends Controller
     public function deleteTherapy(Request $request)
     {
         try {
-            TherapyService::new()->deleteTherapy(
-                CreateTherapyDTO::new()->fromArray([
-                    'user' => $request->user(),
-                    'therapy' => Therapy::find($request->route('therapyId')),
-                    // SCRUM-491: only an administrator's counts (DeleteTherapyAction).
-                    'deleteRecordingsNow' => $request->boolean('deleteRecordingsNow'),
-                ])
-            );
+            TherapyService::new()->deleteTherapy($dto = CreateTherapyDTO::new()->fromArray([
+                'user' => $request->user(),
+                'therapy' => Therapy::find($request->route('therapyId')),
+                // SCRUM-491: only an administrator's counts (DeleteTherapyAction).
+                'deleteRecordingsNow' => $request->boolean('deleteRecordingsNow'),
+            ]));
 
-            return $this->successResponse($request, ['status' => true], Redirect::route('home'));
+            // SCRUM-491 (security review M3): tell them when an open complaint keeps some recordings for now.
+            $kept = $dto->recordingsKeptForComplaint
+                ? __('therapy.recordings.kept_after_delete', ['days' => config('video.recording.deleted_therapy_retention_days')])
+                : null;
+
+            return $this->successResponse(
+                $request,
+                ['status' => true, ...($kept ? ['recordingsKeptMessage' => $kept] : [])],
+                Redirect::route('home')->with($kept ? ['successAlert' => $kept] : []),
+            );
         } catch (Throwable $th) {
             return $this->failureResponse($request, $th);
         }

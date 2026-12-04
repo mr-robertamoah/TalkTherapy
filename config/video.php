@@ -74,6 +74,11 @@ return [
         // deletion -- and not deleted while the complaint stays open. 1-30; anything else is the default of 7.
         'deleted_therapy_retention_days' => ($recordingDeletedTherapyDays = (int) env('RECORDING_DELETED_THERAPY_RETENTION_DAYS', 7)) >= 1 && $recordingDeletedTherapyDays <= 30 ? $recordingDeletedTherapyDays : 7,
 
+        // SCRUM-491 (security review M3, the user's decision): the longest an open complaint may keep a recording past the
+        // moment it was due to be deleted (App\Support\RecordingComplaintHold); after that it goes even while the
+        // complaint is open. 1-365; anything else is the default of 90.
+        'complaint_hold_max_days' => ($recordingHoldDays = (int) env('RECORDING_COMPLAINT_HOLD_MAX_DAYS', 90)) >= 1 && $recordingHoldDays <= 365 ? $recordingHoldDays : 90,
+
         // SCRUM-491 (review): how many times the counsellor may ask to record in one session (every request counts,
         // whatever became of it), so a client who doesn't agree isn't asked over and over. 1-10; anything else is the
         // default of 3. After a request runs out unanswered, the next ask also waits one consent window.
