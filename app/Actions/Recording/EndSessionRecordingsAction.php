@@ -7,13 +7,21 @@ use App\Enums\SessionRecordingDeletionReasonEnum;
 use App\Enums\SessionRecordingStatusEnum;
 use App\Jobs\EndSessionRecordingsJob;
 use App\Models\SessionRecording;
+use App\Support\RecordingComplaintHold;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
 
 // SCRUM-491 (TT-3.4d, review): every recording of one session is stopped -- and, with a deletion reason, deleted
 // through the one delete path. Used when someone withdraws (consent_withdrawn), when the therapy is deleted
-// (therapy_deleted), and (stop only) when the session ends or is deleted. Never asks SessionRecordingFeature::isOn():
+// (therapy_deleted, or admin_deleted when an administrator asked for the recordings to go now), and (stop only) when
+// the session ends or is deleted.
+//
+// The user's decision (2026-12-04): therapy_deleted gives way to a complaint. While the session has an open complaint
+// (RecordingComplaintHold, checked when it runs) its recordings are only stopped and kept -- marked
+// kept_after_therapy_deletion_at, their expiry brought forward to at most video.recording.deleted_therapy_retention_days
+// from now -- and deleted at that expiry once no complaint holds them (the reconciler, then TT-3.4f's sweep).
+// consent_withdrawn and admin_deleted never wait for a complaint. Never asks SessionRecordingFeature::isOn():
 // stopping and deleting are the safe direction. Runs from the queue (EndSessionRecordingsJob,
 // DeleteWithdrawnSessionRecordingsJob) and the reconciler, never inside a database transaction, since it calls the
 // provider; the reconciler is its backstop.
@@ -85,6 +93,12 @@ class EndSessionRecordingsAction extends Action
             return true;
         }
 
+        if ($deleteWith === SessionRecordingDeletionReasonEnum::therapy_deleted && RecordingComplaintHold::isHeld($recording->session_id)) {
+            $this->keepForComplaint($recording);
+
+            return true;
+        }
+
         try {
             DeleteSessionRecordingAction::new()->execute($recording, $deleteWith);
 
@@ -96,5 +110,20 @@ class EndSessionRecordingsAction extends Action
 
             return false;
         }
+    }
+
+    // A deleted therapy's recording under an open complaint: kept, its expiry no later than the deleted-therapy window
+    // (or its normal retention, if that ends sooner). Once only -- the window runs from the deletion.
+    private function keepForComplaint(SessionRecording $recording): void
+    {
+        $retention = $recording->expires_at ?? now()->addDays((int) config('video.recording.retention_days'));
+        $window = now()->addDays((int) config('video.recording.deleted_therapy_retention_days'));
+
+        SessionRecording::query()
+            ->whereKey($recording->id)
+            ->whereNull('kept_after_therapy_deletion_at')
+            ->update(['kept_after_therapy_deletion_at' => now(), 'expires_at' => $retention->lt($window) ? $retention : $window]);
+
+        $recording->refresh();
     }
 }

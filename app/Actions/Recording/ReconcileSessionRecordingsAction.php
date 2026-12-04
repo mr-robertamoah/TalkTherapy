@@ -16,6 +16,7 @@ use App\Models\Therapy;
 use App\Models\VideoSession;
 use App\Services\Daily\DailyRecordingProvider;
 use App\Services\Recording\RecordingProviders;
+use App\Support\RecordingComplaintHold;
 use App\Support\SchedulerOnce;
 use App\Support\SessionRecordingFeature;
 use Illuminate\Http\Client\RequestException;
@@ -58,7 +59,9 @@ use Throwable;
 //    the delayed ExpireSessionRecordingRequestJob). No provider call.
 // b. Backstops to the queued jobs, each recording's provider calls counted in the run's budget (devops R2):
 //    a recording not yet deleted in a session where someone withdrew is stopped and deleted (consent_withdrawn); one
-//    whose therapy was deleted likewise (therapy_deleted); and one still asked for, starting or running whose session
+//    whose therapy was deleted likewise (therapy_deleted) -- unless an open complaint holds it (RecordingComplaintHold,
+//    the user's decision): then it is stopped and kept once (kept_after_therapy_deletion_at, expiry brought forward),
+//    and deleted here when that expiry has passed and no complaint holds it; and one still asked for, starting or running whose session
 //    is no longer in progress (not in_session / in_session_confirmation), was deleted, or whose therapy was deleted is
 //    stopped (security review H1/M1).
 class ReconcileSessionRecordingsAction extends Action
@@ -92,7 +95,7 @@ class ReconcileSessionRecordingsAction extends Action
         'adopted' => 0, 'unknownDiscarded' => 0, 'unstoppable' => 0, 'foreignIgnored' => 0, 'ambiguous' => 0,
         'providerCopiesDeleted' => 0, 'stoppedSwitchedOff' => 0, 'settled' => 0, 'awaitingProvider' => 0, 'failed' => 0,
         'roomsSecured' => 0, 'expired' => 0, 'withdrawnDeleted' => 0, 'therapyDeleted' => 0, 'stoppedSessionOver' => 0,
-        'backstopSkipped' => 0, 'errors' => 0,
+        'backstopSkipped' => 0, 'keptForComplaint' => 0, 'errors' => 0,
     ];
 
     /** @var list<int> recordings whose provider copy was found still running this run */
@@ -168,7 +171,13 @@ class ReconcileSessionRecordingsAction extends Action
             ->whereColumn('session_recording_consents.session_id', 'session_recordings.session_id')
             ->where('decision', SessionRecordingConsentDecisionEnum::withdraw->value)), SessionRecordingDeletionReasonEnum::consent_withdrawn);
 
-        $this->endEach('therapyDeleted', fn () => $notDeleted()->whereHas('session', $trashedTherapy), SessionRecordingDeletionReasonEnum::therapy_deleted);
+        // The user's decision: a deleted therapy's recordings are deleted unless a complaint holds them -- then they are
+        // kept (marked) once, and deleted at their brought-forward expiry when no complaint holds them any more.
+        $this->endEach('therapyDeleted', fn () => $notDeleted()
+            ->whereHas('session', $trashedTherapy)
+            ->where(fn ($query) => $query
+                ->whereNull('kept_after_therapy_deletion_at')
+                ->orWhere(fn ($query) => RecordingComplaintHold::scope($query->where('expires_at', '<=', now()), held: false))), SessionRecordingDeletionReasonEnum::therapy_deleted);
 
         $this->endEach('stoppedSessionOver', fn () => SessionRecording::query()
             ->whereIn('status', SessionRecordingStatusEnum::valuesOf([
@@ -219,7 +228,8 @@ class ReconcileSessionRecordingsAction extends Action
                 }
 
                 if ($ended) {
-                    $this->counts[$count]++;
+                    // A deleted therapy's recording kept because a complaint holds it (EndSessionRecordingsAction).
+                    $this->counts[$deleteWith && $recording->fresh()?->status !== SessionRecordingStatusEnum::deleted ? 'keptForComplaint' : $count]++;
                     Cache::store(config('cache.scheduler_store'))->forget($this->backstopFailureKey($recording));
                 } else {
                     $this->counts['errors']++;

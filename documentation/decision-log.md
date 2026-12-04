@@ -15498,7 +15498,7 @@ SCRUM-491 security re-check lows:
   asked for one of its recordings -- so a counsellor assigned to the therapy later can't withdraw for, and so delete,
   past sessions they weren't in; the counsellor who was there always asked for the recording. A current counsellor
   of a session with no recording can't withdraw (there is nothing to withdraw).
-- **Deleting a therapy deletes its recordings for good (L2, product decision, privacy-first).** Whoever deletes the
+- *Superseded by "Therapy deletion and complaints" below (the user, 2026-12-04).* **Deleting a therapy deletes its recordings for good (L2, product decision, privacy-first).** Whoever deletes the
   therapy -- the client or an administrator -- every recording of its sessions is deleted permanently
   (`therapy_deleted`); restoring the therapy does **not** bring them back. The reconciler's `therapyDeleted` step acts
   on any soft-deleted therapy, so any future soft-delete path (an admin tool, account erasure) triggers the deletion
@@ -15513,4 +15513,44 @@ SCRUM-491 security re-check lows:
   after the last failure (scheduler cache store, as the missing-listing count), then retried.
 - **`recording_status_version` is in `Session::$hidden`** -- the join payload and the broadcasts read it explicitly;
   nothing else serialises it.
+
+SCRUM-491 therapy deletion and complaints (the user's decisions, 2026-12-04 -- supersede the L2 entry above):
+
+- **Deleting a therapy no longer always deletes its recordings.** For each session's recordings not yet deleted: with
+  no open complaint about the session, they are stopped and deleted now (`therapy_deleted`), as before. With one,
+  they are kept: a working one is stopped normally (kept, so it goes on to `processing`), and the expiry is brought
+  forward to `min(expires_at -- or now + retention_days if not set yet --, now + deleted_therapy_retention_days)`
+  (`RECORDING_DELETED_THERAPY_RETENTION_DAYS`, default 7, valid 1-30, anything else 7, same parse as the other day
+  settings). They are deleted at that expiry unless the complaint is still open. The complaint check runs when the
+  queued job runs (`EndSessionRecordingsAction::endOne`), not only when the therapy is deleted.
+- **New column `session_recordings.kept_after_therapy_deletion_at`** (migration `2026_12_22_100002`), set once when a
+  recording is kept this way. Judgment call: without it the reconciler's `therapyDeleted` backstop can't tell "a
+  deleted therapy's recording nobody has dealt with" (delete now, unless held) from "one kept for a complaint" (leave
+  to its brought-forward expiry), and would delete a kept recording the moment its complaint closed -- before its
+  expiry, contrary to the decision. The backstop now takes a deleted therapy's recordings that are either unmarked
+  (held ones are kept and marked, the rest deleted) or marked, past `expires_at` and no longer held (deleted). Until
+  TT-3.4f's retention sweep exists, that backstop is what deletes kept recordings at their expiry. New count:
+  `keptForComplaint`.
+- **Administrator checkbox.** When an administrator deletes an individual therapy, the delete dialog
+  (`UnifiedTherapy.vue`, solid bordered panel, `lang/en/therapy.php` -- a new main-bundle group, no collision) offers
+  "Also delete this therapy's recordings now"; ticked, every recording of its sessions is deleted at once, complaint
+  or not, with the new reason `admin_deleted`. `deleteRecordingsNow` (CreateTherapyDTO) counts only when the user is
+  an administrator (`DeleteTherapyAction`); anyone else's is ignored (tested). Judgment call: shown to every
+  administrator on every individual therapy, not only when recordings exist -- the page has no recording data, and
+  ticking it with none is harmless. Not on group therapies (never recorded). There is no admin audit table for
+  deletions (`admin_content_accesses` is for reads), so the choice is logged: `Log::notice('An administrator deleted a
+  therapy's session recordings with the therapy.')` with `admin_user_id`, `therapy_id`, `session_ids`. If that queued
+  delete fails every try, the reconciler's backstop applies the complaint rule instead (it can't know the
+  administrator's choice) -- the recording is then kept, not deleted, which is the safe way round for a complaint.
+- **Complaint hold for all recordings: `App\Support\RecordingComplaintHold`.** "Open complaint" = a row in `reports`
+  with `status` `open` or `under_review` (`ReportStatusEnum::isActive()`, the same states that unlock confidential
+  messages) whose `reportable` is the session itself or the individual therapy it belongs to. Unlike
+  `ResolveReportUnlockScopeAction` it doesn't require the report to name a reported person, and it resolves the
+  subject including deleted sessions and therapies (the case it exists for). Reports about a person, a post or a
+  discussion don't hold anything. `isHeld(Session|int)` for one session, `scope($recordings, held: bool)` for a
+  `session_recordings` query. A held recording is never deleted by expiry, retention or the therapy-deletion rule
+  while the complaint is open; once every such report is resolved or dismissed, normal expiry applies (already past
+  it: deleted on the next sweep). **Withdrawal and the administrator's checkbox override the hold** -- the client's
+  withdrawal is their right (the user's decision). **Rule for TT-3.4f (SCRUM-493): the retention sweep must use
+  `RecordingComplaintHold` (the scope form) and skip held recordings.**
 

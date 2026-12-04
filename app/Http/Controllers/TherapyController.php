@@ -185,6 +185,8 @@ class TherapyController extends Controller
                 CreateTherapyDTO::new()->fromArray([
                     'user' => $request->user(),
                     'therapy' => Therapy::find($request->route('therapyId')),
+                    // SCRUM-491: only an administrator's counts (DeleteTherapyAction).
+                    'deleteRecordingsNow' => $request->boolean('deleteRecordingsNow'),
                 ])
             );
 

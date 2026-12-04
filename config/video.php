@@ -69,6 +69,11 @@ return [
         // typo) is the default of 120.
         'consent_window_seconds' => ($recordingWindow = (int) env('RECORDING_CONSENT_WINDOW_SECONDS', 120)) >= 30 && $recordingWindow <= 600 ? $recordingWindow : 120,
 
+        // SCRUM-491 (the user's decision): when a therapy is deleted while a session of it has an open complaint
+        // (App\Support\RecordingComplaintHold), that session's recordings are kept for at most this many days from the
+        // deletion -- and not deleted while the complaint stays open. 1-30; anything else is the default of 7.
+        'deleted_therapy_retention_days' => ($recordingDeletedTherapyDays = (int) env('RECORDING_DELETED_THERAPY_RETENTION_DAYS', 7)) >= 1 && $recordingDeletedTherapyDays <= 30 ? $recordingDeletedTherapyDays : 7,
+
         // SCRUM-491 (review): how many times the counsellor may ask to record in one session (every request counts,
         // whatever became of it), so a client who doesn't agree isn't asked over and over. 1-10; anything else is the
         // default of 3. After a request runs out unanswered, the next ask also waits one consent window.

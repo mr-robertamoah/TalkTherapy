@@ -27,6 +27,8 @@ import DiscussionModal from '@/Components/DiscussionModal.vue'
 import ProposeSessionScheduleModal from '@/Components/ProposeSessionScheduleModal.vue'
 import SessionScheduleCounterOfferModal from '@/Components/SessionScheduleCounterOfferModal.vue'
 import SessionAttendanceSection from '@/Components/SessionAttendanceSection.vue'
+import Checkbox from '@/Components/Checkbox.vue'
+import { t } from '@/Support/i18n'
 
 import useTherapyState from '@/Composables/useTherapyState'
 import useModal from '@/Composables/useModal'
@@ -157,6 +159,10 @@ const searchedCounsellors = ref([])
 const selectedCounsellors = ref([])
 const page = ref(1)
 const therapyForm = useForm({})
+// SCRUM-491: an administrator deleting an individual therapy may also have its session recordings deleted at once,
+// even under an open complaint (the server ignores the flag from anyone else).
+const deleteForm = useForm({ deleteRecordingsNow: false })
+const computedCanDeleteRecordingsNow = computed(() => props.therapyType === 'individual' && !!usePage().props.auth.user?.isAdmin)
 
 // Computed properties
 const computedCanParticipate = computed(() => {
@@ -751,7 +757,9 @@ async function deleteTherapy() {
   const routeName = props.therapyType === 'individual' ? 'therapies.delete' : 'group.therapies.delete'
   const paramName = props.therapyType === 'individual' ? 'therapyId' : 'groupTherapyId'
   
-  therapyForm.delete(route(routeName, { [paramName]: computedTherapy.value.id }), {
+  deleteForm
+    .transform((data) => (computedCanDeleteRecordingsNow.value ? data : {}))
+    .delete(route(routeName, { [paramName]: computedTherapy.value.id }), {
     onStart: () => setLoader("delete"),
     onFinish: () => endLoader(),
     // SCRUM-379: Inertia's onError gets the errors object; the refusal reason is its `alert`.
@@ -1133,6 +1141,17 @@ function reportCreated(report) {
               >
                 Are you sure you want to delete this {{ therapyType }} therapy?
               </div>
+
+              <label
+                v-if="computedCanDeleteRecordingsNow"
+                class="flex items-start gap-2 w-[90%] mx-auto my-2 p-3 rounded-md border border-gray-200 bg-white text-sm text-gray-700"
+              >
+                <Checkbox v-model:checked="deleteForm.deleteRecordingsNow" class="mt-0.5 shrink-0" />
+                <span>
+                  <span class="block font-semibold">{{ t('therapy.delete.recordings_now') }}</span>
+                  <span class="block text-xs text-gray-500">{{ t('therapy.delete.recordings_now_hint') }}</span>
+                </span>
+              </label>
             </div>
 
             <div class="flex space-x-2 justify-end items-center w-full p-2">

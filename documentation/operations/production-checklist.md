@@ -260,6 +260,10 @@ Check every item before going live.
   - A request's expiry is a delayed queue job (`ExpireSessionRecordingRequestJob`), so the queue worker must run;
     `recordings:reconcile` sweeps up any it missed (and deletes the recordings of any session where someone withdrew
     but the delete failed).
+  - `RECORDING_DELETED_THERAPY_RETENTION_DAYS` (1-30, default 7): when a therapy is deleted while a session of it has
+    an open complaint, that session's recordings are kept at most this long, and not deleted while the complaint is
+    open. An administrator can tick "Also delete this therapy's recordings now" when deleting a therapy. Migration
+    `2026_12_22_100002` adds one nullable column (`session_recordings.kept_after_therapy_deletion_at`).
   - `RECORDING_MAX_ASKS_PER_SESSION` (1-10, default 3): how many times a counsellor may ask to record in one session
     (plus a wait of one consent window after a request runs out). Safe at the default.
   - Withdrawals, session ends and therapy deletions queue their provider work (`DeleteWithdrawnSessionRecordingsJob`,

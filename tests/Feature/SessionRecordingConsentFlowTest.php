@@ -10,6 +10,7 @@ use App\Actions\Video\EnsureVideoIsAvailableForSessionAction;
 use App\Actions\Video\RemovePersonFromLiveCallsAction;
 use App\DTOs\CreateTherapyDTO;
 use App\Enums\AdministratorTypeEnum;
+use App\Enums\ReportStatusEnum;
 use App\Enums\SessionRecordingConsentDecisionEnum;
 use App\Enums\SessionRecordingDeletionReasonEnum;
 use App\Enums\SessionRecordingStatusEnum;
@@ -34,7 +35,9 @@ use App\Models\User;
 use App\Models\VideoSession;
 use App\Models\VideoSessionParticipant;
 use App\Services\Fake\FakeRecordingProvider;
+use App\Support\RecordingComplaintHold;
 use Illuminate\Broadcasting\PrivateChannel;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
@@ -1114,3 +1117,179 @@ test('the session\'s recording version never goes out with the session', functio
 
     expect($f['session']->fresh()->toArray())->not->toHaveKey('recording_status_version');
 });
+
+// --- The user's decision: complaints hold recordings; therapy deletion and the admin's choice -------------------------
+
+function srcfComplaint(Model $about, ReportStatusEnum $status = ReportStatusEnum::open): Report
+{
+    $report = new Report(['description' => 'A complaint.', 'data' => []]);
+    $report->addedby()->associate(User::factory()->adult()->create());
+    $report->reportable()->associate($about);
+    $report->save();
+    $report->forceFill(['status' => $status->value])->save();
+
+    return $report;
+}
+
+function srcfDeleteTherapy(array $f, User $as, bool $deleteRecordingsNow = false)
+{
+    return test()->actingAs($as)->delete(route('therapies.delete', ['therapyId' => $f['therapy']->id]), ['deleteRecordingsNow' => $deleteRecordingsNow]);
+}
+
+test('a complaint holds a session\'s recordings while it is open or under review, about the session or its therapy', function (Closure $about, ReportStatusEnum $status, bool $held) {
+    $f = srcfSession();
+    srcfComplaint($about($f), $status);
+
+    expect(RecordingComplaintHold::isHeld($f['session']))->toBe($held)
+        ->and(RecordingComplaintHold::isHeld($f['session']->id))->toBe($held);
+})->with([
+    'the session, open' => [fn (array $f) => $f['session'], ReportStatusEnum::open, true],
+    'the session, under review' => [fn (array $f) => $f['session'], ReportStatusEnum::under_review, true],
+    'the session, resolved' => [fn (array $f) => $f['session'], ReportStatusEnum::resolved, false],
+    'the session, dismissed' => [fn (array $f) => $f['session'], ReportStatusEnum::dismissed, false],
+    'the therapy, open' => [fn (array $f) => $f['therapy'], ReportStatusEnum::open, true],
+    'another session, open' => [fn () => srcfSession()['session'], ReportStatusEnum::open, false],
+    'a person, open' => [fn (array $f) => $f['client'], ReportStatusEnum::open, false],
+]);
+
+test('the hold still applies once the therapy and the session are deleted, and its query form agrees', function () {
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::available);
+    srcfComplaint($f['therapy']);
+    $f['session']->delete();
+    $f['therapy']->delete();
+
+    expect(RecordingComplaintHold::isHeld($f['session']->id))->toBeTrue()
+        ->and(RecordingComplaintHold::scope(SessionRecording::query())->pluck('id')->all())->toBe([$recording->id])
+        ->and(RecordingComplaintHold::scope(SessionRecording::query(), held: false)->count())->toBe(0);
+});
+
+test('deleting a therapy with no open complaint deletes its recordings now', function () {
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::available);
+    srcfComplaint($f['session'], ReportStatusEnum::resolved);
+
+    srcfDeleteTherapy($f, $f['client']);
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted)
+        ->and($recording->fresh()->deletion_reason)->toBe(SessionRecordingDeletionReasonEnum::therapy_deleted);
+});
+
+test('deleting a therapy under an open complaint keeps the session\'s recordings, stopped, with a shorter expiry', function () {
+    $f = srcfSession();
+    $recording = srcfAsked($f);
+    srcfBothAgree($f, $recording);
+    $available = srcfRecordingIn($f, SessionRecordingStatusEnum::available, ['expires_at' => now()->addDays(2), 'video_session_id' => VideoSession::create(['session_id' => $f['session']->id, 'provider' => 'fake', 'provider_room_id' => 'old', 'started_at' => now()->subHour(), 'ended_at' => now()->subHour()])->id]);
+    srcfComplaint($f['session']);
+
+    srcfDeleteTherapy($f, $f['client']);
+
+    $recording->refresh();
+    expect($recording->status)->toBe(SessionRecordingStatusEnum::processing)
+        ->and(srcfFake()->stopped)->toBe([$recording->id])
+        ->and($recording->kept_after_therapy_deletion_at)->not->toBeNull()
+        ->and($recording->expires_at->timestamp)->toBe(now()->addDays(7)->timestamp)
+        // Its own expiry was already sooner: kept.
+        ->and($available->fresh()->expires_at->timestamp)->toBe(now()->addDays(2)->timestamp)
+        ->and($available->fresh()->status)->toBe(SessionRecordingStatusEnum::available);
+
+    // The reconciler leaves them alone while the complaint is open, even past their expiry.
+    $this->travel(8)->days();
+    ReconcileSessionRecordingsAction::new()->execute();
+    expect($recording->fresh()->status)->not->toBe(SessionRecordingStatusEnum::deleted)
+        ->and($available->fresh()->status)->toBe(SessionRecordingStatusEnum::available);
+});
+
+test('once the complaint is closed, a kept recording goes at its expiry -- not before', function () {
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::available);
+    $complaint = srcfComplaint($f['session']);
+    srcfDeleteTherapy($f, $f['client']);
+    expect($recording->fresh()->kept_after_therapy_deletion_at)->not->toBeNull();
+
+    $complaint->forceFill(['status' => ReportStatusEnum::resolved->value])->save();
+    $counts = ReconcileSessionRecordingsAction::new()->execute();
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available)
+        ->and($counts['therapyDeleted'])->toBe(0);
+
+    $this->travel(7)->days();
+    $this->travel(2)->minutes();
+    $counts = ReconcileSessionRecordingsAction::new()->execute();
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted)
+        ->and($recording->fresh()->deletion_reason)->toBe(SessionRecordingDeletionReasonEnum::therapy_deleted)
+        ->and($counts['therapyDeleted'])->toBe(1);
+});
+
+test('the reconciler\'s therapy-deleted backstop keeps a held recording instead of deleting it', function () {
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::available);
+    srcfComplaint($f['therapy']);
+    // Deleted without the action (a path with no hook): only the reconciler acts.
+    $f['therapy']->delete();
+
+    $counts = ReconcileSessionRecordingsAction::new()->execute();
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available)
+        ->and($recording->fresh()->kept_after_therapy_deletion_at)->not->toBeNull()
+        ->and($counts['keptForComplaint'])->toBe(1)
+        ->and(ReconcileSessionRecordingsAction::new()->execute()['keptForComplaint'])->toBe(0);
+});
+
+test('an administrator\'s "delete the recordings now" deletes them despite an open complaint', function () {
+    Log::spy();
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::available);
+    srcfComplaint($f['session']);
+    $admin = srcfAdmin();
+
+    srcfDeleteTherapy($f, $admin, deleteRecordingsNow: true);
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted)
+        ->and($recording->fresh()->deletion_reason)->toBe(SessionRecordingDeletionReasonEnum::admin_deleted);
+    Log::shouldHaveReceived('notice')->withArgs(fn ($message, $context) => str_contains($message, 'An administrator deleted') && $context['admin_user_id'] === $admin->id)->once();
+});
+
+test('"delete the recordings now" from anyone but an administrator is ignored', function () {
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::available);
+    srcfComplaint($f['session']);
+
+    srcfDeleteTherapy($f, $f['client'], deleteRecordingsNow: true);
+
+    expect($f['therapy']->fresh()->trashed())->toBeTrue()
+        ->and($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available)
+        ->and($recording->fresh()->kept_after_therapy_deletion_at)->not->toBeNull();
+});
+
+test('an administrator deleting without the box ticked follows the complaint rule', function () {
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::available);
+    srcfComplaint($f['session']);
+
+    srcfDeleteTherapy($f, srcfAdmin());
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available);
+});
+
+test('withdrawal deletes at once even under an open complaint', function () {
+    $f = srcfSession();
+    $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::available);
+    srcfComplaint($f['session']);
+
+    srcfWithdraw($f, $f['client'])->assertOk();
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted)
+        ->and($recording->fresh()->deletion_reason)->toBe(SessionRecordingDeletionReasonEnum::consent_withdrawn);
+});
+
+test('the deleted-therapy window comes from config, bounded', function (string $value, int $expected) {
+    putenv("RECORDING_DELETED_THERAPY_RETENTION_DAYS={$value}");
+
+    try {
+        $config = (require base_path('config/video.php'))['recording'];
+    } finally {
+        putenv('RECORDING_DELETED_THERAPY_RETENTION_DAYS');
+    }
+
+    expect($config['deleted_therapy_retention_days'])->toBe($expected);
+})->with([['', 7], ['14', 14], ['0', 7], ['31', 7], ['a week', 7]]);
