@@ -195,7 +195,8 @@ class TherapyController extends Controller
             return $this->successResponse(
                 $request,
                 ['status' => true, ...($kept ? ['recordingsKeptMessage' => $kept] : [])],
-                Redirect::route('home')->with($kept ? ['successAlert' => $kept] : []),
+                // Flashed for the page they land on (home); the therapy page they left can't show it.
+                Redirect::route('home')->with('successAlert', $kept ?? __('therapy.delete.done')),
             );
         } catch (Throwable $th) {
             return $this->failureResponse($request, $th);

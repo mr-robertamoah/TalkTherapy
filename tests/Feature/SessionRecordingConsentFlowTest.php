@@ -25,6 +25,7 @@ use App\Jobs\StartSessionRecordingJob;
 use App\Jobs\StopSessionRecordingJob;
 use App\Models\Administrator;
 use App\Models\Counsellor;
+use App\Models\GroupTherapy;
 use App\Models\Guardianship;
 use App\Models\Report;
 use App\Models\Session;
@@ -470,6 +471,8 @@ test('a request without both agreements ends at its expiry the same way whether 
     // A client's "Don't record" sends nothing, so their side is the same in both; what differs is only whether the
     // counsellor agreed. Neither the outcome, its timing nor the broadcasts may differ.
     $outcome = function (bool $counsellorAgrees) {
+        // Frozen to a whole second, so a real second ticking over mid-test can't shift the measured timing.
+        test()->freezeSecond();
         $f = srcfSession();
         Event::fake([SessionRecordingChangedEvent::class]);
         $recording = srcfAsked($f);
@@ -1444,7 +1447,7 @@ test('whoever deletes a therapy is told when a complaint keeps some recordings',
     $g = srcfSession();
     srcfRecordingIn($g, SessionRecordingStatusEnum::available);
     $this->actingAs($g['client'])->delete(route('therapies.delete', ['therapyId' => $g['therapy']->id]))
-        ->assertRedirect(route('home'))->assertSessionMissing('successAlert');
+        ->assertRedirect(route('home'))->assertSessionHas('successAlert', __('therapy.delete.done'));
 
     $h = srcfSession();
     srcfRecordingIn($h, SessionRecordingStatusEnum::available);
@@ -1477,4 +1480,12 @@ test('keeping a recording for a complaint is logged with the report ids and the 
     srcfDeleteTherapy($f, $f['client']);
 
     Log::shouldHaveReceived('info')->withArgs(fn ($message, $context = []) => str_contains($message, 'kept because of an open complaint') && $context['report_ids'] === [$complaint->id] && isset($context['expires_at']))->once();
+});
+
+test('deleting a group therapy flashes its success message for the page the owner lands on', function () {
+    $owner = User::factory()->adult()->create();
+    $group = GroupTherapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $owner->id]);
+
+    $this->actingAs($owner)->delete(route('group.therapies.delete', ['groupTherapyId' => $group->id]))
+        ->assertRedirect(route('home'))->assertSessionHas('successAlert', __('therapy.delete.group_done'));
 });

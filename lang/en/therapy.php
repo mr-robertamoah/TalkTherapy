@@ -11,6 +11,10 @@ return [
         'held_by_report' => 'Holding :count session recording|Holding :count session recordings',
     ],
     'delete' => [
+        // Shown on the page the person deleting lands on (home) -- the old client-side alert was set on the therapy
+        // page just before the redirect replaced it, so it never appeared.
+        'done' => 'Therapy deleted.',
+        'group_done' => 'Group therapy deleted.',
         // The therapy page, for an administrator who takes no part in it.
         'admin_action' => 'delete therapy',
         'admin_group_action' => 'delete group therapy',

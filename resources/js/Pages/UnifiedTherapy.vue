@@ -783,16 +783,9 @@ async function deleteTherapy() {
         show: true,
       })
     },
-    onSuccess: (res) => {
-
-      setAlertData({
-        message: "Your therapy has been successfully deleted.",
-        type: "success",
-        show: true,
-        time: 4000,
-      })
-      closeModal()
-    },
+    // The server redirects home and flashes the success message there (successAlert); an alert set here was lost
+    // with this page.
+    onSuccess: () => closeModal(),
   })
 }
 
