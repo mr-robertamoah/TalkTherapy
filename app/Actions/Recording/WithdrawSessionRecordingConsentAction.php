@@ -47,12 +47,16 @@ class WithdrawSessionRecordingConsentAction extends Action
             throw new VideoException(EnsureVideoIsAvailableForSessionAction::NOT_ALLOWED_TO_JOIN, 422);
         }
 
-        // The user's decision (security review M1): under an open complaint only the client's withdrawal deletes at once.
-        $reportIds = RecordingComplaintHold::openReportIdsFor($session);
-        $deferred = $reportIds !== [] && ! $this->isClient($session, $user);
+        $reportIds = [];
+        $deferred = false;
 
-        DB::transaction(function () use ($session, $user, $deferred) {
+        DB::transaction(function () use ($session, $user, &$reportIds, &$deferred) {
             Session::withTrashed()->whereKey($session->id)->lockForUpdate()->get(['id']);
+
+            // The user's decision (security review M1): under an open complaint only the client's withdrawal deletes at
+            // once. Read under the lock (L3).
+            $reportIds = RecordingComplaintHold::openReportIdsFor($session);
+            $deferred = $reportIds !== [] && ! $this->isClient($session, $user);
 
             if (SessionRecordingConsent::currentFor($session->id, $user->id)?->decision !== SessionRecordingConsentDecisionEnum::withdraw) {
                 $latest = SessionRecording::query()->where('session_id', $session->id)->latest('id')->first();

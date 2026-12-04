@@ -56,6 +56,14 @@ function goToPage(url) {
     if (url) router.get(url, {}, { preserveScroll: true })
 }
 
+// Security review L2: a private therapy's name isn't listed -- open it to see it (recorded as an admin read).
+function displayName(therapy) {
+    if (!therapy.nameHidden) return therapy.name
+    return therapy.type === 'group'
+        ? t('therapy.admin.private_group_name', { id: therapy.id })
+        : t('therapy.admin.private_name', { id: therapy.id })
+}
+
 function formatDate(value) {
     return value ? new Date(value).toLocaleDateString() : '--'
 }
@@ -79,7 +87,7 @@ async function confirmDelete() {
     try {
         const response = await axios.delete(url, { data: offerRecordingsNow.value ? { deleteRecordingsNow: deleteRecordingsNow.value } : {} })
         deleting.value = null
-        setSuccessAlertData({ message: response.data?.recordingsKeptMessage || t('therapy.admin.deleted', { name: therapy.name }), time: 8000 })
+        setSuccessAlertData({ message: response.data?.recordingsKeptMessage || t('therapy.admin.deleted', { name: displayName(therapy) }), time: 8000 })
         router.reload({ only: ['therapies'] })
     } catch (error) {
         setFailedAlertData({ message: error.response?.data?.message || t('therapy.admin.delete_failed') })
@@ -116,24 +124,27 @@ async function confirmDelete() {
             <AdminTable :columns="columns" :caption="t('therapy.admin.title')" :empty="therapies.data.length === 0" :empty-text="t('therapy.admin.empty')">
                 <AdminRow v-for="therapy in therapies.data" :key="`${therapy.type}-${therapy.id}`">
                     <AdminCell :label="t('therapy.admin.columns.name')">
-                        <div class="font-medium text-gray-900">{{ therapy.name }}</div>
+                        <div class="font-medium" :class="therapy.nameHidden ? 'text-gray-600 italic' : 'text-gray-900'">{{ displayName(therapy) }}</div>
                     </AdminCell>
                     <AdminCell :label="type === 'group' ? t('therapy.admin.columns.owner') : t('therapy.admin.columns.people')">
-                        <template v-if="therapy.type === 'group'">{{ therapy.owner ?? '--' }}</template>
+                        <template v-if="therapy.type === 'group'">
+                            <span v-if="therapy.ownerHidden" class="italic text-gray-600">{{ t('therapy.admin.anonymous') }}</span>
+                            <span v-else>{{ therapy.owner ?? '--' }}</span>
+                        </template>
                         <template v-else>
                             <div>
-                                <span class="text-gray-500">{{ t('therapy.admin.client') }}</span>
-                                <span v-if="therapy.clientHidden" class="italic text-gray-600">{{ t('therapy.admin.anonymous') }}</span>
-                                <span v-else>{{ therapy.client ?? '--' }}</span>
+                                <span class="text-gray-500">{{ t('therapy.admin.client') }}</span>&nbsp;<span v-if="therapy.clientHidden" class="italic text-gray-600">{{ t('therapy.admin.anonymous') }}</span><span v-else>{{ therapy.client ?? '--' }}</span>
                             </div>
-                            <div><span class="text-gray-500">{{ t('therapy.admin.counsellor') }}</span> {{ therapy.counsellor ?? '--' }}</div>
+                            <div>
+                                <span class="text-gray-500">{{ t('therapy.admin.counsellor') }}</span>&nbsp;<span>{{ therapy.counsellor ?? '--' }}</span>
+                            </div>
                         </template>
                     </AdminCell>
-                    <AdminCell :label="t('therapy.admin.columns.status')" half><span class="lowercase">{{ therapy.status }}</span></AdminCell>
+                    <AdminCell :label="t('therapy.admin.columns.status')" half><span>{{ therapy.statusLabel }}</span></AdminCell>
                     <AdminCell :label="t('therapy.admin.columns.created')" half><span class="whitespace-nowrap">{{ formatDate(therapy.createdAt) }}</span></AdminCell>
                     <AdminCell actions>
-                        <AdminActionButton :href="therapy.url" :aria-label="t('therapy.admin.open_label', { name: therapy.name })">{{ t('therapy.admin.open') }}</AdminActionButton>
-                        <AdminActionButton tone="danger" :aria-label="t('therapy.admin.delete_label', { name: therapy.name })" @click="() => deleting = therapy">{{ t('therapy.admin.delete') }}</AdminActionButton>
+                        <AdminActionButton :href="therapy.url" :aria-label="t('therapy.admin.open_label', { name: displayName(therapy) })">{{ t('therapy.admin.open') }}</AdminActionButton>
+                        <AdminActionButton tone="danger" :aria-label="t('therapy.admin.delete_label', { name: displayName(therapy) })" @click="() => deleting = therapy">{{ t('therapy.admin.delete') }}</AdminActionButton>
                     </AdminCell>
                 </AdminRow>
             </AdminTable>
@@ -145,7 +156,7 @@ async function confirmDelete() {
     <Modal :show="!!deleting" max-width="lg" labelledby="therapy-delete-title" @close="() => deleting = null">
         <div v-if="deleting" class="p-4 sm:p-6 space-y-4">
             <h2 id="therapy-delete-title" class="text-lg font-semibold text-gray-900">{{ t('therapy.admin.confirm_title') }}</h2>
-            <p class="text-sm text-gray-700">{{ t('therapy.admin.confirm', { name: deleting.name }) }}</p>
+            <p class="text-sm text-gray-700">{{ t('therapy.admin.confirm', { name: displayName(deleting) }) }}</p>
 
             <label v-if="offerRecordingsNow" class="flex items-start gap-2 p-3 rounded-md border border-gray-200 bg-white text-sm text-gray-700">
                 <Checkbox v-model:checked="deleteRecordingsNow" class="mt-0.5 shrink-0" />

@@ -8,7 +8,9 @@ use App\DTOs\CreateTherapyDTO;
 use App\DTOs\GroupTherapyDTO;
 use App\Enums\SessionRecordingDeletionReasonEnum;
 use App\Enums\SessionRecordingStatusEnum;
+use App\Models\GroupTherapy;
 use App\Models\SessionRecording;
+use App\Models\Therapy;
 use App\Support\RecordingComplaintHold;
 use Illuminate\Support\Facades\Log;
 
@@ -17,6 +19,12 @@ class DeleteTherapyAction extends Action
     public function execute(CreateTherapyDTO|GroupTherapyDTO $dto)
     {
         $therapy = $dto::class == GroupTherapyDTO::class ? $dto->groupTherapy : $dto->therapy;
+
+        // SCRUM-491: decided before anything changes. An administrator "outside" the therapy is one it doesn't involve
+        // in oversight (TherapyTrait::involvesInOversight -- a participant, a guardian of its client or a member...;
+        // security review M1).
+        $outsideAdmin = (bool) $dto->user?->isAdmin() && ! $therapy->involvesInOversight($dto->user);
+        $adminDeletesNow = $this->adminDeletesNow($dto, $therapy, $outsideAdmin);
 
         $therapy->endSessions();
 
@@ -29,9 +37,8 @@ class DeleteTherapyAction extends Action
         // backstop -- except a session's under an open complaint, which are stopped and kept for a short while
         // (EndSessionRecordingsAction, therapy_deleted). An administrator who ticked "Also delete this therapy's
         // recordings now" has them all deleted at once, complaint or not (admin_deleted); the flag counts only from an
-        // administrator who takes no part in the therapy (security review L1: one who does can't use their admin role
-        // to delete the recording of their own sessions).
-        $adminDeletesNow = $this->adminDeletesNow($dto, $therapy);
+        // administrator the therapy doesn't involve (security review L1/M1: one it does can't use their admin role to
+        // delete the recordings of sessions they are close to).
         $reason = $adminDeletesNow ? SessionRecordingDeletionReasonEnum::admin_deleted : SessionRecordingDeletionReasonEnum::therapy_deleted;
 
         $recordings = SessionRecording::query()
@@ -45,16 +52,27 @@ class DeleteTherapyAction extends Action
             (clone $recordings)->whereNull('admin_delete_requested_at')->update([
                 'admin_delete_requested_at' => now(), 'admin_delete_requested_by' => $dto->user->id,
             ]);
-            Log::notice('An administrator deleted a therapy\'s session recordings with the therapy.', [
-                'admin_user_id' => $dto->user->id, 'therapy_id' => $therapy->id, 'session_ids' => $sessionIds->all(),
+        }
+
+        // Security review (M2 of the admin-deletion review): every deletion by an administrator outside the therapy is
+        // on record, either kind.
+        if ($outsideAdmin) {
+            Log::notice('An administrator deleted a therapy.', [
+                'admin_user_id' => $dto->user->id,
+                'therapy_type' => $therapy instanceof GroupTherapy ? 'group' : 'individual',
+                'therapy_id' => $therapy->id,
+                'recordings_deleted_now' => $adminDeletesNow,
+                'session_ids' => $adminDeletesNow ? $sessionIds->all() : [],
             ]);
         }
 
+        // Security review M3/L1: whoever deleted it is told (TherapyController) that some recordings are retained --
+        // only for those a hold really keeps (holds(), so past the cap they don't count).
+        $keptRecordings = (clone $recordings)->get();
         $sessionIds->each(fn (int $sessionId) => EndSessionRecordingsAction::queue($sessionId, $reason));
 
-        // Security review M3: whoever deleted it is told (TherapyController) that a complaint keeps some recordings.
         if ($dto instanceof CreateTherapyDTO) {
-            $dto->recordingsKeptForComplaint = ! $adminDeletesNow && $sessionIds->contains(fn (int $sessionId) => RecordingComplaintHold::isHeld($sessionId));
+            $dto->recordingsKeptForComplaint = ! $adminDeletesNow && $keptRecordings->contains(fn (SessionRecording $recording) => RecordingComplaintHold::holds($recording));
         }
 
         // TODO dispatch event to frontend
@@ -62,14 +80,14 @@ class DeleteTherapyAction extends Action
         return $therapy->refresh();
     }
 
-    private function adminDeletesNow(CreateTherapyDTO|GroupTherapyDTO $dto, $therapy): bool
+    private function adminDeletesNow(CreateTherapyDTO|GroupTherapyDTO $dto, Therapy|GroupTherapy $therapy, bool $outsideAdmin): bool
     {
         if (! $dto instanceof CreateTherapyDTO || ! $dto->deleteRecordingsNow || ! $dto->user?->isAdmin()) {
             return false;
         }
 
-        if ($therapy->isParticipant($dto->user)) {
-            Log::notice('An administrator who takes part in a therapy asked to delete its recordings with it; ignored.', [
+        if (! $outsideAdmin) {
+            Log::notice('An administrator involved in a therapy asked to delete its recordings with it; ignored.', [
                 'admin_user_id' => $dto->user->id, 'therapy_id' => $therapy->id,
             ]);
 

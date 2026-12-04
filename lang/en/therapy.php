@@ -4,8 +4,9 @@
 // administrator's therapies page and report page, and what the person deleting a therapy is told.
 return [
     'recordings' => [
-        // Told to whoever deleted the therapy (TherapyController); :days is RECORDING_DELETED_THERAPY_RETENTION_DAYS.
-        'kept_after_delete' => 'Therapy deleted. Session recordings under an open complaint are kept for up to :days days, or until the complaint is closed, and then deleted.',
+        // Told to whoever deleted the therapy (TherapyController) when a hold keeps some recordings -- deliberately
+        // neutral: it neither names a complaint nor promises a date.
+        'kept_after_delete' => 'Therapy deleted. Some session recordings are being retained for a review and will be deleted automatically.',
         // The administrator's report page: recordings this open report keeps from deletion.
         'held_by_report' => 'Holding :count session recording|Holding :count session recordings',
     ],
@@ -20,7 +21,7 @@ return [
     'admin' => [
         'title' => 'Therapies',
         'intro' => 'Every individual and group therapy. Open one to look at it, or delete it.',
-        'search' => 'Search by the therapy\'s name, or a client\'s or counsellor\'s name or username',
+        'search' => 'Search by a public therapy\'s name, or a client\'s or counsellor\'s name or username',
         'empty' => 'No therapies here.',
         'types' => [
             'individual' => 'individual',
@@ -37,6 +38,13 @@ return [
         'client' => 'Client:',
         'counsellor' => 'Counsellor:',
         'anonymous' => 'anonymous',
+        'private_name' => 'Private therapy #:id',
+        'private_group_name' => 'Private group therapy #:id',
+        'statuses' => [
+            'pending' => 'Pending',
+            'in_session' => 'In session',
+            'ended' => 'Ended',
+        ],
         'open' => 'Open',
         'open_label' => 'Open :name',
         'delete' => 'Delete',

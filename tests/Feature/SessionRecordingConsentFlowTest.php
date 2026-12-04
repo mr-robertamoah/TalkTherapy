@@ -1430,7 +1430,7 @@ test('an administrator who takes part in the therapy can\'t delete its recording
 
     expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available)
         ->and($recording->fresh()->admin_delete_requested_at)->toBeNull();
-    Log::shouldHaveReceived('notice')->withArgs(fn ($message) => str_contains($message, 'takes part in a therapy'))->once();
+    Log::shouldHaveReceived('notice')->withArgs(fn ($message) => str_contains($message, 'involved in a therapy'))->once();
 });
 
 test('whoever deletes a therapy is told when a complaint keeps some recordings', function () {

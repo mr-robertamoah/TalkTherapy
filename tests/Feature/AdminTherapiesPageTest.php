@@ -7,12 +7,14 @@ use App\Enums\SessionRecordingStatusEnum;
 use App\Models\Administrator;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
+use App\Models\Guardianship;
 use App\Models\Report;
 use App\Models\Session;
 use App\Models\SessionRecording;
 use App\Models\Therapy;
 use App\Models\User;
 use App\Models\VideoSession;
+use Illuminate\Support\Facades\Log;
 
 // SCRUM-491 (the user's decision 2026-12-04): the administrator's therapies page, from which a therapy is deleted
 // through its own delete route.
@@ -30,7 +32,7 @@ function atpTherapy(array $overrides = [], ?User $client = null, ?User $counsell
     return Therapy::factory()->create(array_merge([
         'addedby_type' => User::class, 'addedby_id' => $client->id,
         'counsellor_id' => Counsellor::factory()->create(['user_id' => $counsellorUser->id])->id,
-        'anonymous' => false,
+        'anonymous' => false, 'public' => true,
     ], $overrides));
 }
 
@@ -77,17 +79,17 @@ test('it lists individual therapies with only the client\'s and counsellor\'s us
     $client = User::factory()->adult()->create(['username' => 'atp_client']);
     $counsellorUser = User::factory()->adult()->create(['username' => 'atp_counsellor']);
     $first = atpTherapy(['name' => 'Oldest'], $client, $counsellorUser);
-    Therapy::factory()->count(15)->create(['anonymous' => false]);
+    Therapy::factory()->count(15)->create(['anonymous' => false, 'public' => true]);
 
     $rows = atpRows($this, atpAdmin());
 
     expect($rows['total'])->toBe(16)
         ->and($rows['data'])->toHaveCount(15)
         ->and(atpRows($this, atpAdmin(), ['page' => 2])['data'][0])->toMatchArray([
-            'id' => $first->id, 'type' => 'individual', 'name' => 'Oldest', 'client' => 'atp_client', 'counsellor' => 'atp_counsellor',
-            'clientHidden' => false, 'owner' => null, 'viewerTakesPart' => false,
+            'id' => $first->id, 'type' => 'individual', 'name' => 'Oldest', 'nameHidden' => false, 'client' => 'atp_client', 'counsellor' => 'atp_counsellor',
+            'clientHidden' => false, 'owner' => null, 'ownerHidden' => false, 'viewerTakesPart' => false,
         ])
-        ->and(array_keys($rows['data'][0]))->toBe(['id', 'type', 'name', 'status', 'createdAt', 'clientHidden', 'client', 'counsellor', 'owner', 'viewerTakesPart', 'url']);
+        ->and(array_keys($rows['data'][0]))->toBe(['id', 'type', 'name', 'nameHidden', 'status', 'statusLabel', 'createdAt', 'clientHidden', 'client', 'counsellor', 'ownerHidden', 'owner', 'viewerTakesPart', 'url']);
 });
 
 test('an anonymous therapy\'s client is neither shown nor found, and help chats aren\'t listed', function () {
@@ -112,7 +114,7 @@ test('the search matches the therapy\'s name, the client and the counsellor', fu
 
 test('groups are listed with whoever created them', function () {
     $owner = User::factory()->adult()->create(['username' => 'atp_owner']);
-    GroupTherapy::factory()->create(['name' => 'Circle', 'addedby_type' => User::class, 'addedby_id' => $owner->id]);
+    GroupTherapy::factory()->create(['name' => 'Circle', 'addedby_type' => User::class, 'addedby_id' => $owner->id, 'public' => true, 'anonymous' => false]);
     atpTherapy(['name' => 'Not a group']);
 
     $rows = atpRows($this, atpAdmin(), ['type' => 'group'])['data'];
@@ -162,4 +164,96 @@ test('an administrator can delete a group from the page', function () {
 test('the sidebar lists the therapies page under People', function () {
     $this->actingAs(atpAdmin())->get(route('administrator.therapies'))->assertOk()
         ->assertInertia(fn ($page) => $page->where('adminNavigation.1.items.2.route', 'administrator.therapies'));
+});
+
+// --- Security review of the admin page ---------------------------------------------------------------------------------
+
+test('a private therapy\'s name isn\'t listed and name search finds only public ones', function () {
+    atpTherapy(['name' => 'Secret circle', 'public' => false]);
+    atpTherapy(['name' => 'Secret but public']);
+
+    $rows = atpRows($this, atpAdmin())['data'];
+    $private = collect($rows)->firstWhere('nameHidden', true);
+
+    expect($private['name'])->toBeNull()
+        ->and(array_column(atpRows($this, atpAdmin(), ['search' => 'Secret'])['data'], 'name'))->toBe(['Secret but public']);
+});
+
+test('a group creator the group page hides is hidden here and never found by search', function (array $group, bool $anonymousMembership) {
+    $owner = User::factory()->adult()->create(['username' => 'atp_masked_owner']);
+    $therapy = GroupTherapy::factory()->create(array_merge(['name' => 'Masked', 'addedby_type' => User::class, 'addedby_id' => $owner->id, 'public' => true], $group));
+    if ($anonymousMembership) {
+        $therapy->users()->attach($owner->id, ['anonymous' => true, 'was_minor_at_join' => false]);
+    }
+
+    $row = atpRows($this, atpAdmin(), ['type' => 'group'])['data'][0];
+
+    expect($row['owner'])->toBeNull()
+        ->and($row['ownerHidden'])->toBeTrue()
+        ->and(atpRows($this, atpAdmin(), ['type' => 'group', 'search' => 'atp_masked_owner'])['data'])->toBe([]);
+})->with([
+    'an anonymous group' => [['anonymous' => true], false],
+    'the creator\'s own anonymous membership' => [['anonymous' => false], true],
+]);
+
+test('statuses are shown as words', function () {
+    atpTherapy(['status' => 'IN_SESSION']);
+
+    expect(atpRows($this, atpAdmin())['data'][0]['statusLabel'])->toBe('In session');
+});
+
+test('a guardian of the client counts as involved: listed as such, and "recordings now" is ignored and not offered', function () {
+    Log::spy();
+    $admin = atpAdmin();
+    $therapy = atpTherapy();
+    Guardianship::query()->create(['guardian_id' => $admin->id, 'ward_id' => $therapy->addedby_id]);
+    $recording = atpRecordingUnderComplaint($therapy);
+
+    expect(atpRows($this, $admin)['data'][0]['viewerTakesPart'])->toBeTrue();
+    $this->actingAs($admin)->get(route('therapies.get', ['therapyId' => $therapy->id]))
+        ->assertInertia(fn ($page) => $page->where('canDeleteRecordingsNow', false));
+
+    $this->actingAs($admin)->deleteJson(route('therapies.delete', ['therapyId' => $therapy->id]), ['deleteRecordingsNow' => true])->assertOk();
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available);
+    Log::shouldHaveReceived('notice')->withArgs(fn ($message) => str_contains($message, 'involved in a therapy'))->once();
+    Log::shouldNotHaveReceived('notice', [Mockery::on(fn ($message) => $message === 'An administrator deleted a therapy.'), Mockery::any()]);
+});
+
+test('the therapy page offers "recordings now" only to an administrator it doesn\'t involve', function () {
+    $therapy = atpTherapy();
+
+    $this->actingAs(atpAdmin())->get(route('therapies.get', ['therapyId' => $therapy->id]))
+        ->assertInertia(fn ($page) => $page->where('canDeleteRecordingsNow', true));
+    $this->actingAs($therapy->addedby)->get(route('therapies.get', ['therapyId' => $therapy->id]))
+        ->assertInertia(fn ($page) => $page->where('canDeleteRecordingsNow', false));
+});
+
+test('every deletion by an administrator outside the therapy is logged, either kind', function () {
+    Log::spy();
+    $admin = atpAdmin();
+    $group = GroupTherapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => User::factory()->adult()->create()->id]);
+    $therapy = atpTherapy();
+
+    $this->actingAs($admin)->deleteJson(route('group.therapies.delete', ['groupTherapyId' => $group->id]))->assertOk();
+    $this->actingAs($admin)->deleteJson(route('therapies.delete', ['therapyId' => $therapy->id]), ['deleteRecordingsNow' => true])->assertOk();
+
+    Log::shouldHaveReceived('notice')->withArgs(fn ($message, $context) => $message === 'An administrator deleted a therapy.'
+        && $context['therapy_type'] === 'group' && $context['therapy_id'] === $group->id && $context['recordings_deleted_now'] === false)->once();
+    Log::shouldHaveReceived('notice')->withArgs(fn ($message, $context) => $message === 'An administrator deleted a therapy.'
+        && $context['therapy_type'] === 'individual' && $context['therapy_id'] === $therapy->id && $context['recordings_deleted_now'] === true
+        && $context['admin_user_id'] === $admin->id)->once();
+});
+
+test('the person deleting is told neutrally, and only when a hold really keeps a recording', function () {
+    config(['video.recording.complaint_hold_max_days' => 1]);
+    $therapy = atpTherapy();
+    $recording = atpRecordingUnderComplaint($therapy);
+    // Past its expiry by more than the cap: the complaint can't keep it.
+    $recording->update(['expires_at' => now()->subDays(3)]);
+
+    $this->actingAs($therapy->addedby)->deleteJson(route('therapies.delete', ['therapyId' => $therapy->id]))
+        ->assertOk()->assertExactJson(['status' => true]);
+
+    expect(__('therapy.recordings.kept_after_delete'))->not->toContain('complaint');
 });

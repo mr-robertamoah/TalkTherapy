@@ -15619,3 +15619,30 @@ decision 2026-12-04):
   every server rule applies -- the complaint keep and its message (`recordingsKeptMessage`, shown as the success
   alert), the participant-admin rule -- then reloads the list.
 
+SCRUM-491 admin therapies review fixes (security review of the complaint-hold and admin-deletion commits):
+
+- **The list masks what the therapy's own pages mask (H1, L2 -- the user decided the privacy default).** A group's
+  creator is hidden (`ownerHidden`) whenever `GroupTherapy::isMaskedToOthers()` hides them -- an anonymous group, or
+  their own anonymous membership -- and the creator search only matches groups that are not anonymous and where the
+  creator has no current anonymous membership. A private therapy's name isn't listed ("Private therapy #id" /
+  "Private group therapy #id"), and name search matches public therapies only; an administrator opens a private
+  therapy to see it (recorded as an admin content read). An anonymous individual therapy's client stays hidden.
+  Statuses show as words (`therapy.admin.statuses.*`, computed server-side as `statusLabel`).
+- **"Involved" means `TherapyTrait::involvesInOversight()` (M1):** a participant, a guardian of the client or of a
+  member, a former member... It now decides `DeleteTherapyAction`'s "recordings now" rule (ignored, with a notice, for
+  an involved administrator), the list's `viewerTakesPart`, and the therapy page's checkbox -- now the server-computed
+  `canDeleteRecordingsNow` page prop instead of a client-side participant check.
+- **Every deletion by an administrator outside the therapy is logged (M2):** `Log::notice('An administrator deleted a
+  therapy.')` with `admin_user_id`, `therapy_type`, `therapy_id`, `recordings_deleted_now` and (when ticked) the
+  session ids -- for both kinds; it replaces the earlier recordings-only notice.
+- **What the person deleting is told is neutral (L1):** "Therapy deleted. Some session recordings are being retained for
+  a review and will be deleted automatically." -- it names no complaint and promises no date -- and only when a hold
+  really keeps a recording (`RecordingComplaintHold::holds()` per recording, so one past the cap doesn't count).
+- **The withdrawal reads the hold under its lock (L3).**
+- **Rules for TT-3.4f / playback (SCRUM-493, L4):** refuse playback of any recording with `withdrawal_pending_at`,
+  `kept_after_therapy_deletion_at` or `admin_delete_requested_at` set (the person who withdrew must not keep viewing
+  it). The retention sweep must handle `expires_at IS NULL`: `capReached()` treats "no due date" as nothing to cap, so
+  set a due date when a recording becomes available (and keep the earlier of any shortened one), or treat
+  `created_at` + retention as due. By design, a counsellor's withdrawal before any complaint exists deletes at once --
+  the hold only defers withdrawals made while a complaint is open.
+

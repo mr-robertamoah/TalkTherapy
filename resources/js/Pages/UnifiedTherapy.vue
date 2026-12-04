@@ -64,6 +64,8 @@ const props = defineProps({
   // 'former_member'), and whether the viewer left this group.
   preview: { default: null },
   isFormerMember: { type: Boolean, default: false },
+  // SCRUM-491: decided by the server (an administrator the therapy doesn't involve, guardians included).
+  canDeleteRecordingsNow: { type: Boolean, default: false },
 })
 
 // Initialize therapy state
@@ -162,7 +164,7 @@ const therapyForm = useForm({})
 // SCRUM-491: an administrator deleting an individual therapy may also have its session recordings deleted at once,
 // even under an open complaint (the server ignores the flag from anyone else).
 const deleteForm = useForm({ deleteRecordingsNow: false })
-const computedCanDeleteRecordingsNow = computed(() => props.therapyType === 'individual' && !!usePage().props.auth.user?.isAdmin && !computedIsParticipant.value)
+const computedCanDeleteRecordingsNow = computed(() => props.therapyType === 'individual' && props.canDeleteRecordingsNow)
 // Review L2: never carried over -- unticked whenever the delete dialog opens or closes.
 watch(() => modalData.value.show && modalData.value.type === 'delete', () => deleteForm.reset())
 
