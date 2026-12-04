@@ -21,4 +21,36 @@ return [
     // finish (App\Support\VideoJoinLock). Not an env setting: tests set it to 0.
     'join_lock_wait_seconds' => 10,
 
+    // SCRUM-29 (TT-3.4): session recording, audio only, 1:1 adult sessions only (EnsureRecordingIsAllowedForSessionAction).
+    // Changing any of these is a config change with its reasoning logged in documentation/decision-log.md.
+    'recording' => [
+        // Off until SCRUM-364's legal review covers the recording wording (the user's decision). Never read directly:
+        // App\Support\SessionRecordingFeature::isOn() also needs a supported provider and, outside local/testing,
+        // private object storage and the webhook secret.
+        'enabled' => filter_var(env('RECORDING_ENABLED', false), FILTER_VALIDATE_BOOL),
+
+        // Days a recording is kept once available, then deleted. 1-365; anything else (blank, 0, a typo) is the
+        // default, as EMAIL_STOP_RESTORE_DAYS, so a bad value never means "delete everything tomorrow".
+        'retention_days' => ($recordingDays = (int) env('RECORDING_RETENTION_DAYS', 30)) >= 1 && $recordingDays <= 365 ? $recordingDays : 30,
+
+        // Who may play a recording: 'client' and/or 'counsellor' (comma-separated). Unknown values are dropped, so a
+        // typo grants nobody anything; an empty list means nobody. Administrators are never a viewer here -- only
+        // through the complaint-review unlock below.
+        'viewers' => array_values(array_intersect(['client', 'counsellor'], array_map('trim', explode(',', (string) env('RECORDING_VIEWERS', 'client,counsellor'))))),
+
+        // Whether an administrator reviewing a complaint may play the recording (logged as an admin content read).
+        'admin_via_complaint_review' => filter_var(env('RECORDING_ADMIN_VIA_COMPLAINT_REVIEW', true), FILTER_VALIDATE_BOOL),
+
+        // The version of the consent wording shown, stored with each answer. Not an env setting: new wording is a
+        // code change, so its version changes with it.
+        'consent_wording_version' => '2026-12-04',
+
+        // The video providers recording works with. Chime is unsupported until the AWS decision (TT-3.4h).
+        'supported_providers' => ['daily', 'fake'],
+
+        // Daily's recording webhook secret (base64, from Daily's webhook setup), for verifying its HMAC signature.
+        // Outside local/testing, recording on Daily stays off without it.
+        'webhook_secret' => env('RECORDING_WEBHOOK_SECRET', ''),
+    ],
+
 ];

@@ -101,6 +101,19 @@ return [
             ],
         ],
 
+        // SCRUM-489 (TT-3.4b): our copy of session recordings (audio of therapy sessions) -- private like the disks
+        // above, with no 'links' entry. Streamed only through the app's signed, re-authorised playback route (TT-3.4f).
+        // Local for now; production storage (S3-compatible, encrypted) is TT-3.4h.
+        'session_recordings' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/session-recordings'),
+            'throw' => true,
+            'permissions' => [
+                'file' => ['public' => 0660, 'private' => 0660],
+                'dir' => ['public' => 0770, 'private' => 0770],
+            ],
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

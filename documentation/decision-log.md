@@ -15112,3 +15112,57 @@ Spike conclusions (SCRUM-488; desk research only, no sandbox keys -- live checks
 - **Costs (list, 2026-12-04):** Daily audio-only recording $0.005 per recorded minute (~$0.25 for a 50-minute
   session); Chime $0.0017/min capture + $0.002/min concatenation plus S3. Daily's Healthcare add-on is listed at
   $500/month, which doesn't match TT-3.1's "cheap self-serve BAA" note -- to recheck with the deployment decision.
+
+### SCRUM-489 (TT-3.4b): data model, eligibility gate and config (2026-12-04)
+
+- **Statuses** (`SessionRecordingStatusEnum`): `requested`, `consenting`, `starting`, `recording`, `stopping`,
+  `processing` are non-terminal (in progress); `available`, `deleted`, `not_recorded`, `failed` are terminal.
+  "Terminal" means "no longer in progress" -- `available` can still become `deleted`. Decline and no answer are one
+  status (`not_recorded`), per the user's decision. Deletion reasons (`SessionRecordingDeletionReasonEnum`):
+  `consent_withdrawn`, `participant_request`, `retention_expired`, `account_erased`. A deleted recording keeps its row
+  (status `deleted`, `deleted_at`, `deletion_reason`); the model deliberately doesn't use `SoftDeletes`.
+- **One active recording per video session, in the database:** a STORED generated column `active_video_session_id`
+  (`CASE WHEN status IN (<non-terminal>) THEN video_session_id ELSE NULL END`) with a unique index. Chosen over a
+  partial index (MySQL 8 has none) and over an app-level lock (races). Works on MySQL 8 and SQLite; verified on a
+  throwaway MySQL 8.0 container (migrate, rollback, a second active row refused, terminal rows don't conflict). The
+  status list is fixed in the migration; a test checks it against the enum, and a new non-terminal status needs a
+  migration redefining the column.
+- **Foreign keys restrict** (no cascade), as `video_sessions`' own: sessions and video sessions are never
+  hard-deleted, and a recording or consent row must never vanish or be rewritten by a foreign-key action (SQLite fires
+  the append-only triggers on those).
+- **Consents** (`session_recording_consents`): append-only (model + triggers, as `admin_content_accesses`), `agree` or
+  `withdraw` only -- a decline is never stored, so it can't be told from no answer. Current answer = the person's
+  latest row for the session by `created_at`, ties by `id` (`SessionRecordingConsent::currentFor` /
+  `currentForSession`).
+- **Eligibility gate** (`EnsureRecordingIsAllowedForSessionAction`): runs the video gate first, so a non-participant
+  always gets its generic denial; then refuses (`RecordingNotAllowedException`, 422 like every `VideoException`) when
+  recording isn't on (`SessionRecordingFeature::isOn()`, below: "Recording is not available."), or for a group, an
+  anonymous therapy, an urgent help chat (therapy or session flag), a therapy without exactly a client and a different
+  counsellor, or a minor on either side ("This session can't be recorded." -- one message for all of these, since the
+  two participants already know these facts and nothing more is needed). Judgment call: **a minor is refused if the
+  therapy's `client_was_minor_at_creation` snapshot OR today's date of birth says so** -- stricter than video's
+  SCRUM-288 Q6 rule (which drops the requirement once the client turns 18), because "never minors" is a hard line for
+  recordings and a client who started as a minor can begin a new therapy as an adult. No date of birth counts as a
+  minor (fails closed); counsellors always have one (`EnsureUserCanBecomeCounsellorAction`).
+- **Settings** (`config/video.php` `recording`):
+  - `enabled` (`RECORDING_ENABLED`, default false): off until SCRUM-364 covers the wording.
+  - `retention_days` (`RECORDING_RETENTION_DAYS`, default 30, valid 1-365): out-of-range, blank or non-numeric falls
+    back to 30, following `EMAIL_STOP_RESTORE_DAYS` -- a bad value must never mean "delete tomorrow" (clamping 0 to 1)
+    or "keep a year" (clamping 9999 to 365). Also listed in `RetentionPeriods` as `sessionRecording` (so it appears in
+    the privacy page's and Your Data's `retentionDays` props; nothing renders it yet).
+  - `viewers` (`RECORDING_VIEWERS`, default `client,counsellor`): only `client`/`counsellor` survive; unknown values
+    are dropped and an empty list means nobody (fail closed). Admins are never a viewer value.
+  - `admin_via_complaint_review` (`RECORDING_ADMIN_VIA_COMPLAINT_REVIEW`, default true): the separate admin unlock.
+  - `consent_wording_version` (`'2026-12-04'`, not env): wording is code, so its version changes with it.
+  - `supported_providers` (`['daily', 'fake']`, not env): Chime waits for the AWS decision.
+- **Disk:** private `session_recordings` (local, `throw`, group-shared permissions as `message_attachments`), no
+  `links` entry.
+- **The feature toggle** (the user's added requirement): `App\Support\SessionRecordingFeature::isOn()` is the single
+  source of truth -- the gate and every later slice ask it, never `video.recording.enabled` directly. On only when ALL
+  hold, failing closed: the flag; `video.provider` in `supported_providers`; the fake provider only in
+  `local`/`testing` (VideoServiceProvider's guard); and outside `local`/`testing` the `session_recordings` disk is not
+  the `local` driver (real private object storage, TT-3.4h) and, on Daily, `video.recording.webhook_secret`
+  (`RECORDING_WEBHOOK_SECRET`, empty by default) is set. Judgment call: "in production" is applied to every
+  environment other than local/testing (staging included), since that is the fail-closed reading.
+  `missingPrerequisites()` lists what's missing (names only); flag on but not ready logs one warning per process, never
+  a value.

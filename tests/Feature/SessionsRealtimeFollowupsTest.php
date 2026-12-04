@@ -82,6 +82,7 @@ test('the privacy page states the configured retention periods, read on each req
         'help.transcript_retention_days' => 365,
         'notifications.retention_days' => 120,
         'in_person.pin_retention_days' => 30,
+        'video.recording.retention_days' => 25,
     ]);
 
     $this->get(route('privacy'))->assertOk()->assertInertia(fn ($page) => $page
@@ -93,6 +94,8 @@ test('the privacy page states the configured retention periods, read on each req
             'notifications' => 120,
             // SCRUM-447
             'sessionPin' => 30,
+            // SCRUM-489
+            'sessionRecording' => 25,
         ]));
 });
 
