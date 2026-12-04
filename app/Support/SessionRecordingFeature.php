@@ -87,12 +87,14 @@ class SessionRecordingFeature
     }
 
     // Security review: S3 (or S3-compatible) only -- never local, sftp or a scoped wrapper -- and nothing that could
-    // hand out a public link: no public visibility, no public url.
+    // hand out a public link: no public visibility, no public url. SCRUM-490 review: and `throw` on, so a failed write
+    // or delete raises instead of quietly returning false.
     private static function diskIsPrivateObjectStorage(array $disk): bool
     {
         return ($disk['driver'] ?? null) === 's3'
             && ($disk['visibility'] ?? 'private') !== 'public'
-            && blank($disk['url'] ?? null);
+            && blank($disk['url'] ?? null)
+            && ($disk['throw'] ?? false) === true;
     }
 
     // Tests only: lets the once-per-process warning be seen again.

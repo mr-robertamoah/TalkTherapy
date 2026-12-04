@@ -34,6 +34,12 @@ class VideoSession extends Model
         return $this->hasMany(VideoSessionParticipant::class);
     }
 
+    // SCRUM-490 (TT-3.4c).
+    public function recordings()
+    {
+        return $this->hasMany(SessionRecording::class);
+    }
+
     public function isEnded(): bool
     {
         return ! is_null($this->ended_at);

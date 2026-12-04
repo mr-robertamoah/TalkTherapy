@@ -15204,3 +15204,168 @@ Rules slices c–f must follow (security review):
 - **Playback** re-authorises on every request (a signed link of 5 minutes or less is not authorisation by itself),
   streams through the app, and never uses `Storage::url` or a provider's access link in a browser.
 - **Broadcasts** carry the recording status only -- never who consented, declined or withdrew.
+
+### SCRUM-490 (TT-3.4c): recording providers, start/stop, delete path and reconciler (2026-12-04)
+
+- **`RecordingProviderInterface`** (`app/Contracts`), not on `VideoProviderInterface`: `start`, `stop`, `status`
+  (`RecordingStatusDTO`: in_progress / ready / failed + duration), `artifact` (`RecordingArtifact`: a download URL, a
+  key on one of our disks, or -- added for the fake -- a local file), `deleteProviderCopy` (succeeds, a copy already
+  gone included, or throws), `listProviderRecordings($since)` (`ProviderRecording`: provider id, room, instance id
+  when known, state, start time). **Deviation: a seventh method, `discardProviderRecording(ProviderRecording)`** --
+  stop it if still running, else delete it. The reconciler must stop and delete recordings it has no row for, and the
+  other methods all take one of our rows; a fake `SessionRecording` built just to carry a provider id was the
+  alternative, and a worse one.
+- **Binding:** `video.provider` daily => `DailyRecordingProvider`, fake => `FakeRecordingProvider` (local/testing
+  only, the same guard as the fake video provider; a singleton so a test sees what it started), anything else =>
+  `UnsupportedRecordingProvider` (throws on every call). Judgment call: an existing recording is always acted on
+  through **the provider it was made on** (`session_recordings.provider`, via `RecordingProviders::forRecording()`),
+  not the configured one, so switching providers can't send a stop or delete to the wrong place (a Daily recording
+  "deleted" through the fake would stay at Daily) -- what that column was kept for in SCRUM-489.
+- **Daily room property:** the spike couldn't settle whether the REST start needs the room's `enable_recording`, and
+  preferred never setting it. So it's behind `RECORDING_DAILY_ROOM_ENABLE_FOR_START` (default **off**: the room is
+  never touched). On, the start sets `enable_recording: "cloud-audio-only"` on the room just before the REST start and
+  clears it (`null`) in a `finally` straight after; a failure to clear is reported but doesn't fail a start that worked,
+  and the stop clears it again. SCRUM-317 decides whether it ever needs turning on. Never on a token (new test: with
+  recording and the room flag on, no room or token of any kind carries `enable_recording`/`start_cloud_recording`).
+- **Daily start/stop:** always `type: cloud-audio-only`, our `instanceId` (`provider_instance_id`, a UUID set at the
+  consenting -> starting update) and `maxDuration` (`RECORDING_MAX_DURATION_SECONDS`, default 5400 = 90 min, valid
+  900-10800, anything else falls back to 5400, like the retention days). The start answers only "sent", so `start()`
+  returns our instance id and Daily's own recording id is learned by the reconciler. The stop sends the same
+  `instanceId` (whether the REST stop accepts it is a spike UNVERIFIED point -- added to SCRUM-317's list); a 404 on
+  stop (room gone) counts as stopped. `artifact()` = 900-second access link. `listProviderRecordings` pages
+  `GET /recordings` (100 per page, `starting_after`, at most 10 pages per run, newest first assumed -- UNVERIFIED).
+- **Start / stop** (`StartSessionRecordingAction`/`Job`, `StopSessionRecordingAction`/`Job`): every status change is a
+  conditional update (`SessionRecording::transition()`: `WHERE id = ? AND status IN (...)`, affected rows = 1), and
+  nothing holds a transaction across a provider call. The start re-checks at run time `isOn()`, the eligibility gate
+  for **both** people, the call still open on the recording's provider, and (judgment call, beyond the ticket) **both
+  people's current answer being agree with no withdrawal** -- otherwise `not_recorded`, no provider call. The start
+  job has one try (a lost answer must not become a second recording; the reconciler deals with it); a provider error is
+  `failed`. A stop that lands while the provider is starting (`stop_requested_at`) makes the starting -> recording
+  update fail, and the start then stops what it started and deletes it -- reason `consent_withdrawn` if anyone has
+  withdrawn, else the **new deletion reason `stopped_while_starting`** (the existing four didn't cover a session
+  ending mid-start). **Deviation from the SCRUM-489 rule "every queued job (start, stop, copy-in) re-checks isOn and
+  the gate":** the stop doesn't. Stopping is the safe direction and is needed exactly when those stop holding
+  (recording switched off, the session ended -- which the gate refuses), so a gated stop would leave recordings
+  running. Stop job: 4 tries with backoff; a stop before anyone agreed is `not_recorded`.
+- **`DeleteSessionRecordingAction`** (the shared path): stops a recording still starting/recording/stopping (best
+  effort), deletes our file (a disk failure throws and changes nothing), makes the row the tombstone (first reason
+  wins), then deletes the provider copy and records `provider_deleted_at`. A provider that can't delete yet (Daily still
+  finishing, or its id not learned) is logged, not thrown -- the row is already deleted for everyone and the reconciler
+  finishes the provider side. Never checks `isOn()`; idempotent.
+- **`ReconcileSessionRecordingsAction`** (`recordings:reconcile`, every 5 minutes, background, `withoutOverlapping(15)`,
+  `onOneServer`; `SchedulerOnce` keeps its follow-up warnings to once a day per recording), for the configured provider
+  plus any other a recording still needs something from, skipping unsupported ones, never asking `isOn()`:
+  1. Provider recordings from the last 24 h (`reconcile_lookback_hours`) are matched by provider id, then our instance
+     id, then -- because Daily's start gives no id and its list documents no instance id -- **adopted by room**
+     (*superseded by the review fixes below: by start time, with ambiguity left alone*): the
+     earliest recording started in a room where we have a starting/recording/stopping/processing recording with no
+     provider id. Any later one there, any with an instance id we never issued, and any with no match is unauthorized:
+     stopped if running, deleted once finished. One matched to a deleted/failed/not_recorded recording is the same.
+  2. Deleted and failed recordings whose provider copy isn't deleted yet are deleted.
+  3. Starting/recording/stopping/processing recordings that haven't moved for 10 minutes (`reconcile_after_minutes`)
+     are checked: failed (or not at the provider) => `failed`; ready => `processing` with **`provider_ready_at`** (new
+     column, migration `2026_12_21_100000`) and the duration -- the minimal hook for TT-3.4f's copy-in, which takes
+     processing rows with it set; still running => starting becomes recording, stopping (or recording with a stop asked
+     for) is stopped again; a stop asked for while starting => stopped and deleted, as the start would. A recording
+     with no provider id is only judged after a successful listing that run (so a listing outage can't fail it).
+- **Fake provider:** its default answers come from the row (running until a stop is asked for, then ready), so they
+  hold across the queue worker and scheduler processes in local QA; tests script statuses and failures and assert on
+  `started`/`stopped`/`deleted`/`discarded`. Its file is a committed 806-byte, one-second silent AAC `.m4a`
+  (`resources/recording/fake-silent.m4a`, made with ffmpeg's `anullsrc`).
+- **Not in this slice:** no routes, UI or webhook endpoint -- Daily's recording webhook (as a trigger for the
+  reconciler) comes with the later slices per the plan; recording stays off by default. MySQL: the new migration and
+  the new tests verified on a throwaway MySQL 8.0 (`phpunit.mysql.xml`); nothing MySQL-specific was added, so no new
+  `mysql-triggers` tests.
+
+SCRUM-490 review fixes (reviewer, security-engineer, devops-engineer):
+
+- **Only our own rooms, per environment.** New `video.room_prefix` (`VIDEO_ROOM_PREFIX`; default the slugged app name
+  and `APP_ENV`, e.g. `talktherapy-production-`, always ending in `-` -- *the APP_URL host was added by the security
+  re-check below*): new Daily rooms are
+  `{prefix}session-{session}-{video_session}`. Chosen over "required outside local/testing" because a safe default
+  needs no deploy step and still differs per environment; the override is for keeping a prefix stable across an
+  `APP_NAME`/`APP_ENV` change. Existing rooms keep their stored `provider_room_id` (nothing parses room names). The
+  reconciler only considers a provider recording whose room has the prefix (Daily) **and** is a `video_sessions` row of
+  that provider in this database; anything else is never stopped, deleted or adopted, only counted and logged once a
+  day. **Hard rule:** one Daily domain and API key per environment, and SCRUM-317's live tests never against
+  production's (in session-recording-providers.md, production-checklist.md, video-real-provider-checklist.md and the env
+  examples).
+- **Unknown recordings in our rooms are only stopped/deleted while `SessionRecordingFeature::isOn()`** (*superseded by
+  the security re-check below: always*) (devops option
+  c): with recording off nothing of ours can be recording, so an unmatched one is likelier a misconfiguration.
+  Deleting the provider copies of OUR deleted/failed/not_recorded recordings stays ungated.
+- **Kill switch** `video.recording.reconcile_enabled` (`RECORDING_RECONCILE_ENABLED`, default true), checked by the
+  `recordings:reconcile` command (warns once a day while off). The schedule is now `withoutOverlapping(30)`; a run makes
+  at most 100 provider calls (`reconcile_max_provider_calls`) and ends at the first 429.
+- **Adoption by start time, not room order** (reviewer R2, security M1). New `start_sent_at` (folded into the unpushed
+  `2026_12_21_100000` migration, renamed `add_reconcile_columns`), set at consenting -> starting. A listed recording
+  with no instance id is first fetched (`findProviderRecording`, `GET /recordings/:id`, a further interface method):
+  an instance id there decides it, and on Daily a `type` other than `cloud-audio-only` makes it not ours. Otherwise it
+  is ours only if exactly one of our recordings in that room with an instance id and no provider id -- live **or
+  dead** -- had its start sent between 2 minutes before and 30 seconds after it started; two candidates is ambiguous and
+  left for a later run (logged once a day). Never compared with `created_at`. So an orphan of a failed start is matched
+  to (and deleted as) that failed row, and the next start adopts its own (tested as exactly that sequence).
+- **Completeness:** `listProviderRecordings()` returns a `ProviderRecordingList` (`items`, `complete`). Daily's no longer
+  stops at the first old item (the order is unverified): it skips old ones, reads to Daily's end or the 10-page cap
+  (then `complete` is false and it warns), and warns if items are out of order. A recording without a provider id is
+  only judged (failed) after a complete listing; `status()` answers the new `unknown` state while the provider id isn't
+  known. "Could not list" warnings at most once an hour.
+- **Room setting (security M2):** every clear of `enable_recording` is read back (`GET /rooms/:name`, `config`). After
+  a start, a clear that doesn't take is `Log::critical` (the start still counts); new interface method `secureRoom()`
+  (Daily: read, and clear + re-read if set; fake: records; unsupported: throws), which the reconciler calls every run
+  while `RECORDING_DAILY_ROOM_ENABLE_FOR_START` is on, for open calls with a recording whose start was sent in the
+  lookback and is past `starting` -- the marker is the recording rows themselves, no extra state. The flag stays off
+  until SCRUM-317 proves `null` clears it.
+- **Consent is per recording (security M4):** the start needs each person's current answer to be an agreement naming
+  THIS recording (`session_recording_id`). **Decision for slice d:** this supersedes "consent lasts for the whole
+  session" for a second recording in the same session -- a new request needs both people's fresh agreement (a
+  withdrawal still ends recording for the rest of the session). Both start updates also require no withdrawal in the
+  session (L3), as well as no `stop_requested_at`. **Rule for slice d:** withdrawal must always go through
+  `StopSessionRecordingAction` (so `stop_requested_at` is set) and then the delete path.
+- **The start after a lost race (reviewer 4):** if starting -> recording doesn't apply, the start only abandons (stop +
+  delete) when a stop was asked for, someone withdrew or the row is terminal; otherwise (the reconciler confirmed it
+  meanwhile) it records the provider id and stops there. A gate failure other than a `VideoException` also refuses
+  (reported; fails closed).
+- **Switching recording off ends recordings (L4):** while `isOn()` is false the reconciler runs
+  `StopSessionRecordingAction` on every requested/consenting/starting/recording recording.
+- **Delete path (M3, L2, reviewer 7):** a disk `delete()` returning false throws (and the row is left as it was);
+  `SessionRecordingFeature` now also requires `throw => true` on the private S3 disk; the provider adapter is resolved
+  lazily, so our file and the tombstone never depend on it; a failed best-effort stop is logged.
+- **Reconciler details:** dead rows with only an instance id count towards "providers in use"; a dead row already
+  `provider_deleted_at` is skipped; step 2 errors are counted. The deletion-reason helper moved out of the enum into
+  `DeleteSessionRecordingAction::reasonForStopWhileStarting()`; `SessionRecordingStatusEnum::valuesOf()` replaces the
+  repeated `array_map`s. The interface binding stays (commented: `RecordingProviders` is the entry point the app uses).
+  `RECORDING_MAX_DURATION_SECONDS` already parses exactly as `RECORDING_RETENTION_DAYS` (same int-cast-and-range
+  pattern), so it is unchanged. `.gitattributes` marks `*.m4a` binary; `.env.docker.example` gains the commented
+  `RECORDING_*` block.
+- **Rule for slice f (L6):** the copy-in sets `disk`/`path` only through a conditional update while the recording is
+  still `processing` (and not deleted); if that update doesn't apply, it deletes its own upload before giving up -- a
+  withdrawal or delete that raced it must never leave a file behind.
+- Monitoring rows for every new log line are in `documentation/operations/monitoring.md`; "A provider recording we do
+  not hold was stopped or deleted" alerts on any production occurrence.
+
+SCRUM-490 security re-check fixes (N1-N5):
+
+- **N1: unknown recordings in our rooms are always stopped and deleted**, recording on or off -- they're unconsented by
+  definition, and the prefix plus "a `video_sessions` row of ours" checks are now the cross-environment protection
+  (supersedes devops option c above). Each one is logged at warning with the room and provider id.
+- **N2: a listing is only trusted when complete and nothing in our rooms errored or was ambiguous** that run (e.g. a
+  `findProviderRecording` 5xx); otherwise recordings without a provider id aren't judged. And even after a trusted
+  listing, such a recording is only failed once it has been missing from **3** of them
+  (`ReconcileSessionRecordingsAction::MISSES_BEFORE_FAILED`), counted per recording in the scheduler cache store
+  (`session-recording-missing:{id}`, a day's expiry) rather than a column -- it's transient bookkeeping, lost harmlessly
+  on a cache flush (the count just restarts).
+- **N3: the default room prefix includes the `APP_URL` host** (dots as dashes): app name (12) - `APP_ENV` (10) - host
+  (15), e.g. `talktherapy-production-talktherapy-com-`, so deployments sharing `APP_NAME` and `APP_ENV` still differ.
+  The whole prefix is at most 40 characters; a longer `VIDEO_ROOM_PREFIX` is slugged and cut, never refused, so room
+  creation can't break on it (`App\Support\VideoRoomPrefix`). The production checklist now recommends setting
+  `VIDEO_ROOM_PREFIX` explicitly.
+- **N4: time-window adoption is also refused when another unmatched provider recording in the same room falls inside
+  the candidate's window** -- either could be ours. Left for a later run, logged once a day.
+- **N5: a running recording is only ever stopped by its instance id.** The reconciler carries a fetched instance id onto
+  the item, or the matched dead row's `provider_instance_id`; `discardProviderRecording()` (Daily and fake) refuses a
+  running recording without one rather than send a bare room-wide stop that could hit another recording. With no
+  instance id known, the reconciler doesn't stop it (logged once a day, counted `unstoppable`) and deletes it once it
+  has finished.
+- **Room read-back:** `false`, `""` and `null`/absent all count as a cleared `enable_recording` (Daily's form is
+  UNVERIFIED -- SCRUM-317 item 13), so a `false` can't log critical on every run.

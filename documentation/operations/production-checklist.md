@@ -231,6 +231,26 @@ Check every item before going live.
   created once). `2026_12_20_100000` adds a CHECK constraint on `session_recordings.status` (MySQL 8.0.16+). Never roll
   back past `2026_12_20_100001` once recording has been live: it drops the consent record (its `down()` refuses in
   production).
+- [ ] **Session recording providers and reconciler (SCRUM-490):**
+  - **One Daily domain and API key per environment** -- never share production's with staging or local, and never run
+    SCRUM-317's live tests against the production Daily account. New Daily rooms are named
+    `{VIDEO_ROOM_PREFIX}session-...`. **Set `VIDEO_ROOM_PREFIX` explicitly** (recommended; e.g. `tt-prod-`, at most 40
+    characters -- longer is cut, slugged). Unset, it defaults to the app name, `APP_ENV` and the `APP_URL` host (e.g.
+    `talktherapy-production-talktherapy-com-`), which changes if any of those do. Rooms created before this deploy keep
+    their old names.
+  - `recordings:reconcile` runs **every 5 minutes whenever `VIDEO_PROVIDER=daily`, whatever `RECORDING_ENABLED` says**
+    (background, `withoutOverlapping(30)`, `onOneServer`). It only ever touches recordings in this environment's own
+    rooms (prefix and a `video_sessions` row): it deletes Daily's copies of our deleted/failed recordings always, and
+    stops/deletes recordings in our rooms that we don't hold (unconsented by definition) whether or not recording is
+    on -- a running one only by its instance id, never room-wide. At most 100 provider calls
+    per run; a Daily 429 ends the run. `RECORDING_RECONCILE_ENABLED=false` is its kill switch (incidents only).
+  - The scheduler host needs outbound HTTPS to `api.daily.co`. With more than one scheduler host, `SCHEDULER_CACHE_STORE`
+    must be shared (Redis/database) -- `onOneServer` and the reconciler's once-a-day warnings rely on it.
+  - `RECORDING_MAX_DURATION_SECONDS` (900-10800, default 5400) caps every recording at Daily.
+  - Keep `RECORDING_DAILY_ROOM_ENABLE_FOR_START` unset/`false` until SCRUM-317 proves both that Daily's REST start
+    needs the room's `enable_recording` and that setting it to `null` clears it.
+  - Migration `2026_12_21_100000` only adds two nullable columns (`start_sent_at`, `provider_ready_at`); safe to roll
+    back with `--path=` (they're only reconciler bookkeeping).
 - [ ] **Video against a real provider (SCRUM-317):** before launch, work through
   `documentation/operations/video-real-provider-checklist.md` on the provider being deployed.
 - [ ] **Platform fee waivers (SCRUM-467):**

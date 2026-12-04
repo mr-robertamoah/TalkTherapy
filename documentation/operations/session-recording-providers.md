@@ -17,6 +17,11 @@ The codebase today: no participant is ever a Daily owner (`is_owner: false`, SCR
 token has `permissions.canAdmin: false` (SCRUM-379), and neither the room nor any token carries
 `enable_recording` (`app/Services/Daily/DailyVideoProvider.php`, pinned by `DailyVideoProviderTest`).
 
+> **Hard rule (SCRUM-490): one Daily domain and API key per environment; never run SCRUM-317 live tests against a
+> production Daily account.** The reconciler (`ReconcileSessionRecordingsAction`) only touches recordings in rooms with
+> its environment's prefix (`VIDEO_ROOM_PREFIX`) that also exist in its own database, but that is a backstop, not
+> permission to share an account.
+
 ## Summary
 
 | # | Question | Answer | Confidence |
@@ -326,3 +331,15 @@ To be added to `documentation/operations/video-real-provider-checklist.md` in TT
    `GET /recordings/:id` return 404?
 9. Ask Daily support: default retention of recordings in Daily storage, and whether the Healthcare
    add-on's price and terms match the pricing page.
+10. (SCRUM-490) Do `GET /recordings` items, or `GET /recordings/:id`, carry the `instanceId` we sent, and the
+    recording `type`? Without an instance id the reconciler matches a recording to ours only by start time (within 30 s
+    before / 2 min after our start was sent) and leaves two candidates alone (see the SCRUM-490 decision-log entry).
+11. (SCRUM-490) Is the `GET /recordings` list newest first, and does `starting_after=<id>` give the next (older) page?
+    (The reconciler doesn't rely on the order -- it reads to its 10-page cap and warns when items are out of order --
+    but its completeness does rely on the paging.)
+12. (SCRUM-490) Does `DELETE /recordings/:id` refuse a recording still `in-progress`? (The reconciler stops a running
+    unknown recording first and deletes it on a later run.)
+13. (SCRUM-490) Item 3 again, as a gate: does update-room with `enable_recording: null` clear it, as read back by
+    `GET /rooms/:name` (`config.enable_recording`)? Does Daily report the cleared value as absent, `null` or `false`?
+    (The read-back treats all three, and `""`, as cleared.) `RECORDING_DAILY_ROOM_ENABLE_FOR_START` stays off until
+    it does.

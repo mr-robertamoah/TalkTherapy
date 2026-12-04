@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\VideoRoomPrefix;
+
 return [
 
     // TT-3.1a/SCRUM-274: which VideoProviderInterface adapter is active for this deployment --
@@ -9,6 +11,15 @@ return [
     // SCRUM-458: 'fake' (App\Services\Fake\FakeVideoProvider) is for local/testing only -- it
     // throws when resolved in any other environment.
     'provider' => env('VIDEO_PROVIDER', 'daily'),
+
+    // SCRUM-490 (review): every Daily room this deployment creates starts with this, so rooms (and their recordings)
+    // from another environment on the same Daily domain can never be taken for ours -- the recording reconciler
+    // ignores any room without it. VIDEO_ROOM_PREFIX if set (recommended in production), else the app's name,
+    // environment and APP_URL host (e.g. "talktherapy-production-talktherapy-com-"); slugged, ending in "-", at most
+    // 40 characters (App\Support\VideoRoomPrefix). Changing it only affects new rooms; rooms already created keep their
+    // stored name. The rule stays one Daily domain and API key per environment
+    // (documentation/operations/session-recording-providers.md); this is the backstop.
+    'room_prefix' => VideoRoomPrefix::from(env('VIDEO_ROOM_PREFIX'), env('APP_NAME'), env('APP_ENV'), env('APP_URL')),
 
     // TT-3.2f-h/SCRUM-325: seconds a granted speaking permission may go without an activity ping
     // from the member's client before the scheduled sweep reverts them to receive-only. A client
@@ -51,6 +62,29 @@ return [
         // Daily's recording webhook secret (base64, from Daily's webhook setup), for verifying its HMAC signature.
         // Outside local/testing, recording on Daily stays off without it.
         'webhook_secret' => env('RECORDING_WEBHOOK_SECRET', ''),
+
+        // SCRUM-490 (TT-3.4c): the longest a recording may run, sent with every provider start (Daily's own default is
+        // about four hours). 900-10800 seconds; anything else (blank, 0, a typo) is the default of 90 minutes.
+        'max_duration_seconds' => ($recordingMax = (int) env('RECORDING_MAX_DURATION_SECONDS', 5400)) >= 900 && $recordingMax <= 10800 ? $recordingMax : 5400,
+
+        // SCRUM-490: whether Daily's REST start needs the room's enable_recording. Unknown until SCRUM-317's live test
+        // (the SCRUM-488 spike), so off: the room never gets it. If the live test shows the start needs it, turning this
+        // on sets it on the room just before the server's start and clears it (null) straight after. Never on a token.
+        'daily_room_enable_for_start' => filter_var(env('RECORDING_DAILY_ROOM_ENABLE_FOR_START', false), FILTER_VALIDATE_BOOL),
+
+        // SCRUM-490: ReconcileSessionRecordingsAction. A recording that hasn't moved for this many minutes is checked
+        // with its provider; provider recordings this many hours old or newer are matched against ours. Not env
+        // settings.
+        'reconcile_after_minutes' => 10,
+        'reconcile_lookback_hours' => 24,
+
+        // SCRUM-490 (review): the reconciler's kill switch (RECORDING_RECONCILE_ENABLED, default on) -- for an incident
+        // where it is doing something wrong at the provider. Off, nothing settles stuck recordings or deletes provider
+        // copies, so turn it back on once the cause is fixed.
+        'reconcile_enabled' => filter_var(env('RECORDING_RECONCILE_ENABLED', true), FILTER_VALIDATE_BOOL),
+
+        // At most this many provider calls per reconciler run (a run also stops at the provider's first 429).
+        'reconcile_max_provider_calls' => 100,
     ],
 
 ];

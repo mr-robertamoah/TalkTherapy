@@ -18,7 +18,7 @@ test('createRoom names the room deterministically from the VideoSession id and r
     $client->shouldReceive('createRoom')
         ->once()
         ->with(Mockery::on(function ($data) use ($videoSession) {
-            return $data['name'] === "session-{$videoSession->session_id}-{$videoSession->id}"
+            return $data['name'] === config('video.room_prefix')."session-{$videoSession->session_id}-{$videoSession->id}"
                 && $data['privacy'] === 'private'
                 && $data['properties']['max_participants'] === 2
                 && $data['properties']['enable_chat'] === false;
