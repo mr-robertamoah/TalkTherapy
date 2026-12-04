@@ -21,15 +21,21 @@ use Throwable;
 //   (sessions.recording_status_version) -- a browser drops any later broadcast whose version isn't higher;
 // - canAsk: the joiner is the session's counsellor, the eligibility gate passes (recording on), nobody has
 //   withdrawn and the per-session limit on asking allows another (AskToRecordSessionAction::mayAskAgain());
-// - pendingConsent: a request in this call still waiting for the joiner's own agreement -- its id and the consent
-//   wording version -- or null. Never anything about the other person's answer.
+// - canWithdraw (SCRUM-492): nobody has withdrawn and the session has a request or a recording to withdraw from (asked
+//   for through to available -- not one that never recorded or is already deleted), so the call panel shows the
+//   withdraw control. Not looked up while recording is off with nothing in progress (an earlier session recording
+//   is withdrawn from SCRUM-493's recordings list then);
+// - pendingConsent: a request in this call still waiting for the joiner's own agreement -- its id, the consent
+//   wording version and the retention days the wording quotes -- or null. Never anything about the other person's
+//   answer.
+// SCRUM-492: also what GET sessions.video.recording.state answers, so the panel can refresh after a broadcast.
 // With recording off and nothing in progress (every session until it's switched on), nothing else is looked up.
 class GetSessionRecordingStateAction extends Action
 {
     public function execute(Session $session, User $user, VideoSession $videoSession): array
     {
         [$status, $version] = SessionRecording::publicStateForSession($session->id);
-        $idle = ['status' => $status, 'version' => $version, 'canAsk' => false, 'pendingConsent' => null];
+        $idle = ['status' => $status, 'version' => $version, 'canAsk' => false, 'canWithdraw' => false, 'pendingConsent' => null];
 
         if (! $session->for instanceof Therapy) {
             return $idle;
@@ -48,6 +54,9 @@ class GetSessionRecordingStateAction extends Action
             'canAsk' => (bool) $session->for->counsellor?->user?->is($user)
                 && AskToRecordSessionAction::new()->mayAskAgain($session->id)
                 && $this->gatePasses($session, $user),
+            'canWithdraw' => SessionRecording::query()->where('session_id', $session->id)
+                ->whereNotIn('status', SessionRecordingStatusEnum::valuesOf([SessionRecordingStatusEnum::deleted, SessionRecordingStatusEnum::not_recorded, SessionRecordingStatusEnum::failed]))
+                ->exists(),
             'pendingConsent' => $this->pendingConsent($user, $videoSession),
         ];
     }
@@ -80,6 +89,10 @@ class GetSessionRecordingStateAction extends Action
             return null;
         }
 
-        return ['recordingId' => $recording->id, 'wordingVersion' => config('video.recording.consent_wording_version')];
+        return [
+            'recordingId' => $recording->id,
+            'wordingVersion' => config('video.recording.consent_wording_version'),
+            'retentionDays' => (int) config('video.recording.retention_days'),
+        ];
     }
 }

@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Actions\Recording\AgreeToRecordSessionAction;
 use App\Actions\Recording\AskToRecordSessionAction;
+use App\Actions\Recording\GetSessionRecordingStateAction;
 use App\Actions\Recording\WithdrawSessionRecordingConsentAction;
 use App\Actions\Video\EnsureVideoIsAvailableForSessionAction;
+use App\Exceptions\RecordingNotAllowedException;
 use App\Exceptions\VideoException;
 use App\Models\Session;
 use App\Models\SessionRecording;
@@ -53,6 +55,28 @@ class SessionRecordingController extends Controller
             WithdrawSessionRecordingConsentAction::new()->execute($session = $this->session($request, withTrashed: true), $request->user());
 
             return response()->json(['status' => SessionRecording::publicStatusForSession($session->id)]);
+        } catch (Throwable $th) {
+            return $this->failure($th);
+        }
+    }
+
+    // SCRUM-492 (TT-3.4e): the join payload's `recording` state again (GetSessionRecordingStateAction), for the call
+    // panel to refresh after a recording-changed broadcast -- which carries only the status and version, not the
+    // request a person may now be asked to agree to. The video gate first (an unknown session or a non-participant gets
+    // its generic denial), then only for someone in the session's open call, as agreeing requires.
+    public function state(Request $request)
+    {
+        try {
+            $session = $this->session($request);
+            EnsureVideoIsAvailableForSessionAction::new()->execute($session, $user = $request->user());
+
+            $videoSession = $session->videoSessions()->whereNull('ended_at')->first();
+
+            if (! $videoSession?->hasActiveParticipant($user)) {
+                throw new RecordingNotAllowedException(RecordingNotAllowedException::NOT_IN_CALL);
+            }
+
+            return response()->json(GetSessionRecordingStateAction::new()->execute($session, $user, $videoSession));
         } catch (Throwable $th) {
             return $this->failure($th);
         }

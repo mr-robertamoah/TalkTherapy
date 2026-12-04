@@ -4,6 +4,8 @@ import PrimaryButton from '@/Components/PrimaryButton.vue'
 import VideoPaymentRequiredBanner from '@/Components/VideoPaymentRequiredBanner.vue'
 import VideoConsentRequiredBanner from '@/Components/VideoConsentRequiredBanner.vue'
 import VideoTile from '@/Components/VideoTile.vue'
+import VideoRecordingIndicator from '@/Components/VideoRecordingIndicator.vue'
+import VideoRecordingControls from '@/Components/VideoRecordingControls.vue'
 import useVideoSession from '@/Composables/useVideoSession'
 import { qualityLabel } from '@/Video/connectionPolicy'
 import { tileOverlay } from '@/Video/audioOnlyPolicy'
@@ -27,7 +29,13 @@ const {
   idleSecondsRemaining, micBusy, cameraBusy, mediaError, join, leave, removeParticipant, cancel, toggleMute, toggleCamera, attachVideo,
   raiseHand, lowerHand, grantSpeaking, revokeSpeaking,
   cameraWanted, videoPausedForNetwork, audioOnly, remoteMedia, videoAllowed, enterAudioOnly, leaveAudioOnly,
+  recording,
 } = useVideoSession(sessionRef)
+
+// SCRUM-492 (TT-3.4e): the recording indicator stays up through a reconnect (and in audio only) -- whenever this
+// person is in the call or on their way back into it.
+const recordingIndicator = recording.indicator
+const inCall = computed(() => status.value === 'connecting' || status.value === 'connected' || (status.value === 'idle' && reconnecting.value))
 
 const videoElements = ref({})
 // TT-3.2c/SCRUM-310: local-only "this specific remove request is in flight" + "it just failed"
@@ -261,6 +269,9 @@ onBeforeUnmount(() => {
          survives the switches between them. Only meaningful changes land here. -->
     <div class="sr-only" role="status" aria-live="polite" data-testid="video-connection-announcement">{{ announcement }}</div>
 
+    <!-- SCRUM-492 (TT-3.4e): outside every status branch, like the announcement above, so it survives reconnecting. -->
+    <VideoRecordingIndicator :indicator="recordingIndicator" :visible="inCall" />
+
     <div v-if="status === 'connecting' || (status === 'idle' && reconnecting)" class="text-center text-sm text-gray-600 py-8">
       {{ reconnecting ? reconnectingLabel : 'Connecting to video…' }}
     </div>
@@ -348,6 +359,9 @@ onBeforeUnmount(() => {
           leave call
         </button>
       </div>
+
+      <!-- SCRUM-492 (TT-3.4e): ask to record, the consent dialog, and stopping recording for the session. -->
+      <VideoRecordingControls :recording="recording" />
 
       <div v-if="removeError" class="text-sm text-red-600 mb-3">{{ removeError }}</div>
       <div v-if="removeNotice" class="text-sm text-amber-700 mb-3" role="status">{{ removeNotice }}</div>

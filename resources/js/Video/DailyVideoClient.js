@@ -153,6 +153,12 @@ export default function createDailyVideoClient(callbacks) {
             callbacks.onDisconnected?.(classifyDailyStop(e?.error?.type))
         })
         callObject.on('nonfatal-error', (e) => callbacks.onError?.(e))
+        // SCRUM-492 (TT-3.4e): Daily's own word on the call being recorded (our server starts and stops it through the
+        // REST API -- App\Services\Daily\DailyRecordingProvider). The panel shows "Recording" if this OR our server's
+        // status says so; an error ends it as far as Daily is concerned. Nothing else reads these events.
+        callObject.on('recording-started', () => callbacks.onRecordingChanged?.(true))
+        callObject.on('recording-stopped', () => callbacks.onRecordingChanged?.(false))
+        callObject.on('recording-error', () => callbacks.onRecordingChanged?.(false))
 
         // TT-3.2f-j/SCRUM-327: a receive-only member (or the audio-only creator of an anonymous
         // group, for video) joins with those devices off, so the browser never asks for a camera or

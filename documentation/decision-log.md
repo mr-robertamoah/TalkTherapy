@@ -15646,3 +15646,65 @@ SCRUM-491 admin therapies review fixes (security review of the complaint-hold an
   `created_at` + retention as due. By design, a counsellor's withdrawal before any complaint exists deletes at once --
   the hold only defers withdrawals made while a complaint is open.
 
+
+### SCRUM-492 (TT-3.4e): recording UI in the call panel (2026-12-04)
+
+- **Where things live.** `VideoCallPanel.vue` shows two new components, both written translated (`lang/en/video.php`, a
+  new main-bundle group -- no collision; both on the raw-text lint's ENFORCED list; the rest of the panel isn't
+  translated yet). `VideoRecordingIndicator.vue` sits outside the panel's status branches, so it stays up while
+  connecting, reconnecting (`idle` + reconnecting) and in audio only; `VideoRecordingControls.vue` is inside the
+  connected branch, under the header. State is `Composables/useSessionRecording.js` (created by `useVideoSession.js`,
+  which feeds it the join payload, the broadcast and the provider's events); the rules are pure, in
+  `Video/recordingPolicy.js` (node:test `tests/js/recordingPolicy.test.mjs`).
+- **Indicator:** solid red-bordered pill "Recording" while the server's status is `recording` **or** the provider SDK
+  says it is recording (over-showing is the safe way round); a quiet grey "Asking to record…" for `requested`, to both.
+  Not dismissable. A polite live region (always mounted) says "This call is being recorded." / "Asking to record this
+  call." / "This call is no longer being recorded." once per change.
+- **Ask:** "Ask to record" (with "Audio only, and only if you both agree.") only while `canAsk` and the status is
+  `not_recording`. Failures get calm lines, never the server's English: 409 `recording_in_progress` -> "This call is
+  already being recorded, or about to be."; 429 -> "Please wait a moment and try again."; anything else -> "Recording
+  can't be asked for right now." The state is refreshed after every ask/agree/withdraw, success or not, which hides a
+  button that no longer applies. Judgment call: the cool-down after an unanswered request ends without a broadcast,
+  so the counsellor's controls refresh the state once a minute while they could ask earlier in the call, can't now,
+  and nothing is going on (never for the client; at most one GET a minute).
+- **Consent dialog** (`Modal.vue`, `aria-labelledby` its title): for whoever has `pendingConsent` -- the counsellor too.
+  Wording under a versioned key block, `video.recording.consent.v2026_12_04.*`, matched to the request's
+  `wordingVersion` by a literal map in the component (keys stay greppable). It says: both must agree; sound only;
+  recording continues until the call ends or someone turns it off, **even if one of you leaves the call**; "normally
+  kept for N days, then deleted" (`retentionDays`, now in `pendingConsent`; "normally" because a complaint hold can keep
+  it longer -- no promise); either person can turn it off for the rest of the session; "Don't record" sends nothing and
+  the request ends as if nobody answered. A version the page doesn't know shows "reload to read it" and no Agree --
+  nobody agrees to text they weren't shown. Two identical white bordered buttons, "Agree" and "Don't record"; the
+  wording block (tabindex 0, autofocus) takes focus on open, so neither button is preselected. "Don't record", Escape
+  and the backdrop all only close it: the request id is kept in sessionStorage (`tt.recording.dismissed.{sessionId}`,
+  memory if storage is blocked) and forgotten once the server stops listing it. No endpoint is called. To be covered by
+  SCRUM-364's legal review with the rest of the recording wording (SCRUM-494).
+- **Withdraw:** "Stop recording for this session", for both, while the state's new `canWithdraw` is true; a confirm
+  step (inline `alertdialog`, as the panel's reveal warning): "Stop recording for the rest of this session? Recording
+  stops, and it can't be asked for again in this session. What has been recorded is set to be deleted." ("set to be"
+  because a counsellor's withdrawal under an open complaint is deferred -- SCRUM-491 M1.) Then "Recording is off for
+  the rest of this session."
+- **`canWithdraw` (new in the state):** no withdrawal yet and the session has a recording that isn't `deleted`,
+  `not_recorded` or `failed` (asked for through available). Judgment call: not computed while recording is off with
+  nothing in progress (the state's existing "look nothing else up" rule), so an earlier, finished recording of the
+  session can't be withdrawn from the call panel then -- SCRUM-493's recordings list covers it. Nothing in it says who
+  answered what.
+- **Live updates.** `.video-session.recording-changed` on the call's existing `sessions.{id}` handle. The highest
+  version seen (join, refresh or broadcast) is kept; a broadcast not higher is dropped, a snapshot older is ignored
+  (same version is taken: canAsk/pendingConsent change without a version bump). An accepted broadcast sets the status
+  at once (the indicator) and refreshes from the new **`GET /sessions/{id}/video/recording`**
+  (`sessions.video.recording.state`, `SessionRecordingController::state`, `throttle:60,1` on its own counter), which
+  returns `GetSessionRecordingStateAction`'s state -- the broadcast can't say a request now awaits this person. Auth:
+  the video gate (generic denial for strangers and unknown sessions; the session in progress), then an active
+  participant of the open call ("Join the video call to answer." otherwise), as agreeing requires. Only the newest
+  refresh issued may apply (a late, older one would bring back a prompt already answered).
+- **Provider events.** New optional client callback `onRecordingChanged(active)` (documented in `useVideoSession.js`'s
+  factory contract): Daily's `recording-started` / `recording-stopped` / `recording-error`; Chime never calls it
+  (unsupported); `FakeVideoClient.js` reports the join payload's status, then the recording-changed broadcasts (newer
+  versions only) -- standing in for the provider, as it does for speaking permissions -- plus a dev hook
+  `setRecording(on)` and `state().recording` for Playwright. A discarded client's word is dropped (a rejoin's client
+  reports afresh); the server's status keeps the indicator up meanwhile.
+- **Off means nothing.** With recording switched off and nothing in progress the state is idle (`canAsk` and
+  `canWithdraw` false, no prompt, `not_recording`), and the panel renders nothing recording-related.
+- **Deferred:** a withdraw control for a deleted therapy's sessions (no call page exists for them) -- SCRUM-493's
+  recordings list. Two-browser Playwright QA on the fake provider is SCRUM-494's (closeout), with the feature doc.

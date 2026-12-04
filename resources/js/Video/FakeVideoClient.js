@@ -1,6 +1,7 @@
 import { acquireChannel } from '@/Composables/sharedChannel'
 import { dailyQuality, normalizeQuality, recoverableStop, terminalStop } from '@/Video/connectionPolicy'
 import { networkPauseMessage, parseNetworkPauseMessage } from '@/Video/audioOnlyPolicy'
+import { acceptsBroadcast, normalizeRecordingState } from '@/Video/recordingPolicy'
 
 // SCRUM-458 (TT-3.3a): the browser half of App\Services\Fake\FakeVideoProvider -- a call with no
 // provider behind it, for local development and Playwright QA without Daily/Chime keys. Implements
@@ -20,6 +21,10 @@ import { networkPauseMessage, parseNetworkPauseMessage } from '@/Video/audioOnly
 // - Media: the local camera/mic come from getUserMedia only when allowed and switched on
 //   (Playwright's fake media devices work). With no camera at all, a drawn placeholder is used
 //   instead. A refused permission still fails, as it does with Daily/Chime.
+// - Recording (SCRUM-492): a real provider tells everyone in the room when its recording starts and
+//   stops (Daily's recording-started/-stopped events, onRecordingChanged). The fake's server half
+//   records nothing anyone can hear, so this client reports what our server says instead -- the join
+//   payload's recording status, then the recording-changed broadcasts (newer versions only).
 // - Other people: there is no room, so no one else ever appears by themselves -- the dev hook below
 //   adds placeholder participants.
 //
@@ -49,10 +54,13 @@ import { networkPauseMessage, parseNetworkPauseMessage } from '@/Video/audioOnly
 //                                 connection" data message. A boolean is sent as the real message
 //                                 ({ ttNetworkPause: paused }); anything else is delivered as the raw
 //                                 payload, to check a malformed message is ignored.
+//     setRecording(on)         -- SCRUM-492: the "provider" says recording started (true) / stopped
+//                                 (false) by itself, whatever our server says (onRecordingChanged)
 //     state()                  -- { connected, canSend, audioOn, videoOn, receivingVideo, audioOnly,
 //                                   sentNetworkPause, remotes: [{ id, key, videoOn }] }
 //                                 (SCRUM-460: audioOnly is "not receiving others' video";
-//                                 sentNetworkPause is the last flag this browser sent, null if none)
+//                                 sentNetworkPause is the last flag this browser sent, null if none;
+//                                 SCRUM-492: recording is what this client last reported)
 //   }
 //
 // SCRUM-459: stops are reported in the classified-stop contract (useVideoSession.js), built with
@@ -99,6 +107,9 @@ export default function createFakeVideoClient(callbacks) {
     // real provider would carry to everyone else).
     let receivingVideo = true
     let sentNetworkPause = null
+    // SCRUM-492: what this "provider" last said about recording, and the highest broadcast version it has acted on.
+    let recording = false
+    let recordingVersion = -1
 
     async function join(creds, { startVideoOff = false, startAudioOff = false } = {}) {
         // SCRUM-459: a simulated media-stage failure -- the join call succeeded, the "provider" then
@@ -132,6 +143,15 @@ export default function createFakeVideoClient(callbacks) {
         callbacks.onParticipantJoined?.({ id: 'local', isLocal: true, userId: creds.participantKey ?? null })
         if (videoTrack) callbacks.onVideoAvailable?.('local')
         callbacks.onConnectionQualityChanged?.('good')
+
+        const joinedRecording = normalizeRecordingState(creds.recording)
+        recordingVersion = Math.max(recordingVersion, joinedRecording.version)
+        reportRecording(joinedRecording.status === 'recording')
+    }
+
+    function reportRecording(on) {
+        recording = !!on
+        callbacks.onRecordingChanged?.(recording)
     }
 
     // A real provider learns of a grant/revoke from our server directly; see the top comment.
@@ -148,6 +168,12 @@ export default function createFakeVideoClient(callbacks) {
             if (!canSend.audio || !canSend.video) mediaGeneration++
             if (!canSend.audio) stopAudio()
             if (!canSend.video) stopVideo()
+        })
+        // SCRUM-492: see the top comment -- standing in for the provider's own recording events.
+        channel.listen('.video-session.recording-changed', (data) => {
+            if (!connected || !acceptsBroadcast(recordingVersion, data)) return
+            recordingVersion = Number(data.version)
+            reportRecording(data.status === 'recording')
         })
     }
 
@@ -369,6 +395,9 @@ export default function createFakeVideoClient(callbacks) {
             removeParticipant: (id) => removeRemote(id),
             setRemoteVideo: (id, on = true) => setRemoteVideo(id, on),
             setRemoteNetworkPause: (id, paused = true) => receiveNetworkPause(id, paused),
+            setRecording: (on = true) => {
+                if (connected && !intentionalTeardown) reportRecording(on)
+            },
             state: () => ({
                 connected,
                 canSend: { ...canSend },
@@ -377,6 +406,7 @@ export default function createFakeVideoClient(callbacks) {
                 receivingVideo,
                 audioOnly: !receivingVideo,
                 sentNetworkPause,
+                recording,
                 remotes: [...remotes.entries()].map(([id, remote]) => ({ id, key: remote.key, videoOn: remote.videoOn })),
             }),
         }

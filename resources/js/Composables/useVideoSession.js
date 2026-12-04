@@ -2,6 +2,7 @@ import { computed, ref, watch } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 import axios from 'axios'
 import { acquireChannel } from '@/Composables/sharedChannel'
+import useSessionRecording from '@/Composables/useSessionRecording'
 import {
     DEVICE_ERROR_NAMES,
     QUALITY_GOOD,
@@ -141,6 +142,13 @@ import {
 //                                                     provider's OWN sender id (same id as their
 //                                                     tile), never by anything in the payload; a
 //                                                     malformed message is dropped by the client.
+//     onRecordingChanged(active)                   -- SCRUM-492 (TT-3.4e), optional: the provider's
+//                                                     own word on whether the call is being recorded
+//                                                     (Daily 'recording-started'/'-stopped'/'-error';
+//                                                     the fake follows our recording broadcast). The
+//                                                     indicator shows "Recording" if this OR the
+//                                                     server says so (useSessionRecording.js). Chime
+//                                                     can't record (TT-3.4h) and never calls it.
 //     onError(error)                               -- a reportable problem that does NOT mean
 //                                                     the call itself ended (e.g. Daily's own
 //                                                     'nonfatal-error') -- surfaced, not recovered
@@ -245,6 +253,9 @@ export default function useVideoSession(session) {
 
     let client = null
     let sessionChannel = null
+    // SCRUM-492 (TT-3.4e): the call's recording state -- the join payload, the broadcasts below and the provider's own
+    // recording events feed it; VideoCallPanel.vue shows it.
+    const recording = useSessionRecording(session)
     // SCRUM-357: everyone in a call is identified by a per-session PARTICIPANT KEY, never their
     // user id -- the provider's participant identity, the hand/speaking/removal broadcasts, the
     // join snapshot and the moderation routes all carry it (see App\Support\VideoParticipantKey).
@@ -386,6 +397,7 @@ export default function useVideoSession(session) {
                 lastError.value = error?.message || error?.errorMsg || 'An unexpected video error occurred.'
             }),
             onDisconnected: live(handleDisconnected),
+            onRecordingChanged: live((active) => recording.setProviderRecording(active)),
         }
     }
 
@@ -394,6 +406,8 @@ export default function useVideoSession(session) {
         const stale = client
         client = null
         clientGeneration++
+        // SCRUM-492: a client's word on recording goes with it (the server's status stays; a new client reports afresh).
+        recording.setProviderRecording(false)
         return stale
     }
 
@@ -544,6 +558,9 @@ export default function useVideoSession(session) {
         // after client.join()'s media setup (seconds, longer behind a camera prompt) -- a hand
         // raised or grant made in that window would otherwise never reach a counsellor's lists.
         applyJoinState(credentials.participant)
+        // SCRUM-492 (TT-3.4e): the recording state as the server had it at this join (a version check keeps a newer
+        // broadcast that already arrived during a reconnect).
+        recording.applyJoin(credentials.recording)
         listenForStatusChanges()
 
         try {
@@ -1548,6 +1565,9 @@ export default function useVideoSession(session) {
             }
         })
 
+        // SCRUM-492 (TT-3.4e): { status, version } only -- useSessionRecording.js drops an event that isn't newer.
+        sessionChannel.listen('.video-session.recording-changed', recording.onBroadcast)
+
         sessionChannel.listen('.video-session.speaking-permission-changed', (data) => {
             if (data.participantKey === ownUserId) applyOwnSpeakingPermission(data)
 
@@ -1569,5 +1589,6 @@ export default function useVideoSession(session) {
         cameraWanted, videoPausedForNetwork, audioOnly, remoteMedia, videoAllowed,
         join, leave, end, removeParticipant, cancel, toggleMute, toggleCamera, attachVideo,
         raiseHand, lowerHand, grantSpeaking, revokeSpeaking, enterAudioOnly, leaveAudioOnly,
+        recording,
     }
 }

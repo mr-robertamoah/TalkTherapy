@@ -369,6 +369,8 @@ Route::middleware('auth')->group(function () {
     // client); there is no decline route (not agreeing is the decline).
     Route::post('/sessions/{sessionId}/video/recording', [SessionRecordingController::class, 'ask'])->name('sessions.video.recording.ask')->middleware('throttle:6,1,sessions.video.recording.ask');
     Route::post('/sessions/{sessionId}/video/recording/{recordingId}/agree', [SessionRecordingController::class, 'agree'])->name('sessions.video.recording.agree')->whereNumber('recordingId')->middleware('throttle:20,1,sessions.video.recording.agree');
+    // SCRUM-492 (TT-3.4e): the call panel's refresh after a recording-changed broadcast -- a read, its own counter.
+    Route::get('/sessions/{sessionId}/video/recording', [SessionRecordingController::class, 'state'])->name('sessions.video.recording.state')->middleware('throttle:60,1,sessions.video.recording.state');
     Route::post('/sessions/{sessionId}/video/recording/withdraw', [SessionRecordingController::class, 'withdraw'])->name('sessions.video.recording.withdraw')->middleware('throttle:20,1,sessions.video.recording.withdraw');
 
     // throttle: this calls out to Paystack's own API per request, on top of being a real
