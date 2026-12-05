@@ -5,12 +5,15 @@ import ApplicationLogo from '@/Components/ApplicationLogo.vue'
 import InputError from '@/Components/InputError.vue'
 import InputLabel from '@/Components/InputLabel.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
+import SessionRecordingsCard from '@/Components/SessionRecordingsCard.vue'
 
 // SCRUM-359: the one page a suspended account can reach. Deliberately not AuthenticatedLayout --
 // that layout calls the API and joins broadcast channels, which a suspended account is refused.
 
 const props = defineProps({
     suspension: { type: Object, required: true },
+    // SCRUM-493 (D2): the session recordings the person is in, to delete (never to play) while suspended.
+    recordings: { type: Array, default: () => [] },
 })
 
 const isAccount = computed(() => props.suspension.scope === 'account')
@@ -96,6 +99,8 @@ function submitAppeal() {
                     <li>You can't delete your account while you are suspended.</li>
                     <li>Read how suspensions work in our <Link :href="route('privacy') + '#suspensions'" class="underline hover:text-gray-900">privacy page</Link>.</li>
                 </ul>
+
+                <SessionRecordingsCard v-if="recordings.length" suspended :recordings="recordings" :play-url="(recording) => route('recordings.play', recording.id)" />
 
                 <p class="text-sm text-gray-600">
                     If you need support urgently, please contact your local emergency services or a crisis line.

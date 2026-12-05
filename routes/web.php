@@ -50,6 +50,7 @@ use App\Http\Controllers\SafetyFlagController;
 use App\Http\Controllers\SafetyNoticeController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\SessionRecordingController;
+use App\Http\Controllers\SessionRecordingPlaybackController;
 use App\Http\Controllers\SuspensionController;
 use App\Http\Controllers\TherapyController;
 use App\Http\Controllers\TransactionController;
@@ -372,6 +373,15 @@ Route::middleware('auth')->group(function () {
     // SCRUM-492 (TT-3.4e): the call panel's refresh after a recording-changed broadcast -- a read, its own counter.
     Route::get('/sessions/{sessionId}/video/recording', [SessionRecordingController::class, 'state'])->name('sessions.video.recording.state')->middleware('throttle:60,1,sessions.video.recording.state');
     Route::post('/sessions/{sessionId}/video/recording/withdraw', [SessionRecordingController::class, 'withdraw'])->name('sessions.video.recording.withdraw')->middleware('throttle:20,1,sessions.video.recording.withdraw');
+    // SCRUM-493 (TT-3.4f): a participant deletes a session's recording (a withdrawal -- the therapy page and "What we hold
+    // about you", deleted therapies' sessions too); a play link (POST, valid 5 minutes); the stream it points to -- signed
+    // AND signed in, re-checked on every (Range) request, on a counter of its own (120/min: a play and its seeks are a
+    // handful of Range requests; review L3 lowered it from 600).
+    Route::delete('/sessions/{sessionId}/recordings', [SessionRecordingController::class, 'destroy'])->name('sessions.recordings.destroy')->middleware('throttle:20,1,sessions.recordings.destroy');
+    Route::post('/recordings/{recordingId}/play', [SessionRecordingPlaybackController::class, 'link'])->name('recordings.play')->whereNumber('recordingId')->middleware('throttle:30,1,recordings.play');
+    Route::get('/recordings/{recordingId}/stream', [SessionRecordingPlaybackController::class, 'stream'])->name('recordings.stream')->whereNumber('recordingId')->middleware(['signed', 'throttle:120,1,recordings.stream']);
+    // An administrator reviewing a complaint (logged as an admin content read).
+    Route::post('/administrator/reports/{report}/recordings/{recordingId}/play', [SessionRecordingPlaybackController::class, 'adminLink'])->name('admin.reports.recordings.play')->whereNumber(['report', 'recordingId'])->middleware(['admin', 'throttle:30,1,admin.reports.recordings.play']);
 
     // throttle: this calls out to Paystack's own API per request, on top of being a real
     // money-initiation endpoint -- unlike most routes here, an unthrottled version is a genuine

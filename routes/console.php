@@ -15,6 +15,7 @@ use App\Actions\Organization\ExpireStaleCompensationRequestsAction;
 use App\Actions\Organization\SendCompensationRequestExpiryRemindersAction;
 use App\Actions\Organization\SettleDueOrganizationInvoicesAction;
 use App\Actions\Recording\ReconcileSessionRecordingsAction;
+use App\Actions\Recording\SweepExpiredSessionRecordingsAction;
 use App\Actions\Request\DeleteExpiredIdentityDocumentsAction;
 use App\Actions\Safety\ReAlertSafetyFlagsAction;
 use App\Actions\Safety\SendDueSafetyNoticesAction;
@@ -96,6 +97,19 @@ Schedule::command('recordings:reconcile')
     ->name('reconcile-session-recordings')->everyFiveMinutes()
     ->runInBackground()->withoutOverlapping(30)->onOneServer()
     ->onFailure(fn () => Log::error('The session recording reconciler failed.'));
+
+// SCRUM-493 (TT-3.4f): the retention sweep -- deletes recordings past their due date (our copy and the provider's)
+// unless an open complaint holds them (within the hold's cap). Never gated on the recording toggle or the reconciler's
+// kill switch: retention is a promise to the people recorded. Hourly, in the background (each delete may call the
+// provider).
+Artisan::command('recordings:sweep', function () {
+    $this->info(json_encode(SweepExpiredSessionRecordingsAction::new()->execute()));
+})->purpose('Delete session recordings past their retention, unless a complaint holds them');
+
+Schedule::command('recordings:sweep')
+    ->name('sweep-session-recordings')->hourly()
+    ->runInBackground()->withoutOverlapping(60)->onOneServer()
+    ->onFailure(fn () => Log::error('The session recording retention sweep failed.'));
 
 // SCRUM-373: proof of life for /health/scheduler (SchedulerHealthController).
 Schedule::call(fn () => SchedulerHeartbeat::beat())->name('scheduler-heartbeat')->everyMinute();

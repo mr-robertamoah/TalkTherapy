@@ -41,7 +41,7 @@ return [
             'queue' => env('DB_QUEUE', 'default'),
             'retry_after' => (int) env('DB_QUEUE_RETRY_AFTER', 90),
             'after_commit' => false,
-            'host' => '127.0.0.1:8000'
+            'host' => '127.0.0.1:8000',
         ],
 
         'beanstalkd' => [
@@ -72,6 +72,30 @@ return [
             'block_for' => null,
             'after_commit' => false,
         ],
+
+        // SCRUM-493 (review R5): session recording copy-ins (CopyInSessionRecordingJob), which download a file of up to
+        // 300 MB (CopyInSessionRecordingAction::MAX_BYTES; a 90-minute recording is about 50 MB) -- the default
+        // connection's backend (sync in tests, the database queue in Docker and production, or Redis), with a retry_after above the job's 600-second timeout so a slow download is never handed to a second
+        // worker. Worked by its own supervisor program (docker/queue/supervisord.conf, queue-recordings).
+        'recordings' => match (env('QUEUE_CONNECTION', 'sync')) {
+            'sync' => ['driver' => 'sync'],
+            'redis' => [
+                'driver' => 'redis',
+                'connection' => 'default',
+                'queue' => 'recordings',
+                'retry_after' => 900,
+                'block_for' => null,
+                'after_commit' => false,
+            ],
+            default => [
+                'driver' => 'database',
+                'connection' => env('DB_QUEUE_CONNECTION'),
+                'table' => env('DB_QUEUE_TABLE', 'jobs'),
+                'queue' => 'recordings',
+                'retry_after' => 900,
+                'after_commit' => false,
+            ],
+        },
 
     ],
 

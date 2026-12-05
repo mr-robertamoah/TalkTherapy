@@ -405,7 +405,8 @@ arch('the admin message presenter is only used by the review service')
 
 arch('the unlock scope resolver stays inside the report review code')
     ->expect('App\Actions\Report\ResolveReportUnlockScopeAction')
-    ->toOnlyBeUsedIn(['App\Services\ReportService', 'App\Http\Resources\AdminReportResource']);
+    // SCRUM-493: and the complaint-review unlock for session recordings (decision-log SCRUM-493).
+    ->toOnlyBeUsedIn(['App\Services\ReportService', 'App\Http\Resources\AdminReportResource', 'App\Actions\Recording\EnsureUserCanPlaySessionRecordingAction', 'App\Actions\Recording\ListSessionRecordingsAction']);
 
 // SCRUM-362 ------------------------------------------------------------------------------------
 

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Recording\ListSessionRecordingsAction;
 use App\DTOs\AssistTherapyDTO;
 use App\DTOs\CreateTherapyDTO;
 use App\DTOs\GetTherapyDTO;
@@ -246,6 +247,8 @@ class TherapyController extends Controller
                 // SCRUM-491 (security review M1): the delete dialog's "recordings now" box -- only for an administrator
                 // the therapy doesn't involve in oversight (DeleteTherapyAction ignores it from anyone else).
                 'canDeleteRecordingsNow' => (bool) $request->user()?->isAdmin() && ! $therapy->involvesInOversight($request->user()),
+                // SCRUM-493 (TT-3.4f): the session recordings this person may play (empty for anyone else).
+                'sessionRecordings' => ListSessionRecordingsAction::new()->forTherapy($therapy, $request->user()),
                 // TT-7.7e/SCRUM-253 (reviewer finding): nested-eager-load successfulRefund too --
                 // SessionResource's refundStatus field reads it for every individual-Therapy
                 // session in this bulk render (GroupTherapy sessions never touch it, so

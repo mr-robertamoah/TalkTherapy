@@ -8,6 +8,7 @@ const props = defineProps({
   pendingRequest: { default: null },
   pendingSessionScheduleProposal: { default: null },
   canDeleteRecordingsNow: { type: Boolean, default: false },
+  sessionRecordings: { type: Array, default: () => [] },
 });
 </script>
 
@@ -20,5 +21,6 @@ const props = defineProps({
     :pending-request="pendingRequest"
     :pending-session-schedule-proposal="pendingSessionScheduleProposal"
     :can-delete-recordings-now="canDeleteRecordingsNow"
+    :session-recordings="sessionRecordings"
   />
 </template>
