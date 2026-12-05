@@ -43,6 +43,16 @@ provider and hosting), retention, cookies (only essential ones), rights and how 
 Ghana's Data Protection Commission, children, and contact. It is still marked **not reviewed by a
 lawyer**. The legal review itself can't be done in code and stays open on SCRUM-364.
 
+Wording added since, for the same review:
+- **Session recordings (SCRUM-29, added in SCRUM-494):**
+  - `/privacy#session-recordings` (`legal.privacy.recordings.*`);
+  - the call's consent dialog (`video.recording.consent.v2026_12_04.*`);
+  - the recordings lists (`recordings.*`).
+
+  Recording stays switched off (`RECORDING_ENABLED`) until this review covers that wording. The "held for a short time
+  by Daily" sentence holds only while Daily stores the file until we copy it in (not with Daily's Healthcare add-on or
+  a customer bucket, TT-3.4h). See `documentation/features/scrum-29-session-recording.md`.
+
 ### Smaller fixes
 - **SCRUM-209:** topic messages can be narrowed to one session (the filter used a column that
   doesn't exist).

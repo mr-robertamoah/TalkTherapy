@@ -22,6 +22,7 @@ return [
             'journal' => 'Your journal',
             'check_ins' => 'Check-ins',
             'counsellor_notes' => "Counsellors' notes",
+            'recordings' => 'Session recordings',
             'urgent' => 'Urgent help',
             'safety_flags' => 'Safety concerns',
             'admin_access' => 'Administrators',
@@ -118,6 +119,20 @@ return [
             'title' => 'Check-ins',
             'seen_by' => "Your counsellor may send you a short, standard questionnaire (the PHQ-9 or GAD-7) about how you've been. Your answers and score are seen only by you and that counsellor -- not a guardian, an organisation or the TalkTherapy team -- and stored encrypted. They are not a diagnosis.",
             'attention' => "If an answer suggests you may be thinking of hurting yourself, we show you how to get urgent help straight away and tell your counsellor that an answer needs their attention (the notice never says what it was). Nobody watches the answers live. When your account is erased, your answers and scores are deleted; your counsellor's record keeps that a check-in was sent, and whether an answer needed their attention.",
+        ],
+        // SCRUM-494 (TT-3.4g, SCRUM-29): session recording. Pending SCRUM-364's legal review, with the consent wording
+        // (video.recording.consent.*) and the recordings lists (recordings.*); recording stays off (RECORDING_ENABLED)
+        // until then. :days is video.recording.retention_days and :hold_days video.recording.complaint_hold_max_days
+        // (RetentionPeriods) -- never written in. The provider sentence holds while Daily keeps the file until we copy it
+        // in; if recordings were ever written straight to our own storage (SCRUM-495), it changes.
+        'recordings' => [
+            'title' => 'Session recordings',
+            'what' => 'In a video session of a one-to-one therapy, the counsellor can ask to record it. Only the sound is recorded, never the picture, and only if both of you agree in the call. Either of you can turn recording off at any time, and it then stays off for the rest of that session. Sessions with someone under 18, anonymous therapies, group sessions and urgent help chats are never recorded.',
+            'provider' => 'While a session is being recorded, the sound is held for a short time by our video provider, Daily. When the recording is finished, we copy it into TalkTherapy\'s own private storage and delete Daily\'s copy.',
+            'kept' => 'A recording is normally kept for :days days, then deleted automatically.',
+            'deleted' => 'It is deleted sooner if either of you turns recording off for that session or deletes the recording, and if either of you closes your account or has it erased. There is one recording of a session, so it is deleted for both of you: the other person\'s copy goes too.',
+            'concern' => 'If a concern about the session is being looked into, a recording may be kept longer than this, but never more than :hold_days days after it would otherwise have been deleted. During that time only the members of the TalkTherapy team looking into the concern can listen to it.',
+            'who' => 'Who can listen: the two people in the session, from the therapy\'s page. The TalkTherapy team can listen to a recording only when they need to in order to look into a concern about that session, and each time they do is recorded, as described below.',
         ],
         'urgent' => [
             'title' => 'Urgent help',
