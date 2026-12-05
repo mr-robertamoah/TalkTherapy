@@ -4,6 +4,7 @@ namespace App\Actions\User;
 
 use App\Actions\Action;
 use App\Actions\Notification\PruneNotificationsAction;
+use App\Actions\Recording\ListSessionRecordingsAction;
 use App\Actions\Request\DeleteExpiredIdentityDocumentsAction;
 use App\Enums\CounsellorPayoutStatusEnum;
 use App\Enums\NotificationCategoryEnum;
@@ -106,6 +107,8 @@ class GetYourDataAction extends Action
                     ->values()
                     ->all(),
             ],
+            // SCRUM-493 (TT-3.4f): the session recordings they were in -- how many, and each one's dates (never who).
+            'recordings' => ListSessionRecordingsAction::new()->forPerson($user),
             'teamAccess' => $this->teamAccess($user, $counsellor),
             'counsellor' => $counsellor ? $this->counsellor($counsellor) : null,
         ];

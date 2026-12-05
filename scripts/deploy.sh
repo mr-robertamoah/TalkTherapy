@@ -80,8 +80,9 @@ as_deploy npm --prefix "$APP_DIR" run build --silent
 as_deploy composer --working-dir="$APP_DIR" install --no-interaction --quiet
 
 # Private storage (identity, license, chat-attachment and report-evidence disks -- config/filesystems.php): owned by
-# the web server user, group-shared, never world-readable.
-mkdir -p storage/app/private/identity-documents storage/app/private/license-documents storage/app/private/message-attachments storage/app/private/report-evidence
+# the web server user, group-shared, never world-readable. SCRUM-493: plus the session recording copy-in's temporary
+# downloads (CopyInSessionRecordingAction::tempDir()).
+mkdir -p storage/app/private/identity-documents storage/app/private/license-documents storage/app/private/message-attachments storage/app/private/report-evidence storage/app/private/tmp/recording-downloads
 chown -R "${WEB_USER}:${WEB_GROUP}" storage/app/private
 chmod -R ug+rwX,o-rwx storage/app/private
 # setgid so later files inherit the group -- as the tree's owner, never as root through a path the
@@ -107,7 +108,13 @@ artisan reverb:restart || echo "deploy: reverb:restart failed -- restart Reverb 
 
 # How the workers are supervised on this box isn't in the repo: queue:restart and reverb:restart
 # only ask them to exit, and they come back only under a process manager. Show what's running.
-{ supervisorctl status 2>/dev/null || true; systemctl list-units --type=service --no-pager 2>/dev/null | grep -Ei 'queue|reverb|horizon' || true; } | sed 's/^/workers: /'
+workers="$( { supervisorctl status 2>/dev/null || true; systemctl list-units --type=service --no-pager 2>/dev/null | grep -Ei 'queue|reverb|horizon' || true; } )"
+printf '%s\n' "$workers" | sed 's/^/workers: /'
+# SCRUM-493: session recordings are copied in only by a worker on the `recordings` queue connection
+# (production-checklist.md has the program block); without one they wait at processing and are eventually failed.
+if ! printf '%s\n' "$workers" | grep -qi 'recordings'; then
+    echo "deploy: WARNING: no queue worker for session recordings (queue-recordings) found -- see production-checklist.md before RECORDING_ENABLED=true." >&2
+fi
 
 for leftover in storage/app/public/licenses storage/app/public/messages; do
     if [ -d "$leftover" ] && [ -n "$(ls -A "$leftover")" ]; then

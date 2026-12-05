@@ -11,6 +11,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
 import TextInput from '@/Components/TextInput.vue'
 import YourDataSection from './Partials/YourDataSection.vue'
+import YourDataRecordings from './Partials/YourDataRecordings.vue'
 import { consentSummary } from '@/Support/recognitionConsent.js'
 
 const props = defineProps({
@@ -299,6 +300,9 @@ const counsellor = computed(() => props.data.counsellor)
                         session: you, its counsellors, and administrators (recorded).
                     </template>
                 </YourDataSection>
+
+                <!-- SCRUM-493: only once there is one (recording is off by default). -->
+                <YourDataRecordings v-if="data.recordings?.count" :recordings="data.recordings" :retention-days="retentionDays.sessionRecording" />
 
                 <YourDataSection id="messages" title="Messages you sent">
                     <p>

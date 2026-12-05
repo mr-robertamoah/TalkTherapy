@@ -6,6 +6,7 @@ use App\Actions\Recording\StopSessionRecordingAction;
 use App\Enums\SessionRecordingConsentDecisionEnum;
 use App\Enums\SessionRecordingDeletionReasonEnum;
 use App\Enums\SessionRecordingStatusEnum;
+use App\Jobs\CopyInSessionRecordingJob;
 use App\Jobs\StartSessionRecordingJob;
 use App\Jobs\StopSessionRecordingJob;
 use App\Models\Counsellor;
@@ -18,12 +19,16 @@ use App\Models\VideoSession;
 use App\Services\Fake\FakeRecordingProvider;
 use App\Services\Recording\RecordingProviderException;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
 // SCRUM-490 (TT-3.4c): the start, stop and delete actions and their jobs, on the fake recording provider.
 
 beforeEach(function () {
     config(['video.provider' => 'fake', 'video.recording.enabled' => true]);
+    // SCRUM-493: the copy-in queued when a recording reaches processing is held back here (its own tests are in
+    // SessionRecordingPlaybackTest), so these see processing as before.
+    Queue::fake([CopyInSessionRecordingJob::class]);
 });
 
 function srlcFake(): FakeRecordingProvider
@@ -415,6 +420,8 @@ test('a disk that reports a failed delete leaves the recording as it was', funct
     $disk = Mockery::mock();
     $disk->shouldReceive('delete')->with('x.m4a')->andReturnFalse();
     Storage::shouldReceive('disk')->with('srlc-quiet')->andReturn($disk);
+    // SCRUM-493: the delete path also looks for copy-in files under the recording's prefix on our disk.
+    Storage::shouldReceive('disk')->with('session_recordings')->andReturn(Mockery::mock(['files' => []]));
 
     expect(fn () => DeleteSessionRecordingAction::new()->execute($recording, SessionRecordingDeletionReasonEnum::participant_request))
         ->toThrow(RuntimeException::class, 'could not be deleted')
@@ -453,6 +460,7 @@ test('a failed delete of our file leaves the recording as it was', function () {
     $recording = srlcStart(srlcRecording());
     $recording->update(['status' => SessionRecordingStatusEnum::available, 'disk' => 'srlc-broken', 'path' => 'x.m4a']);
     Storage::shouldReceive('disk')->with('srlc-broken')->andThrow(new RuntimeException('disk unavailable'));
+    Storage::shouldReceive('disk')->with('session_recordings')->andReturn(Mockery::mock(['files' => []]));
 
     expect(fn () => DeleteSessionRecordingAction::new()->execute($recording, SessionRecordingDeletionReasonEnum::participant_request))
         ->toThrow(RuntimeException::class, 'disk unavailable')

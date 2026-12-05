@@ -4,10 +4,12 @@ namespace App\Support;
 
 use App\Enums\ReportStatusEnum;
 use App\Enums\SessionRecordingStatusEnum;
+use App\Models\Counsellor;
 use App\Models\Report;
 use App\Models\Session;
 use App\Models\SessionRecording;
 use App\Models\Therapy;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
@@ -59,6 +61,22 @@ final class RecordingComplaintHold
             ->pluck('id')
             ->map(fn ($id) => (int) $id)
             ->all();
+    }
+
+    // SCRUM-493 (the user's decision D4): whether $user is the person one of these open reports names -- as a User, or as
+    // a Counsellor whose user they are (Report::reportedParty(), the one answer to "who is this report about").
+    /** @param  list<int>  $reportIds */
+    public static function isReportedPerson(array $reportIds, User $user): bool
+    {
+        return Report::query()->whereIn('id', $reportIds)->get()->contains(function (Report $report) use ($user) {
+            $party = $report->reportedParty();
+
+            if ($party instanceof Counsellor) {
+                return (int) $party->user_id === (int) $user->id;
+            }
+
+            return $party instanceof User && (int) $party->id === (int) $user->id;
+        });
     }
 
     // Whether this recording may not be deleted yet: its session is held and the cap hasn't been reached.

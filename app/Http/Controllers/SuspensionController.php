@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Recording\ListSessionRecordingsAction;
 use App\Actions\Suspension\SubmitSuspensionAppealAction;
+use App\Enums\SuspensionScopeEnum;
 use App\Models\Suspension;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
@@ -22,8 +24,16 @@ class SuspensionController extends Controller
             return Redirect::route('home');
         }
 
+        // SCRUM-493 (the user's decision D2): a suspended account can still delete the session recordings it is in -- the
+        // "What we hold about you" list, here, since the rest of the app (that page included) stays closed to it. Never
+        // playable from here: playback stays blocked while suspended.
+        $recordings = $suspension->scope === SuspensionScopeEnum::account
+            ? collect(ListSessionRecordingsAction::new()->forPerson($request->user())['items'])->map(fn (array $item) => [...$item, 'canPlay' => false])->all()
+            : [];
+
         return Inertia::render('Suspended', [
             'suspension' => $suspension->presentForPerson(),
+            'recordings' => $recordings,
         ]);
     }
 

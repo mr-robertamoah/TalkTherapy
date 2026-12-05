@@ -301,12 +301,42 @@ decision.
   `GET /recordings` later, the reconciler must keep looking for that room's recordings for a while
   after a withdrawal (until Daily reports `finished`/`canceled` and the copy is deleted).
 - **TT-3.4f (SCRUM-493):** copy-in deletes Daily's copy straight away, so Daily's own retention
-  never matters. Playback only from our disk.
+  never matters. Playback only from our disk. Built -- see "As built" below.
 - **TT-3.4g (SCRUM-494):** privacy wording "held briefly at Daily before we copy it in" stays
   true only without the Healthcare add-on; with a customer bucket it would read "written straight
   to our storage". Add the section-1/2/3 UNVERIFIED items to the real-provider checklist.
 - **TT-3.4h (SCRUM-495):** `recordings_bucket` is AWS S3 or OCI only -- not DO Spaces. If the
   Healthcare add-on is enabled, Daily recording needs that bucket too.
+
+## As built: copy-in, playback and retention (SCRUM-493, TT-3.4f)
+
+- **Copy-in** (`CopyInSessionRecordingAction`, queued as `CopyInSessionRecordingJob` when a recording reaches
+  `processing` -- by `StopSessionRecordingAction`, or by the reconciler when it finds the provider's file ready -- and
+  queued again by the reconciler for any left at `processing`): asks `status()` until the file is ready, takes
+  `artifact()` (Daily: the 900-second access link, downloaded to a temporary file and never logged -- https only, to a
+  host in `RECORDING_DOWNLOAD_HOSTS` (default `daily.co`), at most 3 https redirects to allowed hosts, aborted past 300 MB; the fake: the
+  bundled one-second silent `.m4a`), stores it on `session_recordings` under a random name with the recording's prefix
+  (`{session_id}/{recording_id}-`, so the delete path removes every attempt's file), checks the stored size and a SHA-256
+  against what was fetched (and Daily's `Content-Length`, when sent), then moves the row `processing -> available` by a
+  conditional update (still processing, not deleted, no path yet). If that update doesn't apply -- a withdrawal or delete
+  won the race -- the stored file is deleted. Only then is `deleteProviderCopy()` called (`provider_deleted_at`); a
+  failure there is left to the reconciler's step 2, which now also covers `available` rows. Re-checks
+  `SessionRecordingFeature::isOn()` when it runs; the eligibility gate isn't run (it refuses once the session is over).
+- **Due date:** on becoming available, `expires_at` = the earlier of `created_at` + `RECORDING_RETENTION_DAYS` and any
+  date it already has; the hourly `recordings:sweep` uses the same rule for any processing/available row without one.
+- **Queue:** the copy-in runs on its own `recordings` connection and queue (retry_after 900, job timeout 600, its own
+  supervisor worker), and the reconciler fails a recording whose copy-in it has re-queued 6 times.
+- **Playback** never uses a provider link: `POST /recordings/{id}/play` answers a signed link (5 minutes, bound to the
+  person) to `GET /recordings/{id}/stream`, which also needs the session and re-runs `EnsureUserCanPlaySessionRecordingAction`
+  on every (Range) request, and streams our copy as `audio/mp4`, inline, `Cache-Control: private, no-store`, `nosniff`.
+- **To check in SCRUM-317:** item 7 below (does Daily's `cloud-audio-only` `.m4a` play inline with Range in Safari,
+  Chrome and Firefox -- our stream now serves it), and whether Daily's access-link download of a 90-minute file finishes
+  inside the copy-in's 540-second download timeout (`CopyInSessionRecordingAction::DOWNLOAD_TIMEOUT_SECONDS`, under the
+  job's 600 s and the `recordings` connection's 900-second `retry_after`), and which host Daily's access link (and any
+  redirect) uses -- narrow `RECORDING_DOWNLOAD_HOSTS` to it.
+- **TT-3.4h:** if a provider writes straight to our bucket (`RecordingArtifact::onDisk`), allow-list the disks an artifact
+  may name before turning it on; ranged reads from S3 (today the stream reads and skips up to a Range's start on a
+  non-seekable stream) and a concurrency cap on the stream route are deferred there too (SCRUM-493 review R8/L3).
 
 ## Open items for SCRUM-317 (live verification)
 

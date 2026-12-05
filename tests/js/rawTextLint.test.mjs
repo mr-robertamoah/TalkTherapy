@@ -137,6 +137,10 @@ export const ENFORCED = [
     // SCRUM-492 (TT-3.4e): the call panel's recording indicator and controls (video.recording.*), written translated.
     'resources/js/Components/VideoRecordingIndicator.vue',
     'resources/js/Components/VideoRecordingControls.vue',
+    // SCRUM-493 (TT-3.4f): the session recordings lists (recordings.*), written translated.
+    'resources/js/Components/SessionRecordingsList.vue',
+    'resources/js/Components/SessionRecordingsCard.vue',
+    'resources/js/Pages/Profile/Partials/YourDataRecordings.vue',
 ]
 
 export function rawText(vueSource) {

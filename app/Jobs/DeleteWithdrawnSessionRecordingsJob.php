@@ -23,14 +23,16 @@ class DeleteWithdrawnSessionRecordingsJob implements ShouldQueue
 
     public $backoff = [10, 30, 90];
 
-    public function __construct(public int $sessionId)
+    // SCRUM-493 (TT-3.4f): the reason recorded -- consent_withdrawn, or participant_request / account_erased when the
+    // withdrawal was a participant's delete or an account's erasure (a string: queued payloads stay plain).
+    public function __construct(public int $sessionId, public string $reason = SessionRecordingDeletionReasonEnum::consent_withdrawn->value)
     {
         $this->onQueue('urgent');
     }
 
     public function handle(): void
     {
-        EndSessionRecordingsAction::new()->execute($this->sessionId, SessionRecordingDeletionReasonEnum::consent_withdrawn);
+        EndSessionRecordingsAction::new()->execute($this->sessionId, SessionRecordingDeletionReasonEnum::tryFrom($this->reason) ?? SessionRecordingDeletionReasonEnum::consent_withdrawn);
     }
 
     public function failed(Throwable $exception): void

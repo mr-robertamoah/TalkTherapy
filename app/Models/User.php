@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Actions\Recording\EraseUserSessionRecordingsAction;
 use App\Actions\Star\RevokeStarsGivenByUserAction;
 use App\Enums\ConstantsEnum;
 use App\Enums\FileTagEnum;
@@ -306,6 +307,13 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
             // SCRUM-472 (security review L2): the stars they gave by liking and commenting go, and their name comes off
             // every other star they gave.
             RevokeStarsGivenByUserAction::new()->onAccountClosed($user);
+
+            // SCRUM-493 (TT-3.4f): every session recording they were in is withdrawn and deleted (the other person's access
+            // with it) -- a counsellor's under an open complaint only once the complaint lets it go. Not on a force delete:
+            // it would write withdraw rows the delete then can't get past (their foreign key restricts).
+            if (! $user->isForceDeleting()) {
+                EraseUserSessionRecordingsAction::new()->execute($user);
+            }
 
             // SCRUM-452: and lets go of its Google account at once, so that Google account can sign up afresh (the id is
             // unique) and never signs in to a closed account. A soft delete saves only deleted_at, hence its own update.

@@ -18,6 +18,7 @@ use App\Enums\SessionRecordingStatusEnum;
 use App\Events\SessionRecordingChangedEvent;
 use App\Exceptions\RecordingInProgressException;
 use App\Exceptions\RecordingNotAllowedException;
+use App\Jobs\CopyInSessionRecordingJob;
 use App\Jobs\DeleteWithdrawnSessionRecordingsJob;
 use App\Jobs\EndSessionRecordingsJob;
 use App\Jobs\ExpireSessionRecordingRequestJob;
@@ -54,6 +55,9 @@ use Illuminate\Support\Str;
 
 beforeEach(function () {
     config(['video.provider' => 'fake', 'video.recording.enabled' => true]);
+    // SCRUM-493: the copy-in queued when a recording reaches processing is held back here (its own tests are in
+    // SessionRecordingPlaybackTest), so these see processing as before.
+    Queue::fake([CopyInSessionRecordingJob::class]);
 });
 
 function srcfFake(): FakeRecordingProvider
@@ -149,7 +153,7 @@ function srcfBroadcasts(Session $session, bool $withVersions = false): array
 // --- Ask --------------------------------------------------------------------------------------------------------------
 
 test('the counsellor asks: a consenting request with an expiry, nobody\'s agreement yet, and its expiry queued', function () {
-    Queue::fake([ExpireSessionRecordingRequestJob::class]);
+    Queue::fake([CopyInSessionRecordingJob::class, ExpireSessionRecordingRequestJob::class]);
     $f = srcfSession();
 
     $response = srcfAsk($f)->assertOk();
@@ -341,7 +345,7 @@ test('a finished recording earlier in the call doesn\'t stop a new request', fun
 // --- Agree ------------------------------------------------------------------------------------------------------------
 
 test('both agreeing queues the start once, after the second agreement', function () {
-    Queue::fake([StartSessionRecordingJob::class, ExpireSessionRecordingRequestJob::class]);
+    Queue::fake([CopyInSessionRecordingJob::class, StartSessionRecordingJob::class, ExpireSessionRecordingRequestJob::class]);
     $f = srcfSession();
     $recording = srcfAsked($f);
 
@@ -367,7 +371,7 @@ test('both agreeing queues the start once, after the second agreement', function
 });
 
 test('one person agreeing alone never starts anything', function (string $who) {
-    Queue::fake([StartSessionRecordingJob::class, ExpireSessionRecordingRequestJob::class]);
+    Queue::fake([CopyInSessionRecordingJob::class, StartSessionRecordingJob::class, ExpireSessionRecordingRequestJob::class]);
     $f = srcfSession();
     $recording = srcfAsked($f);
 
@@ -391,7 +395,7 @@ test('both agreeing records the call on the fake provider', function () {
 });
 
 test('consent is per recording: an agreement to an earlier request doesn\'t count for a new one', function () {
-    Queue::fake([StartSessionRecordingJob::class, ExpireSessionRecordingRequestJob::class]);
+    Queue::fake([CopyInSessionRecordingJob::class, StartSessionRecordingJob::class, ExpireSessionRecordingRequestJob::class]);
     $f = srcfSession();
     $first = srcfAsked($f);
     srcfAgree($f, $f['client'], $first->id)->assertOk();
@@ -521,7 +525,7 @@ test('the reconciler sweeps up expired requests its job missed', function () {
 });
 
 test('an agreed request is not expired by its window, but is once its start has been lost for a while', function () {
-    Queue::fake([StartSessionRecordingJob::class, ExpireSessionRecordingRequestJob::class]);
+    Queue::fake([CopyInSessionRecordingJob::class, StartSessionRecordingJob::class, ExpireSessionRecordingRequestJob::class]);
     $f = srcfSession();
     $recording = srcfAsked($f);
     srcfBothAgree($f, $recording);
@@ -715,7 +719,7 @@ test('ending the call ends an open request as not recorded', function () {
 });
 
 test('a stop the provider refuses when the call ends is retried from the queue, and the call still ends', function () {
-    Queue::fake([StopSessionRecordingJob::class]);
+    Queue::fake([CopyInSessionRecordingJob::class, StopSessionRecordingJob::class]);
     $f = srcfSession();
     $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::recording, ['provider_instance_id' => (string) Str::uuid(), 'provider_recording_id' => 'fake-rec-x']);
     srcfFake()->failNext('stop');
@@ -875,7 +879,7 @@ test('withdrawing does only database work in the request; the provider side is q
     $recording = srcfAsked($f);
     srcfBothAgree($f, $recording);
     $stoppedBefore = srcfFake()->stopped;
-    Queue::fake([DeleteWithdrawnSessionRecordingsJob::class]);
+    Queue::fake([CopyInSessionRecordingJob::class, DeleteWithdrawnSessionRecordingsJob::class]);
 
     srcfWithdraw($f, $f['client'])->assertOk()->assertExactJson(['status' => 'not_recording']);
 
@@ -893,7 +897,7 @@ test('withdrawing does only database work in the request; the provider side is q
 });
 
 test('withdrawing ends an open request at once', function () {
-    Queue::fake([DeleteWithdrawnSessionRecordingsJob::class]);
+    Queue::fake([CopyInSessionRecordingJob::class, DeleteWithdrawnSessionRecordingsJob::class]);
     $f = srcfSession();
     $recording = srcfAsked($f);
 
@@ -967,7 +971,7 @@ test('abandoning the session stops its recording, kept', function () {
 });
 
 test('a session ended with its therapy queues its recording\'s stop on the urgent queue', function () {
-    Queue::fake([EndSessionRecordingsJob::class]);
+    Queue::fake([CopyInSessionRecordingJob::class, EndSessionRecordingsJob::class]);
     $f = srcfSession();
     $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::recording);
 
@@ -978,7 +982,7 @@ test('a session ended with its therapy queues its recording\'s stop on the urgen
 });
 
 test('ending an ordinary session queues nothing', function () {
-    Queue::fake([EndSessionRecordingsJob::class]);
+    Queue::fake([CopyInSessionRecordingJob::class, EndSessionRecordingsJob::class]);
     $f = srcfSession();
 
     $f['therapy']->endSessions();
@@ -1006,7 +1010,7 @@ test('deleting the therapy deletes every recording of its sessions', function ()
 });
 
 test('the reconciler stops a recording whose session is over or deleted, and deletes a deleted therapy\'s', function (Closure $end, SessionRecordingStatusEnum $expected, ?SessionRecordingDeletionReasonEnum $reason) {
-    Queue::fake([EndSessionRecordingsJob::class, StopSessionRecordingJob::class]);
+    Queue::fake([CopyInSessionRecordingJob::class, EndSessionRecordingsJob::class, StopSessionRecordingJob::class]);
     $f = srcfSession();
     $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::recording, ['provider_instance_id' => (string) Str::uuid(), 'provider_recording_id' => 'fake-rec-over']);
     $end($f);
@@ -1101,6 +1105,7 @@ test('a recording the backstop keeps failing to delete is skipped after five run
     SessionRecordingConsent::record($f['session'], $f['client'], SessionRecordingConsentDecisionEnum::withdraw);
     $disk = Mockery::mock();
     $disk->shouldReceive('delete')->andReturn(false);
+    $disk->shouldReceive('files')->andReturn([]);
     Storage::shouldReceive('disk')->andReturn($disk);
     Log::spy();
 
@@ -1406,7 +1411,7 @@ test('the administrator\'s report page says how many recordings the report is ho
 });
 
 test('the administrator\'s choice is recorded with the deletion, so the reconciler carries it out if the job never runs', function () {
-    Queue::fake([EndSessionRecordingsJob::class]);
+    Queue::fake([CopyInSessionRecordingJob::class, EndSessionRecordingsJob::class]);
     $f = srcfSession();
     $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::available);
     srcfComplaint($f['session']);

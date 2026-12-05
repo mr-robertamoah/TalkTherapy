@@ -15744,3 +15744,252 @@ SCRUM-492 review fixes (reviewer, security-engineer):
   gated group, or record the locale with each consent) -- noted on SCRUM-486.
 - **SCRUM-317 open item 14** (security L4 / review 13): verify Daily's recording-started/-stopped reach every
   participant, including re-joiners, for a REST-started recording (`documentation/operations/session-recording-providers.md`).
+
+### SCRUM-493 (TT-3.4f): copy-in, playback, retention sweep, deletion, erasure and Your Data (2026-12-05)
+
+- **Where copy-in is triggered.** Recordings reach `processing` in two places: `StopSessionRecordingAction` (the stop
+  job, the call ending, a withdrawal's stop, the reconciler re-sending a stop) and the reconciler's step 4 when it finds
+  the provider's file ready. Both now queue `CopyInSessionRecordingJob` (after commit, `ShouldBeUnique` per recording for
+  15 minutes). There is still no Daily webhook endpoint (no slice has built one), so nothing else triggers it; the
+  reconciler's new step 4b re-queues processing rows with `provider_ready_at` that haven't moved for
+  `reconcile_after_minutes`. The job asks `status()` itself when `provider_ready_at` isn't set yet (Daily needs a minute
+  or three after the stop), and is released and retried a few times while the file isn't ready.
+- **Copy-in re-checks `isOn()` but not the eligibility gate** (deviation from the SCRUM-489 rule "every queued job ...
+  re-checks isOn and the gate"): the gate refuses once the session is over, which is always true at copy-in -- the same
+  reasoning as the stop's deviation (SCRUM-490). Switched off, the recording waits at `processing` (warning once a day)
+  and a later run copies it in. Deleting never waits on it: a participant can still delete it, and the sweep counts it.
+- **Verification:** the stored file's size and a SHA-256 of it against the fetched file, plus Daily's `Content-Length`
+  when sent. Daily documents no checksum, so "checksum where available" is our own end-to-end hash; nothing is stored
+  (no migration). A file of 0 bytes or over 1 GiB is refused. Each attempt stores under a random name, so two racing
+  runs can only delete their own file. The served type is fixed to `audio/mp4` (never what the file claims). A failed
+  download is rethrown without the access link (a connection error's message would carry it into logs and
+  `failed_jobs`).
+- **The CAS race, both directions.** Copy-in's `processing -> available` update requires no `deleted_at`, no `path`
+  and no `admin_delete_requested_at`; if it doesn't apply, the copy is deleted. `DeleteSessionRecordingAction` gained
+  the other half: a copy-in that lands between the delete's refresh and its tombstone left a path the delete hadn't seen;
+  the delete now removes whatever path the row has after its transition. Tests cover a delete and a withdrawal racing
+  the copy-in.
+- **Due dates.** On becoming available: `expires_at = min(existing, now + retention_days)`, as one conditional update
+  (`WHERE expires_at IS NULL OR expires_at > due`), so a shortened date written meanwhile (deleted-therapy keep) is never
+  replaced. The sweep gives processing/available rows with no date `created_at + retention_days` (only where still
+  null), so the hold's cap works for every row.
+- **Retention sweep** (`SweepExpiredSessionRecordingsAction`, `recordings:sweep`, hourly, background,
+  `withoutOverlapping(60)`, `onOneServer`): processing/available rows past `expires_at`, minus
+  `RecordingComplaintHold::scopeHolding` (so the cap applies), through `DeleteSessionRecordingAction`. Reason
+  `retention_expired`, except a deleted therapy's kept recording, which goes as `therapy_deleted` -- the same reason the
+  reconciler's backstop uses, so whichever runs first records the same thing. Never gated on `isOn()` or
+  `RECORDING_RECONCILE_ENABLED` (retention is a promise; no kill switch). Logs the cap notice as the reconciler does.
+- **The reconciler's deleted-therapy expiry backstop stays.** Checked as the plan asked: it and the sweep use the same
+  `scopeHolding` rule and the same reason, and the delete path is idempotent, so keeping it costs nothing and keeps the
+  existing reconciler tests green. Not removed.
+- **Who may play** (`EnsureUserCanPlaySessionRecordingAction`, run when a link is made and on every stream request):
+  only `available` with a disk and path; never with `withdrawal_pending_at`, `admin_delete_requested_at` or (except for
+  an administrator) `kept_after_therapy_deletion_at`. A participant: their role in `video.recording.viewers`, being the
+  1:1 therapy's client (`addedby`) or its **current** counsellor, **and** having agreed to this very recording (consent
+  row with its id). Judgment call: both, so a counsellor assigned later can't listen to a session they weren't in, and a
+  counsellor who has since left the therapy loses access too (stricter; they can still delete it from "What we hold
+  about you"). A deleted therapy's recordings are never playable by participants.
+- **Administrators:** only with `admin_via_complaint_review` on, through a report given in the route, which must pass
+  `EnsureAdminCanReviewReportAction` and whose `ResolveReportUnlockScopeAction` scope (open/under review, naming a
+  reported person) contains the recording's session; and the therapy (deleted ones too) must not involve them in
+  oversight (`Report::involves` can't see a deleted therapy). `ResolveReportUnlockScopeAction` gained
+  `withDeleted: true` (default false, so message unlocks are unchanged): it resolves a deleted session/therapy and a
+  therapy's deleted sessions -- needed for the one case the admin path exists for, a recording kept after its therapy
+  was deleted. The arch test that keeps the resolver inside report review now also allows the two recording classes.
+  Each play link is one `admin_content_accesses` row (new resource `session_recording`, subject the session, no
+  context -- so a public therapy is logged too); the stream itself re-checks but doesn't log again. Re-checked per
+  request: a closed report stops a link already handed out (tested).
+- **Literal reading kept, flagged:** an administrator is refused a recording with `withdrawal_pending_at` (a
+  counsellor's withdrawal deferred by the complaint), as the binding rule says -- the exception covers only
+  `kept_after_therapy_deletion_at`. That means the complaint hold keeps such a recording without anyone being able to
+  play it. **Question for the user / SCRUM-494:** should the complaint-review exception also cover a deferred
+  withdrawal? (A one-line change in `playable()`.)
+- **Playback and the toggle (decision):** participants' playback IS gated on `SessionRecordingFeature::isOn()`;
+  administrators' complaint review is NOT. Reasons: while recording is off pending SCRUM-364 (or switched off for an
+  incident), listening is part of the paused feature, and `isOn()` also asserts the production storage is the private
+  S3 disk -- failing closed is the safe default for content. A complaint review is an oversight function that needs the
+  evidence the hold kept, whatever the toggle says, and is separately gated and logged. Deleting, withdrawing, the sweep,
+  erasure and Your Data never ask `isOn()`.
+- **The stream:** `POST recordings.play` (30/min) -> `URL::temporarySignedRoute('recordings.stream', 300 s, {recordingId,
+  viewer, report?})`; the stream route is `auth` + `signed` (600/min, its own counter -- each Range request counts), and
+  refuses (404) a `viewer` that isn't the signed-in user, so a leaked link is useless to anyone else. Single byte ranges
+  (`a-b`, `a-`, `-n`) as 206; an unsatisfiable one 416 with `Content-Range: bytes */size`; several ranges or another unit
+  are ignored (200, RFC 9110 allows it). Streamed from `readStream` (seek where the stream can, read-skip otherwise), so it
+  works on TT-3.4h's S3 disk too, rather than `BinaryFileResponse`, which needs a local path. Only ever the
+  `session_recordings` disk, never one the row names. Headers: `audio/mp4`, `inline`, `Cache-Control: private,
+  no-store`, `nosniff`, a sandbox CSP. Every refusal is the same 404 ("This recording is not available."). The page
+  renews an expired link once on an `<audio>` error (a seek after five minutes) and resumes where it was.
+- **Participant delete = withdrawal (decision).** `DELETE /sessions/{id}/recordings` runs
+  `WithdrawSessionRecordingConsentAction` with its new reason parameter (`participant_request`): it records the person's
+  WITHDRAW row (so recording can't be asked for again in that session -- a delete is a clear "no" to recording that
+  session), follows the complaint rule (client at once; anyone else deferred with `withdrawal_pending_at`, deleted by the
+  reconciler as `consent_withdrawn` once nothing holds it) and reuses `DeleteWithdrawnSessionRecordingsJob` (now taking
+  the reason). Deletes every recording of the session -- "a session's recording" -- for both people. Allowed for a
+  deleted therapy's and session's recordings. The confirm text says so.
+- **Account erasure** (`EraseUserSessionRecordingsAction`): every session with a recording the person was in
+  (`YourDataScope::sessionRecordings`: the therapy's client, a consent answer, or the one who asked) is withdrawn with
+  reason `account_erased` -- the same complaint rule (a counsellor's erasure under an open complaint is deferred). Run
+  from `User::deleting` (soft deletes only -- `ProfileController::destroy` and `DeleteUserAction` both pass there; a
+  force delete would write withdraw rows its own foreign key then refuses) and again from `AnonymiseClosedAccountAction`
+  for accounts closed before this existed. Failures are logged, never block closing the account. Consent rows are never
+  deleted (append-only); erasure adds withdraw rows.
+- **Not allowed for suspended accounts:** the delete route isn't on `EnsureAccountIsNotSuspended`'s allow-list (nor is
+  the existing withdraw route), and a suspended account can't reach "What we hold about you" either. Left as is;
+  follow-up question for SCRUM-494: should withdrawing/deleting a recording outrank a suspension, as leaving a group does?
+- **Lists** (`ListSessionRecordingsAction`): the therapy page's `sessionRecordings` prop -- only recordings the person
+  may play (so empty for everyone else), each with date (the recording's `created_at`), duration, deletion date, Play and
+  Delete; the admin report page's `reviewRecordings` -- what the unlock lets that administrator play (play only); and
+  "What we hold about you"'s `recordings` -- `{count, items}` of every recording the person was in with content
+  (recording through available, not deleted), deleted therapies included, each with `state` `available` / `preparing` /
+  `set_to_delete` (any of the three flags) and `deletesAt` (not shown for `set_to_delete` -- it may go sooner or, held,
+  later -- nor once past). Nothing says who asked, agreed, withdrew or deleted, or why something is set to be deleted; no
+  names at all, so masked/anonymous names can't leak (anonymous therapies are never recorded anyway). The Your Data list
+  keeps a fixed number of queries (count, page, then sessions/therapies/agreements in one query each); the existing
+  query-count ceiling went from 15 to 17. The section shows only when the count is above 0 (recording is off by default).
+  The copy of their data carries it in `summary.recordings`. `YourDataWording` is unchanged: the page's words are in
+  the new `lang/en/recordings.php` (a main-bundle group; the three new Vue files are on the raw-text lint's ENFORCED list).
+- **Not added to team access (decision):** `session_recording` reads are not in `YourDataScope`'s team-access allow-list,
+  so a participant's "When the TalkTherapy team opened your content" doesn't list an administrator's complaint-review
+  plays -- it would tell participants a complaint review is under way. Super administrators see them in the content
+  access log. Question for SCRUM-494/the user if transparency should win here.
+- **No new env vars, no migration.** The copy-in job's timeout is 85 s and its download 75 s, under the queues'
+  90-second `retry_after` (a longer one would let a second worker take the job mid-download); whether Daily serves a
+  90-minute file that fast is added to SCRUM-317's checks in `session-recording-providers.md`.
+- **Tests:** `tests/Feature/SessionRecordingPlaybackTest.php` (helpers `srpb_*`). The four existing recording test files
+  hold the copy-in job back (`Queue::fake([CopyInSessionRecordingJob::class])`, also added to their own `Queue::fake`
+  lists, since a second fake replaces the first) so their processing assertions stand; the reconciler test "an
+  available recording's provider copy is left for the copy-in" now asserts step 2 deletes it.
+- **TODO for SCRUM-494:** `documentation/features/session-recording.md` doesn't exist yet. It must say that a person's
+  account erasure (or deleting a session's recording) deletes the recording for the other person too, that a
+  participant's delete is a withdrawal (no more asks that session), and how to get an `available` recording on the fake
+  provider (in the SCRUM-493 hand-off). Seeded recordings are SCRUM-494's too.
+
+SCRUM-493 review fixes (reviewer, security-engineer; the user's decisions 2026-12-05):
+
+- **D1 (the user): an administrator reviewing the complaint may play a deferred withdrawal** (`withdrawal_pending_at`),
+  as a kept-after-deletion recording. This supersedes the "literal reading kept, flagged" entry above. Participants
+  still can't; `admin_delete_requested_at` stays refused for everyone. `EnsureUserCanPlaySessionRecordingAction` is now
+  `playable()` (for anyone: available, a file, not deleted, no administrator's delete pending) plus, for participants
+  only, `openToParticipants()` (no withdrawal pending, not kept, not past its due date) and the rest below.
+- **D2 (the user): a suspended account can delete and withdraw.** `sessions.recordings.destroy` and
+  `sessions.video.recording.withdraw` are on `EnsureAccountIsNotSuspended::ALLOWED_ROUTES` (the leave-group precedent).
+  "What we hold about you" itself is NOT opened to a suspended account: it renders the signed-in layout, whose shared
+  props and widgets (the bell, the help button, navigation) call routes a suspension closes, and the page links into the
+  rest of the app; opening it would mean allow-listing (or degrading) much more than this decision covers. Instead the
+  suspended page (`SuspensionController::show`, `Suspended.vue`) lists the person's recordings -- the same
+  `ListSessionRecordingsAction::forPerson()` list, with `canPlay` forced false -- with Delete, for an account
+  suspension only (a counsellor-role suspension still reaches the whole app as a client). Playback stays blocked (the
+  play and stream routes are not allow-listed).
+- **D3 (the user): set-to-be-deleted rows show only to whoever caused them.** In `forPerson()` (list and count) a row
+  with `withdrawal_pending_at` is visible only to a person with their own WITHDRAW answer in that session (a withdrawal,
+  a delete and an erasure all write one; the client's would have deleted it at once, so in practice it is the
+  counsellor who withdrew). A row with `kept_after_therapy_deletion_at` is visible only to the person who deleted the
+  therapy: **how it is known -- a new nullable column `session_recordings.therapy_deleted_by`** (migration
+  `2026_12_22_100003`, no foreign key), written by `DeleteTherapyAction` in the deletion's own request on every
+  not-deleted recording of the therapy, only when the deleter isn't an administrator outside the therapy. Older kept
+  rows (null) and administrator deletions are therefore hidden from both people. Judgment call: a row an administrator
+  asked to delete (`admin_delete_requested_at`) is hidden from both as well ("an admin did it"); it is deleted within
+  minutes anyway. The therapy page lists none of these rows for anyone.
+- **R1/R13 (orphaned files):** `DeleteSessionRecordingAction` deletes the row's path and every file under
+  `{session_id}/{recording_id}-` on our disk (one listing of the session's folder), through a private `deleteFile()`
+  that throws on a `false` from the disk -- both before the tombstone and again after it if a racing copy-in set a path.
+  The sweep re-runs the delete path for deleted rows deleted in the last day (a copy-in still writing when the row was
+  deleted). Temporary downloads now go to `storage/app/tmp/recording-downloads` (`tt-recording-*`); anything there older
+  than an hour is pruned by each copy-in (on its own host) and by the hourly sweep.
+- **R2:** the sweep re-runs the delete for `status = deleted AND path IS NOT NULL` (the delete path is idempotent and
+  keeps the first reason); counted `filesCleaned`, a failure logged at error and retried next hour. Tested.
+- **R3:** once anyone has withdrawn in the session (`SessionRecordingConsent::sessionHasWithdrawal`), participants can't
+  play any of its recordings (batched in the lists with the agreements, one query). Admin review per D1. Tested with the
+  delete job faked: both play links 404 and the therapy list is empty.
+- **M1:** participants can't play, and the therapy list doesn't show, a recording past its `expires_at`, even while a
+  complaint holds it; the complaint review still can.
+- **M4:** a counsellor whose counsellor role is suspended (`isSuspendedAsCounsellor`) can't play.
+- **L1:** the administrator path also refuses an administrator with a consent answer in the session or who asked for
+  one of its recordings (`adminTookPart()`, with the existing oversight check).
+- **L2 (download hardening):** https only; the host must be one of `video.recording.download_hosts` or a subdomain
+  (new env `RECORDING_DOWNLOAD_HOSTS`, default `daily.co,amazonaws.com` -- Daily's actual host is a SCRUM-317 check);
+  Guzzle `allow_redirects` max 3, https only, each redirect target checked against the same list; a `progress` callback
+  aborts once the expected or received size passes 1 GiB; refused before anything is fetched (tested: plain http,
+  another host, a look-alike `notdaily.co`). The `onDisk` artifact allow-list is a TT-3.4h checklist item
+  (production-checklist, session-recording-providers).
+- **L5:** `EndSessionRecordingsAction::queue` already dispatched `->afterCommit()` (since SCRUM-491); no change needed.
+- **R4 (N+1):** `forTherapy()` checks role, viewers, therapy deleted, isOn and a suspended counsellor once
+  (`participantMayPlayIn`), returns [] early, filters flags/expiry in SQL and batches agreements and withdrawals in one
+  query; `forReport()` runs the report and administrator checks once (`reviewableSessionIds`) and "took part" once per
+  session. A query-count test covers `forTherapy` (1 vs 3 recordings). `forPerson()` also batches withdrawals now.
+- **R5 (infra -- for devops review):** the copy-in runs on a new `recordings` queue connection (`config/queue.php`: the
+  default connection's backend -- sync in tests, database in Docker/production, or Redis -- with `retry_after` 900) and
+  `recordings` queue, job timeout 600, download timeout 540. `docker/queue/supervisord.conf` gains
+  `[program:queue-recordings]` (`queue:work recordings --queue=recordings --sleep=3 --tries=5 --timeout=600`). A terminal
+  give-up: the reconciler counts its re-queues per recording in the scheduler cache (as `countMiss`, two days' expiry)
+  and after `COPY_IN_REQUEUES_BEFORE_FAILED` (6) fails the recording with an error log (`copyInGaveUp`); its provider copy
+  is then deleted by step 2 -- judgment call: a file we can't bring in must not stay at the provider indefinitely.
+- **R6:** the race where the copy-in lands after the delete's refresh is tested (a `DB::listen` hook runs the copy-in
+  right after the delete's first read; the row ends deleted, no file left).
+- **R7:** one provider-copy delete helper, `DeleteSessionRecordingAction::deleteProviderCopy()` (used by the delete path
+  and the copy-in; one log message for both). The reconciler's step 2 keeps its own call because every provider call
+  there goes through its budget/429 handling. One client check, `WithdrawSessionRecordingConsentAction::isClientOf()`,
+  reused by playback's `roleOf()`.
+- **R9:** "What we hold about you" reloads its `data` prop after a delete (count and list from the server).
+- **R10:** one due-date rule, `CopyInSessionRecordingAction::setDueDate()`: `created_at + retention_days`, the earlier
+  of any existing date kept -- used by the copy-in and the sweep (supersedes "now + retention_days" above).
+- **R12:** `uniqueFor` 1800. **R14:** a reversed range (`bytes=9-3`) is ignored (200, whole file), not 416.
+  **R15:** each dt/dd pair is in its own div; the column reads "Deletion"; the unused `list.columns.actions` key is
+  gone. **R16:** after a link is renewed, playback resumes at the old position on `loadedmetadata`; the refs are declared
+  before use. **R17:** `DELETE sessions/{id}/recordings` with nothing left to delete returns early and writes no withdraw
+  row (strangers still get the generic denial first).
+- **Stream throttle lowered to 120/min** (from 600): a play and its seeks are a handful of Range requests.
+- **Deferred to TT-3.4h:** R8 / security L3 -- ranged S3 reads (the stream reads and skips to a Range's start on a
+  non-seekable stream) and a concurrency cap on the stream route. R11 skipped (optional).
+
+SCRUM-493 second review round (devops review, security re-review; the user's decision D4, 2026-12-05):
+
+- **D4 (the user): a reported or suspended person's delete/withdrawal is deferred.** `WithdrawSessionRecordingConsentAction`
+  now defers (`withdrawal_pending_at`, deleted by the reconciler once nothing holds the recording, within
+  `complaint_hold_max_days`) when the person is account-suspended (`activeSuspension()`), or when an open complaint
+  holding the session (`RecordingComplaintHold::openReportIdsFor` -- about the session or its therapy) names them as its
+  reported person -- the client included. This narrows "the client's withdrawal always deletes at once"; everyone else is
+  unchanged. "Named" is `Report::reportedParty()` (the one answer to "who is this report about"), matched as the User or
+  as a Counsellor whose user they are (`RecordingComplaintHold::isReportedPerson`). A client the complaint does not name
+  still deletes at once (tested). Erasure follows (it is the same withdrawal). Judgment call: for a suspended person with
+  no complaint open, "until the hold ends" means the reconciler's next run (nothing holds it) -- the deferral then only
+  routes the delete through the reconciler; we do not invent a hold the user didn't ask for. The D2 suspended-delete test
+  now asserts the deferral and then the reconciler's delete. The deferral notice gains a `suspended` flag in its context.
+- **N1 (must): failed rows keep no files.** `DeleteSessionRecordingAction::purgeFiles()` (the prefix + path delete,
+  without a tombstone) runs when the reconciler gives up on a copy-in and whenever it moves a recording to `failed`
+  (`purgeFailed()`, a disk failure logged). The sweep also prefix-cleans failed rows updated in the last two days, plus
+  any failed row still naming a path. A failed recording keeps its `failed` status (not turned into `deleted`), so the
+  reconciler still deletes its provider copy as a failed one. The start's `starting -> failed` needs nothing: no copy-in
+  ever runs before processing. Tested: the give-up, a provider failure at processing, and the sweep's two-day bound.
+- **N2:** `RECORDING_DOWNLOAD_HOSTS` defaults to `daily.co` only (config, both env examples). Daily's exact S3 bucket
+  host, if its links go there, is a **blocking** production-checklist item tied to SCRUM-317 -- never all of
+  `amazonaws.com`.
+- **N4:** `DeleteSessionRecordingAction::execute()` gained `deleteProviderCopy` (default true); the sweep's re-run over
+  already-deleted rows passes false, leaving the provider's copy to the reconciler's budgeted step 2. Tested.
+- **N5:** no change, as the review said; noted here.
+- **Devops M1/M2:** the temporary download folder is `storage/app/private/tmp/recording-downloads` (covered by
+  deploy.sh's private chown/chmod and storage-permissions.sh's `o-rwx`); deploy.sh's private-storage block `mkdir -p`s it.
+  The production checklist now has "the web user can write it" and "the recordings worker is running" as checks before
+  `RECORDING_ENABLED=true`.
+- **Devops L1:** `MAX_BYTES` is 300 MB (a 90-minute audio-only `.m4a` is about 50 MB); the `config/queue.php` comment
+  agrees.
+- **Devops L3:** `.env.example` notes that with `QUEUE_CONNECTION=sync` the copy-in runs inline.
+- **Devops L5:** the checklist says `RECORDING_DOWNLOAD_HOSTS` must never be empty (every download would be refused and
+  the recordings failed after the re-queues -- lost).
+- **Devops L6:** deploy.sh keeps its worker status dump and then warns when no worker named `recordings` shows up; the
+  exact supervisor program block is in the production checklist.
+- **Rollback note** in the checklist: the first sweep on an environment that already has recordings backfills
+  `expires_at` from `created_at` and deletes at once anything already past retention (unless held); a code rollback
+  doesn't bring those back.
+
+SCRUM-493 browser QA fixes (two-browser QA on the fake provider):
+
+- **The therapy page's recordings card moved out of the "chat history" tab.** It sat in the `therapy-component` slot,
+  which only renders inside that tab, so nobody would find it. It is now its own card on the page, next to "Your
+  notes" (a new `recordings` slot in `BaseTherapyLayout.vue`, shown only when the page fills it: an individual therapy
+  with recordings the viewer may play). The card matches its neighbours (`p-6`, an `h2` heading).
+- **A withdrawn session's recordings show as "set to be deleted" straight away.** A participant's delete is a withdrawal
+  whose file delete runs on the urgent queue, so for a few seconds Your Data listed the row as if it were still there
+  (deletion date, Delete button). Judgment call: any withdrawal in a session dooms all its recordings, so they show as
+  `set_to_delete` for whoever can still see them. A row held for a complaint is already hidden from everyone but the
+  person who caused it (D3), so this reveals nothing new. Rows that are already set to be deleted have no Delete button.

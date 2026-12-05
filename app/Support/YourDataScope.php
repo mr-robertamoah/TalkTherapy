@@ -12,6 +12,7 @@ use App\Models\Message;
 use App\Models\OutcomeCheckIn;
 use App\Models\Request;
 use App\Models\Session;
+use App\Models\SessionRecording;
 use App\Models\Therapy;
 use App\Models\TherapyTopic;
 use App\Models\User;
@@ -79,6 +80,18 @@ class YourDataScope
                     // Security review: from when they joined -- a group's earlier sessions aren't theirs.
                     ->whereColumn('sessions.start_time', '>=', 'group_therapy_user.created_at')
                     ->where(fn (QueryBuilder $q) => $q->whereNull('group_therapy_user.left_at')->orWhereColumn('sessions.start_time', '<', 'group_therapy_user.left_at')))));
+    }
+
+    // SCRUM-493 (TT-3.4f): the session recordings the person was in, whatever their status -- as the client of the 1:1
+    // therapy (deleted ones too), by a consent answer of theirs in the session, or as the one who asked to record (the
+    // counsellor who was there). The same people WithdrawSessionRecordingConsentAction lets withdraw. Counted and listed
+    // on "What we hold about you" and in the copy, and what an account's erasure deletes.
+    public static function sessionRecordings(User $user): Builder
+    {
+        return SessionRecording::query()->where(fn (Builder $q) => $q
+            ->where('requested_by_user_id', $user->id)
+            ->orWhereIn('session_id', DB::table('session_recording_consents')->select('session_id')->where('user_id', $user->id))
+            ->orWhereIn('session_id', self::ownSessionIds($user)));
     }
 
     private static function ownTopicIds(User $user): QueryBuilder

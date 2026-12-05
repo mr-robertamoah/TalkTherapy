@@ -4,6 +4,7 @@ namespace App\Actions\Recording;
 
 use App\Actions\Action;
 use App\Enums\SessionRecordingStatusEnum;
+use App\Jobs\CopyInSessionRecordingJob;
 use App\Models\SessionRecording;
 use App\Services\Recording\RecordingProviders;
 
@@ -18,6 +19,8 @@ use App\Services\Recording\RecordingProviders;
 //
 // Deliberately NOT gated on SessionRecordingFeature::isOn() or the eligibility gate, unlike the start: stopping is
 // the safe direction, and it is needed exactly when those stop holding (recording switched off, the session ended).
+//
+// SCRUM-493 (TT-3.4f): reaching processing queues the copy-in (CopyInSessionRecordingJob).
 class StopSessionRecordingAction extends Action
 {
     public function execute(SessionRecording $recording): void
@@ -44,6 +47,9 @@ class StopSessionRecordingAction extends Action
 
         app(RecordingProviders::class)->forRecording($recording)->stop($recording);
 
-        $recording->transition([SessionRecordingStatusEnum::stopping], SessionRecordingStatusEnum::processing);
+        // SCRUM-493 (TT-3.4f): stopped and kept -- the copy-in fetches the file once the provider has finished it.
+        if ($recording->transition([SessionRecordingStatusEnum::stopping], SessionRecordingStatusEnum::processing)) {
+            CopyInSessionRecordingJob::dispatchFor($recording->id);
+        }
     }
 }
