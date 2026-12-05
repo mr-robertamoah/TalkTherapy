@@ -15863,3 +15863,81 @@ SCRUM-492 review fixes (reviewer, security-engineer):
   account erasure (or deleting a session's recording) deletes the recording for the other person too, that a
   participant's delete is a withdrawal (no more asks that session), and how to get an `available` recording on the fake
   provider (in the SCRUM-493 hand-off). Seeded recordings are SCRUM-494's too.
+
+SCRUM-493 review fixes (reviewer, security-engineer; the user's decisions 2026-12-05):
+
+- **D1 (the user): an administrator reviewing the complaint may play a deferred withdrawal** (`withdrawal_pending_at`),
+  as a kept-after-deletion recording. This supersedes the "literal reading kept, flagged" entry above. Participants
+  still can't; `admin_delete_requested_at` stays refused for everyone. `EnsureUserCanPlaySessionRecordingAction` is now
+  `playable()` (for anyone: available, a file, not deleted, no administrator's delete pending) plus, for participants
+  only, `openToParticipants()` (no withdrawal pending, not kept, not past its due date) and the rest below.
+- **D2 (the user): a suspended account can delete and withdraw.** `sessions.recordings.destroy` and
+  `sessions.video.recording.withdraw` are on `EnsureAccountIsNotSuspended::ALLOWED_ROUTES` (the leave-group precedent).
+  "What we hold about you" itself is NOT opened to a suspended account: it renders the signed-in layout, whose shared
+  props and widgets (the bell, the help button, navigation) call routes a suspension closes, and the page links into the
+  rest of the app; opening it would mean allow-listing (or degrading) much more than this decision covers. Instead the
+  suspended page (`SuspensionController::show`, `Suspended.vue`) lists the person's recordings -- the same
+  `ListSessionRecordingsAction::forPerson()` list, with `canPlay` forced false -- with Delete, for an account
+  suspension only (a counsellor-role suspension still reaches the whole app as a client). Playback stays blocked (the
+  play and stream routes are not allow-listed).
+- **D3 (the user): set-to-be-deleted rows show only to whoever caused them.** In `forPerson()` (list and count) a row
+  with `withdrawal_pending_at` is visible only to a person with their own WITHDRAW answer in that session (a withdrawal,
+  a delete and an erasure all write one; the client's would have deleted it at once, so in practice it is the
+  counsellor who withdrew). A row with `kept_after_therapy_deletion_at` is visible only to the person who deleted the
+  therapy: **how it is known -- a new nullable column `session_recordings.therapy_deleted_by`** (migration
+  `2026_12_22_100003`, no foreign key), written by `DeleteTherapyAction` in the deletion's own request on every
+  not-deleted recording of the therapy, only when the deleter isn't an administrator outside the therapy. Older kept
+  rows (null) and administrator deletions are therefore hidden from both people. Judgment call: a row an administrator
+  asked to delete (`admin_delete_requested_at`) is hidden from both as well ("an admin did it"); it is deleted within
+  minutes anyway. The therapy page lists none of these rows for anyone.
+- **R1/R13 (orphaned files):** `DeleteSessionRecordingAction` deletes the row's path and every file under
+  `{session_id}/{recording_id}-` on our disk (one listing of the session's folder), through a private `deleteFile()`
+  that throws on a `false` from the disk -- both before the tombstone and again after it if a racing copy-in set a path.
+  The sweep re-runs the delete path for deleted rows deleted in the last day (a copy-in still writing when the row was
+  deleted). Temporary downloads now go to `storage/app/tmp/recording-downloads` (`tt-recording-*`); anything there older
+  than an hour is pruned by each copy-in (on its own host) and by the hourly sweep.
+- **R2:** the sweep re-runs the delete for `status = deleted AND path IS NOT NULL` (the delete path is idempotent and
+  keeps the first reason); counted `filesCleaned`, a failure logged at error and retried next hour. Tested.
+- **R3:** once anyone has withdrawn in the session (`SessionRecordingConsent::sessionHasWithdrawal`), participants can't
+  play any of its recordings (batched in the lists with the agreements, one query). Admin review per D1. Tested with the
+  delete job faked: both play links 404 and the therapy list is empty.
+- **M1:** participants can't play, and the therapy list doesn't show, a recording past its `expires_at`, even while a
+  complaint holds it; the complaint review still can.
+- **M4:** a counsellor whose counsellor role is suspended (`isSuspendedAsCounsellor`) can't play.
+- **L1:** the administrator path also refuses an administrator with a consent answer in the session or who asked for
+  one of its recordings (`adminTookPart()`, with the existing oversight check).
+- **L2 (download hardening):** https only; the host must be one of `video.recording.download_hosts` or a subdomain
+  (new env `RECORDING_DOWNLOAD_HOSTS`, default `daily.co,amazonaws.com` -- Daily's actual host is a SCRUM-317 check);
+  Guzzle `allow_redirects` max 3, https only, each redirect target checked against the same list; a `progress` callback
+  aborts once the expected or received size passes 1 GiB; refused before anything is fetched (tested: plain http,
+  another host, a look-alike `notdaily.co`). The `onDisk` artifact allow-list is a TT-3.4h checklist item
+  (production-checklist, session-recording-providers).
+- **L5:** `EndSessionRecordingsAction::queue` already dispatched `->afterCommit()` (since SCRUM-491); no change needed.
+- **R4 (N+1):** `forTherapy()` checks role, viewers, therapy deleted, isOn and a suspended counsellor once
+  (`participantMayPlayIn`), returns [] early, filters flags/expiry in SQL and batches agreements and withdrawals in one
+  query; `forReport()` runs the report and administrator checks once (`reviewableSessionIds`) and "took part" once per
+  session. A query-count test covers `forTherapy` (1 vs 3 recordings). `forPerson()` also batches withdrawals now.
+- **R5 (infra -- for devops review):** the copy-in runs on a new `recordings` queue connection (`config/queue.php`: the
+  default connection's backend -- sync in tests, database in Docker/production, or Redis -- with `retry_after` 900) and
+  `recordings` queue, job timeout 600, download timeout 540. `docker/queue/supervisord.conf` gains
+  `[program:queue-recordings]` (`queue:work recordings --queue=recordings --sleep=3 --tries=5 --timeout=600`). A terminal
+  give-up: the reconciler counts its re-queues per recording in the scheduler cache (as `countMiss`, two days' expiry)
+  and after `COPY_IN_REQUEUES_BEFORE_FAILED` (6) fails the recording with an error log (`copyInGaveUp`); its provider copy
+  is then deleted by step 2 -- judgment call: a file we can't bring in must not stay at the provider indefinitely.
+- **R6:** the race where the copy-in lands after the delete's refresh is tested (a `DB::listen` hook runs the copy-in
+  right after the delete's first read; the row ends deleted, no file left).
+- **R7:** one provider-copy delete helper, `DeleteSessionRecordingAction::deleteProviderCopy()` (used by the delete path
+  and the copy-in; one log message for both). The reconciler's step 2 keeps its own call because every provider call
+  there goes through its budget/429 handling. One client check, `WithdrawSessionRecordingConsentAction::isClientOf()`,
+  reused by playback's `roleOf()`.
+- **R9:** "What we hold about you" reloads its `data` prop after a delete (count and list from the server).
+- **R10:** one due-date rule, `CopyInSessionRecordingAction::setDueDate()`: `created_at + retention_days`, the earlier
+  of any existing date kept -- used by the copy-in and the sweep (supersedes "now + retention_days" above).
+- **R12:** `uniqueFor` 1800. **R14:** a reversed range (`bytes=9-3`) is ignored (200, whole file), not 416.
+  **R15:** each dt/dd pair is in its own div; the column reads "Deletion"; the unused `list.columns.actions` key is
+  gone. **R16:** after a link is renewed, playback resumes at the old position on `loadedmetadata`; the refs are declared
+  before use. **R17:** `DELETE sessions/{id}/recordings` with nothing left to delete returns early and writes no withdraw
+  row (strangers still get the generic denial first).
+- **Stream throttle lowered to 120/min** (from 600): a play and its seeks are a handful of Range requests.
+- **Deferred to TT-3.4h:** R8 / security L3 -- ranged S3 reads (the stream reads and skips to a Range's start on a
+  non-seekable stream) and a concurrency cap on the stream route. R11 skipped (optional).
