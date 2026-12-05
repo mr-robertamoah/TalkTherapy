@@ -13,9 +13,14 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 // SCRUM-493 (TT-3.4f): CopyInSessionRecordingAction from the queue -- queued (after commit) when a recording reaches
-// processing, and by the reconciler for any still there. One per recording at a time (unique for 15 minutes): the
+// processing, and by the reconciler for any still there. One per recording at a time (unique for 30 minutes): the
 // reconciler may queue it again while one is waiting. While the provider is still finishing the file it is released and
-// tried again a few times; after that, and after every try failing, the reconciler queues it again.
+// tried again a few times; after that, and after every try failing, the reconciler queues it again (and gives up after
+// ReconcileSessionRecordingsAction::COPY_IN_REQUEUES_BEFORE_FAILED re-queues).
+//
+// Review R5: on its own `recordings` connection and queue (config/queue.php, retry_after 900) worked by its own
+// supervisor program (docker/queue/supervisord.conf), so a long download has the time it needs without holding up the
+// default queue or being handed to a second worker mid-way.
 class CopyInSessionRecordingJob implements ShouldBeUnique, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable;
@@ -24,13 +29,20 @@ class CopyInSessionRecordingJob implements ShouldBeUnique, ShouldQueue
 
     public $backoff = [30, 60, 180, 600];
 
-    public $uniqueFor = 900;
+    public $uniqueFor = 1800;
 
-    // Under the queues' retry_after (90 s, config/queue.php), so a slow run is never handed to a second worker while it
-    // is still going (the download itself gives up at CopyInSessionRecordingAction::DOWNLOAD_TIMEOUT_SECONDS).
-    public $timeout = 85;
+    // Under the recordings connection's retry_after (900 s); the download itself gives up at
+    // CopyInSessionRecordingAction::DOWNLOAD_TIMEOUT_SECONDS.
+    public $timeout = 600;
 
-    public function __construct(public int $sessionRecordingId) {}
+    public const CONNECTION = 'recordings';
+
+    public const QUEUE = 'recordings';
+
+    public function __construct(public int $sessionRecordingId)
+    {
+        $this->onConnection(self::CONNECTION)->onQueue(self::QUEUE);
+    }
 
     public function uniqueId(): string
     {

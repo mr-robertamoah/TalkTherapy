@@ -91,6 +91,10 @@ class ReconcileSessionRecordingsAction extends Action
     // Complete listings a recording without a provider id must be missing from before it is failed.
     public const MISSES_BEFORE_FAILED = 3;
 
+    // SCRUM-493 (review R5): step 4b re-queues a copy-in at most this many times (each after the queued job's own tries
+    // and reconcile_after_minutes of no progress), then fails the recording.
+    public const COPY_IN_REQUEUES_BEFORE_FAILED = 6;
+
     // SCRUM-491 (security re-check L4): the backstop steps (withdrawn, therapy deleted, session over) may use at most
     // this share of the run's provider-call budget, so a backlog there can't starve the rest of the run; and a
     // recording they failed to end this many runs in a row is skipped (logged once a day) until its failure count
@@ -103,7 +107,7 @@ class ReconcileSessionRecordingsAction extends Action
         'adopted' => 0, 'unknownDiscarded' => 0, 'unstoppable' => 0, 'foreignIgnored' => 0, 'ambiguous' => 0,
         'providerCopiesDeleted' => 0, 'stoppedSwitchedOff' => 0, 'settled' => 0, 'awaitingProvider' => 0, 'failed' => 0,
         'roomsSecured' => 0, 'expired' => 0, 'adminDeleted' => 0, 'withdrawnDeleted' => 0, 'therapyDeleted' => 0, 'stoppedSessionOver' => 0,
-        'backstopSkipped' => 0, 'keptForComplaint' => 0, 'copyInQueued' => 0, 'errors' => 0,
+        'backstopSkipped' => 0, 'keptForComplaint' => 0, 'copyInQueued' => 0, 'copyInGaveUp' => 0, 'errors' => 0,
     ];
 
     /** @var list<int> recordings whose provider copy was found still running this run */
@@ -691,6 +695,17 @@ class ReconcileSessionRecordingsAction extends Action
                 ->where('updated_at', '<=', now()->subMinutes((int) config('video.recording.reconcile_after_minutes')))
                 ->lazyById()
                 ->each(function (SessionRecording $recording) {
+                    // Review R5: a terminal give-up -- re-queued this many times and still not in, it is failed (and so
+                    // its provider copy deleted by step 2: nothing of ours can play it, and the provider must not keep it).
+                    if ($this->countCopyInRequeue($recording) > self::COPY_IN_REQUEUES_BEFORE_FAILED) {
+                        if ($recording->transition([SessionRecordingStatusEnum::processing], SessionRecordingStatusEnum::failed)) {
+                            $this->counts['copyInGaveUp']++;
+                            Log::error('A session recording could not be copied in after repeated attempts; it is marked failed.', ['session_recording_id' => $recording->id]);
+                        }
+
+                        return;
+                    }
+
                     CopyInSessionRecordingJob::dispatchFor($recording->id);
                     $this->counts['copyInQueued']++;
                 });
@@ -698,6 +713,17 @@ class ReconcileSessionRecordingsAction extends Action
             $this->counts['errors']++;
             Log::warning('Could not queue session recordings to be copied in.', ['error' => class_basename($exception)]);
         }
+    }
+
+    // How many times step 4b has queued this recording's copy-in again (scheduler cache store, as countMiss(); two days'
+    // expiry, so a recording a day's outage held up isn't failed for it the moment the outage ends).
+    private function countCopyInRequeue(SessionRecording $recording): int
+    {
+        $store = Cache::store(config('cache.scheduler_store'));
+        $key = "session-recording-copy-in-requeues:{$recording->id}";
+        $store->add($key, 0, now()->addDays(2));
+
+        return (int) $store->increment($key);
     }
 
     // How many trusted listings in a row this recording has now been missing from. In the scheduler's cache store
