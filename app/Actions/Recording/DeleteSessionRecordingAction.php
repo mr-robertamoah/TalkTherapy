@@ -56,8 +56,13 @@ class DeleteSessionRecordingAction extends Action
             ],
         );
 
-        // Our copy is gone whichever call deleted the row.
+        // Our copy is gone whichever call deleted the row. SCRUM-493: a copy-in that made it available between the refresh
+        // above and the tombstone left a file this call hadn't seen -- deleted here (the transition refreshed the row).
         if ($recording->path) {
+            if ($recording->disk && ! Storage::disk($recording->disk)->delete($recording->path)) {
+                throw new RuntimeException("Session recording {$recording->id}'s file could not be deleted.");
+            }
+
             $recording->forceFill(['path' => null])->save();
         }
 

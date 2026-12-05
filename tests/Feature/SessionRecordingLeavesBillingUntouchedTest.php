@@ -8,6 +8,7 @@ use App\Enums\SessionRecordingConsentDecisionEnum;
 use App\Enums\SessionRecordingDeletionReasonEnum;
 use App\Enums\SessionRecordingStatusEnum;
 use App\Enums\SessionStatusEnum;
+use App\Jobs\CopyInSessionRecordingJob;
 use App\Jobs\StartSessionRecordingJob;
 use App\Jobs\StopSessionRecordingJob;
 use App\Models\Counsellor;
@@ -23,6 +24,7 @@ use App\Models\User;
 use App\Models\VideoSession;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 
 // SCRUM-490 (TT-3.4c): recording never touches billing (the SCRUM-29 design), modelled on
 // VideoRejoinLeavesBillingUntouchedTest. Starting, stopping, deleting and reconciling a recording leave the session's
@@ -54,6 +56,8 @@ function srbSnapshot(Session $session): array
 
 test('recording a session -- start, stop, delete, reconcile -- leaves the session, attendance and money untouched', function () {
     config(['video.provider' => 'fake', 'video.recording.enabled' => true]);
+    // SCRUM-493: the copy-in is held back here (its own tests are in SessionRecordingPlaybackTest).
+    Queue::fake([CopyInSessionRecordingJob::class]);
     Notification::fake();
 
     $client = User::factory()->adult()->create();

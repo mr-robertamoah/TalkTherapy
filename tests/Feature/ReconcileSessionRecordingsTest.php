@@ -6,6 +6,7 @@ use App\DTOs\Recording\RecordingStatusDTO;
 use App\Enums\RecordingProviderStateEnum;
 use App\Enums\SessionRecordingDeletionReasonEnum;
 use App\Enums\SessionRecordingStatusEnum;
+use App\Jobs\CopyInSessionRecordingJob;
 use App\Models\Session;
 use App\Models\SessionRecording;
 use App\Models\Therapy;
@@ -15,6 +16,7 @@ use App\Services\Fake\FakeRecordingProvider;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
 // SCRUM-490 (TT-3.4c): ReconcileSessionRecordingsAction -- settling stuck recordings, and stopping and deleting
@@ -23,6 +25,9 @@ use Illuminate\Support\Str;
 
 beforeEach(function () {
     config(['video.provider' => 'fake', 'video.recording.enabled' => true]);
+    // SCRUM-493: the copy-in queued when a recording reaches processing is held back here (its own tests are in
+    // SessionRecordingPlaybackTest), so these see processing as before.
+    Queue::fake([CopyInSessionRecordingJob::class]);
 });
 
 function rsrFake(): FakeRecordingProvider
@@ -308,14 +313,19 @@ test('a provider recording older than the lookback is not considered', function 
     expect(rsrFake()->discarded)->toBe([]);
 });
 
-test('an available recording\'s provider copy is left for the copy-in', function () {
+// SCRUM-493: once copied in, the provider's copy goes -- a copy-in that couldn't delete it leaves it to step 2.
+test('an available recording\'s provider copy left behind by the copy-in is deleted, and one already deleted is left alone', function () {
     $recording = rsrRecording(SessionRecordingStatusEnum::available, ['provider_recording_id' => 'kept-1']);
     rsrListed('kept-1', room: rsrRoomOf($recording));
+    $done = rsrRecording(SessionRecordingStatusEnum::available, ['provider_recording_id' => 'kept-2', 'provider_deleted_at' => now()]);
+    rsrListed('kept-2', room: rsrRoomOf($done));
 
     rsrRun();
 
-    expect(rsrFake()->deleted)->toBe([])
-        ->and(rsrFake()->discarded)->toBe([]);
+    expect(rsrFake()->deleted)->toBe([$recording->id])
+        ->and(rsrFake()->discarded)->toBe([])
+        ->and($recording->fresh()->provider_deleted_at)->not->toBeNull()
+        ->and($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available);
 });
 
 test('a provider copy the delete path couldn\'t delete is deleted by a later run', function () {

@@ -6,6 +6,7 @@ use App\Actions\Recording\StopSessionRecordingAction;
 use App\Enums\SessionRecordingConsentDecisionEnum;
 use App\Enums\SessionRecordingDeletionReasonEnum;
 use App\Enums\SessionRecordingStatusEnum;
+use App\Jobs\CopyInSessionRecordingJob;
 use App\Jobs\StartSessionRecordingJob;
 use App\Jobs\StopSessionRecordingJob;
 use App\Models\Counsellor;
@@ -18,12 +19,16 @@ use App\Models\VideoSession;
 use App\Services\Fake\FakeRecordingProvider;
 use App\Services\Recording\RecordingProviderException;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
 // SCRUM-490 (TT-3.4c): the start, stop and delete actions and their jobs, on the fake recording provider.
 
 beforeEach(function () {
     config(['video.provider' => 'fake', 'video.recording.enabled' => true]);
+    // SCRUM-493: the copy-in queued when a recording reaches processing is held back here (its own tests are in
+    // SessionRecordingPlaybackTest), so these see processing as before.
+    Queue::fake([CopyInSessionRecordingJob::class]);
 });
 
 function srlcFake(): FakeRecordingProvider

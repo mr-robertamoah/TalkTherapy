@@ -11,6 +11,7 @@ use App\Enums\SessionRecordingConsentDecisionEnum;
 use App\Enums\SessionRecordingDeletionReasonEnum;
 use App\Enums\SessionRecordingStatusEnum;
 use App\Enums\SessionStatusEnum;
+use App\Jobs\CopyInSessionRecordingJob;
 use App\Models\SessionRecording;
 use App\Models\Therapy;
 use App\Models\VideoSession;
@@ -41,7 +42,8 @@ use Throwable;
 //    and its copy deleted. No match is unauthorized -- nobody consented to it -- so it is stopped, then deleted,
 //    whether or not recording is on (security re-check N1). A running one is only ever stopped by its instance id,
 //    never by a bare room-wide stop (N5).
-// 2. Provider copies of deleted and failed recordings not deleted yet (the delete path couldn't) are deleted.
+// 2. Provider copies of deleted and failed recordings not deleted yet (the delete path couldn't) are deleted -- and
+//    (SCRUM-493) of available ones, whose copy-in couldn't delete the provider's copy after saving ours.
 // 3. With recording switched off, recordings still asked for or running are stopped (review: switching off ends them).
 // 4. Recordings that haven't moved for video.recording.reconcile_after_minutes in starting, recording, stopping or
 //    processing are checked and moved on: failed (or gone) => failed; ready => processing with provider_ready_at (the
@@ -49,6 +51,10 @@ use Throwable;
 //    for) is stopped again; a stop asked for while starting => stopped and deleted. One whose provider id isn't known
 //    is only judged after a listing that was complete with nothing in doubt, and only failed once it has been missing
 //    from MISSES_BEFORE_FAILED such listings (N2).
+// 4b. SCRUM-493 (TT-3.4f), while recording is on: processing recordings the provider has finished (provider_ready_at)
+//    that still haven't been copied in after video.recording.reconcile_after_minutes get their copy-in queued again
+//    (CopyInSessionRecordingJob -- the backstop to the one queued at the stop). Step 4 queues one too when it finds a
+//    recording ready. No provider call here.
 // 5. While the Daily room setting is in use (video.recording.daily_room_enable_for_start), the rooms of recent
 //    recordings past their start are secured again (enable_recording cleared and read back).
 //
@@ -97,7 +103,7 @@ class ReconcileSessionRecordingsAction extends Action
         'adopted' => 0, 'unknownDiscarded' => 0, 'unstoppable' => 0, 'foreignIgnored' => 0, 'ambiguous' => 0,
         'providerCopiesDeleted' => 0, 'stoppedSwitchedOff' => 0, 'settled' => 0, 'awaitingProvider' => 0, 'failed' => 0,
         'roomsSecured' => 0, 'expired' => 0, 'adminDeleted' => 0, 'withdrawnDeleted' => 0, 'therapyDeleted' => 0, 'stoppedSessionOver' => 0,
-        'backstopSkipped' => 0, 'keptForComplaint' => 0, 'errors' => 0,
+        'backstopSkipped' => 0, 'keptForComplaint' => 0, 'copyInQueued' => 0, 'errors' => 0,
     ];
 
     /** @var list<int> recordings whose provider copy was found still running this run */
@@ -134,6 +140,10 @@ class ReconcileSessionRecordingsAction extends Action
                 }
 
                 $this->settleStuckRecordings($provider, $name, $complete);
+
+                if ($recordingOn) {
+                    $this->queueCopyIns($name);
+                }
 
                 if (config('video.recording.daily_room_enable_for_start')) {
                     $this->secureRooms($provider, $name);
@@ -294,7 +304,7 @@ class ReconcileSessionRecordingsAction extends Action
             ->where(fn ($query) => $query
                 ->whereIn('status', SessionRecordingStatusEnum::valuesOf(self::WORKING))
                 ->orWhere(fn ($query) => $query
-                    ->whereIn('status', SessionRecordingStatusEnum::valuesOf(self::DEAD))
+                    ->whereIn('status', SessionRecordingStatusEnum::valuesOf([...self::DEAD, SessionRecordingStatusEnum::available]))
                     ->whereNull('provider_deleted_at')
                     ->where(fn ($query) => $query->whereNotNull('provider_recording_id')->orWhereNotNull('provider_instance_id'))))
             ->distinct()
@@ -538,7 +548,7 @@ class ReconcileSessionRecordingsAction extends Action
     {
         SessionRecording::query()
             ->where('provider', $name)
-            ->whereIn('status', SessionRecordingStatusEnum::valuesOf([SessionRecordingStatusEnum::deleted, SessionRecordingStatusEnum::failed]))
+            ->whereIn('status', SessionRecordingStatusEnum::valuesOf([SessionRecordingStatusEnum::deleted, SessionRecordingStatusEnum::failed, SessionRecordingStatusEnum::available]))
             ->whereNull('provider_deleted_at')
             ->whereNotNull('provider_recording_id')
             ->whereNotIn('id', $this->stillRunning)
@@ -647,6 +657,8 @@ class ReconcileSessionRecordingsAction extends Action
         if ($status->state === RecordingProviderStateEnum::ready) {
             if ($recording->transition([$from], SessionRecordingStatusEnum::processing, ['provider_ready_at' => now(), 'duration_seconds' => $status->durationSeconds], fn ($query) => $query->whereNull('provider_ready_at'))) {
                 $this->counts['settled']++;
+                // SCRUM-493: the file is ready -- fetch it.
+                CopyInSessionRecordingJob::dispatchFor($recording->id);
             }
 
             return;
@@ -662,6 +674,29 @@ class ReconcileSessionRecordingsAction extends Action
             $this->counts['settled']++;
         } elseif ($from === SessionRecordingStatusEnum::processing) {
             $this->alertIfLong($recording);
+        }
+    }
+
+    // Step 4b (SCRUM-493). Queued, not run here: a download is no work for the reconciler's run.
+    private function queueCopyIns(string $name): void
+    {
+        try {
+            SessionRecording::query()
+                ->where('provider', $name)
+                ->where('status', SessionRecordingStatusEnum::processing->value)
+                ->whereNotNull('provider_ready_at')
+                ->whereNull('path')
+                ->whereNull('deleted_at')
+                ->whereNull('admin_delete_requested_at')
+                ->where('updated_at', '<=', now()->subMinutes((int) config('video.recording.reconcile_after_minutes')))
+                ->lazyById()
+                ->each(function (SessionRecording $recording) {
+                    CopyInSessionRecordingJob::dispatchFor($recording->id);
+                    $this->counts['copyInQueued']++;
+                });
+        } catch (Throwable $exception) {
+            $this->counts['errors']++;
+            Log::warning('Could not queue session recordings to be copied in.', ['error' => class_basename($exception)]);
         }
     }
 
