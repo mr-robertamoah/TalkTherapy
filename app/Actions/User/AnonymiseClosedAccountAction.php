@@ -4,6 +4,7 @@ namespace App\Actions\User;
 
 use App\Actions\Action;
 use App\Actions\File\DeleteAttachedFilesAction;
+use App\Actions\Recording\EraseUserSessionRecordingsAction;
 use App\Actions\Star\RevokeStarsGivenByUserAction;
 use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
@@ -53,6 +54,7 @@ use Illuminate\Support\Str;
 //  - its journal (SCRUM-36) -- already deleted when the account was closed (User::booted); again here, in case.
 //  - the answers, score and level of its outcome check-ins (SCRUM-37) -- the counsellor's record keeps that one was
 //    sent and when, and whether an answer needed their attention (a safety record, like a safety flag's).
+//  - the session recordings they were in (SCRUM-493) -- withdrawn when the account was closed; again here, in case.
 // What stays: the account row itself (soft-deleted), so what the person took part in still holds
 // together -- their messages stay in other people's conversations as "Deleted user", and payment,
 // complaint, suspension and audit records keep pointing at it. Guardianship and organisation
@@ -103,6 +105,10 @@ class AnonymiseClosedAccountAction extends Action
         if (collect($owners)->contains(fn (array $owner) => $owner[0]->{$owner[1]}()->exists())) {
             return false;
         }
+
+        // SCRUM-493 (TT-3.4f): the session recordings they were in -- already withdrawn when the account was closed
+        // (User::deleting); again here, for an account closed before that existed.
+        EraseUserSessionRecordingsAction::new()->execute($user);
 
         DB::transaction(function () use ($user, $counsellor, $dobRequests) {
             $dobRequests->each(function (Request $request) {

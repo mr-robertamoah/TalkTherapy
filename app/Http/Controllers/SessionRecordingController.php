@@ -7,6 +7,7 @@ use App\Actions\Recording\AskToRecordSessionAction;
 use App\Actions\Recording\GetSessionRecordingStateAction;
 use App\Actions\Recording\WithdrawSessionRecordingConsentAction;
 use App\Actions\Video\EnsureVideoIsAvailableForSessionAction;
+use App\Enums\SessionRecordingDeletionReasonEnum;
 use App\Exceptions\RecordingNotAllowedException;
 use App\Exceptions\VideoException;
 use App\Models\Session;
@@ -55,6 +56,22 @@ class SessionRecordingController extends Controller
         try {
             // Security review H1/M2: a deleted session too -- withdrawal stays reachable for the people recorded in it.
             WithdrawSessionRecordingConsentAction::new()->execute($session = $this->session($request, withTrashed: true), $request->user());
+
+            return response()->json(['status' => SessionRecording::publicStatusForSession($session->id)]);
+        } catch (Throwable $th) {
+            return $this->failure($th);
+        }
+    }
+
+    // SCRUM-493 (TT-3.4f): a participant deletes the session's recording -- the therapy page's and "What we hold about
+    // you"'s Delete, for any of their sessions (a deleted therapy's or session's too), whatever the recording toggle
+    // says. It is a withdrawal (decision-log SCRUM-493): it records the person's withdraw answer -- so recording can't be
+    // asked for again in that session -- and follows the complaint rule (only the client's deletes at once under an open
+    // complaint), with the reason participant_request.
+    public function destroy(Request $request)
+    {
+        try {
+            WithdrawSessionRecordingConsentAction::new()->execute($session = $this->session($request, withTrashed: true), $request->user(), SessionRecordingDeletionReasonEnum::participant_request);
 
             return response()->json(['status' => SessionRecording::publicStatusForSession($session->id)]);
         } catch (Throwable $th) {

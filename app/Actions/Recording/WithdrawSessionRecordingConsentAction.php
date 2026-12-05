@@ -5,6 +5,7 @@ namespace App\Actions\Recording;
 use App\Actions\Action;
 use App\Actions\Video\EnsureVideoIsAvailableForSessionAction;
 use App\Enums\SessionRecordingConsentDecisionEnum;
+use App\Enums\SessionRecordingDeletionReasonEnum;
 use App\Enums\SessionRecordingStatusEnum;
 use App\Exceptions\VideoException;
 use App\Jobs\DeleteWithdrawnSessionRecordingsJob;
@@ -39,9 +40,14 @@ use Illuminate\Support\Facades\Log;
 // and the reconciler deletes them once nothing holds them (RecordingComplaintHold). Both cases log a notice when a
 // complaint was open. Either way through StopSessionRecordingAction, then the delete path (the SCRUM-490 rule); the
 // reconciler deletes whatever a failed job leaves.
+//
+// SCRUM-493 (TT-3.4f): a participant's "delete this session's recording" and an account's erasure are this same
+// withdrawal (the user's rule: same complaint rule, same delete path), with their own deletion reason
+// (participant_request, account_erased) for what is deleted at once. A deferred one is deleted later by the reconciler as
+// consent_withdrawn.
 class WithdrawSessionRecordingConsentAction extends Action
 {
-    public function execute(Session $session, User $user): void
+    public function execute(Session $session, User $user, SessionRecordingDeletionReasonEnum $reason = SessionRecordingDeletionReasonEnum::consent_withdrawn): void
     {
         if (! $this->mayWithdraw($session, $user)) {
             throw new VideoException(EnsureVideoIsAvailableForSessionAction::NOT_ALLOWED_TO_JOIN, 422);
@@ -86,7 +92,7 @@ class WithdrawSessionRecordingConsentAction extends Action
             return;
         }
 
-        DeleteWithdrawnSessionRecordingsJob::dispatch($session->id)->afterCommit();
+        DeleteWithdrawnSessionRecordingsJob::dispatch($session->id, $reason->value)->afterCommit();
 
         if ($reportIds !== []) {
             Log::notice('A client\'s withdrawal deleted session recordings held by an open complaint.', [

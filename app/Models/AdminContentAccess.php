@@ -45,6 +45,10 @@ class AdminContentAccess extends Model
 
     public const SAFETY_FLAG_REASON = 'safety_flag_reason';
 
+    // SCRUM-493 (TT-3.4f): a session recording played through a complaint review -- one row per play link, about the
+    // session.
+    public const SESSION_RECORDING = 'session_recording';
+
     public const RESOURCES = [
         self::THERAPY,
         self::SESSION,
@@ -60,6 +64,7 @@ class AdminContentAccess extends Model
         self::HELP_REQUEST_IDENTITY,
         self::SAFETY_FLAG_IDENTITY,
         self::SAFETY_FLAG_REASON,
+        self::SESSION_RECORDING,
     ];
 
     protected $guarded = ['id'];

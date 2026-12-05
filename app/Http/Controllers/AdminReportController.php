@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Recording\ListSessionRecordingsAction;
 use App\Actions\Report\EnsureAdminCanReviewReportAction;
 use App\Actions\Report\EnsureAdminCanViewReportedAttachmentAction;
 use App\Actions\Report\RecordReportedPartyAction;
@@ -76,6 +77,8 @@ class AdminReportController extends Controller
             'outcomes' => ReportOutcomeEnum::values(),
             // SCRUM-491 (security review M3): how many session recordings this report is keeping from deletion.
             'heldRecordings' => RecordingComplaintHold::recordingsHeldBy($model),
+            // SCRUM-493 (TT-3.4f): the recordings this report lets this administrator play (each play is logged).
+            'reviewRecordings' => ListSessionRecordingsAction::new()->forReport($model, $request->user()),
         ]);
     }
 
