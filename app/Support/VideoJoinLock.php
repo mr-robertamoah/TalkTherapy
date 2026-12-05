@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Exceptions\VideoException;
 use App\Models\GroupTherapy;
 use App\Models\Session;
 use App\Models\Therapy;
@@ -41,6 +42,34 @@ final class VideoJoinLock
     public static function run(int $sessionId, int $userId, Closure $callback): mixed
     {
         return self::lock($sessionId, $userId)->block((int) config('video.join_lock_wait_seconds'), $callback);
+    }
+
+    // SCRUM-496: run() for a counsellor's action on someone else (removal, grant/revoke of their
+    // speaking permission) -- a busy lock is the calm PERSON_JOINING 409. Only the wait for the lock
+    // is translated: a LockTimeoutException from inside the callback propagates unchanged.
+    /**
+     * @template T
+     *
+     * @param  Closure(): T  $callback
+     * @return T
+     *
+     * @throws VideoException
+     */
+    public static function runOrConflict(int $sessionId, int $userId, Closure $callback): mixed
+    {
+        $lock = self::lock($sessionId, $userId);
+
+        try {
+            $lock->block((int) config('video.join_lock_wait_seconds'));
+        } catch (LockTimeoutException) {
+            throw new VideoException(self::PERSON_JOINING, 409);
+        }
+
+        try {
+            return $callback();
+        } finally {
+            $lock->release();
+        }
     }
 
     // SCRUM-496: the same lock without waiting, for the idle speaking-grant sweep -- a busy person is

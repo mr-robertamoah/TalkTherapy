@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\VideoSession;
 use App\Models\VideoSessionParticipant;
 use App\Models\VideoSessionSpeakingGrant;
+use App\Support\VideoJoinLock;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -22,9 +23,10 @@ use Throwable;
 // execute() is a counsellor's manual revoke; revokeGrant() is the shared core that TT-3.2f-h's
 // idle sweep and TT-3.2f-i's removal cleanup call directly with their own revocation reason.
 //
-// SCRUM-496: never takes VideoJoinLock itself -- every entry point holds the target's lock already
-// (VideoSessionController::underTargetJoinLock(), ExpireIdleSpeakingGrantsAction, and the removals),
-// and the lock isn't re-entrant, so taking it here would deadlock removal.
+// SCRUM-496: execute() takes the target's VideoJoinLock; revokeAllFor()/revokeGrant() never do --
+// the removals (RemovePersonFromLiveCallsAction, and RemoveParticipantFromVideoSessionAction through
+// EjectVideoParticipantAction) call them while already holding it, and the lock isn't re-entrant.
+// ExpireIdleSpeakingGrantsAction takes it itself around revokeGrant().
 class RevokeSpeakingPermissionAction extends Action
 {
     // Mirrors RemoveParticipantFromVideoSessionAction: a target that isn't in the call is a safe
@@ -40,18 +42,23 @@ class RevokeSpeakingPermissionAction extends Action
     {
         EnsureCanModerateSpeakingPermissionAction::new()->execute($session, $actingUser, $targetUserId);
 
-        $videoSession = $session->videoSessions()->whereNull('ended_at')->first();
-        $liveParticipant = $videoSession?->activeParticipantFor($targetUserId);
+        // SCRUM-496: under the target's join lock, after authorization -- a rejoin landing between
+        // reading their live row and revoking would otherwise leave the revoke closing the old row's
+        // grant locally only, with no provider mute.
+        VideoJoinLock::runOrConflict($session->id, $targetUserId, function () use ($session, $actingUser, $targetUserId) {
+            $videoSession = $session->videoSessions()->whereNull('ended_at')->first();
+            $liveParticipant = $videoSession?->activeParticipantFor($targetUserId);
 
-        if (! $liveParticipant) {
-            return;
-        }
+            if (! $liveParticipant) {
+                return;
+            }
 
-        $revoked = $this->revokeAllFor($videoSession, $liveParticipant, SpeakingPermissionRevocationReasonEnum::manual, $actingUser);
+            $revoked = $this->revokeAllFor($videoSession, $liveParticipant, SpeakingPermissionRevocationReasonEnum::manual, $actingUser);
 
-        if (! $revoked->contains('video_session_participant_id', $liveParticipant->id)) {
-            $this->muteAtProvider($videoSession, $liveParticipant->participant, SpeakingPermissionRevocationReasonEnum::manual);
-        }
+            if (! $revoked->contains('video_session_participant_id', $liveParticipant->id)) {
+                $this->muteAtProvider($videoSession, $liveParticipant->participant, SpeakingPermissionRevocationReasonEnum::manual);
+            }
+        });
     }
 
     // Closes every open grant this participant's user holds in the call, across ALL their join rows

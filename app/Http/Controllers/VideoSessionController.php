@@ -19,10 +19,7 @@ use App\Exceptions\VideoException;
 use App\Exceptions\VideoRejoinRefusedException;
 use App\Models\Session;
 use App\Support\FailureResponse;
-use App\Support\VideoJoinLock;
 use App\Support\VideoParticipantKey;
-use Closure;
-use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Request;
 use Throwable;
 
@@ -168,7 +165,7 @@ class VideoSessionController extends Controller
     public function grantSpeaking(Request $request)
     {
         try {
-            $this->underTargetJoinLock($request, fn (Session $session, int $targetUserId) => GrantSpeakingPermissionAction::new()->execute($session, $request->user(), $targetUserId));
+            GrantSpeakingPermissionAction::new()->execute($session = $this->participantSession($request, self::NOT_ALLOWED_TO_MODERATE_SPEAKING), $request->user(), $this->targetUserId($request, $session));
 
             return response()->json(['message' => 'Speaking permission granted.']);
         } catch (Throwable $th) {
@@ -179,30 +176,11 @@ class VideoSessionController extends Controller
     public function revokeSpeaking(Request $request)
     {
         try {
-            $this->underTargetJoinLock($request, fn (Session $session, int $targetUserId) => RevokeSpeakingPermissionAction::new()->execute($session, $request->user(), $targetUserId));
+            RevokeSpeakingPermissionAction::new()->execute($session = $this->participantSession($request, self::NOT_ALLOWED_TO_MODERATE_SPEAKING), $request->user(), $this->targetUserId($request, $session));
 
             return response()->json(['message' => 'Speaking permission revoked.']);
         } catch (Throwable $th) {
             return $this->failure($th);
-        }
-    }
-
-    // SCRUM-496: a counsellor's grant or revoke runs under the target's join lock (VideoJoinLock), so
-    // it can't interleave with that person's join or automatic rejoin -- a revoke that read their old
-    // join row while a rejoin replaced it would otherwise close the old grant and skip the provider
-    // mute. Taken here, never inside the shared actions: RemovePersonFromLiveCallsAction and
-    // RemoveParticipantFromVideoSessionAction already hold this (non-re-entrant) lock when they revoke.
-    // Authorized before locking, so only a counsellor ever learns someone is joining right now.
-    private function underTargetJoinLock(Request $request, Closure $callback): void
-    {
-        $session = $this->participantSession($request, self::NOT_ALLOWED_TO_MODERATE_SPEAKING);
-        $targetUserId = $this->targetUserId($request, $session);
-        EnsureCanModerateSpeakingPermissionAction::new()->execute($session, $request->user(), $targetUserId);
-
-        try {
-            VideoJoinLock::run($session->id, $targetUserId, fn () => $callback($session, $targetUserId));
-        } catch (LockTimeoutException) {
-            throw new VideoException(VideoJoinLock::PERSON_JOINING, 409);
         }
     }
 
