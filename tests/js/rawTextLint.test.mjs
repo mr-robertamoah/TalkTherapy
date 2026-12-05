@@ -134,6 +134,9 @@ export const ENFORCED = [
     'resources/js/Components/Checkbox.vue',
     'resources/js/Components/Select.vue',
     'resources/js/Components/TextBox.vue',
+    // SCRUM-492 (TT-3.4e): the call panel's recording indicator and controls (video.recording.*), written translated.
+    'resources/js/Components/VideoRecordingIndicator.vue',
+    'resources/js/Components/VideoRecordingControls.vue',
 ]
 
 export function rawText(vueSource) {

@@ -17,6 +17,7 @@ use App\Models\Therapy;
 use App\Models\User;
 use App\Models\VideoSession;
 use App\Support\VideoJoinLock;
+use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
@@ -60,13 +61,25 @@ class AskToRecordSessionAction extends Action
     // out unanswered less than one consent window ago. GetSessionRecordingStateAction asks it for canAsk.
     public function mayAskAgain(int $sessionId): bool
     {
-        $requests = SessionRecording::query()->where('session_id', $sessionId);
+        return $this->limitReached($sessionId) === false && $this->pauseEndsAt($sessionId) === null;
+    }
 
-        if ((clone $requests)->count() >= (int) config('video.recording.max_asks_per_session')) {
-            return false;
-        }
+    // SCRUM-492 (review 10): when the pause after an unanswered request ends, if that pause is the only thing stopping
+    // another ask (null otherwise -- asking allowed, or the per-session limit reached). The call panel refreshes once
+    // then instead of polling. Says nothing about who answered: the request simply ran out, as the status already told.
+    public function askPauseEndsAt(int $sessionId): ?CarbonInterface
+    {
+        return $this->limitReached($sessionId) ? null : $this->pauseEndsAt($sessionId);
+    }
 
-        $last = $requests->latest('id')->first();
+    private function limitReached(int $sessionId): bool
+    {
+        return SessionRecording::query()->where('session_id', $sessionId)->count() >= (int) config('video.recording.max_asks_per_session');
+    }
+
+    private function pauseEndsAt(int $sessionId): ?CarbonInterface
+    {
+        $last = SessionRecording::query()->where('session_id', $sessionId)->latest('id')->first();
 
         // Ran out unanswered: not_recorded by its expiry, or past its expiry and not swept yet.
         $ranOut = $last
@@ -74,7 +87,9 @@ class AskToRecordSessionAction extends Action
             && ! $last->consented_at && ! $last->stop_requested_at
             && $last->consent_expires_at?->isPast();
 
-        return ! ($ranOut && $last->consent_expires_at->copy()->addSeconds((int) config('video.recording.consent_window_seconds'))->isFuture());
+        $endsAt = $ranOut ? $last->consent_expires_at->copy()->addSeconds((int) config('video.recording.consent_window_seconds')) : null;
+
+        return $endsAt?->isFuture() ? $endsAt : null;
     }
 
     private function ask(Session $session, User $user): SessionRecording

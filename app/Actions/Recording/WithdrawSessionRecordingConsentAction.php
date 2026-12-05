@@ -109,7 +109,9 @@ class WithdrawSessionRecordingConsentAction extends Action
         return SessionRecording::query()->where('session_id', $sessionId)->where('status', '!=', SessionRecordingStatusEnum::deleted->value);
     }
 
-    private function mayWithdraw(Session $session, User $user): bool
+    // SCRUM-492 (review 14): also GetSessionRecordingStateAction's canWithdraw, so the control shows only for whoever
+    // this action would let in.
+    public function mayWithdraw(Session $session, User $user): bool
     {
         if ($session->for_type !== Therapy::class) {
             return false;

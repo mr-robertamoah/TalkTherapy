@@ -343,3 +343,9 @@ To be added to `documentation/operations/video-real-provider-checklist.md` in TT
     `GET /rooms/:name` (`config.enable_recording`)? Does Daily report the cleared value as absent, `null` or `false`?
     (The read-back treats all three, and `""`, as cleared.) `RECORDING_DAILY_ROOM_ENABLE_FOR_START` stays off until
     it does.
+14. (SCRUM-492) With a recording started through the REST API, do daily-js's `recording-started` and
+    `recording-stopped` (and `recording-error`) events reach **every** participant -- including someone who joins or
+    rejoins while it is already running (is `recording-started` sent to them on join, or is there a call state to
+    read)? The call panel's indicator shows "Recording" if either our server or these events say so
+    (`DailyVideoClient.js` `onRecordingChanged`); if the events don't reach re-joiners, the server status still covers
+    them, but record it here.
