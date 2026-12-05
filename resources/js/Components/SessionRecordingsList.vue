@@ -162,7 +162,7 @@ async function remove(recording) {
               @click="play(recording)"
             >{{ t('recordings.list.play') }}</button>
             <button
-              v-if="deletable && confirming !== recording.id"
+              v-if="deletable && recording.state !== 'set_to_delete' && confirming !== recording.id"
               type="button"
               class="rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
               :disabled="busyId === recording.id"

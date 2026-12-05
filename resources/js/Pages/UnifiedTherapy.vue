@@ -1010,9 +1010,10 @@ function reportCreated(report) {
       <div class="flex justify-center p-4">
         <PrimaryButton @click="clickedGoToChat">go to chat</PrimaryButton>
       </div>
+    </template>
+
+    <template v-if="therapyType === 'individual' && sessionRecordings.length" #recordings>
       <SessionRecordingsCard
-        v-if="therapyType === 'individual' && sessionRecordings.length"
-        class="mx-4 mb-4"
         :recordings="sessionRecordings"
         :play-url="(recording) => route('recordings.play', recording.id)"
       />

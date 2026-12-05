@@ -170,6 +170,11 @@
         </section>
       </div>
 
+      <!-- SCRUM-493: a 1:1 therapy's session recordings, for the people allowed to play them (the page decides). -->
+      <div v-if="$slots.recordings" class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
+        <slot name="recordings" />
+      </div>
+
       <!-- SCRUM-37: a 1:1 therapy's outcome check-ins, for its counsellor and its client (the server decides). -->
       <div v-if="therapyType !== 'group' && computedTherapy.checkInsEnabled" class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
         <OutcomeCheckInsPanel :therapy-id="computedTherapy.id" />

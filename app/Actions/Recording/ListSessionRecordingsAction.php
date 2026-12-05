@@ -147,7 +147,11 @@ class ListSessionRecordingsAction extends Action
                     && $agreed->has($recording->id)
                     && ! $withdrawnSessions->has($recording->session_id);
 
-                return $this->item($recording, $this->stateOf($recording, $canPlay), $canPlay);
+                // A withdrawal in the session dooms its recordings: shown as set to be deleted, not as still there,
+                // while the queued delete runs (one held for a complaint is already hidden from all but its causer).
+                $state = $withdrawnSessions->has($recording->session_id) ? self::STATE_SET_TO_DELETE : $this->stateOf($recording, $canPlay);
+
+                return $this->item($recording, $state, $canPlay);
             })->all(),
         ];
     }

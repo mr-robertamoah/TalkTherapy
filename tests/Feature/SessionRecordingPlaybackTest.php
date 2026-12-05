@@ -868,6 +868,22 @@ test('a recording a deferred withdrawal set to be deleted is listed only for the
         ->and(GetYourDataAction::new()->execute($f['client'])['recordings'])->toBe(['count' => 0, 'items' => []]);
 });
 
+// Browser QA: until the queued delete runs, a withdrawn session's recording shows as set to be deleted, not as still there.
+test('a recording whose session was withdrawn from shows as set to be deleted until the queued delete runs', function () {
+    $f = srpb_session();
+    $recording = srpb_available($f);
+    Queue::fake();
+
+    srpb_delete($f, $f['client'])->assertOk();
+
+    $client = GetYourDataAction::new()->execute($f['client'])['recordings'];
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available)
+        ->and($client['count'])->toBe(1)
+        ->and($client['items'][0]['state'])->toBe('set_to_delete')
+        ->and($client['items'][0]['deletesAt'])->toBeNull()
+        ->and($client['items'][0]['canPlay'])->toBeFalse();
+});
+
 test('a recording kept after its therapy was deleted is listed only for the person who deleted it', function () {
     $f = srpb_session();
     $kept = srpb_available($f);

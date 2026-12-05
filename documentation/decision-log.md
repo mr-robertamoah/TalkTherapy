@@ -15981,3 +15981,15 @@ SCRUM-493 second review round (devops review, security re-review; the user's dec
 - **Rollback note** in the checklist: the first sweep on an environment that already has recordings backfills
   `expires_at` from `created_at` and deletes at once anything already past retention (unless held); a code rollback
   doesn't bring those back.
+
+SCRUM-493 browser QA fixes (two-browser QA on the fake provider):
+
+- **The therapy page's recordings card moved out of the "chat history" tab.** It sat in the `therapy-component` slot,
+  which only renders inside that tab, so nobody would find it. It is now its own card on the page, next to "Your
+  notes" (a new `recordings` slot in `BaseTherapyLayout.vue`, shown only when the page fills it: an individual therapy
+  with recordings the viewer may play). The card matches its neighbours (`p-6`, an `h2` heading).
+- **A withdrawn session's recordings show as "set to be deleted" straight away.** A participant's delete is a withdrawal
+  whose file delete runs on the urgent queue, so for a few seconds Your Data listed the row as if it were still there
+  (deletion date, Delete button). Judgment call: any withdrawal in a session dooms all its recordings, so they show as
+  `set_to_delete` for whoever can still see them. A row held for a complaint is already hidden from everyone but the
+  person who caused it (D3), so this reveals nothing new. Rows that are already set to be deleted have no Delete button.

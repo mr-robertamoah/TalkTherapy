@@ -22,8 +22,8 @@ const intro = computed(() => {
 </script>
 
 <template>
-  <section aria-labelledby="session-recordings-title" class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-    <h3 id="session-recordings-title" class="font-semibold text-gray-900">{{ t('recordings.list.title') }}</h3>
+  <section aria-labelledby="session-recordings-title" class="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
+    <h2 id="session-recordings-title" class="text-lg font-semibold text-gray-900">{{ t('recordings.list.title') }}</h2>
     <p class="mt-1 text-sm text-gray-600">{{ intro }}</p>
     <SessionRecordingsList class="mt-3" :recordings="recordings" :play-url="playUrl" :deletable="!admin" />
   </section>
