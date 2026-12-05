@@ -74,7 +74,7 @@ An out-of-range, blank or non-numeric value falls back to the default, so a typo
 | `RECORDING_DELETED_THERAPY_RETENTION_DAYS` | `7` (1-30) | When a therapy is deleted while a complaint about it is open, its recordings are kept for at most this long. |
 | `RECORDING_COMPLAINT_HOLD_MAX_DAYS` | `90` (1-365) | The longest a complaint can keep a recording past the date it was due to be deleted. Shown in the privacy policy. |
 | `RECORDING_DAILY_ROOM_ENABLE_FOR_START` | `false` | Sets Daily's room `enable_recording` around the REST start. Leave it off until SCRUM-317 proves it's needed and that `null` clears it. |
-| `RECORDING_RECONCILE_ENABLED` | `true` | The reconciler's kill switch, for incidents only. |
+| `RECORDING_RECONCILE_ENABLED` | `true` | The reconciler's kill switch, for incidents only. Retention and deferred deletions don't depend on it: the hourly `recordings:sweep` deletes recordings past their due date and deferred withdrawals, deletes and erasures once nothing holds them (SCRUM-494). |
 | `RECORDING_DOWNLOAD_HOSTS` | `daily.co` | The hosts Daily's download link (and its redirects) may use. Https only; subdomains are allowed. Never leave it empty. |
 | `VIDEO_ROOM_PREFIX` | app name + env + host | The Daily room name prefix. The reconciler only acts on rooms with this prefix. Set it explicitly in production. |
 
@@ -96,7 +96,9 @@ disk, streaming, deletion and the logs. Never use the fake outside local.
    ```
 2. Recreate the containers that read it: `docker compose up -d --force-recreate php queue`. The queue container runs
    these Supervisor programs (`docker/queue/supervisord.conf`):
-   - `queue-worker`: `urgent,default`, which covers the start, stop and withdrawal jobs;
+   - `queue-worker`: `urgent,default`, which covers the start and stop jobs and the consent-window expiry;
+   - `queue-urgent`: `urgent` only, so a withdrawal's or a delete's `DeleteWithdrawnSessionRecordingsJob` (urgent
+     queue) never waits behind default-queue work;
    - `queue-recordings`: `queue:work recordings --queue=recordings`, which runs the copy-in;
    - `scheduler`: `recordings:reconcile` every 5 minutes and `recordings:sweep` hourly.
 
@@ -131,8 +133,14 @@ local/testing. The password is `password` for both accounts.
 - **"Recording Demo Live Session"**: online and in progress from seed time until two hours later. Use it to record
   live.
 
-Running the seeder again adds nothing. If the stored file has gone from the disk (for example, storage was cleared),
-it puts the file back.
+**Reset the demo:** re-run `docker compose exec -u www-data php php artisan db:seed --class=SessionRecordingDemoSeeder`.
+It never adds a second set of accounts, but it repairs what QA uses up:
+- the stored recording deleted (by Delete, a withdrawal or the sweep) -> a fresh stored recording in a new
+  "Recording Demo Session", held yesterday, with both agreements;
+- its file gone from the disk (for example, storage was cleared) -> the file is put back;
+- the live session withdrawn in, at the ask limit, or no longer in progress -> a fresh "Recording Demo Live Session".
+
+Otherwise a re-run changes nothing.
 
 **If playback says "This recording can't be played right now" after a fresh seed:** the container's first boot seeds
 as root, after the storage permissions pass, so the file can be left unreadable to the app. Run
@@ -200,13 +208,15 @@ On the therapy page's card or in Your Data, press **Delete** and confirm. The co
 recording of that session, for both people, and that recording can't be asked for again in that session.
 
 **A participant's delete is a withdrawal.** It writes that person's WITHDRAW consent row (reason
-`participant_request`). Every recording of the session goes, for both people. With no open complaint, the client's
-delete is immediate: the row is set to be deleted at once and the file goes within seconds.
+`participant_request`). Every recording of the session goes, for both people. When no complaint about the session or
+its therapy is open and the person isn't suspended, a participant's delete -- the client's or the counsellor's -- is
+immediate: the row is set to be deleted at once and the file goes within seconds (`DeleteWithdrawnSessionRecordingsJob`,
+urgent queue). Otherwise it can be deferred (see "The complaint hold and the deferral rules").
 
 **A person's account erasure deletes the session's recording for the other person too.** Closing an account (or the
-later anonymisation) withdraws every session the person was recorded in, with reason `account_erased`. There is one
-recording of a session, so the other participant loses it as well. Consent rows are never deleted; erasure adds
-withdraw rows.
+later anonymisation) withdraws every session the person was recorded in, with reason `account_erased`. A recording is
+shared by both people, not copied, so every recording of those sessions goes for the other participant as well (deferred
+under the same rules as a delete). Consent rows are never deleted; erasure adds withdraw rows.
 
 ### 4. Complaint review, the hold and the access log
 
@@ -218,14 +228,17 @@ withdraw rows.
 3. The page now lists the session's recordings, with the note that each play is recorded. Press **Play**. One row is
    added to `/administrator/content-accesses` (resource `session_recording`, subject the session). Playing again adds
    another row.
-4. While the report is open:
-   - **D4:** a delete by the counsellor, who is the reported person, is **deferred**. The row is marked
-     `withdrawal_pending_at` and only they see it, as "Set to be deleted" (**D3**). The client no longer sees it on
-     the therapy page.
-   - The admin can still play it (**D1**).
-   - Resolve or dismiss the report. The reconciler's next run (within 5 minutes) deletes it, with reason
-     `consent_withdrawn`.
-5. A client the report doesn't name still deletes immediately.
+4. **M1 (a counsellor's delete under a complaint).** While the report is open, the counsellor deletes the recording:
+   it is **deferred**. Any withdrawal by someone other than the client is, while a complaint holds the session -- here
+   the counsellor is also the reported person. The row is marked `withdrawal_pending_at` and only they see it, as "Set
+   to be deleted" (**D3**). The client no longer sees it on the therapy page. The admin can still play it (**D1**).
+   Resolve or dismiss the report: the reconciler's next run (within 5 minutes) or the hourly `recordings:sweep`,
+   whichever comes first, deletes it with reason `consent_withdrawn`.
+5. A client the report doesn't name still deletes immediately (reset the demo first, step "Reset the demo" above).
+6. **D4 (the client as the reported person).** Reset the demo. As `recording_demo_counsellor`, report the therapy;
+   as `mr_robertamoah`, record **Recording DemoClient** as the reported person. Now the client's Delete is **deferred**
+   too (`withdrawal_pending_at`; the client sees "Set to be deleted", the counsellor no longer sees it). Resolve the
+   report and it is deleted as in step 4. The same deferral applies to anyone whose whole account is suspended.
 
 ### What success looks like
 
@@ -256,8 +269,11 @@ nothing.
   they are kept, but their expiry is brought forward to at most `RECORDING_DELETED_THERAPY_RETENTION_DAYS` (7), and
   only the complaint review can play them. An uninvolved administrator who ticks "Also delete this therapy's
   recordings now" deletes them at once whatever the complaint says (`admin_deleted`), and that is logged.
-- **Who overrides a hold:** only the client's own withdrawal or delete, and the administrator's "delete now".
-  A withdrawal by anyone else while a complaint is open is deferred.
+- **Who overrides a hold:** the administrator's "delete now", and the client's own withdrawal or delete -- unless the
+  client is the reported person of a complaint holding the session, or their account is suspended (**D4**). A
+  withdrawal or delete by anyone else while a complaint is open is deferred, and so is any withdrawal or delete by an
+  account-suspended person, complaint or not. A deferred deletion goes once nothing holds the recording (the
+  reconciler, or the hourly sweep), and never later than the hold cap.
 
 The user's decisions from SCRUM-493 (2026-12-05):
 
@@ -306,6 +322,12 @@ The user's decisions from SCRUM-493 (2026-12-05):
 - **Open product question (SCRUM-493):** an administrator's complaint-review plays are not listed in a participant's
   "When the TalkTherapy team opened your content", because listing them would reveal that a complaint is under way.
   Super administrators see them in the content access log. Whether transparency should win is still open.
+- **A harmless 422 after the call ends (follow-up).** When a call is ended (`sessions.video.end`), the
+  `not_recording` broadcast makes the panel refresh `GET /sessions/{id}/video/recording` once more. The person is no
+  longer in the call, so it answers 422 ("Join the video call to answer."). `useSessionRecording.js` already swallows
+  the error, and nothing on screen changes; only devtools shows the failed request. Avoiding it means either knowing
+  the call ended before the broadcast arrives, or the endpoint answering the idle state to someone who just left. Both
+  are left for a follow-up.
 - **No withdraw control for a deleted therapy's sessions in the call panel.** The endpoint allows it; Your Data's
   Delete covers it.
 

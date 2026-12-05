@@ -67,6 +67,10 @@ SCRUM-488 to SCRUM-494, `documentation/operations/session-recording-providers.md
 
 ## Daily: session recording (SCRUM-29)
 
+- [ ] **Baseline audit: nothing grants recording** (SCRUM-494, security L2). Before any recording test, join a call on
+  a fresh session and check with `GET /rooms/:name` that the room has no `enable_recording` (absent, `null` or `false`),
+  and decode the participant's meeting token (`GET /meeting-tokens/:token`, or the JWT payload) for both people: no
+  `enable_recording` or `start_cloud_recording`, `is_owner` false and `permissions.canAdmin` false.
 - [ ] **Who can start a recording** (open items 1, 2). With the room's `enable_recording: "cloud-audio-only"` and our
   usual token (`is_owner: false`, `canAdmin: false`), call `startRecording()` from the browser console: does it start?
   Then, with **no** `enable_recording` on the room or token, does our REST start (`POST /rooms/:name/recordings/start`,
@@ -81,7 +85,11 @@ SCRUM-488 to SCRUM-494, `documentation/operations/session-recording-providers.md
   `recording.error` arrive. Check that the HMAC-SHA256 over `X-Webhook-Timestamp + "." + rawBody` with the base64
   secret matches `X-Webhook-Signature`, and note the timestamp's unit (seconds or ms). What do
   `recording.started.started_by` and `room_name` hold for a REST start? (No webhook endpoint exists yet -- the
-  reconciler polls -- so this informs the one to be built.) In the browser, do daily-js's `recording-started` /
+  reconciler polls -- so this informs the one to be built.) **Negative checks** (security L2), with a captured real delivery, against the verification rules in
+  the SCRUM-489 decision-log entry (no endpoint exists yet, so check them with a script, and again on the endpoint once
+  it is built): a body changed by one byte, a wrong `X-Webhook-Signature`, and a
+  timestamp older than the allowed skew (we enforce about 5 minutes) or a replay of an event id already seen must all
+  be rejected. Note the clock skew actually seen between Daily's timestamp and our servers. In the browser, do daily-js's `recording-started` /
   `recording-stopped` / `recording-error` reach **both** people, including someone who joins or rejoins while it is
   already running? The indicator also follows our server's status, so a miss there is only noted.
 - [ ] **Audio-only recording type** (open item 7). The file is one `.m4a`, with no video track: note its container,
@@ -103,7 +111,10 @@ SCRUM-488 to SCRUM-494, `documentation/operations/session-recording-providers.md
   Then start a recording from the console in one of our rooms without our server (if item 1 allows it): the
   reconciler's next run stops and deletes it, logged as "A provider recording we do not hold was stopped or deleted".
 - [ ] **Ask Daily support** (open item 9): the default retention of recordings in Daily's storage, and whether the
-  Healthcare add-on's price and terms match the pricing page. With that add-on, Daily-hosted recording is off and the
+  Healthcare add-on's price and terms match the pricing page. Also (SCRUM-494, security L3): does `DELETE /recordings/:id` hard-delete the
+  stored object at once, or is there a soft-delete window, versioning or a backup copy kept for some time -- and how
+  long? The privacy policy says we "delete Daily's copy" (`legal.privacy.recordings.provider`); if Daily's deletion isn't
+  immediate and final, that sentence must change (through SCRUM-364's review) before recording goes live. With that add-on, Daily-hosted recording is off and the
   privacy policy's "held for a short time by Daily" sentence would change (TT-3.4h / SCRUM-495).
 
 ## Chime
