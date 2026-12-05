@@ -340,7 +340,8 @@ decision.
 
 ## Open items for SCRUM-317 (live verification)
 
-To be added to `documentation/operations/video-real-provider-checklist.md` in TT-3.4g.
+Added to `documentation/operations/video-real-provider-checklist.md` ("Daily: session recording") in TT-3.4g
+(SCRUM-494), with the copy-in checks from the SCRUM-493 section above; tick them there.
 
 1. With room `enable_recording: "cloud-audio-only"` and a token `is_owner: false`,
    `permissions.canAdmin: false`, call `startRecording()` from the browser console. Does it start?

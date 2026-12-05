@@ -15,7 +15,9 @@ loss) or the OS's own (e.g. `tc netem` on Linux). Tick each item and note anythi
 `documentation/decision-log.md`.
 
 Sources: decision-log entries SCRUM-458, SCRUM-459, SCRUM-460 (video on weak connections, SCRUM-28);
-feature doc `documentation/features/scrum-28-video-weak-connections.md`.
+feature doc `documentation/features/scrum-28-video-weak-connections.md`. Session recording: decision-log entries
+SCRUM-488 to SCRUM-494, `documentation/operations/session-recording-providers.md` and
+`documentation/features/scrum-29-session-recording.md`.
 
 ## Daily
 
@@ -27,6 +29,10 @@ feature doc `documentation/features/scrum-28-video-weak-connections.md`.
   `documentation/operations/session-recording-providers.md` (REST start with/without the room's `enable_recording`,
   `null` clearing it, `instanceId` on stop and on list/get items, list order and paging, deleting an in-progress
   recording) before turning `RECORDING_DAILY_ROOM_ENABLE_FOR_START` on or `RECORDING_ENABLED` on in production.
+  The items in "Daily: session recording" below are the recording checks from that list and the decision log (SCRUM-488 to SCRUM-494), one per line
+  so each can be ticked. Feature doc: `documentation/features/scrum-29-session-recording.md`. Set
+  `VIDEO_PROVIDER=daily`, `RECORDING_ENABLED=true` and `RECORDING_WEBHOOK_SECRET` on the sandbox, and use the
+  "Recording Demo Therapy" accounts (`recording_demo_client`, `recording_demo_counsellor`) and its live session.
 
 - [ ] **Token / room expiry is reported as expected** (SCRUM-459). Mint a short-lived room or token
   (or let one expire) during a call and log the `error` event's `errorMsg.type`. Expected: token
@@ -58,6 +64,47 @@ feature doc `documentation/features/scrum-28-video-weak-connections.md`.
 - [ ] **`update-permissions` is keyed by our user id** (from the SCRUM-320 spike; left open in the
   SCRUM-328 closeout): the
   grant/revoke above actually reaches the right participant.
+
+## Daily: session recording (SCRUM-29)
+
+- [ ] **Who can start a recording** (open items 1, 2). With the room's `enable_recording: "cloud-audio-only"` and our
+  usual token (`is_owner: false`, `canAdmin: false`), call `startRecording()` from the browser console: does it start?
+  Then, with **no** `enable_recording` on the room or token, does our REST start (`POST /rooms/:name/recordings/start`,
+  `type: cloud-audio-only`) work? If it does, `RECORDING_DAILY_ROOM_ENABLE_FOR_START` stays off for good.
+- [ ] **The `enable_recording` room setting clears** (open items 3, 13). Update-room with `enable_recording: null`,
+  then `GET /rooms/:name`: is `config.enable_recording` gone, `null` or `false` (all three, and `""`, count as cleared)?
+  Does clearing it stop a running recording? Only if it clears may `RECORDING_DAILY_ROOM_ENABLE_FOR_START` ever go on.
+- [ ] **Stop by `instanceId`** (open item 4). Does `POST /rooms/:name/recordings/stop` with `{"instanceId": ...}` stop
+  the recording we started with that id, and only that one?
+- [ ] **Webhook and recording events** (open items 5, 6, 14). Register the domain's webhook (`POST /webhooks`,
+  `retryType: exponential`) and record a session: `recording.started`, `recording.ready-to-download` and
+  `recording.error` arrive. Check that the HMAC-SHA256 over `X-Webhook-Timestamp + "." + rawBody` with the base64
+  secret matches `X-Webhook-Signature`, and note the timestamp's unit (seconds or ms). What do
+  `recording.started.started_by` and `room_name` hold for a REST start? (No webhook endpoint exists yet -- the
+  reconciler polls -- so this informs the one to be built.) In the browser, do daily-js's `recording-started` /
+  `recording-stopped` / `recording-error` reach **both** people, including someone who joins or rejoins while it is
+  already running? The indicator also follows our server's status, so a miss there is only noted.
+- [ ] **Audio-only recording type** (open item 7). The file is one `.m4a`, with no video track: note its container,
+  codec and bitrate. Our stream (`/recordings/{id}/stream`, Range requests) plays it inline in Safari, Chrome and
+  Firefox, including seeking.
+- [ ] **Max duration.** Start a recording with a short `RECORDING_MAX_DURATION_SECONDS` (900, the lowest allowed) and
+  let it run: Daily stops it at the cap, and the reconciler then takes it through `processing` to `available`.
+- [ ] **Download-link host, for `RECORDING_DOWNLOAD_HOSTS`** (blocking, SCRUM-493 N2). Note the host of
+  `GET /recordings/:id/access-link`'s link and of every redirect it makes. If it isn't under `daily.co`, add that exact
+  bucket host to `RECORDING_DOWNLOAD_HOSTS` -- never all of `amazonaws.com` -- and confirm the copy-in then succeeds.
+- [ ] **Download speed for a 90-minute file.** Record (or let run) a 90-minute session and time the copy-in's download:
+  it must finish inside `CopyInSessionRecordingAction::DOWNLOAD_TIMEOUT_SECONDS` (540 s; the job's timeout is 600 s and
+  the `recordings` connection's `retry_after` 900 s). Note the file size (expected about 50 MB; the cap is 300 MB).
+- [ ] **The provider copy is actually deleted** (open item 8). After a copy-in (`provider_deleted_at` set), the access
+  link stops working and `GET /recordings/:id` returns 404. Same after a withdrawal and after a participant's delete.
+- [ ] **The reconciler's list and find calls** (open items 10, 11, 12). Do `GET /recordings` items, or
+  `GET /recordings/:id`, carry the `instanceId` we sent, and the recording `type`? Is the list newest first, and does
+  `starting_after=<id>` give the next (older) page? Does `DELETE /recordings/:id` refuse an `in-progress` recording?
+  Then start a recording from the console in one of our rooms without our server (if item 1 allows it): the
+  reconciler's next run stops and deletes it, logged as "A provider recording we do not hold was stopped or deleted".
+- [ ] **Ask Daily support** (open item 9): the default retention of recordings in Daily's storage, and whether the
+  Healthcare add-on's price and terms match the pricing page. With that add-on, Daily-hosted recording is off and the
+  privacy policy's "held for a short time by Daily" sentence would change (TT-3.4h / SCRUM-495).
 
 ## Chime
 
