@@ -23,7 +23,8 @@ use Throwable;
 //    complaint closes or the hold's cap (video.recording.complaint_hold_max_days past its due date) is reached, when it
 //    goes anyway (logged). Reason retention_expired; a deleted therapy's recording kept for a complaint goes as
 //    therapy_deleted, as the reconciler's backstop deletes it (whichever runs first).
-// 3. Review R1/R2: files a deleted row left behind are deleted again (cleanDeletedFiles()), and temporary downloads
+// 3. Review R1/R2: files a deleted row left behind are deleted again (cleanDeletedFiles() -- files only, the provider's
+//    copy is left to the reconciler, N4; recently failed rows too, N1), and temporary downloads
 //    older than an hour go (CopyInSessionRecordingAction::pruneTempFiles(), which each copy-in also runs on its host).
 class SweepExpiredSessionRecordingsAction extends Action
 {
@@ -100,11 +101,32 @@ class SweepExpiredSessionRecordingsAction extends Action
                 $hadPath = (bool) $recording->path;
 
                 try {
-                    DeleteSessionRecordingAction::new()->execute($recording, $recording->deletion_reason ?? SessionRecordingDeletionReasonEnum::retention_expired);
+                    // Security re-review N4: files only -- the provider's copy is the reconciler's budgeted step 2.
+                    DeleteSessionRecordingAction::new()->execute($recording, $recording->deletion_reason ?? SessionRecordingDeletionReasonEnum::retention_expired, deleteProviderCopy: false);
                     $counts['filesCleaned'] += $hadPath ? 1 : 0;
                 } catch (Throwable $exception) {
                     $counts['errors']++;
-                    Log::error('A deleted session recording\'s file could not be deleted; the next sweep retries.', [
+                    Log::error('A deleted or failed session recording\'s file could not be deleted; the next sweep retries.', [
+                        'session_recording_id' => $recording->id, 'error' => class_basename($exception),
+                    ]);
+                }
+            });
+
+        // Security re-review N1: failed rows keep no file of ours either. Bounded to the last two days of failures (the
+        // reconciler purges at the moment it fails one; this is the retry), plus any failed row still naming a path.
+        SessionRecording::query()
+            ->where('status', SessionRecordingStatusEnum::failed->value)
+            ->where(fn ($query) => $query->whereNotNull('path')->orWhere('updated_at', '>=', now()->subDays(2)))
+            ->lazyById()
+            ->each(function (SessionRecording $recording) use (&$counts) {
+                $hadPath = (bool) $recording->path;
+
+                try {
+                    DeleteSessionRecordingAction::new()->purgeFiles($recording);
+                    $counts['filesCleaned'] += $hadPath ? 1 : 0;
+                } catch (Throwable $exception) {
+                    $counts['errors']++;
+                    Log::error('A deleted or failed session recording\'s file could not be deleted; the next sweep retries.', [
                         'session_recording_id' => $recording->id, 'error' => class_basename($exception),
                     ]);
                 }

@@ -653,6 +653,7 @@ class ReconcileSessionRecordingsAction extends Action
             if ($recording->transition([$from], SessionRecordingStatusEnum::failed)) {
                 $this->counts['failed']++;
                 Log::warning('A session recording failed at the provider.', ['session_recording_id' => $recording->id, 'was' => $from->value]);
+                $this->purgeFailed($recording);
             }
 
             return;
@@ -701,6 +702,7 @@ class ReconcileSessionRecordingsAction extends Action
                         if ($recording->transition([SessionRecordingStatusEnum::processing], SessionRecordingStatusEnum::failed)) {
                             $this->counts['copyInGaveUp']++;
                             Log::error('A session recording could not be copied in after repeated attempts; it is marked failed.', ['session_recording_id' => $recording->id]);
+                            $this->purgeFailed($recording);
                         }
 
                         return;
@@ -712,6 +714,20 @@ class ReconcileSessionRecordingsAction extends Action
         } catch (Throwable $exception) {
             $this->counts['errors']++;
             Log::warning('Could not queue session recordings to be copied in.', ['error' => class_basename($exception)]);
+        }
+    }
+
+    // Security re-review N1: a failed recording keeps no file of ours (a copy-in attempt may have left one under its
+    // prefix). A disk failure is logged; the sweep prefix-cleans recently failed rows too.
+    private function purgeFailed(SessionRecording $recording): void
+    {
+        try {
+            DeleteSessionRecordingAction::new()->purgeFiles($recording);
+        } catch (Throwable $exception) {
+            $this->counts['errors']++;
+            Log::warning('A failed session recording\'s files could not be deleted; the sweep retries.', [
+                'session_recording_id' => $recording->id, 'error' => class_basename($exception),
+            ]);
         }
     }
 

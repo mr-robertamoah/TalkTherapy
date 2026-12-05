@@ -34,7 +34,9 @@ class DeleteSessionRecordingAction extends Action
 {
     private ?RecordingProviderInterface $provider = null;
 
-    public function execute(SessionRecording $recording, SessionRecordingDeletionReasonEnum $reason): SessionRecording
+    // Security re-review N4: $deleteProviderCopy false leaves the provider's copy to the reconciler's budgeted step 2 (the
+    // sweep's re-run over rows already deleted).
+    public function execute(SessionRecording $recording, SessionRecordingDeletionReasonEnum $reason, bool $deleteProviderCopy = true): SessionRecording
     {
         $recording->refresh();
 
@@ -67,7 +69,9 @@ class DeleteSessionRecordingAction extends Action
             $recording->forceFill(['path' => null])->save();
         }
 
-        self::deleteProviderCopy($recording, fn () => $this->provider($recording));
+        if ($deleteProviderCopy) {
+            self::deleteProviderCopy($recording, fn () => $this->provider($recording));
+        }
 
         return $recording;
     }
@@ -107,6 +111,17 @@ class DeleteSessionRecordingAction extends Action
         $recording->forceFill(['provider_deleted_at' => now()])->save();
 
         return true;
+    }
+
+    // Security re-review N1: our files for a recording that is not being deleted -- one that became failed (a copy-in
+    // given up, a provider failure while processing). Throws if the disk refuses a delete; the sweep retries.
+    public function purgeFiles(SessionRecording $recording): void
+    {
+        $this->deleteFiles($recording);
+
+        if ($recording->path) {
+            $recording->forceFill(['path' => null])->save();
+        }
     }
 
     // The row's file, and every copy-in file stored under the recording's prefix on our disk.
