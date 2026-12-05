@@ -277,6 +277,24 @@ Check every item before going live.
     safe to roll back with `--path=` before recording is live. `2026_12_22_100001` adds
     `sessions.recording_status_version` (unsigned big int, default 0, added last -- instant on MySQL 8, no table copy);
     rolling it back only loses the broadcast ordering counter.
+- [ ] **Session recording playback, retention and deletion (SCRUM-493):** no new env vars and no migration.
+  - `recordings:sweep` runs **hourly, whatever `RECORDING_ENABLED` or `RECORDING_RECONCILE_ENABLED` say** (background,
+    `withoutOverlapping(60)`, `onOneServer`): it deletes recordings past their due date (our copy and the provider's)
+    unless an open complaint holds them, within `RECORDING_COMPLAINT_HOLD_MAX_DAYS`. Retention is a promise to the people
+    recorded, so it has no kill switch; `RECORDING_RETENTION_DAYS` is the due date.
+  - A recording reaching `processing` queues `CopyInSessionRecordingJob` (the **default** queue; unique per recording
+    for 15 minutes, up to 5 tries, an 85-second timeout -- under the queues' 90-second `retry_after`; the download itself
+    gives up after 75 s). It downloads the
+    provider's file to the `session_recordings` disk, checks it, then deletes the provider's copy. The reconciler queues
+    it again for any left there. With Daily, the queue worker needs outbound HTTPS to Daily's download host.
+  - Playback streams through the app: `POST /recordings/{id}/play` (30/min) answers a signed link valid 5 minutes to
+    `GET /recordings/{id}/stream` (signed **and** signed in, 600/min -- each Range request counts). Behind a proxy, the
+    signed URL is checked against the request's full URL, so `APP_URL`/trusted proxies must give the browser's scheme
+    and host (as for the existing email-verification links). An administrator plays only through an open report
+    (`POST /administrator/reports/{report}/recordings/{id}/play`, logged as an admin content read) and only while
+    `RECORDING_ADMIN_VIA_COMPLAINT_REVIEW` is on.
+  - Participants delete with `DELETE /sessions/{id}/recordings` (20/min) -- a withdrawal, on the `urgent` queue. Closing
+    an account (and anonymising one) withdraws every recording the person was in.
 - [ ] **Video against a real provider (SCRUM-317):** before launch, work through
   `documentation/operations/video-real-provider-checklist.md` on the provider being deployed.
 - [ ] **Platform fee waivers (SCRUM-467):**
