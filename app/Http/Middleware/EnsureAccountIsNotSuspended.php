@@ -27,6 +27,9 @@ class EnsureAccountIsNotSuspended
         'safety_notice.current', 'safety_notice.dismiss',
         // SCRUM-399: removing this device from web push.
         'push.subscriptions.destroy_current',
+        // SCRUM-493 (the user's decision D2): withdrawing from and deleting session recordings are withdrawals too, as
+        // leaving a group is -- the suspended page lists the person's recordings with Delete. Playing stays blocked.
+        'sessions.video.recording.withdraw', 'sessions.recordings.destroy',
     ];
 
     // SCRUM-33: joining a help chat's own channel (the channel's rule still checks they're in it).

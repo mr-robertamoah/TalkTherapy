@@ -9,13 +9,13 @@ return [
     'list' => [
         'title' => 'Session recordings',
         'intro' => 'Recordings of sessions in this therapy that you both agreed to.',
+        'suspended_intro' => "While your account is suspended you can still delete the session recordings you are in. They can't be played until the suspension ends.",
         'admin_intro' => 'Recordings of the reported session or therapy. Each time you play one, it is recorded in the content access log.',
         'empty' => 'There are no session recordings.',
         'columns' => [
             'recorded' => 'Recorded',
             'length' => 'Length',
-            'deletion' => 'Deleted on',
-            'actions' => 'Actions',
+            'deletion' => 'Deletion',
         ],
         'duration' => [
             'minutes' => ':count minute|:count minutes',
