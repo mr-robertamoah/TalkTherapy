@@ -33,6 +33,10 @@ const busyId = ref(null)
 const confirming = ref(null)
 const message = ref('')
 const failure = ref('')
+// The link lasts five minutes: a seek after that fails, so a fresh link is asked for once and playback carries on from
+// where it was (resumeAt, applied once the new source's metadata has loaded). A second failure in a row stops there.
+const renewed = ref(false)
+const resumeAt = ref(null)
 
 const playingLabel = computed(() => (playing.value ? t('recordings.list.playing', { date: day(playing.value.recordedAt) }) : ''))
 
@@ -64,6 +68,7 @@ async function play(recording) {
     const response = await axios.post(props.playUrl(recording))
     playing.value = recording
     renewed.value = false
+    resumeAt.value = null
     audioSrc.value = response.data.url
     await nextTick()
     audio.value?.focus()
@@ -75,10 +80,6 @@ async function play(recording) {
   }
 }
 
-// The link lasts five minutes: a seek after that fails, so a fresh link is asked for once and playback carries on from
-// where it was. A second failure in a row stops there.
-const renewed = ref(false)
-
 async function renewLink() {
   if (!playing.value || renewed.value) {
     if (playing.value) failure.value = t('recordings.list.play_failed')
@@ -86,16 +87,21 @@ async function renewLink() {
   }
 
   renewed.value = true
-  const at = audio.value?.currentTime ?? 0
+  resumeAt.value = audio.value?.currentTime ?? 0
 
   try {
     const response = await axios.post(props.playUrl(playing.value))
     audioSrc.value = response.data.url
-    await nextTick()
-    if (audio.value) audio.value.currentTime = at
   } catch {
     failure.value = t('recordings.list.play_failed')
   }
+}
+
+function resume() {
+  if (resumeAt.value === null || !audio.value) return
+  audio.value.currentTime = resumeAt.value
+  resumeAt.value = null
+  audio.value.play?.()?.catch?.(() => {})
 }
 
 function closePlayer() {
@@ -131,13 +137,19 @@ async function remove(recording) {
     <ul v-else class="divide-y divide-gray-200 rounded-lg border border-gray-200 bg-white">
       <li v-for="recording in items" :key="recording.id" class="p-3">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <dl class="grid grid-cols-3 gap-x-6 gap-y-1">
-            <dt class="text-xs font-medium text-gray-500">{{ t('recordings.list.columns.recorded') }}</dt>
-            <dt class="text-xs font-medium text-gray-500">{{ t('recordings.list.columns.length') }}</dt>
-            <dt class="text-xs font-medium text-gray-500">{{ t('recordings.list.columns.deletion') }}</dt>
-            <dd class="text-gray-900">{{ day(recording.recordedAt) }}</dd>
-            <dd class="text-gray-900">{{ length(recording.durationSeconds) }}</dd>
-            <dd class="text-gray-900">{{ deletion(recording) }}</dd>
+          <dl class="grid grid-cols-3 gap-x-6">
+            <div>
+              <dt class="text-xs font-medium text-gray-500">{{ t('recordings.list.columns.recorded') }}</dt>
+              <dd class="mt-1 text-gray-900">{{ day(recording.recordedAt) }}</dd>
+            </div>
+            <div>
+              <dt class="text-xs font-medium text-gray-500">{{ t('recordings.list.columns.length') }}</dt>
+              <dd class="mt-1 text-gray-900">{{ length(recording.durationSeconds) }}</dd>
+            </div>
+            <div>
+              <dt class="text-xs font-medium text-gray-500">{{ t('recordings.list.columns.deletion') }}</dt>
+              <dd class="mt-1 text-gray-900">{{ deletion(recording) }}</dd>
+            </div>
           </dl>
 
           <div class="flex items-center gap-2">
@@ -177,7 +189,7 @@ async function remove(recording) {
         <button type="button" class="text-sm text-indigo-700 underline hover:text-indigo-900" @click="closePlayer">{{ t('recordings.list.close_player') }}</button>
       </div>
       <!-- No download control; the link lasts minutes and the server re-checks every request. -->
-      <audio ref="audio" :src="audioSrc" controls controlslist="nodownload" preload="metadata" class="mt-2 w-full" :aria-label="playingLabel" @contextmenu.prevent @error="renewLink" @playing="renewed = false" />
+      <audio ref="audio" :src="audioSrc" controls controlslist="nodownload" preload="metadata" class="mt-2 w-full" :aria-label="playingLabel" @contextmenu.prevent @error="renewLink" @loadedmetadata="resume" @playing="renewed = false" />
     </div>
 
     <p v-if="message" role="status" class="mt-3 text-green-800">{{ message }}</p>

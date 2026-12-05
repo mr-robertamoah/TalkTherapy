@@ -1,4 +1,5 @@
 <script setup>
+import { router } from '@inertiajs/vue3'
 import { t, tChoice } from '@/Support/i18n'
 import SessionRecordingsList from '@/Components/SessionRecordingsList.vue'
 import YourDataSection from './YourDataSection.vue'
@@ -11,6 +12,11 @@ const props = defineProps({
   recordings: { type: Object, required: true },
   retentionDays: { type: Number, default: null },
 })
+
+// Review R9: the count (and the rest of the page) from the server again after a delete.
+function refresh() {
+  router.reload({ only: ['data'] })
+}
 </script>
 
 <template>
@@ -25,6 +31,7 @@ const props = defineProps({
       :recordings="props.recordings.items"
       :play-url="(recording) => route('recordings.play', recording.id)"
       deletable
+      @deleted="refresh"
     />
     <template #why>{{ t('recordings.your_data.why') }}</template>
     <template #kept>{{ t('recordings.your_data.kept', { days: props.retentionDays ?? '' }) }}</template>
