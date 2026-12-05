@@ -879,8 +879,11 @@ Local and testing only; `DatabaseSeeder` calls it last. Both accounts are adults
 `VIDEO_PROVIDER=fake` and `RECORDING_ENABLED=true` in `.env.docker`, then run
 `docker compose up -d --force-recreate php queue`. "What we hold about you" lists the recording either way.
 
-Running the seeder again adds nothing. If the stored file has gone from the disk, it puts the file back. To add it to
-an existing local database, run
-`docker compose exec -u www-data php php artisan db:seed --class=SessionRecordingDemoSeeder`.
+To add it to an existing local database, or to **reset the demo** after QA, run
+`docker compose exec -u www-data php php artisan db:seed --class=SessionRecordingDemoSeeder`. It never adds a second set of
+accounts. A stored recording that was deleted, withdrawn, set to be deleted or is past its due date is replaced by a
+fresh one in a new "Recording Demo Session" (held yesterday). A missing file is put back. A live session that was
+withdrawn in, has used up its asks or is no longer in progress is replaced by a fresh one, and the old one is marked held.
+Otherwise a re-run changes nothing.
 
 See `documentation/features/scrum-29-session-recording.md` for the step-by-step QA.
