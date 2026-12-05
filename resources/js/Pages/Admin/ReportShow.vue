@@ -12,6 +12,7 @@ import InputError from '@/Components/InputError.vue'
 import SuspensionCard from '@/Components/SuspensionCard.vue'
 import TextBox from '@/Components/TextBox.vue'
 import ReportStatusBadge from '@/Components/ReportStatusBadge.vue'
+import SessionRecordingsCard from '@/Components/SessionRecordingsCard.vue'
 import useAlert from '@/Composables/useAlert'
 import { tChoice } from '@/Support/i18n'
 
@@ -27,6 +28,8 @@ const props = defineProps({
     outcomes: { type: Array, required: true },
     // SCRUM-491: session recordings this report keeps from deletion while it is open.
     heldRecordings: { type: Number, default: 0 },
+    // SCRUM-493: the recordings this report lets this administrator play.
+    reviewRecordings: { type: Array, default: () => [] },
 })
 
 const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
@@ -240,6 +243,14 @@ const visibleConfidentialCount = computed(() =>
                     <p v-if="report.resolutionNote" class="mt-1 text-gray-900 whitespace-pre-line">{{ report.resolutionNote }}</p>
                 </div>
             </section>
+
+            <!-- SCRUM-493 (TT-3.4f): the recordings this report lets this administrator play (each play logged). -->
+            <SessionRecordingsCard
+                v-if="reviewRecordings.length"
+                admin
+                :recordings="reviewRecordings"
+                :play-url="(recording) => route('admin.reports.recordings.play', { report: report.id, recordingId: recording.id })"
+            />
 
             <!-- SCRUM-398: an urgent help request -- what the reviewer needs, never who asked until revealed (recorded). -->
             <section v-if="report.helpRequest" class="bg-white shadow-sm border border-gray-200 sm:rounded-lg p-6 space-y-3">

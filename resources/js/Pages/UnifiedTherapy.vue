@@ -27,6 +27,7 @@ import DiscussionModal from '@/Components/DiscussionModal.vue'
 import ProposeSessionScheduleModal from '@/Components/ProposeSessionScheduleModal.vue'
 import SessionScheduleCounterOfferModal from '@/Components/SessionScheduleCounterOfferModal.vue'
 import SessionAttendanceSection from '@/Components/SessionAttendanceSection.vue'
+import SessionRecordingsCard from '@/Components/SessionRecordingsCard.vue'
 import Checkbox from '@/Components/Checkbox.vue'
 import { t } from '@/Support/i18n'
 
@@ -66,6 +67,8 @@ const props = defineProps({
   isFormerMember: { type: Boolean, default: false },
   // SCRUM-491: decided by the server (an administrator the therapy doesn't involve, guardians included).
   canDeleteRecordingsNow: { type: Boolean, default: false },
+  // SCRUM-493 (TT-3.4f): the session recordings this person may play (TherapyController; empty for anyone else).
+  sessionRecordings: { type: Array, default: () => [] },
 })
 
 // Initialize therapy state
@@ -1007,6 +1010,12 @@ function reportCreated(report) {
       <div class="flex justify-center p-4">
         <PrimaryButton @click="clickedGoToChat">go to chat</PrimaryButton>
       </div>
+      <SessionRecordingsCard
+        v-if="therapyType === 'individual' && sessionRecordings.length"
+        class="mx-4 mb-4"
+        :recordings="sessionRecordings"
+        :play-url="(recording) => route('recordings.play', recording.id)"
+      />
     </template>
 
     <template #modals>
