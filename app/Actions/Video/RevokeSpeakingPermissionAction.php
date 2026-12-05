@@ -21,6 +21,10 @@ use Throwable;
 // TT-3.2f-f/SCRUM-323: the ONE revoke implementation (architect's explicit design requirement) --
 // execute() is a counsellor's manual revoke; revokeGrant() is the shared core that TT-3.2f-h's
 // idle sweep and TT-3.2f-i's removal cleanup call directly with their own revocation reason.
+//
+// SCRUM-496: never takes VideoJoinLock itself -- every entry point holds the target's lock already
+// (VideoSessionController::underTargetJoinLock(), ExpireIdleSpeakingGrantsAction, and the removals),
+// and the lock isn't re-entrant, so taking it here would deadlock removal.
 class RevokeSpeakingPermissionAction extends Action
 {
     // Mirrors RemoveParticipantFromVideoSessionAction: a target that isn't in the call is a safe

@@ -6,6 +6,7 @@ use App\Models\GroupTherapy;
 use App\Models\Session;
 use App\Models\Therapy;
 use Closure;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 
@@ -25,6 +26,10 @@ final class VideoJoinLock
 {
     public const SECONDS = 90;
 
+    // The 409 a counsellor's action on someone gets while that person's join holds the lock
+    // (removal, and SCRUM-496's grant/revoke of their speaking permission).
+    public const PERSON_JOINING = 'This person is joining the video call right now. Please try again in a moment.';
+
     /**
      * @template T
      *
@@ -35,9 +40,32 @@ final class VideoJoinLock
      */
     public static function run(int $sessionId, int $userId, Closure $callback): mixed
     {
-        return Cache::store(config('cache.scheduler_store'))
-            ->lock("video-join:{$sessionId}:{$userId}", self::SECONDS)
-            ->block((int) config('video.join_lock_wait_seconds'), $callback);
+        return self::lock($sessionId, $userId)->block((int) config('video.join_lock_wait_seconds'), $callback);
+    }
+
+    // SCRUM-496: the same lock without waiting, for the idle speaking-grant sweep -- a busy person is
+    // skipped and the next run retries, so one slow join never holds up the sweep. Whether the lock
+    // was free (and the callback ran).
+    public static function attempt(int $sessionId, int $userId, Closure $callback): bool
+    {
+        $lock = self::lock($sessionId, $userId);
+
+        if (! $lock->get()) {
+            return false;
+        }
+
+        try {
+            $callback();
+        } finally {
+            $lock->release();
+        }
+
+        return true;
+    }
+
+    private static function lock(int $sessionId, int $userId): Lock
+    {
+        return Cache::store(config('cache.scheduler_store'))->lock("video-join:{$sessionId}:{$userId}", self::SECONDS);
     }
 
     // Locks the Session rows a video join reads its therapy's anonymity under: one session (a join),

@@ -69,7 +69,7 @@ class RemoveParticipantFromVideoSessionAction extends Action
                 return EjectVideoParticipantAction::new()->execute($videoSession, $participant, $actingUser);
             });
         } catch (LockTimeoutException) {
-            throw new VideoException('This person is joining the video call right now. Please try again in a moment.', 409);
+            throw new VideoException(VideoJoinLock::PERSON_JOINING, 409);
         }
     }
 

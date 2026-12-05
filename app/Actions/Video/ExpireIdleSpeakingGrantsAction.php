@@ -5,6 +5,7 @@ namespace App\Actions\Video;
 use App\Actions\Action;
 use App\Enums\SpeakingPermissionRevocationReasonEnum;
 use App\Models\VideoSessionSpeakingGrant;
+use App\Support\VideoJoinLock;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -33,7 +34,14 @@ class ExpireIdleSpeakingGrantsAction extends Action
             ->get()
             ->each(function (VideoSessionSpeakingGrant $grant) use ($revoke, $cutoff) {
                 try {
-                    $revoke->revokeGrant($grant, SpeakingPermissionRevocationReasonEnum::idle_auto_expiry, idleCutoff: $cutoff);
+                    // SCRUM-496: under the member's join lock, so an expiry can't interleave with their
+                    // join or automatic rejoin. Never waited for: a member whose join holds it is
+                    // skipped, and the next run (every minute) retries them.
+                    VideoJoinLock::attempt(
+                        (int) $grant->videoSessionParticipant->videoSession->session_id,
+                        (int) $grant->videoSessionParticipant->participant_id,
+                        fn () => $revoke->revokeGrant($grant, SpeakingPermissionRevocationReasonEnum::idle_auto_expiry, idleCutoff: $cutoff),
+                    );
                 } catch (Throwable $exception) {
                     Log::error('Failed to expire an idle speaking grant.', [
                         'grantId' => $grant->id,

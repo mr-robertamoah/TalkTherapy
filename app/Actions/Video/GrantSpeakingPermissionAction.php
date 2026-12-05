@@ -25,6 +25,9 @@ use Throwable;
 // provider still blocks them (SCRUM-315's own finding about silent failures). The provider call
 // runs inside the transaction, so a failure rolls the grant row back and surfaces a 502 the
 // counsellor can retry -- local state never claims a grant the provider didn't apply.
+//
+// SCRUM-496: the caller holds the target's VideoJoinLock (VideoSessionController::underTargetJoinLock());
+// not taken here, as for RevokeSpeakingPermissionAction.
 class GrantSpeakingPermissionAction extends Action
 {
     public function execute(Session $session, User $actingUser, int $targetUserId): VideoSessionSpeakingGrant
