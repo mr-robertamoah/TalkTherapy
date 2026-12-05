@@ -38,7 +38,7 @@ use Throwable;
 // one) -- never overwritten with a later one.
 //
 // A download (review L2): https only, to an allow-listed host (video.recording.download_hosts), at most 3 redirects --
-// https and allow-listed too -- and aborted once it passes MAX_BYTES. It goes to a temporary file in TEMP_DIR, which
+// https and allow-listed too -- and aborted once it passes MAX_BYTES (300 MB). It goes to a temporary file in TEMP_DIR, which
 // pruneTempFiles() clears of anything older than an hour (each copy-in and the sweep call it).
 //
 // Re-checks SessionRecordingFeature::isOn() when it runs (the SCRUM-489 rule): switched off, nothing is fetched and the
@@ -48,8 +48,9 @@ class CopyInSessionRecordingAction extends Action
 {
     public const DISK = 'session_recordings';
 
-    // Far beyond a 3-hour audio-only file (~1 MB a minute); anything bigger isn't one of ours.
-    public const MAX_BYTES = 1024 * 1024 * 1024;
+    // A 90-minute audio-only .m4a is about 50 MB and recordings are capped at 3 hours; anything bigger isn't one of ours
+    // (devops review L1: 300 MB, down from 1 GiB).
+    public const MAX_BYTES = 300 * 1024 * 1024;
 
     // Inside CopyInSessionRecordingJob's timeout (itself under the recordings queue's retry_after).
     public const DOWNLOAD_TIMEOUT_SECONDS = 540;
@@ -143,7 +144,8 @@ class CopyInSessionRecordingAction extends Action
 
     public static function tempDir(): string
     {
-        return storage_path('app/tmp/recording-downloads');
+        // Devops review M1/M2: under private storage, so deploy.sh's chown and storage-permissions.sh's o-rwx cover it.
+        return storage_path('app/private/tmp/recording-downloads');
     }
 
     // Deletes temporary downloads left behind (older than TEMP_MAX_AGE_SECONDS). How many went.

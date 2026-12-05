@@ -74,8 +74,8 @@ return [
         ],
 
         // SCRUM-493 (review R5): session recording copy-ins (CopyInSessionRecordingJob), which download a file of up to
-        // ~100 MB -- the default connection's backend (sync in tests, the database queue in Docker and production, or
-        // Redis), with a retry_after above the job's 600-second timeout so a slow download is never handed to a second
+        // 300 MB (CopyInSessionRecordingAction::MAX_BYTES; a 90-minute recording is about 50 MB) -- the default
+        // connection's backend (sync in tests, the database queue in Docker and production, or Redis), with a retry_after above the job's 600-second timeout so a slow download is never handed to a second
         // worker. Worked by its own supervisor program (docker/queue/supervisord.conf, queue-recordings).
         'recordings' => match (env('QUEUE_CONNECTION', 'sync')) {
             'sync' => ['driver' => 'sync'],
