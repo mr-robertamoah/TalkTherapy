@@ -105,8 +105,12 @@ class WithdrawSessionRecordingConsentAction extends Action
     // only by their consent answer counts as "someone else" for the complaint rule.
     private function isClient(Session $session, User $user): bool
     {
-        $therapy = $session->for_type === Therapy::class ? Therapy::withTrashed()->find($session->for_id) : null;
+        return self::isClientOf($session->for_type === Therapy::class ? Therapy::withTrashed()->find($session->for_id) : null, $user);
+    }
 
+    // SCRUM-493 (review R7): the one "is this person the 1:1 therapy's client" check for recordings (playback's role too).
+    public static function isClientOf(?Therapy $therapy, User $user): bool
+    {
         return $therapy && $therapy->addedby_type === User::class && (int) $therapy->addedby_id === (int) $user->id;
     }
 

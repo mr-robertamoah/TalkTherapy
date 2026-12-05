@@ -98,8 +98,8 @@ class SessionRecordingPlaybackController extends Controller
     }
 
     // Our copy, streamed: one byte range (Range: bytes=a-b, a-, or -n) as a 206, the whole file otherwise. A range that
-    // can't be met is a 416; a Range header we don't understand (several ranges, another unit) is ignored, as RFC 9110
-    // allows. Only ever from the session_recordings disk, never one the row names.
+    // can't be met is a 416; a Range header we don't understand (several ranges, another unit, a reversed range) is
+    // ignored, as RFC 9110 allows. Only ever from the session_recordings disk, never one the row names.
     private function audio(Request $request, SessionRecording $recording): Response
     {
         if ($recording->disk !== CopyInSessionRecordingAction::DISK) {
@@ -176,9 +176,15 @@ class SessionRecordingPlaybackController extends Controller
         }
 
         $start = (int) $m[1];
+
+        // Review R14: a reversed range (a-b with b < a) is invalid, not unsatisfiable -- ignored, as RFC 9110 says.
+        if ($m[2] !== '' && (int) $m[2] < $start) {
+            return null;
+        }
+
         $end = $m[2] === '' ? $size - 1 : min((int) $m[2], $size - 1);
 
-        return $start >= $size || $start > $end ? false : [$start, $end];
+        return $start >= $size ? false : [$start, $end];
     }
 
     // To the range's start: a seek where the stream allows it (local disk), else read past (object storage).

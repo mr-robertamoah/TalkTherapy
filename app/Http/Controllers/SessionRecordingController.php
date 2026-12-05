@@ -8,6 +8,7 @@ use App\Actions\Recording\GetSessionRecordingStateAction;
 use App\Actions\Recording\WithdrawSessionRecordingConsentAction;
 use App\Actions\Video\EnsureVideoIsAvailableForSessionAction;
 use App\Enums\SessionRecordingDeletionReasonEnum;
+use App\Enums\SessionRecordingStatusEnum;
 use App\Exceptions\RecordingNotAllowedException;
 use App\Exceptions\VideoException;
 use App\Models\Session;
@@ -71,7 +72,17 @@ class SessionRecordingController extends Controller
     public function destroy(Request $request)
     {
         try {
-            WithdrawSessionRecordingConsentAction::new()->execute($session = $this->session($request, withTrashed: true), $request->user(), SessionRecordingDeletionReasonEnum::participant_request);
+            $session = $this->session($request, withTrashed: true);
+            $withdraw = WithdrawSessionRecordingConsentAction::new();
+
+            if (! $withdraw->mayWithdraw($session, $request->user())) {
+                throw new VideoException(EnsureVideoIsAvailableForSessionAction::NOT_ALLOWED_TO_JOIN, 422);
+            }
+
+            // Review R17: nothing left to delete -- no withdraw answer is written for it.
+            if (SessionRecording::query()->where('session_id', $session->id)->where('status', '!=', SessionRecordingStatusEnum::deleted->value)->exists()) {
+                $withdraw->execute($session, $request->user(), SessionRecordingDeletionReasonEnum::participant_request);
+            }
 
             return response()->json(['status' => SessionRecording::publicStatusForSession($session->id)]);
         } catch (Throwable $th) {

@@ -54,6 +54,12 @@ class DeleteTherapyAction extends Action
             ]);
         }
 
+        // SCRUM-493 (the user's decision D3): who deleted it, on its recordings, so a recording kept for a complaint is
+        // listed on "What we hold about you" for that person only -- never written for an administrator outside it.
+        if (! $outsideAdmin && $dto->user && $sessionIds->isNotEmpty()) {
+            (clone $recordings)->whereNull('therapy_deleted_by')->update(['therapy_deleted_by' => $dto->user->id]);
+        }
+
         // Security review (M2 of the admin-deletion review): every deletion by an administrator outside the therapy is
         // on record, either kind.
         if ($outsideAdmin) {
