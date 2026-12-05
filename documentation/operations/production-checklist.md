@@ -278,26 +278,47 @@ Check every item before going live.
     `sessions.recording_status_version` (unsigned big int, default 0, added last -- instant on MySQL 8, no table copy);
     rolling it back only loses the broadcast ordering counter.
 - [ ] **Session recording playback, retention and deletion (SCRUM-493):** one new env var, one migration, one new queue
-  worker.
-  - **New queue worker (infra):** `CopyInSessionRecordingJob` runs on its own `recordings` queue connection
-    (`config/queue.php`: the default connection's backend -- the database queue in production -- with `retry_after`
-    900) and queue (`recordings`), 600-second job timeout, unique per recording for 30 minutes, up to 5 tries; the
-    reconciler re-queues one left at processing and fails it after 6 re-queues. Docker: `docker/queue/supervisord.conf`
-    gains `[program:queue-recordings]` (`queue:work recordings --queue=recordings --timeout=600`) -- bind-mounted, so
-    `docker compose restart queue` picks it up (no image rebuild). **Production must run an equivalent worker** wherever
-    the queue workers run, or recordings stay at processing (and are failed after the re-queues). `queue:restart` in the
-    deploy restarts it too. The worker needs outbound HTTPS to Daily's download host.
-  - `RECORDING_DOWNLOAD_HOSTS` (default `daily.co,amazonaws.com`): the hosts (and their subdomains) a copy-in may
-    download from -- https only, at most 3 redirects, each to an allowed host; a download over 1 GiB is aborted. Confirm
-    Daily's actual download host in SCRUM-317 and narrow it if possible.
+  worker. **Before `RECORDING_ENABLED=true`, all of these must hold:**
+  - [ ] **BLOCKING, tied to SCRUM-317:** `RECORDING_DOWNLOAD_HOSTS` (default `daily.co`) lists Daily's exact download
+    host. If SCRUM-317 shows Daily's access links (or their redirects) go to an S3 bucket, add that bucket's exact host
+    (e.g. `<bucket>.s3.<region>.amazonaws.com`) -- never all of `amazonaws.com`. It must **never be empty**: an empty list
+    blocks every download, and the recordings are then failed after the re-queues and lost. Downloads are https only, at
+    most 3 redirects (each to an allowed host), aborted past 300 MB (a 90-minute recording is about 50 MB).
+  - [ ] **The recordings worker is running** on the queue host -- `supervisorctl status` shows it (deploy.sh warns when
+    it finds no worker named `recordings`). Program block (as in `docker/queue/supervisord.conf`; adjust the path and
+    user to the box):
+
+    ```ini
+    [program:queue-recordings]
+    command=php /var/www/html/artisan queue:work recordings --queue=recordings --sleep=3 --tries=5 --timeout=600
+    numprocs=1
+    autostart=true
+    autorestart=true
+    user=www-data
+    redirect_stderr=true
+    stdout_logfile=/var/log/queue-recordings.log
+    ```
+
+    It works the `recordings` connection (`config/queue.php`: the default connection's backend -- the database queue in
+    production -- with `retry_after` 900) and queue: 600-second job timeout, unique per recording for 30 minutes, up to 5
+    tries; the reconciler re-queues one left at processing and fails it after 6 re-queues (its files purged, Daily's copy
+    deleted). Docker: the file is bind-mounted, so `docker compose restart queue` picks it up. `queue:restart` in the
+    deploy restarts it too. It needs outbound HTTPS to Daily's download host. With `QUEUE_CONNECTION=sync` the copy-in
+    runs inline instead.
+  - [ ] **The web user can write `storage/app/private/tmp/recording-downloads`** (the copy-in's temporary downloads):
+    deploy.sh creates it in its private-storage block (owned by the web user, group-shared, `o-rwx`); check with
+    `sudo -u <web user> touch storage/app/private/tmp/recording-downloads/x && sudo -u <web user> rm $_`.
   - Migration `2026_12_22_100003` adds one nullable column (`session_recordings.therapy_deleted_by`, no foreign key);
     safe to roll back with `--path=` (only "What we hold about you" reads it).
   - `recordings:sweep` runs **hourly, whatever `RECORDING_ENABLED` or `RECORDING_RECONCILE_ENABLED` say** (background,
     `withoutOverlapping(60)`, `onOneServer`): it deletes recordings past their due date (our copy and the provider's)
-    unless an open complaint holds them, within `RECORDING_COMPLAINT_HOLD_MAX_DAYS`; re-runs the delete for deleted rows
-    whose files remain; and prunes copy-in temporary downloads older than an hour (`storage/app/tmp/recording-downloads`
-    -- each copy-in also prunes its own host's). Retention is a promise to the people recorded, so it has no kill switch;
-    `RECORDING_RETENTION_DAYS` counts from when the recording was made.
+    unless an open complaint holds them, within `RECORDING_COMPLAINT_HOLD_MAX_DAYS`; re-runs the file delete for deleted
+    rows whose files remain and for recently failed rows (the provider's copy left to the reconciler); and prunes copy-in
+    temporary downloads older than an hour (each copy-in also prunes its own host's). Retention is a promise to the
+    people recorded, so it has no kill switch; `RECORDING_RETENTION_DAYS` counts from when the recording was made.
+  - **Rollback/first-run note:** the first sweep on an environment that already has recordings gives every recording
+    without a due date `created_at + RECORDING_RETENTION_DAYS` and **deletes at once anything already past it** (unless a
+    complaint holds it). Rolling the code back does not bring those back.
   - Playback streams through the app: `POST /recordings/{id}/play` (30/min) answers a signed link valid 5 minutes to
     `GET /recordings/{id}/stream` (signed **and** signed in, 120/min -- each Range request counts). Behind a proxy, the
     signed URL is checked against the request's full URL, so `APP_URL`/trusted proxies must give the browser's scheme
@@ -306,7 +327,8 @@ Check every item before going live.
     `RECORDING_ADMIN_VIA_COMPLAINT_REVIEW` is on.
   - Participants delete with `DELETE /sessions/{id}/recordings` (20/min) -- a withdrawal, on the `urgent` queue; a
     suspended account may too (and withdraw), from the suspended page. Closing an account (and anonymising one)
-    withdraws every recording the person was in.
+    withdraws every recording the person was in. Under an open complaint, or while suspended, the deletion of anyone but
+    an unaccused client is deferred until nothing holds the recording (the user's decision D4).
   - TT-3.4h: before a provider writes straight to our bucket (`RecordingArtifact::onDisk`), allow-list the disks an
     artifact may name -- the copy-in reads whatever disk it is given today.
 - [ ] **Video against a real provider (SCRUM-317):** before launch, work through

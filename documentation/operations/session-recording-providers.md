@@ -314,7 +314,7 @@ decision.
   `processing` -- by `StopSessionRecordingAction`, or by the reconciler when it finds the provider's file ready -- and
   queued again by the reconciler for any left at `processing`): asks `status()` until the file is ready, takes
   `artifact()` (Daily: the 900-second access link, downloaded to a temporary file and never logged -- https only, to a
-  host in `RECORDING_DOWNLOAD_HOSTS`, at most 3 https redirects to allowed hosts, aborted past 1 GiB; the fake: the
+  host in `RECORDING_DOWNLOAD_HOSTS` (default `daily.co`), at most 3 https redirects to allowed hosts, aborted past 300 MB; the fake: the
   bundled one-second silent `.m4a`), stores it on `session_recordings` under a random name with the recording's prefix
   (`{session_id}/{recording_id}-`, so the delete path removes every attempt's file), checks the stored size and a SHA-256
   against what was fetched (and Daily's `Content-Length`, when sent), then moves the row `processing -> available` by a

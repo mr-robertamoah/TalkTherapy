@@ -15941,3 +15941,43 @@ SCRUM-493 review fixes (reviewer, security-engineer; the user's decisions 2026-1
 - **Stream throttle lowered to 120/min** (from 600): a play and its seeks are a handful of Range requests.
 - **Deferred to TT-3.4h:** R8 / security L3 -- ranged S3 reads (the stream reads and skips to a Range's start on a
   non-seekable stream) and a concurrency cap on the stream route. R11 skipped (optional).
+
+SCRUM-493 second review round (devops review, security re-review; the user's decision D4, 2026-12-05):
+
+- **D4 (the user): a reported or suspended person's delete/withdrawal is deferred.** `WithdrawSessionRecordingConsentAction`
+  now defers (`withdrawal_pending_at`, deleted by the reconciler once nothing holds the recording, within
+  `complaint_hold_max_days`) when the person is account-suspended (`activeSuspension()`), or when an open complaint
+  holding the session (`RecordingComplaintHold::openReportIdsFor` -- about the session or its therapy) names them as its
+  reported person -- the client included. This narrows "the client's withdrawal always deletes at once"; everyone else is
+  unchanged. "Named" is `Report::reportedParty()` (the one answer to "who is this report about"), matched as the User or
+  as a Counsellor whose user they are (`RecordingComplaintHold::isReportedPerson`). A client the complaint does not name
+  still deletes at once (tested). Erasure follows (it is the same withdrawal). Judgment call: for a suspended person with
+  no complaint open, "until the hold ends" means the reconciler's next run (nothing holds it) -- the deferral then only
+  routes the delete through the reconciler; we do not invent a hold the user didn't ask for. The D2 suspended-delete test
+  now asserts the deferral and then the reconciler's delete. The deferral notice gains a `suspended` flag in its context.
+- **N1 (must): failed rows keep no files.** `DeleteSessionRecordingAction::purgeFiles()` (the prefix + path delete,
+  without a tombstone) runs when the reconciler gives up on a copy-in and whenever it moves a recording to `failed`
+  (`purgeFailed()`, a disk failure logged). The sweep also prefix-cleans failed rows updated in the last two days, plus
+  any failed row still naming a path. A failed recording keeps its `failed` status (not turned into `deleted`), so the
+  reconciler still deletes its provider copy as a failed one. The start's `starting -> failed` needs nothing: no copy-in
+  ever runs before processing. Tested: the give-up, a provider failure at processing, and the sweep's two-day bound.
+- **N2:** `RECORDING_DOWNLOAD_HOSTS` defaults to `daily.co` only (config, both env examples). Daily's exact S3 bucket
+  host, if its links go there, is a **blocking** production-checklist item tied to SCRUM-317 -- never all of
+  `amazonaws.com`.
+- **N4:** `DeleteSessionRecordingAction::execute()` gained `deleteProviderCopy` (default true); the sweep's re-run over
+  already-deleted rows passes false, leaving the provider's copy to the reconciler's budgeted step 2. Tested.
+- **N5:** no change, as the review said; noted here.
+- **Devops M1/M2:** the temporary download folder is `storage/app/private/tmp/recording-downloads` (covered by
+  deploy.sh's private chown/chmod and storage-permissions.sh's `o-rwx`); deploy.sh's private-storage block `mkdir -p`s it.
+  The production checklist now has "the web user can write it" and "the recordings worker is running" as checks before
+  `RECORDING_ENABLED=true`.
+- **Devops L1:** `MAX_BYTES` is 300 MB (a 90-minute audio-only `.m4a` is about 50 MB); the `config/queue.php` comment
+  agrees.
+- **Devops L3:** `.env.example` notes that with `QUEUE_CONNECTION=sync` the copy-in runs inline.
+- **Devops L5:** the checklist says `RECORDING_DOWNLOAD_HOSTS` must never be empty (every download would be refused and
+  the recordings failed after the re-queues -- lost).
+- **Devops L6:** deploy.sh keeps its worker status dump and then warns when no worker named `recordings` shows up; the
+  exact supervisor program block is in the production checklist.
+- **Rollback note** in the checklist: the first sweep on an environment that already has recordings backfills
+  `expires_at` from `created_at` and deletes at once anything already past retention (unless held); a code rollback
+  doesn't bring those back.
