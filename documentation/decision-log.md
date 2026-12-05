@@ -16175,3 +16175,35 @@ SCRUM-494 review fixes (reviewer, security-engineer; the coordinator's browser Q
   "When the TalkTherapy team opened your content" list (so a complaint can be investigated without tipping anyone off).
   Each play is still logged in `admin_content_accesses`, visible to super administrators. No code change: this is the
   existing behaviour.
+
+## SCRUM-462 — keep the floor across a rejoin (TT-3.3-follow-up-1, 2026-12-05)
+
+- **The user's decisions (2026-12-05):**
+  - **Automatic rejoins only.** The floor is carried when the browser rejoins by itself after a dropped connection
+    (`rejoin: true` + `videoSessionId`); a person's own "join video" starts without it, as today.
+  - **Minors included,** with their guardians' consent to speak re-checked at the rejoin (a consent that went down to
+    "watch only" meanwhile means no floor).
+  - **Three PRs:** SCRUM-496 (1a, the join lock below), SCRUM-497 (1b), SCRUM-498 (1c).
+
+### SCRUM-496 — grant, revoke and the idle sweep under the join lock (TT-3.3-follow-up-1a)
+
+- **Why:** a manual revoke read the member's open grants, and a rejoin committing in between (closing the old row,
+  opening a new one) left it closing the old grant locally only -- the old row was no longer the live join, so the
+  provider mute was skipped, and the "no grant on the live row, mute anyway" fallback didn't fire either because the
+  grant it had found was on the row it had read as live. The revoke was silently lost at the provider.
+- **Where the lock is taken (judgment call):** at the entry points only -- `VideoSessionController::grantSpeaking` /
+  `revokeSpeaking` (one private `underTargetJoinLock()`) and `ExpireIdleSpeakingGrantsAction`. Never inside
+  `GrantSpeakingPermissionAction` / `RevokeSpeakingPermissionAction`: `RemovePersonFromLiveCallsAction` (guardian
+  downgrade, suspension, leaving) and `RemoveParticipantFromVideoSessionAction` (through `EjectVideoParticipantAction`)
+  already hold the lock when they revoke, and it isn't re-entrant. Both actions now say so in a comment, and tests prove
+  a counsellor's removal and a guardian's "watch only" still close the floor with the lock wait at 0 s.
+- **Authorization before the lock (judgment call):** the controller runs `EnsureCanModerateSpeakingPermissionAction`
+  before locking (the action still runs it again), so someone who may not moderate gets the usual 422 and never a 409
+  that would tell them the person is joining right now.
+- **The 409 message** is the removal's, now one constant (`VideoJoinLock::PERSON_JOINING`, "This person is joining the
+  video call right now. Please try again in a moment."), used by the removal too. Same wait as every other user of the
+  lock (`video.join_lock_wait_seconds`, 10 s).
+- **The sweep never waits:** a new `VideoJoinLock::attempt()` takes the same lock without blocking and reports whether it
+  ran; a busy member is skipped and the next run (every minute) retries them. Taken per grant, so a member with stale
+  rows takes it once per open grant; cheap, and it keeps the existing per-grant error isolation.
+- **No schema or UI change.** Tests: `tests/Feature/SpeakingGrantJoinLockTest.php`.
