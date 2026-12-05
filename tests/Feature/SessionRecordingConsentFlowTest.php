@@ -1105,6 +1105,7 @@ test('a recording the backstop keeps failing to delete is skipped after five run
     SessionRecordingConsent::record($f['session'], $f['client'], SessionRecordingConsentDecisionEnum::withdraw);
     $disk = Mockery::mock();
     $disk->shouldReceive('delete')->andReturn(false);
+    $disk->shouldReceive('files')->andReturn([]);
     Storage::shouldReceive('disk')->andReturn($disk);
     Log::spy();
 

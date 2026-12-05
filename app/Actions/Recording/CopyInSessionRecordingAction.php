@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\UriInterface;
 use RuntimeException;
 use Throwable;
 
@@ -27,11 +29,17 @@ use Throwable;
 // The SCRUM-490 rule (L6): disk and path are set only by a conditional update while the row is still processing and not
 // deleted. If that update doesn't apply -- a withdrawal, a participant's delete or an erasure deleted it meanwhile -- the
 // file just stored is deleted before giving up, so a race never leaves a file behind. Each attempt stores under its own
-// random name, so two runs racing can only ever delete their own file. The row is never held in a transaction while the
-// provider or the disk is called.
+// random name with the recording's prefix (`{session_id}/{recording_id}-`), so two runs racing can only ever delete their
+// own file, and the delete path removes any left (review R1). The row is never held in a transaction while the provider
+// or the disk is called.
 //
-// When it becomes available, its due date is set: now + video.recording.retention_days, or the earlier date it already
-// has (a deleted therapy's recording kept for a complaint has a shortened one) -- never overwritten with a later one.
+// When it becomes available, its due date is set: created_at + video.recording.retention_days (the sweep's base too,
+// review R10), or the earlier date it already has (a deleted therapy's recording kept for a complaint has a shortened
+// one) -- never overwritten with a later one.
+//
+// A download (review L2): https only, to an allow-listed host (video.recording.download_hosts), at most 3 redirects --
+// https and allow-listed too -- and aborted once it passes MAX_BYTES. It goes to a temporary file in TEMP_DIR, which
+// pruneTempFiles() clears of anything older than an hour (each copy-in and the sweep call it).
 //
 // Re-checks SessionRecordingFeature::isOn() when it runs (the SCRUM-489 rule): switched off, nothing is fetched and the
 // recording waits at processing (the reconciler queues it again). Unlike the start, the eligibility gate isn't run: it
@@ -43,9 +51,13 @@ class CopyInSessionRecordingAction extends Action
     // Far beyond a 3-hour audio-only file (~1 MB a minute); anything bigger isn't one of ours.
     public const MAX_BYTES = 1024 * 1024 * 1024;
 
-    // Inside CopyInSessionRecordingJob's timeout (itself under the queue's retry_after). A 90-minute audio file is about
-    // 90 MB; whether Daily serves it that fast is a SCRUM-317 check.
-    public const DOWNLOAD_TIMEOUT_SECONDS = 75;
+    // Inside CopyInSessionRecordingJob's timeout (itself under the recordings queue's retry_after).
+    public const DOWNLOAD_TIMEOUT_SECONDS = 540;
+
+    public const MAX_REDIRECTS = 3;
+
+    // Temporary downloads older than this are stale (a worker killed mid-download).
+    public const TEMP_MAX_AGE_SECONDS = 3600;
 
     public const COPIED = 'copied';
 
@@ -70,6 +82,8 @@ class CopyInSessionRecordingAction extends Action
 
             return self::SKIPPED;
         }
+
+        self::pruneTempFiles();
 
         $provider = app(RecordingProviders::class)->forRecording($recording);
 
@@ -106,10 +120,44 @@ class CopyInSessionRecordingAction extends Action
             return self::SKIPPED;
         }
 
-        $this->setDueDate($recording);
-        $this->deleteProviderCopy($provider, $recording);
+        self::setDueDate($recording);
+        // Our copy is safe, so the provider's goes (the reconciler retries a failure).
+        DeleteSessionRecordingAction::deleteProviderCopy($recording, fn () => $provider);
 
         return self::COPIED;
+    }
+
+    // SCRUM-493 (review R10): the one due-date rule -- created_at + retention_days, or an earlier date the row already
+    // has. One conditional update, so a shortened date written meanwhile is never replaced by a later one. Used here and
+    // by the sweep (for rows that never got one).
+    public static function setDueDate(SessionRecording $recording): void
+    {
+        $due = $recording->created_at->copy()->addDays((int) config('video.recording.retention_days'));
+
+        SessionRecording::query()->whereKey($recording->id)
+            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', $due))
+            ->update(['expires_at' => $due]);
+
+        $recording->refresh();
+    }
+
+    public static function tempDir(): string
+    {
+        return storage_path('app/tmp/recording-downloads');
+    }
+
+    // Deletes temporary downloads left behind (older than TEMP_MAX_AGE_SECONDS). How many went.
+    public static function pruneTempFiles(): int
+    {
+        $pruned = 0;
+
+        foreach (glob(self::tempDir().'/tt-recording-*') ?: [] as $file) {
+            if (is_file($file) && filemtime($file) < time() - self::TEMP_MAX_AGE_SECONDS && @unlink($file)) {
+                $pruned++;
+            }
+        }
+
+        return $pruned;
     }
 
     // Saves the artifact at $path and checks it; throws (leaving nothing at $path) when it can't.
@@ -123,10 +171,11 @@ class CopyInSessionRecordingAction extends Action
             } elseif ($artifact->downloadUrl) {
                 $source = $temp = $this->download($artifact->downloadUrl, $recording);
             } elseif ($artifact->disk && $artifact->path) {
+                // TT-3.4h: which disks an artifact may name must be allow-listed before a provider writes to our bucket.
                 $source = $temp = $this->tempFile();
                 $in = Storage::disk($artifact->disk)->readStream($artifact->path);
                 $out = fopen($temp, 'wb');
-                stream_copy_to_stream($in, $out);
+                stream_copy_to_stream($in, $out, self::MAX_BYTES + 1);
                 fclose($in);
                 fclose($out);
             } else {
@@ -167,10 +216,32 @@ class CopyInSessionRecordingAction extends Action
     // link (a connection error's message would carry it into the logs and the failed-jobs table).
     private function download(string $url, SessionRecording $recording): string
     {
+        if (! $this->allowedUrl($url)) {
+            throw new RecordingProviderException("Session recording {$recording->id}'s download link isn't https to an allowed host.");
+        }
+
         $temp = $this->tempFile();
 
         try {
-            $response = Http::timeout(self::DOWNLOAD_TIMEOUT_SECONDS)->withOptions(['sink' => $temp])->get($url);
+            $response = Http::timeout(self::DOWNLOAD_TIMEOUT_SECONDS)->withOptions([
+                'sink' => $temp,
+                'allow_redirects' => [
+                    'max' => self::MAX_REDIRECTS,
+                    'protocols' => ['https'],
+                    'strict' => true,
+                    'on_redirect' => function (RequestInterface $request, $response, UriInterface $uri) {
+                        if (! $this->allowedUrl((string) $uri)) {
+                            throw new RuntimeException('A recording download was redirected to a host that is not allowed.');
+                        }
+                    },
+                ],
+                // Stops a download that grows past the size limit, rather than filling the disk first.
+                'progress' => function ($expected, $downloaded) {
+                    if ($expected > self::MAX_BYTES || $downloaded > self::MAX_BYTES) {
+                        throw new RuntimeException('A recording download is larger than allowed.');
+                    }
+                },
+            ])->get($url);
         } catch (Throwable $exception) {
             @unlink($temp);
 
@@ -196,6 +267,27 @@ class CopyInSessionRecordingAction extends Action
         return $temp;
     }
 
+    // https, and a host that is an allowed domain or one of its subdomains.
+    private function allowedUrl(string $url): bool
+    {
+        $parts = parse_url($url);
+        $host = strtolower((string) ($parts['host'] ?? ''));
+
+        if (($parts['scheme'] ?? null) !== 'https' || $host === '') {
+            return false;
+        }
+
+        foreach ((array) config('video.recording.download_hosts') as $allowed) {
+            $allowed = strtolower(trim((string) $allowed));
+
+            if ($allowed !== '' && ($host === $allowed || str_ends_with($host, '.'.$allowed))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function verify(Filesystem $disk, string $path, int $size, string $hash, SessionRecording $recording): void
     {
         if ((int) $disk->size($path) !== $size) {
@@ -212,44 +304,19 @@ class CopyInSessionRecordingAction extends Action
         }
     }
 
-    // The earlier of now + retention_days and any due date it already has -- one conditional update, so a shortened
-    // date written meanwhile is never replaced by a later one.
-    private function setDueDate(SessionRecording $recording): void
-    {
-        $due = now()->addDays((int) config('video.recording.retention_days'));
-
-        SessionRecording::query()->whereKey($recording->id)
-            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', $due))
-            ->update(['expires_at' => $due]);
-
-        $recording->refresh();
-    }
-
-    // Our copy is safe, so the provider's goes. A failure is logged; the reconciler retries it.
-    private function deleteProviderCopy($provider, SessionRecording $recording): void
-    {
-        if (! $recording->provider_recording_id && ! $recording->provider_instance_id) {
-            return;
-        }
-
-        try {
-            $provider->deleteProviderCopy($recording);
-        } catch (Throwable $exception) {
-            Log::warning('A copied-in session recording\'s provider copy could not be deleted yet; the reconciler will retry.', [
-                'session_recording_id' => $recording->id, 'error' => class_basename($exception),
-            ]);
-
-            return;
-        }
-
-        $recording->forceFill(['provider_deleted_at' => now()])->save();
-    }
-
     private function tempFile(): string
     {
-        $temp = tempnam(sys_get_temp_dir(), 'tt-recording-');
+        $dir = self::tempDir();
 
-        if ($temp === false) {
+        if (! is_dir($dir) && ! @mkdir($dir, 0770, true) && ! is_dir($dir)) {
+            throw new RuntimeException('Could not create the directory for session recording downloads.');
+        }
+
+        $temp = tempnam($dir, 'tt-recording-');
+
+        if ($temp === false || dirname($temp) !== $dir) {
+            $temp !== false && @unlink($temp);
+
             throw new RuntimeException('Could not create a temporary file for a session recording.');
         }
 

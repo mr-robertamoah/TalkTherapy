@@ -17,28 +17,29 @@ use Throwable;
 //    video.recording.retention_days -- older rows from before the copy-in set one, and any a copy-in hasn't reached --
 //    so the hold's cap (which counts from the due date) applies to every recording. Only ever written where it is null:
 //    a shortened date (a deleted therapy's recording kept for a complaint) is never replaced.
+//    (The copy-in's due-date rule: created_at + retention, the earlier date kept -- review R10.)
 // 2. Every one past its due date is deleted through the shared delete path (our copy and the provider's) -- unless an
 //    open complaint holds it (RecordingComplaintHold::scopeHolding, the SCRUM-491 rule): then it stays until the
 //    complaint closes or the hold's cap (video.recording.complaint_hold_max_days past its due date) is reached, when it
 //    goes anyway (logged). Reason retention_expired; a deleted therapy's recording kept for a complaint goes as
 //    therapy_deleted, as the reconciler's backstop deletes it (whichever runs first).
+// 3. Review R1/R2: files a deleted row left behind are deleted again (cleanDeletedFiles()), and temporary downloads
+//    older than an hour go (CopyInSessionRecordingAction::pruneTempFiles(), which each copy-in also runs on its host).
 class SweepExpiredSessionRecordingsAction extends Action
 {
     private const WITH_CONTENT = [SessionRecordingStatusEnum::processing, SessionRecordingStatusEnum::available];
 
     public function execute(): array
     {
-        $counts = ['dueDatesSet' => 0, 'deleted' => 0, 'held' => 0, 'errors' => 0];
-
-        $days = (int) config('video.recording.retention_days');
+        $counts = ['dueDatesSet' => 0, 'deleted' => 0, 'held' => 0, 'filesCleaned' => 0, 'tempFilesPruned' => 0, 'errors' => 0];
 
         SessionRecording::query()
             ->whereIn('status', SessionRecordingStatusEnum::valuesOf(self::WITH_CONTENT))
             ->whereNull('expires_at')
             ->lazyById()
-            ->each(function (SessionRecording $recording) use ($days, &$counts) {
-                $counts['dueDatesSet'] += SessionRecording::query()->whereKey($recording->id)->whereNull('expires_at')
-                    ->update(['expires_at' => $recording->created_at->copy()->addDays($days)]);
+            ->each(function (SessionRecording $recording) use (&$counts) {
+                CopyInSessionRecordingAction::setDueDate($recording);
+                $counts['dueDatesSet'] += $recording->expires_at ? 1 : 0;
             });
 
         $expired = fn () => SessionRecording::query()
@@ -76,10 +77,37 @@ class SweepExpiredSessionRecordingsAction extends Action
                 }
             });
 
-        if ($counts['dueDatesSet'] + $counts['deleted'] + $counts['errors'] > 0) {
+        $this->cleanDeletedFiles($counts);
+        $counts['tempFilesPruned'] = CopyInSessionRecordingAction::pruneTempFiles();
+
+        if ($counts['dueDatesSet'] + $counts['deleted'] + $counts['filesCleaned'] + $counts['tempFilesPruned'] + $counts['errors'] > 0) {
             Log::info('Expired session recordings swept.', $counts);
         }
 
         return $counts;
+    }
+
+    // Review R1/R2: the delete path again (it is idempotent and keeps the first reason) for a deleted row whose file a
+    // disk failure left behind (path still set), and for rows deleted in the last day -- a copy-in still writing when the
+    // row was deleted can leave a file under the recording's prefix after that delete ran.
+    private function cleanDeletedFiles(array &$counts): void
+    {
+        SessionRecording::query()
+            ->where('status', SessionRecordingStatusEnum::deleted->value)
+            ->where(fn ($query) => $query->whereNotNull('path')->orWhere('deleted_at', '>=', now()->subDay()))
+            ->lazyById()
+            ->each(function (SessionRecording $recording) use (&$counts) {
+                $hadPath = (bool) $recording->path;
+
+                try {
+                    DeleteSessionRecordingAction::new()->execute($recording, $recording->deletion_reason ?? SessionRecordingDeletionReasonEnum::retention_expired);
+                    $counts['filesCleaned'] += $hadPath ? 1 : 0;
+                } catch (Throwable $exception) {
+                    $counts['errors']++;
+                    Log::error('A deleted session recording\'s file could not be deleted; the next sweep retries.', [
+                        'session_recording_id' => $recording->id, 'error' => class_basename($exception),
+                    ]);
+                }
+            });
     }
 }

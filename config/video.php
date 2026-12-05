@@ -106,6 +106,11 @@ return [
 
         // At most this many provider calls per reconciler run (a run also stops at the provider's first 429).
         'reconcile_max_provider_calls' => 100,
+
+        // SCRUM-493 (review L2): the hosts a recording's download link (Daily's access link) may point at -- each one
+        // or any subdomain of it, https only, redirects included (comma-separated). Daily serves its recordings from its
+        // own domain or from AWS S3; which exactly is a SCRUM-317 check.
+        'download_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) env('RECORDING_DOWNLOAD_HOSTS', 'daily.co,amazonaws.com'))))),
     ],
 
 ];
