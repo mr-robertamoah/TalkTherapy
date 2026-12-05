@@ -3,7 +3,6 @@
 use App\Actions\Video\EnsureVideoIsAvailableForSessionAction;
 use App\Enums\SessionRecordingConsentDecisionEnum;
 use App\Enums\SessionRecordingStatusEnum;
-use App\Exceptions\RecordingNotAllowedException;
 use App\Exceptions\RecordingWordingChangedException;
 use App\Models\Counsellor;
 use App\Models\Guardianship;
@@ -155,14 +154,19 @@ test('a stranger, or an unknown session, gets the video gate\'s generic denial',
         ->assertJsonPath('message', EnsureVideoIsAvailableForSessionAction::NOT_ALLOWED_TO_JOIN);
 });
 
-test('it needs the person in the open call', function () {
+// A participant who isn't in the call (any more) gets the idle state: the public status and version, nothing to act
+// on -- no prompt, no ask, no withdraw (the panel's refresh after a call ends, which used to be a 422).
+test('someone not in the open call gets only the idle state', function () {
     $f = srseSession();
+    srseAsk($f);
     VideoSessionParticipant::query()->where('video_session_id', $f['call']->id)->where('participant_id', $f['client']->id)->update(['left_at' => now()]);
 
-    srseState($f, $f['client'])->assertStatus(422)->assertJsonPath('message', RecordingNotAllowedException::NOT_IN_CALL);
+    srseState($f, $f['client'])->assertOk()
+        ->assertExactJson(['status' => 'requested', 'version' => 1, 'canAsk' => false, 'canWithdraw' => false, 'askAgainInSeconds' => null, 'pendingConsent' => null]);
 
     $f['call']->update(['ended_at' => now()]);
-    srseState($f, $f['counsellorUser'])->assertStatus(422)->assertJsonPath('message', RecordingNotAllowedException::NOT_IN_CALL);
+    srseState($f, $f['counsellorUser'])->assertOk()
+        ->assertJsonPath('canAsk', false)->assertJsonPath('canWithdraw', false)->assertJsonPath('pendingConsent', null);
 });
 
 test('it needs the session to be in progress', function () {
@@ -200,12 +204,13 @@ test('a guardian of the client gets the generic denial', function () {
     srseState($f, $guardian)->assertStatus(422)->assertJsonPath('message', EnsureVideoIsAvailableForSessionAction::NOT_ALLOWED_TO_JOIN);
 });
 
-test('someone taken out of the call is not in it', function () {
+test('someone taken out of the call gets only the idle state', function () {
     $f = srseSession();
+    srseAsk($f);
     VideoSessionParticipant::query()->where('video_session_id', $f['call']->id)->where('participant_id', $f['client']->id)
         ->update(['left_at' => now(), 'removed_at' => now()]);
 
-    srseState($f, $f['client'])->assertStatus(422)->assertJsonPath('message', RecordingNotAllowedException::NOT_IN_CALL);
+    srseState($f, $f['client'])->assertOk()->assertJsonPath('pendingConsent', null)->assertJsonPath('canWithdraw', false);
 });
 
 test('an agreement to the current wording version counts', function () {

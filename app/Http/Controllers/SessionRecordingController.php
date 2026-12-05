@@ -9,7 +9,6 @@ use App\Actions\Recording\WithdrawSessionRecordingConsentAction;
 use App\Actions\Video\EnsureVideoIsAvailableForSessionAction;
 use App\Enums\SessionRecordingDeletionReasonEnum;
 use App\Enums\SessionRecordingStatusEnum;
-use App\Exceptions\RecordingNotAllowedException;
 use App\Exceptions\VideoException;
 use App\Models\Session;
 use App\Models\SessionRecording;
@@ -102,8 +101,10 @@ class SessionRecordingController extends Controller
 
             $videoSession = $session->videoSessions()->whereNull('ended_at')->first();
 
+            // Not in the call (any more -- e.g. the panel's refresh after the call ended): the idle state, not a 422.
+            // The video gate above already limits this to the session's participants; nothing to act on is included.
             if (! $videoSession?->hasActiveParticipant($user)) {
-                throw new RecordingNotAllowedException(RecordingNotAllowedException::NOT_IN_CALL);
+                return response()->json(GetSessionRecordingStateAction::idle($session));
             }
 
             return response()->json(GetSessionRecordingStateAction::new()->execute($session, $user, $videoSession));

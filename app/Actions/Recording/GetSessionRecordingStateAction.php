@@ -37,8 +37,7 @@ class GetSessionRecordingStateAction extends Action
 {
     public function execute(Session $session, User $user, VideoSession $videoSession): array
     {
-        [$status, $version] = SessionRecording::publicStateForSession($session->id);
-        $idle = ['status' => $status, 'version' => $version, 'canAsk' => false, 'canWithdraw' => false, 'askAgainInSeconds' => null, 'pendingConsent' => null];
+        $idle = self::idle($session);
 
         if (! $session->for instanceof Therapy) {
             return $idle;
@@ -66,6 +65,15 @@ class GetSessionRecordingStateAction extends Action
             'askAgainInSeconds' => $pauseEndsAt ? max(1, (int) ceil(abs(now()->diffInSeconds($pauseEndsAt)))) : null,
             'pendingConsent' => $this->pendingConsent($user, $videoSession),
         ];
+    }
+
+    // The session's public status and version only, with nothing to act on. Also what the state endpoint answers a
+    // participant who isn't in the call (any more): the refresh after a call ends then succeeds instead of a 422.
+    public static function idle(Session $session): array
+    {
+        [$status, $version] = SessionRecording::publicStateForSession($session->id);
+
+        return ['status' => $status, 'version' => $version, 'canAsk' => false, 'canWithdraw' => false, 'askAgainInSeconds' => null, 'pendingConsent' => null];
     }
 
     private function gatePasses(Session $session, User $user): bool
