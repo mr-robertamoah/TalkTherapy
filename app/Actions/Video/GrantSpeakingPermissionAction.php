@@ -12,6 +12,7 @@ use App\Models\Session;
 use App\Models\User;
 use App\Models\VideoSessionParticipant;
 use App\Models\VideoSessionSpeakingGrant;
+use App\Support\VideoJoinLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -31,6 +32,14 @@ class GrantSpeakingPermissionAction extends Action
     {
         EnsureCanModerateSpeakingPermissionAction::new()->execute($session, $actingUser, $targetUserId);
 
+        // SCRUM-496: under the target's join lock (after authorization, so only a counsellor ever
+        // learns someone is joining right now), as RemoveParticipantFromVideoSessionAction does -- a
+        // grant can't interleave with that person's join or automatic rejoin.
+        return VideoJoinLock::runOrConflict($session->id, $targetUserId, fn () => $this->grant($session, $actingUser, $targetUserId));
+    }
+
+    private function grant(Session $session, User $actingUser, int $targetUserId): VideoSessionSpeakingGrant
+    {
         $videoSession = $session->videoSessions()->whereNull('ended_at')->first();
 
         if (! $videoSession) {

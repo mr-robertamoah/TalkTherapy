@@ -16175,3 +16175,77 @@ SCRUM-494 review fixes (reviewer, security-engineer; the coordinator's browser Q
   "When the TalkTherapy team opened your content" list (so a complaint can be investigated without tipping anyone off).
   Each play is still logged in `admin_content_accesses`, visible to super administrators. No code change: this is the
   existing behaviour.
+
+## SCRUM-462 — keep the floor across a rejoin (TT-3.3-follow-up-1, 2026-12-05)
+
+- **The user's decisions (2026-12-05):**
+  - **Automatic rejoins only.** The floor is carried when the browser rejoins by itself after a dropped connection
+    (`rejoin: true` + `videoSessionId`); a person's own "join video" starts without it, as today.
+  - **Minors included,** with their guardians' consent to speak re-checked at the rejoin (a consent that went down to
+    "watch only" meanwhile means no floor).
+  - **Three PRs:** SCRUM-496 (1a, the join lock below), SCRUM-497 (1b), SCRUM-498 (1c).
+
+### SCRUM-496 — grant, revoke and the idle sweep under the join lock (TT-3.3-follow-up-1a)
+
+- **Why:** a manual revoke read the member's open grants, and a rejoin committing in between (closing the old row,
+  opening a new one) left it closing the old grant locally only -- the old row was no longer the live join, so the
+  provider mute was skipped, and the "no grant on the live row, mute anyway" fallback didn't fire either because the
+  grant it had found was on the row it had read as live. The revoke was silently lost at the provider.
+- **Where the lock is taken (as revised in review, below):** inside `GrantSpeakingPermissionAction::execute()` and
+  `RevokeSpeakingPermissionAction::execute()` -- only the controller calls those -- after their own authorization, as
+  `RemoveParticipantFromVideoSessionAction` does; and in `ExpireIdleSpeakingGrantsAction` around each `revokeGrant()`.
+  Never inside `revokeAllFor()` / `revokeGrant()`: `RemovePersonFromLiveCallsAction` (guardian downgrade, suspension,
+  leaving) and `RemoveParticipantFromVideoSessionAction` (through `EjectVideoParticipantAction`) call them while
+  already holding the lock, and it isn't re-entrant. The revoke action says so in a comment, and tests prove a
+  counsellor's removal and a guardian's "watch only" still close the floor with the lock wait at 0 s.
+- **Authorization before the lock:** so someone who may not moderate gets the usual 422 and never a 409 that would
+  tell them the person is joining right now.
+- **The 409 message** is the removal's, now one constant (`VideoJoinLock::PERSON_JOINING`, "This person is joining the
+  video call right now. Please try again in a moment."), used by the removal too. Same wait as every other user of the
+  lock (`video.join_lock_wait_seconds`, 10 s).
+- **The sweep doesn't wait:** a new `VideoJoinLock::attempt()` takes the same lock without blocking and reports whether
+  it ran; a busy member is skipped and the next run (every minute) retries them (bounded in review, below). Taken per
+  grant, so a member with stale rows takes it once per open grant; cheap, and it keeps the existing per-grant error
+  isolation.
+- **No schema or UI change.** Tests: `tests/Feature/SpeakingGrantJoinLockTest.php`, `tests/Unit/VideoJoinLockTest.php`.
+
+#### SCRUM-496 review fixes
+
+- **Lock moved into the actions (reviewer 1).** The first cut took it in `VideoSessionController` (a private
+  `underTargetJoinLock()`) with a second moderation check before it. Since only the controller calls the two
+  `execute()` methods, the lock now sits inside them after their own authorization; the controller is back to its
+  one-line calls and the duplicate check is gone. The comments now name `revokeAllFor()`/`revokeGrant()` as the
+  methods that must never take it.
+- **`VideoJoinLock::runOrConflict()` (reviewer 2, nit 5).** Takes the lock with the usual wait and throws
+  `VideoException(PERSON_JOINING, 409)` only when that wait times out; a `LockTimeoutException` from inside the callback
+  propagates unchanged. Used by grant, revoke and `RemoveParticipantFromVideoSessionAction` (its own try/catch removed).
+  The join itself keeps its own message ("Still joining you...").
+- **Rejoin-then-revoke test (reviewer 3):** kept as an outcome test, with a comment that the 409 tests prove the
+  serialization (a rejoin lands wholly before or after a grant/revoke) and this one pins the outcome when the rejoin
+  lands first. Forcing a rejoin from inside the revoke would just hit the lock the revoke holds.
+- **`attempt()` and `runOrConflict()` unit tests (reviewer 4):** `attempt()` returns false without running the callback
+  while the lock is held, releases it when the callback throws (the exception propagates, the lock can be taken again);
+  `runOrConflict()` is the 409 while held, runs once free, and lets a callback's own lock timeout through.
+- **Plan rows (nit 7):** the 1b and 1c rows now have a one-line scope each.
+- **Security M1 -- a floor left on a replaced join (safeguarding, minors).** A rejoin leaves the old row's grant open;
+  the idle sweep and a guardian's "watch only" then closed it locally only (stale row, and a receive-only member's
+  `stopSpeaking()` returned early), while a reused Chime attendee may still carry its send rights.
+  - `revokeGrant()`, for the `idle_auto_expiry` and `guardian_consent` reasons: when the grant's row isn't the live
+    join but the person has a live join holding no grant of its own, it mutes the live join at the provider before
+    closing the grant, and broadcasts as for a live revoke (the guardian reason is still told as a plain `manual` revoke
+    by `SpeakingPermissionChangedEvent`). A live join with its own floor is still left alone. Same failure rule as a
+    live grant: the grant stays open, for the next sweep or for the guardian path to act on.
+  - Not for `manual` or `participant_removed` (judgment call): `execute()` and `EjectVideoParticipantAction` already run
+    this exact fallback themselves after `revokeAllFor()`, so doing it here too would mute twice.
+  - `stopSpeaking()`: when a stale grant is still open after the revoke (the provider couldn't mute), the minor is
+    taken out of the call, as for their live join's floor.
+  - Two or more stale grants with no live one would each mute (an extra idempotent provider call and broadcast) --
+    the SCRUM-330 edge, accepted rather than adding bookkeeping.
+  - **SCRUM-497 compatibility:** 1b will close (or carry) the old grant at the rejoin itself, so this becomes a
+    backstop for rows 1b doesn't touch (a manual join, a refused carry) rather than the normal path. A carried grant on
+    the live row makes the "live join holds no grant" check false, so it is never muted by an old row's expiry.
+- **Security L1.** A sweep skip for a busy lock now logs a warning (grant id, user id). And once a grant's last
+  activity is more than 2x `speaking_grant_idle_timeout` past its idle deadline (i.e. 3x the timeout old), the sweep
+  waits for the lock with `VideoJoinLock::run()` (the usual short wait) instead of skipping; a timeout there is logged
+  as a failure by the existing per-grant catch, and the next run tries again. Bounded: at most 10 s per such grant.
+- **Security L2:** no change.

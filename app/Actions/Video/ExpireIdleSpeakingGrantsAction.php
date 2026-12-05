@@ -5,6 +5,7 @@ namespace App\Actions\Video;
 use App\Actions\Action;
 use App\Enums\SpeakingPermissionRevocationReasonEnum;
 use App\Models\VideoSessionSpeakingGrant;
+use App\Support\VideoJoinLock;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -19,7 +20,13 @@ class ExpireIdleSpeakingGrantsAction extends Action
 {
     public function execute(): void
     {
-        $cutoff = now()->subSeconds(config('video.speaking_grant_idle_timeout'));
+        $timeout = (int) config('video.speaking_grant_idle_timeout');
+        $cutoff = now()->subSeconds($timeout);
+        // SCRUM-496 (security review L1): a grant this far past its idle deadline has been skipped
+        // for a busy lock run after run, so the sweep waits for the lock (its usual short wait) rather
+        // than skipping it again; if that wait times out too, the next run tries again (a join holds the
+        // lock only briefly, and its TTL is 90s), so a busy lock can only delay the expiry, not prevent it.
+        $overdueCutoff = $cutoff->copy()->subSeconds(2 * $timeout);
         $revoke = RevokeSpeakingPermissionAction::new();
 
         VideoSessionSpeakingGrant::query()
@@ -31,9 +38,23 @@ class ExpireIdleSpeakingGrantsAction extends Action
             ->with(['videoSessionParticipant.videoSession', 'videoSessionParticipant.participant'])
             ->orderBy('id')
             ->get()
-            ->each(function (VideoSessionSpeakingGrant $grant) use ($revoke, $cutoff) {
+            ->each(function (VideoSessionSpeakingGrant $grant) use ($revoke, $cutoff, $overdueCutoff) {
                 try {
-                    $revoke->revokeGrant($grant, SpeakingPermissionRevocationReasonEnum::idle_auto_expiry, idleCutoff: $cutoff);
+                    // SCRUM-496: under the member's join lock, so an expiry can't interleave with their
+                    // join or automatic rejoin. Not waited for: a member whose join holds it is
+                    // skipped, and the next run (every minute) retries them -- until overdue (above).
+                    $sessionId = (int) $grant->videoSessionParticipant->videoSession->session_id;
+                    $userId = (int) $grant->videoSessionParticipant->participant_id;
+                    $expire = fn () => $revoke->revokeGrant($grant, SpeakingPermissionRevocationReasonEnum::idle_auto_expiry, idleCutoff: $cutoff);
+
+                    if (($grant->last_activity_at ?? $grant->granted_at)->lessThanOrEqualTo($overdueCutoff)) {
+                        VideoJoinLock::run($sessionId, $userId, $expire);
+                    } elseif (! VideoJoinLock::attempt($sessionId, $userId, $expire)) {
+                        Log::warning('Skipped expiring an idle speaking grant: the member is joining the video call. Retrying next run.', [
+                            'grantId' => $grant->id,
+                            'userId' => $userId,
+                        ]);
+                    }
                 } catch (Throwable $exception) {
                     Log::error('Failed to expire an idle speaking grant.', [
                         'grantId' => $grant->id,

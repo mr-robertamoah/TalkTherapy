@@ -13,6 +13,7 @@ use App\Models\Suspension;
 use App\Models\Therapy;
 use App\Models\User;
 use App\Models\VideoSessionParticipant;
+use App\Models\VideoSessionSpeakingGrant;
 use App\Support\BestEffort;
 use App\Support\VideoJoinLock;
 use Illuminate\Support\Facades\DB;
@@ -134,6 +135,15 @@ class RemovePersonFromLiveCallsAction extends Action
             if ($liveGrant->fresh()->revoked_at === null) {
                 EjectVideoParticipantAction::new()->execute($live->videoSession, $live);
             }
+
+            return true;
+        }
+
+        // SCRUM-496 (security review M1): a floor left on the join a rejoin replaced. Closing it muted their live join at
+        // the provider (a reused Chime attendee may still carry its send rights) and told the call, as a plain revoke --
+        // unless the provider couldn't, which leaves it open, and then they're taken out, as for the live join's floor.
+        if ($grants->contains(fn (VideoSessionSpeakingGrant $grant) => $grant->fresh()->revoked_at === null)) {
+            EjectVideoParticipantAction::new()->execute($live->videoSession, $live);
 
             return true;
         }
