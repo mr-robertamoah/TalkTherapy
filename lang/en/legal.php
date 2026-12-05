@@ -124,15 +124,21 @@ return [
         // (video.recording.consent.*) and the recordings lists (recordings.*); recording stays off (RECORDING_ENABLED)
         // until then. :days is video.recording.retention_days and :hold_days video.recording.complaint_hold_max_days
         // (RetentionPeriods) -- never written in. The provider sentence holds while Daily keeps the file until we copy it
-        // in; if recordings were ever written straight to our own storage (SCRUM-495), it changes.
+        // in; if recordings were ever written straight to our own storage (SCRUM-495), it changes. "Delete Daily's copy"
+        // assumes Daily's DELETE removes the stored file at once (asked of Daily support, video-real-provider-checklist.md).
+        // `who` assumes RECORDING_VIEWERS=client,counsellor (the default): if that changes, this text must change with it
+        // (production-checklist.md). Administrators listen only through an open complaint about the session or its
+        // therapy, and only one who had no part in the session, the therapy or the complaint
+        // (EnsureUserCanPlaySessionRecordingAction). Their plays are logged (admin_content_accesses) but deliberately not
+        // listed on the person's "What we hold about you" (SCRUM-493), so the text doesn't promise they can see them.
         'recordings' => [
             'title' => 'Session recordings',
             'what' => 'In a video session of a one-to-one therapy, the counsellor can ask to record it. Only the sound is recorded, never the picture, and only if both of you agree in the call. Either of you can turn recording off at any time, and it then stays off for the rest of that session. Sessions with someone under 18, anonymous therapies, group sessions and urgent help chats are never recorded.',
             'provider' => 'While a session is being recorded, the sound is held for a short time by our video provider, Daily. When the recording is finished, we copy it into TalkTherapy\'s own private storage and delete Daily\'s copy.',
             'kept' => 'A recording is normally kept for :days days, then deleted automatically.',
-            'deleted' => 'It is deleted sooner if either of you turns recording off for that session or deletes the recording, and if either of you closes your account or has it erased. There is one recording of a session, so it is deleted for both of you: the other person\'s copy goes too.',
-            'concern' => 'If a concern about the session is being looked into, a recording may be kept longer than this, but never more than :hold_days days after it would otherwise have been deleted. During that time only the members of the TalkTherapy team looking into the concern can listen to it.',
-            'who' => 'Who can listen: the two people in the session, from the therapy\'s page. The TalkTherapy team can listen to a recording only when they need to in order to look into a concern about that session, and each time they do is recorded, as described below.',
+            'deleted' => 'It is deleted sooner if either of you turns recording off for that session or deletes the recording, if either of you closes your account or has it erased, or if the therapy is deleted. A recording is shared by both of you, not copied, so turning recording off or deleting it deletes every recording of that session for both of you.',
+            'concern' => 'If a concern about the session or its therapy is being looked into, a recording may be kept longer -- even after one of you has turned recording off, deleted it or closed your account -- but never more than :hold_days days after it would otherwise have been deleted. During that time only an administrator reviewing the concern can listen to it.',
+            'who' => 'Who can listen: the two people in the session, from the therapy\'s page; each of you can also see and delete the recordings you are in on "What we hold about you". While a concern about the session or its therapy is being looked into, a TalkTherapy administrator who had no part in the session, the therapy or the concern can also listen to it. Each time an administrator listens is recorded, and these records are kept so that administrators\' access can be checked.',
         ],
         'urgent' => [
             'title' => 'Urgent help',

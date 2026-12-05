@@ -225,7 +225,9 @@ Check every item before going live.
   `url`) and, on Daily, `RECORDING_WEBHOOK_SECRET` is set (`App\Support\SessionRecordingFeature`). The other settings
   (`RECORDING_RETENTION_DAYS` 1-365, default 30; `RECORDING_VIEWERS` `client,counsellor`;
   `RECORDING_ADMIN_VIA_COMPLAINT_REVIEW` `true`) are safe to leave at their defaults; changing one is logged with its
-  reasoning in `documentation/decision-log.md`. The deploy that brings `2026_12_20_100001` creates append-only
+  reasoning in `documentation/decision-log.md`. The privacy policy (`legal.privacy.recordings.*`, SCRUM-494) assumes `RECORDING_VIEWERS=client,counsellor`
+  and `RECORDING_ADMIN_VIA_COMPLAINT_REVIEW=true` (the retention and hold days are read from config): change its wording,
+  through legal review, before changing either. The deploy that brings `2026_12_20_100001` creates append-only
   triggers (MySQL with binlog needs `log_bin_trust_function_creators=1`, as for the other append-only tables). If it
   fails with error 1419, set `log_bin_trust_function_creators=1` and re-run `php artisan migrate` (the table is only
   created once). `2026_12_20_100000` adds a CHECK constraint on `session_recordings.status` (MySQL 8.0.16+). Never roll
