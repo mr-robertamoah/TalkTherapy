@@ -6,6 +6,7 @@ use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\GoogleSignInSeeder;
 use Database\Seeders\LocaleDemoSeeder;
 use Database\Seeders\NotificationCenterSeeder;
+use Database\Seeders\SessionRecordingDemoSeeder;
 use Database\Seeders\YourDataSeeder;
 
 // SCRUM-429: demo seeders never run outside local and testing by accident.
@@ -33,6 +34,7 @@ test('seeding refuses anywhere but local and testing, and creates nobody', funct
     ['production', YourDataSeeder::class],
     ['production', GoogleSignInSeeder::class],
     ['production', LocaleDemoSeeder::class],
+    ['production', SessionRecordingDemoSeeder::class],
 ]);
 
 test('the override works outside production, but never in production', function () {

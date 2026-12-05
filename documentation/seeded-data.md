@@ -839,7 +839,7 @@ See `documentation/features/counsellor-recognition.md`, "Stars from likes and co
 
 ## Accounts with a non-English display language (SCRUM-486, `LocaleDemoSeeder`)
 
-Local and testing only; `DatabaseSeeder` calls it last; each account is skipped if it already exists. Adults, email
+Local and testing only; `DatabaseSeeder` calls it after `PostInteractionStarSeeder`; each account is skipped if it already exists. Adults, email
 verified, password `password`.
 
 | Username | Email | Name | Saved display language (`users.locale`) |
@@ -852,3 +852,35 @@ English pages and get English emails. Set `ENABLED_LOCALES=en,tw,fr` to see thei
 yet, so the text stays English; `<html lang>`, the `locale` prop and date/number formatting change). Add them to an
 existing local database with `docker compose exec -u www-data php php artisan db:seed --class=LocaleDemoSeeder`.
 See `documentation/features/multilingual-support.md`.
+
+## Session recording (SCRUM-29/SCRUM-494, `SessionRecordingDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Both accounts are adults with a verified email and the password
+`password`.
+
+| Username | Email | Who |
+|---|---|---|
+| `recording_demo_client` | recording.demo.client@example.com | Recording DemoClient (34), the client of "Recording Demo Therapy". |
+| `recording_demo_counsellor` | recording.demo.counsellor@example.com | Dr. Recording DemoCounsellor (42), verified, its counsellor. |
+
+**"Recording Demo Therapy"** is a 1:1, adult, non-anonymous, private therapy with two online sessions:
+
+- **"Recording Demo Session"**: held yesterday 10:00-11:00, its fake video call ended, with **one stored recording**:
+  - `available`, provider `fake`, one second long;
+  - the provider copy already deleted (`provider_deleted_at`);
+  - due for deletion `RECORDING_RETENTION_DAYS` after it was made;
+  - both people's agreement recorded through `SessionRecordingConsent::record()`;
+  - the file is a copy of `resources/recording/fake-silent.m4a` on the `session_recordings` disk
+    (`storage/app/private/session-recordings/{session}/{recording}-….m4a`).
+- **"Recording Demo Live Session"**: in progress from seed time until two hours later, for asking, agreeing and
+  withdrawing live.
+
+**Recording is off by default.** To see the therapy page's "Session recordings" card and play the recording, set
+`VIDEO_PROVIDER=fake` and `RECORDING_ENABLED=true` in `.env.docker`, then run
+`docker compose up -d --force-recreate php queue`. "What we hold about you" lists the recording either way.
+
+Running the seeder again adds nothing. If the stored file has gone from the disk, it puts the file back. To add it to
+an existing local database, run
+`docker compose exec -u www-data php php artisan db:seed --class=SessionRecordingDemoSeeder`.
+
+See `documentation/features/scrum-29-session-recording.md` for the step-by-step QA.
