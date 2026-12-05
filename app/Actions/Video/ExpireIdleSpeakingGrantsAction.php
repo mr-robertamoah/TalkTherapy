@@ -24,7 +24,8 @@ class ExpireIdleSpeakingGrantsAction extends Action
         $cutoff = now()->subSeconds($timeout);
         // SCRUM-496 (security review L1): a grant this far past its idle deadline has been skipped
         // for a busy lock run after run, so the sweep waits for the lock (its usual short wait) rather
-        // than skipping it again -- a lock that's never free can't keep a floor open indefinitely.
+        // than skipping it again; if that wait times out too, the next run tries again (a join holds the
+        // lock only briefly, and its TTL is 90s), so a busy lock can only delay the expiry, not prevent it.
         $overdueCutoff = $cutoff->copy()->subSeconds(2 * $timeout);
         $revoke = RevokeSpeakingPermissionAction::new();
 
