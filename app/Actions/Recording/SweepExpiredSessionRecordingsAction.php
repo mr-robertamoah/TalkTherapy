@@ -23,6 +23,12 @@ use Throwable;
 //    complaint closes or the hold's cap (video.recording.complaint_hold_max_days past its due date) is reached, when it
 //    goes anyway (logged). Reason retention_expired; a deleted therapy's recording kept for a complaint goes as
 //    therapy_deleted, as the reconciler's backstop deletes it (whichever runs first).
+// 2b. SCRUM-494 (review 5): a deletion that was deferred (withdrawal_pending_at -- a withdrawal, delete or erasure an
+//    open complaint or a suspension held back, SCRUM-491 M1 / SCRUM-493 D4) goes once nothing holds the recording
+//    (scopeHolding with holding false, so the cap applies too), reason consent_withdrawn -- the same rule as the
+//    reconciler's withdrawnDeleted step, so the privacy policy's promise doesn't depend on RECORDING_RECONCILE_ENABLED.
+//    Whichever runs first deletes it; the delete path is idempotent. An administrator's pending delete is left to the
+//    reconciler's adminDeleted step (reason admin_deleted).
 // 3. Review R1/R2: files a deleted row left behind are deleted again (cleanDeletedFiles() -- files only, the provider's
 //    copy is left to the reconciler, N4; recently failed rows too, N1), and temporary downloads
 //    older than an hour go (CopyInSessionRecordingAction::pruneTempFiles(), which each copy-in also runs on its host).
@@ -32,7 +38,7 @@ class SweepExpiredSessionRecordingsAction extends Action
 
     public function execute(): array
     {
-        $counts = ['dueDatesSet' => 0, 'deleted' => 0, 'held' => 0, 'filesCleaned' => 0, 'tempFilesPruned' => 0, 'errors' => 0];
+        $counts = ['dueDatesSet' => 0, 'deleted' => 0, 'held' => 0, 'withdrawnDeleted' => 0, 'filesCleaned' => 0, 'tempFilesPruned' => 0, 'errors' => 0];
 
         SessionRecording::query()
             ->whereIn('status', SessionRecordingStatusEnum::valuesOf(self::WITH_CONTENT))
@@ -52,40 +58,54 @@ class SweepExpiredSessionRecordingsAction extends Action
         RecordingComplaintHold::scopeHolding($expired(), holding: false)
             ->lazyById()
             ->each(function (SessionRecording $recording) use (&$counts) {
-                // Going although a complaint is still open: the hold reached its cap.
-                $capReached = RecordingComplaintHold::isHeld($recording->session_id);
-                $reason = $recording->kept_after_therapy_deletion_at
+                $this->delete($recording, $recording->kept_after_therapy_deletion_at
                     ? SessionRecordingDeletionReasonEnum::therapy_deleted
-                    : SessionRecordingDeletionReasonEnum::retention_expired;
+                    : SessionRecordingDeletionReasonEnum::retention_expired, 'deleted', $counts);
+            });
 
-                try {
-                    DeleteSessionRecordingAction::new()->execute($recording, $reason);
-                    $counts['deleted']++;
-                } catch (Throwable $exception) {
-                    $counts['errors']++;
-                    Log::error('An expired session recording could not be deleted; the next sweep retries.', [
-                        'session_recording_id' => $recording->id, 'error' => class_basename($exception),
-                    ]);
-
-                    return;
-                }
-
-                if ($capReached) {
-                    Log::notice('A session recording held by an open complaint was deleted: the hold reached its limit.', [
-                        'session_recording_id' => $recording->id, 'session_id' => $recording->session_id,
-                        'report_ids' => RecordingComplaintHold::openReportIdsFor($recording->session_id),
-                    ]);
-                }
+        RecordingComplaintHold::scopeHolding(SessionRecording::query()
+            ->whereIn('status', SessionRecordingStatusEnum::valuesOf(self::WITH_CONTENT))
+            ->whereNotNull('withdrawal_pending_at')
+            ->whereNull('admin_delete_requested_at'), holding: false)
+            ->lazyById()
+            ->each(function (SessionRecording $recording) use (&$counts) {
+                $this->delete($recording, SessionRecordingDeletionReasonEnum::consent_withdrawn, 'withdrawnDeleted', $counts);
             });
 
         $this->cleanDeletedFiles($counts);
         $counts['tempFilesPruned'] = CopyInSessionRecordingAction::pruneTempFiles();
 
-        if ($counts['dueDatesSet'] + $counts['deleted'] + $counts['filesCleaned'] + $counts['tempFilesPruned'] + $counts['errors'] > 0) {
+        if ($counts['dueDatesSet'] + $counts['deleted'] + $counts['withdrawnDeleted'] + $counts['filesCleaned'] + $counts['tempFilesPruned'] + $counts['errors'] > 0) {
             Log::info('Expired session recordings swept.', $counts);
         }
 
         return $counts;
+    }
+
+    // Through the shared delete path; a failure is counted and logged, and the next sweep retries.
+    private function delete(SessionRecording $recording, SessionRecordingDeletionReasonEnum $reason, string $count, array &$counts): void
+    {
+        // Going although a complaint is still open: the hold reached its cap.
+        $capReached = RecordingComplaintHold::isHeld($recording->session_id);
+
+        try {
+            DeleteSessionRecordingAction::new()->execute($recording, $reason);
+            $counts[$count]++;
+        } catch (Throwable $exception) {
+            $counts['errors']++;
+            Log::error('An expired session recording could not be deleted; the next sweep retries.', [
+                'session_recording_id' => $recording->id, 'error' => class_basename($exception),
+            ]);
+
+            return;
+        }
+
+        if ($capReached) {
+            Log::notice('A session recording held by an open complaint was deleted: the hold reached its limit.', [
+                'session_recording_id' => $recording->id, 'session_id' => $recording->session_id,
+                'report_ids' => RecordingComplaintHold::openReportIdsFor($recording->session_id),
+            ]);
+        }
     }
 
     // Review R1/R2: the delete path again (it is idempotent and keeps the first reason) for a deleted row whose file a

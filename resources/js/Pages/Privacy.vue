@@ -46,6 +46,7 @@ defineProps({
                             <li><a href="#journal" class="underline hover:text-gray-900"><LocalizedText k="legal.privacy.nav.journal" /></a></li>
                             <li><a href="#check-ins" class="underline hover:text-gray-900"><LocalizedText k="legal.privacy.nav.check_ins" /></a></li>
                             <li><a href="#counsellor-notes" class="underline hover:text-gray-900"><LocalizedText k="legal.privacy.nav.counsellor_notes" /></a></li>
+                            <li><a href="#session-recordings" class="underline hover:text-gray-900"><LocalizedText k="legal.privacy.nav.recordings" /></a></li>
                             <li><a href="#urgent-help" class="underline hover:text-gray-900"><LocalizedText k="legal.privacy.nav.urgent" /></a></li>
                             <li><a href="#safety-flags" class="underline hover:text-gray-900"><LocalizedText k="legal.privacy.nav.safety_flags" /></a></li>
                             <li><a href="#administrator-access" class="underline hover:text-gray-900"><LocalizedText k="legal.privacy.nav.admin_access" /></a></li>
@@ -145,6 +146,17 @@ defineProps({
                     <LocalizedText as="h2" class="text-lg font-semibold text-gray-900" k="legal.privacy.check_ins.title" />
                     <LocalizedText as="p" k="legal.privacy.check_ins.seen_by" />
                     <LocalizedText as="p" k="legal.privacy.check_ins.attention" />
+                </section>
+
+                <!-- SCRUM-494 (SCRUM-29): session recording. Pending SCRUM-364's legal review; recording stays off until then. -->
+                <section id="session-recordings" class="space-y-2">
+                    <LocalizedText as="h2" class="text-lg font-semibold text-gray-900" k="legal.privacy.recordings.title" />
+                    <LocalizedText as="p" k="legal.privacy.recordings.what" />
+                    <LocalizedText as="p" k="legal.privacy.recordings.provider" />
+                    <LocalizedText as="p" k="legal.privacy.recordings.kept" :replacements="{ days: retentionDays.sessionRecording }" />
+                    <LocalizedText as="p" k="legal.privacy.recordings.deleted" />
+                    <LocalizedText as="p" k="legal.privacy.recordings.concern" :replacements="{ hold_days: retentionDays.sessionRecordingHoldMax }" />
+                    <LocalizedText as="p" k="legal.privacy.recordings.who" />
                 </section>
 
                 <!-- SCRUM-33 (TT-4.4c): the quick help chat. -->

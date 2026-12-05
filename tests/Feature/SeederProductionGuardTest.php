@@ -1,12 +1,15 @@
 <?php
 
+use App\Models\SessionRecording;
 use App\Models\User;
 use Database\Seeders\CounsellorSeeder;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\GoogleSignInSeeder;
 use Database\Seeders\LocaleDemoSeeder;
 use Database\Seeders\NotificationCenterSeeder;
+use Database\Seeders\SessionRecordingDemoSeeder;
 use Database\Seeders\YourDataSeeder;
+use Illuminate\Support\Facades\Storage;
 
 // SCRUM-429: demo seeders never run outside local and testing by accident.
 
@@ -19,12 +22,16 @@ function spgForget(): void
 test('seeding refuses anywhere but local and testing, and creates nobody', function (string $environment, string $seeder) {
     spgForget();
     app()->detectEnvironment(fn () => $environment);
+    Storage::fake('session_recordings');
 
     $this->artisan('db:seed', ['--class' => $seeder, '--force' => true])
         ->expectsOutputToContain('Not seeding: APP_ENV is '.$environment)
         ->assertSuccessful();
 
-    expect(User::query()->count())->toBe(0);
+    // SCRUM-494 (security L5): no recording rows and no recording files either.
+    expect(User::query()->count())->toBe(0)
+        ->and(SessionRecording::query()->count())->toBe(0)
+        ->and(Storage::disk('session_recordings')->allFiles())->toBe([]);
 })->with([
     ['production', DatabaseSeeder::class],
     ['staging', DatabaseSeeder::class],
@@ -33,6 +40,7 @@ test('seeding refuses anywhere but local and testing, and creates nobody', funct
     ['production', YourDataSeeder::class],
     ['production', GoogleSignInSeeder::class],
     ['production', LocaleDemoSeeder::class],
+    ['production', SessionRecordingDemoSeeder::class],
 ]);
 
 test('the override works outside production, but never in production', function () {

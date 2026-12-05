@@ -15993,3 +15993,167 @@ SCRUM-493 browser QA fixes (two-browser QA on the fake provider):
   (deletion date, Delete button). Judgment call: any withdrawal in a session dooms all its recordings, so they show as
   `set_to_delete` for whoever can still see them. A row held for a complaint is already hidden from everyone but the
   person who caused it (D3), so this reveals nothing new. Rows that are already set to be deleted have no Delete button.
+
+### SCRUM-494 (TT-3.4g): closeout -- privacy wording, feature doc, seeded recording, real-provider checklist (2026-12-05)
+
+- **Privacy section.** `/privacy` gains "Session recordings" (`legal.privacy.recordings.*`, `#session-recordings`,
+  in the nav after "Counsellors' notes", the section placed before "Urgent help"). It follows the page's pattern: one
+  `<LocalizedText as="p">` per key, numbers as replacements. It covers six points:
+  - what is recorded and when (sound only, both agree, either can turn it off for the rest of the session);
+  - held briefly at Daily, then copied in and Daily's copy deleted;
+  - normally kept `:days` days, then deleted automatically;
+  - deleted sooner on a withdrawal, a delete, or an account closure or erasure, for both people, the other person's
+    copy included;
+  - a concern may keep it longer, up to `:hold_days` days past its due date, and then only the team looking into the
+    concern can listen;
+  - who can listen, with each team listen recorded.
+- **The hold cap is a new `RetentionPeriods` entry, `sessionRecordingHoldMax`** (`video.recording.complaint_hold_max_days`).
+  It sits beside the existing `sessionRecording` (retention days), so neither number is written into the text. Judgment
+  call: it also reaches "What we hold about you" and the copy of your data, because they share `RetentionPeriods::days()`.
+  That is harmless, since the value is part of the policy. The exact-array privacy test (`SessionsRealtimeFollowupsTest`)
+  was updated.
+- **Wording choices.**
+  - **"A concern", never "a complaint"**, as in `recordings.your_data.who`. Participants are never told a complaint
+    exists, and the page is public.
+  - **"May be kept longer"**, not "is kept": the client's own withdrawal still deletes at once under a complaint that
+    doesn't name them (SCRUM-491 M1, D4).
+  - **"During that time only the team ... can listen" is accurate:** participants can't play a recording past its due
+    date or with a deferred withdrawal (SCRUM-493 M1, D1).
+  - **Added beyond the ticket's list:** a sentence that minors, anonymous therapies, groups and urgent help chats are
+    never recorded. The gate refuses all four, and the page should say so.
+  - **"There is one recording of a session, so ... the other person's copy goes too"** meets the ticket's "including the
+    other person's copy" without implying there are two files.
+  - No crisis terms are used (the i18n crisis check).
+- **The provider sentence assumes Daily stores the file until we copy it in.** That stops being true with Daily's
+  Healthcare add-on or a customer bucket (TT-3.4h), so this is flagged in the lang comment, the feature doc and the
+  SCRUM-364 list.
+- **Flagged for SCRUM-364.** No central legal-review list doc exists: earlier slices flagged wording in lang comments,
+  `Privacy.vue` comments and this log. So the recording wording (privacy section, consent dialog, lists) is now listed
+  in the SCRUM-364 feature doc (`scrum-364-365-366-messaging-realtime-hardening.md`, "Wording added since"), with the
+  same note in `Privacy.vue` and `lang/en/legal.php`. The Jira comment on SCRUM-364 is for whoever closes this ticket.
+- **No other locale needs a stub.** `lang/` has only `en`, and `legal.*` stays English until a language is
+  `legal_reviewed`. `Privacy.vue` was already on the raw-text lint's ENFORCED list, and the new section has no raw text.
+  JS tests pass (214).
+- **Feature doc name.** The ticket's `documentation/features/scrum-29-session-recording.md`, not the
+  `session-recording.md` named in SCRUM-493's TODO. It covers every point of that TODO: erasure and a delete remove it
+  for the other person too, a delete is a withdrawal, and how to get an `available` recording on the fake.
+- **Seeder** (`SessionRecordingDemoSeeder`, called last from `DatabaseSeeder`, guarded by `RefusesOutsideLocal`, on the
+  production-guard test's list).
+  - **New accounts.** `recording_demo_client` / `recording_demo_counsellor`, not the Video Call Demo pair, so
+    recording QA can't disturb the video fixtures.
+  - **Rows as the real flow leaves them.** The recording is backdated into yesterday's held session, with its own ended
+    fake call. It is `available`, with `disk`/`path` in the copy-in's naming (`{session}/{recording}-{random}.m4a`, so
+    the delete path's prefix clean-up finds it). Its due date comes from `CopyInSessionRecordingAction::setDueDate`
+    (created_at + retention), and it has `provider_deleted_at`. `duration_seconds` is 1, honest to the one-second
+    file, which shows as "Under a minute".
+  - **Consent.** Two agree rows through `SessionRecordingConsent::record()` only.
+  - **Added beyond the ticket: a second, in-progress session ("Recording Demo Live Session").** It lets the two-browser
+    QA ask, agree and withdraw on the same accounts.
+  - **Idempotent.** Skipped once the client exists, as the other feature seeders are, except that a stored file gone
+    from the disk is put back.
+  - **No complaint is seeded.** A report would hold the recording and change who can delete at once (D4), so the plain
+    state stays plain. The admin path is tried by filing a report in the UI (feature doc, step 4). Judgment call.
+- **First-boot file ownership.** The container's first boot seeds as root after the storage permissions pass, so the
+  seeded file can be unreadable to php-fpm until `docker compose restart php`. Documented rather than changed: the
+  entrypoint is out of scope, and every other root-written storage file has the same note in CLAUDE.md.
+- **QA steps match the code.** A 1:1 call has no "end call for everyone" button: "leave call" only leaves, and
+  recording continues. So the doc ends the call from the console (`axios.post(route('sessions.video.end', id))`, a
+  participant route; this is what SCRUM-493's QA did), or by ending the session once its end time has passed
+  (`EnsureCanEndSessionAction`). Either one stops the recording and keeps it.
+- **Real-provider checklist.** A new "Daily: session recording (SCRUM-29)" section in `video-real-provider-checklist.md`,
+  each item tied to the providers doc's open-item numbers. It covers:
+  - who can start a recording;
+  - clearing `enable_recording`;
+  - stop by `instanceId`;
+  - webhook and SDK events with the HMAC check;
+  - the audio-only output, played through our stream;
+  - `maxDuration`;
+  - the download host for `RECORDING_DOWNLOAD_HOSTS` (blocking);
+  - the 90-minute download inside 540 s;
+  - the provider copy really deleted;
+  - the reconciler's list and find calls, plus an unauthorised recording being stopped;
+  - the Daily support questions.
+
+  The providers doc now points there.
+- **Open, carried forward:** whether a participant's "When the TalkTherapy team opened your content" should list
+  complaint-review plays (SCRUM-493, not decided). The suspended-account question from SCRUM-493 was settled by D2.
+
+SCRUM-494 review fixes (reviewer, security-engineer; the coordinator's browser QA):
+
+- **Privacy wording made strictly accurate** (it goes to SCRUM-364's legal review).
+  - **`deleted`:** dropped "there is one recording of a session". A session can have up to `max_asks_per_session` (3)
+    recordings, and a withdrawal or delete removes all of them, so it now says: "A recording is shared by both of you,
+    not copied, so turning recording off or deleting it deletes every recording of that session for both of you."
+    Added the therapy being deleted as a trigger (security L1, reviewer 8).
+  - **`concern` (security M1):** the hold now explicitly covers deletions people asked for: "even after one of you has
+    turned recording off, deleted it or closed your account". It also covers a concern about the therapy, not only the
+    session (`RecordingComplaintHold` counts both), and says "only an administrator reviewing the concern can listen".
+  - **`who` (reviewer 2, 12):** no "need to know" promise. It says what the code allows: while a concern about the
+    session or its therapy is open, an administrator who had no part in the session, the therapy or the concern can
+    listen (`EnsureUserCanPlaySessionRecordingAction`, `adminTookPart`).
+    - The "as described below" reference is gone. Administrators' recording plays are deliberately not listed in the
+      person's Your Data "team opened your content" (SCRUM-493), so the text only says each listen is recorded and the
+      records are kept so administrators' access can be checked. It doesn't promise people can see them.
+    - It mentions "What we hold about you" alongside the therapy page.
+  - **Lang comment (security L4):** the text assumes `RECORDING_VIEWERS=client,counsellor` and
+    `RECORDING_ADMIN_VIA_COMPLAINT_REVIEW=true`. The production checklist's recording item says the policy wording must
+    change, through legal review, before either does.
+  - **"Delete Daily's copy" stays** (the code does call `DELETE /recordings/:id`). Whether Daily hard-deletes is now a
+    Daily-support question on the checklist (security L3), and the sentence must change if it doesn't.
+- **Feature doc.**
+  - The "one recording" sentence is gone.
+  - The hold-override rule now matches D4: the client's own withdrawal overrides a hold unless they are the reported
+    person or account-suspended, and a suspended person's withdrawal is deferred even with no complaint.
+  - The complaint walkthrough step is now labelled **M1** (the counsellor under a complaint), and a new **D4** step was
+    added: the counsellor reports naming the client, then the client's delete is deferred (reviewer 7).
+  - "A participant's delete is immediate" when no complaint is open and nobody is suspended (reviewer 9).
+  - `queue-urgent` was added to the worker list (reviewer 10).
+  - "Reset the demo" instructions were added.
+- **The sweep deletes deferred withdrawals (reviewer 5).** `SweepExpiredSessionRecordingsAction` has a new step 2b:
+  processing/available recordings with `withdrawal_pending_at` and no administrator's pending delete, that
+  `RecordingComplaintHold::scopeHolding(holding: false)` releases (the complaint closed, or the cap reached), go
+  through the shared delete path with `consent_withdrawn`.
+  - It counts them in `withdrawnDeleted` and logs the cap notice as before. The deletion loop was folded into one
+    private `delete()` helper.
+  - **Judgment call:** the reconciler's `withdrawnDeleted` step stays. They use the same rule and the delete path is
+    idempotent, so whichever runs first deletes it, and the privacy promise no longer depends on
+    `RECORDING_RECONCILE_ENABLED`.
+  - **Statuses limited to processing/available:** a row still `stopping` becomes `processing` within minutes and is
+    caught on the next hourly run. The sweep never sends stops.
+  - Monitoring rows and the env table's `RECORDING_RECONCILE_ENABLED` row were updated.
+  - **Tests**, with the reconciler switched off: a counsellor's delete under an open complaint is deferred, kept while
+    held, and deleted by the sweep once the report is resolved. Separately, one past the hold cap goes even with the
+    complaint open.
+- **Demo reset (reviewer 6, 13).** A re-run of `SessionRecordingDemoSeeder` now repairs what QA uses up, and is
+  otherwise a no-op:
+  - a stored recording that is deleted, withdrawn, set to be deleted, kept, past its due date or in a session with a
+    withdrawal is replaced by a fresh one, in a **new** held "Recording Demo Session" with new agreements via `record()`;
+  - a live session that is withdrawn in, at the ask limit, past its end time or no longer in progress is replaced. The
+    old one, if still `IN_SESSION`, is marked held and `EndSessionRecordingsAction::queue` stops anything still running,
+    keeping it.
+
+  **Judgment calls:**
+  - **New sessions rather than reusing the old ones,** because consent rows and withdrawals are append-only and a
+    withdrawal is final for its session.
+  - **Same session names,** so the therapy page shows earlier ones too.
+  - **A hand-altered demo is left alone** (the therapy deleted, or its counsellor changed).
+
+  Tests cover a delete then a re-run (a fresh recording both people can play, the old one stays deleted, a third run
+  adds nothing), a withdrawal or the ask limit in the live session, and plain re-runs.
+- **Seeder file write (reviewer 11):** the file is written last inside the transaction, so a failed write rolls the
+  rows back. If the commit itself fails, the catch deletes the written file.
+- **Production guard (security L5):** the refused seeding also asserts no `SessionRecording` rows and an empty
+  (faked) `session_recordings` disk.
+- **Checklist additions:**
+  - **Security L2:** a baseline audit (fresh room without `enable_recording`; tokens without `enable_recording`, with
+    `is_owner` false and `canAdmin` false), and negative webhook checks (tampered body, wrong signature, stale or
+    replayed timestamp or event id, the skew actually seen).
+  - **Security L3:** the hard-delete, soft-delete and backup question for Daily support.
+- **Browser QA follow-up, not changed:** after `sessions.video.end`, the panel's refresh got a 422 ("Join the video
+  call to answer."). The 422 is already swallowed by `refresh()`'s catch, so it is only a failed request in devtools,
+  and the 40-second resync doesn't run after `not_recording`, so it happens at most once.
+  - Skipping the refresh on a `not_recording` broadcast would lose the `canAsk`/`canWithdraw` update in the normal
+    case (a request that ran out while both are still in the call).
+  - Telling the two cases apart needs the call-ended signal before the broadcast, or the endpoint answering the idle
+    state to someone who just left, which is an authorisation change.
+  - Left as a follow-up, noted in the feature doc.

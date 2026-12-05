@@ -294,6 +294,9 @@ class DatabaseSeeder extends Seeder
         $this->call(PostInteractionStarSeeder::class);
         // SCRUM-486: accounts whose display language is Twi (locale_twi_demo) and French (locale_french_demo).
         $this->call(LocaleDemoSeeder::class);
+        // SCRUM-494 (SCRUM-29): "Recording Demo Therapy" (recording_demo_client, recording_demo_counsellor) with one
+        // stored fake session recording and a live session to record.
+        $this->call(SessionRecordingDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:

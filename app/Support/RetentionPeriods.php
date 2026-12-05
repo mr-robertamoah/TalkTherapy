@@ -26,6 +26,8 @@ class RetentionPeriods
             'sessionPin' => ClearOldSessionPinsAction::days(),
             // SCRUM-489 (TT-3.4b): a session recording, once available.
             'sessionRecording' => config('video.recording.retention_days'),
+            // SCRUM-494 (TT-3.4g): the longest a complaint may keep a recording past its due date (the privacy policy).
+            'sessionRecordingHoldMax' => config('video.recording.complaint_hold_max_days'),
         ];
     }
 }
