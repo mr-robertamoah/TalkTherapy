@@ -45,6 +45,12 @@ use Illuminate\Support\Facades\Log;
 // withdrawal (the user's rule: same complaint rule, same delete path), with their own deletion reason
 // (participant_request, account_erased) for what is deleted at once. A deferred one is deleted later by the reconciler as
 // consent_withdrawn.
+//
+// SCRUM-493, the user's decision D4 (narrows "the client's withdrawal always deletes at once"): it is also deferred when
+// the person withdrawing is the reported person of an open complaint holding the session (the report's named user --
+// RecordingComplaintHold::isReportedPerson), client included, or when their account is suspended. Deferred as above:
+// marked withdrawal_pending_at and deleted by the reconciler once nothing holds the recording (or the hold's cap is
+// reached) -- for a suspended person with no complaint open, that is the reconciler's next run.
 class WithdrawSessionRecordingConsentAction extends Action
 {
     public function execute(Session $session, User $user, SessionRecordingDeletionReasonEnum $reason = SessionRecordingDeletionReasonEnum::consent_withdrawn): void
@@ -55,14 +61,17 @@ class WithdrawSessionRecordingConsentAction extends Action
 
         $reportIds = [];
         $deferred = false;
+        $suspended = (bool) $user->activeSuspension();
 
-        DB::transaction(function () use ($session, $user, &$reportIds, &$deferred) {
+        DB::transaction(function () use ($session, $user, $suspended, &$reportIds, &$deferred) {
             Session::withTrashed()->whereKey($session->id)->lockForUpdate()->get(['id']);
 
             // The user's decision (security review M1): under an open complaint only the client's withdrawal deletes at
-            // once. Read under the lock (L3).
+            // once. Read under the lock (L3). D4: not even the client's when they are the person complained about, and
+            // nobody's while their account is suspended.
             $reportIds = RecordingComplaintHold::openReportIdsFor($session);
-            $deferred = $reportIds !== [] && ! $this->isClient($session, $user);
+            $deferred = $suspended
+                || ($reportIds !== [] && (! $this->isClient($session, $user) || RecordingComplaintHold::isReportedPerson($reportIds, $user)));
 
             if (SessionRecordingConsent::currentFor($session->id, $user->id)?->decision !== SessionRecordingConsentDecisionEnum::withdraw) {
                 $latest = SessionRecording::query()->where('session_id', $session->id)->latest('id')->first();
@@ -86,7 +95,7 @@ class WithdrawSessionRecordingConsentAction extends Action
             // Stopped (kept) now; deleted by the reconciler once nothing holds them (consent_withdrawn).
             EndSessionRecordingsAction::queue($session->id);
             Log::notice('A withdrawal from session recording was deferred by an open complaint; the recordings are kept until it closes.', [
-                'session_id' => $session->id, 'session_recording_ids' => $recordingIds, 'report_ids' => $reportIds,
+                'session_id' => $session->id, 'session_recording_ids' => $recordingIds, 'report_ids' => $reportIds, 'suspended' => $suspended,
             ]);
 
             return;
