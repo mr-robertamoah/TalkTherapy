@@ -15993,3 +15993,87 @@ SCRUM-493 browser QA fixes (two-browser QA on the fake provider):
   (deletion date, Delete button). Judgment call: any withdrawal in a session dooms all its recordings, so they show as
   `set_to_delete` for whoever can still see them. A row held for a complaint is already hidden from everyone but the
   person who caused it (D3), so this reveals nothing new. Rows that are already set to be deleted have no Delete button.
+
+### SCRUM-494 (TT-3.4g): closeout -- privacy wording, feature doc, seeded recording, real-provider checklist (2026-12-05)
+
+- **Privacy section.** `/privacy` gains "Session recordings" (`legal.privacy.recordings.*`, `#session-recordings`,
+  in the nav after "Counsellors' notes", the section placed before "Urgent help"). It follows the page's pattern: one
+  `<LocalizedText as="p">` per key, numbers as replacements. It covers six points:
+  - what is recorded and when (sound only, both agree, either can turn it off for the rest of the session);
+  - held briefly at Daily, then copied in and Daily's copy deleted;
+  - normally kept `:days` days, then deleted automatically;
+  - deleted sooner on a withdrawal, a delete, or an account closure or erasure, for both people, the other person's
+    copy included;
+  - a concern may keep it longer, up to `:hold_days` days past its due date, and then only the team looking into the
+    concern can listen;
+  - who can listen, with each team listen recorded.
+- **The hold cap is a new `RetentionPeriods` entry, `sessionRecordingHoldMax`** (`video.recording.complaint_hold_max_days`).
+  It sits beside the existing `sessionRecording` (retention days), so neither number is written into the text. Judgment
+  call: it also reaches "What we hold about you" and the copy of your data, because they share `RetentionPeriods::days()`.
+  That is harmless, since the value is part of the policy. The exact-array privacy test (`SessionsRealtimeFollowupsTest`)
+  was updated.
+- **Wording choices.**
+  - **"A concern", never "a complaint"**, as in `recordings.your_data.who`. Participants are never told a complaint
+    exists, and the page is public.
+  - **"May be kept longer"**, not "is kept": the client's own withdrawal still deletes at once under a complaint that
+    doesn't name them (SCRUM-491 M1, D4).
+  - **"During that time only the team ... can listen" is accurate:** participants can't play a recording past its due
+    date or with a deferred withdrawal (SCRUM-493 M1, D1).
+  - **Added beyond the ticket's list:** a sentence that minors, anonymous therapies, groups and urgent help chats are
+    never recorded. The gate refuses all four, and the page should say so.
+  - **"There is one recording of a session, so ... the other person's copy goes too"** meets the ticket's "including the
+    other person's copy" without implying there are two files.
+  - No crisis terms are used (the i18n crisis check).
+- **The provider sentence assumes Daily stores the file until we copy it in.** That stops being true with Daily's
+  Healthcare add-on or a customer bucket (TT-3.4h), so this is flagged in the lang comment, the feature doc and the
+  SCRUM-364 list.
+- **Flagged for SCRUM-364.** No central legal-review list doc exists: earlier slices flagged wording in lang comments,
+  `Privacy.vue` comments and this log. So the recording wording (privacy section, consent dialog, lists) is now listed
+  in the SCRUM-364 feature doc (`scrum-364-365-366-messaging-realtime-hardening.md`, "Wording added since"), with the
+  same note in `Privacy.vue` and `lang/en/legal.php`. The Jira comment on SCRUM-364 is for whoever closes this ticket.
+- **No other locale needs a stub.** `lang/` has only `en`, and `legal.*` stays English until a language is
+  `legal_reviewed`. `Privacy.vue` was already on the raw-text lint's ENFORCED list, and the new section has no raw text.
+  JS tests pass (214).
+- **Feature doc name.** The ticket's `documentation/features/scrum-29-session-recording.md`, not the
+  `session-recording.md` named in SCRUM-493's TODO. It covers every point of that TODO: erasure and a delete remove it
+  for the other person too, a delete is a withdrawal, and how to get an `available` recording on the fake.
+- **Seeder** (`SessionRecordingDemoSeeder`, called last from `DatabaseSeeder`, guarded by `RefusesOutsideLocal`, on the
+  production-guard test's list).
+  - **New accounts.** `recording_demo_client` / `recording_demo_counsellor`, not the Video Call Demo pair, so
+    recording QA can't disturb the video fixtures.
+  - **Rows as the real flow leaves them.** The recording is backdated into yesterday's held session, with its own ended
+    fake call. It is `available`, with `disk`/`path` in the copy-in's naming (`{session}/{recording}-{random}.m4a`, so
+    the delete path's prefix clean-up finds it). Its due date comes from `CopyInSessionRecordingAction::setDueDate`
+    (created_at + retention), and it has `provider_deleted_at`. `duration_seconds` is 1, honest to the one-second
+    file, which shows as "Under a minute".
+  - **Consent.** Two agree rows through `SessionRecordingConsent::record()` only.
+  - **Added beyond the ticket: a second, in-progress session ("Recording Demo Live Session").** It lets the two-browser
+    QA ask, agree and withdraw on the same accounts.
+  - **Idempotent.** Skipped once the client exists, as the other feature seeders are, except that a stored file gone
+    from the disk is put back.
+  - **No complaint is seeded.** A report would hold the recording and change who can delete at once (D4), so the plain
+    state stays plain. The admin path is tried by filing a report in the UI (feature doc, step 4). Judgment call.
+- **First-boot file ownership.** The container's first boot seeds as root after the storage permissions pass, so the
+  seeded file can be unreadable to php-fpm until `docker compose restart php`. Documented rather than changed: the
+  entrypoint is out of scope, and every other root-written storage file has the same note in CLAUDE.md.
+- **QA steps match the code.** A 1:1 call has no "end call for everyone" button: "leave call" only leaves, and
+  recording continues. So the doc ends the call from the console (`axios.post(route('sessions.video.end', id))`, a
+  participant route; this is what SCRUM-493's QA did), or by ending the session once its end time has passed
+  (`EnsureCanEndSessionAction`). Either one stops the recording and keeps it.
+- **Real-provider checklist.** A new "Daily: session recording (SCRUM-29)" section in `video-real-provider-checklist.md`,
+  each item tied to the providers doc's open-item numbers. It covers:
+  - who can start a recording;
+  - clearing `enable_recording`;
+  - stop by `instanceId`;
+  - webhook and SDK events with the HMAC check;
+  - the audio-only output, played through our stream;
+  - `maxDuration`;
+  - the download host for `RECORDING_DOWNLOAD_HOSTS` (blocking);
+  - the 90-minute download inside 540 s;
+  - the provider copy really deleted;
+  - the reconciler's list and find calls, plus an unauthorised recording being stopped;
+  - the Daily support questions.
+
+  The providers doc now points there.
+- **Open, carried forward:** whether a participant's "When the TalkTherapy team opened your content" should list
+  complaint-review plays (SCRUM-493, not decided). The suspended-account question from SCRUM-493 was settled by D2.
