@@ -62,7 +62,8 @@ class RevokeSpeakingPermissionAction extends Action
     }
 
     // Closes every open grant this participant's user holds in the call, across ALL their join rows
-    // -- stale rows first (closed locally only, see revokeGrant()), the live row's own grant last,
+    // -- stale rows first (closed locally only, see revokeGrant() -- or, for the idle and guardian
+    // reasons with no grant on the live row, muting the live join), the live row's own grant last,
     // since that's the one call that actually reaches the provider. Shared by the manual revoke above
     // and TT-3.2f-i/SCRUM-326's removal cleanup. Returns the open grants it found. Does no
     // authorization of its own -- callers must have authorized the acting user already.
@@ -124,7 +125,8 @@ class RevokeSpeakingPermissionAction extends Action
 
         // TT-3.2f-j/SCRUM-327: only a revoke on the user's live join changes what they can do right
         // now -- closing a stale row's grant must not tell their client (or the counsellors' speaker
-        // list) that they were muted while their current join may still hold a valid grant.
+        // list) that they were muted while their current join may still hold a valid grant. True
+        // whenever this revoke muted their live join at the provider.
         $wasCurrentJoin = false;
 
         $wasRevoked = DB::transaction(function () use ($grant, $reason, $revokedBy, $videoSession, $targetUser, $idleCutoff, &$wasCurrentJoin) {
@@ -146,14 +148,25 @@ class RevokeSpeakingPermissionAction extends Action
             // stale row (a leave or reconnect that never closed it, see SCRUM-330) must not mute the
             // same person's CURRENT join, which may hold a newer, valid grant. Only touch the
             // provider when this grant's own row is the user's live one; otherwise just close it.
-            $isCurrentJoin = $participant->isActive()
-                && $videoSession->activeParticipantFor($targetUser->id)?->is($participant);
+            $liveRow = $videoSession->activeParticipantFor($targetUser->id);
+            $isCurrentJoin = $participant->isActive() && $liveRow?->is($participant);
 
-            if ($isCurrentJoin && ! $this->revokedAtProvider($videoSession, $targetUser, $reason)) {
+            // SCRUM-496 (security review M1): ...unless their live join holds no grant of its own. A
+            // rejoin leaves the replaced row's grant open, and a reused Chime attendee may still
+            // carry its send rights, so the idle sweep and a guardian's "watch only" mute the live
+            // join before closing it -- execute() and EjectVideoParticipantAction already do this
+            // for manual and removal revokes themselves. Same failure rule as a live grant: the
+            // grant stays open for the next sweep, or for the guardian path to take them out.
+            $mutesStaleGrantsJoin = ! $isCurrentJoin
+                && $liveRow
+                && in_array($reason, [SpeakingPermissionRevocationReasonEnum::idle_auto_expiry, SpeakingPermissionRevocationReasonEnum::guardian_consent], true)
+                && ! $liveRow->currentSpeakingGrant();
+
+            if (($isCurrentJoin || $mutesStaleGrantsJoin) && ! $this->revokedAtProvider($videoSession, $targetUser, $reason)) {
                 return false;
             }
 
-            $wasCurrentJoin = $isCurrentJoin;
+            $wasCurrentJoin = $isCurrentJoin || $mutesStaleGrantsJoin;
 
             $grant->update([
                 'revoked_at' => now(),
