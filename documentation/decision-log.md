@@ -16157,3 +16157,16 @@ SCRUM-494 review fixes (reviewer, security-engineer; the coordinator's browser Q
   - Telling the two cases apart needs the call-ended signal before the broadcast, or the endpoint answering the idle
     state to someone who just left, which is an authorisation change.
   - Left as a follow-up, noted in the feature doc.
+
+### Session recording follow-up: no 422 from the state refresh after a call ends (2026-12-05)
+
+- **What:** when a call ended (`sessions.video.end`), the `not_recording` broadcast made the call panel refresh
+  `GET /sessions/{id}/video/recording` once more, and the endpoint answered 422 "Join the video call to answer."
+  because the person was no longer in the call (seen in SCRUM-494's browser QA; harmless but a failed request).
+- **Fix (judgment call):** the endpoint now answers a participant who passes the video gate but isn't in the open call
+  -- left, taken out, or the call ended -- with the idle state: the session's public recording status and version,
+  `canAsk`/`canWithdraw` false, no `pendingConsent` (`GetSessionRecordingStateAction::idle()`). That is the status the
+  person would see on joining anyway, so nothing new is revealed, and nothing to act on is included; the ask, agree
+  and withdraw endpoints keep their own checks. Strangers, guardians and unknown sessions still get the video gate's
+  generic denial, and a session not in progress still fails the gate. The client side didn't change (skipping the
+  refresh can't tell "the call ended" from "a request ran out while both are still in the call").

@@ -322,12 +322,10 @@ The user's decisions from SCRUM-493 (2026-12-05):
 - **Open product question (SCRUM-493):** an administrator's complaint-review plays are not listed in a participant's
   "When the TalkTherapy team opened your content", because listing them would reveal that a complaint is under way.
   Super administrators see them in the content access log. Whether transparency should win is still open.
-- **A harmless 422 after the call ends (follow-up).** When a call is ended (`sessions.video.end`), the
-  `not_recording` broadcast makes the panel refresh `GET /sessions/{id}/video/recording` once more. The person is no
-  longer in the call, so it answers 422 ("Join the video call to answer."). `useSessionRecording.js` already swallows
-  the error, and nothing on screen changes; only devtools shows the failed request. Avoiding it means either knowing
-  the call ended before the broadcast arrives, or the endpoint answering the idle state to someone who just left. Both
-  are left for a follow-up.
+- **Fixed: no 422 after the call ends.** The panel's refresh after a call ended used to get a 422 from
+  `GET /sessions/{id}/video/recording` (the person was no longer in the call). The endpoint now answers a participant
+  who isn't in the call with the idle state: the public status and version, with nothing to act on (no prompt, ask
+  or withdraw).
 - **No withdraw control for a deleted therapy's sessions in the call panel.** The endpoint allows it; Your Data's
   Delete covers it.
 
