@@ -319,9 +319,10 @@ The user's decisions from SCRUM-493 (2026-12-05):
     noted on SCRUM-486).
 - **No Daily webhook endpoint yet.** No slice built one, so the reconciler (every 5 minutes) is what notices Daily's
   state changes. The webhook-verification rules are written down (SCRUM-489) for when it is added.
-- **Open product question (SCRUM-493):** an administrator's complaint-review plays are not listed in a participant's
-  "When the TalkTherapy team opened your content", because listing them would reveal that a complaint is under way.
-  Super administrators see them in the content access log. Whether transparency should win is still open.
+- **Decided (2026-12-05): admin complaint-review listens stay out of participants' Your Data.** An administrator's
+  plays during a complaint review are not listed in a participant's "When the TalkTherapy team opened your content",
+  because listing them would reveal that a complaint is under way. Every play is still logged, and super
+  administrators see them in the content access log. The privacy policy says plays are recorded for oversight.
 - **Fixed: no 422 after the call ends.** The panel's refresh after a call ended used to get a 422 from
   `GET /sessions/{id}/video/recording` (the person was no longer in the call). The endpoint now answers a participant
   who isn't in the call with the idle state: the public status and version, with nothing to act on (no prompt, ask

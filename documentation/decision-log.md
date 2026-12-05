@@ -16170,3 +16170,8 @@ SCRUM-494 review fixes (reviewer, security-engineer; the coordinator's browser Q
   and withdraw endpoints keep their own checks. Strangers, guardians and unknown sessions still get the video gate's
   generic denial, and a session not in progress still fails the gate. The client side didn't change (skipping the
   refresh can't tell "the call ended" from "a request ran out while both are still in the call").
+- **The user's decision (2026-12-05): admin complaint-review listens stay hidden from participants.** The open question
+  from SCRUM-493 is closed. An administrator's recording plays during a complaint review stay out of both participants'
+  "When the TalkTherapy team opened your content" list (so a complaint can be investigated without tipping anyone off).
+  Each play is still logged in `admin_content_accesses`, visible to super administrators. No code change: this is the
+  existing behaviour.
