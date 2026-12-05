@@ -92,7 +92,8 @@ function srcfAsk(array $f, ?User $as = null)
 
 function srcfAgree(array $f, User $as, int $recordingId, ?int $sessionId = null)
 {
-    return test()->actingAs($as)->postJson(route('sessions.video.recording.agree', ['sessionId' => $sessionId ?? $f['session']->id, 'recordingId' => $recordingId]));
+    // SCRUM-492: an agreement names the wording version shown (the current one here).
+    return test()->actingAs($as)->postJson(route('sessions.video.recording.agree', ['sessionId' => $sessionId ?? $f['session']->id, 'recordingId' => $recordingId]), ['wordingVersion' => config('video.recording.consent_wording_version')]);
 }
 
 function srcfWithdraw(array $f, User $as)
@@ -798,8 +799,8 @@ function srcfJoin(array $f, User $as): array
 test('a join says the recording status, whether the joiner may ask, and nothing else', function () {
     $f = srcfSession();
 
-    expect(srcfJoin($f, $f['counsellorUser']))->toBe(['status' => 'not_recording', 'version' => 0, 'canAsk' => true, 'canWithdraw' => false, 'pendingConsent' => null])
-        ->and(srcfJoin($f, $f['client']))->toBe(['status' => 'not_recording', 'version' => 0, 'canAsk' => false, 'canWithdraw' => false, 'pendingConsent' => null]);
+    expect(srcfJoin($f, $f['counsellorUser']))->toBe(['status' => 'not_recording', 'version' => 0, 'canAsk' => true, 'canWithdraw' => false, 'askAgainInSeconds' => null, 'pendingConsent' => null])
+        ->and(srcfJoin($f, $f['client']))->toBe(['status' => 'not_recording', 'version' => 0, 'canAsk' => false, 'canWithdraw' => false, 'askAgainInSeconds' => null, 'pendingConsent' => null]);
 });
 
 test('a join shows each person their own pending request, until they agree', function () {
@@ -812,9 +813,9 @@ test('a join shows each person their own pending request, until they agree', fun
 
     srcfAgree($f, $f['client'], $recording->id)->assertOk();
 
-    expect(srcfJoin($f, $f['client']))->toBe(['status' => 'requested', 'version' => 1, 'canAsk' => false, 'canWithdraw' => true, 'pendingConsent' => null])
+    expect(srcfJoin($f, $f['client']))->toBe(['status' => 'requested', 'version' => 1, 'canAsk' => false, 'canWithdraw' => true, 'askAgainInSeconds' => null, 'pendingConsent' => null])
         // Nothing about the client's answer reaches the counsellor.
-        ->and(srcfJoin($f, $f['counsellorUser']))->toBe(['status' => 'requested', 'version' => 1, 'canAsk' => true, 'canWithdraw' => true, 'pendingConsent' => $pending]);
+        ->and(srcfJoin($f, $f['counsellorUser']))->toBe(['status' => 'requested', 'version' => 1, 'canAsk' => true, 'canWithdraw' => true, 'askAgainInSeconds' => null, 'pendingConsent' => $pending]);
 
     $this->travel(121)->seconds();
     expect(srcfJoin($f, $f['counsellorUser'])['pendingConsent'])->toBeNull();
@@ -829,7 +830,7 @@ test('a join can\'t ask with recording off or after a withdrawal', function () {
     $recording = srcfAsked($f);
     SessionRecordingConsent::record($f['session'], $f['client'], SessionRecordingConsentDecisionEnum::withdraw);
 
-    expect(srcfJoin($f, $f['counsellorUser']))->toBe(['status' => 'requested', 'version' => 1, 'canAsk' => false, 'canWithdraw' => false, 'pendingConsent' => null])
+    expect(srcfJoin($f, $f['counsellorUser']))->toBe(['status' => 'requested', 'version' => 1, 'canAsk' => false, 'canWithdraw' => false, 'askAgainInSeconds' => null, 'pendingConsent' => null])
         ->and($recording->id)->toBeInt();
 });
 

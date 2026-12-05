@@ -39,11 +39,18 @@ return [
             // The request's wording version isn't one this page knows (a newer deployment) -- never agree to unseen text.
             'unknown_version' => 'This request uses wording this page doesn\'t have yet. Reload the page to read it before answering.',
             'agreed' => 'You agreed. Recording starts once both of you have agreed.',
+            // Review 4: in the panel, for a request this person closed that is still open -- reopens the dialog.
+            'reopen' => 'Answer the recording request',
         ],
         'withdraw' => [
+            // While something is asked for or recording.
             'action' => 'Stop recording for this session',
             'confirm_title' => 'Stop recording for the rest of this session?',
-            'confirm_body' => 'Recording stops, and it can\'t be asked for again in this session. What has been recorded is set to be deleted.',
+            'confirm_body' => 'Recording stops, and it can\'t be asked for again in this session. What has been recorded is set to be deleted. The other person will see that recording has been turned off.',
+            // While nothing is being recorded, but an earlier recording of this session exists.
+            'action_delete' => 'Delete this session\'s recording',
+            'confirm_title_delete' => 'Delete this session\'s recording?',
+            'confirm_body_delete' => 'What has been recorded in this session is set to be deleted, and recording can\'t be asked for again in this session. The other person will see that recording has been turned off.',
             'confirm' => 'Stop recording',
             'busy' => 'Stopping…',
             'cancel' => 'Cancel',
@@ -54,6 +61,7 @@ return [
             'too_many' => 'Please wait a moment and try again.',
             'ask_failed' => 'Recording can\'t be asked for right now.',
             'no_longer_open' => 'This request has ended.',
+            'wording_changed' => 'The recording wording has changed. Reload the page to read it.',
             'agree_failed' => 'Your answer couldn\'t be sent. Please try again.',
             'withdraw_failed' => 'Recording couldn\'t be turned off. Please try again.',
         ],

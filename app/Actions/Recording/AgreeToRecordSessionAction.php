@@ -6,6 +6,7 @@ use App\Actions\Action;
 use App\Enums\SessionRecordingConsentDecisionEnum;
 use App\Enums\SessionRecordingStatusEnum;
 use App\Exceptions\RecordingNotAllowedException;
+use App\Exceptions\RecordingWordingChangedException;
 use App\Exceptions\VideoException;
 use App\Jobs\StartSessionRecordingJob;
 use App\Models\Session;
@@ -26,15 +27,23 @@ use Illuminate\Support\Facades\DB;
 // marks the request consented_at and queues the start once, after commit; the start re-checks everything when it
 // runs. Agreeing again is a no-op.
 //
+// SCRUM-492 (security review M2): the agreement names the consent wording version the person was shown; anything but the
+// current version (config video.recording.consent_wording_version) is refused with RecordingWordingChangedException
+// (409 wording_changed) before anything is recorded -- after the gate, so a non-participant still learns nothing.
+//
 // There is no decline: someone who doesn't want to be recorded just doesn't agree, and the request ends at its expiry
 // like one nobody answered (the user's decision -- nothing observable tells the two apart).
 class AgreeToRecordSessionAction extends Action
 {
     public const NOT_OPEN = 'This request to record is no longer open.';
 
-    public function execute(Session $session, User $user, int $recordingId): SessionRecording
+    public function execute(Session $session, User $user, int $recordingId, ?string $wordingVersion): SessionRecording
     {
         EnsureRecordingIsAllowedForSessionAction::new()->execute($session, $user);
+
+        if ($wordingVersion === null || $wordingVersion !== (string) config('video.recording.consent_wording_version')) {
+            throw new RecordingWordingChangedException;
+        }
 
         return DB::transaction(function () use ($session, $user, $recordingId) {
             VideoJoinLock::lockSessionRows($session);

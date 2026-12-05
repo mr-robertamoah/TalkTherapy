@@ -1,16 +1,18 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import Modal from '@/Components/Modal.vue'
 import { t, tChoice } from '@/Support/i18n'
-import { showAskControl, showWithdrawControl } from '@/Video/recordingPolicy'
+import { consentWordingUsable, showAskControl, showWithdrawControl, withdrawKind } from '@/Video/recordingPolicy'
 
 // SCRUM-492 (TT-3.4e): the recording controls in a connected call (VideoCallPanel.vue) -- display only; the server
 // decides everything (useSessionRecording.js, Video/recordingPolicy.js).
 // - "Ask to record": the counsellor, while canAsk and nothing is asked for or running.
 // - The consent dialog: whoever has a request to answer (the counsellor too -- asking isn't agreeing). Two equal
-//   buttons. "Don't record" (and closing the dialog) only closes it here; nothing is sent.
-// - "Stop recording for this session": both people, while there is a request or a recording to withdraw from, behind a
-//   confirm step -- it turns recording off for the rest of the session.
+//   buttons. "Don't record" (and closing the dialog) only closes it here; nothing is sent. A request closed that way
+//   can be reopened from the panel while it's still open ("Answer the recording request").
+// - Withdraw: both people, while there is a request or a recording to withdraw from and they have no request of their
+//   own to answer, behind a confirm step -- "Stop recording for this session" while something is asked for or
+//   running, "Delete this session's recording" for an earlier one.
 // Renders nothing while recording is off and nothing is asked for or running.
 const props = defineProps({
   // useSessionRecording()'s return value.
@@ -21,15 +23,19 @@ const state = computed(() => props.recording.state.value)
 const busy = computed(() => props.recording.busy.value)
 const failure = computed(() => props.recording.failure.value)
 const prompt = computed(() => props.recording.consentPrompt.value)
+const dismissedRequest = computed(() => props.recording.dismissedRequest.value)
 
 const canAsk = computed(() => showAskControl(state.value))
-const canWithdraw = computed(() => showWithdrawControl(state.value))
+// Security review L2: not while this person still has their own answer to give (open or closed here).
+const canWithdraw = computed(() => showWithdrawControl(state.value, !!prompt.value || !!dismissedRequest.value))
+const deleting = computed(() => withdrawKind(state.value) === 'delete')
 const confirmingWithdraw = ref(false)
 // A short confirmation after this person's own agree or withdraw ('' | 'agreed' | 'withdrawn').
 const done = ref('')
 
 // Each consent wording by its version (config video.recording.consent_wording_version). A version this page doesn't
-// know gets no wording and no "Agree" -- nobody agrees to text they weren't shown.
+// know, or a request without the retention days it quotes, gets no wording and no "Agree" -- nobody agrees to text
+// they weren't shown in full (security review M2).
 const WORDINGS = {
   '2026-12-04': (days) => ({
     title: t('video.recording.consent.v2026_12_04.title'),
@@ -37,25 +43,23 @@ const WORDINGS = {
       t('video.recording.consent.v2026_12_04.intro'),
       t('video.recording.consent.v2026_12_04.audio_only'),
       t('video.recording.consent.v2026_12_04.continues'),
-      ...(days ? [tChoice('video.recording.consent.v2026_12_04.retention', days)] : []),
+      tChoice('video.recording.consent.v2026_12_04.retention', days),
       t('video.recording.consent.v2026_12_04.stop'),
       t('video.recording.consent.v2026_12_04.decline'),
     ],
   }),
 }
 
-const wording = computed(() => {
-  const version = prompt.value?.wordingVersion
-  const make = version && Object.hasOwn(WORDINGS, version) ? WORDINGS[version] : null
-
-  return make ? make(prompt.value.retentionDays) : null
-})
+const wording = computed(() => (
+  consentWordingUsable(prompt.value, Object.keys(WORDINGS)) ? WORDINGS[prompt.value.wordingVersion](prompt.value.retentionDays) : null
+))
 
 const FAILURES = {
   in_progress: () => t('video.recording.errors.in_progress'),
   too_many: () => t('video.recording.errors.too_many'),
   ask_failed: () => t('video.recording.errors.ask_failed'),
   no_longer_open: () => t('video.recording.errors.no_longer_open'),
+  wording_changed: () => t('video.recording.errors.wording_changed'),
   agree_failed: () => t('video.recording.errors.agree_failed'),
   withdraw_failed: () => t('video.recording.errors.withdraw_failed'),
 }
@@ -65,7 +69,17 @@ const failedIn = ref('panel')
 const panelFailure = computed(() => (failedIn.value === 'panel' ? failureText.value : ''))
 const dialogFailure = computed(() => (failedIn.value === 'dialog' ? failureText.value : ''))
 
-const visible = computed(() => canAsk.value || canWithdraw.value || !!panelFailure.value || !!done.value)
+const visible = computed(() => canAsk.value || canWithdraw.value || !!dismissedRequest.value || !!panelFailure.value || !!done.value)
+
+// Review 1: an old failure never sits under a new request, a closed dialog, or a changed status.
+function clearStaleFailure() {
+  props.recording.clearFailure()
+  failedIn.value = 'panel'
+}
+watch(() => prompt.value?.recordingId ?? null, clearStaleFailure)
+watch(() => state.value.status, () => {
+  if (failedIn.value === 'panel') props.recording.clearFailure()
+})
 
 async function clickedAsk() {
   done.value = ''
@@ -81,6 +95,26 @@ async function clickedAgree() {
 
 function clickedDecline() {
   props.recording.dismissConsent()
+}
+
+function clickedReopen() {
+  props.recording.reopenConsent()
+}
+
+// Review 8: the confirm takes focus (on Cancel, the safe choice) and gives it back to the control on cancel.
+const withdrawTrigger = ref(null)
+const withdrawCancel = ref(null)
+
+async function openWithdrawConfirm() {
+  confirmingWithdraw.value = true
+  await nextTick()
+  withdrawCancel.value?.focus()
+}
+
+async function cancelWithdraw() {
+  confirmingWithdraw.value = false
+  await nextTick()
+  withdrawTrigger.value?.focus()
 }
 
 async function confirmWithdraw() {
@@ -99,22 +133,6 @@ watch(canWithdraw, (can) => {
 watch(() => state.value.status, (status) => {
   if (status !== 'requested' && done.value === 'agreed') done.value = ''
 })
-
-// The pause after an unanswered request ends without a broadcast, so the counsellor's "Ask to record" would otherwise
-// only come back on the next change: a refresh once a minute while they can't ask and nothing is going on. Never for
-// the client (canAsk is never true for them, so `couldAsk` stays false).
-const couldAsk = ref(false)
-watch(canAsk, (can) => {
-  if (can) couldAsk.value = true
-}, { immediate: true })
-
-let poll = null
-onMounted(() => {
-  poll = setInterval(() => {
-    if (couldAsk.value && !state.value.canAsk && state.value.status === 'not_recording' && !busy.value) props.recording.refresh()
-  }, 60000)
-})
-onBeforeUnmount(() => clearInterval(poll))
 </script>
 
 <template>
@@ -139,14 +157,25 @@ onBeforeUnmount(() => clearInterval(poll))
         </template>
 
         <button
+          v-if="dismissedRequest"
+          type="button"
+          class="px-3 py-1.5 text-sm rounded-md border border-gray-200 bg-white text-gray-700 hover:bg-gray-50"
+          data-testid="video-recording-reopen"
+          @click="clickedReopen"
+        >
+          {{ t('video.recording.consent.reopen') }}
+        </button>
+
+        <button
           v-if="canWithdraw && !confirmingWithdraw"
+          ref="withdrawTrigger"
           type="button"
           class="px-3 py-1.5 text-sm rounded-md border border-gray-200 bg-white text-gray-700 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
           :disabled="!!busy"
           data-testid="video-recording-withdraw"
-          @click="confirmingWithdraw = true"
+          @click="openWithdrawConfirm"
         >
-          {{ t('video.recording.withdraw.action') }}
+          {{ deleting ? t('video.recording.withdraw.action_delete') : t('video.recording.withdraw.action') }}
         </button>
       </div>
 
@@ -157,8 +186,12 @@ onBeforeUnmount(() => clearInterval(poll))
         aria-labelledby="video-recording-withdraw-title"
         aria-describedby="video-recording-withdraw-body"
       >
-        <div id="video-recording-withdraw-title" class="font-medium text-red-900">{{ t('video.recording.withdraw.confirm_title') }}</div>
-        <div id="video-recording-withdraw-body" class="mt-1 text-red-900">{{ t('video.recording.withdraw.confirm_body') }}</div>
+        <div id="video-recording-withdraw-title" class="font-medium text-red-900">
+          {{ deleting ? t('video.recording.withdraw.confirm_title_delete') : t('video.recording.withdraw.confirm_title') }}
+        </div>
+        <div id="video-recording-withdraw-body" class="mt-1 text-red-900">
+          {{ deleting ? t('video.recording.withdraw.confirm_body_delete') : t('video.recording.withdraw.confirm_body') }}
+        </div>
         <div class="mt-3 flex gap-3">
           <button
             type="button"
@@ -170,10 +203,11 @@ onBeforeUnmount(() => clearInterval(poll))
             {{ busy === 'withdraw' ? t('video.recording.withdraw.busy') : t('video.recording.withdraw.confirm') }}
           </button>
           <button
+            ref="withdrawCancel"
             type="button"
             class="px-3 py-1.5 text-sm rounded-md border border-gray-200 bg-white text-gray-700"
             :disabled="busy === 'withdraw'"
-            @click="confirmingWithdraw = false"
+            @click="cancelWithdraw"
           >
             {{ t('video.recording.withdraw.cancel') }}
           </button>

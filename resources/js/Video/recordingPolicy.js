@@ -3,13 +3,17 @@
 // VideoRecordingControls.vue only display it.
 //
 // The server is the authority (SCRUM-491): the join payload's `recording` key and GET sessions.video.recording.state
-// give { status, version, canAsk, canWithdraw, pendingConsent }, and the `video-session.recording-changed` broadcast
+// give { status, version, canAsk, canWithdraw, askAgainInSeconds, pendingConsent }, and the `video-session.recording-changed` broadcast
 // gives { status, version }. Status is only ever requested | recording | not_recording -- nothing says who asked,
 // agreed, declined or withdrew, and nothing here tries to work it out.
 
 export const RECORDING_STATUSES = ['requested', 'recording', 'not_recording']
 
-const IDLE = Object.freeze({ status: 'not_recording', version: 0, canAsk: false, canWithdraw: false, pendingConsent: null })
+const IDLE = Object.freeze({ status: 'not_recording', version: 0, canAsk: false, canWithdraw: false, askAgainInSeconds: null, pendingConsent: null })
+
+// Review fixes: how often a person in a call with a request or a recording re-reads the state, in case a broadcast was
+// missed (the GET endpoint allows 60 a minute).
+export const RECORDING_RESYNC_MS = 40000
 
 function versionOf(value) {
     const version = Number(value)
@@ -25,12 +29,14 @@ export function normalizeRecordingState(raw) {
     const pending = raw.pendingConsent
     const recordingId = Number(pending?.recordingId)
     const retentionDays = Number(pending?.retentionDays)
+    const askAgainInSeconds = Number(raw.askAgainInSeconds)
 
     return {
         status: RECORDING_STATUSES.includes(raw.status) ? raw.status : 'not_recording',
         version: versionOf(raw.version) ?? 0,
         canAsk: raw.canAsk === true,
         canWithdraw: raw.canWithdraw === true,
+        askAgainInSeconds: Number.isInteger(askAgainInSeconds) && askAgainInSeconds > 0 ? askAgainInSeconds : null,
         pendingConsent: Number.isInteger(recordingId) && recordingId > 0
             ? {
                 recordingId,
@@ -49,6 +55,20 @@ export function acceptsBroadcast(lastVersion, event) {
     return version !== null && RECORDING_STATUSES.includes(event?.status) && version > lastVersion
 }
 
+// Review 2: what a newer broadcast changes before the refresh it starts comes back. not_recording means no request is
+// open any more and the counsellor may not ask straight away (the pause, or a withdrawal) -- so the prompt and the ask
+// button go at once, and the refresh brings back whatever is still true.
+export function stateAfterBroadcast(state, status) {
+    return status === 'not_recording'
+        ? { ...state, status, canAsk: false, pendingConsent: null }
+        : { ...state, status }
+}
+
+// Security review M1: a light re-read while something is going on, for both people.
+export function wantsPeriodicResync(state) {
+    return state.status === 'requested' || state.status === 'recording'
+}
+
 // A snapshot may carry the same version as the last broadcast (canAsk and pendingConsent change without the status
 // changing), but never an older one.
 export function acceptsSnapshot(lastVersion, state) {
@@ -64,12 +84,27 @@ export function indicatorFor({ status, providerRecording = false }) {
     return null
 }
 
-// The request this person is asked to answer, unless they closed it here ("Don't record") -- or null.
-export function consentPromptFor(state, isDismissed) {
+// The request this person is asked to answer, unless they closed it here ("Don't record") or have just agreed to it
+// (review 3: the refresh that drops it may still be on its way) -- or null.
+export function consentPromptFor(state, isDismissed, isAgreed = () => false) {
     const pending = state?.pendingConsent
-    if (!pending || isDismissed(pending.recordingId)) return null
+    if (!pending || isDismissed(pending.recordingId) || isAgreed(pending.recordingId)) return null
 
     return pending
+}
+
+// Review 4: a request this person closed but that is still open for them -- the panel offers to reopen it.
+export function dismissedRequestFor(state, isDismissed, isAgreed = () => false) {
+    const pending = state?.pendingConsent
+    if (!pending || !isDismissed(pending.recordingId) || isAgreed(pending.recordingId)) return null
+
+    return pending
+}
+
+// Security review M2: "Agree" only with the whole versioned wording on screen -- a version this page has, and the
+// retention days it quotes.
+export function consentWordingUsable(pending, knownVersions) {
+    return !!pending && knownVersions.includes(pending.wordingVersion) && Number.isInteger(pending.retentionDays) && pending.retentionDays > 0
 }
 
 // "Ask to record": the counsellor (canAsk is only ever true for them), when nothing is asked for or running.
@@ -77,8 +112,15 @@ export function showAskControl(state) {
     return state.canAsk === true && state.status === 'not_recording'
 }
 
-export function showWithdrawControl(state) {
-    return state.canWithdraw === true
+// Security review L2: not while this person still has a request of their own to answer -- "Don't record" is their
+// answer there, and withdrawing would end recording for the whole session.
+export function showWithdrawControl(state, awaitingOwnAnswer = false) {
+    return state.canWithdraw === true && !awaitingOwnAnswer
+}
+
+// Which withdraw wording: stopping something asked for or running, or deleting what was recorded earlier in the session.
+export function withdrawKind(state) {
+    return state.status === 'not_recording' ? 'delete' : 'stop'
 }
 
 // Why an ask, agreement or withdrawal failed, as a code -- VideoRecordingControls.vue maps each to its lang line (keys
@@ -94,6 +136,7 @@ export function askFailure(error) {
 
 export function agreeFailure(error) {
     const response = error?.response
+    if (response?.status === 409 && response.data?.code === 'wording_changed') return 'wording_changed'
     if (response?.status === 409) return 'no_longer_open'
     if (response?.status === 429) return 'too_many'
 
@@ -133,6 +176,10 @@ export function createDismissedRequests(storage, sessionId) {
         add(recordingId) {
             if (!Number.isInteger(recordingId) || ids.has(recordingId)) return
             ids.add(recordingId)
+            save()
+        },
+        remove(recordingId) {
+            if (!ids.delete(recordingId)) return
             save()
         },
         retainOnly(recordingId) {

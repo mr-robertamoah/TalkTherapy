@@ -40,7 +40,9 @@ class SessionRecordingController extends Controller
     public function agree(Request $request)
     {
         try {
-            $recording = AgreeToRecordSessionAction::new()->execute($this->session($request), $request->user(), (int) $request->route('recordingId'));
+            // SCRUM-492 (security review M2): the wording version the person was shown, checked against the current one.
+            $wordingVersion = $request->input('wordingVersion');
+            $recording = AgreeToRecordSessionAction::new()->execute($this->session($request), $request->user(), (int) $request->route('recordingId'), is_string($wordingVersion) ? $wordingVersion : null);
 
             return response()->json(['status' => SessionRecording::publicStatusForSession($recording->session_id)]);
         } catch (Throwable $th) {

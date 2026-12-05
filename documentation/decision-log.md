@@ -15708,3 +15708,39 @@ SCRUM-491 admin therapies review fixes (security review of the complaint-hold an
   `canWithdraw` false, no prompt, `not_recording`), and the panel renders nothing recording-related.
 - **Deferred:** a withdraw control for a deleted therapy's sessions (no call page exists for them) -- SCRUM-493's
   recordings list. Two-browser Playwright QA on the fake provider is SCRUM-494's (closeout), with the feature doc.
+
+SCRUM-492 review fixes (reviewer, security-engineer):
+
+- **Agreement bound to the wording shown (security M2).** The agree POST sends `wordingVersion`;
+  `AgreeToRecordSessionAction` refuses anything but `config('video.recording.consent_wording_version')` (missing
+  included) with `RecordingWordingChangedException` -- 409, code `wording_changed`, "The recording wording has changed.
+  Reload the page to read it." -- after the eligibility gate (a stranger still gets the generic denial) and before
+  anything is recorded. The panel then refreshes. "Agree" shows only when the page has the request's wording version
+  **and** a valid `retentionDays` (`consentWordingUsable`); otherwise the reload message and only "Don't record". A
+  Pest test checks lang/en and `VideoRecordingControls.vue` carry the current version (review 6).
+- **Re-syncing (security M1).** `useSessionRecording` refreshes when the websocket reconnects (pusher connection
+  `connected`, bound/unbound with the call's listeners via `startSync`/`stopSync`), every 40 s while the status is
+  requested or recording (both people; within the GET's 60/min), and once when the counsellor's ask pause ends.
+- **Ask pause (review 10).** The minute poll is gone. The state now carries `askAgainInSeconds` -- for the counsellor,
+  only when the pause after an unanswered request is the only thing stopping another ask (`AskToRecordSessionAction::
+  askPauseEndsAt`; null at the ask limit, after a withdrawal, for the client) -- and the composable refreshes once
+  then. It tells the counsellor nothing new: the request ran out, as the status already said.
+- **canWithdraw uses the withdraw action's own rule** (`WithdrawSessionRecordingConsentAction::mayWithdraw`, now
+  public; review 14).
+- **UI fixes.** Stale failures are cleared when the prompt's request changes or the dialog closes, and a panel failure
+  when the status changes (review 1). A `not_recording` broadcast drops the prompt and the ask button at once (review
+  2). An agreed request is hidden locally until the refresh drops it (review 3). A request closed by mistake (Escape,
+  backdrop, "Don't record") can be reopened from the panel with "Answer the recording request" while it is still open
+  -- still nothing sent (review 4). "No longer being recorded" is announced only if the person is still in the call
+  (review 7). The withdraw confirm focuses Cancel and returns focus to its trigger on cancel (review 8). Withdraw is
+  hidden while the person has their own request to answer (security L2: "Don't record" is their answer there); the
+  confirm says the other person will see recording turned off; while nothing is being recorded the control reads
+  "Delete this session's recording" (its own title and body). Everything resets when the session id changes (security
+  L3).
+- **Tests added:** a client's guardian and a person taken out of the call on the state endpoint; agreement to the current,
+  an older and no wording version; canWithdraw by the action's rule; askAgainInSeconds vs the ask limit.
+- **Recorded, not implemented (security L1 / review 9):** the consent wording lives in the main `video` group, which the
+  loader does not gate per locale. Before a second locale ships, the consent wording must be review-gated (move it to a
+  gated group, or record the locale with each consent) -- noted on SCRUM-486.
+- **SCRUM-317 open item 14** (security L4 / review 13): verify Daily's recording-started/-stopped reach every
+  participant, including re-joiners, for a REST-started recording (`documentation/operations/session-recording-providers.md`).

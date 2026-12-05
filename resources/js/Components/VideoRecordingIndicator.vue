@@ -26,10 +26,13 @@ function announce(message) {
   }, 100)
 }
 
-watch(shown, (next, previous) => {
+// Review 7: "no longer being recorded" only when recording stopped while this person is still in the call -- not when
+// the indicator went because they left it.
+watch([shown, () => props.visible], ([next, visible], [previous]) => {
+  if (next === previous) return
   if (next === 'recording') announce(t('video.recording.announce.recording'))
   else if (next === 'requested') announce(t('video.recording.announce.requested'))
-  else if (previous === 'recording') announce(t('video.recording.announce.stopped'))
+  else if (previous === 'recording' && visible) announce(t('video.recording.announce.stopped'))
 })
 
 onBeforeUnmount(() => clearTimeout(timer))

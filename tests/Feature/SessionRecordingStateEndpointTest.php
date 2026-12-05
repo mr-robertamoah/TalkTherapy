@@ -4,7 +4,9 @@ use App\Actions\Video\EnsureVideoIsAvailableForSessionAction;
 use App\Enums\SessionRecordingConsentDecisionEnum;
 use App\Enums\SessionRecordingStatusEnum;
 use App\Exceptions\RecordingNotAllowedException;
+use App\Exceptions\RecordingWordingChangedException;
 use App\Models\Counsellor;
+use App\Models\Guardianship;
 use App\Models\Session;
 use App\Models\SessionRecording;
 use App\Models\SessionRecordingConsent;
@@ -12,6 +14,7 @@ use App\Models\Therapy;
 use App\Models\User;
 use App\Models\VideoSession;
 use App\Models\VideoSessionParticipant;
+use Illuminate\Support\Facades\Lang;
 
 // SCRUM-492 (TT-3.4e): GET sessions.video.recording.state -- the call panel's refresh after a recording-changed
 // broadcast (the same `recording` state as the join payload) -- and the join payload's canWithdraw. Helpers are this
@@ -57,6 +60,13 @@ function srseAsk(array $f): SessionRecording
     return SessionRecording::query()->where('session_id', $f['session']->id)->latest('id')->firstOrFail();
 }
 
+function srseAgree(array $f, User $as, SessionRecording $recording, mixed $wordingVersion = 'current')
+{
+    $body = $wordingVersion === 'current' ? ['wordingVersion' => config('video.recording.consent_wording_version')] : ($wordingVersion === null ? [] : ['wordingVersion' => $wordingVersion]);
+
+    return test()->actingAs($as)->postJson(route('sessions.video.recording.agree', ['sessionId' => $f['session']->id, 'recordingId' => $recording->id]), $body);
+}
+
 function srseRecordingIn(array $f, SessionRecordingStatusEnum $status): SessionRecording
 {
     return SessionRecording::create([
@@ -69,9 +79,9 @@ test('it answers each person in the call with the same state as their join', fun
     $f = srseSession();
 
     srseState($f, $f['counsellorUser'])->assertOk()
-        ->assertExactJson(['status' => 'not_recording', 'version' => 0, 'canAsk' => true, 'canWithdraw' => false, 'pendingConsent' => null]);
+        ->assertExactJson(['status' => 'not_recording', 'version' => 0, 'canAsk' => true, 'canWithdraw' => false, 'askAgainInSeconds' => null, 'pendingConsent' => null]);
     srseState($f, $f['client'])->assertOk()
-        ->assertExactJson(['status' => 'not_recording', 'version' => 0, 'canAsk' => false, 'canWithdraw' => false, 'pendingConsent' => null]);
+        ->assertExactJson(['status' => 'not_recording', 'version' => 0, 'canAsk' => false, 'canWithdraw' => false, 'askAgainInSeconds' => null, 'pendingConsent' => null]);
 });
 
 test('after an ask, both people see the request to answer -- the broadcast alone does not carry it', function () {
@@ -80,7 +90,7 @@ test('after an ask, both people see the request to answer -- the broadcast alone
     $pending = ['recordingId' => $recording->id, 'wordingVersion' => config('video.recording.consent_wording_version'), 'retentionDays' => (int) config('video.recording.retention_days')];
 
     expect(srseState($f, $f['client'])->assertOk()->json())
-        ->toBe(['status' => 'requested', 'version' => 1, 'canAsk' => false, 'canWithdraw' => true, 'pendingConsent' => $pending])
+        ->toBe(['status' => 'requested', 'version' => 1, 'canAsk' => false, 'canWithdraw' => true, 'askAgainInSeconds' => null, 'pendingConsent' => $pending])
         ->and(srseState($f, $f['counsellorUser'])->json('pendingConsent'))->toBe($pending);
 });
 
@@ -89,7 +99,7 @@ test('the client\'s agreement changes nothing the counsellor can see', function 
     $recording = srseAsk($f);
     $before = srseState($f, $f['counsellorUser'])->json();
 
-    $this->actingAs($f['client'])->postJson(route('sessions.video.recording.agree', ['sessionId' => $f['session']->id, 'recordingId' => $recording->id]))->assertOk();
+    srseAgree($f, $f['client'], $recording)->assertOk();
 
     expect(srseState($f, $f['counsellorUser'])->json())->toBe($before)
         ->and(srseState($f, $f['client'])->json('pendingConsent'))->toBeNull();
@@ -124,8 +134,8 @@ test('after a withdrawal neither person may ask or withdraw', function () {
     srseRecordingIn($f, SessionRecordingStatusEnum::recording);
     SessionRecordingConsent::record($f['session'], $f['client'], SessionRecordingConsentDecisionEnum::withdraw);
 
-    expect(srseState($f, $f['client'])->json())->toMatchArray(['canAsk' => false, 'canWithdraw' => false, 'pendingConsent' => null])
-        ->and(srseState($f, $f['counsellorUser'])->json())->toMatchArray(['canAsk' => false, 'canWithdraw' => false, 'pendingConsent' => null]);
+    expect(srseState($f, $f['client'])->json())->toMatchArray(['canAsk' => false, 'canWithdraw' => false, 'askAgainInSeconds' => null, 'pendingConsent' => null])
+        ->and(srseState($f, $f['counsellorUser'])->json())->toMatchArray(['canAsk' => false, 'canWithdraw' => false, 'askAgainInSeconds' => null, 'pendingConsent' => null]);
 });
 
 test('with recording off and nothing in progress, there is nothing to show', function () {
@@ -133,7 +143,7 @@ test('with recording off and nothing in progress, there is nothing to show', fun
     $f = srseSession();
 
     srseState($f, $f['counsellorUser'])->assertOk()
-        ->assertExactJson(['status' => 'not_recording', 'version' => 0, 'canAsk' => false, 'canWithdraw' => false, 'pendingConsent' => null]);
+        ->assertExactJson(['status' => 'not_recording', 'version' => 0, 'canAsk' => false, 'canWithdraw' => false, 'askAgainInSeconds' => null, 'pendingConsent' => null]);
 });
 
 test('a stranger, or an unknown session, gets the video gate\'s generic denial', function () {
@@ -178,4 +188,103 @@ test('it is rate limited on its own counter', function () {
     srseState($f, $f['client'])->assertStatus(429);
     // The ask's own counter is untouched.
     $this->actingAs($f['counsellorUser'])->postJson(route('sessions.video.recording.ask', ['sessionId' => $f['session']->id]))->assertOk();
+});
+
+// --- Review fixes ---------------------------------------------------------------------------------------------------
+
+test('a guardian of the client gets the generic denial', function () {
+    $f = srseSession();
+    $guardian = User::factory()->adult()->create();
+    Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $f['client']->id]);
+
+    srseState($f, $guardian)->assertStatus(422)->assertJsonPath('message', EnsureVideoIsAvailableForSessionAction::NOT_ALLOWED_TO_JOIN);
+});
+
+test('someone taken out of the call is not in it', function () {
+    $f = srseSession();
+    VideoSessionParticipant::query()->where('video_session_id', $f['call']->id)->where('participant_id', $f['client']->id)
+        ->update(['left_at' => now(), 'removed_at' => now()]);
+
+    srseState($f, $f['client'])->assertStatus(422)->assertJsonPath('message', RecordingNotAllowedException::NOT_IN_CALL);
+});
+
+test('an agreement to the current wording version counts', function () {
+    $f = srseSession();
+    $recording = srseAsk($f);
+
+    srseAgree($f, $f['client'], $recording)->assertOk();
+
+    expect(SessionRecordingConsent::hasAgreedTo($recording, $f['client']->id))->toBeTrue();
+});
+
+test('an agreement to other wording, or naming none, is refused and records nothing', function (?string $version) {
+    $f = srseSession();
+    $recording = srseAsk($f);
+
+    srseAgree($f, $f['client'], $recording, $version)->assertStatus(409)
+        ->assertJsonPath('code', RecordingWordingChangedException::CODE)
+        ->assertJsonPath('message', RecordingWordingChangedException::MESSAGE);
+
+    expect(SessionRecordingConsent::query()->where('session_id', $f['session']->id)->exists())->toBeFalse()
+        ->and(srseState($f, $f['client'])->json('pendingConsent.recordingId'))->toBe($recording->id);
+})->with([
+    'an older version' => ['2020-01-01'],
+    'none' => [null],
+]);
+
+test('a stranger naming the right wording still gets the generic denial', function () {
+    $f = srseSession();
+    $recording = srseAsk($f);
+
+    srseAgree($f, User::factory()->adult()->create(), $recording, '2020-01-01')->assertStatus(422)
+        ->assertJsonPath('message', EnsureVideoIsAvailableForSessionAction::NOT_ALLOWED_TO_JOIN);
+});
+
+test('withdraw is offered only to someone the withdraw action lets in', function () {
+    $f = srseSession();
+    // A request someone else asked for, which this counsellor never answered: they may not withdraw it.
+    SessionRecording::create([
+        'video_session_id' => $f['call']->id, 'session_id' => $f['session']->id, 'requested_by_user_id' => $f['client']->id,
+        'status' => SessionRecordingStatusEnum::available, 'provider' => 'fake',
+    ]);
+
+    expect(srseState($f, $f['counsellorUser'])->json('canWithdraw'))->toBeFalse()
+        ->and(srseState($f, $f['client'])->json('canWithdraw'))->toBeTrue();
+});
+
+test('after a request runs out unanswered, the counsellor is told when they may ask again', function () {
+    $this->freezeTime();
+    $f = srseSession();
+    srseAsk($f);
+    $window = (int) config('video.recording.consent_window_seconds');
+
+    $this->travel($window + 10)->seconds();
+
+    expect(srseState($f, $f['counsellorUser'])->json())->toMatchArray(['canAsk' => false, 'askAgainInSeconds' => $window - 10])
+        ->and(srseState($f, $f['client'])->json('askAgainInSeconds'))->toBeNull();
+
+    $this->travel($window)->seconds();
+    expect(srseState($f, $f['counsellorUser'])->json())->toMatchArray(['canAsk' => true, 'askAgainInSeconds' => null]);
+});
+
+test('the ask limit is not a pause: no time to wait for', function () {
+    config(['video.recording.max_asks_per_session' => 1]);
+    $this->freezeTime();
+    $f = srseSession();
+    srseAsk($f);
+    $this->travel((int) config('video.recording.consent_window_seconds') + 10)->seconds();
+
+    expect(srseState($f, $f['counsellorUser'])->json())->toMatchArray(['canAsk' => false, 'askAgainInSeconds' => null]);
+});
+
+// Review 6: the call panel has the consent wording for the version the server asks for.
+test('the frontend and lang/en have the current consent wording version', function () {
+    $version = (string) config('video.recording.consent_wording_version');
+    $key = 'video.recording.consent.v'.str_replace('-', '_', $version);
+
+    foreach (['title', 'intro', 'audio_only', 'continues', 'retention', 'stop', 'decline'] as $line) {
+        expect(Lang::has("{$key}.{$line}", 'en', false))->toBeTrue("{$key}.{$line}");
+    }
+
+    expect(file_get_contents(resource_path('js/Components/VideoRecordingControls.vue')))->toContain("'{$version}'")->toContain("'{$key}.title'");
 });

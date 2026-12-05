@@ -1503,6 +1503,9 @@ export default function useVideoSession(session) {
     }
 
     function listenForStatusChanges() {
+        // SCRUM-492 (review fixes): the recording state's own re-reads run exactly while these listeners do (idempotent).
+        recording.startSync()
+
         // A reconnect deliberately keeps the listeners from the first join (see
         // handleDisconnected()) -- subscribing again would stack a second copy of every handler.
         if (sessionChannel || !window.Echo) return
@@ -1578,6 +1581,7 @@ export default function useVideoSession(session) {
     }
 
     function stopListeningForStatusChanges() {
+        recording.stopSync()
         sessionChannel?.release()
         sessionChannel = null
     }

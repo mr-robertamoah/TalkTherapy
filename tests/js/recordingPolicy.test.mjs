@@ -7,15 +7,20 @@ import {
     agreeFailure,
     askFailure,
     consentPromptFor,
+    consentWordingUsable,
     createDismissedRequests,
+    dismissedRequestFor,
     indicatorFor,
     normalizeRecordingState,
     showAskControl,
     showWithdrawControl,
+    stateAfterBroadcast,
+    wantsPeriodicResync,
     withdrawFailure,
+    withdrawKind,
 } from '../../resources/js/Video/recordingPolicy.js'
 
-const IDLE = { status: 'not_recording', version: 0, canAsk: false, canWithdraw: false, pendingConsent: null }
+const IDLE = { status: 'not_recording', version: 0, canAsk: false, canWithdraw: false, askAgainInSeconds: null, pendingConsent: null }
 
 function memoryStorage(initial = {}) {
     const data = { ...initial }
@@ -31,10 +36,10 @@ function memoryStorage(initial = {}) {
 describe('normalizeRecordingState', () => {
     it('reads the join payload / state endpoint shape', () => {
         assert.deepEqual(normalizeRecordingState({
-            status: 'requested', version: 3, canAsk: true, canWithdraw: true,
+            status: 'requested', version: 3, canAsk: true, canWithdraw: true, askAgainInSeconds: 42,
             pendingConsent: { recordingId: 12, wordingVersion: '2026-12-04', retentionDays: 30 },
         }), {
-            status: 'requested', version: 3, canAsk: true, canWithdraw: true,
+            status: 'requested', version: 3, canAsk: true, canWithdraw: true, askAgainInSeconds: 42,
             pendingConsent: { recordingId: 12, wordingVersion: '2026-12-04', retentionDays: 30 },
         })
     })
@@ -42,7 +47,8 @@ describe('normalizeRecordingState', () => {
     it('reads nothing, or anything unexpected, as nothing to show', () => {
         assert.deepEqual(normalizeRecordingState(null), IDLE)
         assert.deepEqual(normalizeRecordingState(undefined), IDLE)
-        assert.deepEqual(normalizeRecordingState({ status: 'RECORDING', version: -1, canAsk: 'yes', canWithdraw: 1, pendingConsent: { recordingId: 'x' } }), IDLE)
+        assert.deepEqual(normalizeRecordingState({ status: 'RECORDING', version: -1, canAsk: 'yes', canWithdraw: 1, askAgainInSeconds: -3, pendingConsent: { recordingId: 'x' } }), IDLE)
+        assert.equal(normalizeRecordingState({ askAgainInSeconds: '1.5' }).askAgainInSeconds, null)
     })
 
     it('keeps a pending request whose wording version or days are missing, without them', () => {
@@ -155,5 +161,61 @@ describe('"Don\'t record" is remembered here only', () => {
             assert.equal(dismissed.has(7), true)
         }
         assert.equal(createDismissedRequests(memoryStorage({ 'tt.recording.dismissed.1': '["7", 8]' }), 1).has(7), false)
+    })
+})
+
+describe('review fixes', () => {
+    const pending = { recordingId: 7, wordingVersion: '2026-12-04', retentionDays: 30 }
+    const asked = { ...IDLE, status: 'requested', canAsk: true, canWithdraw: true, pendingConsent: pending }
+
+    it('a not_recording broadcast drops the prompt and the ask button until the refresh', () => {
+        assert.deepEqual(stateAfterBroadcast(asked, 'not_recording'), { ...asked, status: 'not_recording', canAsk: false, pendingConsent: null })
+        assert.deepEqual(stateAfterBroadcast(asked, 'recording'), { ...asked, status: 'recording' })
+    })
+
+    it('re-reads periodically only while something is asked for or recording', () => {
+        assert.equal(wantsPeriodicResync({ status: 'requested' }), true)
+        assert.equal(wantsPeriodicResync({ status: 'recording' }), true)
+        assert.equal(wantsPeriodicResync({ status: 'not_recording' }), false)
+    })
+
+    it('hides a request just agreed to, and offers to reopen one closed by mistake', () => {
+        const none = () => false
+        const seven = (id) => id === 7
+        assert.equal(consentPromptFor(asked, none, seven), null)
+        assert.deepEqual(dismissedRequestFor(asked, seven, none), pending)
+        assert.equal(dismissedRequestFor(asked, none, none), null)
+        assert.equal(dismissedRequestFor(asked, seven, seven), null)
+        assert.equal(dismissedRequestFor(IDLE, seven, none), null)
+    })
+
+    it('a dismissed request can be put back', () => {
+        const dismissed = createDismissedRequests(null, 1)
+        dismissed.add(7)
+        dismissed.remove(7)
+        assert.equal(dismissed.has(7), false)
+    })
+
+    it('agrees only with the whole wording on screen', () => {
+        const known = ['2026-12-04']
+        assert.equal(consentWordingUsable(pending, known), true)
+        assert.equal(consentWordingUsable({ ...pending, wordingVersion: '2027-01-01' }, known), false)
+        assert.equal(consentWordingUsable({ ...pending, retentionDays: null }, known), false)
+        assert.equal(consentWordingUsable(null, known), false)
+    })
+
+    it('no withdraw while this person still has their own answer to give', () => {
+        assert.equal(showWithdrawControl(asked, true), false)
+        assert.equal(showWithdrawControl(asked, false), true)
+    })
+
+    it('words withdraw as stopping while something is going on, deleting otherwise', () => {
+        assert.equal(withdrawKind({ status: 'recording' }), 'stop')
+        assert.equal(withdrawKind({ status: 'requested' }), 'stop')
+        assert.equal(withdrawKind({ status: 'not_recording' }), 'delete')
+    })
+
+    it('a changed wording is its own failure', () => {
+        assert.equal(agreeFailure({ response: { status: 409, data: { code: 'wording_changed' } } }), 'wording_changed')
     })
 })

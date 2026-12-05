@@ -23,8 +23,11 @@ use Throwable;
 //   withdrawn and the per-session limit on asking allows another (AskToRecordSessionAction::mayAskAgain());
 // - canWithdraw (SCRUM-492): nobody has withdrawn and the session has a request or a recording to withdraw from (asked
 //   for through to available -- not one that never recorded or is already deleted), so the call panel shows the
-//   withdraw control. Not looked up while recording is off with nothing in progress (an earlier session recording
-//   is withdrawn from SCRUM-493's recordings list then);
+//   withdraw control -- and only for someone WithdrawSessionRecordingConsentAction::mayWithdraw() lets in (review 14).
+//   Not looked up while recording is off with nothing in progress (an earlier session recording is withdrawn from
+//   SCRUM-493's recordings list then);
+// - askAgainInSeconds (SCRUM-492, review 10): for the counsellor, when the only thing stopping another ask is the pause
+//   after a request ran out unanswered, the seconds until it ends (the panel refreshes then); else null;
 // - pendingConsent: a request in this call still waiting for the joiner's own agreement -- its id, the consent
 //   wording version and the retention days the wording quotes -- or null. Never anything about the other person's
 //   answer.
@@ -35,7 +38,7 @@ class GetSessionRecordingStateAction extends Action
     public function execute(Session $session, User $user, VideoSession $videoSession): array
     {
         [$status, $version] = SessionRecording::publicStateForSession($session->id);
-        $idle = ['status' => $status, 'version' => $version, 'canAsk' => false, 'canWithdraw' => false, 'pendingConsent' => null];
+        $idle = ['status' => $status, 'version' => $version, 'canAsk' => false, 'canWithdraw' => false, 'askAgainInSeconds' => null, 'pendingConsent' => null];
 
         if (! $session->for instanceof Therapy) {
             return $idle;
@@ -49,14 +52,18 @@ class GetSessionRecordingStateAction extends Action
             return $idle;
         }
 
+        $mayAskHere = (bool) $session->for->counsellor?->user?->is($user) && $this->gatePasses($session, $user);
+        $pauseEndsAt = $mayAskHere ? AskToRecordSessionAction::new()->askPauseEndsAt($session->id) : null;
+
         return [
             ...$idle,
-            'canAsk' => (bool) $session->for->counsellor?->user?->is($user)
-                && AskToRecordSessionAction::new()->mayAskAgain($session->id)
-                && $this->gatePasses($session, $user),
+            'canAsk' => $mayAskHere && AskToRecordSessionAction::new()->mayAskAgain($session->id),
             'canWithdraw' => SessionRecording::query()->where('session_id', $session->id)
                 ->whereNotIn('status', SessionRecordingStatusEnum::valuesOf([SessionRecordingStatusEnum::deleted, SessionRecordingStatusEnum::not_recorded, SessionRecordingStatusEnum::failed]))
-                ->exists(),
+                ->exists()
+                // Review 14: the withdraw action's own rule for this person.
+                && WithdrawSessionRecordingConsentAction::new()->mayWithdraw($session, $user),
+            'askAgainInSeconds' => $pauseEndsAt ? max(1, (int) ceil(abs(now()->diffInSeconds($pauseEndsAt)))) : null,
             'pendingConsent' => $this->pendingConsent($user, $videoSession),
         ];
     }
