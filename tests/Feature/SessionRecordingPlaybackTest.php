@@ -1184,6 +1184,13 @@ test('a suspended account can delete and withdraw recordings, and sees them on t
 
     srpb_delete($f, $f['client'])->assertOk();
 
+    // D4: a suspended person's delete is deferred until nothing holds the recording -- with no complaint open, the
+    // reconciler's next run deletes it.
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available)
+        ->and($recording->fresh()->withdrawal_pending_at)->not->toBeNull();
+
+    ReconcileSessionRecordingsAction::new()->execute();
+
     expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted);
 });
 
@@ -1196,4 +1203,153 @@ test('a suspended account can withdraw from a recording', function () {
     test()->actingAs($f['counsellorUser'])->postJson(route('sessions.video.recording.withdraw', ['sessionId' => $f['session']->id]))->assertOk();
 
     expect(SessionRecordingConsent::sessionHasWithdrawal($f['session']->id))->toBeTrue();
+});
+
+// --- SCRUM-493 second review round ------------------------------------------------------------------------------------
+
+// An open complaint by the counsellor about the client (the client is the reported person).
+function srpb_complaintAboutClient(array $f, $about): Report
+{
+    $report = new Report(['description' => 'A complaint.', 'data' => ['userId' => $f['client']->id]]);
+    $report->addedby()->associate($f['counsellorUser']);
+    $report->reportable()->associate($about);
+    $report->save();
+
+    return $report;
+}
+
+// D4
+test('the client\'s delete is deferred when they are the person an open complaint names', function (string $about) {
+    $f = srpb_session();
+    $recording = srpb_available($f);
+    srpb_complaintAboutClient($f, $f[$about]);
+
+    srpb_delete($f, $f['client'])->assertOk();
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available)
+        ->and($recording->fresh()->withdrawal_pending_at)->not->toBeNull();
+    // Still held: the reconciler leaves it.
+    ReconcileSessionRecordingsAction::new()->execute();
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available);
+})->with(['about the session' => ['session'], 'about the therapy' => ['therapy']]);
+
+test('a suspended client\'s delete is deferred too, and goes once nothing holds it', function () {
+    $f = srpb_session();
+    $recording = srpb_available($f);
+    srpb_suspend($f['client'], 'account', $f);
+    $report = srpb_complaint($f, $f['session']);
+
+    srpb_delete($f, $f['client'])->assertOk();
+
+    expect($recording->fresh()->withdrawal_pending_at)->not->toBeNull();
+    ReconcileSessionRecordingsAction::new()->execute();
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available);
+
+    $report->forceFill(['status' => ReportStatusEnum::resolved->value])->save();
+    ReconcileSessionRecordingsAction::new()->execute();
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted)
+        ->and($recording->fresh()->deletion_reason)->toBe(SessionRecordingDeletionReasonEnum::consent_withdrawn);
+});
+
+test('the hold\'s cap still ends a deferral', function () {
+    config(['video.recording.complaint_hold_max_days' => 10]);
+    $f = srpb_session();
+    $recording = srpb_available($f);
+    srpb_complaintAboutClient($f, $f['session']);
+    srpb_delete($f, $f['client'])->assertOk();
+    $recording->forceFill(['withdrawal_pending_at' => now()->subDays(11)])->save();
+
+    ReconcileSessionRecordingsAction::new()->execute();
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted);
+});
+
+test('a reported client\'s account erasure is deferred the same way', function () {
+    $f = srpb_session();
+    $recording = srpb_available($f);
+    srpb_complaintAboutClient($f, $f['therapy']);
+
+    $f['client']->delete();
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available)
+        ->and($recording->fresh()->withdrawal_pending_at)->not->toBeNull();
+});
+
+test('a client complained about under someone else\'s name still deletes at once (D4 is about the named person)', function () {
+    $f = srpb_session();
+    $recording = srpb_available($f);
+    srpb_complaint($f, $f['session']);
+
+    srpb_delete($f, $f['client'])->assertOk();
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::deleted);
+});
+
+// N1
+test('a copy-in given up leaves no file of ours', function () {
+    Queue::fake([CopyInSessionRecordingJob::class]);
+    $f = srpb_session();
+    $stuck = srpb_recording($f, SessionRecordingStatusEnum::processing, ['provider_ready_at' => now()->subHour(), 'provider_deleted_at' => now()]);
+    $partial = "{$f['session']->id}/{$stuck->id}-partial.m4a";
+    Storage::disk('session_recordings')->put($partial, 'x');
+
+    foreach (range(1, ReconcileSessionRecordingsAction::COPY_IN_REQUEUES_BEFORE_FAILED + 1) as $run) {
+        SessionRecording::query()->whereKey($stuck->id)->update(['updated_at' => now()->subHour()]);
+        ReconcileSessionRecordingsAction::new()->execute();
+    }
+
+    expect($stuck->fresh()->status)->toBe(SessionRecordingStatusEnum::failed);
+    Storage::disk('session_recordings')->assertMissing($partial);
+});
+
+test('a processing recording the provider failed leaves no file of ours', function () {
+    Queue::fake([CopyInSessionRecordingJob::class]);
+    $f = srpb_session();
+    $recording = srpb_recording($f, SessionRecordingStatusEnum::processing);
+    SessionRecording::query()->whereKey($recording->id)->update(['updated_at' => now()->subHour()]);
+    srpb_fake()->scriptStatus($recording->provider_recording_id, RecordingStatusDTO::failed());
+    $partial = "{$f['session']->id}/{$recording->id}-partial.m4a";
+    Storage::disk('session_recordings')->put($partial, 'x');
+
+    ReconcileSessionRecordingsAction::new()->execute();
+
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::failed);
+    Storage::disk('session_recordings')->assertMissing($partial);
+});
+
+test('the sweep prefix-cleans recently failed recordings, and leaves old ones alone', function () {
+    $f = srpb_session();
+    $recent = srpb_recording($f, SessionRecordingStatusEnum::failed, ['provider_deleted_at' => now()]);
+    $old = srpb_recording($f, SessionRecordingStatusEnum::failed, ['provider_deleted_at' => now()]);
+    SessionRecording::query()->whereKey($old->id)->update(['updated_at' => now()->subDays(3)]);
+    $disk = Storage::disk('session_recordings');
+    $disk->put($recentFile = "{$f['session']->id}/{$recent->id}-left.m4a", 'x');
+    $disk->put($oldFile = "{$f['session']->id}/{$old->id}-left.m4a", 'x');
+
+    SweepExpiredSessionRecordingsAction::new()->execute();
+
+    $disk->assertMissing($recentFile);
+    $disk->assertExists($oldFile);
+    expect($recent->fresh()->status)->toBe(SessionRecordingStatusEnum::failed);
+});
+
+// N4
+test('the sweep\'s re-run over deleted rows leaves the provider\'s copy to the reconciler', function () {
+    $f = srpb_session();
+    $deleted = srpb_recording($f, SessionRecordingStatusEnum::deleted, ['deleted_at' => now()->subHour(), 'deletion_reason' => SessionRecordingDeletionReasonEnum::participant_request]);
+
+    SweepExpiredSessionRecordingsAction::new()->execute();
+
+    expect(srpb_fake()->deleted)->toBe([])
+        ->and($deleted->fresh()->provider_deleted_at)->toBeNull();
+});
+
+// N2, M1/M2, L1
+test('downloads default to Daily\'s own domain, go to private storage, and stop at 300 MB', function () {
+    $config = (require base_path('config/video.php'))['recording'];
+
+    expect($config['download_hosts'])->toBe(['daily.co'])
+        ->and(CopyInSessionRecordingAction::tempDir())->toBe(storage_path('app/private/tmp/recording-downloads'))
+        ->and(CopyInSessionRecordingAction::MAX_BYTES)->toBe(300 * 1024 * 1024);
 });
