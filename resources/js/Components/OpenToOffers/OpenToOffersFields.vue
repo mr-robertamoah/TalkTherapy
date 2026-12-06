@@ -20,6 +20,11 @@ const props = defineProps({
 
 const emit = defineEmits(['update:open', 'update:story'])
 
+// Review nit 12: each switch is described by its hints (ids unique per form instance).
+const uid = Math.random().toString(36).slice(2, 8)
+const openHints = `offers-open-hints-${uid}`
+const storyHints = `offers-story-hints-${uid}`
+
 const states = computed(() => switchStates({ open: props.open, story: props.story, blocked: props.blocked }))
 
 // Closing the therapy to offers takes the story with it, so it isn't left on for the next time.
@@ -38,21 +43,25 @@ function setOpen(value) {
         </p>
 
         <label class="flex items-start gap-2">
-            <Checkbox class="mt-0.5" :checked="open" :disabled="states.openDisabled" @update:checked="setOpen" />
+            <Checkbox class="mt-0.5" :checked="open" :disabled="states.openDisabled" :aria-describedby="openHints" @update:checked="setOpen" />
             <span class="text-sm" :class="states.openDisabled ? 'text-gray-400' : 'text-gray-800'">{{ t('offers.form.open') }}</span>
         </label>
-        <p class="mt-1 text-xs text-gray-600">{{ t('offers.form.open_hint') }}</p>
-        <p class="mt-1 text-xs text-gray-600">{{ t('offers.form.what_they_see') }}</p>
-        <p class="mt-1 text-xs font-medium text-gray-700">{{ t('offers.form.name_warning') }}</p>
-        <p v-if="minor" class="mt-1 text-xs text-gray-700">{{ t('offers.form.guardian_told') }}</p>
+        <div :id="openHints">
+            <p class="mt-1 text-xs text-gray-600">{{ t('offers.form.open_hint') }}</p>
+            <p class="mt-1 text-xs text-gray-600">{{ t('offers.form.what_they_see') }}</p>
+            <p class="mt-1 text-xs font-medium text-gray-700">{{ t('offers.form.name_warning') }}</p>
+            <p v-if="minor" class="mt-1 text-xs text-gray-700">{{ t('offers.form.guardian_told') }}</p>
+        </div>
         <InputError class="mt-2" :message="openError" />
 
         <label class="mt-4 flex items-start gap-2">
-            <Checkbox class="mt-0.5" :checked="story" :disabled="states.storyDisabled" @update:checked="(value) => emit('update:story', value)" />
+            <Checkbox class="mt-0.5" :checked="story" :disabled="states.storyDisabled" :aria-describedby="storyHints" @update:checked="(value) => emit('update:story', value)" />
             <span class="text-sm" :class="states.storyDisabled ? 'text-gray-400' : 'text-gray-800'">{{ t('offers.form.show_story') }}</span>
         </label>
-        <p class="mt-1 text-xs text-gray-600">{{ t('offers.form.show_story_hint') }}</p>
-        <p v-if="!open && !story && !blocked" class="mt-1 text-xs text-gray-500">{{ t('offers.form.show_story_needs_open') }}</p>
+        <div :id="storyHints">
+            <p class="mt-1 text-xs text-gray-600">{{ t('offers.form.show_story_hint') }}</p>
+            <p v-if="!open && !story && !blocked" class="mt-1 text-xs text-gray-500">{{ t('offers.form.show_story_needs_open') }}</p>
+        </div>
         <InputError class="mt-2" :message="storyError" />
     </fieldset>
 </template>

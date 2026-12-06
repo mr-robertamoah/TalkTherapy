@@ -71,6 +71,8 @@ const showOfferFields = computed(() => props.therapy?.offersViewer === 'client' 
     ended: props.therapy?.status === 'ENDED',
 }))
 const publicIsLocked = computed(() => publicLocked({ isPublic: !!therapyForm.public, blocked: offersBlocked.value }))
+// Review nit 10: a free therapy is public, so "Free" isn't offered while the guardian's block keeps it private.
+const paymentTypeOptions = computed(() => publicIsLocked.value ? [PaymentTypeEnum.paid] : [PaymentTypeEnum.free, PaymentTypeEnum.paid])
 // A therapy's stored currency can predate the current supported list (e.g. it was set before
 // SUPPORTED_CURRENCIES was narrowed, or while the field was still free-text) -- keep it selectable
 // in the dropdown instead of silently desyncing the Select from therapyForm.currency, which would
@@ -144,7 +146,8 @@ async function updateTherapy() {
     // SCRUM-500 I2: the offer settings go only when they changed, so an unrelated edit never re-runs their checks.
     therapyForm.transform(({ openToOffers, offersShowStory, ...data }) => ({
         ...data,
-        ...changedOfferFields(initialOffers.value, { openToOffers, offersShowStory }),
+        // Review fix 5: and only while the switches are shown (as the create form), never hidden values.
+        ...(showOfferFields.value ? changedOfferFields(initialOffers.value, { openToOffers, offersShowStory }) : {}),
     })).patch(route(`therapies.update`, { therapyId: props.therapy.id }), {
         onStart: () => {
             loading.value = true
@@ -360,7 +363,7 @@ function closeModal() {
                                     class="mt-1 block w-full"
                                     v-model="therapyForm.paymentType"
                                     autocomplete="paymentType"
-                                    :options="[PaymentTypeEnum.free, PaymentTypeEnum.paid]"
+                                    :options="paymentTypeOptions"
                                     :default-option="'select payment type'"
                                     required
                                 />
