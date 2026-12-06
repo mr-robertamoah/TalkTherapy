@@ -22,6 +22,8 @@ use Throwable;
 // answer never says why there was nothing to give back: anything but a usable carried floor is the same no-op.
 class ResumeCarriedSpeakingGrantAction extends Action
 {
+    // The 502's message. The app's own browser doesn't show it (SCRUM-498): useVideoSession.js shows its translated
+    // lang line `video.speaking.floor_not_resumed` instead -- keep the two saying the same thing.
     public const COULD_NOT_RESUME = 'We couldn\'t give you the floor back just now. Raise your hand to ask again.';
 
     // The answer whenever there's nothing to give back -- to anyone, in the call or not (VideoSessionController).

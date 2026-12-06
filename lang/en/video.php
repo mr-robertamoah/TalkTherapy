@@ -7,7 +7,7 @@ return [
     // SCRUM-498 (TT-3.3-follow-up-1c): a group member's floor kept across an automatic rejoin.
     'speaking' => [
         // Given back after reconnecting -- always muted, camera off.
-        'floor_carried' => 'You were reconnected and can still speak. Unmute when you\'re ready.',
+        'floor_carried' => 'You were reconnected and can still speak.',
         // The video service failed to give it back (a 502). A refusal says nothing at all.
         'floor_not_resumed' => 'We couldn\'t give you back your permission to speak just now. Raise your hand to ask again.',
     ],
