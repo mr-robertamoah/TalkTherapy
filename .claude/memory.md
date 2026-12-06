@@ -43,7 +43,8 @@ Laravel Breeze · Pest 3 · MySQL 8 · Docker Compose · Mailpit (dev-only SMTP 
   history); `implementation_plan.md` is the current, reconciled source of truth; `features/` holds
   per-feature try-it-out docs.
 - `docker/` — `php/Dockerfile` + `entrypoint.sh`, `nginx/default.conf`, `queue/supervisord.conf`,
-  `reverb/supervisord.conf` + `entrypoint.sh`.
+  `reverb/supervisord.conf` + `entrypoint.sh` (all dev-only). `docker/prod/` is the production image (SCRUM-505):
+  one image, roles web/reverb/worker/scheduler/migrate, never migrates or generates a key on boot -- see its README.
 
 ## Common Commands
 

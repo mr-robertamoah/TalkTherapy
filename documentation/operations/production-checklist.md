@@ -327,6 +327,21 @@ Check every item before going live.
     safe to roll back with `--path=` before recording is live. `2026_12_22_100001` adds
     `sessions.recording_status_version` (unsigned big int, default 0, added last -- instant on MySQL 8, no table copy);
     rolling it back only loses the broadcast ordering counter.
+- [ ] **The production image (SCRUM-505, T4)** -- `docker/prod/`, see its `README.md`. Wherever it runs:
+  - Built **per environment**: `VITE_APP_URL`, `VITE_REVERB_APP_KEY` (= `REVERB_APP_KEY`), `VITE_REVERB_HOST` (the public
+    `ws.` host), `VITE_REVERB_PORT` (443), `VITE_REVERB_SCHEME` (`https`), `VITE_GOOGLE_API_KEY` are build args, compiled
+    into the JavaScript. A staging image must never be deployed to production.
+  - `APP_KEY` is set from the secrets: the container exits if it's empty and never generates one.
+  - `LOG_CHANNEL=stderr` (the image's default) or a stack including `stderr` -- never `single`/`daily`: `storage/logs`
+    is inside each container and lost on deploy.
+  - The shared database stores above are set: each container has its own `storage/framework`.
+  - Migrations run once per deploy from the `migrate` role (never on boot); the scheduler role runs in exactly one
+    container; the worker role's stop timeout is at least 75 s.
+  - `storage/app` is a volume mounted into `web`, `worker` and `scheduler`, owned by uid/gid 33 (`www-data`),
+    `ug+rwX,o-rwx`, setgid directories. The container doesn't run as root and refuses to start if it can't write there.
+  - `DB_HOST`/`DB_PORT` are the provider's (the start-up wait reads them, `DB_WAIT_TIMEOUT` default 60 s). For TLS to the
+    database, mount its CA file and set `MYSQL_ATTR_SSL_CA` to its path.
+  - `PHP_FPM_MAX_CHILDREN` (default 10) sized to the node's RAM.
 - [ ] **Session recording playback, retention and deletion (SCRUM-493):** one new env var, one migration, one new queue
   worker. **Before `RECORDING_ENABLED=true`, all of these must hold:**
   - [ ] **BLOCKING, tied to SCRUM-317:** `RECORDING_DOWNLOAD_HOSTS` (default `daily.co`) lists Daily's exact download
@@ -486,6 +501,10 @@ Check every item before going live.
   header**. A probe calling the app by IP address or an internal name gets a 400 (SCRUM-397). The
   alternative is to answer the probe at nginx or the load balancer. The Docker Compose healthcheck is
   file-based and unaffected.
+- [ ] **Production image (SCRUM-505):** `/up` is exempt from that inside the container -- its nginx hands the app
+  `APP_URL`'s host for exactly `/up`, so kamal-proxy's probe by container name or IP passes and still reports the app's
+  real state (500 while a migration is pending or the database is down). `/api/health/scheduler` and every other path
+  still need the public Host header. Reverb's container answers `GET /up` on its own port (8080).
 
 ## After changing any of these
 
@@ -497,6 +516,7 @@ Check every item before going live.
 
 - A link in an email (verification, password reset) opens on the public https host.
 - Verifying an email address works (no 403).
-- `curl -H 'Host: evil.example' https://<public host>/up` returns 400.
+- `curl -H 'Host: evil.example' https://<public host>/login` returns 400. (Not `/up`: in the production image `/up`
+  answers whatever the Host, by design -- SCRUM-505.)
 - The per-address limits key on real client addresses: the `Registration refused` warnings carry different
   `address` values, not one shared value. See `monitoring.md`.

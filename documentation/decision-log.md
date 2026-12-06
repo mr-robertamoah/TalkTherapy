@@ -17218,3 +17218,38 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **INFO.** `audio/x-m4a` added to `StreamsPrivateDocuments::INLINE_MEDIA_TYPES`, so it matches the chat allowlist.
   The webm/mp4 fixtures in `tests/Fixtures/uploads/` are real, generated with ffmpeg: about 1.2 KB of opus audio
   and 1.5 KB of h264 video.
+
+## SCRUM-505 (T4) -- the production Docker image (2026-12-06)
+
+- **Where.** `docker/prod/` (Dockerfile, `run`, `healthcheck`, nginx/PHP/php-fpm/supervisord config, README), plus a
+  root `.dockerignore`. The dev stack (`docker-compose.yml`, `docker/php|nginx|queue|reverb`) is untouched; the dev
+  image only copies `docker/php/*`, and was rebuilt with the new ignore file to confirm it still builds.
+- **Provider-agnostic.** The brief's DO specifics (port 25060, DO's CA) became generic: the start-up wait reads
+  `DB_HOST:DB_PORT`, and the CA is an optional mounted file named by `MYSQL_ATTR_SSL_CA` (config already reads it).
+- **`/up` vs `trustHosts`: fixed in nginx, not app code.** Verified the problem first: through the generic PHP path,
+  `/up` by container IP returned 400. The image's `location = /up` passes the app `APP_URL`'s host (written by `run` at
+  start, validated as a bare hostname), so a probe by any name gets 200, or the real 500 when a migration is pending or
+  the database is down. Nothing else is exempt (`/login` by IP still 400). Rejected: putting a container name in
+  `TRUSTED_HOSTS` (kamal-proxy's target name changes every deploy) and exempting `/up` in the middleware (app code for
+  an infrastructure concern). Consequence: the checklist's "evil Host" smoke test now uses `/login`.
+- **Everything runs as www-data**, nginx included (supervisord, nginx and php-fpm masters are non-root). Binding :80
+  relies on Docker's default `ip_unprivileged_port_start=0` (bridge networking, Kamal's default); documented, with the
+  `--sysctl` fallback. The code is root-owned and read-only to the app; only `storage/` and `bootstrap/cache` are
+  writable. The base image leaves `/var/www/html` at 1777, so it's reset to 0755 (otherwise www-data could create a
+  `.env` there). The container never chowns: the volume's ownership is set once on the host (T5), and `run` refuses
+  to start if it can't write.
+- **One supervisord for the three workers** (urgent+default, urgent, recordings), same command lines as dev, with no
+  scheduler (its own role). This matches the dev topology and the deployment plan ("same command lines in the worker
+  role"). A crashed worker restarts in place, there's one stop timeout, and the health check fails unless all three
+  are RUNNING. `stopwaitsecs=70` for all three, so a deploy waits out the 60 s jobs; a 600 s recording copy-in still
+  running is killed and retried (`--tries=5`). Giving it 610 s would make every worker deploy wait up to ten minutes.
+- **Composer runs in a stage built on the runtime's PHP base** (the composer binary copied from `composer:2.8.12`),
+  so `composer check-platform-reqs` checks the real extension set rather than the composer image's.
+- **Extensions:** pdo_mysql, gd, intl, zip, bcmath, pcntl, opcache, on top of the official image's built-ins. Not
+  exif (nothing calls it), sockets or redis (unused; Redis is T11).
+- **Timeouts:** PHP `max_execution_time` 90, php-fpm `request_terminate_timeout` 120 s, nginx `fastcgi_read_timeout`
+  125 s. Each layer is longer than the one inside it, so a slow request ends as a Laravel error rather than a 504.
+- **`optimize` on every start** of the long-running roles (not `migrate`), so the cached config always matches the
+  container's env and the event cache is never stale.
+- **Image size:** 655 MB uncompressed. A recursive `chown` of the code added a duplicate 105 MB layer (764 MB) and
+  was dropped: `COPY` already makes the code root-owned.
