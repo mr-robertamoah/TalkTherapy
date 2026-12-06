@@ -18,6 +18,10 @@ use Illuminate\Support\Facades\Schema;
 // SCRUM-504 review (L3): also run on MySQL in CI (the mysql-stores group in the CI workflow's MySQL job).
 pest()->group('mysql-stores');
 
+// The CI MySQL job doesn't build the frontend, so the page requests here must not need the Vite manifest -- they
+// test where the session and maintenance state are stored, not the page itself.
+beforeEach(fn () => $this->withoutVite());
+
 function sdsUseDatabaseStores(): void
 {
     config([
