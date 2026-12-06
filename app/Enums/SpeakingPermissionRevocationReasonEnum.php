@@ -20,4 +20,7 @@ enum SpeakingPermissionRevocationReasonEnum: string
     // SCRUM-497: an automatic rejoin carried the floor to the new join row (CarryForwardSpeakingGrantAction), or closed
     // another grant the person still had open beside the one it carried.
     case rejoined = 'REJOINED';
+    // SCRUM-497 (review M1): its holder left the call (LeaveVideoSessionAction), so a later forged "rejoin" has
+    // nothing to carry.
+    case left = 'LEFT';
 }

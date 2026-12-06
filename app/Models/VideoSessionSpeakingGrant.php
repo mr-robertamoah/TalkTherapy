@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -49,6 +50,34 @@ class VideoSessionSpeakingGrant extends Model
     public function isActive(): bool
     {
         return is_null($this->revoked_at);
+    }
+
+    // SCRUM-497 (review): the one idle rule -- the idle sweep, a revoke's re-check, the rejoin's carry, the join payload
+    // and the resume all ask these, so they agree on the boundary (a grant exactly at the cutoff is idle).
+    //
+    // When the idle clock started: the last activity ping, or the grant itself before the first one.
+    public function idleSince(): Carbon
+    {
+        return $this->last_activity_at ?? $this->granted_at;
+    }
+
+    // Grants whose clock started at or before this are idle now.
+    public static function idleCutoff(): Carbon
+    {
+        return now()->subSeconds((int) config('video.speaking_grant_idle_timeout'));
+    }
+
+    public function isIdleAt(Carbon $cutoff): bool
+    {
+        return $this->idleSince()->lessThanOrEqualTo($cutoff);
+    }
+
+    // Seconds left before the sweep may take it (0 once idle).
+    public function secondsUntilIdle(): int
+    {
+        $cutoff = self::idleCutoff();
+
+        return $this->isIdleAt($cutoff) ? 0 : (int) $cutoff->diffInSeconds($this->idleSince());
     }
 
     // TT-3.2f-f/h's own "is this participant currently granted?" lookup -- mirrors

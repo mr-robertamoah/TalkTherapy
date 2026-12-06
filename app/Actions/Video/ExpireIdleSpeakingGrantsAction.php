@@ -21,7 +21,9 @@ class ExpireIdleSpeakingGrantsAction extends Action
     public function execute(): void
     {
         $timeout = (int) config('video.speaking_grant_idle_timeout');
-        $cutoff = now()->subSeconds($timeout);
+        // SCRUM-497 (review): the shared idle rule (VideoSessionSpeakingGrant::idleCutoff()/isIdleAt()); the query
+        // below is its SQL form.
+        $cutoff = VideoSessionSpeakingGrant::idleCutoff();
         // SCRUM-496 (security review L1): a grant this far past its idle deadline has been skipped
         // for a busy lock run after run, so the sweep waits for the lock (its usual short wait) rather
         // than skipping it again; if that wait times out too, the next run tries again (a join holds the
@@ -47,7 +49,7 @@ class ExpireIdleSpeakingGrantsAction extends Action
                     $userId = (int) $grant->videoSessionParticipant->participant_id;
                     $expire = fn () => $revoke->revokeGrant($grant, SpeakingPermissionRevocationReasonEnum::idle_auto_expiry, idleCutoff: $cutoff);
 
-                    if (($grant->last_activity_at ?? $grant->granted_at)->lessThanOrEqualTo($overdueCutoff)) {
+                    if ($grant->isIdleAt($overdueCutoff)) {
                         VideoJoinLock::run($sessionId, $userId, $expire);
                     } elseif (! VideoJoinLock::attempt($sessionId, $userId, $expire)) {
                         Log::warning('Skipped expiring an idle speaking grant: the member is joining the video call. Retrying next run.', [
