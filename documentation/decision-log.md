@@ -16863,8 +16863,8 @@ A client can let counsellors offer to help a private individual therapy. **User 
   access, never the preview). 8: an unknown session type shows "None chosen", never the stored value. 9: one shared
   `offers.story_hidden` for the card and the preview. 10: while the guardian's block keeps the therapy private, the edit
   form offers only "Paid" (a free therapy is forced public). 12: each switch is linked to its hint paragraphs with
-  `aria-describedby`. 11 and 13 had no detail in the request ("optional; skip if fiddly" and "add a comment") -- not
-  applied; to be confirmed.
+  `aria-describedby`. 11 (moving the one-row ranking scorer onto `PreferenceRanking`) and 13 (a comment that the
+  section's total comes from the first load) were optional and are skipped.
 - **Security I1 (the name can identify the client):** covered by the form's hint, "Counsellors see the therapy's name, so
   choose one that doesn't say who you are." No change.
 - **Security I3 (audit counsellors' preview reads):** the only read-audit pattern is `RecordAdminContentReadAction`, which
