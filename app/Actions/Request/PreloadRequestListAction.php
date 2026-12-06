@@ -34,7 +34,8 @@ class PreloadRequestListAction extends Action
         // (TherapyMiniResource) -- for the admin queue, where most rows are about someone else.
         $withCounsellor = fn (MorphTo $morph) => $morph->morphWith([
             Counsellor::class => ['user', 'avatarFile'],
-            Therapy::class => ['counsellor.user', 'counsellor.avatarFile'],
+            // SCRUM-499: and its client (RequestResource's masking reads `addedby` on every therapy row).
+            Therapy::class => ['addedby', 'counsellor.user', 'counsellor.avatarFile'],
         ]);
         $rows->load(['from' => $withCounsellor, 'to' => $withCounsellor, 'for' => $withCounsellor]);
         $therapies = new Collection($rows->pluck('for')->filter(fn ($for) => $for instanceof Therapy)->unique(fn (Therapy $therapy) => spl_object_id($therapy))->values()->all());
