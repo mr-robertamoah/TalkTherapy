@@ -17091,3 +17091,27 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   -10.0 LUFS, true peak -1.4 dBFS, mean -11.0 dB; 003 (`gentle_keys`) -10.0 LUFS, -1.6 dBFS, mean -12.4 dB; 004
   (`soft_guitar`) -10.0 LUFS, -1.2 dBFS, mean -12.8 dB. The 20-second WAV samples of each style all measure
   -9.9 to -10.1 LUFS with true peaks of -1.5 to -1.7 dBFS.
+
+---
+
+## SCRUM-504 (T10) -- shared database stores for sessions, cache, locks and maintenance mode (2026-12-06)
+
+- **Session table.** `config('session.table')` reads `SESSION_TABLE`, default `http_sessions` (the domain `sessions`
+  table is therapy sessions). The migration (`2026_12_22_100005`) hard-codes `http_sessions` rather than reading the
+  config, so a changed `SESSION_TABLE` can never make it -- or its rollback -- touch another table.
+- **Scheduler store.** A new store `scheduler_database` (tables `scheduler_cache` / `scheduler_cache_locks`) next to
+  the existing file store `scheduler`. `SCHEDULER_CACHE_STORE` still defaults to `scheduler` (file): the real
+  `.env.docker` doesn't set it, so changing the default would have switched the running dev stack (and its video
+  join locks and once-only keys) over on pull. Production sets `scheduler_database`.
+- **Maintenance store.** `APP_MAINTENANCE_STORE` now defaults to `scheduler_database`, not `database`: `deploy.sh`
+  runs `cache:clear` (default store) while the site is down, which would delete the "down" flag and bring the site
+  back mid-deploy. The scheduler store is already the one `cache:clear` leaves alone. Driver default stays `file`.
+- **Default database store.** Table names fixed (`cache` / `cache_locks`, explicit `lock_table`), no `DB_CACHE_*`
+  env knobs: the migrations create those names, so an env override would point at a table that doesn't exist.
+- **`onOneServer()` on every scheduled task** (34), not only the every-minute ones the plan listed: a daily task run
+  twice by two overlapping scheduler containers sends its emails twice too. Existing `withoutOverlapping` kept.
+- **Local defaults unchanged.** `.env.example` / `.env.docker.example` keep the file stores active (matching the
+  real env files) and gain `SESSION_TABLE=http_sessions` plus a commented block with the shared-container values.
+  The production values are in the production checklist.
+- **Lock tests.** `tests/Unit/VideoJoinLockTest.php` now runs each case on the array store and on
+  `scheduler_database`; the new `SharedDatabaseStoresTest` covers owner-checked release on both database stores.

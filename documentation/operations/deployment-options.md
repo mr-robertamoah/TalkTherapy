@@ -82,6 +82,8 @@ providers only at the edges.**
 3. **Legal review (T15)** of where data may be hosted (section 8).
 4. **Shared stores (T10) before the first Kamal deploy.** With separate, replaceable containers, file
    sessions and caches break (section 2), and the session table name clashes with a domain table.
+   **In review (SCRUM-504):** the code, migrations and switch-over notes are in; each environment still has to
+   set the values (production checklist, "Shared database stores").
 
 **Ranked options (details in sections 3 and 10):**
 
@@ -104,9 +106,9 @@ From `docker-compose.yml`, `docker/`, `scripts/deploy.sh`, `.env.docker.example`
 | Queue | `QUEUE_CONNECTION=database`; `queue:work --queue=urgent,default` + an `urgent`-only worker, `--timeout=60` | Same command lines in the `worker` role. Container stop timeout **≥ 70 s** (longer than the 60 s job timeout). Alert on restart loops: an urgent ring's time-to-live is 120 s. |
 | Scheduler | `schedule:work` in the `queue` container | **Exactly one** `scheduler` role container. The old one is stopped before the new one starts. |
 | Websockets | Reverb, one process, port 8081, reached via the same host | Its own Kamal role on **`ws.<domain>`** (a DO load balancer can't route by path). The app broadcasts to Reverb over the internal Docker network, not through Cloudflare. `ext-uv` is optional until about 800 connections (stream_select is limited to 1,024 open files). |
-| Sessions / cache | `SESSION_DRIVER=file`, `CACHE_DRIVER=file`, scheduler file store (SCRUM-373) | **Not OK under Kamal**, even on one Droplet: every deploy replaces the containers, which have no shared filesystem for `storage/framework`. That would: <br>• log everyone out;<br>• reset rate limiters (sign-up and urgent-help limits);<br>• lose the scheduler's once-only keys, so reminders are re-sent;<br>• stop `queue:restart` / `reverb:restart` signals (cache keys) reaching the other containers;<br>• make `onOneServer()` useless while two containers overlap.<br>**Database stores are a launch prerequisite (T10).** |
-| Sessions table | `config/session.php:88` hard-codes `'table' => 'sessions'`. The domain `sessions` table (therapy sessions, `2024_03_25_082120`) has that name. No cache or cache_locks migrations exist. | T10: an env-driven session table (`SESSION_TABLE=http_sessions`) and its migration; `cache` and `cache_locks` migrations; a **separate table** for the scheduler store (for example `scheduler_cache`), so `cache:clear` on the default store leaves the once-only keys alone. |
-| Maintenance mode | `artisan down` writes a file in `storage/framework` | With several containers, the file reaches only one. Use `APP_MAINTENANCE_DRIVER=cache` with `APP_MAINTENANCE_STORE=database` (already in `config/app.php`; needs T10), or proxy-level maintenance (section 6.4). |
+| Sessions / cache | `SESSION_DRIVER=file`, `CACHE_DRIVER=file`, scheduler file store (SCRUM-373) | **Not OK under Kamal**, even on one Droplet: every deploy replaces the containers, which have no shared filesystem for `storage/framework`. That would: <br>• log everyone out;<br>• reset rate limiters (sign-up and urgent-help limits);<br>• lose the scheduler's once-only keys, so reminders are re-sent;<br>• stop `queue:restart` / `reverb:restart` signals (cache keys) reaching the other containers;<br>• make `onOneServer()` useless while two containers overlap.<br>**Database stores are a launch prerequisite (T10).** SCRUM-504 (in review) adds them: `CACHE_STORE=database`, `SESSION_DRIVER=database`, `SCHEDULER_CACHE_STORE=scheduler_database`. |
+| Sessions table | `config/session.php:88` hard-codes `'table' => 'sessions'`. The domain `sessions` table (therapy sessions, `2024_03_25_082120`) has that name. No cache or cache_locks migrations exist. | T10: an env-driven session table (`SESSION_TABLE=http_sessions`) and its migration; `cache` and `cache_locks` migrations; a **separate table** for the scheduler store (for example `scheduler_cache`), so `cache:clear` on the default store leaves the once-only keys alone. **Done in SCRUM-504 (in review):** `config('session.table')` reads `SESSION_TABLE` (default `http_sessions`); migrations `2026_12_22_100005`-`100007` create `http_sessions`, `cache` / `cache_locks` and `scheduler_cache` / `scheduler_cache_locks` (store `scheduler_database`). |
+| Maintenance mode | `artisan down` writes a file in `storage/framework` | With several containers, the file reaches only one. Use `APP_MAINTENANCE_DRIVER=cache` with `APP_MAINTENANCE_STORE=scheduler_database` (SCRUM-504; now the default store when unset -- not `database`, which the deploy's `cache:clear` empties while the site is down), or proxy-level maintenance (section 6.4). |
 | Health check | `health: '/up'` in `bootstrap/app.php`; `trustHosts` (SCRUM-397) applies to `/up` too | kamal-proxy probes the container by its internal address, so the Host header won't be `APP_URL`'s host. The probe will probably fail (rejected host). Fix and verify in T5: an nginx `location = /up` that sets `HTTP_HOST` to the public host before php-fpm, or the internal hostname in `TRUSTED_HOSTS` (the checklist allows bare non-serving names). |
 | Redis | Not used (no predis, no phpredis) | Not needed at launch or at 10× with database stores. Only for Reverb horizontal scaling (T11). |
 | Files | Local disks: `public`, plus four private disks under `storage/app/private`; no S3 package | A **persistent volume for all of `storage/app`** (public and private), mounted in **both** the web and the worker/scheduler roles, because scheduled jobs delete expired private files. A separate worker Droplet at 10× needs object storage first (T12). |
@@ -387,7 +389,7 @@ The current `docker/` images are dev images. T4 must:
   - A dedicated `scheduler` role with one container. Kamal stops the old container before starting the new
     one for non-proxied roles (confirm in T5). Set its stop timeout so a running minute finishes.
   - T10 also adds `->onOneServer()` (with the shared database cache) to every every-minute task that lacks
-    it: `notify-starting-sessions`, `broadcast-started-sessions-and-discussions`,
+    it (**done in SCRUM-504, in review: every scheduled task now has it**, not only the every-minute ones): `notify-starting-sessions`, `broadcast-started-sessions-and-discussions`,
     `notify-starting-discussions`, both `guardian-video-consent-*` reminders, `sweep-help-requests`,
     `scheduler-heartbeat` and `expire-idle-speaking-grants`. An accidental overlap then can't double-send.
   - Add `schedule:interrupt` to the post-deploy hook.
@@ -403,8 +405,8 @@ The current `docker/` images are dev images. T4 must:
      - post-deploy: `queue:restart` and `schedule:interrupt`. These work only once the cache is shared
        (T10).
   2. **Maintenance**, for breaking or slow data migrations (for example SCRUM-437, SCRUM-467). **Use the
-     cache maintenance driver:** `APP_MAINTENANCE_DRIVER=cache`, `APP_MAINTENANCE_STORE=database` (keys
-     already in `config/app.php`; needs T10).
+     cache maintenance driver:** `APP_MAINTENANCE_DRIVER=cache`, `APP_MAINTENANCE_STORE=scheduler_database` (keys
+     in `config/app.php`; tables from T10 / SCRUM-504).
      - `artisan down --retry=60` from a one-off container sets the flag in the database, so **every** web
        container returns 503.
      - Stop the `worker` and `scheduler` roles (`kamal app stop --roles=worker,scheduler`) so nothing
@@ -676,7 +678,8 @@ long-lived IAM keys.
 3. **T3:** infrastructure as code (project, VPC, Droplets, Volume, Cloud Firewall, MySQL, Cloudflare,
    R2).
 4. **T10:** shared database stores (session table rename, cache, cache_locks, scheduler table, maintenance
-   driver, `onOneServer`).
+   driver, `onOneServer`). In review (SCRUM-504); switching an existing environment is in the production
+   checklist (everyone is signed out once).
 5. **T4:** production image. **T5:** Kamal config. **T6:** the Actions workflow.
 6. **T7:** staging behind Cloudflare Access. Run the full production checklist on it, including the
    video-provider checklist and the real-device push test.
@@ -754,7 +757,7 @@ long-lived IAM keys.
 | T2 | Spike: DO Managed MySQL compatibility | All 17 triggers, `sql_require_primary_key`, full `migrate` + tests, a trigger dump restored as a non-SUPER user (DEFINER), `--set-gtid-purged=OFF`, PITR fork keeps the triggers, migrator/runtime grants; fix the README trigger list. |
 | — | HA decision (before 30 Nov 2026) | Create the production cluster on Standard Edition now if a standby may ever be wanted; otherwise record the Advanced Edition / RDS path. |
 | T3 | Infrastructure as code | OpenTofu: DO project, VPC, Droplets, Volume, Cloud Firewall, MySQL (maintenance window), Cloudflare DNS and settings, R2 buckets and locks; state off CI. |
-| T10 | Shared database stores (launch prerequisite) | Env-driven `SESSION_TABLE=http_sessions` + migration; `cache` and `cache_locks` migrations; a separate `scheduler_cache` table for the scheduler store; `CACHE_STORE=database`, `SESSION_DRIVER=database`, `APP_MAINTENANCE_DRIVER=cache`; `onOneServer()` on every every-minute task. |
+| T10 | Shared database stores (launch prerequisite) -- **in review (SCRUM-504)** | Env-driven `SESSION_TABLE=http_sessions` + migration; `cache` and `cache_locks` migrations; a separate `scheduler_cache` table for the scheduler store; `CACHE_STORE=database`, `SESSION_DRIVER=database`, `APP_MAINTENANCE_DRIVER=cache`; `onOneServer()` on every every-minute task. |
 | T4 | Production Docker image | Env-driven DB wait (port 25060), no `key:generate`, no migrate or seed on boot, nginx + php-fpm in one container on :80 (or FrankenPHP), opcache, COPY code, pinned composer, `pm.max_children`, 12M upload limits, stdout logs + rotation, `optimize` at start, DO CA + `MYSQL_ATTR_SSL_CA`, per-environment `VITE_*` builds. |
 | T5 | Kamal configuration | Roles web / reverb (`ws.`) / worker / scheduler; Volume mounts in web, worker and scheduler; `forward_headers: true`; pre-deploy migrate (migrator user); maintenance mode; worker stop ≥ 70 s; `/up` vs `trustHosts` fix; Reverb health check and >10-minute socket test; `kamal rollback`. |
 | T6 | GitHub Actions deploy | Per-environment builds; Environments with branch rules; Tailscale OIDC; `packages: read` on deploy; branch guard; Reverb excluded from routine deploys; disable `main.yml` at cut-over. |
