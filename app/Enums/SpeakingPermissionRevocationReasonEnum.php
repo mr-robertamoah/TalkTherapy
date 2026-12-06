@@ -17,4 +17,7 @@ enum SpeakingPermissionRevocationReasonEnum: string
     case participant_removed = 'PARTICIPANT_REMOVED';
     // SCRUM-329: an under-18's guardians' consent no longer lets them speak (watch only, or withdrawn).
     case guardian_consent = 'GUARDIAN_CONSENT';
+    // SCRUM-497: an automatic rejoin carried the floor to the new join row (CarryForwardSpeakingGrantAction), or closed
+    // another grant the person still had open beside the one it carried.
+    case rejoined = 'REJOINED';
 }

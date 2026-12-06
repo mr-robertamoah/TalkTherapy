@@ -1,0 +1,27 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    // SCRUM-497: the grant an automatic rejoin carried this one forward from (CarryForwardSpeakingGrantAction), so a
+    // floor kept across several rejoins traces back to the counsellor's original grant. Null for a grant a counsellor
+    // gave. Short constraint name: the generated one passes MySQL's 64-character limit.
+    public function up(): void
+    {
+        Schema::table('video_session_speaking_grants', function (Blueprint $table) {
+            $table->foreignId('carried_from_grant_id')->nullable()->after('video_session_participant_id')
+                ->constrained('video_session_speaking_grants', indexName: 'vssg_carried_from_fk');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::table('video_session_speaking_grants', function (Blueprint $table) {
+            $table->dropForeign('vssg_carried_from_fk');
+            $table->dropColumn('carried_from_grant_id');
+        });
+    }
+};

@@ -203,6 +203,9 @@ class RevokeSpeakingPermissionAction extends Action
                 SpeakingPermissionRevocationReasonEnum::participant_removed => true,
                 // SCRUM-329: the caller takes them out of the call instead (RemovePersonFromLiveCallsAction).
                 SpeakingPermissionRevocationReasonEnum::guardian_consent => false,
+                // SCRUM-497: never sent here -- the carry closes grants locally, with no provider call. Kept open if it
+                // ever is, the safe way round.
+                SpeakingPermissionRevocationReasonEnum::rejoined => false,
             };
         }
     }
