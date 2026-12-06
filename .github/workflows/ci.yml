@@ -188,7 +188,8 @@ jobs:
         # By group, not by name, and --fail-on-empty-test-suite: a renamed test can never leave this
         # job green while running nothing.
         # mysql-json (SCRUM-113): the preference ranking's MySQL-only JSON_TABLE branch.
-        run: vendor/bin/pest --configuration=phpunit.mysql.xml --group=mysql-triggers,mysql-json --fail-on-empty-test-suite
+        # mysql-stores (SCRUM-504): the database session, cache, lock and maintenance stores production uses.
+        run: vendor/bin/pest --configuration=phpunit.mysql.xml --group=mysql-triggers,mysql-json,mysql-stores --fail-on-empty-test-suite
 
   build-frontend:
     name: Build frontend (Vite)

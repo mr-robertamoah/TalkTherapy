@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Alert\BroadcastStartedSessionsAndDiscussionsAction;
+use App\Actions\Cache\PruneExpiredDatabaseCacheAction;
 use App\Actions\Counsellor\PurgeExpiredSoftDeletedCounsellorsAction;
 use App\Actions\CounsellorVerification\RecordEndedCounsellorVerificationsAction;
 use App\Actions\CounsellorVerification\SendCounsellorVerificationRemindersAction;
@@ -61,6 +62,13 @@ use Illuminate\Support\Facades\Schedule;
 //
 // SCRUM-378: every schedule has a name, so it can take withoutOverlapping()/onOneServer() later
 // without first changing its lock key, and so `schedule:list` reads as a list of jobs.
+//
+// SCRUM-504 (T10): every schedule runs onOneServer(), so two scheduler containers overlapping during a
+// deploy (or a second node) can't run -- or double-send -- the same minute's task. It only holds across
+// containers when SCHEDULER_CACHE_STORE is a shared store (scheduler_database). A new schedule takes it too.
+// SCRUM-504 review: every withoutOverlapping() has an expiry a little above the task's longest realistic
+// run, never the 24-hour default -- in a database store a killed scheduler's lock outlives the container
+// (the deploy also runs `schedule:clear-cache` once the old scheduler has stopped).
 Schedule::useCache(config('cache.scheduler_store'));
 
 // SCRUM-248: resolve org charges whose Paystack webhook never arrived. A command (not a closure) so it
@@ -112,7 +120,7 @@ Schedule::command('recordings:sweep')
     ->onFailure(fn () => Log::error('The session recording retention sweep failed.'));
 
 // SCRUM-373: proof of life for /health/scheduler (SchedulerHealthController).
-Schedule::call(fn () => SchedulerHeartbeat::beat())->name('scheduler-heartbeat')->everyMinute();
+Schedule::call(fn () => SchedulerHeartbeat::beat())->name('scheduler-heartbeat')->everyMinute()->onOneServer();
 
 // SCRUM-427: confirmed new emails become the account's once their wait is over (unless stopped meanwhile).
 Schedule::call(fn () => ApplyDueEmailChangesAction::new()->execute())->name('apply-due-email-changes')->everyMinute()
@@ -123,11 +131,11 @@ Schedule::call(fn () => ApplyDueTwoFactorResetsAction::new()->execute())->name('
     ->withoutOverlapping(10)->onOneServer()
     ->onFailure(fn () => Log::error('The two-factor reset sweep failed.'));
 
-Schedule::call(fn () => NotifyParticipantsOfStartingSessionsAction::new()->execute())->name('notify-starting-sessions')->everyFiveMinutes();
+Schedule::call(fn () => NotifyParticipantsOfStartingSessionsAction::new()->execute())->name('notify-starting-sessions')->everyFiveMinutes()->onOneServer();
 
-Schedule::call(fn () => FailUnheldSessionsAction::new()->execute())->name('fail-unheld-sessions')->everyFourHours();
+Schedule::call(fn () => FailUnheldSessionsAction::new()->execute())->name('fail-unheld-sessions')->everyFourHours()->onOneServer();
 // SCRUM-33: help requests nobody answered expire; help chats past their time end.
-Schedule::call(fn () => SweepHelpRequestsAction::new()->execute())->name('sweep-help-requests')->everyMinute()->withoutOverlapping(5)
+Schedule::call(fn () => SweepHelpRequestsAction::new()->execute())->name('sweep-help-requests')->everyMinute()->withoutOverlapping(5)->onOneServer()
     ->onFailure(fn () => Log::error('The urgent help sweep failed.'));
 // SCRUM-32 (TT-4.3b): safety flags nobody has acknowledged re-alert the super administrators (the delayed
 // job's backstop; nothing while the feature is off).
@@ -148,32 +156,42 @@ Schedule::call(fn () => PruneNotificationsAction::new()->execute())->name('prune
 Schedule::call(fn () => ClearOldSessionPinsAction::new()->execute())->name('clear-old-session-pins')->dailyAt('02:45')->withoutOverlapping(60)->onOneServer()
     ->onFailure(fn () => Log::error('The session pin retention sweep failed.'));
 
-Schedule::call(fn () => BroadcastStartedSessionsAndDiscussionsAction::new()->execute())->name('broadcast-started-sessions-and-discussions')->everyMinute();
+// SCRUM-504 review: expired rows in the database cache stores' tables (cache, scheduler_cache and their
+// locks), which the stores never delete themselves. Tables that don't exist are skipped.
+Artisan::command('cache:prune-database', function () {
+    $this->info(json_encode(PruneExpiredDatabaseCacheAction::new()->execute()));
+})->purpose('Delete expired rows from the database cache stores\' tables');
 
-Schedule::call(fn () => NotifyParticipantsOfStartingDiscussionsAction::new()->execute())->name('notify-starting-discussions')->everyMinute();
+Schedule::command('cache:prune-database')->name('prune-database-cache')->dailyAt('03:30')
+    ->withoutOverlapping(30)->onOneServer()
+    ->onFailure(fn () => Log::error('The database cache prune failed.'));
 
-Schedule::call(fn () => FailUnheldDiscussionsAction::new()->execute())->name('fail-unheld-discussions')->everyFourHours();
+Schedule::call(fn () => BroadcastStartedSessionsAndDiscussionsAction::new()->execute())->name('broadcast-started-sessions-and-discussions')->everyMinute()->onOneServer();
 
-Schedule::call(fn () => ClearVisitorsAction::new()->execute())->name('clear-visitors')->dailyAt('00:01');
+Schedule::call(fn () => NotifyParticipantsOfStartingDiscussionsAction::new()->execute())->name('notify-starting-discussions')->everyMinute()->onOneServer();
 
-Schedule::call(fn () => SendVisitorsStatusToSuperAdminAction::new()->execute())->name('send-visitors-status')->dailyAt('0:00');
+Schedule::call(fn () => FailUnheldDiscussionsAction::new()->execute())->name('fail-unheld-discussions')->everyFourHours()->onOneServer();
 
-Schedule::call(fn () => PurgeExpiredSoftDeletedCounsellorsAction::new()->execute())->name('purge-deleted-counsellors')->dailyAt('01:00');
+Schedule::call(fn () => ClearVisitorsAction::new()->execute())->name('clear-visitors')->dailyAt('00:01')->onOneServer();
+
+Schedule::call(fn () => SendVisitorsStatusToSuperAdminAction::new()->execute())->name('send-visitors-status')->dailyAt('0:00')->onOneServer();
+
+Schedule::call(fn () => PurgeExpiredSoftDeletedCounsellorsAction::new()->execute())->name('purge-deleted-counsellors')->dailyAt('01:00')->onOneServer();
 
 // SCRUM-367: closed accounts' personal details, after the retention period.
-Schedule::call(fn () => AnonymiseClosedAccountsAction::new()->execute())->name('anonymise-closed-accounts')->dailyAt('01:30')->withoutOverlapping()->onOneServer();
+Schedule::call(fn () => AnonymiseClosedAccountsAction::new()->execute())->name('anonymise-closed-accounts')->dailyAt('01:30')->withoutOverlapping(120)->onOneServer();
 
-Schedule::call(fn () => SendCompensationRequestExpiryRemindersAction::new()->execute())->name('compensation-request-expiry-reminders')->dailyAt('02:00');
+Schedule::call(fn () => SendCompensationRequestExpiryRemindersAction::new()->execute())->name('compensation-request-expiry-reminders')->dailyAt('02:00')->onOneServer();
 
-Schedule::call(fn () => ExpireStaleCompensationRequestsAction::new()->execute())->name('expire-stale-compensation-requests')->dailyAt('02:15');
+Schedule::call(fn () => ExpireStaleCompensationRequestsAction::new()->execute())->name('expire-stale-compensation-requests')->dailyAt('02:15')->onOneServer();
 
-Schedule::call(fn () => SettleDueOrganizationInvoicesAction::new()->execute())->name('settle-due-organization-invoices')->dailyAt('03:00');
+Schedule::call(fn () => SettleDueOrganizationInvoicesAction::new()->execute())->name('settle-due-organization-invoices')->dailyAt('03:00')->onOneServer();
 
-Schedule::call(fn () => SendGuardianVideoConsentRemindersAction::new()->execute(VideoConsentReminderWindowEnum::day_before))->name('guardian-video-consent-day-before')->dailyAt('08:00');
+Schedule::call(fn () => SendGuardianVideoConsentRemindersAction::new()->execute(VideoConsentReminderWindowEnum::day_before))->name('guardian-video-consent-day-before')->dailyAt('08:00')->onOneServer();
 
-Schedule::call(fn () => SendGuardianVideoConsentRemindersAction::new()->execute(VideoConsentReminderWindowEnum::hour_before))->name('guardian-video-consent-hour-before')->everyFiveMinutes();
+Schedule::call(fn () => SendGuardianVideoConsentRemindersAction::new()->execute(VideoConsentReminderWindowEnum::hour_before))->name('guardian-video-consent-hour-before')->everyFiveMinutes()->onOneServer();
 
-Schedule::call(fn () => DeleteExpiredIdentityDocumentsAction::new()->execute())->name('delete-expired-identity-documents')->dailyAt('04:00');
+Schedule::call(fn () => DeleteExpiredIdentityDocumentsAction::new()->execute())->name('delete-expired-identity-documents')->dailyAt('04:00')->onOneServer();
 
 // SCRUM-338: counsellor verification documents past their retention window.
 // Each deletion is logged (devops review): the files can't be restored, so the log is the trail.
@@ -181,40 +199,40 @@ Schedule::call(function () {
     LicenseService::new()->applyDocumentRetention()->each(
         fn (array $item) => Log::info('License documents removed under the retention policy.', $item)
     );
-})->name('delete-expired-license-documents')->dailyAt('04:15')
+})->name('delete-expired-license-documents')->dailyAt('04:15')->onOneServer()
     ->onFailure(fn () => Log::error('The license document retention sweep failed.'));
 
 // SCRUM-359: tells people whose suspension reached its end. Enforcement never waits for this --
 // a suspension stops applying the moment its end passes (Suspension::scopeActive).
 Schedule::call(fn () => SuspensionService::new()->endExpiredSuspensions())
-    ->name('end-expired-suspensions')->everyFiveMinutes()->withoutOverlapping(10)
+    ->name('end-expired-suspensions')->everyFiveMinutes()->withoutOverlapping(10)->onOneServer()
     ->onFailure(fn () => Log::error('The suspension expiry sweep failed.'));
 
 // SCRUM-381: a safeguarding exception stops applying the moment its end passes
 // (SafeguardingException::scopeActive); this records the end and, with still no guardian, pauses the
 // minor's therapy again with the usual notices. Every minute, so the notices follow closely.
 Schedule::call(fn () => SafeguardingExceptionService::new()->endExpiredExceptions())
-    ->name('end-expired-safeguarding-exceptions')->everyMinute()->withoutOverlapping(10)
+    ->name('end-expired-safeguarding-exceptions')->everyMinute()->withoutOverlapping(10)->onOneServer()
     ->onFailure(fn () => Log::error('The safeguarding exception expiry sweep failed.'));
 
 // SCRUM-381: the heads-up three days before an exception runs out (once per exception).
 Schedule::call(fn () => SafeguardingExceptionService::new()->sendExpiryReminders())
-    ->name('safeguarding-exception-expiry-reminders')->hourly()->withoutOverlapping(30)
+    ->name('safeguarding-exception-expiry-reminders')->hourly()->withoutOverlapping(30)->onOneServer()
     ->onFailure(fn () => Log::error('The safeguarding exception reminder sweep failed.'));
 
 // SCRUM-31: a counsellor's verification stops counting the moment it ends (Counsellor::
 // verificationState()); these send the reminders before it ends (once per window) and record, and
 // tell them, when it has. Daily: the windows are days long.
 Schedule::call(fn () => SendCounsellorVerificationRemindersAction::new()->execute())
-    ->name('counsellor-verification-reminders')->dailyAt('05:00')->withoutOverlapping(30)
+    ->name('counsellor-verification-reminders')->dailyAt('05:00')->withoutOverlapping(30)->onOneServer()
     ->onFailure(fn () => Log::error('The counsellor verification reminder sweep failed.'));
 Schedule::call(fn () => RecordEndedCounsellorVerificationsAction::new()->execute())
-    ->name('record-ended-counsellor-verifications')->dailyAt('05:15')->withoutOverlapping(30)
+    ->name('record-ended-counsellor-verifications')->dailyAt('05:15')->withoutOverlapping(30)->onOneServer()
     ->onFailure(fn () => Log::error('The ended counsellor verification sweep failed.'));
 
 // TT-3.2f-h/SCRUM-325: every minute, not every five -- with the 5-minute default timeout, a
 // five-minute sweep would let an idle grant linger for up to ~10 minutes.
-Schedule::call(fn () => ExpireIdleSpeakingGrantsAction::new()->execute())->name('expire-idle-speaking-grants')->everyMinute()->withoutOverlapping();
+Schedule::call(fn () => ExpireIdleSpeakingGrantsAction::new()->execute())->name('expire-idle-speaking-grants')->everyMinute()->withoutOverlapping(5)->onOneServer();
 
 // SCRUM-353: the seeded "Chat Demo" sessions and discussion are created live (now - 10 min to
 // now + 1 hour), so an hour after seeding their end time has passed and the demo chat pages have

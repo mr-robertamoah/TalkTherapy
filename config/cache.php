@@ -37,6 +37,9 @@ return [
     // SCRUM-373: the scheduler's own store -- its once-only keys (reminders sent, sessions announced)
     // and its heartbeat. Separate from the default store so the deploy's `cache:clear` (which only
     // clears the default store) doesn't make every reminder due in the next 30 minutes go out again.
+    // SCRUM-504 (T10): also the scheduler's onOneServer()/withoutOverlapping() locks and VideoJoinLock.
+    // "scheduler" (file) only works where every container shares storage/ (local Docker); with
+    // replaceable containers or several hosts use "scheduler_database".
     'scheduler_store' => env('SCHEDULER_CACHE_STORE', 'scheduler'),
 
     'stores' => [
@@ -45,6 +48,16 @@ return [
             'driver' => 'file',
             'path' => storage_path('framework/cache/scheduler'),
             'lock_path' => storage_path('framework/cache/scheduler'),
+        ],
+
+        // SCRUM-504 (T10): the shared scheduler store -- its own tables, so `cache:clear` on the default
+        // store leaves the once-only keys, locks and the maintenance flag alone.
+        'scheduler_database' => [
+            'driver' => 'database',
+            'connection' => null,
+            'table' => 'scheduler_cache',
+            'lock_connection' => null,
+            'lock_table' => 'scheduler_cache_locks',
         ],
 
         'apc' => [
@@ -58,9 +71,10 @@ return [
 
         'database' => [
             'driver' => 'database',
-            'table' => 'cache',
             'connection' => null,
+            'table' => 'cache',
             'lock_connection' => null,
+            'lock_table' => 'cache_locks',
         ],
 
         'file' => [
@@ -121,5 +135,15 @@ return [
     */
 
     'prefix' => env('CACHE_PREFIX', Str::slug(env('APP_NAME', 'laravel'), '_').'_cache_'),
+
+    // SCRUM-504 review: the rate limiters' store (null = the default store). Production sets
+    // scheduler_database, which the deploy's `cache:clear` leaves alone, so a deploy doesn't reset the sign-up
+    // and urgent-help limits.
+    'limiter' => env('CACHE_LIMITER_STORE'),
+
+    // SCRUM-504 review: cached values are never unserialized into objects (every value cached here is a scalar
+    // or an array), so a row written into a database cache table can't instantiate a class on read. Cache
+    // only scalars and arrays; an object comes back as __PHP_Incomplete_Class.
+    'serializable_classes' => false,
 
 ];

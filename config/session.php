@@ -46,7 +46,10 @@ return [
     |
     */
 
-    'encrypt' => false,
+    // SCRUM-504 review: on in production (SESSION_ENCRYPT=true) -- with the database driver the payload sits in
+    // http_sessions, and it can carry a failed form's _old_input (journal entries, notes). Switching it on
+    // signs everyone out once (their old payload can't be decrypted).
+    'encrypt' => env('SESSION_ENCRYPT', false),
 
     /*
     |--------------------------------------------------------------------------
@@ -85,7 +88,10 @@ return [
     |
     */
 
-    'table' => 'sessions',
+    // SCRUM-504 (T10): not "sessions" -- that is the therapy sessions table (2024_03_25_082120).
+    // The migration 2026_12_22_100005 creates http_sessions; only point this elsewhere at a table
+    // with Laravel's session schema.
+    'table' => env('SESSION_TABLE', 'http_sessions'),
 
     /*
     |--------------------------------------------------------------------------

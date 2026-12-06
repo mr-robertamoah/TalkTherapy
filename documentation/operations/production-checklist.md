@@ -33,6 +33,54 @@ Check every item before going live.
   name. A second public domain (for example `www.`) should be **301-redirected at the proxy**, not listed:
   pages served on it would post to `APP_URL`'s host, and the session cookie wouldn't follow.
 
+- [ ] **Shared database stores (SCRUM-504, T10)** wherever the app runs in more than one container or the containers
+  are replaced on deploy (Kamal roles, staging, production -- not needed for the single-box Docker dev setup):
+  - `CACHE_STORE=database` (tables `cache` / `cache_locks`): `Cache::lock` users, `ShouldBeUnique` jobs, the
+    urgent-help push bookkeeping and the `queue:restart` / `reverb:restart` signals.
+  - `CACHE_LIMITER_STORE=scheduler_database`: the rate limiters (sign-up, urgent help, messages), kept out of the
+    default store so the deploy's `cache:clear` doesn't reset them. Unset, they use the default store.
+  - `SESSION_DRIVER=database` with `SESSION_TABLE=http_sessions` (the default). Never `sessions`: that is the
+    therapy sessions table.
+  - `SESSION_ENCRYPT=true`: the payload in `http_sessions` can carry a failed form's old input (journal entries,
+    notes). Switching it on (or off) signs everyone out once.
+  - `SCHEDULER_CACHE_STORE=scheduler_database` (tables `scheduler_cache` / `scheduler_cache_locks`): the scheduler's
+    once-only keys and heartbeat, every task's `onOneServer()` / `withoutOverlapping()` lock, and the video join locks.
+    Its own tables, so the deploy's `cache:clear` (default store only) leaves them alone.
+  - `APP_MAINTENANCE_DRIVER=cache` with `APP_MAINTENANCE_STORE=scheduler_database` (the default store when unset).
+    Not the default `database` store: the deploy runs `cache:clear` while the site is down, which would bring it
+    back up mid-deploy.
+  - The daily `prune-database-cache` task (`php artisan cache:prune-database`) deletes expired rows from these tables;
+    the stores never do it themselves.
+  - Cached values are never unserialized into objects (`cache.serializable_classes` is `false`): cache only scalars
+    and arrays.
+  - **Before the first production deploy:** check the target database has none of the tables yet, so the migrations
+    can create them -- `SHOW TABLES WHERE Tables_in_<db> IN ('cache', 'cache_locks', 'http_sessions',
+    'scheduler_cache', 'scheduler_cache_locks');` returns no rows. A leftover from an earlier install fails
+    `migrate`; check what it is before dropping it.
+  - **After every deploy that replaces the scheduler:** once the old scheduler container has stopped, run
+    `php artisan schedule:clear-cache`. A scheduler killed mid-task leaves its `withoutOverlapping()` lock in the
+    database; every one has a short expiry (at most 120 minutes), and this frees them at once.
+  - **Switching an existing environment from the file stores**, in this order:
+    1. Deploy the code with the old values. Its migrations (`2026_12_22_100005`-`100007`) create `http_sessions`,
+       `cache`, `cache_locks`, `scheduler_cache` and `scheduler_cache_locks`. The cache maintenance driver needs
+       them, and `deploy.sh` runs `artisan down` before `migrate`, so the values can't change in the same deploy.
+    2. Make sure the site is up (`artisan up`): a "down" file left by the file driver is never read once the driver
+       is `cache`.
+    3. Stop the scheduler (and the queue workers), so nothing runs between the old store and the new one.
+    4. Set the values above, `php artisan config:clear` (and `config:cache` if used).
+    5. `php artisan schedule:clear-cache`.
+    6. Restart php-fpm, then start the queue workers, the scheduler and Reverb.
+
+    Expect, once:
+    - **everyone is signed out** (file sessions aren't carried over);
+    - rate limiters start from zero;
+    - the scheduler's once-only keys start empty, so a reminder due in the next window can go out a second time
+      (the same effect as a lost file store); switching outside reminder-heavy hours keeps that small.
+  - **Rollback:** switch every environment back to the file stores first (the old values, `config:clear`, restart),
+    then roll back code as usual; the tables can stay (nothing reads them). **Never roll back these migrations while
+    the site is in maintenance mode or while any environment still uses the database stores** -- dropping the tables
+    would lose the maintenance flag (the site comes back up), every session and the scheduler's locks and keys.
+
 - [ ] **Websockets (Reverb)** accept connections only from `APP_URL`'s host plus `TRUSTED_HOSTS` (SCRUM-403), or
   from `REVERB_ALLOWED_ORIGINS` if set. If the pages are served from another host than `APP_URL`'s, real-time
   updates (chat, the bell, urgent help rings) silently stop. Restart the `reverb` container after changing
@@ -117,7 +165,7 @@ Check every item before going live.
     `composer install` fails mid-deploy and the site stays in maintenance mode. php-fpm `memory_limit` at least 384M,
     and nginx `fastcgi_read_timeout` / FPM `request_terminate_timeout` at least 90s for `POST /profile/journal/export`
     (capped at about 7 seconds of work, but a slow CPU stretches it). With more than one app host, set `CACHE_STORE`
-    to redis or database so the one-export-at-a-time lock is shared.
+    to database (SCRUM-504) so the one-export-at-a-time lock is shared.
   - SCRUM-40, notification choices: applied by an auto-discovered listener (`ApplyNotificationChoices`). `deploy.sh`
     doesn't cache events; if `event:cache` or `optimize` is ever run, run it on every deploy (a stale cache drops the
     listener and switched-off notifications go out anyway), and `event:clear` before rolling back.
@@ -246,8 +294,8 @@ Check every item before going live.
     stops/deletes recordings in our rooms that we don't hold (unconsented by definition) whether or not recording is
     on -- a running one only by its instance id, never room-wide. At most 100 provider calls
     per run; a Daily 429 ends the run. `RECORDING_RECONCILE_ENABLED=false` is its kill switch (incidents only).
-  - The scheduler host needs outbound HTTPS to `api.daily.co`. With more than one scheduler host, `SCHEDULER_CACHE_STORE`
-    must be shared (Redis/database) -- `onOneServer` and the reconciler's once-a-day warnings rely on it.
+  - The scheduler host needs outbound HTTPS to `api.daily.co`. With more than one scheduler host or container, `SCHEDULER_CACHE_STORE`
+    must be shared (`scheduler_database`, SCRUM-504) -- `onOneServer` and the reconciler's once-a-day warnings rely on it.
   - `RECORDING_MAX_DURATION_SECONDS` (900-10800, default 5400) caps every recording at Daily.
   - Keep `RECORDING_DAILY_ROOM_ENABLE_FOR_START` unset/`false` until SCRUM-317 proves both that Daily's REST start
     needs the room's `enable_recording` and that setting it to `null` clears it.

@@ -17091,3 +17091,61 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   -10.0 LUFS, true peak -1.4 dBFS, mean -11.0 dB; 003 (`gentle_keys`) -10.0 LUFS, -1.6 dBFS, mean -12.4 dB; 004
   (`soft_guitar`) -10.0 LUFS, -1.2 dBFS, mean -12.8 dB. The 20-second WAV samples of each style all measure
   -9.9 to -10.1 LUFS with true peaks of -1.5 to -1.7 dBFS.
+
+---
+
+## SCRUM-504 (T10) -- shared database stores for sessions, cache, locks and maintenance mode (2026-12-06)
+
+- **Session table.** `config('session.table')` reads `SESSION_TABLE`, default `http_sessions` (the domain `sessions`
+  table is therapy sessions). The migration (`2026_12_22_100005`) hard-codes `http_sessions` rather than reading the
+  config, so a changed `SESSION_TABLE` can never make it -- or its rollback -- touch another table.
+- **Scheduler store.** A new store `scheduler_database` (tables `scheduler_cache` / `scheduler_cache_locks`) next to
+  the existing file store `scheduler`. `SCHEDULER_CACHE_STORE` still defaults to `scheduler` (file): the real
+  `.env.docker` doesn't set it, so changing the default would have switched the running dev stack (and its video
+  join locks and once-only keys) over on pull. Production sets `scheduler_database`.
+- **Maintenance store.** `APP_MAINTENANCE_STORE` now defaults to `scheduler_database`, not `database`: `deploy.sh`
+  runs `cache:clear` (default store) while the site is down, which would delete the "down" flag and bring the site
+  back mid-deploy. The scheduler store is already the one `cache:clear` leaves alone. Driver default stays `file`.
+- **Default database store.** Table names fixed (`cache` / `cache_locks`, explicit `lock_table`), no `DB_CACHE_*`
+  env knobs: the migrations create those names, so an env override would point at a table that doesn't exist.
+- **`onOneServer()` on every scheduled task** (34), not only the every-minute ones the plan listed: a daily task run
+  twice by two overlapping scheduler containers sends its emails twice too. Existing `withoutOverlapping` kept.
+- **Local defaults unchanged.** `.env.example` / `.env.docker.example` keep the file stores active (matching the
+  real env files) and gain `SESSION_TABLE=http_sessions` plus a commented block with the shared-container values.
+  The production values are in the production checklist.
+- **Lock tests.** `tests/Unit/VideoJoinLockTest.php` now runs each case on the array store and on
+  `scheduler_database`; the new `SharedDatabaseStoresTest` covers owner-checked release on both database stores.
+
+### SCRUM-504 review fixes (devops review, 2026-12-06)
+
+- **Overlap lock expiries (M1).** In a database store a killed scheduler's `withoutOverlapping()` lock outlives the
+  container, so no lock keeps the 24-hour default: `expire-idle-speaking-grants` 1440 -> 5 minutes,
+  `anonymise-closed-accounts` 1440 -> 120. The rest already had expiries a little above their realistic run and stay:
+  `sweep-help-requests` 5; `apply-due-email-changes`, `apply-due-two-factor-resets`, `realert-safety-flags`,
+  `send-due-safety-notices`, `end-expired-suspensions`, `end-expired-safeguarding-exceptions` 10;
+  `reconcile-stale-org-charges`, `reconcile-session-recordings`, `safeguarding-exception-expiry-reminders`,
+  `counsellor-verification-reminders`, `record-ended-counsellor-verifications`, the new `prune-database-cache` 30;
+  `sweep-session-recordings`, `prune-help-chat-transcripts`, `prune-notifications`, `clear-old-session-pins` 60.
+  A test fails any lock over 120. `schedule:clear-cache` after the old scheduler stops is in the checklist and the
+  deployment plan.
+- **Session encryption (M2).** `SESSION_ENCRYPT` (default false, so local sessions aren't signed out on pull);
+  production sets true.
+- **Pruning (M3).** `cache:prune-database` (`PruneExpiredDatabaseCacheAction`), daily 03:30, `onOneServer` +
+  `withoutOverlapping(30)`. It walks every `database`-driver store in `config/cache.php` and skips tables that don't
+  exist, rather than checking which stores are configured as in use: deleting rows that are already expired is
+  harmless either way, and it covers a store that was in use and then switched off.
+- **Rollback (M4).** Switch environments back to the file stores before rolling back code; never roll the migrations
+  back during maintenance or while any environment uses the database stores.
+- **Rate limiters (L1).** `cache.limiter` reads `CACHE_LIMITER_STORE`; production uses `scheduler_database` rather
+  than a dedicated store. That store is already "the database store `cache:clear` leaves alone" (once-only keys,
+  maintenance flag); a third table pair would add a migration and a prune target for no difference in behaviour.
+- **MySQL in CI (L3).** `SharedDatabaseStoresTest` and `VideoJoinLockTest` are in the `mysql-stores` group, added to
+  the CI MySQL job. Run locally against a throwaway MySQL 8.0 with the other two groups: 50 passed.
+- **L4/L5.** The env examples name `SCHEDULER_CACHE_STORE` once (the shared block points at it). The switch-over
+  stops the scheduler first, and the checklist has a `SHOW TABLES` pre-check before the first production deploy.
+- **No object unserialization (L6), done rather than skipped.** `cache.serializable_classes => false` is global
+  (Laravel reads it for every store, not per store). Everything the app caches was checked: integers, booleans,
+  strings and arrays of them (admin stats and to-do counts, once-only keys, counters, the push user-id lists,
+  heartbeat), plus the framework's own (rate limiter counts, maintenance payload, restart timestamps). Risk: the
+  tests' array store doesn't serialize, so a future object cached in app code would only show up as
+  `__PHP_Incomplete_Class` outside tests; the config comment and checklist say to cache scalars and arrays only.
