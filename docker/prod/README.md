@@ -14,8 +14,14 @@ file doesn't affect it.
 | `run` | The entrypoint: role dispatch, the database wait, the `APP_KEY` check, storage checks, `artisan optimize`. |
 | `healthcheck` | The image's `HEALTHCHECK`, one check per role. |
 | `nginx/nginx.conf` | nginx for the web role. It's ported from `docker/nginx/default.conf` and talks to php-fpm on `127.0.0.1:9000`. |
+| `nginx/talktherapy-security-headers.conf` | The security headers, included in the server block and in every location that sets its own headers. |
+| `nginx/app-host.conf` | A placeholder for `/tmp/nginx/app-host.conf`, so `nginx -t` works on the image alone. `run` rewrites it at start. |
 | `php/talktherapy.ini`, `php/php-fpm.conf` | PHP and php-fpm overrides, on top of `php.ini-production`. |
 | `supervisor/web.conf`, `supervisor/worker.conf` | The supervisord programs for the web and worker roles. |
+| `supervisor/exit-on-fatal` | The supervisord event listener that stops the container when a program goes FATAL. |
+
+The image runs PHP 8.2, the dev version. 8.2's security support ends on 31 December 2026; upgrading the dev and
+production images together is SCRUM-507.
 
 ## Build
 
@@ -74,9 +80,16 @@ docker run -d $ENV talktherapy:<sha> reverb
   - `queue:work --queue=urgent --sleep=1 --tries=3 --timeout=60`;
   - `queue:work recordings --queue=recordings --sleep=3 --tries=5 --timeout=600`.
 
-  A crashed worker is restarted in place. On stop, each worker gets 70 s to finish its job (`stopwaitsecs`), so give
-  the container a stop timeout of **at least 75 s**. A recording copy-in still running after that is killed and
-  retried.
+  A crashed worker is restarted in place, up to 10 times (`startretries`) if it keeps dying within 3 s
+  (`startsecs`). A short database outage (30 s in the local test) is absorbed that way, and the workers recover by
+  themselves. If the retries run out, the worker goes FATAL. The `exit-on-fatal` listener then stops supervisord, and
+  the container exits non-zero, so the orchestrator restarts it. The restart goes through the database wait again.
+  The web role has the same listener. On stop, each worker gets 70 s to finish its job (`stopwaitsecs`), so give the
+  container a stop timeout of **at least 75 s**. A recording copy-in still running after that is killed and retried.
+- **Stopping:** the image's stop signal is `SIGTERM`. The base `php:fpm` image sets `SIGQUIT`, which killed the
+  scheduler and Reverb outright. In the web role, supervisord passes the stop on to php-fpm and nginx as their
+  graceful `QUIT`. php-fpm then lets in-flight requests finish (`process_control_timeout` 30 s) instead of
+  answering 502.
 - **The scheduler role** must run in **exactly one** container. The scheduler is not part of the worker role, unlike
   in dev.
 - **Volumes:** mount `storage/app` (public and private uploads) into `web`, `worker` and `scheduler`. The scheduler
@@ -95,7 +108,12 @@ docker run -d $ENV talktherapy:<sha> reverb
 
 `docker/prod/run`, as `www-data`, with umask `0027`, under `tini`:
 
-1. **`APP_KEY` empty: the container exits with an error.** A key is never generated.
+1. **Configuration checks. Each failure exits with an error:**
+   - `APP_KEY` is empty (a key is never generated);
+   - `APP_DEBUG` is on with `APP_ENV=production`;
+   - `DB_PORT`, `REVERB_SERVER_PORT` or `PHP_FPM_MAX_CHILDREN` isn't a number.
+
+   An empty `PHP_MEMORY_LIMIT` or `PHP_FPM_MAX_CHILDREN` falls back to the default.
 2. **The database wait:** it waits for a TCP connection to `DB_HOST:DB_PORT` (any host and port, e.g. a managed MySQL
    on 25060) for up to `DB_WAIT_TIMEOUT` seconds (default 60; `0` skips the wait). On timeout it exits non-zero, so
    the orchestrator restarts the container. This only applies when `DB_CONNECTION=mysql`.
@@ -103,8 +121,14 @@ docker run -d $ENV talktherapy:<sha> reverb
    removes "other" access from `storage`, `storage/app/private` and `storage/logs`.
 4. **`php artisan optimize`** (config, events, routes, views) runs for every long-running role on every start, so
    the cached config always matches the container's env and the event cache is always fresh. It doesn't run for
-   `migrate`.
-5. **Never on boot:** migrations, seeding, `key:generate`, `storage:link`. The `public/storage/*` links are baked
+   `migrate`. php-fpm's workers then run with `clear_env = yes`, so `APP_KEY`, `DB_PASSWORD` and the rest of the env
+   never reach request-serving processes. The app reads everything from the cached config. If something ever does
+   need an env var at request time, pass it by name in `php/php-fpm.conf` (`env[NAME] = $NAME`).
+5. **`migrate`** runs `migrate --force --isolated`. The isolation lock lives in the default cache store, so two
+   deploy hooks never migrate at once. With `CACHE_STORE=database` that store's lock table is created by the
+   migrations themselves. So on a database that doesn't have it yet (the first deploy), `migrate` runs without
+   `--isolated` and says so.
+6. **Never on boot:** migrations, seeding, `key:generate`, `storage:link`. The `public/storage/*` links are baked
    into the image.
 
 ### Logs
@@ -142,6 +166,35 @@ governs each one.
 | `PHP_FPM_MAX_CHILDREN` | php-fpm workers in the web role (default 10). Size it to RAM: up to `PHP_MEMORY_LIMIT` each, usually much less. |
 | `PHP_MEMORY_LIMIT` | Default `384M` (the journal PDF export needs at least that). |
 
+## What nginx serves
+
+- **PHP:** only the front controller (`location = /index.php`). Any other `.php` URL returns 404. `HTTP_PROXY` is
+  blanked (httpoxy).
+- **Dot-files** (`.env`, `.git`, ...) are denied before any other location can match. `.well-known/` stays open.
+- **`/storage/` (public uploads):** avatars, covers, logos, and post and how-to images. These are all images; every
+  other upload is on a private disk, streamed by the app. Only `jpg`, `jpeg`, `png`, `webp`, `gif` and `avif` are
+  served, with `X-Content-Type-Options: nosniff` and
+  `Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox`. Anything else
+  returns 404, including `.php`, `.svg` and `.html`. Verified: a `.php`, `.svg` or `.html` placed there returns 404.
+  HTML renamed to `.png` is served as `image/png` with `nosniff` and the sandbox CSP, so the browser won't run it.
+- **Security headers on every response:**
+  - `Strict-Transport-Security: max-age=31536000; includeSubDomains`;
+  - `X-Content-Type-Options: nosniff`;
+  - `X-Frame-Options: DENY`;
+  - `Referrer-Policy: strict-origin-when-cross-origin`;
+  - `Permissions-Policy: camera=(self), microphone=(self), geolocation=(self)`. Camera and microphone are for
+    video sessions. Geolocation is for the in-person place picker, which asks the browser for the user's position.
+
+  Where the app sends its own `Referrer-Policy` (`no-referrer` on the signed-link pages) or `X-Content-Type-Options`,
+  the app's value is kept rather than duplicated. The main Content-Security-Policy is left to the app.
+- **Timeouts nest:**
+  - PHP `max_execution_time` 90 s, for ordinary requests;
+  - the data download raises its own limit to 300 s with `set_time_limit(300)`;
+  - php-fpm `request_terminate_timeout` 310 s;
+  - nginx `fastcgi_read_timeout` 320 s.
+
+  Whatever sits in front (kamal-proxy, Cloudflare) has to allow that too (T5).
+
 ## Health checks
 
 - **web:** `GET /up` on port 80. kamal-proxy and other orchestrators probe the container by its own address, so the
@@ -167,12 +220,22 @@ governs each one.
   - log rotation;
   - the DB CA file as a secret;
   - Reverb behind kamal-proxy, including the >10-minute socket test;
+  - kamal-proxy's `response_timeout` must cover the data download: at least 320 s for the web role. Cloudflare's
+    proxy read timeout is lower (about 100-125 s), so check the download's real duration, or stream or queue it;
+  - a restart policy that restarts on any exit (`unless-stopped`, Kamal's default), so the exit-on-fatal exits come
+    back;
+  - documenting `--cap-drop ALL` (plus `NET_BIND_SERVICE` while nginx is on :80), or moving nginx off port 80 so
+    no capability or sysctl is needed;
   - `kamal rollback`.
 - **T6 (CI):**
   - building per environment with the `VITE_*` args from GitHub Environments;
   - pushing to the registry, tagged with the commit SHA;
-  - optionally pinning base images by digest and scanning the image;
+  - pinning the base images by digest, and scanning the image;
+  - trimming the AWS SDK's unused services (`aws/aws-sdk-php` is about 64 MB of the vendor tree; Composer's
+    `Aws\Script\Composer::removeUnusedServices` hook can strip it) to shrink the image;
   - the branch guard;
   - disabling `main.yml` at cut-over.
+- **T9 (monitoring):** alert on container restart loops (an exit-on-fatal restart means a worker couldn't stay up),
+  and poll the scheduler heartbeat.
 - **T11:** Redis/phpredis (not in the image).
 - **T12:** S3-compatible storage (not in the image).

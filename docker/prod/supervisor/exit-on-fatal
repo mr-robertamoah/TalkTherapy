@@ -1,0 +1,25 @@
+#!/bin/bash
+#
+# SCRUM-505 review: a supervisord event listener. When a program goes FATAL (it kept exiting within startsecs until
+# startretries ran out -- e.g. the queue workers through a database outage), supervisord would otherwise leave it dead
+# for good while the container looks alive. This stops supervisord instead, so the container exits (non-zero, see
+# docker/prod/run) and the orchestrator restarts it.
+#
+# Event listener protocol: READY on stdout, read one header line and its payload from stdin, answer RESULT.
+# Only stderr is free for logging.
+set -u
+
+while true; do
+    printf 'READY\n'
+    IFS= read -r header || exit 0
+    len="$(sed -n 's/.*len:\([0-9]*\).*/\1/p' <<< "$header")"
+    payload=""
+    [ -n "$len" ] && [ "$len" -gt 0 ] && IFS= read -r -N "$len" payload
+    if [[ "$header" == *"eventname:PROCESS_STATE_FATAL"* ]]; then
+        name="$(sed -n 's/.*processname:\([^ ]*\).*/\1/p' <<< "$payload")"
+        echo "talktherapy: ${name:-a program} is FATAL; stopping the container so it is restarted." >&2
+        touch /tmp/talktherapy-fatal
+        kill -TERM "$(cat /tmp/supervisord.pid)"
+    fi
+    printf 'RESULT 2\nOK'
+done

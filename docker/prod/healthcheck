@@ -21,7 +21,8 @@ case "$ROLE" in
         exec curl -fsS -o /dev/null --max-time 4 "http://127.0.0.1:${REVERB_SERVER_PORT:-8080}/up"
         ;;
     worker)
-        status="$(supervisorctl -c /etc/talktherapy/supervisor/worker.conf status 2>&1)" || { echo "$status"; exit 1; }
+        # The three workers by name (not the exit-on-fatal listener).
+        status="$(supervisorctl -c /etc/talktherapy/supervisor/worker.conf status queue-worker queue-urgent queue-recordings 2>&1)" || { echo "$status"; exit 1; }
         running="$(grep -c ' RUNNING ' <<< "$status")"
         [ "$running" -eq 3 ] || { echo "$status"; exit 1; }
         ;;

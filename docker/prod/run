@@ -6,7 +6,7 @@
 #   reverb     php artisan reverb:start on :8080 (REVERB_SERVER_PORT)
 #   worker     the urgent+default, urgent and recordings queue workers under supervisord
 #   scheduler  php artisan schedule:work (run exactly one)
-#   migrate    php artisan migrate --force, once, then exit (the deploy hook, T5)
+#   migrate    php artisan migrate --force --isolated, once, then exit (the deploy hook, T5)
 #
 # Anything else is run as given (e.g. `php artisan down --retry=60`, `php artisan tinker`), without the checks.
 #
@@ -36,6 +36,25 @@ cd "$APP"
 # A missing key must fail loudly: generating one would sign everyone out and make encrypted columns unreadable.
 [ -n "${APP_KEY:-}" ] || die "APP_KEY is empty. Set it from the environment's secrets; this image never generates one."
 
+# Debug pages show env values, queries and stack traces to anyone: never in production.
+if [ "${APP_ENV:-production}" = "production" ]; then
+    case "$(tr '[:upper:]' '[:lower:]' <<< "${APP_DEBUG:-false}")" in
+        true | 1 | on | yes | "(true)") die "APP_DEBUG is on with APP_ENV=production. Set APP_DEBUG=false." ;;
+    esac
+fi
+
+numeric() { # name value
+    [[ "$2" =~ ^[0-9]+$ ]] || die "$1 must be a number (got '$2')."
+}
+numeric DB_PORT "${DB_PORT:-3306}"
+numeric REVERB_SERVER_PORT "${REVERB_SERVER_PORT:-8080}"
+
+# The image sets these; an empty value (e.g. "PHP_MEMORY_LIMIT=" in an env file) would break php.ini / php-fpm's
+# config, so fall back to the defaults.
+export PHP_MEMORY_LIMIT="${PHP_MEMORY_LIMIT:-384M}"
+export PHP_FPM_MAX_CHILDREN="${PHP_FPM_MAX_CHILDREN:-10}"
+numeric PHP_FPM_MAX_CHILDREN "$PHP_FPM_MAX_CHILDREN"
+
 # --- Database --------------------------------------------------------------------------------------------------------
 # Wait for DB_HOST:DB_PORT (any provider's host and port, e.g. a managed MySQL on 25060), up to DB_WAIT_TIMEOUT seconds
 # (default 60; 0 skips the wait). A timeout exits non-zero, so the orchestrator restarts the container.
@@ -45,7 +64,8 @@ wait_for_database() {
         return 0
     fi
     [[ "$timeout" =~ ^[0-9]+$ ]] || die "DB_WAIT_TIMEOUT must be a number of seconds (got '$timeout')."
-    until timeout 3 bash -c "exec 3<>/dev/tcp/$host/$port" 2>/dev/null; do
+    # Host and port as arguments, never interpolated into the inner script.
+    until timeout 3 bash -c 'exec 3<>"/dev/tcp/$1/$2"' _ "$host" "$port" 2>/dev/null; do
         if [ "$waited" -ge "$timeout" ]; then
             die "the database at $host:$port did not accept connections within ${timeout}s (DB_WAIT_TIMEOUT)."
         fi
@@ -82,6 +102,26 @@ optimize() {
     php artisan optimize --no-interaction
 }
 
+# supervisord as a child rather than exec'd, so that when its exit-on-fatal listener stopped it (a program went FATAL,
+# docker/prod/supervisor/exit-on-fatal) the container exits non-zero. tini signals only this script, so a stop
+# (SIGTERM) is passed on to supervisord, which stops its programs in order.
+run_supervisord() {
+    rm -f /tmp/talktherapy-fatal
+    supervisord -c "$1" &
+    local pid=$! rc=0
+    trap 'kill -TERM "$pid" 2>/dev/null' TERM INT
+    # A trapped signal interrupts wait (status 143); keep waiting until supervisord has finished stopping, then take
+    # its own exit status (bash keeps it for a reaped child).
+    while kill -0 "$pid" 2>/dev/null; do
+        wait "$pid" && rc=0 || rc=$?
+    done
+    wait "$pid" 2>/dev/null && rc=0 || { s=$?; [ "$s" -ne 127 ] && rc=$s; }
+    if [ -f /tmp/talktherapy-fatal ]; then
+        die "a supervised program went FATAL (see above); exiting so the container is restarted."
+    fi
+    exit "$rc"
+}
+
 case "$ROLE" in
     web)
         prepare_storage
@@ -91,12 +131,12 @@ case "$ROLE" in
         mkdir -p /tmp/nginx
         printf 'set $talktherapy_app_host "%s";\n' "$app_host" > /tmp/nginx/app-host.conf
         optimize
-        exec supervisord -c /etc/talktherapy/supervisor/web.conf
+        run_supervisord /etc/talktherapy/supervisor/web.conf
         ;;
     worker)
         prepare_storage
         optimize
-        exec supervisord -c /etc/talktherapy/supervisor/worker.conf
+        run_supervisord /etc/talktherapy/supervisor/worker.conf
         ;;
     scheduler)
         prepare_storage
@@ -112,6 +152,27 @@ case "$ROLE" in
         ;;
     migrate)
         # One-shot, from the new image, before the new containers start (T5's pre-deploy hook). No optimize: it exits.
-        exec php artisan migrate --force --no-interaction
+        # --isolated takes a lock in the default cache store, so two deploy hooks started at once never migrate
+        # concurrently. With CACHE_STORE=database that lock lives in a table the migrations create, so on a database
+        # that doesn't have it yet (the very first deploy) migrate runs without the lock (exit 3 = table missing).
+        set +e
+        php -r '
+            require "vendor/autoload.php";
+            $app = require "bootstrap/app.php";
+            $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            $store = config("cache.stores.".config("cache.default"), []);
+            if (($store["driver"] ?? null) !== "database") { exit(0); }
+            $table = $store["lock_table"] ?? "cache_locks";
+            exit(Illuminate\Support\Facades\Schema::connection($store["lock_connection"] ?? $store["connection"] ?? null)->hasTable($table) ? 0 : 3);
+        '
+        probe=$?
+        set -e
+        if [ "$probe" -eq 0 ]; then
+            exec php artisan migrate --force --isolated --no-interaction
+        elif [ "$probe" -eq 3 ]; then
+            log "the cache lock table doesn't exist yet (first deploy): migrating without --isolated."
+            exec php artisan migrate --force --no-interaction
+        fi
+        die "could not check the database before migrating (see above)."
         ;;
 esac

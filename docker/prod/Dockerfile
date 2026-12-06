@@ -97,6 +97,13 @@ RUN set -eu; \
 # ---------------------------------------------------------------------------------------------------------------------
 FROM base AS runtime
 
+# Kamal requires this label on the images it deploys.
+LABEL service="talktherapy"
+# The php:fpm base sets SIGQUIT (php-fpm's graceful stop). Every role here runs under tini -> docker/prod/run, where QUIT
+# killed the scheduler and Reverb outright (exit 131). TERM stops them cleanly; supervisord still sends QUIT to php-fpm
+# and nginx itself (supervisor/web.conf).
+STOPSIGNAL SIGTERM
+
 # nginx and supervisord for the web role (supervisord also runs the worker role's three workers); tini as PID 1 so
 # signals reach the role's process and its children are reaped; curl for the health checks.
 RUN set -eux; \
@@ -110,7 +117,9 @@ RUN cp /usr/local/etc/php/php.ini-production /usr/local/etc/php/php.ini
 COPY docker/prod/php/talktherapy.ini /usr/local/etc/php/conf.d/zz-talktherapy.ini
 COPY docker/prod/php/php-fpm.conf /usr/local/etc/php-fpm.d/zz-talktherapy.conf
 COPY docker/prod/nginx/nginx.conf /etc/nginx/nginx.conf
-COPY docker/prod/supervisor/ /etc/talktherapy/supervisor/
+COPY docker/prod/nginx/talktherapy-security-headers.conf /etc/nginx/talktherapy-security-headers.conf
+COPY docker/prod/supervisor/web.conf docker/prod/supervisor/worker.conf /etc/talktherapy/supervisor/
+COPY --chmod=0755 docker/prod/supervisor/exit-on-fatal /usr/local/bin/talktherapy-exit-on-fatal
 COPY --chmod=0755 docker/prod/run /usr/local/bin/talktherapy
 COPY --chmod=0755 docker/prod/healthcheck /usr/local/bin/talktherapy-healthcheck
 
@@ -136,6 +145,9 @@ RUN set -eux; \
     chmod -R u=rwX,g=rX,o= storage bootstrap/cache; \
     find storage -type d -exec chmod g+s {} +; \
     mkdir -p /tmp/nginx; chown www-data:www-data /tmp/nginx
+
+# A placeholder so `nginx -t` works on the image alone; docker/prod/run rewrites it with APP_URL's host at start.
+COPY --chown=www-data:www-data docker/prod/nginx/app-host.conf /tmp/nginx/app-host.conf
 
 ENV PHP_MEMORY_LIMIT=384M \
     PHP_FPM_MAX_CHILDREN=10 \
