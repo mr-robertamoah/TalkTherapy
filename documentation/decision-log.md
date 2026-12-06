@@ -16784,3 +16784,55 @@ A client can let counsellors offer to help a private individual therapy. **User 
   pending when the last guardian went can't be accepted on the exception alone. Invitations (the client asking a
   counsellor) keep the existing pause rule. Tested (refused with an exception, accepted once a guardian is linked).
 - **L-B:** not fixed here -- follow-up ticket filed.
+
+### SCRUM-501 (TT-4.43c) -- "open to offers": the counsellor's list, the preview, the switches and the guardian's panel
+
+- **The list.** `GetTherapiesOpenToOffersAction`: `Therapy::scopeOpenToOffersFor()` ranked with `PreferenceRanking::apply`
+  and `PreferenceMatch::forCounsellorProfile()` (cases, and languages against the client's saved ones -- never religions;
+  tested with a matching religion), paged at 6 in the visit's seeded order. Rows get `PreloadTherapyListAction`, their
+  cases, and `ResolveTherapyCardStateAction` (which primes minor clients' guardian cover). Query count is the same for 1
+  and 4 rows (tested).
+- **The route (judgment call: JSON plus the dashboard's first page, no page of its own).** `GET /counsellor/open-to-offers`
+  (`counsellor.open_to_offers`, auth, `throttle:60,1`) returns a page of `TherapyOfferPreviewResource`. The dashboard
+  sends the first page with its seed, and "Show more" loads the next pages in place -- the "could help" section's "See all"
+  goes to `/public-therapies`, which is a public page these must never appear on, so no "See all" page was added. The gate
+  is `Counsellor::mayTakeOnClients()` (verified, not suspended); everyone else, including a non-counsellor, gets the same
+  403 with one message (`GetTherapiesOpenToOffersAction::NOT_AVAILABLE`), so the answer doesn't say which reason applied.
+  The dashboard shows the section only while `mayTakeOnClients()` ("could help" keeps its `isVerified()` check).
+- **The preview resource is an explicit allow-list.** `paymentTerms` is `payment_data` cut to `per`, `amount`,
+  `currency` and (only when in-person is allowed) `inPersonAmount` -- the client's `strictPaymentGate` setting is theirs,
+  not a term. `backgroundStory` is absent (not null) unless `offers_show_story`; `storyShown` says which. No `status`,
+  `public`, `anonymous`, `maxSessions` or `counsellor` (not on the ticket's list; the list is private, open, waiting).
+  The same resource serves the list and the page.
+- **`PREVIEW_OFFER` (mirrors the group previews).** Checked after full access is refused, only when the caller allows a
+  preview (`GetTherapyDTO::allowPreview`, now set by the 1:1 page too; `TherapyService::getTherapy()` forces it off, so the
+  chat and every other caller still need full access -- tested on the chat). Granted when the therapy is private and
+  `acceptsOffers()`, and either `acceptsOffersFrom($counsellor)` or the counsellor has a pending offer on it. **Judgment
+  call on "has a pending offer on one":** read as "on a private therapy still taking offers" -- a counsellor whose
+  verification lapses after offering keeps seeing what they offered on; once the therapy stops taking offers, its
+  pending offers are closed anyway and the preview goes with them. A therapy whose guardian turned off only the story is
+  blocked (D7), so it isn't previewable. Missing, not open, blocked, assigned: the identical `DENIED` (tested).
+- **The page.** The preview renders inside `BaseTherapyLayout` (`offerPreview` prop, `offer-preview` slot), replacing
+  everything else, as `formerMemberView` does; the controller sends only `therapy` and `preview` (no sessions, topics,
+  recordings or pending request). Its one action is "Offer to help" (`useOfferToHelp`, the cards' request).
+- **The forms.** The switches show for a private therapy without a counsellor that isn't ended, and in the edit form only
+  for the client (`TherapyResource` now sends `offersViewer: 'client' | 'guardian'`) -- an administrator can't turn them
+  on (SCRUM-500 M2). **Judgment calls:** hidden on create when the therapy is being made for a counsellor the client
+  already chose (the request goes to them); turning "open" off also unticks the story, so it isn't left on for next time
+  (turning off is always allowed). Fields go only when they changed (`changedOfferFields`, SCRUM-500 I2) -- on create only
+  when switched on. While the block is on, turning either on and ticking "Share to public" are disabled; turning off still
+  works. The pure rules are `resources/js/Support/openToOffers.js` (Node tests).
+- **The guardian's panel** shows for `offersViewer === 'guardian'` while the therapy has no counsellor and isn't ended.
+  "Turn off offers" also turns the story off; it shows for an open or a public therapy (D7) not yet blocked. Local state
+  updated from each answer, as `VideoConsentPanel`, plus a partial reload of `therapy`.
+- **Badge lines.** The masked 1:1 lines (`requests.badge.therapy_private.*`) said "assistance request", which read oddly for
+  what is always a counsellor's offer; reworded to the private group lines' wording ("You have offered to help with a
+  private therapy."). The masked row's missing "View therapy" link is left as SCRUM-499 made it (logged as a limit in the
+  feature doc), since changing `canViewFor` reopens SCRUM-499's masking tests.
+- **Text.** New `lang/en/offers.php`; the five new components are in the raw-text lint's ENFORCED list. The edited
+  existing forms, `UnifiedTherapy.vue` and `Dashboard.vue` aren't translated yet and stay off the list (moving them is
+  TT-9.3's work); only the new parts are in lang keys.
+- **Seed data.** `createOpenToOffersDemoData()` takes the discovery case: attached to `discovery_demo_client`'s open
+  therapies (so `discovery_demo_counsellor` sees them first, marked), plus a new "Discovery Demo Therapy (anonymous, open to
+  offers)" with its story hidden. No new counsellor was needed (`discovery_demo_counsellor` already has the case).
+- **Tests.** New `tests/Feature/OpenToOffersUiTest.php` (`otu_` helpers, 14 tests) and `tests/js/openToOffers.test.mjs`.
