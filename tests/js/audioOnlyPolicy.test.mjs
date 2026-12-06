@@ -334,4 +334,14 @@ describe('joining and rejoining', () => {
         assert.equal(joinMediaState({ rejoin: true }).cameraOn, false)
         assert.equal(joinMediaState({ rejoin: true }).muted, true)
     })
+
+    it('SCRUM-498: a rejoin carrying the floor starts muted with the camera off, even if the person was unmuted on camera', () => {
+        // The carried rejoin's payload is receive-only until the resume answers (D5) -- so a speaker who was live before
+        // the drop comes back with nothing on, and the resume then only gives the floor back, never a live mic.
+        const carried = { receiveOnly: true, canSendAudio: false, canSendVideo: false, speakingGrantCarried: true }
+        const wasLive = { cameraWanted: true, mutedByChoice: false, muted: false, pausedByApp: false, audioOnly: false }
+        assert.deepEqual(joinMediaState({ rejoin: true, capabilities: carried, previous: wasLive }), {
+            cameraOn: false, cameraWanted: false, muted: true, mutedByChoice: false, pausedByApp: false, audioOnly: false,
+        })
+    })
 })

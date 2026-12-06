@@ -2,11 +2,11 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-    CARRIED_FLOOR_MEDIA,
     RESUME_APPLY,
     RESUME_FAILED,
     RESUME_LISTEN,
     RESUME_RETRY,
+    carriedIdleRemaining,
     idleClockStart,
     listenOnlyCapabilities,
     mayRaiseHand,
@@ -49,17 +49,32 @@ describe('resumeOutcome', () => {
     })
 })
 
-describe('resumeAnswerCurrent (the sequence guard)', () => {
-    it('acts on an answer for the join that asked, with no revoke since', () => {
-        assert.equal(resumeAnswerCurrent({ joinBefore: 3, joinAfter: 3, revokesBefore: 1, revokesAfter: 1 }), true)
-    })
-
-    it('drops an answer that arrives after a newer join, rejoin, drop or leave', () => {
-        assert.equal(resumeAnswerCurrent({ joinBefore: 3, joinAfter: 4, revokesBefore: 0, revokesAfter: 0 }), false)
+describe('resumeAnswerCurrent (the revoke guard)', () => {
+    it('applies a success when none of our own revokes arrived meanwhile', () => {
+        assert.equal(resumeAnswerCurrent({ revokesBefore: 1, revokesAfter: 1 }), true)
+        assert.equal(resumeAnswerCurrent(), true)
     })
 
     it('drops a success that arrives after one of our own revokes', () => {
-        assert.equal(resumeAnswerCurrent({ joinBefore: 3, joinAfter: 3, revokesBefore: 0, revokesAfter: 1 }), false)
+        assert.equal(resumeAnswerCurrent({ revokesBefore: 0, revokesAfter: 1 }), false)
+    })
+})
+
+describe('carriedIdleRemaining (only the grant broadcast arrived)', () => {
+    it('counts down from the join payload\'s remaining time', () => {
+        assert.equal(carriedIdleRemaining({ remainingSeconds: 288, receivedAt: 10_000, now: 10_000 }), 288)
+        assert.equal(carriedIdleRemaining({ remainingSeconds: 288, receivedAt: 10_000, now: 18_000 }), 280)
+    })
+
+    it('never goes below zero, nor up for a clock that went backwards', () => {
+        assert.equal(carriedIdleRemaining({ remainingSeconds: 5, receivedAt: 0, now: 60_000 }), 0)
+        assert.equal(carriedIdleRemaining({ remainingSeconds: 5, receivedAt: 60_000, now: 0 }), 5)
+    })
+
+    it('is null when the payload gave no time (a full countdown then)', () => {
+        assert.equal(carriedIdleRemaining({ remainingSeconds: null, receivedAt: 0, now: 0 }), null)
+        assert.equal(carriedIdleRemaining({ receivedAt: 0, now: 0 }), null)
+        assert.equal(carriedIdleRemaining(), null)
     })
 })
 
@@ -82,11 +97,6 @@ describe('capabilities after the resume', () => {
         assert.equal(listenOnlyCapabilities(minor).canRaiseHand, false)
         assert.equal(mayRaiseHand({ ...MEMBER, receiveOnly: false }), false)
         assert.equal(mayRaiseHand(null), false)
-    })
-
-    it('a carried floor always comes back muted with the camera off', () => {
-        assert.deepEqual({ ...CARRIED_FLOOR_MEDIA }, { muted: true, cameraOn: false })
-        assert.equal(Object.isFrozen(CARRIED_FLOOR_MEDIA), true)
     })
 })
 

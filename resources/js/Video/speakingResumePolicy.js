@@ -31,12 +31,22 @@ export function resumeOutcome({ httpStatus = null, data = null, retried = false 
     return RESUME_LISTEN
 }
 
-// Whether an answer may still be acted on. `join` is the composable's join counter (bumped by every join, rejoin, leave,
-// drop and cancel) and `revokes` counts the person's own revoke broadcasts. A newer join makes the answer stale; so does
-// a revoke seen while it was in flight -- the server runs resume and revoke one after the other under the person's join
-// lock, so an answer arriving after a revoke broadcast describes a floor that has already gone.
-export function resumeAnswerCurrent({ joinBefore, joinAfter, revokesBefore = 0, revokesAfter = 0 } = {}) {
-    return joinBefore === joinAfter && revokesBefore === revokesAfter
+// Whether a "you can speak" answer may still be applied, given how many of the person's own revoke broadcasts had
+// arrived before the request (`revokesBefore`) and when the answer came (`revokesAfter`). The server runs resume and
+// revoke one after the other under the person's join lock, so an answer arriving after a revoke broadcast describes a
+// floor that has already gone. (A newer join, drop, leave or cancel is the composable's own join-counter check.)
+export function resumeAnswerCurrent({ revokesBefore = 0, revokesAfter = 0 } = {}) {
+    return revokesBefore === revokesAfter
+}
+
+// Review fix 1: the seconds left on a carried floor's idle clock now, from the join payload's
+// `speakingGrantIdleRemaining` and when that payload arrived (ms) -- for when only the resume's grant broadcast reaches
+// the browser (its answer lost or dropped). Null when the payload gave none (a full countdown then).
+export function carriedIdleRemaining({ remainingSeconds = null, receivedAt, now } = {}) {
+    const remaining = Number(remainingSeconds)
+    if (remainingSeconds === null || !Number.isFinite(remaining)) return null
+
+    return Math.max(0, remaining - Math.max(0, (now - receivedAt) / 1000))
 }
 
 // Whether a receive-only member may be offered "raise hand" -- the join payload's own rule
@@ -56,11 +66,6 @@ export function resumedCapabilities(capabilities, data) {
 export function listenOnlyCapabilities(capabilities) {
     return { ...capabilities, canSendAudio: false, canSendVideo: false, canRaiseHand: mayRaiseHand(capabilities) }
 }
-
-// A carried floor always comes back muted with the camera off -- overriding the SCRUM-460 rule that an automatic rejoin
-// keeps the person's own mute: nothing goes live after a reconnect until the person chooses (they may have walked away
-// while it dropped).
-export const CARRIED_FLOOR_MEDIA = Object.freeze({ muted: true, cameraOn: false })
 
 // When the idle countdown's "last activity" was, so it matches the server's: the resume says how many seconds are left
 // (`remainingSeconds`) of the idle timeout. Clamped to the timeout; anything unusable starts a full countdown.
