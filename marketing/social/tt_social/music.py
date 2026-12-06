@@ -7,7 +7,7 @@ the post's number so consecutive posts sound different.
 
 Every track is mastered the same way: a gentle RMS compressor, gain to a loudness target
 (`loudness`, in LUFS, measured the BS.1770 way) and a lookahead peak limiter that keeps the true
-peak at about -1 dBFS, then the fades.
+peak at about -1 dBFS in the finished MP4, then the fades.
 """
 import re
 import wave
@@ -501,7 +501,7 @@ def _limit(x, ceiling_db, lookahead=0.008):
     return np.clip(x * gain, -ceiling, ceiling)
 
 
-def master(x, duration, fade_in, fade_out, target=-10.0, peak=-1.0):
+def master(x, duration, fade_in, fade_out, target=-10.0, peak=-1.5):
     """Compress, bring to `target` LUFS with the true peak at or under `peak` dBFS, fade in/out.
     Returns (audio, loudness, true peak)."""
     x = x - x.mean(axis=1, keepdims=True)
@@ -522,9 +522,12 @@ def master(x, duration, fade_in, fade_out, target=-10.0, peak=-1.0):
     return y, lufs, tp
 
 
-def compose(path, duration, style='warm_pads', bpm=None, seed=DEFAULT_SEED, loudness=-10.0, peak=-1.0,
+def compose(path, duration, style='warm_pads', bpm=None, seed=DEFAULT_SEED, loudness=-10.0, peak=-1.5,
             fade_in=2.5, fade_out=3.0):
-    """Write a stereo 16-bit WAV of `duration` seconds to `path`. Returns (LUFS, true peak dBFS)."""
+    """Write a stereo 16-bit WAV of `duration` seconds to `path`. Returns (LUFS, true peak dBFS).
+
+    `peak` is the WAV's true-peak ceiling: -1.5 leaves room for the AAC encoder, which adds up to
+    about 0.6 dB, so the finished MP4 peaks at about -1 dBFS."""
     if style not in STYLES:
         raise ValueError(f'unknown music style "{style}" (choose from {", ".join(STYLES)})')
     composer, default_bpm = STYLES[style]
