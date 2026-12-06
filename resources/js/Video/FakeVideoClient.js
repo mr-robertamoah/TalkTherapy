@@ -36,7 +36,10 @@ import { acceptsBroadcast, normalizeRecordingState } from '@/Video/recordingPoli
 //     simulateReconnecting(on) -- the provider reconnecting by itself (true) / back (false):
 //                                 onReconnecting, the call stays connected
 //     dropRecoverable()        -- the connection dropped out from under us: a recoverable stop, so
-//                                 the call rejoins automatically (a normal join, sent as a rejoin)
+//                                 the call rejoins automatically (a normal join, sent as a rejoin).
+//                                 SCRUM-498: join() resolving is this client's "joined" (Daily's
+//                                 joined-meeting) -- a member whose floor the rejoin carried asks for
+//                                 it back then, and the resume's grant broadcast opens canSend here
 //     stopTerminal(kind)       -- 'ejected' | 'removed' (taken out) or 'meeting-ended' |
 //                                 'room-expired' (ended): a terminal stop, never rejoined
 //     failNextJoin(name?, times?) -- the next `times` (default 1) fake joins fail at the media
