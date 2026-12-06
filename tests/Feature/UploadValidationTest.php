@@ -231,6 +231,16 @@ test('sending a message refuses html and svg attachments, and accepts a png', fu
     Storage::disk('message_attachments')->assertExists($file->diskPath());
 });
 
+test('a webm claimed as video stays video/webm', function () {
+    [$session, , $counsellor] = upv_session();
+
+    $this->actingAs($counsellor->user)->postJson(route('api.messages.create'), upv_messagePayload($session, $counsellor, [
+        upv_fixture('audio.webm', 'clip.webm', 'video/webm'),
+    ]))->assertOk();
+
+    expect(Message::sole()->files()->sole()->mime)->toBe('video/webm');
+});
+
 test('chat accepts real recorded webm audio and mp4 video, and a gif', function () {
     [$session, , $counsellor] = upv_session();
     $files = [
@@ -242,9 +252,9 @@ test('chat accepts real recorded webm audio and mp4 video, and a gif', function 
     $this->actingAs($counsellor->user)->postJson(route('api.messages.create'), upv_messagePayload($session, $counsellor, $files))
         ->assertOk();
 
-    // finfo reports audio-only webm as video/webm; both play inline in chat.
+    // finfo reports audio-only webm as video/webm; the voice note keeps audio/webm so it renders as audio.
     $stored = Message::sole()->files()->orderBy('id')->get();
-    expect($stored->pluck('mime')->all())->toBe(['video/webm', 'video/mp4', 'image/gif'])
+    expect($stored->pluck('mime')->all())->toBe(['audio/webm', 'video/mp4', 'image/gif'])
         ->and($stored->map(fn ($f) => pathinfo($f->name, PATHINFO_EXTENSION))->all())->toBe(['webm', 'mp4', 'gif']);
 });
 

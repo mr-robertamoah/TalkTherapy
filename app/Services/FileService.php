@@ -41,6 +41,21 @@ class FileService extends Service
         return self::STORED_EXTENSIONS[$file->getMimeType()] ?? self::FALLBACK_EXTENSION;
     }
 
+    // The MIME recorded in files.mime: the detected type, except that finfo can't tell an audio-only WebM
+    // (a chat voice note from MediaRecorder) from a video one -- both read as video/webm. When the client
+    // says audio/webm we keep that, so the voice note still renders as an audio player. Either value is
+    // only used to pick <img>/<video>/<audio>; the stored extension and serving type stay detection-based.
+    public static function recordedMimeFor(UploadedFile $file): string
+    {
+        $detected = $file->getMimeType();
+
+        if ($detected === 'video/webm' && $file->getClientMimeType() === 'audio/webm') {
+            return 'audio/webm';
+        }
+
+        return $detected;
+    }
+
     public function uploadFile(FileUploadDTO $fileUploadDTO)
     {
         if (is_null($fileUploadDTO->file)) {
@@ -51,7 +66,7 @@ class FileService extends Service
 
         $data = [];
         // SCRUM-506: the detected type, never the client's claim (which the UI uses to pick img/video/audio).
-        $data['mime'] = $fileUploadDTO->file->getMimeType();
+        $data['mime'] = self::recordedMimeFor($fileUploadDTO->file);
         $data['size'] = $fileUploadDTO->file->getSize();
         $data['storage'] = $disk;
         $data['path'] = $fileUploadDTO->path;
