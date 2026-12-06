@@ -790,3 +790,76 @@ test('nit 1: primeGuardianCover primes every instance, the same person loaded tw
     expect(DB::getQueryLog())->toBe([]);
     DB::disableQueryLog();
 });
+
+// --- D7 and the security re-check -------------------------------------------------------------------------------------
+
+test('D7: the guardian blocks a public therapy -- offers refused, pending ones closed, card shows view', function () {
+    $minor = oto_minor();
+    $guardian = oto_guardian_of($minor);
+    $therapy = oto_therapy($minor, ['public' => true, 'open_to_offers' => false, 'payment_type' => 'FREE', 'payment_data' => null]);
+    $counsellor = oto_counsellor();
+    $offer = oto_offer(oto_counsellor(), $therapy);
+    $invitation = oto_invitation(oto_counsellor(), $therapy);
+
+    [$before] = oto_cards($counsellor, [$therapy]);
+    expect($before)->toBe(['offer']);
+
+    test()->actingAs($guardian)->patchJson(route('therapies.open_to_offers.close', ['therapyId' => $therapy->id]), ['openToOffers' => false])->assertSuccessful();
+
+    expect($offer->fresh()->status)->toBe(RequestStatusEnum::inconsequencial->value)
+        ->and($invitation->fresh()->status)->toBe(RequestStatusEnum::pending->value)
+        ->and((bool) $therapy->fresh()->public)->toBeTrue()
+        ->and($therapy->fresh()->acceptsOffersFrom($counsellor))->toBeFalse();
+    oto_offer_over_http($counsellor, $therapy)->assertStatus(422)->assertJsonPath('message', TherapyException::NOT_ALLOWED);
+    [$blocked] = oto_cards($counsellor, [$therapy]);
+    expect($blocked)->toBe(['view']);
+
+    // Lifting the block restores offers on the public therapy; nothing else is turned on.
+    test()->actingAs($guardian)->deleteJson(route('therapies.open_to_offers.allow', ['therapyId' => $therapy->id]))->assertSuccessful();
+    expect($therapy->fresh()->open_to_offers)->toBeFalse();
+    oto_offer_over_http($counsellor, $therapy)->assertSuccessful();
+    [$after] = oto_cards(oto_counsellor(), [$therapy]);
+    expect($after)->toBe(['offer']);
+});
+
+test('D7: the minor can\'t make a therapy public while the guardian\'s block stands', function () {
+    $minor = oto_minor();
+    $guardian = oto_guardian_of($minor);
+    $therapy = oto_therapy($minor, ['open_to_offers' => false, 'payment_type' => 'FREE', 'payment_data' => null, 'offers_closed_by_guardian_at' => now()]);
+
+    oto_update($minor, $therapy, ['public' => true])->assertStatus(422)->assertJsonPath('message', EnsureCanOpenTherapyToOffersAction::BLOCKED_BY_GUARDIAN);
+    expect((bool) $therapy->fresh()->public)->toBeFalse();
+
+    test()->actingAs($guardian)->deleteJson(route('therapies.open_to_offers.allow', ['therapyId' => $therapy->id]))->assertSuccessful();
+    oto_update($minor, $therapy, ['public' => true])->assertSuccessful();
+    expect((bool) $therapy->fresh()->public)->toBeTrue();
+});
+
+test('D7: a blocked private therapy left open (only the story switched off) is not listed', function () {
+    $therapy = oto_therapy(oto_minor(), ['offers_closed_by_guardian_at' => now()]);
+    $counsellor = oto_counsellor();
+
+    expect($therapy->acceptsOffersFrom($counsellor))->toBeFalse()
+        ->and(Therapy::query()->openToOffersFor($counsellor)->whereKey($therapy->id)->exists())->toBeFalse();
+});
+
+test('L-A: a minor under a safeguarding exception (no guardian) can\'t accept a counsellor\'s offer', function () {
+    $minor = oto_minor(withGuardian: false);
+    SafeguardingException::query()->create([
+        'ward_id' => $minor->id, 'granted_by' => User::factory()->adult()->create()->id, 'reason' => 'oto reason',
+        'starts_at' => now()->subDay(), 'ends_at' => now()->addDays(10),
+    ]);
+    $therapy = oto_therapy($minor);
+    $offer = oto_offer(oto_counsellor(), $therapy);
+
+    test()->actingAs($minor)->postJson(route('requests.respond', ['requestId' => $offer->id]), ['response' => 'accepted'])
+        ->assertStatus(422)->assertJsonPath('error', TherapyException::NOT_ALLOWED);
+
+    expect($offer->fresh()->status)->toBe(RequestStatusEnum::pending->value)
+        ->and($therapy->fresh()->counsellor_id)->toBeNull();
+
+    // With an active guardian the same acceptance goes through.
+    Guardianship::query()->create(['guardian_id' => User::factory()->adult()->create()->id, 'ward_id' => $minor->id]);
+    test()->actingAs(User::query()->find($minor->id))->postJson(route('requests.respond', ['requestId' => $offer->id]), ['response' => 'accepted'])->assertSuccessful();
+    expect($therapy->fresh()->counsellor_id)->not->toBeNull();
+});
