@@ -136,4 +136,14 @@ return [
 
     'prefix' => env('CACHE_PREFIX', Str::slug(env('APP_NAME', 'laravel'), '_').'_cache_'),
 
+    // SCRUM-504 review: the rate limiters' store (null = the default store). Production sets
+    // scheduler_database, which the deploy's `cache:clear` leaves alone, so a deploy doesn't reset the sign-up
+    // and urgent-help limits.
+    'limiter' => env('CACHE_LIMITER_STORE'),
+
+    // SCRUM-504 review: cached values are never unserialized into objects (every value cached here is a scalar
+    // or an array), so a row written into a database cache table can't instantiate a class on read. Cache
+    // only scalars and arrays; an object comes back as __PHP_Incomplete_Class.
+    'serializable_classes' => false,
+
 ];
