@@ -624,6 +624,8 @@ class DatabaseSeeder extends Seeder
         $guardian = $person('discovery_demo_guardian', 'Guardian');
         Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $minor->id, 'ward_was_minor_at_creation' => true]);
         $private($minor, 'Discovery Demo Minor Therapy (open to offers)', true);
+        // Review D6: the guardian has turned offers off here -- the minor can't turn them back on until the guardian allows.
+        $private($minor, 'Discovery Demo Minor Therapy (offers off by guardian)', false)->forceFill(['offers_closed_by_guardian_at' => now()])->save();
     }
 
     // SCRUM-31: the seeds above create counsellors with only verified_at, which now reads as ended

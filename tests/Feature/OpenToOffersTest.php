@@ -2,13 +2,17 @@
 
 use App\Actions\Counsellor\EnsureCounsellorOfferCapAction;
 use App\Actions\CounsellorVerification\EnsureCounsellorMayTakeOnClientsAction;
+use App\Actions\Guardianship\HandleGuardianLossAction;
+use App\Actions\Guardianship\RemoveGuardianFromWardAction;
 use App\Actions\Suspension\EnsureCanActAsCounsellorAction;
 use App\Actions\Therapy\CloseOpenOffersOnTherapyAction;
+use App\Actions\Therapy\EndTherapyAction;
 use App\Actions\Therapy\EnsureCanOpenTherapyToOffersAction;
 use App\Actions\Therapy\PreloadTherapyListAction;
 use App\Actions\Therapy\ResolveTherapyCardStateAction;
 use App\DTOs\AssistTherapyDTO;
 use App\DTOs\CreateTherapyDTO;
+use App\Enums\AdministratorTypeEnum;
 use App\Enums\ConstantsEnum;
 use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
@@ -17,6 +21,7 @@ use App\Exceptions\TherapyCreationDataIsNotValidException;
 use App\Exceptions\TherapyException;
 use App\Http\Resources\RequestResource;
 use App\Http\Resources\TherapyResource;
+use App\Models\Administrator;
 use App\Models\Counsellor;
 use App\Models\Guardianship;
 use App\Models\Report;
@@ -162,6 +167,9 @@ test('an unverified counsellor is refused with the message about themselves', fu
     $unverified = Counsellor::factory()->unverified()->create(['user_id' => User::factory()->adult()->create()->id]);
 
     oto_offer_over_http($unverified, $therapy)->assertStatus(422)->assertJsonPath('message', EnsureCounsellorMayTakeOnClientsAction::NOT_VERIFIED);
+    // Review L3: told before the existence check, so a missing id gives the same answer (no oracle).
+    test()->actingAs($unverified->user)->postJson(route('therapies.assist', ['therapyId' => 999999]))
+        ->assertStatus(422)->assertJsonPath('message', EnsureCounsellorMayTakeOnClientsAction::NOT_VERIFIED);
 
     expect($therapy->acceptsOffersFrom($unverified))->toBeFalse()
         ->and(oto_offers_from($unverified, $therapy)->exists())->toBeFalse();
@@ -497,9 +505,16 @@ test('only the client, and an active guardian while it is on, see the offer sett
         ->and(oto_present(new TherapyResource($therapy), User::factory()->adult()->create()))->not->toHaveKey('openToOffers')
         ->and($therapy->toArray())->not->toHaveKey('open_to_offers');
 
-    $therapy->update(['open_to_offers' => false]);
-    expect(oto_present(new TherapyResource($therapy->fresh()), oto_guardian_of($minor)))->not->toHaveKey('openToOffers')
-        ->and(oto_present(new TherapyResource($therapy->fresh()), $minor))->toMatchArray(['openToOffers' => false]);
+    // Review L4/D6: an active guardian of a minor client sees them whether on or off (their switches), with the block.
+    $therapy->update(['open_to_offers' => false, 'offers_closed_by_guardian_at' => now()]);
+    expect(oto_present(new TherapyResource($therapy->fresh()), oto_guardian_of($minor)))->toMatchArray(['openToOffers' => false, 'offersClosedByGuardian' => true])
+        ->and(oto_present(new TherapyResource($therapy->fresh()), $minor))->toMatchArray(['openToOffers' => false, 'offersClosedByGuardian' => true]);
+
+    // Once the client is an adult, a guardian on record no longer gets them, and the block no longer counts.
+    $minor->update(['dob' => now()->subYears(19)->toDateString()]);
+    $adultTherapy = Therapy::query()->find($therapy->id);
+    expect(oto_present(new TherapyResource($adultTherapy), oto_guardian_of($minor)))->not->toHaveKey('openToOffers')
+        ->and(oto_present(new TherapyResource($adultTherapy), $minor))->toMatchArray(['offersClosedByGuardian' => false]);
 });
 
 // --- The list scope (SCRUM-501) ---------------------------------------------------------------------------------------
@@ -516,14 +531,32 @@ test('the open-to-offers scope lists exactly the private therapies the predicate
         oto_therapy($adult, ['counsellor_id' => oto_counsellor()->id]),
         $guarded = oto_therapy(oto_minor()),
         oto_therapy(oto_minor(withGuardian: false)),
+        // Review should-fix 1: the counsellor's own therapy, no date of birth, turning 18 today, an administrator minor,
+        // a minor under a safeguarding exception (no guardian), and the counsellor's own ward (review I3).
+        oto_therapy($counsellor->user),
+        oto_therapy(User::factory()->create(['dob' => null])),
+        $eighteenToday = oto_therapy(User::factory()->create(['dob' => now()->subYearsNoOverflow(18)->toDateString()])),
+        oto_therapy(User::factory()->create(['dob' => now()->subYearsNoOverflow(18)->addDay()->toDateString()])),
+        $adminMinor = oto_therapy(tap(oto_minor(withGuardian: false), fn (User $minor) => Administrator::factory()->create(['user_id' => $minor->id, 'type' => AdministratorTypeEnum::normal->value]))),
+        oto_therapy(tap(oto_minor(withGuardian: false), fn (User $minor) => SafeguardingException::query()->create([
+            'ward_id' => $minor->id, 'granted_by' => User::factory()->adult()->create()->id, 'reason' => 'oto reason',
+            'starts_at' => now()->subDay(), 'ends_at' => now()->addDays(10),
+        ]))),
+        oto_therapy(tap(oto_minor(withGuardian: false), fn (User $ward) => Guardianship::query()->create(['guardian_id' => $counsellor->user_id, 'ward_id' => $ward->id]))),
     ];
 
     $listed = Therapy::query()->openToOffersFor($counsellor)->pluck('id')->sort()->values()->all();
 
-    expect($listed)->toBe(collect([$open->id, $guarded->id])->sort()->values()->all())
+    expect($listed)->toBe(collect([$open->id, $guarded->id, $eighteenToday->id, $adminMinor->id])->sort()->values()->all())
         ->and(Therapy::query()->openToOffersFor(Counsellor::factory()->unverified()->create(['user_id' => User::factory()->adult()->create()->id]))->exists())->toBeFalse();
 
-    // Public ones aside (publicForOutsider lists those), the scope and the predicate agree.
+    // Public ones aside (publicForOutsider lists those), the scope and the predicate agree -- no gap left.
+    $suspended = oto_counsellor();
+    $report = Report::factory()->create(['addedby_id' => $adult->id, 'addedby_type' => User::class, 'reportable_id' => $suspended->user_id, 'reportable_type' => User::class]);
+    Suspension::query()->create(['user_id' => $suspended->user_id, 'report_id' => $report->id, 'scope' => 'counsellor', 'starts_at' => now()->subMinute(), 'public_reason' => 'Conduct']);
+    expect(Therapy::query()->openToOffersFor($suspended)->exists())->toBeFalse()
+        ->and($open->fresh()->acceptsOffersFrom($suspended->fresh()))->toBeFalse();
+
     foreach ($therapies as $therapy) {
         if (! $therapy->public) {
             expect($therapy->fresh()->acceptsOffersFrom($counsellor))->toBe(in_array($therapy->id, $listed, true));
@@ -540,5 +573,220 @@ test('the seeded private therapies are in the states the docs describe', functio
     expect($named('Discovery Demo Therapy (open to offers)')->acceptsOffersFrom($counsellor))->toBeTrue()
         ->and($named('Discovery Demo Therapy (private, not open)')->acceptsOffersFrom($counsellor))->toBeFalse()
         ->and($named('Discovery Demo Minor Therapy (open to offers)')->acceptsOffersFrom($counsellor))->toBeTrue()
+        ->and($named('Discovery Demo Minor Therapy (offers off by guardian)')->offersBlockedByGuardian())->toBeTrue()
         ->and(User::query()->where('username', 'discovery_demo_guardian')->sole()->isActiveGuardianOf($minor))->toBeTrue();
+});
+
+// --- Review fixes -----------------------------------------------------------------------------------------------------
+
+function oto_update(User $as, Therapy $therapy, array $body)
+{
+    return test()->actingAs($as)->patchJson(route('api.therapies.update', ['therapyId' => $therapy->id]), $body);
+}
+
+test('D6: a guardian\'s off sticks -- the minor can\'t turn offers or the story back on until the guardian allows it', function () {
+    Notification::fake();
+    $minor = oto_minor();
+    $guardian = oto_guardian_of($minor);
+    $therapy = oto_therapy($minor);
+
+    test()->actingAs($guardian)->patchJson(route('therapies.open_to_offers.close', ['therapyId' => $therapy->id]), ['openToOffers' => false])->assertSuccessful();
+    expect($therapy->fresh()->offers_closed_by_guardian_at)->not->toBeNull();
+
+    oto_update($minor, $therapy, ['openToOffers' => true])->assertStatus(422)->assertJsonPath('message', EnsureCanOpenTherapyToOffersAction::BLOCKED_BY_GUARDIAN);
+    oto_update($minor, $therapy, ['offersShowStory' => true])->assertStatus(422)->assertJsonPath('message', EnsureCanOpenTherapyToOffersAction::BLOCKED_BY_GUARDIAN);
+    // Other settings still change.
+    oto_update($minor, $therapy, ['name' => 'Renamed'])->assertSuccessful();
+
+    // Lifting the block turns nothing on; the minor may then, and the guardian is told.
+    test()->actingAs($guardian)->deleteJson(route('therapies.open_to_offers.allow', ['therapyId' => $therapy->id]))->assertSuccessful();
+    $therapy->refresh();
+    expect($therapy->offers_closed_by_guardian_at)->toBeNull()->and($therapy->open_to_offers)->toBeFalse();
+    Notification::assertNothingSent();
+
+    oto_update($minor, $therapy, ['openToOffers' => true])->assertSuccessful();
+    expect($therapy->fresh()->open_to_offers)->toBeTrue();
+    Notification::assertSentTo($guardian, TherapyOpenedToOffersGuardianNotification::class);
+});
+
+test('D6: the guardian can switch the story off alone, which blocks too; only an active guardian of a minor may lift it', function () {
+    $minor = oto_minor();
+    $guardian = oto_guardian_of($minor);
+    $therapy = oto_therapy($minor, ['offers_show_story' => true]);
+    $close = route('therapies.open_to_offers.close', ['therapyId' => $therapy->id]);
+    $allow = route('therapies.open_to_offers.allow', ['therapyId' => $therapy->id]);
+
+    test()->actingAs($guardian)->patchJson($close, ['offersShowStory' => true])->assertStatus(422);
+    test()->actingAs($guardian)->patchJson($close, [])->assertStatus(422);
+    test()->actingAs($guardian)->patchJson($close, ['offersShowStory' => false])->assertSuccessful();
+
+    $therapy->refresh();
+    expect($therapy->offers_show_story)->toBeFalse()->and($therapy->open_to_offers)->toBeTrue()->and($therapy->offersBlockedByGuardian())->toBeTrue();
+
+    foreach ([$minor, User::factory()->adult()->create(), oto_counsellor()->user] as $outsider) {
+        test()->actingAs($outsider)->deleteJson($allow)->assertStatus(422)->assertJsonPath('message', TherapyException::NOT_ALLOWED);
+    }
+    expect($therapy->fresh()->offersBlockedByGuardian())->toBeTrue();
+});
+
+test('D6 and L4: the block, and the guardian\'s switches, count only while the client is a minor', function () {
+    $client = oto_minor();
+    $guardian = oto_guardian_of($client);
+    $therapy = oto_therapy($client, ['open_to_offers' => false, 'offers_closed_by_guardian_at' => now()]);
+    $client->update(['dob' => now()->subYears(19)->toDateString()]);
+
+    test()->actingAs($guardian)->patchJson(route('therapies.open_to_offers.close', ['therapyId' => $therapy->id]), ['openToOffers' => false])
+        ->assertStatus(422)->assertJsonPath('message', TherapyException::NOT_ALLOWED);
+    oto_update($client->fresh(), $therapy, ['openToOffers' => true])->assertSuccessful();
+    expect($therapy->fresh()->open_to_offers)->toBeTrue();
+});
+
+test('M2: only the client turns the settings on; an administrator may only turn them off', function () {
+    $client = User::factory()->adult()->create();
+    $admin = User::factory()->adult()->create();
+    Administrator::factory()->create(['user_id' => $admin->id, 'type' => AdministratorTypeEnum::normal->value]);
+    $closed = oto_therapy($client, ['open_to_offers' => false]);
+    $open = oto_therapy($client, ['offers_show_story' => true]);
+    $offer = oto_offer(oto_counsellor(), $open);
+
+    oto_update($admin, $closed, ['openToOffers' => true])->assertStatus(422)->assertJsonPath('message', TherapyException::NOT_ALLOWED);
+    oto_update($admin, $closed, ['offersShowStory' => true])->assertStatus(422)->assertJsonPath('message', TherapyException::NOT_ALLOWED);
+    expect($closed->fresh()->open_to_offers)->toBeFalse()->and($closed->fresh()->offers_show_story)->toBeFalse();
+
+    oto_update($admin, $open, ['openToOffers' => false, 'offersShowStory' => false])->assertSuccessful();
+    expect($open->fresh()->open_to_offers)->toBeFalse()
+        ->and($open->fresh()->offers_show_story)->toBeFalse()
+        ->and($offer->fresh()->status)->toBe(RequestStatusEnum::inconsequencial->value);
+});
+
+test('M1: losing the last active guardian switches offers off; restoring or re-linking one leaves them off', function () {
+    Notification::fake();
+    $minor = oto_minor();
+    $guardian = oto_guardian_of($minor);
+    $therapy = oto_therapy($minor, ['offers_show_story' => true]);
+    $offer = oto_offer(oto_counsellor(), $therapy);
+    $invitation = oto_invitation(oto_counsellor(), $therapy);
+
+    RemoveGuardianFromWardAction::new()->execute($guardian, $minor, RemoveGuardianFromWardAction::GUARDIANSHIP_REMOVED);
+
+    $therapy->refresh();
+    expect($therapy->open_to_offers)->toBeFalse()
+        ->and($therapy->offers_show_story)->toBeFalse()
+        ->and($therapy->offers_closed_by_guardian_at)->toBeNull()
+        ->and($offer->fresh()->status)->toBe(RequestStatusEnum::inconsequencial->value)
+        ->and($invitation->fresh()->status)->toBe(RequestStatusEnum::pending->value);
+
+    // Restored, then a new guardian linked: still off.
+    Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $minor->id]);
+    $newGuardian = User::factory()->adult()->create();
+    Guardianship::query()->create(['guardian_id' => $newGuardian->id, 'ward_id' => $minor->id]);
+    expect($therapy->fresh()->open_to_offers)->toBeFalse();
+
+    // The minor turns it on again, and the new guardian is told then.
+    oto_update(User::query()->find($minor->id), $therapy, ['openToOffers' => true])->assertSuccessful();
+    Notification::assertSentTo($newGuardian, TherapyOpenedToOffersGuardianNotification::class);
+});
+
+test('M1: a date-of-birth correction that makes the client a minor without a guardian switches offers off', function () {
+    $client = User::factory()->adult()->create();
+    $therapy = oto_therapy($client);
+
+    HandleGuardianLossAction::new()->around($client, HandleGuardianLossAction::DOB_CHANGED, fn () => $client->update(['dob' => now()->subYears(15)->toDateString()]));
+
+    expect($therapy->fresh()->open_to_offers)->toBeFalse();
+});
+
+test('I1: a minor under a safeguarding exception (no guardian) is not offered on', function () {
+    $minor = oto_minor(withGuardian: false);
+    SafeguardingException::query()->create([
+        'ward_id' => $minor->id, 'granted_by' => User::factory()->adult()->create()->id, 'reason' => 'oto reason',
+        'starts_at' => now()->subDay(), 'ends_at' => now()->addDays(10),
+    ]);
+    $therapy = oto_therapy($minor);
+    $counsellor = oto_counsellor();
+
+    expect($minor->isPausedForMissingGuardian())->toBeFalse();
+    oto_offer_over_http($counsellor, $therapy)->assertStatus(422)->assertJsonPath('message', TherapyException::NOT_ALLOWED);
+    expect(oto_offers_from($counsellor, $therapy)->exists())->toBeFalse();
+});
+
+test('I3: a counsellor who is a guardian of the client can\'t offer', function () {
+    $minor = oto_minor();
+    $counsellor = oto_counsellor();
+    Guardianship::query()->create(['guardian_id' => $counsellor->user_id, 'ward_id' => $minor->id]);
+    $therapy = oto_therapy($minor);
+
+    oto_offer_over_http($counsellor, $therapy)->assertStatus(422)->assertJsonPath('message', TherapyException::NOT_ALLOWED);
+    expect(Therapy::query()->openToOffersFor($counsellor)->whereKey($therapy->id)->exists())->toBeFalse();
+});
+
+test('L1: on 29 February someone born on 1 March eighteen years before is still a minor, in SQL as in PHP', function () {
+    $this->travelTo(Carbon\Carbon::parse('2028-02-29 12:00:00'));
+    $client = User::factory()->create(['dob' => '2010-03-01']);
+    $notYetAdultGuardian = User::factory()->create(['dob' => '2010-03-01']);
+    Guardianship::query()->create(['guardian_id' => $notYetAdultGuardian->id, 'ward_id' => $client->id]);
+    $therapy = oto_therapy($client);
+    $counsellor = oto_counsellor();
+
+    expect($client->isAdult())->toBeFalse()
+        ->and(User::query()->whereKey($client->id)->whereAdult()->exists())->toBeFalse()
+        ->and(User::query()->whereKey($client->id)->whereNotAdult()->exists())->toBeTrue()
+        ->and($client->activeGuardianships()->exists())->toBeFalse()
+        ->and($therapy->acceptsOffersFrom($counsellor))->toBeFalse()
+        ->and(Therapy::query()->openToOffersFor($counsellor)->whereKey($therapy->id)->exists())->toBeFalse();
+
+    $born28th = User::factory()->create(['dob' => '2010-02-28']);
+    expect($born28th->isAdult())->toBeTrue()
+        ->and(User::query()->whereKey($born28th->id)->whereAdult()->exists())->toBeTrue();
+});
+
+test('L5 and nit 3: guardians are told when it starts to matter -- not for a public therapy, and on turning the story on', function () {
+    Notification::fake();
+    $minor = oto_minor();
+    $guardian = oto_guardian_of($minor);
+    $public = oto_therapy($minor, ['public' => true, 'open_to_offers' => false, 'payment_type' => 'FREE', 'payment_data' => null]);
+    $open = oto_therapy($minor);
+
+    // Stored on a public therapy: nothing yet.
+    oto_update($minor, $public, ['openToOffers' => true])->assertSuccessful();
+    Notification::assertNothingSent();
+
+    // The story turned on while privately open: told, with the story.
+    oto_update($minor, $open, ['offersShowStory' => true])->assertSuccessful();
+    Notification::assertSentTo($guardian, TherapyOpenedToOffersGuardianNotification::class, fn ($notification) => $notification->toArray($guardian)['shows_story'] === true);
+    Notification::assertSentToTimes($guardian, TherapyOpenedToOffersGuardianNotification::class, 1);
+});
+
+test('nit 3: a therapy that already has a counsellor can\'t be opened to offers', function () {
+    $client = User::factory()->adult()->create();
+    $therapy = oto_therapy($client, ['open_to_offers' => false, 'counsellor_id' => oto_counsellor()->id, 'status' => TherapyStatusEnum::in_session->value]);
+
+    oto_update($client, $therapy, ['openToOffers' => true])->assertStatus(422)->assertJsonPath('message', EnsureCanOpenTherapyToOffersAction::REFUSED);
+});
+
+test('nit 7: ending a therapy closes pending offers, and leaves invitations alone', function () {
+    $client = User::factory()->adult()->create();
+    $therapy = oto_therapy($client);
+    $offer = oto_offer(oto_counsellor(), $therapy);
+    $invitation = oto_invitation(oto_counsellor(), $therapy);
+
+    EndTherapyAction::new()->execute(CreateTherapyDTO::new()->fromArray(['user' => $client, 'therapy' => $therapy]));
+
+    expect($therapy->fresh()->status)->toBe(TherapyStatusEnum::ended->value)
+        ->and($offer->fresh()->status)->toBe(RequestStatusEnum::inconsequencial->value)
+        ->and($invitation->fresh()->status)->toBe(RequestStatusEnum::pending->value);
+});
+
+test('nit 1: primeGuardianCover primes every instance, the same person loaded twice included', function () {
+    $minor = oto_minor();
+    $first = User::query()->find($minor->id);
+    $second = User::query()->find($minor->id);
+
+    User::primeGuardianCover([$first, $second]);
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    expect($first->lacksGuardianCover())->toBeFalse()->and($second->lacksGuardianCover())->toBeFalse();
+    expect(DB::getQueryLog())->toBe([]);
+    DB::disableQueryLog();
 });
