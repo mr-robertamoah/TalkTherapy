@@ -13,6 +13,8 @@ import Checkbox from "./Checkbox.vue";
 import InPersonNote from "./InPersonNote.vue";
 import Select from "./Select.vue";
 import ProfileCaseSection from "@/Pages/Profile/Partials/ProfileCaseSection.vue";
+import OpenToOffersFields from "./OpenToOffers/OpenToOffersFields.vue";
+import { changedOfferFields, offerSwitchesApply, publicLocked } from '@/Support/openToOffers';
 import { useForm, usePage } from '@inertiajs/vue3';
 import useEnums from '@/Composables/useEnums';
 import useTherapyFormValidation from '@/Composables/useTherapyFormValidation';
@@ -54,8 +56,21 @@ const therapyForm = useForm({
     'inPersonAmount': 0,
     'maxSessions': 0,
     'currency': defaultCurrency,
-    'cases': []
+    'cases': [],
+    // SCRUM-501: sent only when changed (changedOfferFields) -- see updateTherapy().
+    'openToOffers': false,
+    'offersShowStory': false,
 })
+// SCRUM-501: the offer settings as they were when the form opened, and whether the guardian's block is on (D6/D7).
+const initialOffers = ref({ openToOffers: false, offersShowStory: false })
+const offersBlocked = computed(() => !!props.therapy?.offersClosedByGuardian)
+// Only the client sets these (an administrator editing the therapy can't turn them on -- SCRUM-500 M2).
+const showOfferFields = computed(() => props.therapy?.offersViewer === 'client' && offerSwitchesApply({
+    isPublic: !!therapyForm.public,
+    hasCounsellor: !!props.therapy?.counsellor,
+    ended: props.therapy?.status === 'ENDED',
+}))
+const publicIsLocked = computed(() => publicLocked({ isPublic: !!therapyForm.public, blocked: offersBlocked.value }))
 // A therapy's stored currency can predate the current supported list (e.g. it was set before
 // SUPPORTED_CURRENCIES was narrowed, or while the field was still free-text) -- keep it selectable
 // in the dropdown instead of silently desyncing the Select from therapyForm.currency, which would
@@ -105,6 +120,9 @@ watch(
                 therapyForm.per = props.therapy.paymentData['per']
             }
             therapyForm.cases = [...props.therapy.cases.map((c) => c.id)]
+            therapyForm.openToOffers = !!props.therapy.openToOffers
+            therapyForm.offersShowStory = !!props.therapy.offersShowStory
+            initialOffers.value = { openToOffers: therapyForm.openToOffers, offersShowStory: therapyForm.offersShowStory }
         }
     }
 )
@@ -123,7 +141,11 @@ async function updateTherapy() {
         return
     }
 
-    therapyForm.patch(route(`therapies.update`, { therapyId: props.therapy.id }), {
+    // SCRUM-500 I2: the offer settings go only when they changed, so an unrelated edit never re-runs their checks.
+    therapyForm.transform(({ openToOffers, offersShowStory, ...data }) => ({
+        ...data,
+        ...changedOfferFields(initialOffers.value, { openToOffers, offersShowStory }),
+    })).patch(route(`therapies.update`, { therapyId: props.therapy.id }), {
         onStart: () => {
             loading.value = true
         },
@@ -172,6 +194,8 @@ function clearData() {
     therapyForm.currency = defaultCurrency
     therapyForm.per = ''
     therapyForm.cases = []
+    therapyForm.openToOffers = false
+    therapyForm.offersShowStory = false
 }
 
 function closeModal() {
@@ -277,12 +301,24 @@ function closeModal() {
                             <div class="text-sm text-gray-600 text-start mb-4 font-semibold">You cannot update payment after the first session.</div>
                             <div class="mx-auto max-w-[400px]">
                                 <label class="flex items-center" :disabled="therapyForm.paymentType == PaymentTypeEnum.free">
-                                    <Checkbox :disabled="therapyForm.paymentType == PaymentTypeEnum.free" name="remember" v-model:checked="therapyForm.public" />
-                                    <span class="ms-2 text-sm text-gray-600">Share to public.</span>
+                                    <Checkbox :disabled="therapyForm.paymentType == PaymentTypeEnum.free || publicIsLocked" name="remember" v-model:checked="therapyForm.public" />
+                                    <span class="ms-2 text-sm" :class="publicIsLocked ? 'text-gray-400' : 'text-gray-600'">Share to public.</span>
                                 </label>
 
                                 <div class="mt-2 text-xs text-gray-500">Free therapies are public. Do not worry about your anonymity. If you check anonymous, you will still stay anonymous even when the therapy is shared to the public.</div>
                                 <InputError class="mt-2" :message="therapyForm.errors.public" />
+                            </div>
+
+                            <!-- SCRUM-501: open a private therapy to offers from counsellors. -->
+                            <div v-if="showOfferFields" class="mt-4 mx-auto max-w-[400px]">
+                                <OpenToOffersFields
+                                    v-model:open="therapyForm.openToOffers"
+                                    v-model:story="therapyForm.offersShowStory"
+                                    :blocked="offersBlocked"
+                                    :minor="$page.props.auth.user?.isAdult === false"
+                                    :open-error="therapyForm.errors.openToOffers"
+                                    :story-error="therapyForm.errors.offersShowStory"
+                                />
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]" v-if="!therapy.sessionsHeld">

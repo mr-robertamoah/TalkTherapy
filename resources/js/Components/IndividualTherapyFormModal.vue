@@ -15,6 +15,8 @@ import InPersonNote from "./InPersonNote.vue";
 import Select from "./Select.vue";
 import ProfileCaseSection from "@/Pages/Profile/Partials/ProfileCaseSection.vue";
 import CounsellorComponent from './CounsellorComponent.vue';
+import OpenToOffersFields from './OpenToOffers/OpenToOffersFields.vue';
+import { changedOfferFields, offerSwitchesApply } from '@/Support/openToOffers';
 import { usePage } from '@inertiajs/vue3';
 import useEnums from '@/Composables/useEnums';
 
@@ -57,8 +59,13 @@ const therapyData = ref({
     'maxSessions': 0,
     'currency': defaultCurrency,
     'cases': [],
-    'strictPaymentGate': false
+    'strictPaymentGate': false,
+    // SCRUM-501: sent only when switched on (a new therapy starts closed).
+    'openToOffers': false,
+    'offersShowStory': false,
 })
+// SCRUM-501: only for a private therapy that isn't being created for a counsellor the client already chose.
+const showOfferFields = computed(() => !props.counsellor && offerSwitchesApply({ isPublic: !!therapyData.value.public }))
 const therapyErrors = ref({
     'name': '',
     'backgroundStory': '',
@@ -72,7 +79,9 @@ const therapyErrors = ref({
     'currency': '',
     'maxSessions': '',
     'cases': '',
-    'strictPaymentGate': ''
+    'strictPaymentGate': '',
+    'openToOffers': '',
+    'offersShowStory': '',
 })
 
 watchEffect(() => {
@@ -172,9 +181,12 @@ async function createTherapy() {
     if (therapyData.value.paymentType == PaymentTypeEnum.paid && therapyData.value.per == 'PER_SESSION' && !therapyData.value.inPersonAmount)
         therapyData.value.inPersonAmount = therapyData.value.amount
 
+    const { openToOffers, offersShowStory, ...data } = therapyData.value
+
     await axios
     .post(route(`api.therapies.create`), {
-        ...therapyData.value,
+        ...data,
+        ...(showOfferFields.value ? changedOfferFields(null, { openToOffers, offersShowStory }) : {}),
         public: therapyData.value.public ? 1 : 0,
         allowInPerson: therapyData.value.allowInPerson ? 1 : 0,
         anonymous: therapyData.value.anonymous ? 1 : 0,
@@ -204,7 +216,8 @@ async function createTherapy() {
         if (err.response?.status == 422 && err.response?.data?.errors) {
             setErrorData(therapyErrors, err.response.data.errors, [
                 'name', 'backgroundStory', 'anonymous', 'allowInPerson', 'public', 'sessionType',
-                'paymentType', 'per', 'amount', 'currency', 'maxSessions', 'strictPaymentGate'
+                'paymentType', 'per', 'amount', 'currency', 'maxSessions', 'strictPaymentGate',
+                'openToOffers', 'offersShowStory'
             ])
             return
         }
@@ -233,6 +246,8 @@ function clearData() {
     therapyData.value.per = ''
     therapyData.value.cases = []
     therapyData.value.strictPaymentGate = false
+    therapyData.value.openToOffers = false
+    therapyData.value.offersShowStory = false
 }
 
 function closeModal() {
@@ -354,6 +369,17 @@ function closeModal() {
 
                                 <div class="mt-2 text-xs text-gray-500">Free therapies are public. Do not worry about your anonymity. If you check anonymous, you will still stay anonymous even when the therapy is shared to the public.</div>
                                 <InputError class="mt-2" :message="therapyErrors.public" />
+                            </div>
+
+                            <!-- SCRUM-501: open a private therapy to offers from counsellors. -->
+                            <div v-if="showOfferFields" class="mt-4 mx-auto max-w-[400px]">
+                                <OpenToOffersFields
+                                    v-model:open="therapyData.openToOffers"
+                                    v-model:story="therapyData.offersShowStory"
+                                    :minor="$page.props.auth.user?.isAdult === false"
+                                    :open-error="therapyErrors.openToOffers"
+                                    :story-error="therapyErrors.offersShowStory"
+                                />
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]">
