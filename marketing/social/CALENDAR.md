@@ -20,6 +20,10 @@ Two videos a week, every **Tuesday and Friday**, from the intro (posted Sunday 6
   `cta.signup_url` in `config.yml`.
 - **Real people.** Quotes, stories or counsellor spotlights only with the person's written consent, and never anything
   that identifies a client.
+- **Music varies.** Graphics posts get a warm style automatically, a different one from the post before (the intro
+  keeps `warm_pads`). **Walkthrough and journey posts** -- the ones marked "App screenshots" below, starting with
+  011 "Your journey: finding support" -- set `music: {style: walkthrough}` (or name `bright_walkthrough` or
+  `uplift_pop`) for a brighter, upbeat track. See README.md, "Music".
 - Videos and stills stay on your machine (`output/` is gitignored); only the post files go in git.
 
 Status: `posted`, `ready` (rendered, reviewed), `planned`.
