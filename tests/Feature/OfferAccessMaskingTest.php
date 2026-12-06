@@ -13,6 +13,7 @@ use App\Models\Request as TherapyRequest;
 use App\Models\Therapy;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 // SCRUM-499 (TT-4.43a): a pending request opens a private therapy to a counsellor only when it is an invitation
 // sent TO them (the client's choice) -- never their own offer. And on an offer about a therapy that isn't public,
@@ -76,6 +77,14 @@ function oam_invitation(Counsellor $counsellor, Therapy|GroupTherapy $for, User 
         'for_type' => $for::class,
         'for_id' => $for->id,
     ]);
+}
+
+function oam_group_member(GroupTherapy $group): User
+{
+    $member = User::factory()->adult()->create();
+    $group->allMemberships()->attach($member->id, ['anonymous' => false]);
+
+    return $member;
 }
 
 function oam_access(User $user, Therapy|GroupTherapy $for): ?string
@@ -189,8 +198,10 @@ test('the offering counsellor sees the client of a private therapy masked, and n
     $seen = oam_present($offer, $counsellor->user);
 
     expect($seen['to'])->toBe(['id' => null, 'fullName' => ConstantsEnum::anonymousUserLabel->value, 'isUser' => true])
-        ->and($seen['for'])->toBe(['id' => $therapy->id, 'name' => $therapy->name, 'public' => false])
+        ->and($seen['for'])->toBe(['id' => $therapy->id, 'name' => null, 'public' => false])
+        ->and($seen['canViewFor'])->toBeFalse()
         ->and($seen['direction'])->toBe('offer')
+        ->and(json_encode($seen))->not->toContain($therapy->name)
         ->and(json_encode($seen))->not->toContain($client->name)
         ->and(json_encode($seen))->not->toContain('A very private background story.');
 });
@@ -206,7 +217,8 @@ test('the client still sees the offering counsellor, and themselves, on a privat
     expect($seen['from']['id'])->toBe($counsellor->id)
         ->and($seen['from']['name'])->toBe($counsellor->getName())
         ->and($seen['to']['fullName'])->toBe($client->name)
-        ->and($seen['for']['backgroundStory'])->toBe('A very private background story.');
+        ->and($seen['for']['backgroundStory'])->toBe('A very private background story.')
+        ->and($seen['canViewFor'])->toBeTrue();
 });
 
 test('the offering counsellor sees the creator of a private group masked, and no group detail', function () {
@@ -219,7 +231,8 @@ test('the offering counsellor sees the creator of a private group masked, and no
 
     expect($seen['to']['fullName'])->toBe(ConstantsEnum::anonymousUserLabel->value)
         ->and($seen['to']['id'])->toBeNull()
-        ->and($seen['for'])->toBe(['id' => $group->id, 'name' => $group->name, 'public' => false])
+        ->and($seen['for'])->toBe(['id' => $group->id, 'name' => null, 'public' => false])
+        ->and($seen['canViewFor'])->toBeFalse()
         ->and(json_encode($seen))->not->toContain($creator->name);
 });
 
@@ -247,4 +260,116 @@ test('an invitation to a counsellor on a private therapy is not masked by the of
 
     expect($seen['for']['backgroundStory'])->toBe('A very private background story.')
         ->and($seen['direction'])->toBe('invite');
+});
+
+test('a rejected offer on a private therapy stays masked', function () {
+    $client = User::factory()->adult()->create();
+    $counsellor = oam_counsellor();
+    $therapy = oam_therapy($client, ['public' => false]);
+    $offer = oam_offer($counsellor, $therapy, $client);
+    $offer->update(['status' => RequestStatusEnum::rejected->value]);
+
+    $seen = oam_present($offer, $counsellor->user);
+
+    expect($seen['to']['fullName'])->toBe(ConstantsEnum::anonymousUserLabel->value)
+        ->and($seen['for']['name'])->toBeNull()
+        ->and($seen['canViewFor'])->toBeFalse();
+});
+
+test('once a group offer is accepted the counsellor sees the creator and the group normally', function () {
+    $creator = User::factory()->adult()->create();
+    $counsellor = oam_counsellor();
+    $group = oam_group($creator, ['public' => false]);
+    $offer = oam_offer($counsellor, $group, $creator);
+    $offer->update(['status' => RequestStatusEnum::accepted->value]);
+    $group->counsellors()->attach($counsellor->id, ['state' => 'ACTIVE', 'role' => 'NORMAL']);
+
+    $seen = oam_present($offer, $counsellor->user);
+
+    expect($seen['to']['fullName'])->toBe($creator->name)
+        ->and($seen['for']['name'])->toBe($group->name)
+        ->and($seen['canViewFor'])->toBeTrue();
+});
+
+test('an offer on a private group created by a counsellor masks the creator too', function () {
+    $creatorCounsellor = oam_counsellor();
+    $offerer = oam_counsellor();
+    $group = GroupTherapy::factory()->create([
+        'addedby_type' => Counsellor::class,
+        'addedby_id' => $creatorCounsellor->id,
+        'public' => false,
+    ]);
+    $offer = oam_offer($offerer, $group, $creatorCounsellor->user);
+
+    $seen = oam_present($offer, $offerer->user);
+
+    expect($seen['to'])->toBe(['id' => null, 'fullName' => ConstantsEnum::anonymousUserLabel->value, 'isUser' => true])
+        ->and($seen['for']['name'])->toBeNull();
+
+    // The creator still sees themselves.
+    expect(oam_present($offer, $creatorCounsellor->user)['to']['fullName'])->toBe($creatorCounsellor->user->name);
+});
+
+test('the requests list masks private-group offers with a constant number of queries', function () {
+    $counsellor = oam_counsellor();
+    $offerOn = function () use ($counsellor) {
+        $creator = User::factory()->adult()->create();
+        $group = oam_group($creator, ['public' => false]);
+        oam_offer($counsellor, $group, $creator);
+        oam_group_member($group);
+
+        return [$group, $creator];
+    };
+    $list = function () use ($counsellor) {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $data = test()->actingAs($counsellor->user)
+            ->getJson(route('requests.get', ['status' => RequestStatusEnum::pending->value]))
+            ->assertOk()
+            ->json('data');
+        $queries = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        return [$data, $queries];
+    };
+
+    [$group, $creator] = $offerOn();
+    $list(); // The first request of the test also records the visit and resolves the user twice.
+    [$one, $queriesForOne] = $list();
+
+    expect($one)->toHaveCount(1)
+        ->and($one[0]['to'])->toBe(['id' => null, 'fullName' => ConstantsEnum::anonymousUserLabel->value, 'isUser' => true])
+        ->and($one[0]['for'])->toBe(['id' => $group->id, 'name' => null, 'public' => false])
+        ->and($one[0]['canViewFor'])->toBeFalse()
+        ->and(json_encode($one))->not->toContain($creator->name);
+
+    $offerOn();
+    $offerOn();
+    [$three, $queriesForThree] = $list();
+
+    expect($three)->toHaveCount(3)
+        ->and(collect($three)->pluck('for.name')->filter()->all())->toBe([])
+        ->and(collect($three)->pluck('to.id')->filter()->all())->toBe([])
+        ->and($queriesForThree)->toBe($queriesForOne);
+});
+
+// --- One refusal for "private" and "doesn't exist" (security review) -------------------------------------------------
+
+test('a missing therapy or group page gives the same refusal as a private one', function () {
+    $owner = User::factory()->adult()->create();
+    $outsider = User::factory()->adult()->create();
+    $therapy = oam_therapy($owner, ['public' => false]);
+    $group = oam_group($owner, ['public' => false]);
+    $missing = 999999;
+
+    $flash = fn (string $route, array $params) => test()->actingAs($outsider)->get(route($route, $params))
+        ->assertRedirect(route('home'))
+        ->getSession()->get('message');
+
+    expect($flash('therapies.get', ['therapyId' => $missing]))
+        ->toBe($flash('therapies.get', ['therapyId' => $therapy->id]))
+        ->toBe(EnsureUserHasAccessToTherapyAction::DENIED);
+    expect($flash('group.therapies.get', ['groupTherapyId' => $missing]))
+        ->toBe($flash('group.therapies.get', ['groupTherapyId' => $group->id]))
+        ->toBe(EnsureUserHasAccessToTherapyAction::GROUP_DENIED);
 });
