@@ -342,6 +342,13 @@ Check every item before going live.
   - `DB_HOST`/`DB_PORT` are the provider's (the start-up wait reads them, `DB_WAIT_TIMEOUT` default 60 s). For TLS to the
     database, mount its CA file and set `MYSQL_ATTR_SSL_CA` to its path.
   - `PHP_FPM_MAX_CHILDREN` (default 10) sized to the node's RAM.
+  - `APP_DEBUG=false`: the container refuses to start with debug on under `APP_ENV=production`.
+  - The proxy in front allows a request at least 320 s (kamal-proxy `response_timeout`). The data download can run
+    for 300 s; php-fpm and nginx inside the image allow 310 s and 320 s.
+  - The restart policy restarts on any exit (`unless-stopped`). A worker or web process that can't stay up stops its
+    container on purpose, so that it is restarted.
+  - Public uploads under `/storage/` are served only as images (`jpg`, `jpeg`, `png`, `webp`, `gif`, `avif`). Anything
+    else there is a 404.
 - [ ] **Session recording playback, retention and deletion (SCRUM-493):** one new env var, one migration, one new queue
   worker. **Before `RECORDING_ENABLED=true`, all of these must hold:**
   - [ ] **BLOCKING, tied to SCRUM-317:** `RECORDING_DOWNLOAD_HOSTS` (default `daily.co`) lists Daily's exact download
