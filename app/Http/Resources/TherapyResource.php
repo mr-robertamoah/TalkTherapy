@@ -168,6 +168,8 @@ class TherapyResource extends JsonResource
             'openToOffers' => (bool) $this->open_to_offers,
             'offersShowStory' => (bool) $this->offers_show_story,
             'offersClosedByGuardian' => $this->offersBlockedByGuardian(),
+            // SCRUM-501: which controls the page shows -- the client's (the edit form) or the guardian's (off, allow again).
+            'offersViewer' => $isClient ? 'client' : 'guardian',
         ];
     }
 

@@ -284,16 +284,26 @@ class TherapyService extends Service
         return DeleteTherapyAction::new()->execute($createTherapyDTO);
     }
 
+    // Full access only: the chat and anything else that shows what happened in the therapy.
     public function getTherapy(GetTherapyDTO $getTherapyDTO)
     {
+        $getTherapyDTO->allowPreview = false;
+
+        return $this->getTherapyPage($getTherapyDTO)['therapy'];
+    }
+
+    // The therapy's page. SCRUM-501: with $getTherapyDTO->allowPreview, a counsellor who may offer on a private therapy
+    // open to offers sees a preview of it instead (`preview` is EnsureUserHasAccessToTherapyAction::PREVIEW_OFFER).
+    /** @return array{therapy: Therapy, preview: ?string} */
+    public function getTherapyPage(GetTherapyDTO $getTherapyDTO): array
+    {
         // SCRUM-499: a missing therapy gets the same refusal as a private one (the access action checks both).
-        EnsureUserHasAccessToTherapyAction::new()->execute($getTherapyDTO);
+        $preview = EnsureUserHasAccessToTherapyAction::new()->execute($getTherapyDTO);
 
         // SCRUM-360 (security review): a private therapy's page shows its background story.
         RecordAdminContentReadAction::new()->execute($getTherapyDTO->user, AdminContentAccess::THERAPY, $getTherapyDTO->therapy, $getTherapyDTO->therapy);
 
-        // TODO load relationships for efficiency
-        return $getTherapyDTO->therapy;
+        return ['therapy' => $getTherapyDTO->therapy, 'preview' => $preview];
     }
 
     public function getTherapies(User $user)
