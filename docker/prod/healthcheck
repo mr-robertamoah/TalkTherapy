@@ -1,0 +1,38 @@
+#!/bin/bash
+#
+# SCRUM-505 (T4): the image's HEALTHCHECK, per role (docker/prod/run records the role at start). An orchestrator can
+# also call it directly: `talktherapy-healthcheck [role]`.
+#
+#   web        GET /up on :80 -- the app boots, reaches the database, and no migration is pending (200).
+#   reverb     GET /up on Reverb's own port -- Reverb's built-in health route ({"health":"OK"}).
+#   worker     all three queue workers RUNNING under supervisord.
+#   scheduler  the schedule:work process is alive.
+#
+# A container started with any other command (a one-off artisan command) has no role and counts as healthy.
+set -uo pipefail
+
+ROLE="${1:-$(cat /tmp/talktherapy-role 2>/dev/null || true)}"
+
+case "$ROLE" in
+    web)
+        exec curl -fsS -o /dev/null --max-time 4 http://127.0.0.1/up
+        ;;
+    reverb)
+        exec curl -fsS -o /dev/null --max-time 4 "http://127.0.0.1:${REVERB_SERVER_PORT:-8080}/up"
+        ;;
+    worker)
+        status="$(supervisorctl -c /etc/talktherapy/supervisor/worker.conf status 2>&1)" || { echo "$status"; exit 1; }
+        running="$(grep -c ' RUNNING ' <<< "$status")"
+        [ "$running" -eq 3 ] || { echo "$status"; exit 1; }
+        ;;
+    scheduler)
+        grep -qs 'schedule[:]work' /proc/[0-9]*/cmdline || { echo "schedule:work is not running"; exit 1; }
+        ;;
+    migrate | "")
+        exit 0
+        ;;
+    *)
+        echo "unknown role '$ROLE'"
+        exit 1
+        ;;
+esac

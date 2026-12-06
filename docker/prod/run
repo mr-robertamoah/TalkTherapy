@@ -1,0 +1,117 @@
+#!/bin/bash
+#
+# SCRUM-505 (T4): the production image's entrypoint. One image, every role; the container's command picks it:
+#
+#   web        nginx + php-fpm under supervisord, on :80
+#   reverb     php artisan reverb:start on :8080 (REVERB_SERVER_PORT)
+#   worker     the urgent+default, urgent and recordings queue workers under supervisord
+#   scheduler  php artisan schedule:work (run exactly one)
+#   migrate    php artisan migrate --force, once, then exit (the deploy hook, T5)
+#
+# Anything else is run as given (e.g. `php artisan down --retry=60`, `php artisan tinker`), without the checks.
+#
+# Unlike the dev entrypoint (docker/php/entrypoint.sh), this never generates a key, never migrates or seeds on boot,
+# and never changes ownership: it runs as www-data and only checks and creates what it may.
+set -euo pipefail
+
+APP=/var/www/html
+ROLE="${1:-web}"
+
+log() { echo "talktherapy[$ROLE]: $*" >&2; }
+die() { log "ERROR: $*"; exit 1; }
+
+case "$ROLE" in
+    web | reverb | worker | scheduler | migrate) ;;
+    *) exec "$@" ;;
+esac
+shift || true
+# For docker/prod/healthcheck (the image's HEALTHCHECK), which checks whatever this role should be running.
+echo "$ROLE" > /tmp/talktherapy-role
+
+# Private uploads and logs are never readable by "other"; everything here runs as www-data, so owner access is enough.
+umask 0027
+cd "$APP"
+
+# --- Required configuration -----------------------------------------------------------------------------------------
+# A missing key must fail loudly: generating one would sign everyone out and make encrypted columns unreadable.
+[ -n "${APP_KEY:-}" ] || die "APP_KEY is empty. Set it from the environment's secrets; this image never generates one."
+
+# --- Database --------------------------------------------------------------------------------------------------------
+# Wait for DB_HOST:DB_PORT (any provider's host and port, e.g. a managed MySQL on 25060), up to DB_WAIT_TIMEOUT seconds
+# (default 60; 0 skips the wait). A timeout exits non-zero, so the orchestrator restarts the container.
+wait_for_database() {
+    local host="${DB_HOST:-}" port="${DB_PORT:-3306}" timeout="${DB_WAIT_TIMEOUT:-60}" waited=0
+    if [ "${DB_CONNECTION:-mysql}" != "mysql" ] || [ -z "$host" ] || [ "$timeout" = "0" ]; then
+        return 0
+    fi
+    [[ "$timeout" =~ ^[0-9]+$ ]] || die "DB_WAIT_TIMEOUT must be a number of seconds (got '$timeout')."
+    until timeout 3 bash -c "exec 3<>/dev/tcp/$host/$port" 2>/dev/null; do
+        if [ "$waited" -ge "$timeout" ]; then
+            die "the database at $host:$port did not accept connections within ${timeout}s (DB_WAIT_TIMEOUT)."
+        fi
+        log "waiting for the database at $host:$port..."
+        sleep 2
+        waited=$((waited + 2))
+    done
+}
+wait_for_database
+
+# --- Storage ---------------------------------------------------------------------------------------------------------
+# storage/app is a mounted volume in production (shared by web, worker and scheduler); the rest of storage/ is the
+# container's own. Create what's missing and refuse to start if it isn't writable, rather than failing per request.
+# Same intent as docker/php/storage-permissions.sh: never world-accessible, private uploads and logs above all. The
+# volume's ownership (www-data, uid 33) is set once on the host (T5), as scripts/deploy.sh does today.
+prepare_storage() {
+    local dir
+    for dir in storage/app/public storage/app/private storage/framework/cache/data storage/framework/sessions \
+        storage/framework/views storage/logs bootstrap/cache; do
+        mkdir -p "$dir" 2>/dev/null || die "cannot create $APP/$dir -- is the volume owned by www-data (uid 33)?"
+        [ -w "$dir" ] || die "$APP/$dir is not writable by www-data (uid 33). Fix the volume's ownership."
+    done
+    # Not recursive: without "other" access on the directory itself, nothing beneath it can be reached.
+    for dir in storage storage/app/private storage/logs; do
+        [ -O "$dir" ] && chmod o-rwx "$dir"
+    done
+    return 0
+}
+
+# Cache config, routes, events and views for this container's env (config:cache reads the env as it is now). Run on
+# every start of a long-running role, so a changed env or deploy is always picked up, and event caching is always
+# fresh (production checklist).
+optimize() {
+    php artisan optimize --no-interaction
+}
+
+case "$ROLE" in
+    web)
+        prepare_storage
+        # The host /up is answered as (see docker/prod/nginx/nginx.conf): APP_URL's, which TrustHosts always allows.
+        app_host="$(php -r '$h = parse_url((string) getenv("APP_URL"), PHP_URL_HOST); echo is_string($h) ? $h : "";')"
+        [[ "$app_host" =~ ^[A-Za-z0-9.-]+$ ]] || die "APP_URL must be the public URL (e.g. https://app.example.com); got '${APP_URL:-}'."
+        mkdir -p /tmp/nginx
+        printf 'set $talktherapy_app_host "%s";\n' "$app_host" > /tmp/nginx/app-host.conf
+        optimize
+        exec supervisord -c /etc/talktherapy/supervisor/web.conf
+        ;;
+    worker)
+        prepare_storage
+        optimize
+        exec supervisord -c /etc/talktherapy/supervisor/worker.conf
+        ;;
+    scheduler)
+        prepare_storage
+        optimize
+        exec php artisan schedule:work --no-interaction
+        ;;
+    reverb)
+        # Reverb serves websockets and broadcasts only; it reads no uploads, but writes compiled views/cache like any
+        # artisan process.
+        prepare_storage
+        optimize
+        exec php artisan reverb:start --host=0.0.0.0 --port="${REVERB_SERVER_PORT:-8080}" --no-interaction
+        ;;
+    migrate)
+        # One-shot, from the new image, before the new containers start (T5's pre-deploy hook). No optimize: it exits.
+        exec php artisan migrate --force --no-interaction
+        ;;
+esac
