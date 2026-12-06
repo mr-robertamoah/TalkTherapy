@@ -27,6 +27,9 @@ class RequestResource extends JsonResource
     // TT-7.11d1/SCRUM-473: who a request the platform itself sends is shown as coming from.
     public const PLATFORM_SENDER = 'TalkTherapy';
 
+    // SCRUM-499: masksPrivateOfferFor()'s answer, worked out once per row.
+    private ?bool $masksPrivateOffer = null;
+
     /**
      * Transform the resource into an array.
      *
@@ -63,7 +66,7 @@ class RequestResource extends JsonResource
                 : null,
             'id' => $this->id,
             'from' => $this->getFrom($viewer),
-            'for' => $this->getFor(),
+            'for' => $this->getFor($viewer),
             'to' => $this->getTo($viewer),
             'status' => $this->status,
             'type' => $this->type,
@@ -342,7 +345,20 @@ class RequestResource extends JsonResource
             && method_exists($this->for, 'addedByUserIsMaskedFor')
             && $this->for->addedby_type === User::class
             && (bool) $this->for->addedby?->is($user)
-            && $this->for->addedByUserIsMaskedFor($viewer);
+            && ($this->for->addedByUserIsMaskedFor($viewer) || $this->masksPrivateOfferFor($viewer));
+    }
+
+    // SCRUM-499 (TT-4.43a): a counsellor's offer to help a therapy or group that isn't public. Until the offer is
+    // accepted, the counsellor (or anyone but the client it was sent to) sees the client as an anonymous client is
+    // seen, and nothing more of the therapy than getFor() gives. Keyed on the therapy's CURRENT state (the decision
+    // log says why): a public therapy made private after the offer is masked from then on. Once the counsellor is
+    // a participant (the offer, or another way in, was accepted) seeing the client is normal again.
+    private function masksPrivateOfferFor(?User $viewer): bool
+    {
+        return $this->masksPrivateOffer ??= $this->resource->isAssistanceOffer()
+            && $this->for
+            && ! $this->for->public
+            && ! ($viewer && ($this->to?->is($viewer) || $this->for->isParticipant($viewer)));
     }
 
     // SCRUM-345: no id -- a stable real id would let the viewer link the same anonymous person
@@ -384,8 +400,14 @@ class RequestResource extends JsonResource
         ]);
     }
 
-    private function getFor()
+    private function getFor(?User $viewer)
     {
+        // SCRUM-499 (TT-4.43a): an offer on a therapy that isn't public (now) carries no more about it than which one
+        // it is -- never its background story, counsellor, client id or a group's about/creator.
+        if ($this->masksPrivateOfferFor($viewer)) {
+            return ['id' => $this->for_id, 'name' => $this->for->name, 'public' => false];
+        }
+
         // SCRUM-206 (TT-2.5a): a session-schedule proposal's `for` is also a Therapy directly,
         // same shape as a `therapy` (assistance) request.
         // SCRUM-381: a safeguarding exception request is `for` a Therapy or (below) a GroupTherapy.
