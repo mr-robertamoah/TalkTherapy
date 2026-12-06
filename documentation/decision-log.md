@@ -16836,3 +16836,38 @@ A client can let counsellors offer to help a private individual therapy. **User 
   therapies (so `discovery_demo_counsellor` sees them first, marked), plus a new "Discovery Demo Therapy (anonymous, open to
   offers)" with its story hidden. No new counsellor was needed (`discovery_demo_counsellor` already has the case).
 - **Tests.** New `tests/Feature/OpenToOffersUiTest.php` (`otu_` helpers, 14 tests) and `tests/js/openToOffers.test.mjs`.
+
+#### SCRUM-501 review fixes
+
+- **Must-fix 1, the preview couldn't be reached before offering.** `OfferPreviewCard` used `TherapyCardAction`, whose
+  "View" link shows only for the view/open states, so an "offer" card had no way to the preview (found in browser QA).
+  The card now has its own actions: "Offer to help" (or an "Offer sent" pill) plus, for every state, a "View details"
+  link to `therapies.get` (`offers.list.view_details`). Feature doc and `seeded-data.md` steps now go through it.
+- **Must-fix 2, a suspended counsellor kept the preview** through a pending offer (also the security review's finding).
+  `mayPreviewOffer()`'s pending-offer branch now needs `! $counsellor->isSuspended()` (the `acceptsOffersFrom()` branch
+  already refused them through `mayTakeOnClients()`). Tested: offer, suspend, the page refuses with `DENIED`. A lapsed
+  (unsuspended) counsellor keeps it while the offer is pending, as decided above.
+- **Should-fix 3, the API route.** `TherapyController::getTherapy` also serves `api.therapies.get`; the page passes
+  `allowPreview => ! $request->is('api/*')`, so the preview is the page's only. Tested: an offering counsellor on the API
+  route gets the generic `DENIED` (the action redirects home with it, as for any refusal there).
+- **Should-fix 4, more refusal tests** for a counsellor who may preview: session create and topic create are refused
+  (422, the generic message, nothing written); the sessions list, topics list and a session's messages answer with an
+  empty list, their long-standing answer to a non-participant -- none contains the therapy's sessions or story.
+- **Should-fix 5:** the edit form sends `changedOfferFields` only while the switches are shown (as the create form), so a
+  value hidden by ticking "Share to public" is never sent.
+- **Should-fix 6, one confirm.** New `OfferToHelpConfirm.vue` (`offers.preview.*` keys, ENFORCED), used by the preview page
+  and the list card. `TherapyCardAction` (Home, `/public-therapies`, "could help") keeps its own English confirm:
+  translating it belongs to the TT-9.3 slice that moves the cards over. **Follow-up:** have `TherapyCardAction` use
+  `OfferToHelpConfirm` (with a group variant) when it is translated.
+- **Nits.** 7: the preview's dead `invited` branch and `offers.preview.invited` dropped (an invited counsellor has full
+  access, never the preview). 8: an unknown session type shows "None chosen", never the stored value. 9: one shared
+  `offers.story_hidden` for the card and the preview. 10: while the guardian's block keeps the therapy private, the edit
+  form offers only "Paid" (a free therapy is forced public). 12: each switch is linked to its hint paragraphs with
+  `aria-describedby`. 11 and 13 had no detail in the request ("optional; skip if fiddly" and "add a comment") -- not
+  applied; to be confirmed.
+- **Security I1 (the name can identify the client):** covered by the form's hint, "Counsellors see the therapy's name, so
+  choose one that doesn't say who you are." No change.
+- **Security I3 (audit counsellors' preview reads):** the only read-audit pattern is `RecordAdminContentReadAction`, which
+  is for administrators reading content they don't take part in; there is no cheap per-counsellor one. Not added --
+  follow-up idea: log preview reads (counsellor, therapy, time) if clients ever ask who looked at their therapy.
+- **Checks:** full Pest suite `--parallel` 5485 passed, 1 skipped (`OpenToOffersUiTest` now 17); JS tests 240 pass; production build; Pint `--test` on the touched PHP files.
