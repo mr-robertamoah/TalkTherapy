@@ -2,6 +2,8 @@
 
 namespace App\Http\Requests;
 
+use App\Support\ImageUploadRules;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 class CreateHowToRequest extends FormRequest
@@ -13,11 +15,11 @@ class CreateHowToRequest extends FormRequest
     {
         return true;
     }
-    
+
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
@@ -26,6 +28,8 @@ class CreateHowToRequest extends FormRequest
             'description' => ['nullable', 'string'],
             'page' => ['required', 'string'],
             'howToSteps' => ['required', 'array'],
+            // SCRUM-506: step images were never validated; they're stored on the public disk.
+            'howToSteps.*.file' => ['nullable', ...ImageUploadRules::attachmentRules()],
         ];
     }
 }

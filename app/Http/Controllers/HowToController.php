@@ -8,6 +8,7 @@ use App\Http\Requests\CreateHowToRequest;
 use App\Http\Resources\HowToResource;
 use App\Models\HowTo;
 use App\Services\HowToService;
+use App\Support\ImageUploadRules;
 use Illuminate\Http\Request;
 use Throwable;
 
@@ -48,6 +49,12 @@ class HowToController extends Controller
     // identical fix/rationale in SessionController (SCRUM-116/SCRUM-130/SCRUM-133).
     public function updateHowTo(Request $request)
     {
+        // SCRUM-506: the same step-image rule as createHowTo, for edited and added steps.
+        $request->validate([
+            'howToSteps.*.file' => ['nullable', ...ImageUploadRules::attachmentRules()],
+            'addedSteps.*.file' => ['nullable', ...ImageUploadRules::attachmentRules()],
+        ]);
+
         try {
             $howTo = HowToService::new()->updateHowTo(
                 CreateHowToDTO::new()->fromArray([

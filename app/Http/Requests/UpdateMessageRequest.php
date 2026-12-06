@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\MessageTypeEnum;
+use App\Support\MessageAttachmentRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -31,6 +32,7 @@ class UpdateMessageRequest extends FormRequest
             'replyId' => ['nullable', 'exists:messages,id'],
             'topicId' => ['nullable', 'exists:therapy_topics,id'],
             'confidential' => ['nullable', 'boolean'],
+            ...MessageAttachmentRules::attachments(), // SCRUM-506: attachments were never validated
         ];
     }
 

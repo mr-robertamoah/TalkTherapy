@@ -8,6 +8,7 @@ use App\Http\Requests\CreatePostRequest;
 use App\Http\Resources\PostResource;
 use App\Models\Post;
 use App\Services\PostService;
+use App\Support\ImageUploadRules;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
 use Throwable;
@@ -38,6 +39,9 @@ class PostController extends Controller
     // identical fix/rationale in SessionController (SCRUM-116/SCRUM-130/SCRUM-133).
     public function updatePost(Request $request)
     {
+        // SCRUM-506: the same image rules as createPost -- before this, edits stored any file.
+        $request->validate(ImageUploadRules::attachments());
+
         try {
             $post = PostService::new()->updatePost(
                 CreatePostDTO::new()->fromArray([

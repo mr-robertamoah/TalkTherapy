@@ -14,6 +14,11 @@ class ImageUploadRules
 
     public const ALLOWED_MIMES = ['jpg', 'jpeg', 'png', 'webp'];
 
+    // SCRUM-506: post images, report evidence and how-to step images use the same raster-only list
+    // (never svg, which can carry script, and no gif -- nothing in the product allows it for these)
+    // at the 10 MB limit the document uploads already use.
+    public const ATTACHMENT_MAX_SIZE_KB = 10240;
+
     public static function rules(): array
     {
         return [
@@ -21,6 +26,27 @@ class ImageUploadRules
             'file',
             'mimes:'.implode(',', self::ALLOWED_MIMES),
             'max:'.self::MAX_SIZE_KB,
+        ];
+    }
+
+    // SCRUM-506: the rule for ONE attached image. 'mimes' checks the server-detected type (finfo),
+    // never the client's claimed type or file name.
+    public static function attachmentRules(): array
+    {
+        return [
+            'file',
+            'mimes:'.implode(',', self::ALLOWED_MIMES),
+            'max:'.self::ATTACHMENT_MAX_SIZE_KB,
+        ];
+    }
+
+    // SCRUM-506: an optional list of attached images under $key. The wildcard needs the dot
+    // ("files.*") -- "files*" is a literal key Laravel never matches, so its rule never ran.
+    public static function attachments(string $key = 'files'): array
+    {
+        return [
+            $key => ['nullable', 'array'],
+            $key.'.*' => self::attachmentRules(),
         ];
     }
 }
