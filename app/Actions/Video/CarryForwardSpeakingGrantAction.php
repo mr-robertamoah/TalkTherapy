@@ -12,6 +12,7 @@ use App\Models\VideoSessionParticipant;
 use App\Models\VideoSessionSpeakingGrant;
 use App\Support\SpeakingGrantCarry;
 use Closure;
+use Throwable;
 
 // SCRUM-497 (TT-3.3-follow-up-1b): keeps a receive-only group member's floor across an AUTOMATIC rejoin -- the user's
 // decision (2026-12-05): a reload, a Leave or their own "Join video" starts without it, as before. Only the join calls
@@ -124,9 +125,10 @@ class CarryForwardSpeakingGrantAction extends Action
     //    the provider and told to the call as a plain revoke, or taken out of the call if the provider can't mute them;
     //  - participant_removed: closed and muted at the provider, as a removal does (EjectVideoParticipantAction);
     //    the live-call removal for someone who left the group takes them out;
-    //  - rejoined (now a creator or counsellor, who speaks by their role) and manual (whoever gave the floor is no longer
-    //    a counsellor here): closed locally, nothing told -- the token is receive-only and the provider was never asked
-    //    to let them speak on this join.
+    //  - manual (whoever gave the floor is no longer a counsellor here): closed, then muted at the provider best effort
+    //    (security re-review L1) -- an earlier resume may already have let them speak, and a reused Chime attendee may
+    //    still carry send rights; a successful mute tells the call, as a plain revoke;
+    //  - rejoined (now a creator or counsellor): closed locally, nothing muted or told -- they speak by their role.
     public function closeFloor(VideoSession $videoSession, User $user, VideoSessionParticipant $live, SpeakingPermissionRevocationReasonEnum $reason): void
     {
         if ($reason === SpeakingPermissionRevocationReasonEnum::guardian_consent) {
@@ -146,14 +148,23 @@ class CarryForwardSpeakingGrantAction extends Action
             return;
         }
 
-        $this->closeLocally(
-            VideoSessionSpeakingGrant::query()
-                ->whereNull('revoked_at')
-                ->whereIn('video_session_participant_id', $videoSession->participantRowsFor($user->id)->select('id'))
-                ->pluck('id')
-                ->all(),
-            $reason,
-        );
+        $grantIds = VideoSessionSpeakingGrant::query()
+            ->whereNull('revoked_at')
+            ->whereIn('video_session_participant_id', $videoSession->participantRowsFor($user->id)->select('id'))
+            ->pluck('id')
+            ->all();
+
+        $this->closeLocally($grantIds, $reason);
+
+        if ($grantIds && $reason !== SpeakingPermissionRevocationReasonEnum::rejoined) {
+            // Best effort: a failure is logged by the revoke (and a manual reason's 502 isn't the caller's to surface).
+            // The grant is already closed either way -- nothing on our side may let them speak.
+            try {
+                RevokeSpeakingPermissionAction::new()->muteAtProvider($videoSession, $user, $reason);
+            } catch (Throwable) {
+                //
+            }
+        }
     }
 
     private function closeLocally(array $grantIds, SpeakingPermissionRevocationReasonEnum $reason): void

@@ -71,14 +71,28 @@ class ResumeCarriedSpeakingGrantAction extends Action
         try {
             app(VideoProviderInterface::class)->updateParticipantCapabilities($videoSession, $user, true, $canSendVideo);
         } catch (Throwable $exception) {
-            Log::warning('Provider-side resume of a carried speaking grant failed; grant closed.', [
+            Log::warning('Provider-side resume of a carried speaking grant failed.', [
                 'video_session_id' => $videoSession->id,
                 'user_id' => $user->id,
                 'exception' => $exception->getMessage(),
             ]);
 
-            // Closed, not left for the idle sweep: nothing may say they can speak while the provider says they can't
-            // (the counsellors' lists drop them). They can raise a hand again.
+            // Security re-review L2: closed only once the provider confirms they can't speak -- the failed call may still
+            // have applied. Then not left open: nothing may say they can speak while the provider says they can't (the
+            // counsellors' lists drop them), and they can raise a hand again. If even the mute fails, the grant stays
+            // open for the idle sweep to retry, as for idle_auto_expiry -- never closed unmuted.
+            try {
+                app(VideoProviderInterface::class)->updateParticipantCapabilities($videoSession, $user, false, false);
+            } catch (Throwable $muteException) {
+                Log::warning('Provider-side mute after a failed resume also failed; carried grant left for the idle sweep.', [
+                    'video_session_id' => $videoSession->id,
+                    'user_id' => $user->id,
+                    'exception' => $muteException->getMessage(),
+                ]);
+
+                throw new VideoException(self::COULD_NOT_RESUME, 502);
+            }
+
             $grant->update(['revoked_at' => now(), 'revocation_reason' => SpeakingPermissionRevocationReasonEnum::manual->value]);
             SpeakingPermissionChangedEvent::dispatch($videoSession, $user->id, false, false, SpeakingPermissionRevocationReasonEnum::manual->value);
 

@@ -277,12 +277,16 @@ test('resume asks again: a minor whose consent went down to "watch only" since t
     cfsgAssertRevokeTold(SpeakingPermissionRevocationReasonEnum::manual->value);
 });
 
-test('a floor given by someone no longer a counsellor of the group is neither carried nor resumed', function (string $when) {
+// Closed, then muted at the provider best effort (security re-review L1): a reused Chime attendee may still carry send
+// rights, and a successful mute tells the call as a plain revoke.
+test('a floor given by someone no longer a counsellor of the group is neither carried nor resumed, and is muted', function (string $when) {
     $provider = cfsgProvider();
     $member = User::factory()->adult()->create();
     [$group, $session, $counsellorUser] = cfsgGroup([$member]);
-    [$videoSessionId, $grant] = cfsgWithFloor($this, $session, $counsellorUser, $member);
+    [$videoSessionId] = cfsgWithFloor($this, $session, $counsellorUser, $member);
     $leaveGroup = fn () => $group->counsellors()->updateExistingPivot($counsellorUser->counsellor->id, ['state' => 'INACTIVE']);
+    $provider->capabilities = [];
+    Event::fake([SpeakingPermissionChangedEvent::class]);
     if ($when === 'before the rejoin') {
         $leaveGroup();
     }
@@ -290,19 +294,34 @@ test('a floor given by someone no longer a counsellor of the group is neither ca
     if ($when === 'before the resume') {
         $leaveGroup();
     }
-    $provider->capabilities = [];
-    Event::fake([SpeakingPermissionChangedEvent::class]);
 
     cfsgResume($this, $session, $member)->assertOk()->assertJsonPath('canSendAudio', false);
 
     $response->assertJsonPath('participant.speakingGrantCarried', $when === 'before the resume');
     expect(VideoSessionSpeakingGrant::query()->latest('id')->first()->revocation_reason)->toBe(SpeakingPermissionRevocationReasonEnum::manual->value)
         ->and(VideoSessionSpeakingGrant::query()->whereNull('revoked_at')->exists())->toBeFalse()
-        ->and($provider->capabilities)->toBe([]);
-    Event::assertNotDispatched(SpeakingPermissionChangedEvent::class);
+        ->and($provider->capabilities)->toBe([[$member->id, false, false]]);
+    cfsgAssertRevokeTold(SpeakingPermissionRevocationReasonEnum::manual->value);
 })->with(['before the rejoin', 'before the resume']);
 
-test('a resume the provider can\'t apply closes the carried floor and says so calmly', function () {
+test('a floor already resumed, whose granter is then no longer a counsellor, is closed and muted on the next resume', function () {
+    $provider = cfsgProvider();
+    $member = User::factory()->adult()->create();
+    [$group, $session, $counsellorUser] = cfsgGroup([$member]);
+    [$videoSessionId] = cfsgWithFloor($this, $session, $counsellorUser, $member);
+    cfsgJoin($this, $session, $member, $videoSessionId)->assertOk();
+    cfsgResume($this, $session, $member)->assertOk()->assertJsonPath('canSendAudio', true);
+    $carried = VideoSessionSpeakingGrant::query()->whereNull('revoked_at')->sole();
+    $group->counsellors()->updateExistingPivot($counsellorUser->counsellor->id, ['state' => 'INACTIVE']);
+    $provider->capabilities = [];
+
+    cfsgResume($this, $session, $member)->assertOk()->assertJsonPath('canSendAudio', false);
+
+    expect($carried->fresh()->revocation_reason)->toBe(SpeakingPermissionRevocationReasonEnum::manual->value)
+        ->and($provider->capabilities)->toBe([[$member->id, false, false]]);
+});
+
+test('a resume the provider can\'t apply is muted, then the carried floor closed, and says so calmly', function () {
     $provider = cfsgProvider();
     $member = User::factory()->adult()->create();
     [, $session, $counsellorUser] = cfsgGroup([$member]);
@@ -310,11 +329,13 @@ test('a resume the provider can\'t apply closes the carried floor and says so ca
     cfsgJoin($this, $session, $member, $videoSessionId)->assertOk();
     $carried = VideoSessionSpeakingGrant::query()->whereNull('revoked_at')->sole();
     $provider->failsToUnmute = true;
+    $provider->capabilities = [];
     Event::fake([SpeakingPermissionChangedEvent::class]);
 
     cfsgResume($this, $session, $member)->assertStatus(502)->assertJsonPath('message', ResumeCarriedSpeakingGrantAction::COULD_NOT_RESUME);
 
-    expect($carried->fresh()->revocation_reason)->toBe(SpeakingPermissionRevocationReasonEnum::manual->value);
+    expect($carried->fresh()->revocation_reason)->toBe(SpeakingPermissionRevocationReasonEnum::manual->value)
+        ->and($provider->capabilities)->toBe([[$member->id, false, false]]);
     cfsgAssertRevokeTold(SpeakingPermissionRevocationReasonEnum::manual->value);
 });
 
@@ -748,4 +769,47 @@ test('a rejoin carrying the floor from the latest row also closes the other tab\
     expect($otherTabGrant->fresh()->revocation_reason)->toBe(SpeakingPermissionRevocationReasonEnum::rejoined->value)
         ->and($latestTabGrant->fresh()->revocation_reason)->toBe(SpeakingPermissionRevocationReasonEnum::rejoined->value)
         ->and(VideoSessionSpeakingGrant::query()->whereNull('revoked_at')->sole()->carried_from_grant_id)->toBe($latestTabGrant->id);
+});
+
+test('a resume the provider can neither apply nor undo leaves the carried floor for the idle sweep', function () {
+    $provider = cfsgProvider();
+    $member = User::factory()->adult()->create();
+    [, $session, $counsellorUser] = cfsgGroup([$member]);
+    [$videoSessionId] = cfsgWithFloor($this, $session, $counsellorUser, $member);
+    cfsgJoin($this, $session, $member, $videoSessionId)->assertOk();
+    $carried = VideoSessionSpeakingGrant::query()->whereNull('revoked_at')->sole();
+    $provider->failsToUnmute = true;
+    $provider->failsToMute = true;
+    Event::fake([SpeakingPermissionChangedEvent::class]);
+
+    cfsgResume($this, $session, $member)->assertStatus(502)->assertJsonPath('message', ResumeCarriedSpeakingGrantAction::COULD_NOT_RESUME);
+
+    // Never closed unmuted: the sweep retries the mute once it goes idle.
+    expect($carried->fresh()->isActive())->toBeTrue();
+    Event::assertNotDispatched(SpeakingPermissionChangedEvent::class);
+
+    $provider->failsToMute = false;
+    $provider->capabilities = [];
+    $this->travel(301)->seconds();
+    ExpireIdleSpeakingGrantsAction::new()->execute();
+
+    expect($carried->fresh()->revocation_reason)->toBe(SpeakingPermissionRevocationReasonEnum::idle_auto_expiry->value)
+        ->and($provider->capabilities)->toBe([[$member->id, false, false]]);
+});
+
+// SCRUM-497 (security re-review Info 1): a dropped row stays open until the rejoin's token is minted (review M1), so a
+// revoke in the gap acts on it as on any live join -- a provider failure is the counsellor's 502, and the grant stays
+// open, so the next rejoin still carries it (a counsellor told "revoked" while the member can speak is the worst case).
+test('a revoke on the dropped row that the provider can\'t apply is a 502 and leaves the floor to be carried', function () {
+    $provider = cfsgProvider();
+    $member = User::factory()->adult()->create();
+    [, $session, $counsellorUser] = cfsgGroup([$member]);
+    [$videoSessionId, $grant] = cfsgWithFloor($this, $session, $counsellorUser, $member);
+    $provider->failsToMute = true;
+
+    cfsgPost($this, 'revoke_speaking', $session, $counsellorUser, $member)->assertStatus(502);
+
+    expect($grant->fresh()->isActive())->toBeTrue();
+    cfsgJoin($this, $session, $member, $videoSessionId)->assertOk()->assertJsonPath('participant.speakingGrantCarried', true);
+    expect(VideoSessionSpeakingGrant::query()->whereNull('revoked_at')->sole()->carried_from_grant_id)->toBe($grant->id);
 });
