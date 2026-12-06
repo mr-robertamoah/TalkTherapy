@@ -68,7 +68,7 @@ class UpdateUserAction extends Action
         $user = $updateUserDTO->updatedUser->fill($data);
 
         if ($user->isDirty('dob')) {
-            HandleGuardianLossAction::new()->around($user, HandleGuardianLossAction::DOB_CHANGED, fn () => $user->save());
+            HandleGuardianLossAction::new()->saveDobEdit($user);
         } else {
             $user->save();
         }

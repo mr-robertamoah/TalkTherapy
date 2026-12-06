@@ -5,12 +5,13 @@ namespace App\Actions\Guardianship;
 use App\Actions\Action;
 use App\Actions\Therapy\CloseWardTherapiesToOffersAction;
 use App\Actions\Video\RemovePersonFromLiveCallsAction;
+use App\Enums\SuspensionScopeEnum;
 use App\Events\GuardianAccessChangedEvent;
 use App\Jobs\HandleGuardianLossJob;
 use App\Models\Guardianship;
+use App\Models\Suspension;
 use App\Models\User;
 use App\Support\BestEffort;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -51,29 +52,29 @@ class HandleGuardianLossAction extends Action
         HandleGuardianLossJob::dispatch($wardId, $trigger)->afterCommit();
     }
 
+    // SCRUM-502 (security review M1): how many times a date of birth edit made by the person or an administrator (no outer
+    // transaction) is tried when MySQL picks it as a deadlock victim -- see handleWards().
+    public const DOB_EDIT_ATTEMPTS = 3;
+
     /**
      * SCRUM-382: a change to $user that may make them paused without a guardian going (their date
      * of birth). In one transaction: locks their row, reads (locking reads) whether they are paused,
      * makes the change, re-reads, and schedules the loss handling only when it took them from not
-     * paused to paused. SCRUM-502: the same for each of their wards (handleWards()), since the change
-     * can make them stop, or start again, counting as a guardian.
+     * paused to paused. SCRUM-502: when the change takes them across 18 (either way), the same for
+     * each of their wards (handleWards()), since it makes them stop, or start again, counting as a
+     * guardian. $attempts only applies when this is the outermost transaction (Laravel never retries
+     * a nested one); $change must then be safe to run again (saveDobEdit()).
      *
      * @template T
      *
      * @param  callable(): T  $change
      * @return T
      */
-    public function around(User $user, string $trigger, callable $change): mixed
+    public function around(User $user, string $trigger, callable $change, int $attempts = 1): mixed
     {
         return DB::transaction(function () use ($user, $trigger, $change) {
             $before = User::query()->whereKey($user->id)->lockForUpdate()->first();
             $wasPaused = $before?->isPausedForMissingGuardian(fresh: true);
-
-            // SCRUM-502: the change can also make them stop (or start again) counting as a guardian -- only an adult
-            // guardian is active (Guardianship::scopeActive()) -- so their wards are read the same way, in the one lock
-            // order (them, then their wards in id order).
-            $wards = $before ? Guardianship::lockedWardsOf($before) : collect();
-            $wardsWerePaused = $wards->mapWithKeys(fn (User $ward) => [$ward->id => $ward->isPausedForMissingGuardian(fresh: true)]);
 
             $result = $change();
 
@@ -83,34 +84,76 @@ class HandleGuardianLossAction extends Action
                 $this->schedule($after->id, $trigger);
             }
 
-            if ($before && $after) {
-                $this->handleWards($before, $after, $wards, $wardsWerePaused);
+            if ($before && $after && $before->isAdult() !== $after->isAdult()) {
+                $this->handleWards($after, becameMinor: $before->isAdult());
             }
 
             return $result;
-        });
+        }, $attempts);
     }
 
-    // SCRUM-502: what a guardian stopping or starting again to count does to each ward, as the other paths do it:
-    // newly paused -> the loss handling, queued (schedule(), as RemoveGuardianFromWardAction); paused no longer -> the
-    // restore notices after commit (HandleGuardianRestoredAction::execute(), as the suspension expiry sweep). A guardian
-    // who stops counting also stops covering a minor's group-call consent, so each ward is re-checked in their live
-    // calls, as a guardian's suspension does (the other guardians' consents keep them in).
-    private function handleWards(User $before, User $after, Collection $wards, Collection $wardsWerePaused): void
+    // SCRUM-502 (security review M1): saves a dirty date of birth edit on $user (with whatever else is dirty) through
+    // around(), retried on a deadlock. A retry runs after the rollback, when the first attempt's save() has already marked
+    // the model clean, so each attempt first puts the model back to its unsaved state -- otherwise the retry would save
+    // nothing and the edit would be lost while the request still reports success.
+    public function saveDobEdit(User $user): void
     {
-        $guardianStoppedCounting = $before->isAdult() && ! $after->isAdult();
+        $original = $user->getRawOriginal();
+        $edited = $user->getAttributes();
 
-        $wards->each(function (User $ward) use ($wardsWerePaused, $guardianStoppedCounting) {
-            $isPaused = $ward->isPausedForMissingGuardian(fresh: true);
+        $this->around($user, self::DOB_CHANGED, fn () => $user->setRawAttributes($original, true)->setRawAttributes($edited)->save(), self::DOB_EDIT_ATTEMPTS);
+    }
 
-            if (! $wardsWerePaused[$ward->id] && $isPaused) {
-                $this->schedule($ward->id, self::GUARDIAN_DOB_CHANGED);
-            } elseif ($wardsWerePaused[$ward->id] && ! $isPaused) {
-                DB::afterCommit(fn () => HandleGuardianRestoredAction::new()->execute($ward, true, HandleGuardianRestoredAction::GUARDIAN_DOB_CHANGED));
+    // SCRUM-502: $guardian's date of birth has just crossed 18, so they stopped ($becameMinor) or started again counting as a
+    // guardian (only an adult does, Guardianship::scopeActive()). For each ward, as the other paths do it: newly paused ->
+    // the loss handling, queued (schedule(), as RemoveGuardianFromWardAction); paused no longer -> the restore notices
+    // after commit (HandleGuardianRestoredAction::execute(), as the suspension expiry sweep). A guardian who stops counting
+    // also stops covering a minor's group-call consent, so a ward still covered is re-checked in their live calls, as a
+    // guardian's suspension does (another guardian's consent keeps them in).
+    //
+    // Only a change that crosses 18 gets here, so no other date of birth edit touches the wards' rows. The wards' state
+    // before the change is worked out rather than read beforehand, since nothing but this guardian changed and their row
+    // has been locked throughout: when they stop counting, a ward was covered before exactly when this guardian counted
+    // then (not account-suspended); when they count again, a ward was paused before exactly when it is paused without
+    // them now (exceptGuardianIds). Every read is a locking read.
+    //
+    // Lock order: this takes the guardian's row, then the wards' rows in id order (Guardianship::lockedWardsOf()), as a
+    // guardian's suspension, its lifting and expiry and account deletion do. Paths deciding about one ward
+    // (RemoveGuardianFromWardAction, a guardianship link or request accepted) lock the ward, then read its guardians'
+    // rows with a shared lock -- the other way round, so the two at once can deadlock. MySQL then rolls one back; the
+    // person's own and an administrator's edits are retried (saveDobEdit()), an approval rolls back with its request
+    // (the approver tries again). Rare: only a guardian's date of birth crossing 18 at the same moment as a change to
+    // one of their wards' guardians.
+    private function handleWards(User $guardian, bool $becameMinor): void
+    {
+        $wards = Guardianship::lockedWardsOf($guardian);
+
+        if ($wards->isEmpty()) {
+            return;
+        }
+
+        $countedBefore = $becameMinor && ! Suspension::query()->where('user_id', $guardian->id)->active()
+            ->covering(SuspensionScopeEnum::account)->sharedLock()->exists();
+
+        $wards->each(function (User $ward) use ($guardian, $becameMinor, $countedBefore) {
+            if ($becameMinor) {
+                if (! $countedBefore) {
+                    return;
+                }
+
+                if ($ward->isPausedForMissingGuardian(fresh: true)) {
+                    $this->schedule($ward->id, self::GUARDIAN_DOB_CHANGED);
+                } else {
+                    DB::afterCommit(fn () => rescue(fn () => RemovePersonFromLiveCallsAction::new()->execute($ward, RemovePersonFromLiveCallsAction::VIDEO_CONSENT_WITHDRAWN), report: true));
+                }
+
+                return;
             }
 
-            if ($guardianStoppedCounting && ! $isPaused) {
-                DB::afterCommit(fn () => rescue(fn () => RemovePersonFromLiveCallsAction::new()->execute($ward, RemovePersonFromLiveCallsAction::VIDEO_CONSENT_WITHDRAWN), report: true));
+            $countsNow = $ward->activeGuardianships(lock: true)->where('guardianship.guardian_id', $guardian->id)->exists();
+
+            if ($countsNow && $ward->isPausedForMissingGuardian(exceptGuardianIds: [$guardian->id])) {
+                DB::afterCommit(fn () => HandleGuardianRestoredAction::new()->execute($ward, true, HandleGuardianRestoredAction::GUARDIAN_DOB_CHANGED));
             }
         });
     }
