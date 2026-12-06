@@ -200,7 +200,9 @@ test('a guardian of the client is never subject to the payment gate on a strict-
     $this->assertDatabaseCount('payment_access_grants', 0);
 });
 
-test('a counsellor with only a pending request for the therapy is never subject to the payment gate', function () {
+// SCRUM-499 (TT-4.43a): a pending INVITATION to the counsellor (from the client). This used to be the counsellor's
+// own offer, which no longer opens a private therapy at all (the offer leak SCRUM-499 closed).
+test('a counsellor with only a pending invitation for the therapy is never subject to the payment gate', function () {
     $client = User::factory()->create();
     $therapy = strictGatedPaidTherapy(['addedby_id' => $client->id]);
     $counsellorUser = User::factory()->create();
@@ -210,18 +212,18 @@ test('a counsellor with only a pending request for the therapy is never subject 
         'data' => [],
         'type' => RequestTypeEnum::therapy->value,
         'status' => RequestStatusEnum::pending->value,
-        'from_type' => Counsellor::class,
-        'from_id' => $counsellor->id,
-        'to_type' => User::class,
-        'to_id' => $client->id,
+        'from_type' => User::class,
+        'from_id' => $client->id,
+        'to_type' => Counsellor::class,
+        'to_id' => $counsellor->id,
         'for_type' => Therapy::class,
         'for_id' => $therapy->id,
     ]);
 
     $dto = GetTherapyDTO::new()->fromArray(['user' => $counsellorUser, 'therapy' => $therapy]);
 
-    expect(fn () => EnsureUserHasAccessToTherapyAction::new()->execute($dto))
-        ->not->toThrow(PaymentRequiredException::class);
+    // Full access (null), not a refusal of any kind.
+    expect(EnsureUserHasAccessToTherapyAction::new()->execute($dto))->toBeNull();
 
     $this->assertDatabaseCount('payment_access_grants', 0);
 });

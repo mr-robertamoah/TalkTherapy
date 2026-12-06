@@ -54,12 +54,24 @@ return [
             'to_pending' => 'You have received an assistance request for therapy with name: :name.',
             'to' => 'You received an assistance request for therapy with name: :name.',
         ],
+        // SCRUM-499: a counsellor's offer on a therapy that isn't public -- its name isn't shown.
+        'therapy_private' => [
+            'from_pending' => 'You have sent an assistance request for a private therapy.',
+            'from' => 'You sent an assistance request for a private therapy.',
+            'to_pending' => 'You have received an assistance request for a private therapy.',
+            'to' => 'You received an assistance request for a private therapy.',
+        ],
         // A counsellor's offer to help a group therapy, or its creator's invitation to a counsellor.
         'group_therapy' => [
             'offer_from_pending' => 'You have offered to help with the group therapy: :name.',
             'offer_from' => 'You offered to help with the group therapy: :name.',
             'offer_to_pending' => 'A counsellor has offered to help with your group therapy: :name.',
             'offer_to' => 'A counsellor offered to help with your group therapy: :name.',
+            // SCRUM-499: the same offer on a group that isn't public -- its name isn't shown.
+            'offer_private_from_pending' => 'You have offered to help with a private group therapy.',
+            'offer_private_from' => 'You offered to help with a private group therapy.',
+            'offer_private_to_pending' => 'A counsellor has offered to help with a private group therapy.',
+            'offer_private_to' => 'A counsellor offered to help with a private group therapy.',
             'invite_from_pending' => 'You have invited a counsellor to the group therapy: :name.',
             'invite_from' => 'You invited a counsellor to the group therapy: :name.',
             'invite_to_pending' => 'You have been invited to help with the group therapy: :name.',

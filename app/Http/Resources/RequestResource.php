@@ -27,6 +27,9 @@ class RequestResource extends JsonResource
     // TT-7.11d1/SCRUM-473: who a request the platform itself sends is shown as coming from.
     public const PLATFORM_SENDER = 'TalkTherapy';
 
+    // SCRUM-499: masksPrivateOfferFor()'s answer, worked out once per row.
+    private ?bool $masksPrivateOffer = null;
+
     /**
      * Transform the resource into an array.
      *
@@ -63,7 +66,10 @@ class RequestResource extends JsonResource
                 : null,
             'id' => $this->id,
             'from' => $this->getFrom($viewer),
-            'for' => $this->getFor(),
+            'for' => $this->getFor($viewer),
+            // SCRUM-499: whether the viewer may open the therapy it is about -- false on a masked offer (the page
+            // would refuse them), so the badge hides "View therapy".
+            'canViewFor' => ! $this->masksPrivateOfferFor($viewer),
             'to' => $this->getTo($viewer),
             'status' => $this->status,
             'type' => $this->type,
@@ -295,6 +301,11 @@ class RequestResource extends JsonResource
             return new OrganizationMiniResource($this->to);
         }
 
+        // SCRUM-499: whoever a masked offer went to -- the client, or a group's creator (a counsellor creator too).
+        if ($this->masksPrivateOfferFor($viewer)) {
+            return $this->anonymousUser();
+        }
+
         if ($this->to_type != User::class) {
             return new CounsellorMiniResource($this->to);
         }
@@ -345,6 +356,25 @@ class RequestResource extends JsonResource
             && $this->for->addedByUserIsMaskedFor($viewer);
     }
 
+    // SCRUM-499 (TT-4.43a): a counsellor's offer on a therapy or group that is not public NOW (the decision log says
+    // why current state): masked for everyone but its recipient and the therapy's participants.
+    private function masksPrivateOfferFor(?User $viewer): bool
+    {
+        return $this->masksPrivateOffer ??= $this->resource->isAssistanceOffer()
+            && $this->for
+            && ! $this->for->public
+            && ! $this->isOfferRecipientOrParticipant($viewer);
+    }
+
+    private function isOfferRecipientOrParticipant(?User $viewer): bool
+    {
+        if (! $viewer) {
+            return false;
+        }
+
+        return $this->to?->is($viewer) || $this->for->isParticipant($viewer);
+    }
+
     // SCRUM-345: no id -- a stable real id would let the viewer link the same anonymous person
     // across requests. RequestBadge.vue only compares it with the viewer's own id, and a masked
     // party is never the viewer.
@@ -384,8 +414,14 @@ class RequestResource extends JsonResource
         ]);
     }
 
-    private function getFor()
+    private function getFor(?User $viewer)
     {
+        // SCRUM-499 (TT-4.43a): a masked offer says only which therapy it is about -- not even its live name (the
+        // badge shows "a private therapy").
+        if ($this->masksPrivateOfferFor($viewer)) {
+            return ['id' => $this->for_id, 'name' => null, 'public' => false];
+        }
+
         // SCRUM-206 (TT-2.5a): a session-schedule proposal's `for` is also a Therapy directly,
         // same shape as a `therapy` (assistance) request.
         // SCRUM-381: a safeguarding exception request is `for` a Therapy or (below) a GroupTherapy.

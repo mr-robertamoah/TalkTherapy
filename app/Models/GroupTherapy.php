@@ -331,8 +331,9 @@ class GroupTherapy extends Model
         }
 
         // A user attached via the group_therapy_user pivot (immediate-join or an accepted
-        // membership request) is a participant too -- SCRUM-69/SCRUM-72.
-        return $this->users()->whereKey($user->id)->exists();
+        // membership request) is a participant too -- SCRUM-69/SCRUM-72. SCRUM-499: through
+        // membershipOf(), so a list that preloaded `users` asks no query per row.
+        return $this->membershipOf($user) !== null;
     }
 
     // Server-side anti-bypass rule: the group's own anonymous flag always wins over whatever

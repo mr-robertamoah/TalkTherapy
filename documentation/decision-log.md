@@ -16492,3 +16492,100 @@ SCRUM-494 review fixes (reviewer, security-engineer; the coordinator's browser Q
   it fires).
 - **Docs:** the feature doc's QA steps say `__ttFakeVideo` exists only in a development build (the Vite dev server, or
   `NODE_ENV=development vite build --mode development`).
+
+## SCRUM-346 — "Open to offers" (TT-4.43, 2026-12-06)
+
+A client can let counsellors offer to help a private individual therapy. **User decisions (2026-12-06):**
+
+- **Individual therapies only** -- not groups.
+- **The background story is shown only if the client opts in**; otherwise an offering counsellor doesn't see it.
+- **Minors only with an active guardian**, who is notified when it is turned on and can turn it off.
+- **Re-offers follow the public rule** (the same pending-request guard and daily offer cap as public therapies).
+- **No client limits in v1** (no cap on how many offers a client receives).
+- **Anonymous therapies may be open to offers** (the client stays masked as on any anonymous therapy).
+- **Three PRs:** SCRUM-499 (TT-4.43a, groundwork), SCRUM-500 (TT-4.43b, backend), SCRUM-501 (TT-4.43c, frontend).
+
+### SCRUM-499 (TT-4.43a) -- offers never open a private therapy; offers on one are masked
+
+- **The leak (pre-existing).** `EnsureUserHasAccessToTherapyAction` gave a counsellor full access to a private therapy or
+  group whenever `Counsellor::hasPendingRequestFor()` was true, and that counts requests sent TO or FROM them. So a
+  counsellor who offered on a public therapy kept full access after the client made it private -- and once SCRUM-346
+  allows offers on private therapies, every offering counsellor would have had it.
+- **Access now needs an invitation** (`Counsellor::hasPendingInvitationFor()`): a pending assistance request
+  (`Request::ASSISTANCE_TYPES`) for that therapy or group sent TO the counsellor -- the client's (or group creator's)
+  own choice. The counsellor's own offer never opens it. The same action serves 1:1 and group pages, so both are
+  covered. The discussion-request branch is unchanged. The group page's preview modes (`PREVIEW_INVITATION` for a
+  member invitation link, `PREVIEW_FORMER_MEMBER`) run only after full access is refused and are unaffected: an
+  offering counsellor gets neither, and the same generic refusal as anyone else.
+- **Narrower than before on type too (judgment call).** The old check counted a pending request of any type for the
+  therapy; the new one counts only assistance requests. The only other kind with a therapy `for` and a counsellor
+  `to` is a session schedule proposal, whose counsellor is already a participant, so nothing loses access it should
+  have.
+- **`hasPendingRequestFor()` keeps its meaning.** Its callers: `EnsureThereIsNoPendingRequestForCounsellorAction`
+  (the "already a pending request either way" guard before a new offer or invitation -- both directions are right
+  there) and its own unit test. `User::hasPendingRequestFor()` (group membership) is a different method, untouched.
+- **Masking (`RequestResource`).** On a counsellor's offer (`Request::isAssistanceOffer()`) about a therapy or group
+  that isn't public, anyone but the client it was sent to sees the client as an anonymous client is seen (the
+  anonymous label, `id: null`, via `isMaskedTherapyClient()`), and `for` is cut to `{id, name, public: false}` -- no
+  background story, counsellor, client id, or a group's about/creator. The client still sees the counsellor and
+  everything else.
+  - **Current state, not the state when the offer was sent (decision, as recommended).** Masking keys on the
+    therapy's `public` flag now. It is the safer reading: a client who makes a therapy private has withdrawn it from
+    public view, and that should cover offers already made. The cost -- a counsellor who saw the client's name on a
+    public card loses it on their own request row -- is the point.
+  - **Name kept (judgment call).** The therapy's name stays in `for`: the request badge's sentence needs it, and the
+    counsellor saw it when they offered. Everything else that only the therapy page shows is dropped.
+  - **Unmasked once they are a participant.** When the offer (or another way in) is accepted the counsellor is
+    assigned (`isParticipant`), and seeing the client is normal.
+  - Groups are included in the masking (an offer on a public group made private is the same leak), although SCRUM-346
+    itself is individual-only.
+- **Notification audit -- no pre-acceptance leak found, nothing changed.**
+  - `TherapyAssistanceRequestSentNotification` (and its group alias) for an offer goes to the client, not the
+    counsellor. For an invitation it goes to the counsellor and names the therapy -- the client's own choice.
+  - `TherapyAssistanceRequestAcceptedNotification` (mail, database, broadcast incl. the background story) is sent to
+    the offering counsellor only after acceptance, when they are assigned: seeing the client is then normal. It keeps
+    masking an anonymous client (`hidesIdentityOf`).
+  - A declined offer, and offers made moot (`INCONSEQUENCIAL`) when another counsellor is accepted, send the
+    counsellor nothing -- they only see the request row, which the masking above covers.
+- **Tests.** New `tests/Feature/OfferAccessMaskingTest.php` (`oam_` helpers). One existing test changed:
+  `EnsureUserHasAccessToTherapyActionStrictPaymentGateTest` "a counsellor with only a pending request ... is never
+  subject to the payment gate" used the counsellor's own offer on a private therapy -- the leak itself. It now uses a
+  client's invitation (what still grants access) and asserts full access (`null`) rather than only "not a payment
+  refusal". No other test relied on an offerer's access.
+
+#### SCRUM-499 review fixes
+
+- **Reviewer 1, N+1:** `GroupTherapy::isParticipant()` now ends with `membershipOf($user) !== null`, which reads a
+  preloaded `users` relation (one query otherwise, as before). Callers behave the same: `users` is only ever loaded
+  unconstrained (current members, `left_at` null, the same set the old `users()->exists()` queried), and no caller
+  writes a membership and then asks `isParticipant()` on an instance with `users` already loaded (leave and add go
+  through `allMemberships()` on a freshly locked row). `PreloadRequestListAction` also loads a therapy `for`'s
+  `addedby`. The new list test fails without the `isParticipant` change (19 vs 17 queries for 3 vs 1 offers).
+- **Reviewer 2, dead "View therapy":** `RequestResource` sends `canViewFor` (false exactly when the offer is masked);
+  `RequestBadge.vue` hides "View therapy" when it is false. No new styling.
+- **Reviewer 3:** a list-level test hits `requests.get` as the offering counsellor with 1 and then 3 private-group
+  offers (each group with a member), asserting masked `to`/`for`, `canViewFor: false` and an equal query count. The
+  first request of a test also records the visit, so it is a warm-up and not counted.
+- **Nits:** the double negative in `masksPrivateOfferFor()` is split into `isOfferRecipientOrParticipant()`; its comment
+  is trimmed; the `Counsellor::hasPendingInvitationFor()` comment says what it means, not who calls it; tests added for
+  a rejected offer staying masked and an accepted group offer unmasking.
+- **Security Low 2, the therapy's name:** a masked offer's `for` is now `{id, name: null, public: false}`; the badge
+  shows its own lines for it -- "You have sent an assistance request for a private therapy." and "You have offered to
+  help with a private group therapy." (`requests.badge.therapy_private.*`,
+  `requests.badge.group_therapy.offer_private_*`) -- rather than splicing a label into the "with name: ..." sentence,
+  which read badly. Done in the frontend because no resource translates server-side. This also covers SCRUM-346's
+  offers on private therapies: a counsellor offering on an "open to offers" therapy never gets its live name back from
+  their request row (TT-4.43b decides what the offer card itself shows).
+- **Security Low 1, existence oracle (pre-existing, fixed here):** the 1:1 and group pages answered a missing id with
+  `TherapyException::NOT_ALLOWED` ("You are not allowed to do that with this therapy.") and a private one with
+  "You are not allowed to access this therapy." (or "... group therapy."). `EnsureUserHasAccessToTherapyAction` now
+  refuses a missing therapy itself with the same message (`DENIED` / `GROUP_DENIED` constants) and status (422), and
+  `TherapyService::getTherapy` / `GroupTherapyService::getGroupTherapyPage` no longer call `EnsureTherapyExistsAction`
+  first (the page skips the invitation lookup when there is no group). Both still redirect home with the flash
+  message. Other endpoints that use `EnsureTherapyExistsAction` already give the same answer as their own refusal
+  (SCRUM-343) and are unchanged. No existing test asserted the old wording on these pages.
+- **Security Info 3:** a masked group offer's `to` is masked even when the creator is a counsellor (an explicit check in
+  `getTo()`, before the counsellor/user branches); the creator still sees themselves. `isMaskedTherapyClient()` is back
+  to the anonymous-therapy rule only, since the offer rule now has its own branch.
+- **Checks:** full Pest suite with `--parallel` 5422 passed, 1 skipped; Pint `--test` on the touched files; JS tests
+  (231 pass) and a production build after the `RequestBadge.vue` change.

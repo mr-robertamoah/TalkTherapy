@@ -41,6 +41,8 @@ const computedTypeMessage = computed(() => {
     const pending = props.request.status == RequestStatusEnum.pending
     const from = computedIsFrom.value
     const name = props.request.for?.name
+    // SCRUM-499: an offer on a therapy that isn't public comes without its name -- the line says "a private therapy".
+    const masked = props.request.canViewFor === false
     // The request's own line for `from` / `to`, waiting or answered.
     const line = (fromPending, fromAnswered, toPending, toAnswered) => (from ? (pending ? fromPending : fromAnswered) : (pending ? toPending : toAnswered))()
 
@@ -64,14 +66,26 @@ const computedTypeMessage = computed(() => {
             () => t('requests.badge.counsellor.to'),
         ),
         [RequestTypeEnum.administrator]: () => (from ? '' : t('requests.badge.outcome.accepted_to')),
-        [RequestTypeEnum.therapy]: () => line(
+        [RequestTypeEnum.therapy]: () => (masked ? line(
+            () => t('requests.badge.therapy_private.from_pending'),
+            () => t('requests.badge.therapy_private.from'),
+            () => t('requests.badge.therapy_private.to_pending'),
+            () => t('requests.badge.therapy_private.to'),
+        ) : line(
             () => t('requests.badge.therapy.from_pending', { name }),
             () => t('requests.badge.therapy.from', { name }),
             () => t('requests.badge.therapy.to_pending', { name }),
             () => t('requests.badge.therapy.to', { name }),
-        ),
+        )),
         // SCRUM-389: a creator's invitation to a counsellor, or a counsellor's own offer to help (to the creator).
-        [RequestTypeEnum.groupTherapy]: () => (props.request.direction === 'offer'
+        [RequestTypeEnum.groupTherapy]: () => (masked
+            ? line(
+                () => t('requests.badge.group_therapy.offer_private_from_pending'),
+                () => t('requests.badge.group_therapy.offer_private_from'),
+                () => t('requests.badge.group_therapy.offer_private_to_pending'),
+                () => t('requests.badge.group_therapy.offer_private_to'),
+            )
+            : props.request.direction === 'offer'
             ? line(
                 () => t('requests.badge.group_therapy.offer_from_pending', { name }),
                 () => t('requests.badge.group_therapy.offer_from', { name }),
@@ -366,7 +380,7 @@ async function clickedResponse(response, extra = {}) {
 
         <div class="flex items-start justify-between gap-3">
             <div class="min-w-0 text-sm text-gray-900 leading-snug">{{ computedTypeMessage }}<span
-                    v-if="[RequestTypeEnum.discussion, RequestTypeEnum.therapy].includes(request.type)"
+                    v-if="[RequestTypeEnum.discussion, RequestTypeEnum.therapy].includes(request.type) && request.canViewFor !== false"
                     class="ml-1 text-xs text-blue-600 hover:text-blue-800 cursor-pointer whitespace-nowrap"
                     @click="visitTherapy"
                 >{{ t('requests.badge.view_therapy') }}</span></div>

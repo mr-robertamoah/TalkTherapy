@@ -20,10 +20,20 @@ class EnsureUserHasAccessToTherapyAction extends Action
 
     public const PREVIEW_FORMER_MEMBER = 'former_member';
 
+    // SCRUM-385: never the therapy's name or id. SCRUM-499 (security review): also the answer for one that
+    // doesn't exist, so a page can't be used to tell "private" from "no such therapy".
+    public const DENIED = 'You are not allowed to access this therapy.';
+
+    public const GROUP_DENIED = 'You are not allowed to access this group therapy.';
+
     public function execute(GetTherapyDTO $getTherapyDTO, string $type = 'therapy', ?Link $invitation = null): ?string
     {
         $therapy = $getTherapyDTO->$type;
         $user = $getTherapyDTO->user;
+
+        if (! $therapy) {
+            throw new TherapyAccessDeniedException($type === 'groupTherapy' ? self::GROUP_DENIED : self::DENIED, 422);
+        }
 
         // SCRUM-33 (reviews): a quick help chat is the two of them only -- not guardians, not anyone
         // else -- and the same answer as any therapy they can't see.
@@ -49,7 +59,7 @@ class EnsureUserHasAccessToTherapyAction extends Action
 
         // SCRUM-219/TT-7.5a: the client (the therapy's own addedby) is the only participant ever
         // subject to the strict payment gate below. Every other bypass in the big OR below
-        // (counsellor, admin, guardian, pending-request-counsellor) grants unconditional access,
+        // (counsellor, admin, guardian, invited counsellor) grants unconditional access,
         // unchanged.
         //
         // TT-7.5b-b2/SCRUM-266: widened to GroupTherapy, where "the client" isn't a single
@@ -77,7 +87,9 @@ class EnsureUserHasAccessToTherapyAction extends Action
                             $query->whereFor($therapy);
                         })
                         ->exists() ||
-                    $user->counsellor->hasPendingRequestFor($therapy)
+                    // SCRUM-499 (TT-4.43a): only an invitation TO the counsellor (the client's choice);
+                    // their own offer never opens a private therapy, e.g. after it was made private.
+                    $user->counsellor->hasPendingInvitationFor($therapy)
                 )
             ) ||
             $user->isAdmin() ||
@@ -113,12 +125,8 @@ class EnsureUserHasAccessToTherapyAction extends Action
         throw new TherapyAccessDeniedException(self::deniedMessage($therapy), 422);
     }
 
-    // SCRUM-385: never name (or number) the therapy in the denial -- the caller isn't allowed to
-    // see it, so just say which kind of thing it was.
     private static function deniedMessage($therapy): string
     {
-        return $therapy->is_group_therapy
-            ? 'You are not allowed to access this group therapy.'
-            : 'You are not allowed to access this therapy.';
+        return $therapy->is_group_therapy ? self::GROUP_DENIED : self::DENIED;
     }
 }

@@ -599,4 +599,17 @@ class Counsellor extends Model
     {
         return ! $this->hasPendingRequestFor($model);
     }
+
+    // SCRUM-499 (TT-4.43a): whether this counsellor has been invited, and not yet answered, to help with $model (a
+    // Therapy or GroupTherapy) -- a pending assistance request sent TO them by its client or creator. Their own
+    // offers to help never count (hasPendingRequestFor() counts both directions).
+    public function hasPendingInvitationFor(Model $model): bool
+    {
+        return Request::query()
+            ->wherePending()
+            ->whereFor($model)
+            ->whereIn('type', Request::ASSISTANCE_TYPES)
+            ->whereTo($this)
+            ->exists();
+    }
 }
