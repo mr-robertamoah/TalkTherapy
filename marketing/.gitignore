@@ -1,0 +1,7 @@
+# SCRUM-503: rendered media never goes to git -- only scripts, post files and brand sources.
+*.mp4
+*.mov
+*.webm
+*.wav
+*.mp3
+*.m4a
