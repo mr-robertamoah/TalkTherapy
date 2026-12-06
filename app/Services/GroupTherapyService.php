@@ -251,13 +251,9 @@ class GroupTherapyService extends Service
     /** @return array{therapy: GroupTherapy, invitation: ?Link, preview: ?string} */
     public function getGroupTherapyPage(GetTherapyDTO $getTherapyDTO): array
     {
-        EnsureTherapyExistsAction::new()->execute(
-            $getTherapyDTO,
-            'Group Therapy'
-        );
-
+        // SCRUM-499: a missing group gets the same refusal as a private one (the access action checks both).
         $group = $getTherapyDTO->groupTherapy;
-        $invitation = $getTherapyDTO->allowPreview
+        $invitation = $getTherapyDTO->allowPreview && $group
             ? FindUsableGroupInvitationAction::new()->execute($getTherapyDTO->invitationUuid, $group, $getTherapyDTO->user)
             : null;
 

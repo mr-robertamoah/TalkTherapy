@@ -168,8 +168,7 @@ class TherapyService extends Service
 
     public function getTherapy(GetTherapyDTO $getTherapyDTO)
     {
-        EnsureTherapyExistsAction::new()->execute($getTherapyDTO);
-
+        // SCRUM-499: a missing therapy gets the same refusal as a private one (the access action checks both).
         EnsureUserHasAccessToTherapyAction::new()->execute($getTherapyDTO);
 
         // SCRUM-360 (security review): a private therapy's page shows its background story.
