@@ -4,12 +4,10 @@
 // and one action, "Offer to help", where the server decided it (viewer.action). No participant actions.
 import { computed, ref, watch } from 'vue'
 import { router } from '@inertiajs/vue3'
-import MiniModal from '@/Components/MiniModal.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
-import SecondaryButton from '@/Components/SecondaryButton.vue'
 import PreferenceMatchMark from '@/Components/PreferenceMatchMark.vue'
+import OfferToHelpConfirm from '@/Components/OpenToOffers/OfferToHelpConfirm.vue'
 import useFormat from '@/Composables/useFormat'
-import { offerToHelp, refusalMessage } from '@/Composables/useOfferToHelp'
 import { t } from '@/Support/i18n'
 import { paymentLines } from '@/Support/openToOffers'
 
@@ -21,8 +19,6 @@ const { formatDate } = useFormat()
 
 const action = ref(props.therapy.viewer?.action ?? 'view')
 const confirming = ref(false)
-const sending = ref(false)
-const error = ref('')
 const sent = ref(false)
 watch(() => props.therapy.viewer?.action, (value) => { if (value) action.value = value })
 
@@ -44,21 +40,15 @@ const sessionType = computed(() => {
     if (props.therapy.sessionType?.toUpperCase() === 'ONCE') return t('offers.preview.once')
     if (props.therapy.sessionType?.toUpperCase() === 'PERIODIC') return t('offers.preview.periodic')
 
-    return props.therapy.sessionType ?? ''
+    // Review nit 8: never the raw stored value.
+    return t('offers.preview.none')
 })
 
-async function sendOffer() {
-    sending.value = true
-    error.value = ''
-    await offerToHelp('individual', props.therapy.id)
-        .then(() => {
-            confirming.value = false
-            sent.value = true
-            action.value = 'offerSent'
-            router.reload({ only: ['therapy'] })
-        })
-        .catch((err) => { error.value = refusalMessage(err) })
-        .finally(() => { sending.value = false })
+function offerSent() {
+    confirming.value = false
+    sent.value = true
+    action.value = 'offerSent'
+    router.reload({ only: ['therapy'] })
 }
 </script>
 
@@ -98,26 +88,15 @@ async function sendOffer() {
         <div class="mt-5">
             <h3 class="text-sm font-medium text-gray-700">{{ t('offers.preview.story') }}</h3>
             <p v-if="therapy.storyShown && therapy.backgroundStory" class="mt-1 whitespace-pre-line text-sm text-gray-900">{{ therapy.backgroundStory }}</p>
-            <p v-else class="mt-1 text-sm text-gray-600">{{ t('offers.preview.story_hidden') }}</p>
+            <p v-else class="mt-1 text-sm text-gray-600">{{ t('offers.story_hidden') }}</p>
         </div>
 
         <div class="mt-6 border-t border-gray-100 pt-4">
-            <PrimaryButton v-if="action === 'offer'" type="button" @click="() => { error = ''; confirming = true }">{{ t('offers.preview.offer') }}</PrimaryButton>
+            <PrimaryButton v-if="action === 'offer'" type="button" @click="confirming = true">{{ t('offers.preview.offer') }}</PrimaryButton>
             <p v-else-if="action === 'offerSent'" class="text-sm text-gray-800" role="status">{{ sent ? t('offers.preview.sent') : t('offers.preview.offer_sent') }}</p>
-            <p v-else-if="action === 'invited'" class="text-sm text-gray-800">{{ t('offers.preview.invited') }}</p>
             <p v-else class="text-sm text-gray-600">{{ t('offers.preview.cannot_offer') }}</p>
         </div>
 
-        <MiniModal :show="confirming" labelledby="offer-preview-confirm-title" @close="confirming = false">
-            <div class="p-1 text-left">
-                <h2 id="offer-preview-confirm-title" class="text-base font-semibold text-gray-900">{{ t('offers.preview.offer_title') }}</h2>
-                <p class="mt-2 text-sm text-gray-600">{{ t('offers.preview.offer_body') }}</p>
-                <p v-if="error" class="mt-3 text-sm text-red-700" role="alert">{{ error }}</p>
-                <div class="mt-5 flex justify-end gap-2">
-                    <SecondaryButton type="button" :disabled="sending" @click="confirming = false">{{ t('offers.preview.cancel') }}</SecondaryButton>
-                    <PrimaryButton type="button" :disabled="sending" @click="sendOffer">{{ sending ? t('offers.preview.sending') : t('offers.preview.send') }}</PrimaryButton>
-                </div>
-            </div>
-        </MiniModal>
+        <OfferToHelpConfirm :show="confirming" :therapy-id="therapy.id" @close="confirming = false" @sent="offerSent" />
     </section>
 </template>

@@ -4,6 +4,8 @@
 // client's switches in the therapy forms, the counsellor's list on their dashboard and the preview of one therapy, and a
 // minor client's guardian's controls on the therapy's page.
 return [
+    // The list card and the preview, when the client keeps their background story until they accept an offer.
+    'story_hidden' => 'The client chose not to share their background story before an offer is accepted.',
     // The client's create and edit forms (OpenToOffersFields.vue).
     'form' => [
         'title' => 'Open to offers',
@@ -27,8 +29,9 @@ return [
         'failed' => 'More therapies could not be loaded. Please try again.',
         'count' => ':count therapy|:count therapies',
         'private' => 'Private',
-        'story_hidden' => 'The client chose not to share their background story before an offer is accepted.',
         'no_cases' => 'No cases chosen',
+        'offer_sent' => 'Offer sent',
+        'view_details' => 'View details',
     ],
     // The preview of one therapy on its page (TherapyOfferPreview.vue).
     'preview' => [
@@ -40,7 +43,6 @@ return [
         'in_person' => 'In-person sessions',
         'created' => 'Created',
         'story' => 'Background story',
-        'story_hidden' => 'The client chose not to share their background story before an offer is accepted.',
         'free' => 'Free',
         'paid_per_therapy' => ':amount :currency for the therapy',
         'paid_per_session' => ':amount :currency a session',
@@ -59,7 +61,6 @@ return [
         'sending' => 'Sending…',
         'sent' => 'Your offer has been sent. The client is asked to accept it.',
         'offer_sent' => 'You have offered to help. The client is asked to accept your offer.',
-        'invited' => 'The client has invited you to help. You can answer in your requests.',
         'cannot_offer' => 'You can\'t offer to help with this therapy right now.',
     ],
     // A minor client's active guardian, on the therapy's page (GuardianOffersPanel.vue).

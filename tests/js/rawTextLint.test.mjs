@@ -148,6 +148,7 @@ export const ENFORCED = [
     'resources/js/Components/OpenToOffers/OfferPreviewCard.vue',
     'resources/js/Components/OpenToOffers/TherapyOfferPreview.vue',
     'resources/js/Components/OpenToOffers/GuardianOffersPanel.vue',
+    'resources/js/Components/OpenToOffers/OfferToHelpConfirm.vue',
 ]
 
 export function rawText(vueSource) {
