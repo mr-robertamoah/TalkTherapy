@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Cache;
 //
 // SCRUM-504 (T10): each runs on the array store (the test default) and on the shared database scheduler
 // store production uses (SCHEDULER_CACHE_STORE=scheduler_database).
+// SCRUM-504 review (L3): in the mysql-stores group, so CI's MySQL job runs the database-store cases there too.
+pest()->group('mysql-stores');
 
 function vjlStores(): array
 {

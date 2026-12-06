@@ -1,16 +1,22 @@
 <?php
 
+use App\Actions\Cache\PruneExpiredDatabaseCacheAction;
 use App\Support\SchedulerHeartbeat;
 use App\Support\SchedulerOnce;
+use Illuminate\Cache\RateLimiter;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\MaintenanceModeManager;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 // SCRUM-504 (T10): shared database stores for sessions, the cache and its locks, the scheduler, and
 // maintenance mode -- so replaceable containers (web, worker, scheduler) see the same state.
+//
+// SCRUM-504 review (L3): also run on MySQL in CI (the mysql-stores group in the CI workflow's MySQL job).
+pest()->group('mysql-stores');
 
 function sdsUseDatabaseStores(): void
 {
@@ -18,6 +24,13 @@ function sdsUseDatabaseStores(): void
         'cache.default' => 'database',
         'cache.scheduler_store' => 'scheduler_database',
     ]);
+}
+
+function sdsCacheRow(string $table, string $key, int $expiration): void
+{
+    DB::table($table)->insert(str_ends_with($table, '_locks')
+        ? ['key' => $key, 'owner' => 'sds-owner', 'expiration' => $expiration]
+        : ['key' => $key, 'value' => serialize(true), 'expiration' => $expiration]);
 }
 
 function sdsUseCacheMaintenance(): void
@@ -130,9 +143,109 @@ test('every scheduled task runs on one server, through the scheduler store, keep
     $withoutOverlapping = $events->filter(fn ($event) => $event->withoutOverlapping)->map->description->values()->all();
     expect($withoutOverlapping)->toContain(
         'reconcile-stale-org-charges', 'apply-due-email-changes', 'sweep-help-requests',
-        'end-expired-safeguarding-exceptions', 'expire-idle-speaking-grants',
+        'end-expired-safeguarding-exceptions', 'expire-idle-speaking-grants', 'prune-database-cache',
     );
+
+    // SCRUM-504 review: no overlap lock keeps the 24-hour default -- a killed scheduler's lock would hold
+    // its task back that long in a database store.
+    expect($events->filter(fn ($event) => $event->withoutOverlapping && $event->expiresAt > 120)
+        ->map(fn ($event) => "{$event->description} ({$event->expiresAt})")->values()->all())->toBe([]);
 });
+
+test('the payload in http_sessions is encrypted when SESSION_ENCRYPT is on', function (bool $encrypt) {
+    config(['session.driver' => 'database', 'session.encrypt' => $encrypt]);
+
+    $this->get(route('login'))->assertOk();
+
+    $payload = base64_decode(DB::table('http_sessions')->value('payload'));
+
+    if ($encrypt) {
+        expect($payload)->not->toContain('_token')
+            ->and(unserialize(Crypt::decrypt($payload)))->toHaveKey('_token');
+    } else {
+        expect(unserialize($payload))->toHaveKey('_token');
+    }
+})->with(['encrypted' => [true], 'plain' => [false]]);
+
+test('SESSION_ENCRYPT is off unless set', function () {
+    putenv('SESSION_ENCRYPT=true');
+
+    try {
+        expect((require base_path('config/session.php'))['encrypt'])->toBeTrue();
+    } finally {
+        putenv('SESSION_ENCRYPT');
+    }
+
+    expect((require base_path('config/session.php'))['encrypt'])->toBeFalse();
+});
+
+test('the database cache prune deletes only expired rows, from every database store\'s tables', function () {
+    $past = now()->subMinute()->getTimestamp();
+    $future = now()->addHour()->getTimestamp();
+    $tables = ['cache', 'cache_locks', 'scheduler_cache', 'scheduler_cache_locks'];
+
+    foreach ($tables as $table) {
+        sdsCacheRow($table, 'sds-expired', $past);
+        sdsCacheRow($table, 'sds-expired-2', $past);
+        sdsCacheRow($table, 'sds-live', $future);
+    }
+
+    // Batches of one: the loop goes round until nothing expired is left.
+    expect(PruneExpiredDatabaseCacheAction::new()->execute(1))->toEqual([
+        'scheduler_cache' => 2, 'scheduler_cache_locks' => 2, 'cache' => 2, 'cache_locks' => 2,
+    ]);
+
+    foreach ($tables as $table) {
+        expect(DB::table($table)->pluck('key')->all())->toBe(['sds-live']);
+    }
+});
+
+test('the database cache prune skips tables that do not exist, and runs as a command', function () {
+    Schema::drop('scheduler_cache_locks');
+    sdsCacheRow('cache', 'sds-expired', now()->subMinute()->getTimestamp());
+
+    expect(PruneExpiredDatabaseCacheAction::new()->execute())->not->toHaveKey('scheduler_cache_locks')
+        ->toHaveKey('cache', 1);
+
+    sdsCacheRow('cache', 'sds-expired', now()->subMinute()->getTimestamp());
+    $this->artisan('cache:prune-database')->assertExitCode(0);
+    expect(DB::table('cache')->count())->toBe(0);
+});
+
+test('the prune runs daily, on one server, without overlapping', function () {
+    Artisan::call('schedule:list');
+    $event = collect(app(Schedule::class)->events())->first(fn ($event) => $event->description === 'prune-database-cache');
+
+    expect($event)->not->toBeNull()
+        ->and($event->expression)->toBe('30 3 * * *')
+        ->and($event->onOneServer)->toBeTrue()
+        ->and($event->withoutOverlapping)->toBeTrue()
+        ->and($event->expiresAt)->toBe(30);
+});
+
+test('rate limiters can live in the scheduler store, which cache:clear leaves alone', function () {
+    sdsUseDatabaseStores();
+    expect(config('cache.limiter'))->toBeNull();
+
+    config(['cache.limiter' => 'scheduler_database']);
+    app()->forgetInstance(RateLimiter::class);
+    $limiter = app(RateLimiter::class);
+
+    $limiter->hit('sds-limit', 60);
+    $limiter->hit('sds-limit', 60);
+    $this->artisan('cache:clear')->assertExitCode(0);
+
+    expect($limiter->attempts('sds-limit'))->toBe(2)
+        ->and(DB::table('scheduler_cache')->where('key', 'like', '%sds-limit%')->exists())->toBeTrue();
+});
+
+test('the cache never unserializes objects', function (string $store) {
+    Cache::store($store)->put('sds-object', new ArrayObject(['a' => 1]), 60);
+    Cache::store($store)->put('sds-array', ['a' => 1, 'b' => [true, 'x']], 60);
+
+    expect(Cache::store($store)->get('sds-object'))->toBeInstanceOf(__PHP_Incomplete_Class::class)
+        ->and(Cache::store($store)->get('sds-array'))->toBe(['a' => 1, 'b' => [true, 'x']]);
+})->with(['database', 'scheduler_database']);
 
 test('the scheduler\'s one-server lock is taken in the configured scheduler store', function () {
     sdsUseDatabaseStores();
