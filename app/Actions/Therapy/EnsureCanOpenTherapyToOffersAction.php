@@ -15,7 +15,8 @@ use App\Models\User;
 //  - Only the client turns either on (review M2): an administrator (who may edit a therapy) or anyone else may only turn
 //    them off -- the generic refusal.
 //  - While the client's guardian has turned offers off (Therapy::offersBlockedByGuardian(), the user's decision D6, only
-//    while the client is a minor), neither can be turned on: the guardian lifts it.
+//    while the client is a minor), neither can be turned on: the guardian lifts it. Nor (D7) can the therapy be made
+//    public -- a public therapy takes offers too. By anyone: the guardian's block is about the therapy.
 //  - Open to offers is refused for a help chat, an ended therapy or one that already has a counsellor (review nit 3: it
 //    would change nothing), and for a minor client without an actual active guardian (the user's decision: a guardian
 //    must be there to be told and to turn it off; a safeguarding exception doesn't stand in -- User::lacksGuardianCover()).
@@ -24,7 +25,7 @@ class EnsureCanOpenTherapyToOffersAction extends Action
 {
     public const REFUSED = 'This therapy can\'t be opened to offers right now.';
 
-    public const BLOCKED_BY_GUARDIAN = 'Your guardian has turned offers off for this therapy. They can allow them again from the therapy\'s page.';
+    public const BLOCKED_BY_GUARDIAN = 'Your guardian has turned offers off for this therapy, so it can\'t be opened to offers or made public. They can allow it again from the therapy\'s page.';
 
     // Whether $dto turns open to offers on (on create when asked for; on an update when it is off now).
     public static function turnsOn(CreateTherapyDTO $dto): bool
@@ -39,6 +40,11 @@ class EnsureCanOpenTherapyToOffersAction extends Action
 
     public function execute(CreateTherapyDTO $dto, bool $fresh = false): void
     {
+        // D7: made public while the guardian's block stands.
+        if ($dto->public === true && $dto->therapy && ! $dto->therapy->public && $dto->therapy->offersBlockedByGuardian()) {
+            throw new TherapyCreationDataIsNotValidException(self::BLOCKED_BY_GUARDIAN, 422);
+        }
+
         $opens = self::turnsOn($dto);
 
         if (! $opens && ! self::turnsOnStory($dto)) {

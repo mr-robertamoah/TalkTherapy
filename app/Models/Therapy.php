@@ -208,13 +208,16 @@ class Therapy extends Model
     }
 
     // SCRUM-500: the therapy's own state -- public, or private and open to offers; not a help chat; no counsellor yet;
-    // not ended. Attributes only. A change from true to false closes pending offers (CloseOpenOffersOnTherapyAction).
+    // not ended; and (the user's decision D7) not blocked by a minor client's guardian, public or not -- a blocked public
+    // therapy stays viewable but takes no offers. Attributes and the client (preloaded on lists; isAdult() reads the
+    // date of birth). A change from true to false closes pending offers (CloseOpenOffersOnTherapyAction).
     public function acceptsOffers(): bool
     {
         return ($this->public || $this->open_to_offers)
             && ! $this->isHelpChat()
             && is_null($this->counsellor_id)
-            && $this->status !== TherapyStatusEnum::ended->value;
+            && $this->status !== TherapyStatusEnum::ended->value
+            && ! $this->offersBlockedByGuardian();
     }
 
     // SCRUM-500 (review): open to offers in a way that matters -- private, open, not a help chat. The guardian notice is
@@ -250,6 +253,10 @@ class Therapy extends Model
             ->withoutHelpChats()
             ->whereNull($this->qualifyColumn('counsellor_id'))
             ->where($this->qualifyColumn('status'), '!=', TherapyStatusEnum::ended->value)
+            // D7: not blocked by the guardian (the marker counts only while the client is a minor).
+            ->where(fn ($query) => $query
+                ->whereNull($this->qualifyColumn('offers_closed_by_guardian_at'))
+                ->orWhereHasMorph('addedby', [User::class], fn ($query) => $query->whereAdult()))
             ->whereHasMorph('addedby', [User::class], fn ($query) => $query
                 ->whereKeyNot($counsellor->user_id)
                 ->whereDoesntHave('guardians', fn ($query) => $query->where('guardianship.guardian_id', $counsellor->user_id))
