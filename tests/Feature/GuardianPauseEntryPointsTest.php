@@ -342,6 +342,8 @@ const GPEP_ALLOWED = [
     'DELETE api/group-therapies/{groupTherapyId}', 'DELETE group-therapies/{groupTherapyId}',
     // SCRUM-73: leaving a group is a withdrawal too -- allowed while paused (and while suspended).
     'POST api/group-therapies/{groupTherapyId}/leave',
+    // SCRUM-500: a guardian turning "open to offers" off -- only ever off, and done by the guardian, not the minor.
+    'PATCH therapies/{therapyId}/open-to-offers',
     'POST sessions/{sessionId}/video/leave', 'POST sessions/{sessionId}/video/end', 'POST sessions/{sessionId}/video/hand/lower',
     'POST sessions/{sessionId}/video/participants/{participantKey}/revoke-speaking', 'POST sessions/{sessionId}/video/participants/{participantKey}/remove',
     // Need a live call row, which a paused minor never has (removed on pause, and the join is refused).

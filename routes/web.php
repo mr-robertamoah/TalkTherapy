@@ -298,6 +298,9 @@ Route::middleware('auth')->group(function () {
     // codebase's convention leans toward throttling newly-added write endpoints by default,
     // not because of any specific abuse concern the sibling route lacks.
     Route::patch('/therapies/{therapyId}/strict-payment-gate', [TherapyController::class, 'updateStrictPaymentGate'])->name('therapies.strict_payment_gate.update')->middleware('throttle:30,1,therapies.strict_payment_gate.update');
+    // SCRUM-500 (TT-4.43b): a minor client's active guardian turns "open to offers" off -- off only. Separate from
+    // therapies.update for the same reason as the route above (TherapyService::closeToOffersAsGuardian()).
+    Route::patch('/therapies/{therapyId}/open-to-offers', [TherapyController::class, 'closeToOffersAsGuardian'])->name('therapies.open_to_offers.close')->middleware('throttle:30,1,therapies.open_to_offers.close');
     // TT-3.1e-f/SCRUM-285: the first HTTP-reachable surface for the guardian video-consent
     // Actions (TT-3.1e-b/c) -- see VideoConsentController's own docblock. The revoke endpoint is
     // throttled more tightly than its siblings on purpose -- SCRUM-282's own security review

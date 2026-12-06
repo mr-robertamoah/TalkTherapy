@@ -109,6 +109,8 @@ class TherapyController extends Controller
                     'maxSessions' => $request->maxSessions,
                     'cases' => $request->cases,
                     'strictPaymentGate' => $request->strictPaymentGate,
+                    'openToOffers' => $request->openToOffers,
+                    'offersShowStory' => $request->offersShowStory,
                 ])
             );
 
@@ -147,6 +149,8 @@ class TherapyController extends Controller
                     'maxSessions' => $request->maxSessions,
                     'cases' => $request->cases,
                     'strictPaymentGate' => $request->strictPaymentGate,
+                    'openToOffers' => $request->openToOffers,
+                    'offersShowStory' => $request->offersShowStory,
                 ])
             );
 
@@ -170,6 +174,26 @@ class TherapyController extends Controller
                     'user' => $request->user(),
                     'therapy' => Therapy::find($request->route('therapyId')),
                     'strictPaymentGate' => $request->boolean('strictPaymentGate'),
+                ])
+            );
+
+            return $this->successResponse($request, ['status' => true], Redirect::back());
+        } catch (Throwable $th) {
+            return $this->failureResponse($request, $th);
+        }
+    }
+
+    // SCRUM-500 (TT-4.43b): a guardian's off switch for "open to offers". `declined` -- the value must be false, so a
+    // guardian can never turn it on (the service only ever writes false too).
+    public function closeToOffersAsGuardian(Request $request)
+    {
+        $request->validate(['openToOffers' => ['required', 'declined']]);
+
+        try {
+            TherapyService::new()->closeToOffersAsGuardian(
+                CreateTherapyDTO::new()->fromArray([
+                    'user' => $request->user(),
+                    'therapy' => Therapy::find($request->route('therapyId')),
                 ])
             );
 

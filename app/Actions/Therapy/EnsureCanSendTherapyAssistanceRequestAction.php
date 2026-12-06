@@ -22,9 +22,9 @@ class EnsureCanSendTherapyAssistanceRequestAction extends Action
         $user = $assistTherapyDTO->user;
 
         $isClient = $therapy->isUser($user);
-        $isCounsellorOfferingOnPublicTherapy = $user->counsellor && $therapy->public;
+        $isCounsellorWhoMayOffer = $user->counsellor && $therapy->acceptsOffersFrom($user->counsellor);
 
-        if ($isClient || $isCounsellorOfferingOnPublicTherapy) {
+        if ($isClient || $isCounsellorWhoMayOffer) {
             return;
         }
 

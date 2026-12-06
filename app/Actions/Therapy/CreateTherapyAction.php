@@ -20,6 +20,9 @@ class CreateTherapyAction extends Action
             'anonymous' => $createTherapyDTO->anonymous,
             'max_sessions' => $createTherapyDTO->maxSessions,
             'background_story' => $createTherapyDTO->backgroundStory,
+            // SCRUM-500: off unless asked for (EnsureCanOpenTherapyToOffersAction has checked it may be).
+            'open_to_offers' => (bool) $createTherapyDTO->openToOffers,
+            'offers_show_story' => (bool) $createTherapyDTO->offersShowStory,
             // TT-4.10a/SCRUM-290: captured once, here, from the client's OWN live isAdult() at
             // this exact moment -- see the column's own migration for why this must stay stable
             // regardless of a later dob edit.
