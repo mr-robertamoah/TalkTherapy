@@ -41,8 +41,8 @@ class Guardianship extends Model
         return $locking($query)
             ->when($exceptGuardianIds, fn ($q) => $q->whereNotIn('guardianship.guardian_id', $exceptGuardianIds))
             ->whereHas('guardian', fn ($q) => $locking($q)
-                ->whereNotNull('dob')
-                ->where('dob', '<=', now()->subYears(18)->endOfDay()->toDateTimeString())
+                // SCRUM-500 (review L1): adult as isAdult() counts it (subYearsNoOverflow; subYears was a day out on 29 February).
+                ->whereAdult()
                 ->whereDoesntHave('suspensions', fn ($q) => $locking($q)->active()->covering(SuspensionScopeEnum::account)));
     }
 

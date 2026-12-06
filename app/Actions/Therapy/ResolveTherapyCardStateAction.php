@@ -19,7 +19,7 @@ use Illuminate\Support\Collection;
 // here, not again in the frontend, from the same rules the actions enforce (GroupTherapy::isFull,
 // canTakeCounsellor, admitsNewMembers). Per viewer once, and per page at most two queries (their
 // pending membership requests, and their counsellor profile's pending invites and offers) -- plus, for a
-// counsellor, up to three for minor clients' guardian cover (User::primeGuardianCover()). Rows
+// counsellor, up to two for minor clients' guardian cover (User::primeGuardianCover()). Rows
 // must be preloaded (PreloadTherapyListAction / PreloadGroupTherapyListAction). The result is on
 // each model's viewerCard: ['action' => ..., 'reason' => ?string].
 class ResolveTherapyCardStateAction extends Action
