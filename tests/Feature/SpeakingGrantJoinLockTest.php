@@ -223,14 +223,16 @@ test('a revoke after an automatic rejoin still mutes the member at the provider 
     // The connection dropped; the browser rejoins (closing the old row, opening a new one).
     $this->actingAs($member)->postJson(route('sessions.video.join', ['sessionId' => $session->id]), ['rejoin' => true, 'videoSessionId' => $videoSessionId])->assertOk();
     $newRow = VideoSession::find($videoSessionId)->activeParticipantFor($member->id);
+    $carried = $newRow->currentSpeakingGrant();
     expect($newRow->id)->not->toBe($oldGrant->video_session_participant_id)
-        // The floor isn't carried across a rejoin (yet -- SCRUM-497): nothing open on the new row.
-        ->and($newRow->currentSpeakingGrant())->toBeNull();
+        // SCRUM-497: the rejoin carried the floor onto the new row.
+        ->and($carried?->carried_from_grant_id)->toBe($oldGrant->id)
+        ->and($oldGrant->fresh()->revocation_reason)->toBe(SpeakingPermissionRevocationReasonEnum::rejoined->value);
     $provider->capabilities = [];
 
     sgjlPost($this, 'revoke_speaking', $session, $counsellorUser, $member)->assertOk();
 
-    expect($oldGrant->fresh()->revocation_reason)->toBe(SpeakingPermissionRevocationReasonEnum::manual->value)
+    expect($carried->fresh()->revocation_reason)->toBe(SpeakingPermissionRevocationReasonEnum::manual->value)
         ->and(VideoSessionSpeakingGrant::query()->whereNull('revoked_at')->exists())->toBeFalse()
         ->and($provider->capabilities)->toBe([[$member->id, false, false]]);
     Event::assertDispatched(SpeakingPermissionChangedEvent::class, fn ($event) => $event->broadcastWith()['canSendAudio'] === false
@@ -311,9 +313,10 @@ test('the idle sweep closing a floor left on a replaced join mutes the live join
     $provider = sgjlProvider();
     $member = User::factory()->adult()->create();
     [, $session, $counsellorUser] = sgjlGroup([$member]);
-    $videoSessionId = $this->actingAs($member)->postJson(route('sessions.video.join', ['sessionId' => $session->id]))->assertOk()->json('videoSessionId');
+    $this->actingAs($member)->postJson(route('sessions.video.join', ['sessionId' => $session->id]))->assertOk();
     sgjlPost($this, 'grant_speaking', $session, $counsellorUser, $member)->assertOk();
-    $this->actingAs($member)->postJson(route('sessions.video.join', ['sessionId' => $session->id]), ['rejoin' => true, 'videoSessionId' => $videoSessionId])->assertOk();
+    // SCRUM-497: their own join (a reload), so the floor isn't carried -- an automatic rejoin would carry it.
+    $this->actingAs($member)->postJson(route('sessions.video.join', ['sessionId' => $session->id]))->assertOk();
     $provider->capabilities = [];
 
     $this->travel(301)->seconds();
