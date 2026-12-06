@@ -16871,3 +16871,94 @@ A client can let counsellors offer to help a private individual therapy. **User 
   is for administrators reading content they don't take part in; there is no cheap per-counsellor one. Not added --
   follow-up idea: log preview reads (counsellor, therapy, time) if clients ever ask who looked at their therapy.
 - **Checks:** full Pest suite `--parallel` 5485 passed, 1 skipped (`OpenToOffersUiTest` now 17); JS tests 240 pass; production build; Pint `--test` on the touched PHP files.
+
+## SCRUM-502 -- a guardian whose date of birth is corrected to a minor stops covering their wards (2026-12-06)
+
+The follow-up to SCRUM-500's security re-check (L-B). Only an adult guardian counts (`Guardianship::scopeActive()`), but
+a date-of-birth change only ever checked whether the person themself became paused, so a guardian corrected to a minor
+left their wards without cover and nothing ran: no pause announced, no `CloseWardTherapiesToOffersAction`, no alerts.
+
+- **Where (judgment call): in `HandleGuardianLossAction::around()`, not `ApplyVerifiedDobAction`.** Every date-of-birth
+  path goes through `around()` (`ApplyVerifiedDobAction`, `ProfileController::update`, `UpdateUserAction`), so all three
+  are covered. In practice only the approval path can move a guardian across 18 (a user with a guardianship needs
+  approval, SCRUM-288 H1), but the other two cost nothing to cover.
+- **How: read each ward before and after the change, as the other paths do.** Before the change, `around()` takes
+  `Guardianship::lockedWardsOf()` (the one lock order: the person's row, then their wards in id order; the person's row is
+  already locked by then, so it adds no new order) and reads, with locking reads, whether each ward is paused. After it:
+  - newly paused -> `HandleGuardianLossAction::schedule()` (queued after the commit; `HandleGuardianLossJob` re-checks),
+    trigger `guardian_dob_changed` -- what `RemoveGuardianFromWardAction` does for a removal/suspension;
+  - paused before, not now (a correction back to an adult) -> `HandleGuardianRestoredAction::execute()` after the commit,
+    trigger `guardian_dob_changed` -- what the suspension expiry sweep does. A ward paused before for another reason that
+    is covered again anyway is told too: that is "paused no longer", the same as the sweep.
+  A before/after read was chosen over calling `RemoveGuardianFromWardAction` beforehand (which predicts with
+  `exceptGuardianIds`): `around()` doesn't know the new date before the change, and the read covers both directions with
+  the same exactly-once rule. No double handling: a change that doesn't flip a ward's state does nothing for it, and
+  repeated corrections are serialised by the row locks (tested).
+- **Also (judgment call): live group calls on that guardian's consent.** A guardian who stops counting also stops covering
+  a minor's group video consent (consents are checked against active guardians at read time). For a ward who stays
+  covered by another guardian, `RemovePersonFromLiveCallsAction::VIDEO_CONSENT_WITHDRAWN` runs after the commit
+  (rescued), exactly as `RemoveGuardianFromWardAction` does for a suspended guardian -- another guardian's consent keeps
+  them in. A ward who becomes paused gets the loss handling's own removal instead. The guardian's consents are not lapsed
+  (as for a suspension): a correction back to an adult makes them count again.
+- **Left as is:** a ward under a safeguarding exception isn't "paused", so (as SCRUM-500 M1 logged) the loss handling waits
+  until the exception ends; offers are refused meanwhile by the strict guardian rule.
+- **Tests.** New `tests/Feature/GuardianDobWardLossTest.php` (`gdw_` helpers, 7 tests): the ward with no other cover is
+  paused, offers switched off and pending offers closed, the ward told and their page broadcast; the jobs queued once per
+  newly paused ward (and once for the guardian themself, now an unguarded minor); a ward with another guardian
+  unaffected; the reverse correction resumes once; no double handling; no false "resumed"; the group-call consent case.
+  Five of the seven fail without the fix.
+- **Checks:** full Pest suite `--parallel` 5492 passed, 1 skipped; Pint `--test` on the three touched PHP files.
+
+#### SCRUM-502 security review fixes
+
+- **Correction to the entry above:** the profile page is a live path, not only the approval one.
+  `EnsureDobChangeIsAllowedAction`'s relationship gate looks at the person as a ward, a client or a group member, never
+  as a guardian. So a guardian with none of those relationships can edit their own date of birth to a minor at once.
+  Going back to an adult does need approval: by then they are a minor with no guardian, so they are paused, and the
+  "paused" clause of the gate applies. The new profile-path test covers the edit to a minor.
+- **M1, deadlock: wards are locked only for a change that crosses 18.** This replaces the "read each ward before and
+  after" bullet above. The first version took `Guardianship::lockedWardsOf()` (guardian row X, then ward rows X) on
+  **every** date of birth edit by anyone with wards. Paths that decide about one ward lock that ward first, then put a
+  shared lock on its guardians' rows (`activeGuardianships(lock: true)`): `RemoveGuardianFromWardAction`, and accepting
+  a guardianship link or request. That is the opposite order, so the two could deadlock.
+  - **Now:** `around()` runs the change, then compares `isAdult()` before and after on the person's locked row. Clearing
+    the date counts as a minor. Only when it flipped does `handleWards()` take the wards' locks. Any other edit takes no
+    lock on a ward and reads no ward (tested by watching the SQL).
+  - **No "before" read is needed.** Nothing but this guardian changed, and their row has been X-locked since the start.
+    - When they become a minor: a ward was covered before exactly when this guardian counted then (an adult, and not
+      account-suspended: a locking read of their suspensions). It is newly paused exactly when that held and it is
+      paused now.
+    - When they become an adult: a ward was paused before exactly when it is paused without them now
+      (`exceptGuardianIds`). It is restored exactly when that holds and they count now.
+  - **Why this option (the least risky):** putting the ward handling after the commit would keep the ward-first order,
+    but it would lose exactly-once. If another change reached the ward between the two transactions, the after-commit
+    pass would wrongly blame its pause on the date of birth change, so the ward would be told twice. Keeping the decision
+    inside the transaction keeps exactly-once. What's left is guardian-then-ward, the same order as account deletion,
+    suspension, lifting and the expiry sweep. The deadlock is now limited to the rare case where a guardian's date of
+    birth crosses 18 at the same moment as a change to one of their wards' guardians.
+  - **Residual risk, handled:** MySQL rolls one of the two back. `HandleGuardianLossAction::saveDobEdit()` (new) saves a
+    profile edit (`ProfileController::update`) or an administrator's edit (`UpdateUserAction`) through `around()` with
+    `DOB_EDIT_ATTEMPTS = 3`. `around()` gained an `$attempts` argument, and it only applies when it is the outermost
+    transaction: Laravel never retries a nested one. Each attempt first puts the model back to its unsaved state
+    (`setRawAttributes($original, true)` then the edited attributes). Without that, a retry would find the model already
+    marked clean by the first attempt's `save()`, save nothing, and still report success. An approval
+    (`ApplyVerifiedDobAction`, inside the respond action's own transaction) isn't retried: it rolls back with its request,
+    and the approver tries again.
+  - **Not tested:** the retry itself. `RefreshDatabase` wraps every test in a transaction, so `around()` is always nested
+    in tests and Laravel never retries there.
+  - **The "one lock order" comment** in `around()` / `handleWards()` now says what is true: guardian then wards, the
+    opposite of the ward-first paths, and when that matters.
+  - **Follow-up (pre-existing, not changed here):** the same guardian-then-ward against ward-then-guardian pattern is in
+    `SuspensionService` (expiry sweep), `LiftSuspensionAction` and `RemoveGuardianFromWardAction::forAllWardsOf()`
+    (suspension, account deletion). None of them retries. Worth one shared answer: retry those transactions, or make the
+    ward-first paths read guardian rows without a shared lock.
+- **Test gaps closed:** 5 new tests in `GuardianDobWardLossTest.php`, 12 in all.
+  - The profile path: a guardian's own edit to a minor date pauses their uncovered ward.
+  - Clearing a guardian's date of birth (null) pauses their uncovered ward.
+  - An account-suspended guardian crossing 18 either way announces nothing and queues nothing for the ward.
+  - A ward whose other adult guardian also consented stays in the call. Through the API there is only one valid grant per
+    ward per group (a second guardian's grant returns the first), so the other guardian's grant is the session-scope
+    one.
+  - A guardian's edit that doesn't cross 18 reads and locks no ward rows, and queues no loss job or live-call removal.
+- **Checks:** full Pest suite `--parallel` 5497 passed, 1 skipped; Pint `--test` on `HandleGuardianLossAction.php`,
+  `ProfileController.php`, `UpdateUserAction.php` and the test file.

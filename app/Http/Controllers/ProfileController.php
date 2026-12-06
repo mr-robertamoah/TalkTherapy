@@ -169,7 +169,7 @@ class ProfileController extends Controller
         // SCRUM-382: a dob edit (clearing it included) that leaves them paused for a missing guardian
         // runs the loss handling, as a guardian going would. Any other edit just saves (no row lock).
         if ($request->user()->isDirty('dob')) {
-            HandleGuardianLossAction::new()->around($request->user(), HandleGuardianLossAction::DOB_CHANGED, fn () => $request->user()->save());
+            HandleGuardianLossAction::new()->saveDobEdit($request->user());
         } else {
             $request->user()->save();
         }
