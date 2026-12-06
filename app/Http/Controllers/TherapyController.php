@@ -278,7 +278,8 @@ class TherapyController extends Controller
                 GetTherapyDTO::new()->fromArray([
                     'user' => $request->user(),
                     'therapy' => Therapy::find($request->route('therapyId')),
-                    'allowPreview' => true,
+                    // SCRUM-501 review: the preview is for the page only; api.therapies.get (same action) needs full access.
+                    'allowPreview' => ! $request->is('api/*'),
                 ])
             );
             $therapy = $page['therapy'];

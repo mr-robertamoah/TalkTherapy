@@ -12,6 +12,7 @@ use App\Models\Guardianship;
 use App\Models\Religion;
 use App\Models\Report;
 use App\Models\Request as TherapyRequest;
+use App\Models\Session;
 use App\Models\Suspension;
 use App\Models\Therapy;
 use App\Models\TherapyCase;
@@ -379,4 +380,55 @@ test('the seeded anonymous therapy open to offers hides its story, and the match
         ->and($rows[$anonymous->id]['viewer']['matchesPreferences'])->toBeTrue()
         ->and($rows[$named('Discovery Demo Therapy (open to offers)')->id]['viewer']['matchesPreferences'])->toBeTrue()
         ->and($rows[$named('Discovery Demo Minor Therapy (open to offers)')->id]['viewer']['matchesPreferences'])->toBeFalse();
+});
+
+// --- Review fixes -----------------------------------------------------------------------------------------------------
+
+test('a suspended counsellor loses the preview, even with a pending offer', function () {
+    $therapy = otu_therapy();
+    $counsellor = otu_counsellor();
+    otu_offer($counsellor, $therapy);
+    otu_suspend($counsellor);
+
+    expect(otu_refusal(User::query()->find($counsellor->user_id), $therapy->id))->toBe(EnsureUserHasAccessToTherapyAction::DENIED);
+});
+
+test('the API route never gives the preview: an offering counsellor gets the generic denial', function () {
+    $therapy = otu_therapy();
+    $counsellor = otu_counsellor();
+
+    $response = test()->actingAs(User::query()->find($counsellor->user_id))->getJson(route('api.therapies.get', ['therapyId' => $therapy->id]));
+
+    expect($response->isRedirect(route('home')))->toBeTrue()
+        ->and($response->getSession()->get('message'))->toBe(EnsureUserHasAccessToTherapyAction::DENIED);
+});
+
+test('a previewing counsellor is refused the therapy\'s sessions, topics and messages', function () {
+    $therapy = otu_therapy(null, ['background_story' => 'Otu secret story']);
+    $session = Session::factory()->create(['for_type' => Therapy::class, 'for_id' => $therapy->id, 'name' => 'Otu secret session']);
+    $counsellor = otu_counsellor();
+    $viewer = User::query()->find($counsellor->user_id);
+
+    $responses = [
+        'sessions list' => test()->actingAs($viewer)->getJson(route('api.sessions.get', ['therapyId' => $therapy->id])),
+        'session create' => test()->actingAs($viewer)->postJson(route('api.sessions.create', ['therapyId' => $therapy->id]), ['name' => 'Mine', 'about' => 'Mine', 'type' => 'ONLINE', 'paymentType' => 'FREE', 'startTime' => now()->addDay()->toDateTimeString(), 'endTime' => now()->addDay()->addHour()->toDateTimeString()]),
+        'topics list' => test()->actingAs($viewer)->getJson(route('api.topics.get', ['therapyId' => $therapy->id])),
+        'topic create' => test()->actingAs($viewer)->postJson(route('api.topics.create', ['therapyId' => $therapy->id]), ['name' => 'Mine', 'description' => 'Mine']),
+        'session messages' => test()->actingAs($viewer)->getJson(route('api.session.messages.get', ['sessionId' => $session->id])),
+    ];
+
+    // A refusal, or (the lists' long-standing answer to a non-participant) an empty list. Writes are always refused.
+    foreach ($responses as $what => $response) {
+        expect($response->getContent())->not->toContain('Otu secret');
+        if ($response->status() < 400) {
+            expect($response->json('data') ?? $response->json())->toBe([], $what);
+        }
+    }
+    foreach (['session create', 'topic create'] as $what) {
+        expect($responses[$what]->status())->toBe(422, $what)
+            ->and($responses[$what]->json('errors'))->toBeNull();
+    }
+
+    expect(Session::query()->where('for_type', Therapy::class)->where('for_id', $therapy->id)->count())->toBe(1)
+        ->and($therapy->topics()->count())->toBe(0);
 });

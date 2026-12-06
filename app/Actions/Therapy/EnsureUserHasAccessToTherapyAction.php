@@ -146,8 +146,10 @@ class EnsureUserHasAccessToTherapyAction extends Action
             return false;
         }
 
+        // SCRUM-501 review (must-fix 2): a suspended counsellor never keeps the preview through a pending offer.
         return $therapy->acceptsOffersFrom($counsellor)
-            || Request::query()->whereFor($therapy)->whereAssistanceOfferFrom($counsellor)->wherePending()->exists();
+            || (! $counsellor->isSuspended()
+                && Request::query()->whereFor($therapy)->whereAssistanceOfferFrom($counsellor)->wherePending()->exists());
     }
 
     private static function deniedMessage($therapy): string
