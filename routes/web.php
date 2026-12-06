@@ -18,6 +18,7 @@ use App\Http\Controllers\AdminSafetyFlagController;
 use App\Http\Controllers\AdminSuspensionController;
 use App\Http\Controllers\CounsellorController;
 use App\Http\Controllers\CounsellorDashboardController;
+use App\Http\Controllers\CounsellorOpenToOffersController;
 use App\Http\Controllers\CounsellorPricingController;
 use App\Http\Controllers\CounsellorRecognitionConsentController;
 use App\Http\Controllers\DiscussionController;
@@ -110,6 +111,8 @@ Route::get('/counsellor/{counsellorId}/verify-email/{hash}', [CounsellorControll
 Route::middleware('auth')->get('/counsellor/calendar', [SessionController::class, 'calendar'])->name('counsellor.calendar');
 // SCRUM-391: before /counsellor/{counsellorId}, like the calendar.
 Route::middleware('auth')->get('/counsellor/dashboard', CounsellorDashboardController::class)->name('counsellor.dashboard');
+// SCRUM-501: private therapies open to offers, for a counsellor who may take on clients (JSON, paged).
+Route::middleware(['auth', 'throttle:60,1,counsellor.open_to_offers'])->get('/counsellor/open-to-offers', CounsellorOpenToOffersController::class)->name('counsellor.open_to_offers');
 Route::get('/counsellor/{counsellorId}', [CounsellorController::class, 'show'])->name('counsellor.show');
 
 Route::get('/posts/{postId}', [PostController::class, 'getPost'])->name('posts.get');
