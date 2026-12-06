@@ -85,7 +85,10 @@ return [
     |
     */
 
-    'table' => 'sessions',
+    // SCRUM-504 (T10): not "sessions" -- that is the therapy sessions table (2024_03_25_082120).
+    // The migration 2026_12_22_100005 creates http_sessions; only point this elsewhere at a table
+    // with Laravel's session schema.
+    'table' => env('SESSION_TABLE', 'http_sessions'),
 
     /*
     |--------------------------------------------------------------------------

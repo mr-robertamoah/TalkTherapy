@@ -139,9 +139,12 @@ return [
     |
     */
 
+    // SCRUM-504 (T10): with several containers, use the cache driver (the file reaches only one). Its
+    // store defaults to the scheduler's database store, not the default one: a deploy runs
+    // `cache:clear` while the site is down, which would wipe the "down" flag from the default store.
     'maintenance' => [
         'driver' => env('APP_MAINTENANCE_DRIVER', 'file'),
-        'store' => env('APP_MAINTENANCE_STORE', 'database'),
+        'store' => env('APP_MAINTENANCE_STORE', 'scheduler_database'),
     ],
 
     /*

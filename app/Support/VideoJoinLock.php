@@ -17,9 +17,10 @@ use Illuminate\Support\Facades\Cache;
 // someone a counsellor had just readmitted. Per person and session, so nobody else's join waits.
 // It must outlive a slow join: Daily allows 5s to connect + 10s per call, and a first join makes two
 // (room, token). 90s leaves room for that and for Chime. Kept in the scheduler's store
-// (cache.scheduler_store), which the deploy's cache:clear doesn't flush. That store is the file
-// driver, shared by every container on the one host through the bind-mounted storage/; a deployment
-// with several app hosts needs SCHEDULER_CACHE_STORE on a shared, lock-capable store (redis/database).
+// (cache.scheduler_store), which the deploy's cache:clear doesn't flush. Locally that is the file
+// driver, shared by every container through the bind-mounted storage/; with separate or replaceable
+// containers it must be the shared database store (SCHEDULER_CACHE_STORE=scheduler_database,
+// SCRUM-504), whose release is owner-checked like the file store's.
 //
 // lockSessionRows() is the other half of the video locking: the DB lock on Session rows that a join
 // and "make this group anonymous" both take (SCRUM-334), defined once here so the two can't drift.
