@@ -17036,3 +17036,10 @@ without asking.
 - **`screenshot` scene** (slice b): the interface is fixed (`caption`, `image`, `sub`, `focus`) and a static stub draws
   a phone frame with the image cropped in, or a placeholder screen. Not used by either post.
 - **Not committed:** `marketing/social/output/` (renders, music WAVs) is git-ignored.
+
+### SCRUM-503: louder background music (2026-12-06)
+
+- The user liked the intro's music but asked for it louder. The track is unchanged; only its level is raised:
+  `music.volume` in `marketing/social/config.yml` (and `compose()`'s default) goes from 0.3 to 0.85. The music now
+  peaks at about -1.4 dBFS with a mean of about -13 dB (it was -10.4 dBFS peak, about -22 dB mean), roughly three times
+  as loud to the ear. Every future post uses this level by default; a post can still set its own `music.volume`.

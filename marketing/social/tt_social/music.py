@@ -60,7 +60,7 @@ def _reverb(x, seconds, seed):
     return wet
 
 
-def compose(path, duration, bpm=76, volume=0.3, seed=7, fade_in=2.5, fade_out=3.0):
+def compose(path, duration, bpm=76, volume=0.85, seed=7, fade_in=2.5, fade_out=3.0):
     """Write a stereo 16-bit WAV of `duration` seconds to `path`."""
     rng = np.random.default_rng(seed)
     n = int(duration * SR) + 1

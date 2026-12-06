@@ -20,5 +20,5 @@ dates:
 # Background music defaults (a post can override any of these under `music:`).
 music:
   bpm: 76        # slow and calm: 70-85
-  volume: 0.3    # peak level, 0-1; kept low and gentle
+  volume: 0.85   # peak level, 0-1 (about -1.4 dBFS). Raised from 0.3 at the user's request (2026-12-06): same calm track, louder
   seed: 7        # changes the pad's phases and the reverb tail, not the tune
