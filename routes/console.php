@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Alert\BroadcastStartedSessionsAndDiscussionsAction;
+use App\Actions\Cache\PruneExpiredDatabaseCacheAction;
 use App\Actions\Counsellor\PurgeExpiredSoftDeletedCounsellorsAction;
 use App\Actions\CounsellorVerification\RecordEndedCounsellorVerificationsAction;
 use App\Actions\CounsellorVerification\SendCounsellorVerificationRemindersAction;
@@ -65,6 +66,9 @@ use Illuminate\Support\Facades\Schedule;
 // SCRUM-504 (T10): every schedule runs onOneServer(), so two scheduler containers overlapping during a
 // deploy (or a second node) can't run -- or double-send -- the same minute's task. It only holds across
 // containers when SCHEDULER_CACHE_STORE is a shared store (scheduler_database). A new schedule takes it too.
+// SCRUM-504 review: every withoutOverlapping() has an expiry a little above the task's longest realistic
+// run, never the 24-hour default -- in a database store a killed scheduler's lock outlives the container
+// (the deploy also runs `schedule:clear-cache` once the old scheduler has stopped).
 Schedule::useCache(config('cache.scheduler_store'));
 
 // SCRUM-248: resolve org charges whose Paystack webhook never arrived. A command (not a closure) so it
@@ -152,6 +156,16 @@ Schedule::call(fn () => PruneNotificationsAction::new()->execute())->name('prune
 Schedule::call(fn () => ClearOldSessionPinsAction::new()->execute())->name('clear-old-session-pins')->dailyAt('02:45')->withoutOverlapping(60)->onOneServer()
     ->onFailure(fn () => Log::error('The session pin retention sweep failed.'));
 
+// SCRUM-504 review: expired rows in the database cache stores' tables (cache, scheduler_cache and their
+// locks), which the stores never delete themselves. Tables that don't exist are skipped.
+Artisan::command('cache:prune-database', function () {
+    $this->info(json_encode(PruneExpiredDatabaseCacheAction::new()->execute()));
+})->purpose('Delete expired rows from the database cache stores\' tables');
+
+Schedule::command('cache:prune-database')->name('prune-database-cache')->dailyAt('03:30')
+    ->withoutOverlapping(30)->onOneServer()
+    ->onFailure(fn () => Log::error('The database cache prune failed.'));
+
 Schedule::call(fn () => BroadcastStartedSessionsAndDiscussionsAction::new()->execute())->name('broadcast-started-sessions-and-discussions')->everyMinute()->onOneServer();
 
 Schedule::call(fn () => NotifyParticipantsOfStartingDiscussionsAction::new()->execute())->name('notify-starting-discussions')->everyMinute()->onOneServer();
@@ -165,7 +179,7 @@ Schedule::call(fn () => SendVisitorsStatusToSuperAdminAction::new()->execute())-
 Schedule::call(fn () => PurgeExpiredSoftDeletedCounsellorsAction::new()->execute())->name('purge-deleted-counsellors')->dailyAt('01:00')->onOneServer();
 
 // SCRUM-367: closed accounts' personal details, after the retention period.
-Schedule::call(fn () => AnonymiseClosedAccountsAction::new()->execute())->name('anonymise-closed-accounts')->dailyAt('01:30')->withoutOverlapping()->onOneServer();
+Schedule::call(fn () => AnonymiseClosedAccountsAction::new()->execute())->name('anonymise-closed-accounts')->dailyAt('01:30')->withoutOverlapping(120)->onOneServer();
 
 Schedule::call(fn () => SendCompensationRequestExpiryRemindersAction::new()->execute())->name('compensation-request-expiry-reminders')->dailyAt('02:00')->onOneServer();
 
@@ -218,7 +232,7 @@ Schedule::call(fn () => RecordEndedCounsellorVerificationsAction::new()->execute
 
 // TT-3.2f-h/SCRUM-325: every minute, not every five -- with the 5-minute default timeout, a
 // five-minute sweep would let an idle grant linger for up to ~10 minutes.
-Schedule::call(fn () => ExpireIdleSpeakingGrantsAction::new()->execute())->name('expire-idle-speaking-grants')->everyMinute()->withoutOverlapping()->onOneServer();
+Schedule::call(fn () => ExpireIdleSpeakingGrantsAction::new()->execute())->name('expire-idle-speaking-grants')->everyMinute()->withoutOverlapping(5)->onOneServer();
 
 // SCRUM-353: the seeded "Chat Demo" sessions and discussion are created live (now - 10 min to
 // now + 1 hour), so an hour after seeding their end time has passed and the demo chat pages have
