@@ -16411,3 +16411,84 @@ SCRUM-494 review fixes (reviewer, security-engineer; the coordinator's browser Q
 - **Tests:** in `CarryForwardSpeakingGrantTest` -- the L2 dataset now expects the mute and a broadcast; resume succeeds,
   the granter is demoted, a second resume closes and mutes; resume failure with a working mute (closed, muted) and with
   both calls failing (open, then the sweep mutes it); the dropped-row revoke failure.
+
+### SCRUM-498 — the browser asks for a carried floor back (TT-3.3-follow-up-1c)
+
+- **When resume fires:** right after the provider client's `join()` resolves and the call is marked connected -- Daily's
+  `join()` resolves on `joined-meeting`, the fake's at once; Chime's resolves after `audioVideo.start()`, not on
+  `audioVideoDidStart` (judgment call: no client change; whether `UpdateAttendeeCapabilities` applies to an attendee
+  that hasn't connected yet is added to the SCRUM-317 checklist, with "wait for `audioVideoDidStart`" as the fix if
+  not). Only when the payload says `speakingGrantCarried`; never awaited by the join.
+- **What each answer means is one pure module,** `resources/js/Video/speakingResumePolicy.js` (node tests): a 2xx with
+  `canSendAudio: true` gives the floor back; a 409 is retried once after 1.5 s, then treated as a refusal; a 502 is
+  told; anything else (the neutral no-op, no response, a throttle, other errors) is a silent refusal.
+- **A 502 is told, a refusal isn't (judgment call).** The ticket asks that a refusal be indistinguishable from "nothing
+  carried", and it is: listen-only, raise hand offered by the join's own rule (receive-only and no `speakingNote`), no
+  notice. A provider failure isn't a refusal and only the person themself sees it, who knew they had the floor, so it
+  gets a calm "We couldn't give you back your permission to speak just now. Raise your hand to ask again." (our own
+  lang line, not the server's message).
+- **Always muted, camera off** on a floor given back, overriding SCRUM-460's keep-own-mute (`CARRIED_FLOOR_MEDIA`). The
+  idle countdown starts from the answer's `speakingGrantIdleRemaining` (`idleClockStart()` backdates the last activity),
+  so the "ends in Ns" warning matches the server's sweep.
+- **Sequence guard:** an answer is dropped if the join counter moved (a newer join or rejoin, a drop, Leave, cancel, an
+  end or removal) or the client changed; a success is also not applied if one of the person's own revoke broadcasts
+  arrived while it was in flight (the server serializes resume and revoke under the join lock, so that answer
+  describes a floor already gone). Conservative: a provider "make sure they're muted" broadcast counts too.
+- **The resume's own grant broadcast** may arrive before or after the answer. Before: it applies the floor as a live
+  grant does, and the answer then only adds the notice and the idle clock. After: a grant for a floor already held now
+  changes nothing (judgment call, in `applyOwnSpeakingPermission()`) -- before, it re-muted the UI without muting the
+  client (a desync if they had unmuted) and restarted the idle countdown from a full timeout. Only a camera no longer
+  allowed is turned off. If the answer is lost but the grant broadcast arrived, the broadcast stands.
+- **No Leave after a failed carried rejoin attempt (judgment call, found while writing the QA steps).** When an
+  automatic rejoin's join call succeeded but the provider connect then failed, `attemptJoin()` sent
+  `sessions.video.leave` to close the attempt's row -- and since SCRUM-497 Leave closes the floor (`LEFT`), so one
+  failed attempt lost it even though the next attempt succeeded. Now skipped when that attempt was a rejoin whose
+  payload said `speakingGrantCarried`: a drop is never a leave, the row stays open like the dropped one did, and the next
+  rejoin carries from it (already pinned server-side by `CarryForwardSpeakingGrantTest`'s "repeated rejoins" case). If
+  the rejoin gives up, the idle sweep closes the grant, muting at the provider. No server change.
+- **Notice placement:** `speakingNotice` now also renders in the panel's green "You can speak now" box (it only rendered
+  in the watching box), cleared when the person toggles their mic; the composable announces it in the live region.
+- **Translation scope:** the two new lines are `video.speaking.floor_carried` / `floor_not_resumed` in `lang/en/video.php`,
+  translated in `useVideoSession.js` (the first composable to import `t()`, as `useLocaleSwitch.js` does).
+  `VideoCallPanel.vue` gains no text of its own and isn't otherwise translated yet, so it is **not** added to the raw-text
+  lint's ENFORCED list -- that would need the whole panel moved to `lang/` (out of scope).
+- **Test data:** the existing "Group Video Call Demo" fixture (`group_video_call_demo_counsellor` /
+  `group_video_call_demo_member`, plus the anonymous and minor members) covers it; no new seeder.
+- **Fake provider:** unchanged in behaviour -- `dropRecoverable()` already forces an app-level rejoin, `join()`
+  resolving is its "joined", and its permission listener opens `canSend` on the resume's broadcast. Holding a member
+  "away" for the revoke/minor cases uses the browser going offline (the rejoin waits for `online`); documented in the
+  feature doc. A 502 can't be forced on the fake (accepted: node tests and Pest cover it).
+
+#### SCRUM-498 review fixes
+
+- **Browser QA (the coordinator, fake provider) passed:** one carried rejoin, one resume (`canSendAudio: true`,
+  remaining 288), back muted with the camera off, the notice shown, the counsellor still listing them; a revoke while
+  away gave `speakingGrantCarried: false`, no resume, "You are watching" with raise hand.
+- **Reviewer should-fix 1 / security Low-1 -- the idle clock when only the grant broadcast arrives.** `applyJoinState()`
+  now keeps the payload's `speakingGrantIdleRemaining` and the time it arrived (`pendingCarry`) until the resume has
+  answered. A grant broadcast while that is pending (the fresh-grant branch of `applyOwnSpeakingPermission()`), and the
+  floor-kept branch of `endCarriedFloor()` (answer lost or dropped, broadcast arrived), start the countdown from
+  `carriedIdleRemaining()` = max(0, remaining − elapsed) and show the carried notice -- never a full timeout. A real
+  answer still replaces it with the server's fresh figure.
+- **Should-fix 2:** the 502 notice is also announced in the live region.
+- **Should-fix 3:** `video.speaking.floor_carried` shortened to "You were reconnected and can still speak." -- the green
+  box already says "You are muted. Unmute when you're ready." (QA saw it twice).
+- **Nits:** 4 `resumeAnswerCurrent()` is revoke-only (the join counter check stays in the composable's
+  `stillThisJoin()`), tests updated; 5 `CARRIED_FLOOR_MEDIA` removed (the composable mutes and turns the camera off
+  directly, the rule in its comment), and a `joinMediaState` test pins that a carried rejoin -- receive-only until the
+  resume -- starts muted with the camera off even after an unmuted, on-camera drop; 6 the carried notice shows only
+  while still muted, once (`showFloorCarriedNotice()`), so a late answer after the person unmuted shows nothing;
+  7 / Info-2 the fire-and-forget `resumeCarriedFloor(token)` has `.catch(() => {})`; 8 testid
+  `video-floor-carried` → `video-speaking-notice-granted` (it shows any notice in the green box); 9 a comment on
+  `ResumeCarriedSpeakingGrantAction::COULD_NOT_RESUME` says the browser shows its own lang line and the two must agree
+  (wording not aligned: changing the server string isn't needed for anything the app shows); 10 that is in the feature
+  doc's Known limits; 11 the doc says to wait for `__ttFakeVideo.state().canSend.audio === true` before unmuting on the
+  fake.
+- **Security Low-2 -- no give-up Leave.** When every rejoin attempt fails after one carried the floor (no Leave is sent
+  for a carried attempt), the grant stays open on that row until the idle sweep closes it: at most the idle timeout plus
+  up to 60 s (the sweep's minute), muted at the provider. Until then counsellors still list the member under
+  "Speaking". Accepted, as the token was receive-only and the sweep bounds it; recorded in the feature doc.
+- **Info-3:** a short comment on the 409 retry's timer (not cleared by cancel/leave; harmless, the join check runs when
+  it fires).
+- **Docs:** the feature doc's QA steps say `__ttFakeVideo` exists only in a development build (the Vite dev server, or
+  `NODE_ENV=development vite build --mode development`).

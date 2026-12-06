@@ -334,7 +334,9 @@ limitation as the 1:1 video call fixture above (no real Daily/Chime credentials 
 environment, so join succeeds up to minting/room-creation only) — see
 `documentation/features/scrum-27-group-therapy-video.md`.
 The same group call works with `VIDEO_PROVIDER=fake` for the weak-connection scripts in
-`documentation/features/scrum-28-video-weak-connections.md` (SCRUM-28).
+`documentation/features/scrum-28-video-weak-connections.md` (SCRUM-28), and for keeping the speaking floor across an
+automatic rejoin (`group_video_call_demo_counsellor` grants, `group_video_call_demo_member` drops and comes back) in
+`documentation/features/scrum-462-keep-floor-across-rejoin.md` (SCRUM-462).
 
 ## Dob-change approval (SCRUM-294, TT-4.10e)
 

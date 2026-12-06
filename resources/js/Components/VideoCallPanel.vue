@@ -379,6 +379,8 @@ onBeforeUnmount(() => {
             {{ isMuted ? 'You are muted. Unmute when you\'re ready.' : 'Everyone in the call can hear you.' }}
           </div>
           <div v-if="!capabilities.canSendVideo" class="text-gray-700 mt-1">{{ ANONYMOUS_AUDIO_ONLY_NOTE }}</div>
+          <!-- SCRUM-498: e.g. a floor kept across an automatic rejoin (the composable announces it). -->
+          <div v-if="speakingNotice" class="text-green-800 mt-1" data-testid="video-speaking-notice-granted">{{ speakingNotice }}</div>
         </template>
         <template v-else>
           <div class="flex flex-wrap items-center justify-between gap-2">

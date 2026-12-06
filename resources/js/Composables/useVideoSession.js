@@ -3,6 +3,7 @@ import { usePage } from '@inertiajs/vue3'
 import axios from 'axios'
 import { acquireChannel } from '@/Composables/sharedChannel'
 import useSessionRecording from '@/Composables/useSessionRecording'
+import { t } from '@/Support/i18n'
 import {
     DEVICE_ERROR_NAMES,
     QUALITY_GOOD,
@@ -25,6 +26,19 @@ import {
     remoteVideoChanged,
     restoreBlocked,
 } from '@/Video/audioOnlyPolicy'
+import {
+    RESUME_APPLY,
+    RESUME_FAILED,
+    RESUME_RETRY,
+    RESUME_RETRY_DELAY_MS,
+    carriedIdleRemaining,
+    idleClockStart,
+    listenOnlyCapabilities,
+    mayRaiseHand,
+    resumeAnswerCurrent,
+    resumeOutcome,
+    resumedCapabilities,
+} from '@/Video/speakingResumePolicy'
 
 // TT-3.1c/SCRUM-276: one composable, two interchangeable provider clients (Video/DailyVideoClient.js,
 // Video/ChimeVideoClient.js) -- which one loads is decided entirely by the `videoProvider` Inertia
@@ -50,6 +64,10 @@ import {
 //                                                the person's own camera-off and mute, and the
 //                                                app's pause / "audio only" (audioOnlyPolicy.js's
 //                                                joinMediaState()); toggles start them later.
+//                                                SCRUM-498: resolves once connected (Daily:
+//                                                joined-meeting; Chime: after audioVideo.start();
+//                                                the fake: at once) -- a carried speaking floor is
+//                                                asked for back then (resumeCarriedFloor()).
 //     leave(): Promise<void>                 -- local teardown only. Ending the room for everyone
 //     end(): Promise<void>                      is the backend's own server-side provider API
 //                                                call (see sessions.video.end) -- both are
@@ -586,6 +604,9 @@ export default function useVideoSession(session) {
 
             resetQualityAnnouncements()
             status.value = 'connected'
+            // SCRUM-498: connected (Daily's join() resolves on joined-meeting; Chime's once the session has started) --
+            // ask for a floor the rejoin carried. Not awaited: the call is up either way.
+            if (credentials.participant?.speakingGrantCarried) resumeCarriedFloor(token).catch(() => {})
             await reapplyVideoMode()
             return { outcome: 'connected' }
         } catch (err) {
@@ -605,7 +626,14 @@ export default function useVideoSession(session) {
             // The join call opened a participant row for this attempt; nobody is in the call on
             // it, so close it (best effort) rather than leave it counted as "in the call" -- awaited,
             // so the next attempt's join can't overtake it and have its own row closed instead.
-            await axios.post(route('sessions.video.leave', session.value.id)).catch(() => {})
+            //
+            // SCRUM-498: except for an automatic rejoin that carried a floor -- a Leave gives the floor up (LEFT),
+            // and this is still the dropped call coming back (a drop is never a leave). The row stays open as the
+            // dropped one did, holding the carried grant, so the next attempt carries it again; if the rejoin gives
+            // up, the idle sweep ends the floor (muting at the provider), as for any other drop.
+            if (!(rejoin && credentials.participant?.speakingGrantCarried)) {
+                await axios.post(route('sessions.video.leave', session.value.id)).catch(() => {})
+            }
 
             if (token !== joinToken) return { outcome: 'cancelled' }
 
@@ -948,8 +976,14 @@ export default function useVideoSession(session) {
         return res.data
     }
 
-    // TT-3.2f-j/SCRUM-327: every join starts fresh (a reconnect included -- the backend mints a new,
-    // receive-only token for a member's new join row, so any earlier grant no longer applies).
+    // TT-3.2f-j/SCRUM-327: every join starts from the server's answer -- a member's token is always
+    // receive-only (SCRUM-497's decision D5), a reconnect's included.
+    //
+    // SCRUM-462/498: an automatic rejoin may carry a member's floor. The payload then says
+    // `speakingGrantCarried` and keeps them listen-only (canSendAudio false, canRaiseHand false) until
+    // resumeCarriedFloor() has asked for it back once connected: given back, it is muted with the
+    // camera off and keeps the server's idle countdown; refused, it ends exactly like a join that
+    // carried nothing. Any other join (the person's own, a reload) starts without a floor.
     //
     // On a reconnect the counsellor lists are MERGED with the response's snapshot: the listeners
     // stayed subscribed through the gap, so the live lists may already hold changes newer than the
@@ -963,6 +997,10 @@ export default function useVideoSession(session) {
         handRaised.value = false
         speakingNotice.value = ''
         mediaError.value = ''
+        // SCRUM-498 review fix 1: a carried floor's idle clock as this payload had it, until its resume has answered.
+        pendingCarry = state?.speakingGrantCarried
+            ? { remainingSeconds: state.speakingGrantIdleRemaining ?? null, receivedAt: Date.now() }
+            : null
 
         ownUserId = state?.key ?? null
         const snapshotHands = capabilities.value.canModerate ? (state?.raisedHandKeys ?? []) : []
@@ -1059,9 +1097,15 @@ export default function useVideoSession(session) {
     let lastActivityAt = 0
     let lastPingAt = 0
 
-    function startIdleTracking() {
+    // SCRUM-498: remainingSeconds (a resumed carried floor) starts the countdown where the server's
+    // idle clock is, rather than at a full timeout.
+    function startIdleTracking(remainingSeconds = null) {
         stopIdleTracking()
-        lastActivityAt = Date.now()
+        lastActivityAt = idleClockStart({
+            now: Date.now(),
+            timeoutSeconds: capabilities.value.speakingGrantIdleTimeout,
+            remainingSeconds,
+        })
         lastPingAt = 0
         idleTick()
         idleTimer = setInterval(idleTick, IDLE_TICK_MS)
@@ -1116,10 +1160,28 @@ export default function useVideoSession(session) {
         handRaised.value = false
 
         if (canSendAudio) {
+            // SCRUM-498: a grant for a floor already held -- the resume's own broadcast arriving after
+            // its answer -- changes nothing the person has set since (they may have unmuted), nor the
+            // idle countdown the answer started. Only a camera no longer allowed goes off.
+            if (wasGranted) {
+                if (!canSendVideo && isCameraOn.value) {
+                    Promise.resolve(client?.setCamera(false)).catch(() => {})
+                    cameraForcedOff()
+                }
+                return
+            }
+
             // Granted: nothing is sent until the member chooses to unmute.
             isMuted.value = true
             cameraForcedOff()
             speakingNotice.value = ''
+            // SCRUM-498 review fix 1: the resume's own broadcast, ahead of its answer (or instead of a lost
+            // one) -- the carried floor's clock and notice, not a fresh grant's full countdown.
+            if (pendingCarry) {
+                startIdleTracking(carriedRemainingNow())
+                showFloorCarriedNotice()
+                return
+            }
             startIdleTracking()
             return
         }
@@ -1135,6 +1197,106 @@ export default function useVideoSession(session) {
         speakingNotice.value = reason === 'IDLE_AUTO_EXPIRY'
             ? 'Your permission to speak ended because you stayed muted for a while. Raise your hand to ask again.'
             : 'Your permission to speak ended.'
+    }
+
+    // SCRUM-498 (TT-3.3-follow-up-1c): the browser half of SCRUM-497's carried floor. Called once,
+    // after the provider reports this join connected, when the join payload said
+    // `speakingGrantCarried`. The token is receive-only (D5); POST sessions.video.speaking.resume asks
+    // the server to re-check the floor and open it at the provider. What each answer means is
+    // Video/speakingResumePolicy.js's call. An answer is dropped if a newer join (or a drop, leave or
+    // cancel) happened meanwhile; a success is not applied if one of our own revokes arrived while it
+    // was in flight.
+    let ownRevokes = 0
+    // { remainingSeconds, receivedAt } from the join payload while a carried floor's resume hasn't
+    // answered yet (set by applyJoinState(), cleared once the resume is done with), else null.
+    let pendingCarry = null
+
+    function carriedRemainingNow() {
+        return carriedIdleRemaining({ ...(pendingCarry ?? {}), now: Date.now() })
+    }
+
+    // "You were reconnected and can still speak." -- once, and only while still muted (an unmute
+    // has already acted on it).
+    function showFloorCarriedNotice() {
+        const notice = t('video.speaking.floor_carried')
+        if (!isMuted.value || speakingNotice.value === notice) return
+        speakingNotice.value = notice
+        announce(notice)
+    }
+
+    async function resumeCarriedFloor(token) {
+        const active = client
+        const revokesBefore = ownRevokes
+        const stillThisJoin = () => token === joinToken && active === client
+
+        for (let retried = false; ; retried = true) {
+            let httpStatus = null
+            let data = null
+            try {
+                const response = await axios.post(route('sessions.video.speaking.resume', session.value.id))
+                httpStatus = response.status
+                data = response.data
+            } catch (err) {
+                httpStatus = err.response?.status ?? null
+            }
+
+            // A newer join asks for itself; a drop, leave or cancel needs nothing more.
+            if (!stillThisJoin()) return
+
+            const outcome = resumeOutcome({ httpStatus, data, retried })
+            if (outcome === RESUME_RETRY) {
+                // Not cleared by cancel()/leave(): harmless, stillThisJoin() is checked once it fires.
+                await new Promise((resolve) => setTimeout(resolve, RESUME_RETRY_DELAY_MS))
+                if (!stillThisJoin()) return
+                continue
+            }
+
+            const current = resumeAnswerCurrent({ revokesBefore, revokesAfter: ownRevokes })
+            if (outcome === RESUME_APPLY && current) applyResumedFloor(data)
+            else endCarriedFloor(outcome === RESUME_FAILED)
+            pendingCarry = null
+            return
+        }
+    }
+
+    // The floor is back -- as a live grant's broadcast gives it, but ALWAYS muted with the camera
+    // off, overriding the SCRUM-460 keep-own-mute rule: nothing goes live after a reconnect until the
+    // person chooses (they may have walked away while it dropped). The idle countdown is the
+    // server's. If the resume's own grant broadcast already arrived it has done the muting and shown
+    // the notice, and anything the person changed since then stays.
+    function applyResumedFloor(data) {
+        const alreadyApplied = holdsSpeakingGrant.value
+        permissionGeneration++
+        capabilities.value = resumedCapabilities(capabilities.value, data)
+        handRaised.value = false
+
+        if (!alreadyApplied) {
+            isMuted.value = true
+            cameraForcedOff()
+        }
+
+        showFloorCarriedNotice()
+        startIdleTracking(data?.speakingGrantIdleRemaining ?? null)
+    }
+
+    // Not given back: listen-only, raise hand offered as for a join that carried nothing. A refusal
+    // says nothing (it must look like nothing was carried); a provider failure says so calmly. A
+    // grant broadcast that did arrive (only the answer was lost) stands -- the server gave it.
+    function endCarriedFloor(failed) {
+        if (holdsSpeakingGrant.value) {
+            capabilities.value = { ...capabilities.value, canRaiseHand: mayRaiseHand(capabilities.value) }
+            // Review fix 1: the carried clock (from the join payload), never a full countdown.
+            startIdleTracking(carriedRemainingNow())
+            showFloorCarriedNotice()
+            return
+        }
+
+        permissionGeneration++
+        capabilities.value = listenOnlyCapabilities(capabilities.value)
+        if (!failed) return
+        speakingNotice.value = t('video.speaking.floor_not_resumed')
+        // Review fix 2: said in the live region too.
+        announce(speakingNotice.value)
     }
 
     async function teardownClient() {
@@ -1154,6 +1316,8 @@ export default function useVideoSession(session) {
         await toggleMedia('mic', async (active) => {
             isMuted.value = await active.toggleMute()
             mutedByChoice = isMuted.value
+            // SCRUM-498: the carried floor's "unmute when you're ready" has been acted on.
+            if (holdsSpeakingGrant.value) speakingNotice.value = ''
         }, 'Could not use your microphone. Check your browser\'s microphone permission and try again.')
     }
 
@@ -1572,7 +1736,11 @@ export default function useVideoSession(session) {
         sessionChannel.listen('.video-session.recording-changed', recording.onBroadcast)
 
         sessionChannel.listen('.video-session.speaking-permission-changed', (data) => {
-            if (data.participantKey === ownUserId) applyOwnSpeakingPermission(data)
+            if (data.participantKey === ownUserId) {
+                // SCRUM-498: a resume answer still in flight is stale after this (resumeAnswerCurrent()).
+                if (!data.canSendAudio) ownRevokes++
+                applyOwnSpeakingPermission(data)
+            }
 
             if (!capabilities.value.canModerate) return
             speakerUserIds.value = speakerUserIds.value.filter((uid) => uid !== data.participantKey)

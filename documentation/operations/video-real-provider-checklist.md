@@ -67,6 +67,13 @@ SCRUM-488 to SCRUM-494, `documentation/operations/session-recording-providers.md
   server's `update-permissions` must let them unmute without a counsellor granting again. Check it applies to a
   participant who connected a moment ago (no race with the connect), and that an anonymous member still can't turn the
   camera on.
+- [ ] **The browser's resume fires on `joined-meeting`, once** (SCRUM-498). `DailyVideoClient.join()` resolves when
+  `callObject.join()` does (i.e. on `joined-meeting`), and `useVideoSession.js` sends the resume right after. In devtools'
+  network tab: exactly one `POST …/video/speaking/resume` per rejoin that carried a floor (two only if the first was a
+  409), none for a first join, a reload or "Join video". After it, the panel says "You were reconnected and can still
+  speak…", the mic button is muted and the camera off (even if they were unmuted before the drop), and unmuting really
+  sends audio (`participants().local.permissions.canSend` includes audio). The "ends in Ns" warning matches the time left
+  before the drop, not a fresh 5 minutes.
 - [ ] **`update-permissions` for a key that isn't connected** (SCRUM-497). What does Daily answer when the participant
   key has no live participant (between a drop and the rejoin connecting, a resume sent too early, or after a mint
   failure)? An error, a silent no-op, or does it apply when they connect? The idle sweep, a guardian's "watch only" and
@@ -160,6 +167,12 @@ SCRUM-488 to SCRUM-494, `documentation/operations/session-recording-providers.md
 - [ ] **A carried floor really comes back after connecting** (SCRUM-497, D5). As for Daily above: the rejoin's
   attendee asks for Receive only; once the attendee has joined, the resume's `UpdateAttendeeCapabilities` lets them
   unmute without a new grant; an anonymous member stays audio only.
+- [ ] **The browser's resume isn't sent before the attendee has joined** (SCRUM-498). `ChimeVideoClient.join()`
+  resolves right after `audioVideo.start()`, not on `audioVideoDidStart` -- so the resume (sent as soon as `join()`
+  resolves) may reach the server before Chime sees the attendee connected. Confirm `UpdateAttendeeCapabilities` applies
+  to an attendee that hasn't connected yet (it exists from `CreateAttendee`); if it doesn't, make `join()` wait for
+  `audioVideoDidStart` before resolving. Then as for Daily above: one resume per carried rejoin, the floor back muted with
+  the camera off, the mic actually sends after unmuting, the idle countdown continues.
 - [ ] **`CreateAttendee` is idempotent per ExternalUserId -- does it ignore the requested Capabilities?** (SCRUM-497.)
   A rejoin asks for a Receive-only attendee with the same ExternalUserId (the participant key); if Chime hands back the
   existing attendee unchanged, it keeps whatever it had. (a) A member with a carried floor would then publish before
