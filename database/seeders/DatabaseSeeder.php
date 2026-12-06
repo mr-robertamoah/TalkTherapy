@@ -507,6 +507,8 @@ class DatabaseSeeder extends Seeder
     //   has a waiting offer to help from discovery_demo_counsellor on "Discovery Demo Group (offer
     //   waiting)" to accept.
     // - discovery_demo_counsellor: verified, offers to help (cards show "Offer to help"/"Offer sent").
+    // - SCRUM-500: discovery_demo_client also owns two private therapies, one open to offers; discovery_demo_minor (15)
+    //   owns one open to offers, and discovery_demo_guardian is their active guardian (the off switch).
     public function createDiscoveryDemoData(): void
     {
         $person = fn (string $username, string $first, array $extra = []) => User::factory()->adult()->create([
@@ -552,6 +554,8 @@ class DatabaseSeeder extends Seeder
         $therapy('Discovery Demo Therapy (matches)', true);
         $therapy('Discovery Demo Therapy (other)', false);
 
+        $this->createOpenToOffersDemoData($client, $person);
+
         $group = function (string $name, array $attributes = []) use ($creator) {
             $addedby = $attributes['addedby'] ?? $creator;
             unset($attributes['addedby']);
@@ -592,6 +596,34 @@ class DatabaseSeeder extends Seeder
         $offer->to()->associate($creator);
         $offer->for()->associate($waiting);
         $offer->save();
+    }
+
+    // SCRUM-500 (TT-4.43b): private therapies for trying "open to offers" -- $client's one open to offers (the story shown
+    // to offering counsellors) and one not; discovery_demo_minor (15) owns one open to offers, and discovery_demo_guardian
+    // is their active guardian (the off switch). $person makes a seeded account (createDiscoveryDemoData's).
+    public function createOpenToOffersDemoData(User $client, callable $person): void
+    {
+        $private = fn (User $owner, string $name, bool $open) => $owner->addedTherapies()->create([
+            'name' => $name,
+            'background_story' => 'Seeded private therapy (SCRUM-500).',
+            'session_type' => 'ONCE',
+            'payment_type' => 'PAID',
+            'payment_data' => ['per' => 'PER_THERAPY', 'amount' => 40, 'currency' => config('currencies.supported')[0], 'inPersonAmount' => '', 'strictPaymentGate' => false],
+            'allow_in_person' => false,
+            'anonymous' => false,
+            'public' => false,
+            'open_to_offers' => $open,
+            'offers_show_story' => $open,
+            'status' => TherapyStatusEnum::pending->value,
+            'client_was_minor_at_creation' => ! $owner->isAdult(),
+        ]);
+        $private($client, 'Discovery Demo Therapy (open to offers)', true);
+        $private($client, 'Discovery Demo Therapy (private, not open)', false);
+
+        $minor = $person('discovery_demo_minor', 'Minor', ['dob' => now()->subYears(15)->toDateString()]);
+        $guardian = $person('discovery_demo_guardian', 'Guardian');
+        Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $minor->id, 'ward_was_minor_at_creation' => true]);
+        $private($minor, 'Discovery Demo Minor Therapy (open to offers)', true);
     }
 
     // SCRUM-31: the seeds above create counsellors with only verified_at, which now reads as ended
