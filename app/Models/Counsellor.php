@@ -600,10 +600,9 @@ class Counsellor extends Model
         return ! $this->hasPendingRequestFor($model);
     }
 
-    // SCRUM-499 (TT-4.43a): a pending invitation for $model (a Therapy or GroupTherapy) sent TO this
-    // counsellor -- the client's (or group creator's) own choice. Unlike hasPendingRequestFor() it never
-    // counts the counsellor's own offer to help, so it is what may open a private therapy to them
-    // (EnsureUserHasAccessToTherapyAction); hasPendingRequestFor() stays the duplicate-request guard.
+    // SCRUM-499 (TT-4.43a): whether this counsellor has been invited, and not yet answered, to help with $model (a
+    // Therapy or GroupTherapy) -- a pending assistance request sent TO them by its client or creator. Their own
+    // offers to help never count (hasPendingRequestFor() counts both directions).
     public function hasPendingInvitationFor(Model $model): bool
     {
         return Request::query()
