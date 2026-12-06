@@ -16323,10 +16323,11 @@ SCRUM-494 review fixes (reviewer, security-engineer; the coordinator's browser Q
     or an unknown session -- is the same 200 `{canSendAudio: false, canSendVideo: false, speakingGrantIdleRemaining:
     null}`, never a 4xx that says why (pinned in `VideoUnknownSessionTest`). A re-check that fails closes the floor the
     way the rejoin does (`closeFloor()`, below) and answers the same.
-  - **Provider failure on resume (judgment call): close the grant, don't leave it to idle.** Closed as `MANUAL`
-    (`revoked_by` null), broadcast as a revoke so counsellors drop them, and a calm 502 ("We couldn't give you the floor
-    back just now. Raise your hand to ask again."). Leaving it open would have the counsellors' lists claim a floor the
-    provider never gave for up to the idle timeout.
+  - **Provider failure on resume (judgment call): close the grant once muted, don't leave it to idle.** First a
+    best-effort mute; if that works, closed as `MANUAL` (`revoked_by` null), broadcast as a revoke so counsellors drop
+    them, and a calm 502 ("We couldn't give you the floor back just now. Raise your hand to ask again."). If the mute
+    fails too, the grant stays open for the idle sweep (still the 502), never closed unmuted -- as revised in the
+    security re-review (L2, below).
   - **Throttle (judgment call):** its own counter (10/min) *and* the shared `video-provider` counter (SCRUM-367: every
     route that calls the provider counts there). One resume per rejoin is all it needs.
   - Repeated resumes re-apply the same capability and re-broadcast; harmless, and throttled.
@@ -16350,8 +16351,10 @@ SCRUM-494 review fixes (reviewer, security-engineer; the coordinator's browser Q
   - no longer a member (`PARTICIPANT_REMOVED`): `revokeAllFor` and a `muteAtProvider` when the grants were only on old
     rows, exactly as `EjectVideoParticipantAction` does; the leave's own live-call removal takes them out. So
     `mutesStaleGrantsJoin` did **not** need extending to `participant_removed` (that would mute twice for an eject).
-  - now a creator/counsellor (`REJOINED`) or the granter gone (`MANUAL`, L2): closed locally, nothing told -- the token
-    is receive-only and the provider was never asked to let them speak on this join.
+  - the granter gone (`MANUAL`, L2): closed, then muted at the provider best effort (a successful mute tells the call
+    as a plain revoke) -- an earlier resume may already have let them speak, and a reused Chime attendee may carry send
+    rights (security re-review L1, below);
+  - now a creator/counsellor (`REJOINED`): closed locally, nothing muted or told -- they speak by their role.
   - The manual broadcast in the join is gone. A mint failure skips all of this; the grants stay open for the next rejoin
     or the backstop.
 - **M1 -- carry only from the connection that dropped.** The join captures the person's rows still open when the rejoin
@@ -16365,10 +16368,14 @@ SCRUM-494 review fixes (reviewer, security-engineer; the coordinator's browser Q
     `MANUAL`/`REJOINED`; added to the same unmerged migration), muted at the provider best effort (`revokedAtProvider`
     maps `LEFT` to "close anyway", as a removal), with a `muteAtProvider` for grants only on old rows, and broadcast.
     It closes every open grant they hold in the call, so a second tab loses the floor too -- the floor is the person's.
-- **M2:** a revoke that finds no live row (between a drop and the rejoin) closes every open grant of theirs in the open
-  call locally, `MANUAL`, `revoked_by` the counsellor, under the lock. No provider call (no live join), same 200.
+- **M2:** a revoke that finds no live row closes every open grant of theirs in the open call locally, `MANUAL`,
+  `revoked_by` the counsellor, under the lock. No provider call (no live join), same 200. With M1 keeping the dropped row
+  open until the rejoin's token is minted, a revoke in the gap between a drop and the rejoin finds that row as their
+  live one and revokes it as usual (provider mute, 502 and grant left open if the mute fails -- so it can still be
+  carried). "No live row" is a closed row with an open grant: e.g. one left before Leave closed grants, or every row
+  closed some other way.
 - **L2:** a floor whose granter is no longer one of the group's counsellors (`isCounsellorUser`, or deleted) isn't carried
-  or resumed; closed as `MANUAL` with no broadcast.
+  or resumed; closed as `MANUAL` (and, since the security re-review, muted best effort, which tells the call).
 - **Reviewer 2 -- one idle rule:** `VideoSessionSpeakingGrant::idleSince()`, `idleCutoff()`, `isIdleAt()`,
   `secondsUntilIdle()`; used by the sweep (its SQL query keeps the same `<=`), `revokeGrant()`'s re-check (it used
   `greaterThan`, the same boundary), the carry, the join payload and resume. Unit test pins the boundary (exactly at the
@@ -16386,3 +16393,21 @@ SCRUM-494 review fixes (reviewer, security-engineer; the coordinator's browser Q
   rejoin closes a floor); the both-provider regression test now rejoins receive-only and resumes;
   `tests/Unit/VideoSessionSpeakingGrantIdleTest.php` new; the resume route added to `VideoUnknownSessionTest` and to
   `GuardianPauseEntryPointsTest`'s live-call-only list.
+
+#### SCRUM-497 security re-review
+
+- **L1 -- `closeFloor()` never closes a floor unmuted.** Whenever it closes a grant for `MANUAL` (the granter gone), it
+  now calls `RevokeSpeakingPermissionAction::muteAtProvider()` best effort (a failure is logged, and a manual reason's 502
+  is swallowed: the grant is already closed and the caller is a join or a resume). Skipped only for `REJOINED` (a
+  creator/counsellor speaks by role). The guardian and removal reasons already muted through their own paths. A
+  successful mute broadcasts a plain revoke, so the "no broadcast" of the first L2 fix no longer holds -- telling the
+  call is right once the provider has muted them. The old "the provider was never asked" wording was wrong after an
+  earlier successful resume, and on Chime (attendee reuse).
+- **L2 -- a failed resume closes the grant only once muted.** The catch first tries `updateParticipantCapabilities(false,
+  false)`; mute works -> closed `MANUAL`, revoke broadcast, calm 502; mute fails -> grant left open for the idle sweep,
+  same 502, no broadcast -- the idle_auto_expiry rule (never closed while possibly still publishing).
+- **Info 1:** pinned that a revoke on the still-open dropped row is a normal live-row revoke: a provider failure is the
+  counsellor's 502 and the grant stays open, so the next rejoin carries it. The M2 line above is corrected to say so.
+- **Tests:** in `CarryForwardSpeakingGrantTest` -- the L2 dataset now expects the mute and a broadcast; resume succeeds,
+  the granter is demoted, a second resume closes and mutes; resume failure with a working mute (closed, muted) and with
+  both calls failing (open, then the sweep mutes it); the dropped-row revoke failure.
