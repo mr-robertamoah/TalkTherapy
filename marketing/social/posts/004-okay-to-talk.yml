@@ -8,6 +8,9 @@ caption: |
   yourself. Early access to TalkTherapy opens {early_access}. Follow {handle}.
   #mentalhealth #itsokaytotalk #talktherapy
 
+music:
+  style: soft_guitar
+
 scenes:
   - type: caption
     bg: cream

@@ -10,6 +10,9 @@ caption: |
   {early_access}. Follow {handle} to be one of the first.
   #mentalhealth #talktherapy #youarenotalone
 
+music:
+  style: gentle_keys
+
 scenes:
   - type: caption
     bg: cream
