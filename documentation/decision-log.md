@@ -16962,3 +16962,77 @@ left their wards without cover and nothing ran: no pause announced, no `CloseWar
   - A guardian's edit that doesn't cross 18 reads and locks no ward rows, and queues no loss job or live-call removal.
 - **Checks:** full Pest suite `--parallel` 5497 passed, 1 skipped; Pint `--test` on `HandleGuardianLossAction.php`,
   `ProfileController.php`, `UpdateUserAction.php` and the test file.
+
+## SCRUM-503 slice a -- social content generator and the intro post (2026-12-06)
+
+A data-driven generator for short vertical videos and stills (`marketing/social/`), the brand kit it uses, and the first
+two posts. The user set the audience, tone, music, format, CTA and dates on 2026-12-06; the calls below are the ones made
+without asking.
+
+- **Shape of the tool.** Python, outside the Laravel app (nothing ships to users, no tests in Pest): `build.py
+  <post.yml> [--stills-only] [--out DIR] [--today YYYY-MM-DD]`, a scene library (`tt_social/scenes.py`), YAML posts and
+  `config.yml`. It reuses the technique of the carok promo script (Pillow + numpy frames piped to ffmpeg, libx264 crf 20,
+  yuv420p, AAC, faststart; numpy music to a WAV; PNG stills at chosen moments), but every word, date and scene is data.
+  PyYAML was already installed, so posts are YAML (no JSON/TOML fallback needed). `--today` was added so a countdown can
+  be previewed for another day.
+- **Text and safe zone.** Captions wrap evenly and step down in size until they fit; all text stays in x 90-940,
+  y 220-1540 on 1080x1920 (clear of the top ~220px, bottom ~380px and right ~140px). A too-long caption overflows
+  visibly at the smallest size rather than being clipped, so it shows up in the stills.
+- **Transitions.** A first version cross-faded whole scenes, which put two sets of words over a muddy half-mixed
+  background between cream and plum scenes. Changed to a hand-over: the old words fade off, the backgrounds blend, the
+  new words fade on (0.8 s). Elements ease in with a slight rise. The last scene fades to plum. No white flashes.
+- **Brand.**
+  - Palette: plum `#271424` (the favicon's colour) as primary; amber-300 `#FCD34D` as the warm accent (12.0:1 on plum),
+    amber-800 `#92400E` for accent text on light (6.8:1 on cream); cream (amber-50 `#FFFBEB`) as the off-white
+    background; white cards with a stone-200 border; stone-300 / stone-600 for muted text on plum / cream (11.6:1 and
+    7.4:1); `plum_soft` `#3B2238`, a lighter plum, for flat cards on plum. Amber was chosen over rose because it is
+    warmer and reads as calm rather than urgent next to plum. `brand/make_brand.py` prints every text pair's contrast.
+  - Tagline: "A safe place to talk." (the user's suggestion; it says the promise without any clinical claim).
+  - Logo mark: rendered from `public/favicon.svg`. cairosvg isn't installed, so it falls back to Inkscape (installed),
+    then to `public/icon-512.png`; the committed `logo-mark.png` came from Inkscape.
+  - Wordmark: "TalkTherapy" in Figtree ExtraBold. Figtree wasn't on the machine, so the variable font and its OFL
+    licence were downloaded from the Google Fonts GitHub repository (`ofl/figtree`) into `brand/fonts/` (an anonymous
+    file download; nothing was sent).
+  - Flat, solid shapes and cards only; decorative circles are solid and drift slowly; no glass, blur or gradients
+    (the frontend-design skill's rules applied to video).
+- **Music.** Generated per render: soft detuned pads on Cmaj7 - Am7 - Fmaj7 - G6 (two bars each) at 76 bpm, a quiet sine
+  bass, gentle plucked arpeggios from the second chord, a light convolution reverb, a 2.5 s fade in and 3 s fade out. No
+  kicks, claps or hats. Measured on the intro: peak -10.4 dBFS, mean -22 dB.
+- **Claims in the intro, each checked first:**
+  - verified counsellors, checked before they can take someone on -- `documentation/features/scrum-31-counsellor-verification-renewal.md`
+    (a counsellor who isn't verified can't take on new clients) and `README.md` (Counsellor Profile);
+  - chat by message -- `scrum-20-live-chat.md`;
+  - video or audio calls -- `scrum-26-video-calling.md` (1:1 video/audio), `scrum-27` / `scrum-314` (group video);
+  - meet in person, worded "for adults, at a place you both agree" -- `in-person-start-end-location.md` (adults only,
+    a pinned meeting place) and `in-person-attendance.md`;
+  - one-to-one or in a group -- `scrum-72-group-therapy-membership.md`;
+  - stay anonymous if you'd rather -- `scrum-71-anonymity-masking.md` (therapy and per-member group anonymity);
+  - see what we hold about you -- `scrum-50-your-data.md` ("What we hold about you", `/profile/your-data`);
+  - under 18? a guardian stays involved -- `scrum-288-guardian-required-pause.md` (a minor needs an active guardian to
+    start and carry on therapy) and `README.md` (guardians see their wards' therapies);
+  - "I need help now" asks an available counsellor to chat -- `scrum-33a-help-chat-core.md`. Worded "ask an available
+    counsellor", never a promise someone will answer, and paired with "In danger? Call your local emergency number",
+    matching the dialog's own "TalkTherapy isn't an emergency service";
+  - organisations can support their members, worded "workplaces and groups can cover their members' sessions" --
+    `scrum-168-member-organizations-view.md` (memberships and billing config) and `scrum-420-retainer-group-billing.md`
+    (an organisation's retainer pays for covered members).
+- **Left out:** session recording (`scrum-29`: switched off until legal review), other languages (`multilingual-support.md`:
+  English only until translations are checked), anything clinical or diagnostic, "24/7" and any response time
+  (help requests time out after 10 minutes if nobody answers), payments and prices, posts/discussions, outcome check-ins
+  and journals (true, but too much for one 45 s post).
+- **Arc.** Hook ("Some things are hard to say out loud." / "That's okay." / "You don't have to carry them on your
+  own."), what it is (title card, then verified counsellors), how it helps (two feature lists), safety (urgent help,
+  carefully worded), organisations, early access 1 February 2027 with full launch April 2027, CTA. 10 scenes, 42.8 s.
+  The user's suggested order put privacy straight after "how it helps"; "You stay in control" does that, and the
+  urgent-help card follows it as the safety beat.
+- **CTA.** From `config.yml`: "Follow @mr_robertamoah on TikTok for early access" plus `tiktok.com/@mr_robertamoah`.
+  `signup_url` (empty for now) with `signup_mode: both` (adds "or sign up at <url>") or `replace` (only the sign-up
+  URL). Headline "Be one of the first" -- an invitation, not a countdown-style push.
+- **Countdown teaser** (`002-countdown`, 16.6 s): the days are computed from `dates.early_access` on the day of the
+  render (57 on 2026-12-06), so it must be re-rendered on the day it's posted; `days:` fixes it instead. After the date
+  it shows "Early access is open".
+- **Stills.** Scenes opt in with `still: true` (or a time) and `still_4x5: true` for a 1080x1350 version, saved at the
+  moment the scene has settled. Each post also writes a `caption.txt` with its suggested social caption.
+- **`screenshot` scene** (slice b): the interface is fixed (`caption`, `image`, `sub`, `focus`) and a static stub draws
+  a phone frame with the image cropped in, or a placeholder screen. Not used by either post.
+- **Not committed:** `marketing/social/output/` (renders, music WAVs) is git-ignored.

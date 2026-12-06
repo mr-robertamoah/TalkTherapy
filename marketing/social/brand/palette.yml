@@ -1,0 +1,31 @@
+# TalkTherapy brand palette for social content.
+#
+# Plum is the favicon's own colour (public/favicon.svg). Everything else is from Tailwind's
+# default palette (the app has no custom theme), except plum_soft, a lighter tint of plum
+# for flat cards that sit on a plum background.
+#
+# Contrast ratios (WCAG 2.x) were checked with brand/make_brand.py; it prints them again
+# whenever the kit is rebuilt. Pairs used for text:
+#   cream on plum            16.7 : 1
+#   amber (accent) on plum   12.0 : 1
+#   mist on plum             11.6 : 1
+#   amber on plum_soft        9.9 : 1
+#   plum on cream            16.7 : 1
+#   ink_soft on cream         7.4 : 1
+#   amber_deep on cream       6.8 : 1
+#   plum on amber            12.0 : 1   (icon tiles)
+
+colors:
+  plum: "#271424"        # primary: backgrounds, text on light
+  plum_soft: "#3B2238"   # flat cards on plum
+  amber: "#FCD34D"       # accent (Tailwind amber-300): highlights on plum, icon tiles
+  amber_deep: "#92400E"  # accent text on light backgrounds (Tailwind amber-800)
+  amber_wash: "#FEF3C7"  # soft decorative shapes on cream (Tailwind amber-100)
+  cream: "#FFFBEB"       # off-white background (Tailwind amber-50)
+  white: "#FFFFFF"       # cards on cream
+  sand: "#E7E5E4"        # soft neutral: card borders on cream (Tailwind stone-200)
+  mist: "#D6D3D1"        # muted text on plum (Tailwind stone-300)
+  ink_soft: "#57534E"    # muted text on cream (Tailwind stone-600)
+
+tagline: "A safe place to talk."
+wordmark: "TalkTherapy"

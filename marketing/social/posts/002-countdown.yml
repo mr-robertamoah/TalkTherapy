@@ -1,0 +1,35 @@
+# A short teaser counting down to early access. About 17 seconds.
+# The number of days is worked out from config.yml's early-access date on the day it's
+# rendered (use build.py --today YYYY-MM-DD to preview another day, or set `days:` to fix it).
+
+title: Countdown to early access
+caption: |
+  {days_to_early_access} days until TalkTherapy's early access opens on {early_access}.
+  A safe place to talk with a verified counsellor. Follow {handle} to be one of the first.
+  #mentalhealth #talktherapy
+
+scenes:
+  - type: caption
+    bg: cream
+    text: A safe place to talk is almost here.
+    duration: 3.6
+
+  - type: countdown
+    bg: plum
+    note: "Early access opens {early_access}"
+    duration: 5.2
+    still: true
+    still_4x5: true
+
+  - type: caption
+    bg: cream
+    text: Talk to a verified counsellor, your way.
+    sub: Chat, call or meet in person. Stay anonymous if you'd rather.
+    duration: 4.8
+    still: true
+
+  - type: cta
+    bg: plum
+    headline: Be one of the first
+    duration: 5.4
+    still: true

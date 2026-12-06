@@ -1,0 +1,24 @@
+# Settings shared by every post. Text in posts can use these through template variables:
+# {handle} {platform} {profile_url} {signup_url} {early_access} {full_launch}
+# {days_to_early_access} {tagline}
+
+cta:
+  platform: TikTok
+  handle: "@mr_robertamoah"
+  profile_url: tiktok.com/@mr_robertamoah
+  # When the sign-up page exists, put its address here (no https://, it's read on screen),
+  # e.g. talktherapy.example/early-access. Empty means the CTA only asks people to follow.
+  signup_url: ""
+  # both:    "Follow ... for early access" plus "or sign up at <url>"
+  # replace: only "Sign up for early access at <url>"
+  signup_mode: both
+
+dates:
+  early_access: 2027-02-01   # a day
+  full_launch: 2027-04       # a month
+
+# Background music defaults (a post can override any of these under `music:`).
+music:
+  bpm: 76        # slow and calm: 70-85
+  volume: 0.3    # peak level, 0-1; kept low and gentle
+  seed: 7        # changes the pad's phases and the reverb tail, not the tune

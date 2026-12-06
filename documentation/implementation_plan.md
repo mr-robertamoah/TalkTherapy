@@ -640,6 +640,17 @@ Four PRs into develop, one branch each off a freshly pulled develop. Order: B an
 | TT-12.12e | 🔄 **In review**. Profile connect/disconnect (disconnect needs a password), "Set a password" via the reset email for Google-only accounts, Your data + export, /privacy, feature doc, Playwright with Google faked | Story | Medium | 8 | SCRUM-455 (SCRUM-112 5 of 5) | TT-12.12c (parallel with TT-12.12d) |
 | TT-12.13 | ✅ **Done** (PR #365). Google sign-in follow-ups from the SCRUM-454/455 reviews: signed age maths (a future date of birth never counts as an age), `alpha_dash:ascii` usernames (check existing ones first), a hash of the Google id on admin-closed accounts so they can't sign up again at once, indexes behind the free-email check, an explicit confirmation before an admin's two-factor reset of a Google-only account, and optionally a longer sign-in timebox | Task | Low | 5 | SCRUM-456 | TT-12.12e |
 
+---
+
+## Epic TT-13: Marketing — *New, 2026-12-06*
+Pre-launch content ahead of early access (1 February 2027) and full launch (April 2027). Lives in `marketing/`, outside the Laravel app; nothing here ships to users.
+
+| Key | Story | Type | Priority | Points | Source | Depends on |
+|---|---|---|---|---|---|---|
+| TT-13.1 | Social content generator (SCRUM-503): data-driven short vertical videos (1080x1920, 30 fps) and PNG stills, generated music, warm tone, captions inside the TikTok/Reels safe zone, CTA from config | Story | Medium | 8 | SCRUM-503 | — |
+| TT-13.1a | 🔄 **In review** (SCRUM-503 slice a). `marketing/social/`: `build.py <post.yml> [--stills-only] [--out] [--today]`, scene library (title, caption, features, stat/quote, countdown, CTA; `screenshot` stubbed), auto-fit text, soft hand-overs and a fade to plum, calm generated music (pads and plucks, 76 bpm, no drums), `config.yml` (CTA handle/URL, future `signup_url`, dates), brand kit (`brand/`: palette, logo mark, Figtree wordmark, tagline "A safe place to talk.", Figtree OFL); posts `001-intro` (~43 s) and `002-countdown`. See the "SCRUM-503 slice a" entry in `documentation/decision-log.md` | Task | Medium | 5 | SCRUM-503 (a) | — |
+| TT-13.1b | 📋 **Planned** (SCRUM-503 slice b). The `screenshot` scene implemented: phone frame plus app screenshot plus caption (interface and a static stub landed in slice a) | Task | Medium | 3 | SCRUM-503 (b) | TT-13.1a |
+
 ## Reconciled Sprint Roadmap
 
 | Sprint | Focus | Epics | Why here |

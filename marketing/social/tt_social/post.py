@@ -1,0 +1,151 @@
+"""Loading a post: config + post YAML, template variables, the timeline, rendering."""
+import datetime as dt
+import shutil
+import subprocess
+from pathlib import Path
+
+import yaml
+from PIL import Image
+
+from .brand import SOCIAL, palette, tagline
+from .music import compose
+from .render import PORTRAIT, VERTICAL, ease_in_out
+from .scenes import build_scene
+
+FPS = 30
+MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
+          'October', 'November', 'December']
+
+
+def load_config(path=None):
+    with open(path or SOCIAL / 'config.yml', encoding='utf-8') as fh:
+        return yaml.safe_load(fh)
+
+
+def _date(value):
+    return value if isinstance(value, dt.date) else dt.date.fromisoformat(str(value))
+
+
+def template_vars(config, today):
+    d = config['dates']
+    early = _date(d['early_access'])
+    launch = str(d['full_launch'])            # "2027-04": a month, not a day
+    year, month = launch.split('-')[:2]
+    cta = config['cta']
+    return {
+        'early_access': f'{early.day} {MONTHS[early.month - 1]} {early.year}',
+        'full_launch': f'{MONTHS[int(month) - 1]} {year}',
+        'days_to_early_access': (early - today).days,
+        'handle': cta['handle'], 'platform': cta['platform'], 'profile_url': cta['profile_url'],
+        'signup_url': cta.get('signup_url') or '', 'tagline': tagline(),
+    }
+
+
+def fill(value, variables):
+    """Apply {variable} templates to every string in a post, recursively."""
+    if isinstance(value, str):
+        return value.format_map(variables)
+    if isinstance(value, list):
+        return [fill(v, variables) for v in value]
+    if isinstance(value, dict):
+        return {k: fill(v, variables) for k, v in value.items()}
+    return value
+
+
+class Post:
+    def __init__(self, path, config, today=None):
+        self.path = Path(path)
+        self.slug = self.path.stem
+        with open(self.path, encoding='utf-8') as fh:
+            raw = yaml.safe_load(fh)
+        self.config = config
+        self.vars = template_vars(config, today or dt.date.today())
+        data = fill(raw, self.vars)
+        self.title = data.get('title', self.slug)
+        self.caption = data.get('caption', '')
+        self.xfade = float(data.get('crossfade', 0.8))
+        self.end_fade = float(data.get('end_fade', 1.0))
+        self.music = {**config.get('music', {}), **(data.get('music') or {})}
+        ctx = {'config': config, 'post_dir': str(self.path.parent), **self.vars}
+        self.scenes = [build_scene(s, i, ctx) for i, s in enumerate(data['scenes'])]
+        self.starts, at = [], 0.0
+        for s in self.scenes:
+            self.starts.append(at)
+            at += s.duration - self.xfade
+        self.duration = at + self.xfade
+
+    # -- timeline
+    def frame(self, t, cv=VERTICAL):
+        active = [(s, t - st) for s, st in zip(self.scenes, self.starts) if st <= t < st + s.duration]
+        if not active:
+            active = [(self.scenes[-1], self.scenes[-1].duration)]
+        cur, ct = active[0]
+        img = cur.render(cv, ct).convert('RGB')
+        if len(active) > 1:
+            # Soft hand-over: the old scene's words fade off, the backgrounds blend, then the new
+            # scene's words fade on -- so two sets of text never sit on a half-mixed colour.
+            nxt, lt = active[1]
+            u = lt / self.xfade
+            k_out, k_bg, k_in = ease_in_out(u / 0.45), ease_in_out((u - 0.3) / 0.4), ease_in_out((u - 0.55) / 0.45)
+            old = Image.blend(img, cur.background(cv, ct).convert('RGB'), k_out) if k_bg < 1 else None
+            new = Image.blend(nxt.background(cv, lt).convert('RGB'), nxt.render(cv, lt).convert('RGB'),
+                              k_in) if k_bg > 0 else None
+            img = new if old is None else old if new is None else Image.blend(old, new, k_bg)
+        if t > self.duration - self.end_fade:     # fade to plum at the end
+            k = ease_in_out((t - (self.duration - self.end_fade)) / self.end_fade)
+            img = Image.blend(img, Image.new('RGB', img.size, palette()['plum']), k)
+        return img
+
+    def still_moments(self):
+        """(scene number, seconds into the post, also_4x5) for every scene marked `still`."""
+        out = []
+        for i, (s, st) in enumerate(zip(self.scenes, self.starts)):
+            mark = s.spec.get('still')
+            if not mark:
+                continue
+            local = float(mark) if not isinstance(mark, bool) else s.duration - self.xfade - 0.3
+            out.append((i, st + local, local, bool(s.spec.get('still_4x5'))))
+        return out
+
+    # -- output
+    def render(self, out_dir, stills_only=False, log=print):
+        out = Path(out_dir) / self.slug
+        stills_dir = out / 'stills'
+        stills_dir.mkdir(parents=True, exist_ok=True)
+        written = []
+        moments = self.still_moments()
+        for i, t, local, portrait in moments:
+            name = f'{self.slug}-{i + 1:02d}-{self.scenes[i].type_name}'
+            p = stills_dir / f'{name}.png'
+            self.frame(t).save(p)
+            written.append(p)
+            if portrait:
+                p = stills_dir / f'{name}-4x5.png'
+                self.scenes[i].render(PORTRAIT, local).convert('RGB').save(p)
+                written.append(p)
+        if self.caption:
+            (out / 'caption.txt').write_text(self.caption.strip() + '\n', encoding='utf-8')
+        if stills_only:
+            return written
+
+        ffmpeg = shutil.which('ffmpeg') or '/usr/bin/ffmpeg'
+        wav = out / 'music.wav'
+        compose(wav, self.duration, **self.music)
+        mp4 = out / f'{self.slug}.mp4'
+        cv = VERTICAL
+        ff = subprocess.Popen(
+            [ffmpeg, '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{cv.W}x{cv.H}',
+             '-r', str(FPS), '-i', '-', '-i', str(wav), '-c:v', 'libx264', '-preset', 'medium', '-crf', '20',
+             '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart',
+             str(mp4)], stdin=subprocess.PIPE)
+        frames = int(round(self.duration * FPS))
+        for f in range(frames):
+            ff.stdin.write(self.frame(f / FPS).tobytes())
+            if f % (FPS * 5) == 0:
+                log(f'  {self.slug}: {f / FPS:5.1f}s / {self.duration:.1f}s')
+        ff.stdin.close()
+        if ff.wait() != 0:
+            raise RuntimeError('ffmpeg failed')
+        wav.unlink()
+        written.insert(0, mp4)
+        return written
