@@ -3,11 +3,14 @@
 # (docker/php/Dockerfile) copies only docker/php/*, and its containers bind-mount the checkout anyway.
 # Patterns are relative to the repository root (`*.png` is root-level files only).
 
-# Secrets and local env -- never in an image.
-.env
-.env.*
-auth.json
-storage/*.key
+# Secrets and local env -- never in an image, at any depth.
+**/.env
+**/.env.*
+**/auth.json
+**/*.pem
+**/*.key
+**/*.sqlite*
+**/.npmrc
 
 # VCS, editors, tooling, agent files
 .git
@@ -28,7 +31,8 @@ vendor
 public/build
 public/hot
 public/storage
-bootstrap/cache/*.php
+bootstrap/cache/*
+!bootstrap/cache/.gitignore
 lang/php_*.json
 
 # Runtime state: the image recreates the storage skeleton.
