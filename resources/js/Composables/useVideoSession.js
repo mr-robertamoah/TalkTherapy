@@ -626,7 +626,14 @@ export default function useVideoSession(session) {
             // The join call opened a participant row for this attempt; nobody is in the call on
             // it, so close it (best effort) rather than leave it counted as "in the call" -- awaited,
             // so the next attempt's join can't overtake it and have its own row closed instead.
-            await axios.post(route('sessions.video.leave', session.value.id)).catch(() => {})
+            //
+            // SCRUM-498: except for an automatic rejoin that carried a floor -- a Leave gives the floor up (LEFT),
+            // and this is still the dropped call coming back (a drop is never a leave). The row stays open as the
+            // dropped one did, holding the carried grant, so the next attempt carries it again; if the rejoin gives
+            // up, the idle sweep ends the floor (muting at the provider), as for any other drop.
+            if (!(rejoin && credentials.participant?.speakingGrantCarried)) {
+                await axios.post(route('sessions.video.leave', session.value.id)).catch(() => {})
+            }
 
             if (token !== joinToken) return { outcome: 'cancelled' }
 
