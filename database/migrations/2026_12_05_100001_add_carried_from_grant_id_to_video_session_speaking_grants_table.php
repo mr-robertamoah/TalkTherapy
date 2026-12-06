@@ -19,8 +19,9 @@ return new class extends Migration
 
     public function down(): void
     {
+        // SQLite (tests) can't drop a foreign key by name, only by its columns; MySQL needs the explicit name.
         Schema::table('video_session_speaking_grants', function (Blueprint $table) {
-            $table->dropForeign('vssg_carried_from_fk');
+            $table->dropForeign(Schema::getConnection()->getDriverName() === 'sqlite' ? ['carried_from_grant_id'] : 'vssg_carried_from_fk');
             $table->dropColumn('carried_from_grant_id');
         });
     }
