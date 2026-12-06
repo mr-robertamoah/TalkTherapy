@@ -27,7 +27,7 @@ trait StreamsPrivateDocuments
     protected const INLINE_MEDIA_TYPES = [
         'image/jpeg', 'image/png', 'image/gif', 'image/webp',
         'video/mp4', 'video/webm', 'video/quicktime',
-        'audio/mpeg', 'audio/ogg', 'audio/wav', 'audio/x-wav', 'audio/webm', 'audio/mp4',
+        'audio/mpeg', 'audio/ogg', 'audio/wav', 'audio/x-wav', 'audio/webm', 'audio/mp4', 'audio/x-m4a',
     ];
 
     // $authorize throws (with an HTTP status code) to refuse; $notFound is the same message the

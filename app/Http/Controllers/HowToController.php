@@ -51,6 +51,8 @@ class HowToController extends Controller
     {
         // SCRUM-506: the same step-image rule as createHowTo, for edited and added steps.
         $request->validate([
+            'howToSteps' => ['nullable', 'array', 'max:'.CreateHowToRequest::MAX_STEPS],
+            'addedSteps' => ['nullable', 'array', 'max:'.CreateHowToRequest::MAX_STEPS],
             'howToSteps.*.file' => ['nullable', ...ImageUploadRules::attachmentRules()],
             'addedSteps.*.file' => ['nullable', ...ImageUploadRules::attachmentRules()],
         ]);

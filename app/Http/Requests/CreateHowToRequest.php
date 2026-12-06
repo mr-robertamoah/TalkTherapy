@@ -8,6 +8,10 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class CreateHowToRequest extends FormRequest
 {
+    // SCRUM-506 (security review): caps how many steps (each with up to one image) one request carries.
+    // Counted in steps, not files: an edit sends every existing step, unchanged ones as null.
+    public const MAX_STEPS = 30;
+
     /**
      * Determine if the user is authorized to make this request.
      */
@@ -27,7 +31,7 @@ class CreateHowToRequest extends FormRequest
             'name' => ['required', 'string'],
             'description' => ['nullable', 'string'],
             'page' => ['required', 'string'],
-            'howToSteps' => ['required', 'array'],
+            'howToSteps' => ['required', 'array', 'max:'.self::MAX_STEPS],
             // SCRUM-506: step images were never validated; they're stored on the public disk.
             'howToSteps.*.file' => ['nullable', ...ImageUploadRules::attachmentRules()],
         ];

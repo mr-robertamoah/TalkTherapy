@@ -50,7 +50,8 @@ class FileService extends Service
         $disk = $fileUploadDTO->disk ?: config('filesystems.default');
 
         $data = [];
-        $data['mime'] = $fileUploadDTO->file->getClientMimeType();
+        // SCRUM-506: the detected type, never the client's claim (which the UI uses to pick img/video/audio).
+        $data['mime'] = $fileUploadDTO->file->getMimeType();
         $data['size'] = $fileUploadDTO->file->getSize();
         $data['storage'] = $disk;
         $data['path'] = $fileUploadDTO->path;

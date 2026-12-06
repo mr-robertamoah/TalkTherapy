@@ -49,6 +49,34 @@ function upv_png(): UploadedFile
     return UploadedFile::fake()->image('photo.png', 20, 20);
 }
 
+// A copy of a real media fixture (generated with ffmpeg), so the test never touches the original.
+function upv_fixture(string $fixture, string $clientName, string $clientMime): UploadedFile
+{
+    return upv_realUpload(file_get_contents(__DIR__.'/../Fixtures/uploads/'.$fixture), $clientName, $clientMime);
+}
+
+function upv_gif(): UploadedFile
+{
+    return upv_realUpload(base64_decode('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'), 'smile.gif', 'image/gif');
+}
+
+function upv_pdf(): UploadedFile
+{
+    return upv_realUpload("%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n", 'scan.pdf', 'application/pdf');
+}
+
+function upv_php(string $clientName = 'photo.jpg'): UploadedFile
+{
+    return upv_realUpload("<?php system(\$_GET['c']); ?>\n", $clientName, 'image/jpeg');
+}
+
+// A JPEG header followed by script: detected (and so accepted) as a jpeg, which is why the
+// stored extension and nginx's nosniff/sandbox headers matter, not just validation.
+function upv_polyglotJpeg(): UploadedFile
+{
+    return upv_realUpload("\xFF\xD8\xFF\xE0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00<script>alert(document.cookie)</script>", 'photo.jpg', 'image/jpeg');
+}
+
 function upv_admin(): User
 {
     return User::factory()->adult()->has(Administrator::factory()->state(['type' => AdministratorTypeEnum::normal->value]))->create();
@@ -90,6 +118,9 @@ function upv_reportPayload(User $reporter, Therapy $therapy, int $counsellorId, 
 }
 
 beforeEach(function () {
+    // Posts and how-to steps use the default disk. Pin it, so the public-disk assertions below check
+    // something whatever FILESYSTEM_DISK the environment sets (.env.testing / CI use 'local').
+    config(['filesystems.default' => 'public']);
     Storage::fake('public');
     Storage::fake('message_attachments');
     Storage::fake('report_evidence');
@@ -117,6 +148,49 @@ test('creating a post accepts a png, stored with a png extension', function () {
     $file = Post::sole()->files()->sole();
     expect($file->name)->toEndWith('.png');
     Storage::disk('public')->assertExists($file->diskPath());
+});
+
+test('creating a post records the detected type, not the client\'s claim', function () {
+    $fake = UploadedFile::fake()->image('p.png', 4, 4); // kept in a variable: its temp file goes with it
+    $png = upv_realUpload(file_get_contents($fake->getRealPath()), 'photo.png', 'text/html');
+
+    $this->actingAs(upv_admin())->postJson(route('api.posts.create'), ['content' => 'x', 'files' => [$png]])->assertOk();
+
+    expect(Post::sole()->files()->sole()->mime)->toBe('image/png');
+});
+
+test('creating a post refuses a gif, a php payload, and a file over 10 MB', function () {
+    $admin = upv_admin();
+    $tooBig = UploadedFile::fake()->image('big.png')->size(10241);
+
+    foreach ([upv_gif(), upv_php(), upv_php('shell.php'), $tooBig] as $file) {
+        $this->actingAs($admin)->postJson(route('api.posts.create'), ['content' => 'x', 'files' => [$file]])
+            ->assertStatus(422)->assertJsonValidationErrors('files.0');
+    }
+
+    expect(Post::count())->toBe(0);
+    expect(Storage::disk('public')->allFiles())->toBe([]);
+});
+
+test('creating a post accepts a file of exactly 10 MB', function () {
+    $this->actingAs(upv_admin())->postJson(route('api.posts.create'), ['content' => 'x', 'files' => [UploadedFile::fake()->image('ok.png')->size(10240)]])
+        ->assertOk();
+});
+
+test('a jpeg-header polyglot passes validation but is stored as .jpg', function () {
+    $this->actingAs(upv_admin())->postJson(route('api.posts.create'), ['content' => 'x', 'files' => [upv_polyglotJpeg()]])
+        ->assertOk();
+
+    $file = Post::sole()->files()->sole();
+    expect($file->name)->toEndWith('.jpg')->and($file->mime)->toBe('image/jpeg');
+});
+
+test('creating a post refuses more than 10 files', function () {
+    $files = array_map(fn ($i) => UploadedFile::fake()->image("p{$i}.png", 4, 4), range(1, 11));
+
+    $this->actingAs(upv_admin())->postJson(route('api.posts.create'), ['content' => 'x', 'files' => $files])
+        ->assertStatus(422)->assertJsonValidationErrors('files');
+    expect(Post::count())->toBe(0);
 });
 
 test('creating a post refuses a single file sent instead of a list', function () {
@@ -157,6 +231,34 @@ test('sending a message refuses html and svg attachments, and accepts a png', fu
     Storage::disk('message_attachments')->assertExists($file->diskPath());
 });
 
+test('chat accepts real recorded webm audio and mp4 video, and a gif', function () {
+    [$session, , $counsellor] = upv_session();
+    $files = [
+        upv_fixture('audio.webm', 'recording.webm', 'audio/webm'),
+        upv_fixture('video.mp4', 'clip.mp4', 'video/mp4'),
+        upv_gif(),
+    ];
+
+    $this->actingAs($counsellor->user)->postJson(route('api.messages.create'), upv_messagePayload($session, $counsellor, $files))
+        ->assertOk();
+
+    // finfo reports audio-only webm as video/webm; both play inline in chat.
+    $stored = Message::sole()->files()->orderBy('id')->get();
+    expect($stored->pluck('mime')->all())->toBe(['video/webm', 'video/mp4', 'image/gif'])
+        ->and($stored->map(fn ($f) => pathinfo($f->name, PATHINFO_EXTENSION))->all())->toBe(['webm', 'mp4', 'gif']);
+});
+
+test('chat refuses a pdf, a php payload and a file over 10 MB', function () {
+    [$session, , $counsellor] = upv_session();
+    $tooBig = UploadedFile::fake()->create('big.mp4', 10241, 'video/mp4');
+
+    foreach ([upv_pdf(), upv_php(), $tooBig] as $file) {
+        $this->actingAs($counsellor->user)->postJson(route('api.messages.create'), upv_messagePayload($session, $counsellor, [$file]))
+            ->assertStatus(422)->assertJsonValidationErrors('files.0');
+    }
+    expect(Message::count())->toBe(0);
+});
+
 test('editing a message refuses html and svg attachments', function () {
     [$session, , $counsellor] = upv_session();
     $this->actingAs($counsellor->user)->postJson(route('api.messages.create'), upv_messagePayload($session, $counsellor, []))->assertOk();
@@ -171,11 +273,11 @@ test('editing a message refuses html and svg attachments', function () {
 
 // Reports -----------------------------------------------------------------------------------------
 
-test('reporting refuses html and svg evidence, and accepts a png', function () {
+test('reporting refuses html, svg and gif evidence, and accepts a png', function () {
     [$session, $client, $counsellor] = upv_session();
     $therapy = $session->for;
 
-    foreach ([upv_htmlAsPng(), upv_svg()] as $file) {
+    foreach ([upv_htmlAsPng(), upv_svg(), upv_gif()] as $file) {
         $this->actingAs($client)->postJson(route('api.reports.create'), upv_reportPayload($client, $therapy, $counsellor->id, [$file]))
             ->assertStatus(422)->assertJsonValidationErrors('files.0');
     }
@@ -231,21 +333,55 @@ test('editing a how-to refuses an html or svg image on an added step', function 
     expect($howTo->howToSteps()->count())->toBe(0);
 });
 
+test('editing a how-to refuses an html or svg image on an existing step, and accepts a png', function () {
+    $admin = upv_admin();
+    $howTo = HowTo::query()->create(['name' => 'Tour', 'description' => 'd', 'page' => 'Home', 'user_id' => $admin->id]);
+    $step = $howTo->howToSteps()->create(['name' => 'Step', 'description' => 'd', 'position' => 1, 'element_id' => 'el', 'user_id' => $admin->id]);
+
+    foreach ([upv_htmlAsPng(), upv_svg()] as $file) {
+        $this->actingAs($admin)->postJson(route('admin.how-tos.update', ['howToId' => $howTo->id]), [
+            'howToSteps' => [['id' => $step->id, 'name' => 'Step', 'position' => 1, 'elementId' => 'el', 'file' => $file]],
+        ])->assertStatus(422)->assertJsonValidationErrors('howToSteps.0.file');
+    }
+    expect($step->fresh()->file)->toBeNull();
+
+    $this->actingAs($admin)->postJson(route('admin.how-tos.update', ['howToId' => $howTo->id]), [
+        'howToSteps' => [['id' => $step->id, 'name' => 'Step', 'position' => 1, 'elementId' => 'el', 'file' => upv_png()]],
+    ])->assertOk();
+    expect($step->fresh()->file->name)->toEndWith('.png');
+    Storage::disk('public')->assertExists($step->fresh()->file->diskPath());
+});
+
+test('a how-to refuses more than 30 steps in one request', function () {
+    $admin = upv_admin();
+    $steps = array_map(fn ($i) => ['name' => "Step {$i}", 'position' => $i, 'elementId' => 'el'], range(1, 31));
+
+    $this->actingAs($admin)->postJson(route('admin.how-tos.create'), ['name' => 'Tour', 'page' => 'Home', 'howToSteps' => $steps])
+        ->assertStatus(422)->assertJsonValidationErrors('howToSteps');
+    expect(HowTo::count())->toBe(0);
+});
+
 // FileService (defence in depth) -----------------------------------------------------------------
 
 test('the stored extension comes from the detected type and the allowlist, never the client', function () {
     $service = FileService::new();
-    $store = fn (UploadedFile $file) => $service->uploadFile(FileUploadDTO::new()->fromArray(['file' => $file, 'path' => 'others']))['name'];
+    $store = fn (UploadedFile $file) => $service->uploadFile(FileUploadDTO::new()->fromArray(['file' => $file, 'path' => 'others', 'disk' => 'public']));
 
-    // Even if validation were bypassed: html and svg never land with a scriptable extension.
-    expect($store(upv_htmlAsPng()))->toEndWith('.'.FileService::FALLBACK_EXTENSION)
-        ->and($store(upv_realUpload('<html><script></script></html>', 'page.html', 'text/html')))->toEndWith('.bin')
-        ->and($store(upv_svg()))->toEndWith('.bin')
-        ->and($store(upv_realUpload('<?php echo 1;', 'shell.php', 'image/png')))->toEndWith('.bin')
-        ->and($store(upv_png()))->toEndWith('.png')
-        ->and($store(UploadedFile::fake()->create('scan.pdf', 10, 'application/pdf')))->toEndWith('.pdf');
+    // Even if validation were bypassed: html, svg and php never land with a scriptable extension.
+    $html = $store(upv_htmlAsPng());
+    expect($html['name'])->toEndWith('.'.FileService::FALLBACK_EXTENSION)
+        ->and($html['mime'])->toBe('text/html') // the detected type, not the claimed image/png
+        ->and($store(upv_realUpload('<html><script></script></html>', 'page.html', 'text/html'))['name'])->toEndWith('.bin')
+        ->and($store(upv_svg())['name'])->toEndWith('.bin')
+        ->and($store(upv_php('shell.php'))['name'])->toEndWith('.bin')
+        ->and($store(upv_polyglotJpeg())['name'])->toEndWith('.jpg')
+        ->and($store(upv_png())['name'])->toEndWith('.png')
+        ->and($store(upv_pdf()))->toMatchArray(['mime' => 'application/pdf'])
+        ->and($store(upv_pdf())['name'])->toEndWith('.pdf');
 
-    foreach (Storage::disk('public')->allFiles('others') as $path) {
+    $stored = Storage::disk('public')->allFiles('others');
+    expect($stored)->toHaveCount(8);
+    foreach ($stored as $path) {
         expect(pathinfo($path, PATHINFO_EXTENSION))->toBeIn(array_merge(array_values(FileService::STORED_EXTENSIONS), ['bin']))
             ->not->toBeIn(['html', 'htm', 'svg', 'php', 'phtml', 'js', 'xml']);
     }

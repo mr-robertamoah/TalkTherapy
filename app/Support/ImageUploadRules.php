@@ -19,6 +19,9 @@ class ImageUploadRules
     // at the 10 MB limit the document uploads already use.
     public const ATTACHMENT_MAX_SIZE_KB = 10240;
 
+    // SCRUM-506 (security review): at most this many files in one request (PHP post_max_size=64M).
+    public const MAX_FILES = 10;
+
     public static function rules(): array
     {
         return [
@@ -45,7 +48,7 @@ class ImageUploadRules
     public static function attachments(string $key = 'files'): array
     {
         return [
-            $key => ['nullable', 'array'],
+            $key => ['nullable', 'array', 'max:'.self::MAX_FILES],
             $key.'.*' => self::attachmentRules(),
         ];
     }
