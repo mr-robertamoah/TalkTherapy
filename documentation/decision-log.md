@@ -16871,3 +16871,40 @@ A client can let counsellors offer to help a private individual therapy. **User 
   is for administrators reading content they don't take part in; there is no cheap per-counsellor one. Not added --
   follow-up idea: log preview reads (counsellor, therapy, time) if clients ever ask who looked at their therapy.
 - **Checks:** full Pest suite `--parallel` 5485 passed, 1 skipped (`OpenToOffersUiTest` now 17); JS tests 240 pass; production build; Pint `--test` on the touched PHP files.
+
+## SCRUM-502 -- a guardian whose date of birth is corrected to a minor stops covering their wards (2026-12-06)
+
+The follow-up to SCRUM-500's security re-check (L-B). Only an adult guardian counts (`Guardianship::scopeActive()`), but
+a date-of-birth change only ever checked whether the person themself became paused, so a guardian corrected to a minor
+left their wards without cover and nothing ran: no pause announced, no `CloseWardTherapiesToOffersAction`, no alerts.
+
+- **Where (judgment call): in `HandleGuardianLossAction::around()`, not `ApplyVerifiedDobAction`.** Every date-of-birth
+  path goes through `around()` (`ApplyVerifiedDobAction`, `ProfileController::update`, `UpdateUserAction`), so all three
+  are covered. In practice only the approval path can move a guardian across 18 (a user with a guardianship needs
+  approval, SCRUM-288 H1), but the other two cost nothing to cover.
+- **How: read each ward before and after the change, as the other paths do.** Before the change, `around()` takes
+  `Guardianship::lockedWardsOf()` (the one lock order: the person's row, then their wards in id order; the person's row is
+  already locked by then, so it adds no new order) and reads, with locking reads, whether each ward is paused. After it:
+  - newly paused -> `HandleGuardianLossAction::schedule()` (queued after the commit; `HandleGuardianLossJob` re-checks),
+    trigger `guardian_dob_changed` -- what `RemoveGuardianFromWardAction` does for a removal/suspension;
+  - paused before, not now (a correction back to an adult) -> `HandleGuardianRestoredAction::execute()` after the commit,
+    trigger `guardian_dob_changed` -- what the suspension expiry sweep does. A ward paused before for another reason that
+    is covered again anyway is told too: that is "paused no longer", the same as the sweep.
+  A before/after read was chosen over calling `RemoveGuardianFromWardAction` beforehand (which predicts with
+  `exceptGuardianIds`): `around()` doesn't know the new date before the change, and the read covers both directions with
+  the same exactly-once rule. No double handling: a change that doesn't flip a ward's state does nothing for it, and
+  repeated corrections are serialised by the row locks (tested).
+- **Also (judgment call): live group calls on that guardian's consent.** A guardian who stops counting also stops covering
+  a minor's group video consent (consents are checked against active guardians at read time). For a ward who stays
+  covered by another guardian, `RemovePersonFromLiveCallsAction::VIDEO_CONSENT_WITHDRAWN` runs after the commit
+  (rescued), exactly as `RemoveGuardianFromWardAction` does for a suspended guardian -- another guardian's consent keeps
+  them in. A ward who becomes paused gets the loss handling's own removal instead. The guardian's consents are not lapsed
+  (as for a suspension): a correction back to an adult makes them count again.
+- **Left as is:** a ward under a safeguarding exception isn't "paused", so (as SCRUM-500 M1 logged) the loss handling waits
+  until the exception ends; offers are refused meanwhile by the strict guardian rule.
+- **Tests.** New `tests/Feature/GuardianDobWardLossTest.php` (`gdw_` helpers, 7 tests): the ward with no other cover is
+  paused, offers switched off and pending offers closed, the ward told and their page broadcast; the jobs queued once per
+  newly paused ward (and once for the guardian themself, now an unguarded minor); a ward with another guardian
+  unaffected; the reverse correction resumes once; no double handling; no false "resumed"; the group-call consent case.
+  Five of the seven fail without the fix.
+- **Checks:** full Pest suite `--parallel` 5492 passed, 1 skipped; Pint `--test` on the three touched PHP files.

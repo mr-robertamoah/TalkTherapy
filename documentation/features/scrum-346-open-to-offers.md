@@ -130,7 +130,8 @@ See `documentation/seeded-data.md` for the rest.
    list no longer shows it, and any pending offer on it is closed. The minor can't turn it back on.
 
 ## Known limits and follow-ups
-- **SCRUM-502:** the follow-up filed from SCRUM-500's security re-check (L-B). See that ticket.
+- **SCRUM-502 (fixed):** a guardian whose date of birth is corrected to a minor stops counting; their wards with no
+  other guardian are now paused and their therapies closed to offers, as for any other guardian loss (decision log).
 - The counsellor's request row for an offer on a private therapy has no "View therapy" link (`canViewFor: false`),
   even while the counsellor could still open the preview. The preview is reached from the dashboard list's
   "View details".
