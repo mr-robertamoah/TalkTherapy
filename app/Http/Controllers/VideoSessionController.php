@@ -13,6 +13,7 @@ use App\Actions\Video\LowerHandAction;
 use App\Actions\Video\RaiseHandAction;
 use App\Actions\Video\RecordSpeakingActivityAction;
 use App\Actions\Video\RemoveParticipantFromVideoSessionAction;
+use App\Actions\Video\ResumeCarriedSpeakingGrantAction;
 use App\Actions\Video\RevokeSpeakingPermissionAction;
 use App\Exceptions\VideoConsentRequiredException;
 use App\Exceptions\VideoException;
@@ -195,6 +196,22 @@ class VideoSessionController extends Controller
             }
 
             return response()->json(['message' => 'Activity recorded.']);
+        } catch (Throwable $th) {
+            return $this->failure($th);
+        }
+    }
+
+    // SCRUM-497 (the user's decision D5): always self-service ($request->user() only). The member's browser asks for a
+    // floor an automatic rejoin carried once it has connected. Anyone not in the session, or a session that doesn't
+    // exist, gets the same no-op as a member with nothing to resume, so it says nothing about why.
+    public function resumeSpeaking(Request $request)
+    {
+        try {
+            $session = Session::find($request->route('sessionId'));
+
+            return response()->json($session && ! $session->isNotParticipant($request->user())
+                ? ResumeCarriedSpeakingGrantAction::new()->execute($session, $request->user())
+                : ResumeCarriedSpeakingGrantAction::NOTHING);
         } catch (Throwable $th) {
             return $this->failure($th);
         }

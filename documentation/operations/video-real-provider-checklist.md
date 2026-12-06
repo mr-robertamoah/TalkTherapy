@@ -59,8 +59,24 @@ SCRUM-488 to SCRUM-494, `documentation/operations/session-recording-providers.md
 - [ ] **`app-message.fromId` matches the tile** (SCRUM-460). With three people, throttle A: only
   A's tile (on B's and C's screens) gets "Video paused -- weak connection", never another.
 - [ ] **Provider reconnect keeps a speaking grant** (SCRUM-28 planning). A granted member's short
-  drop (under the provider's own reconnect window) keeps the floor; only an app-level rejoin makes
-  them raise a hand again (SCRUM-462).
+  drop (under the provider's own reconnect window) keeps the floor. Since SCRUM-497 an app-level rejoin keeps it too
+  (below); a reload, "Leave" or their own "Join video" makes them raise a hand again.
+- [ ] **A carried floor really comes back after connecting** (SCRUM-497, the user's decision D5). Give a member the
+  floor, cut their network for longer than Daily's own reconnect window so the app rejoins. The new meeting token is
+  receive-only (never `canSend`); once `joined-meeting` fires, the browser calls `sessions.video.speaking.resume` and the
+  server's `update-permissions` must let them unmute without a counsellor granting again. Check it applies to a
+  participant who connected a moment ago (no race with the connect), and that an anonymous member still can't turn the
+  camera on.
+- [ ] **`update-permissions` for a key that isn't connected** (SCRUM-497). What does Daily answer when the participant
+  key has no live participant (between a drop and the rejoin connecting, a resume sent too early, or after a mint
+  failure)? An error, a silent no-op, or does it apply when they connect? The idle sweep, a guardian's "watch only" and
+  a rejoin closing a floor it may not carry can all hit this; a failed mute leaves the grant open for the next sweep (or
+  takes a minor out), a failed resume closes the carried floor.
+- [ ] **A revoked or ejected member reuses an old token** (SCRUM-497 security review H2). Take a member's meeting token
+  from devtools, then revoke their floor / set a minor to "watch only" / remove them, and join the room directly with
+  that token outside the app (e.g. Daily's prebuilt page). Since D5 no member token is ever send-capable, so they must
+  only be able to watch -- and after a removal, note whether the token still gets them in at all (tokens last until the
+  session ends; shorter tokens are a follow-up).
 - [ ] **`update-permissions` is keyed by our user id** (from the SCRUM-320 spike; left open in the
   SCRUM-328 closeout): the
   grant/revoke above actually reaches the right participant.
@@ -141,6 +157,19 @@ SCRUM-488 to SCRUM-494, `documentation/operations/session-recording-providers.md
   labels. (A watch-only member never sends one; that is expected.)
 - [ ] **Presence-before-tile** (SCRUM-460). Join with a camera on and watch the others' screens:
   note whether a brief "Camera off" flashes before the tile arrives.
+- [ ] **A carried floor really comes back after connecting** (SCRUM-497, D5). As for Daily above: the rejoin's
+  attendee asks for Receive only; once the attendee has joined, the resume's `UpdateAttendeeCapabilities` lets them
+  unmute without a new grant; an anonymous member stays audio only.
+- [ ] **`CreateAttendee` is idempotent per ExternalUserId -- does it ignore the requested Capabilities?** (SCRUM-497.)
+  A rejoin asks for a Receive-only attendee with the same ExternalUserId (the participant key); if Chime hands back the
+  existing attendee unchanged, it keeps whatever it had. (a) A member with a carried floor would then publish before
+  resuming -- harmless, they hold the floor. (b) A member whose floor the rejoin closed (e.g. a minor's consent went down
+  to "watch only" without the live-call removal having run): since the SCRUM-497 review the rejoin mutes them at the
+  provider (`UpdateAttendeeCapabilities`) and takes them out if that fails -- confirm the mute lands on the reused
+  attendee.
+- [ ] **A revoked or ejected member reuses old attendee credentials** (SCRUM-497 security review H2). As for Daily
+  above: with a member's `JoinToken` from devtools, after a revoke / "watch only" / removal, join outside the app -- they
+  must only be able to watch (or, after a removal, not get in: `DeleteAttendee` should invalidate the token).
 - [ ] **Capacity counts people, not rows** (SCRUM-330). In a group call, have one person drop and
   rejoin several times; they must never be turned away as "maximum number of participants", and
   nobody else loses a place (the 25-person cap). The server side is covered by the SCRUM-330 cases

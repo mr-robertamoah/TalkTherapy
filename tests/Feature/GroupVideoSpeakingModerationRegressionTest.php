@@ -370,6 +370,42 @@ test('an unused grant is reverted at the provider by the idle sweep, while an ac
         ->and(gvrCanSendAtProvider($fake, $data['session'], $data['anonymousMember']))->toBe(['audio' => true, 'video' => false]);
 })->with('video providers');
 
+// SCRUM-497: the floor carried across an automatic rejoin. The rejoin's token is receive-only (the user's decision D5);
+// once connected, the browser asks for the floor back (resume) and the provider is told through the same capability
+// update a counsellor's grant uses. The Chime fake, like the real service, hands back the existing attendee unchanged on
+// a second CreateAttendee, so only Daily shows the receive-only rejoin itself; whether real Chime does that is a
+// live-sandbox question (documentation/operations/video-real-provider-checklist.md).
+test('a granted member\'s automatic rejoin joins receive-only, then resumes the floor at the provider, audio only for an anonymous member', function (string $provider) {
+    $fake = gvrFakeProvider($provider);
+    $data = gvrGroupCall();
+    gvrJoin($this, $data['session'], $data['counsellorA'])->assertOk();
+    $videoSessionId = gvrJoin($this, $data['session'], $data['member'])->assertOk()->json('videoSessionId');
+    gvrJoin($this, $data['session'], $data['anonymousMember'])->assertOk();
+    gvrPost($this, 'sessions.video.participants.grant_speaking', $data['session'], $data['counsellorA'], $data['member'])->assertOk();
+    gvrPost($this, 'sessions.video.participants.grant_speaking', $data['session'], $data['counsellorA'], $data['anonymousMember'])->assertOk();
+
+    foreach (['member', 'anonymousMember'] as $who) {
+        $this->actingAs($data[$who])->postJson(route('sessions.video.join', $data['session']->id), ['rejoin' => true, 'videoSessionId' => $videoSessionId])
+            ->assertOk()
+            ->assertJsonPath('participant.canSendAudio', false)
+            ->assertJsonPath('participant.speakingGrantCarried', true);
+
+        if ($provider === 'daily') {
+            expect(gvrCanSendAtProvider($fake, $data['session'], $data[$who]))->toBe(['audio' => false, 'video' => false]);
+        }
+
+        gvrPost($this, 'sessions.video.speaking.resume', $data['session'], $data[$who])->assertOk()->assertJsonPath('canSendAudio', true);
+    }
+
+    expect(gvrCanSendAtProvider($fake, $data['session'], $data['member']))->toBe(['audio' => true, 'video' => true])
+        ->and(gvrCanSendAtProvider($fake, $data['session'], $data['anonymousMember']))->toBe(['audio' => true, 'video' => false]);
+    $speakerKeys = gvrJoin($this, $data['session'], $data['counsellorB'])->assertOk()->json('participant.speakerKeys');
+    expect($speakerKeys)->toEqualCanonicalizing([
+        VideoParticipantKey::for($data['session']->id, $data['member']->id),
+        VideoParticipantKey::for($data['session']->id, $data['anonymousMember']->id),
+    ]);
+})->with('video providers');
+
 test('removing a participant clears their hand-raise and speaking grant and ejects them at the provider', function (string $provider) {
     $fake = gvrFakeProvider($provider);
     $data = gvrGroupCall();

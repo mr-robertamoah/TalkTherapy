@@ -49,7 +49,23 @@ class RevokeSpeakingPermissionAction extends Action
             $videoSession = $session->videoSessions()->whereNull('ended_at')->first();
             $liveParticipant = $videoSession?->activeParticipantFor($targetUserId);
 
+            if (! $videoSession) {
+                return;
+            }
+
+            // SCRUM-497 (review M2): not in the call right now (between a drop and their rejoin), but a grant of theirs may
+            // still be open on a closed row -- closed here, so a later rejoin has nothing to carry. Locally only: no live
+            // join to mute, and the rejoin's token is receive-only. Same answer either way, as for anyone not in the call.
             if (! $liveParticipant) {
+                VideoSessionSpeakingGrant::query()
+                    ->whereNull('revoked_at')
+                    ->whereIn('video_session_participant_id', $videoSession->participantRowsFor($targetUserId)->select('id'))
+                    ->update([
+                        'revoked_at' => now(),
+                        'revoked_by_user_id' => $actingUser->id,
+                        'revocation_reason' => SpeakingPermissionRevocationReasonEnum::manual->value,
+                    ]);
+
                 return;
             }
 
@@ -140,7 +156,7 @@ class RevokeSpeakingPermissionAction extends Action
                 return false;
             }
 
-            if ($idleCutoff && ($grant->last_activity_at ?? $grant->granted_at)->greaterThan($idleCutoff)) {
+            if ($idleCutoff && ! $grant->isIdleAt($idleCutoff)) {
                 return false;
             }
 
@@ -203,6 +219,11 @@ class RevokeSpeakingPermissionAction extends Action
                 SpeakingPermissionRevocationReasonEnum::participant_removed => true,
                 // SCRUM-329: the caller takes them out of the call instead (RemovePersonFromLiveCallsAction).
                 SpeakingPermissionRevocationReasonEnum::guardian_consent => false,
+                // SCRUM-497: never sent here -- the carry closes grants locally, with no provider call. Kept open if it
+                // ever is, the safe way round.
+                SpeakingPermissionRevocationReasonEnum::rejoined => false,
+                // SCRUM-497 (review M1): they left the call, so their microphone stops mattering, as for a removal.
+                SpeakingPermissionRevocationReasonEnum::left => true,
             };
         }
     }
