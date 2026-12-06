@@ -54,12 +54,13 @@ return [
             'to_pending' => 'You have received an assistance request for therapy with name: :name.',
             'to' => 'You received an assistance request for therapy with name: :name.',
         ],
-        // SCRUM-499: a counsellor's offer on a therapy that isn't public -- its name isn't shown.
+        // SCRUM-499: a counsellor's offer on a therapy that isn't public -- its name isn't shown. SCRUM-501: worded as the
+        // offer it always is (the private group lines' wording), now that private therapies can be open to offers.
         'therapy_private' => [
-            'from_pending' => 'You have sent an assistance request for a private therapy.',
-            'from' => 'You sent an assistance request for a private therapy.',
-            'to_pending' => 'You have received an assistance request for a private therapy.',
-            'to' => 'You received an assistance request for a private therapy.',
+            'from_pending' => 'You have offered to help with a private therapy.',
+            'from' => 'You offered to help with a private therapy.',
+            'to_pending' => 'A counsellor has offered to help with a private therapy.',
+            'to' => 'A counsellor offered to help with a private therapy.',
         ],
         // A counsellor's offer to help a group therapy, or its creator's invitation to a counsellor.
         'group_therapy' => [

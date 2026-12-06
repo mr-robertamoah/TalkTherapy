@@ -9,6 +9,8 @@ const props = defineProps({
   pendingSessionScheduleProposal: { default: null },
   canDeleteRecordingsNow: { type: Boolean, default: false },
   sessionRecordings: { type: Array, default: () => [] },
+  // SCRUM-501: 'offer' when the server sent a counsellor's preview of a private therapy open to offers.
+  preview: { default: null },
 });
 </script>
 
@@ -22,5 +24,6 @@ const props = defineProps({
     :pending-session-schedule-proposal="pendingSessionScheduleProposal"
     :can-delete-recordings-now="canDeleteRecordingsNow"
     :session-recordings="sessionRecordings"
+    :preview="preview"
   />
 </template>

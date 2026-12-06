@@ -15,6 +15,7 @@ import CounsellorVerificationStatusCard from '@/Components/CounsellorVerificatio
 import CommissionFreeNotice from '@/Components/CommissionFreeNotice.vue'
 import MiniTherapyComponent from '@/Components/MiniTherapyComponent.vue'
 import MiniGroupTherapyComponent from '@/Components/MiniGroupTherapyComponent.vue'
+import OpenToOffersSection from '@/Components/OpenToOffers/OpenToOffersSection.vue'
 import Alert from '@/Components/Alert.vue'
 import useAlert from '@/Composables/useAlert'
 
@@ -222,6 +223,9 @@ const more = 'text-sm font-medium text-blue-700 underline'
                     </template>
                 </div>
             </section>
+
+            <!-- SCRUM-501: private therapies open to offers (only while they may take on clients). -->
+            <OpenToOffersSection v-if="dashboard.openToOffers" :section="dashboard.openToOffers" />
         </div>
 
         <Alert :show="alertData.show" :type="alertData.type" :message="alertData.message" :time="alertData.time" @close="clearAlertData" />
