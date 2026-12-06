@@ -11,6 +11,7 @@ use App\DTOs\RequestResponseDTO;
 use App\Enums\RequestStatusEnum;
 use App\Enums\TherapyStatusEnum;
 use App\Exceptions\CounsellorException;
+use App\Exceptions\TherapyException;
 use App\Models\Counsellor;
 use App\Models\Request;
 use App\Models\Therapy;
@@ -62,6 +63,13 @@ class RespondToTherapyAssistanceRequestAction extends Action
             if ($response == RequestStatusEnum::accepted->value) {
                 $acceptedByClient = $therapy->addedby instanceof User && $therapy->addedby->is($requestResponseDTO->user);
                 EnsureMinorHasActiveGuardianAction::new()->execute($requestResponseDTO->user, $therapy, fresh: true, actsAsCounsellor: ! $acceptedByClient);
+
+                // SCRUM-500 (security re-check L-A): a counsellor's offer (open to offers) is accepted only while a minor
+                // client has an actual active guardian -- the offer rule's own (Therapy::acceptsOffersFrom()); a
+                // safeguarding exception doesn't stand in. Re-read under this lock. The generic refusal.
+                if ($request->isAssistanceOffer() && $therapy->addedby instanceof User && $therapy->addedby->lacksGuardianCover(fresh: true)) {
+                    throw TherapyException::notAllowed();
+                }
 
                 // SCRUM-31: the counsellor taking it on must be currently verified (declining stays
                 // allowed) -- a client accepting an offer is told it's the counsellor's.
