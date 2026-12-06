@@ -16760,3 +16760,27 @@ A client can let counsellors offer to help a private individual therapy. **User 
   that is an online (INPLACE) change, but it still waits for a metadata lock, so a long-running transaction on
   `therapies` at deploy time can hold it up to `lock_wait_timeout`. Run it outside peak use when released with a large
   batch of other migrations.
+
+#### SCRUM-500 security re-check, and user decision D7
+
+- **User decision D7 (2026-12-06): the guardian's "off" blocks public offers too.** While
+  `Therapy::offersBlockedByGuardian()` holds (the marker set, the client a minor):
+  - `Therapy::acceptsOffers()` is false even for a public therapy, so `acceptsOffersFrom()`, the offer endpoint and the
+    card follow (a blocked public therapy shows "view"; tested). The therapy stays publicly viewable. `acceptsOffers()`
+    now reads the client too (preloaded on lists; `isAdult()` is the date of birth, no query).
+  - The guardian's `PATCH .../open-to-offers` on a public therapy sets the marker and, because `acceptsOffers()` goes from
+    true to false, `CloseOpenOffersOnTherapyAction::ifNoLongerAccepted()` closes pending counsellor offers (invitations
+    untouched; tested).
+  - Making the therapy public is refused with `BLOCKED_BY_GUARDIAN`, reworded to cover both: "Your guardian has turned
+    offers off for this therapy, so it can't be opened to offers or made public. They can allow it again from the
+    therapy's page." Checked for whoever updates (an admin too): the block is about the therapy. In
+    `EnsureCanOpenTherapyToOffersAction`, under the update's lock.
+  - Lifting the block restores normal behaviour: a public therapy accepts offers again, nothing is turned on (tested).
+  - `scopeOpenToOffersFor()` also excludes a blocked therapy (marker null, or the client an adult) -- a private therapy
+    whose guardian switched off only the story stays open but blocked, and the scope now agrees with the predicate there.
+- **L-A:** `RespondToTherapyAssistanceRequestAction`, accepting a counsellor's offer (`Request::isAssistanceOffer()`), also
+  requires a minor client to have an actual active guardian (`lacksGuardianCover(fresh: true)`, under the existing
+  therapy lock), with the generic refusal. This closes the safeguarding-exception edge logged under M1: an offer still
+  pending when the last guardian went can't be accepted on the exception alone. Invitations (the client asking a
+  counsellor) keep the existing pause rule. Tested (refused with an exception, accepted once a guardian is linked).
+- **L-B:** not fixed here -- follow-up ticket filed.
