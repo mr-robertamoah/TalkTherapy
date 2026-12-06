@@ -436,15 +436,30 @@ Check every item before going live.
 
 ## Existing uploads (SCRUM-506)
 
-- [ ] Before launch, in every real environment that already has user uploads, check them for files that aren't
-  images (or, for chat attachments, audio/video). Until SCRUM-506, post, how-to step, report evidence and chat
-  uploads weren't validated, so anyone signed in could store HTML or SVG. The public ones (posts, how-to steps)
-  were served from the app's own origin. Look under `storage/app/public/others/` for anything not
-  `.jpg/.jpeg/.png/.webp/.gif`, e.g. `find storage/app/public/others -type f ! -iregex '.*\.\(jpe?g\|png\|webp\|gif\)'`,
-  and check the `files` table for rows whose `name` ends in `.html`, `.htm`, `.svg`, `.xml`, `.js`, `.php` or
-  `.phtml`. Delete each blob and its `files` row (and the `fileables` rows that point at it) after checking who
-  uploaded it. The private disks (`message_attachments`, `report_evidence`) were always streamed as sandboxed
-  downloads, so files there are lower risk, but check them the same way.
+- [ ] **Treat it as a possible compromise, not a clean-up.** Until SCRUM-506, post, how-to step, report evidence
+  and chat uploads weren't validated, and the stored extension came from the file's detected type. So a PHP file
+  was stored as `<hash>.php` under `storage/app/public/others/`. Any nginx that sends every `.php` URL to php-fpm
+  (as the dev config did) would then **run it** when someone requested `/storage/others/<hash>.php`. That makes any
+  `.php`, `.phtml` or `.phar` file under `storage/app/public` a possible **webshell**, and any `.html`, `.htm`,
+  `.svg`, `.xml` or `.js` file a possible **stored XSS** on the app's own origin. In every real environment that
+  already has uploads, before launch:
+  1. Find them:
+     `find storage/app -type f \( -iname '*.php' -o -iname '*.phtml' -o -iname '*.phar' -o -iname '*.html' -o -iname '*.htm' -o -iname '*.svg' -o -iname '*.xml' -o -iname '*.js' \) -ls`
+     (all of `storage/app`, the private disks included). Also check the `files` table for rows whose `name` ends in
+     one of those extensions.
+  2. **Before deleting anything**, search the nginx and proxy/load-balancer access logs (as far back as they go)
+     for requests to those files, for example `grep -E 'GET /storage/[^ ]*\.(php|phtml|phar)' access.log*`, plus
+     the `.html`/`.svg` names you found. **If any `.php`/`.phtml`/`.phar` request returned anything but 404, stop
+     and escalate it as a security incident.** Keep the files, the logs and the uploader's account for
+     investigation: code may have run as the PHP user, with the app's `.env` secrets.
+  3. If there were no such requests, keep a copy of each file and note who uploaded it (`files.addedby_*`). Then
+     delete the blob, its `files` row and the `fileables` rows that point at it.
+- [ ] The production nginx has the two SCRUM-506 rules from `docker/nginx/default.conf`: only `/index.php` goes to
+  php-fpm, and `location ^~ /storage/` serves uploads as static files only. Check it: request
+  `/storage/anything.php` and confirm a 404 from nginx, and `/storage/<an image>` and confirm the response has
+  `X-Content-Type-Options: nosniff`.
+- [ ] Upload limits: PHP `upload_max_filesize=12M` and `post_max_size=64M`, nginx `client_max_body_size 64m` (10 MB
+  a file, up to 10 files a request).
 
 ## The proxy
 
