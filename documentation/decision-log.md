@@ -16552,3 +16552,40 @@ A client can let counsellors offer to help a private individual therapy. **User 
   subject to the payment gate" used the counsellor's own offer on a private therapy -- the leak itself. It now uses a
   client's invitation (what still grants access) and asserts full access (`null`) rather than only "not a payment
   refusal". No other test relied on an offerer's access.
+
+#### SCRUM-499 review fixes
+
+- **Reviewer 1, N+1:** `GroupTherapy::isParticipant()` now ends with `membershipOf($user) !== null`, which reads a
+  preloaded `users` relation (one query otherwise, as before). Callers behave the same: `users` is only ever loaded
+  unconstrained (current members, `left_at` null, the same set the old `users()->exists()` queried), and no caller
+  writes a membership and then asks `isParticipant()` on an instance with `users` already loaded (leave and add go
+  through `allMemberships()` on a freshly locked row). `PreloadRequestListAction` also loads a therapy `for`'s
+  `addedby`. The new list test fails without the `isParticipant` change (19 vs 17 queries for 3 vs 1 offers).
+- **Reviewer 2, dead "View therapy":** `RequestResource` sends `canViewFor` (false exactly when the offer is masked);
+  `RequestBadge.vue` hides "View therapy" when it is false. No new styling.
+- **Reviewer 3:** a list-level test hits `requests.get` as the offering counsellor with 1 and then 3 private-group
+  offers (each group with a member), asserting masked `to`/`for`, `canViewFor: false` and an equal query count. The
+  first request of a test also records the visit, so it is a warm-up and not counted.
+- **Nits:** the double negative in `masksPrivateOfferFor()` is split into `isOfferRecipientOrParticipant()`; its comment
+  is trimmed; the `Counsellor::hasPendingInvitationFor()` comment says what it means, not who calls it; tests added for
+  a rejected offer staying masked and an accepted group offer unmasking.
+- **Security Low 2, the therapy's name:** a masked offer's `for` is now `{id, name: null, public: false}`; the badge
+  shows its own lines for it -- "You have sent an assistance request for a private therapy." and "You have offered to
+  help with a private group therapy." (`requests.badge.therapy_private.*`,
+  `requests.badge.group_therapy.offer_private_*`) -- rather than splicing a label into the "with name: ..." sentence,
+  which read badly. Done in the frontend because no resource translates server-side. This also covers SCRUM-346's
+  offers on private therapies: a counsellor offering on an "open to offers" therapy never gets its live name back from
+  their request row (TT-4.43b decides what the offer card itself shows).
+- **Security Low 1, existence oracle (pre-existing, fixed here):** the 1:1 and group pages answered a missing id with
+  `TherapyException::NOT_ALLOWED` ("You are not allowed to do that with this therapy.") and a private one with
+  "You are not allowed to access this therapy." (or "... group therapy."). `EnsureUserHasAccessToTherapyAction` now
+  refuses a missing therapy itself with the same message (`DENIED` / `GROUP_DENIED` constants) and status (422), and
+  `TherapyService::getTherapy` / `GroupTherapyService::getGroupTherapyPage` no longer call `EnsureTherapyExistsAction`
+  first (the page skips the invitation lookup when there is no group). Both still redirect home with the flash
+  message. Other endpoints that use `EnsureTherapyExistsAction` already give the same answer as their own refusal
+  (SCRUM-343) and are unchanged. No existing test asserted the old wording on these pages.
+- **Security Info 3:** a masked group offer's `to` is masked even when the creator is a counsellor (an explicit check in
+  `getTo()`, before the counsellor/user branches); the creator still sees themselves. `isMaskedTherapyClient()` is back
+  to the anonymous-therapy rule only, since the offer rule now has its own branch.
+- **Checks:** full Pest suite with `--parallel` 5422 passed, 1 skipped; Pint `--test` on the touched files; JS tests
+  (231 pass) and a production build after the `RequestBadge.vue` change.
