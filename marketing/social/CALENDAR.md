@@ -28,9 +28,9 @@ Status: `posted`, `ready` (rendered, reviewed), `planned`.
 
 | # | Date | Post | Visuals | Notes | Status |
 |---|---|---|---|---|---|
-| 001 | Sun 6 Dec | **What is TalkTherapy?** The intro: hard to say out loud, verified counsellors, talk your way, you stay in control, help now, organisations, early access 1 Feb | Graphics | `posts/001-intro.yml` | ready |
-| 003 | Tue 8 Dec | **Why we built TalkTherapy.** Finding someone to talk to shouldn't feel this hard; a safe, private place to start | Graphics | Founder's voice, short | planned |
-| 004 | Fri 11 Dec | **It's okay to talk.** Myth vs fact: talking to someone doesn't mean something is "wrong" with you | Graphics | Gentle, no statistics unless sourced | planned |
+| 001 | Sun 6 Dec | **What is TalkTherapy?** The intro: hard to say out loud, verified counsellors, talk your way, you stay in control, help now, organisations, early access 1 Feb | Graphics | `posts/001-intro.yml` | posted |
+| 003 | Tue 8 Dec | **Why we built TalkTherapy.** Finding someone to talk to shouldn't feel this hard; a safe, private place to start | Graphics | Founder's voice, short; `posts/003-why-we-built.yml` | ready |
+| 004 | Fri 11 Dec | **It's okay to talk.** Myth vs fact: talking to someone doesn't mean something is "wrong" with you | Graphics | Gentle, no statistics unless sourced; `posts/004-okay-to-talk.yml` | ready |
 | 005 | Tue 15 Dec | **Who you'll talk to.** Every counsellor is checked before they can take anyone on; verification is renewed | Graphics | Source: `scrum-31-counsellor-verification-renewal.md` | planned |
 | 006 | Fri 18 Dec | **Stay anonymous if you'd rather.** Your name stays hidden from others in your therapy if you choose | Graphics | Source: `scrum-71-anonymity-masking.md` | planned |
 | 007 | Tue 22 Dec | **When the holidays are hard.** It's okay if this season isn't joyful for you; you're not alone | Graphics | Include the emergency-number line | planned |
