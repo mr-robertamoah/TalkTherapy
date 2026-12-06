@@ -68,8 +68,9 @@ Setup (local only -- the fake is refused anywhere else):
 2. Optionally shorten the idle timeout to see the countdown sooner: `VIDEO_SPEAKING_GRANT_IDLE_TIMEOUT=90` (minimum
    30), then recreate php and queue again. The queue container runs the scheduler, which runs the idle sweep every
    minute.
-3. Use the Vite dev server (`http://localhost:8000` with the `vite` container running) -- `window.__ttFakeVideo` only
-   exists in a dev build.
+3. `window.__ttFakeVideo` only exists in a **development** build: a production `vite build` drops it. Use the Vite
+   dev server (`http://localhost:8000` with the `vite` container running), or, to QA from a build, build it as
+   `NODE_ENV=development vite build --mode development`.
 
 Two browser contexts (e.g. a normal and a private window):
 
@@ -108,10 +109,12 @@ Two browser contexts (e.g. a normal and a private window):
 
 ### What success looks like
 
-- **Member:** the green "You can speak now" panel is back, with "You were reconnected and can still speak. Unmute when
-  you're ready." The mic button is **muted** and the camera **off**, even though they were unmuted before the drop
-  (`__ttFakeVideo.state()` → `audioOn: false, videoOn: false`, and `canSend: { audio: true, video: true }` once the
-  resume's broadcast arrived). Unmuting works straight away -- no new "let speak" -- and the notice goes away.
+- **Member:** the green "You can speak now" panel is back, with "You were reconnected and can still speak." (next to
+  the usual "You are muted. Unmute when you're ready."). The mic button is **muted** and the camera **off**, even
+  though they were unmuted before the drop (`__ttFakeVideo.state()` → `audioOn: false, videoOn: false`). Before
+  unmuting, wait for `__ttFakeVideo.state().canSend.audio` to be `true` -- the fake only opens it when the resume's
+  grant broadcast arrives over Reverb, which can land a moment after the answer; unmuting before that is refused as a
+  media error. Then unmuting works -- no new "let speak" -- and the notice goes away.
 - **Member, idle countdown:** stay muted. With the default 300 s timeout the "Your permission to speak ends in Ns unless
   you unmute" warning appears in the last 60 s *of the original grant's clock* (counting the time before the drop), not
   5 minutes after the rejoin. When it reaches 0 the sweep ends the floor ("…because you stayed muted for a while. Raise
@@ -147,5 +150,13 @@ Two browser contexts (e.g. a normal and a private window):
   `audioVideoDidStart` -- see `documentation/operations/video-real-provider-checklist.md`.
 - Counsellors' "Speaking" list still shows a carried floor that hasn't been resumed yet (a moment between the rejoin and
   the resume) -- accepted in SCRUM-497.
+- **The server's 502 message isn't shown.** `ResumeCarriedSpeakingGrantAction::COULD_NOT_RESUME` is what the endpoint
+  says; the browser shows its own translated line (`video.speaking.floor_not_resumed`) instead. The two are worded
+  slightly differently and must say the same thing (a comment on the constant says so).
+- **A carried floor left behind when the rejoin gives up** (every attempt failed after one of them carried it, so the
+  browser sent no Leave): the grant stays open on that attempt's row until the idle sweep closes it -- at most the idle
+  timeout plus up to 60 s (the sweep runs every minute), muting at the provider. Until then counsellors still list the
+  member under "Speaking". Deliberately no "give-up Leave" (SCRUM-498 security review Low-2): the token was
+  receive-only, and the sweep already bounds it.
 - The rest of the call panel's text is still English-only (not yet moved to `lang/`); only this feature's two new
   notices are translated.

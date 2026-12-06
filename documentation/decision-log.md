@@ -16458,3 +16458,37 @@ SCRUM-494 review fixes (reviewer, security-engineer; the coordinator's browser Q
   resolving is its "joined", and its permission listener opens `canSend` on the resume's broadcast. Holding a member
   "away" for the revoke/minor cases uses the browser going offline (the rejoin waits for `online`); documented in the
   feature doc. A 502 can't be forced on the fake (accepted: node tests and Pest cover it).
+
+#### SCRUM-498 review fixes
+
+- **Browser QA (the coordinator, fake provider) passed:** one carried rejoin, one resume (`canSendAudio: true`,
+  remaining 288), back muted with the camera off, the notice shown, the counsellor still listing them; a revoke while
+  away gave `speakingGrantCarried: false`, no resume, "You are watching" with raise hand.
+- **Reviewer should-fix 1 / security Low-1 -- the idle clock when only the grant broadcast arrives.** `applyJoinState()`
+  now keeps the payload's `speakingGrantIdleRemaining` and the time it arrived (`pendingCarry`) until the resume has
+  answered. A grant broadcast while that is pending (the fresh-grant branch of `applyOwnSpeakingPermission()`), and the
+  floor-kept branch of `endCarriedFloor()` (answer lost or dropped, broadcast arrived), start the countdown from
+  `carriedIdleRemaining()` = max(0, remaining − elapsed) and show the carried notice -- never a full timeout. A real
+  answer still replaces it with the server's fresh figure.
+- **Should-fix 2:** the 502 notice is also announced in the live region.
+- **Should-fix 3:** `video.speaking.floor_carried` shortened to "You were reconnected and can still speak." -- the green
+  box already says "You are muted. Unmute when you're ready." (QA saw it twice).
+- **Nits:** 4 `resumeAnswerCurrent()` is revoke-only (the join counter check stays in the composable's
+  `stillThisJoin()`), tests updated; 5 `CARRIED_FLOOR_MEDIA` removed (the composable mutes and turns the camera off
+  directly, the rule in its comment), and a `joinMediaState` test pins that a carried rejoin -- receive-only until the
+  resume -- starts muted with the camera off even after an unmuted, on-camera drop; 6 the carried notice shows only
+  while still muted, once (`showFloorCarriedNotice()`), so a late answer after the person unmuted shows nothing;
+  7 / Info-2 the fire-and-forget `resumeCarriedFloor(token)` has `.catch(() => {})`; 8 testid
+  `video-floor-carried` → `video-speaking-notice-granted` (it shows any notice in the green box); 9 a comment on
+  `ResumeCarriedSpeakingGrantAction::COULD_NOT_RESUME` says the browser shows its own lang line and the two must agree
+  (wording not aligned: changing the server string isn't needed for anything the app shows); 10 that is in the feature
+  doc's Known limits; 11 the doc says to wait for `__ttFakeVideo.state().canSend.audio === true` before unmuting on the
+  fake.
+- **Security Low-2 -- no give-up Leave.** When every rejoin attempt fails after one carried the floor (no Leave is sent
+  for a carried attempt), the grant stays open on that row until the idle sweep closes it: at most the idle timeout plus
+  up to 60 s (the sweep's minute), muted at the provider. Until then counsellors still list the member under
+  "Speaking". Accepted, as the token was receive-only and the sweep bounds it; recorded in the feature doc.
+- **Info-3:** a short comment on the 409 retry's timer (not cleared by cancel/leave; harmless, the join check runs when
+  it fires).
+- **Docs:** the feature doc's QA steps say `__ttFakeVideo` exists only in a development build (the Vite dev server, or
+  `NODE_ENV=development vite build --mode development`).
