@@ -59,8 +59,16 @@ SCRUM-488 to SCRUM-494, `documentation/operations/session-recording-providers.md
 - [ ] **`app-message.fromId` matches the tile** (SCRUM-460). With three people, throttle A: only
   A's tile (on B's and C's screens) gets "Video paused -- weak connection", never another.
 - [ ] **Provider reconnect keeps a speaking grant** (SCRUM-28 planning). A granted member's short
-  drop (under the provider's own reconnect window) keeps the floor; only an app-level rejoin makes
-  them raise a hand again (SCRUM-462).
+  drop (under the provider's own reconnect window) keeps the floor. Since SCRUM-497 an app-level rejoin keeps it too
+  (below); a reload, "Leave" or their own "Join video" makes them raise a hand again.
+- [ ] **A rejoin's token really lets a carried speaker publish** (SCRUM-497). Give a member the floor, cut their
+  network for longer than Daily's own reconnect window so the app rejoins: the new meeting token is minted with
+  `canSend` (audio, and video unless anonymous) and they can unmute without a counsellor granting again; an anonymous
+  member can't turn the camera on.
+- [ ] **`update-permissions` for a key that isn't connected** (SCRUM-497). What does Daily answer when the participant
+  key has no live participant (between a drop and the rejoin connecting, or after a mint failure)? An error, a silent
+  no-op, or does it apply when they connect? The idle sweep and a guardian's "watch only" can hit this while a member
+  is rejoining; today a failure leaves the grant open for the next sweep (or takes a minor out).
 - [ ] **`update-permissions` is keyed by our user id** (from the SCRUM-320 spike; left open in the
   SCRUM-328 closeout): the
   grant/revoke above actually reaches the right participant.
@@ -141,6 +149,15 @@ SCRUM-488 to SCRUM-494, `documentation/operations/session-recording-providers.md
   labels. (A watch-only member never sends one; that is expected.)
 - [ ] **Presence-before-tile** (SCRUM-460). Join with a camera on and watch the others' screens:
   note whether a brief "Camera off" flashes before the tile arrives.
+- [ ] **A rejoin's attendee really lets a carried speaker publish** (SCRUM-497). As for Daily above: after an
+  app-level rejoin the member keeps the floor and can unmute without a new grant; an anonymous member stays audio only.
+- [ ] **`CreateAttendee` is idempotent per ExternalUserId -- does it ignore the requested Capabilities?** (SCRUM-497.)
+  A rejoin asks for an attendee with the same ExternalUserId (the participant key); if Chime hands back the existing
+  attendee unchanged, the Capabilities the rejoin asked for are ignored. Check both ways: (a) a member with the floor
+  rejoins -- still SendReceive (fine either way); (b) a member whose floor was closed by the rejoin itself (e.g. a
+  minor's consent went down to "watch only" without the live-call removal having run) rejoins asking for Receive --
+  if the old attendee still carries SendReceive, the rejoin must also call `UpdateAttendeeCapabilities` (or delete and
+  re-create the attendee). Until checked, (b) is a known gap for minors on Chime.
 - [ ] **Capacity counts people, not rows** (SCRUM-330). In a group call, have one person drop and
   rejoin several times; they must never be turned away as "maximum number of participants", and
   nobody else loses a place (the 25-person cap). The server side is covered by the SCRUM-330 cases

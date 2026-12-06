@@ -16249,3 +16249,60 @@ SCRUM-494 review fixes (reviewer, security-engineer; the coordinator's browser Q
   waits for the lock with `VideoJoinLock::run()` (the usual short wait) instead of skipping; a timeout there is logged
   as a failure by the existing per-grant catch, and the next run tries again. Bounded: at most 10 s per such grant.
 - **Security L2:** no change.
+
+### SCRUM-497 — carry the floor across an automatic rejoin (TT-3.3-follow-up-1b)
+
+- **Where:** `CarryForwardSpeakingGrantAction`, called by `JoinVideoSessionAction::currentOrNewVideoSessionAndJoin()`
+  inside its transaction, only when `rejoinVideoSessionId` is set, after `ensureRejoinAllowed()` and after the new
+  join row is opened (the carried grant needs it). The join already holds the person's `VideoJoinLock`; the action also
+  locks all of the person's participant rows in the call before reading their grants. No provider call in it.
+- **Schema:** `REJOINED` added to `revocation_reason` (down maps it to `MANUAL`), and a nullable self-referencing
+  `carried_from_grant_id` (`vssg_carried_from_fk`), so a floor kept across several rejoins traces back to the
+  counsellor's grant. `revokedAtProvider()` maps `rejoined` to "keep open" -- it's never sent there.
+- **The source** is the person's latest earlier row in the call (by `joined_at`, `id`), open or closed, and only its
+  open grant. After a mint failure that row is the failed join's (closed, its carried grant still open), so the next
+  rejoin carries it again.
+- **Carried:** the old grant closes as `REJOINED` (no `revoked_by`); the new one has the same `granted_by_user_id`,
+  `granted_at = now()`, and `last_activity_at` copied unchanged -- or, if the old grant had none, its `granted_at`
+  (judgment call: otherwise the new `granted_at` would restart the sweep's clock). Every other open grant of theirs in
+  the call also closes as `REJOINED`: the floor is the person's, and now sits on the new row. No broadcast: nothing the
+  call sees changed (same participant key, still speaking).
+- **Eligibility, re-checked under the lock, in this order (each a judgment call on the reason):**
+  - no longer a participant of the group -> all open grants close as `PARTICIPANT_REMOVED`, broadcast. The join checks
+    membership before its lock, so this is for a leave landing in between; normally the leave's own removal already
+    closed the floor and the join is refused.
+  - not a receive-only participant (became the creator or a counsellor) -> closed as `REJOINED`, **no** broadcast:
+    they speak by their role and the join mints them full rights, so telling the call "revoked" would be wrong.
+  - `EnsureMemberMayBeGrantedSpeakingAction::reason()` non-null (an under-18 without consent to speak, or anonymous)
+    -> all close as `GUARDIAN_CONSENT`, broadcast; `SpeakingPermissionChangedEvent` sends it as `MANUAL`, so the call
+    never learns they're a minor. The anonymous-minor case uses the same reason: it is the same minor rule, and the
+    reason is never shown. The join's cached speaking note is reused (computed under the lock now, and then used for the
+    payload).
+- **Not carried, and nothing closed (judgment call):** when the latest earlier row has no open grant (a second tab
+  joined after the one with the floor), or its grant is already past the idle cutoff (the sweep hasn't run yet). Those
+  grants stay open for SCRUM-496's backstop: the live row holds no grant, so the sweep (or a guardian's "watch only")
+  mutes the live join at the provider when it closes them. Closing them locally here would strand a still-connected
+  tab's send rights with no grant left for anyone to find. The design's "close any other open grants" is read as
+  applying when a grant was carried.
+- **Deliberate join:** unchanged -- no carry, and an old row's grant stays open for the same backstop (pinned by tests).
+- **Refused rejoins never reach the carry** (the transaction rolls back): after a removal the eject already closed the
+  floor and told the call; after the call ended its grants are inert (the sweep only looks at open calls, and the
+  ended call has no room) -- closing them would belong in `EndVideoSessionAction`, out of scope; after leaving the
+  group the leave's removal closed it.
+- **Token and payload:** a carried floor mints `receiveOnly: false` with `canSendVideo` from the join's own
+  `$withholdsCamera` (`allowsCameraFor`, re-read under the lock), so an anonymous member gets audio only; no
+  `updateParticipantCapabilities` after the join. In `participant`, `receiveOnly` stays true (the role);
+  `canSendAudio` true, `canSendVideo` = not withheld, `canRaiseHand` false, and a new `speakingGrantIdleRemaining`
+  (seconds, from the carried `last_activity_at`; null when nothing was carried, including every non-group join).
+  Counsellor `speakerKeys` already list the member (the latest open row holds the carried grant); tested.
+- **Broadcast timing:** after the join's transaction commits and before the token is minted, so a mint failure still
+  tells the call about a floor the rejoin closed.
+- **Accepted risk (Chime, minors):** a rejoin that closes a minor's floor itself (consent changed without the live-call
+  removal having run) closes it locally and mints a receive-only attendee -- but Chime's `CreateAttendee` may hand back
+  the existing attendee with its old SendReceive capabilities. The live-call removal normally runs at the moment of the
+  change and mutes at the provider, so this needs that path to have failed or been skipped. Added to the SCRUM-317
+  checklist with the other unknowns (token send rights on rejoin, Daily update-permissions for an unconnected key).
+- **Tests:** `tests/Feature/CarryForwardSpeakingGrantTest.php` (new), plus a both-provider case in
+  `GroupVideoSpeakingModerationRegressionTest.php`; two `SpeakingGrantJoinLockTest.php` cases that rejoined with a floor
+  now expect it carried (the backstop one uses a deliberate join instead); the join payload pin gains the new key.
+  No frontend change (SCRUM-498).
