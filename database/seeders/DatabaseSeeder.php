@@ -554,7 +554,7 @@ class DatabaseSeeder extends Seeder
         $therapy('Discovery Demo Therapy (matches)', true);
         $therapy('Discovery Demo Therapy (other)', false);
 
-        $this->createOpenToOffersDemoData($client, $person);
+        $this->createOpenToOffersDemoData($client, $person, $case);
 
         $group = function (string $name, array $attributes = []) use ($creator) {
             $addedby = $attributes['addedby'] ?? $creator;
@@ -601,9 +601,12 @@ class DatabaseSeeder extends Seeder
     // SCRUM-500 (TT-4.43b): private therapies for trying "open to offers" -- $client's one open to offers (the story shown
     // to offering counsellors) and one not; discovery_demo_minor (15) owns one open to offers, and discovery_demo_guardian
     // is their active guardian (the off switch). $person makes a seeded account (createDiscoveryDemoData's).
-    public function createOpenToOffersDemoData(User $client, callable $person): void
+    // SCRUM-501 (TT-4.43c): $case (discovery_demo_counsellor's) is attached to $client's open therapies, so they rank first
+    // and are labelled on that counsellor's "Open to offers" list; and $client's anonymous therapy open to offers keeps its
+    // background story hidden (the preview says so).
+    public function createOpenToOffersDemoData(User $client, callable $person, ?TherapyCase $case = null): void
     {
-        $private = fn (User $owner, string $name, bool $open) => $owner->addedTherapies()->create([
+        $private = fn (User $owner, string $name, bool $open, array $extra = []) => $owner->addedTherapies()->create([
             'name' => $name,
             'background_story' => 'Seeded private therapy (SCRUM-500).',
             'session_type' => 'ONCE',
@@ -616,9 +619,13 @@ class DatabaseSeeder extends Seeder
             'offers_show_story' => $open,
             'status' => TherapyStatusEnum::pending->value,
             'client_was_minor_at_creation' => ! $owner->isAdult(),
+            ...$extra,
         ]);
-        $private($client, 'Discovery Demo Therapy (open to offers)', true);
+        $matching = fn (Therapy $therapy) => $case ? $therapy->cases()->attach($case->id) : null;
+
+        $matching($private($client, 'Discovery Demo Therapy (open to offers)', true));
         $private($client, 'Discovery Demo Therapy (private, not open)', false);
+        $matching($private($client, 'Discovery Demo Therapy (anonymous, open to offers)', true, ['anonymous' => true, 'offers_show_story' => false]));
 
         $minor = $person('discovery_demo_minor', 'Minor', ['dob' => now()->subYears(15)->toDateString()]);
         $guardian = $person('discovery_demo_guardian', 'Guardian');
