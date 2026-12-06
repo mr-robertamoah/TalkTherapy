@@ -114,6 +114,6 @@ class SendSafetyFlagNoticeAction extends Action
             return [];
         }
 
-        return User::query()->whereIn('id', $client->activeGuardianships()->pluck('guardian_id'))->get()->all();
+        return $client->activeGuardianUsers()->get()->all();
     }
 }

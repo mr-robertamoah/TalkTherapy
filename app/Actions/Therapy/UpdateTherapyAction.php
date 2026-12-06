@@ -37,6 +37,9 @@ class UpdateTherapyAction extends Action
         $this->setValueOnData('anonymous', $createTherapyDTO);
         $this->setValueOnData('max_sessions', $createTherapyDTO, 'maxSessions');
         $this->setValueOnData('background_story', $createTherapyDTO, 'backgroundStory');
+        // SCRUM-500: turning it on is checked first (EnsureCanOpenTherapyToOffersAction, under the therapy lock).
+        $this->setValueOnData('open_to_offers', $createTherapyDTO, 'openToOffers');
+        $this->setValueOnData('offers_show_story', $createTherapyDTO, 'offersShowStory');
 
         $this->data['payment_data'] = $createTherapyDTO->therapy->payment_data;
 

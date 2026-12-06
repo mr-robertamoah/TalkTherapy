@@ -574,6 +574,35 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
         return $this;
     }
 
+    // SCRUM-500: fills the memos lacksGuardianCover() reads (administrator, active guardian) for many people at once -- a
+    // list asking Therapy::acceptsOffersFrom() per row (ResolveTherapyCardStateAction) runs at most two queries, whatever
+    // the page size. The same queries as the per-person methods, by ward. Adults are skipped: the rule answers them
+    // without a query. Every instance is primed, the same person loaded twice included (review nit 1); memos already
+    // filled are kept.
+    public static function primeGuardianCover(iterable $users): void
+    {
+        $minors = collect($users)->filter(fn ($user) => $user instanceof self && ! $user->isAdult())->values();
+
+        if ($minors->isEmpty()) {
+            return;
+        }
+
+        $ids = $minors->pluck('id')->unique()->values()->all();
+        $admins = Administrator::query()->whereIn('user_id', $ids)->pluck('user_id')->map(fn ($id) => (int) $id)->flip();
+        $guarded = Guardianship::query()->whereIn('ward_id', $ids)->active()->pluck('ward_id')->map(fn ($id) => (int) $id)->flip();
+
+        foreach ($minors as $minor) {
+            $minor->isAdminCache ??= $admins->has((int) $minor->id);
+            $minor->hasActiveGuardianCache ??= $guarded->has((int) $minor->id);
+        }
+    }
+
+    // SCRUM-500 (review nit 4): the accounts of this ward's guardians that count (activeGuardianships()).
+    public function activeGuardianUsers()
+    {
+        return self::query()->whereIn('id', $this->activeGuardianships()->select('guardianship.guardian_id'));
+    }
+
     public function wards()
     {
         return $this->hasMany(Guardianship::class, 'guardian_id');
@@ -900,6 +929,14 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
             ->whereDoesntHave('administrator')
             ->whereDoesntHave('guardians', fn ($q) => $q->active())
             ->whereDoesntHave('safeguardingExceptions', fn ($q) => $q->active());
+    }
+
+    // SCRUM-500 (review L1): 18 or over the way isAdult() counts it -- the negation of whereNotAdult(). NoOverflow, so on
+    // 29 February "18 years ago" is 28 February, not 1 March (someone born on 1 March isn't 18 until then).
+    public function scopeWhereAdult($query)
+    {
+        return $query->where(fn ($q) => $q->whereNotNull('dob')
+            ->whereDate('dob', '<=', now()->subYearsNoOverflow(18)->toDateString()));
     }
 
     // SCRUM-443: under 18 the way isAdult() counts it -- no date of birth, or born less than 18 years ago.

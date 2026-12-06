@@ -16589,3 +16589,198 @@ A client can let counsellors offer to help a private individual therapy. **User 
   to the anonymous-therapy rule only, since the offer rule now has its own branch.
 - **Checks:** full Pest suite with `--parallel` 5422 passed, 1 skipped; Pint `--test` on the touched files; JS tests
   (231 pass) and a production build after the `RequestBadge.vue` change.
+
+### SCRUM-500 (TT-4.43b) -- "open to offers": the setting, one offer rule, the guardian's switch, closing offers
+
+- **Columns.** `therapies.open_to_offers` and `therapies.offers_show_story` (booleans, default false), index
+  `(public, open_to_offers)` for the counsellor-side list. Migration `2026_12_22_100004_...`, named after the latest
+  existing timestamp as the ticket asked (the memory rule prefers today's date; the ticket's instruction won). Additive
+  and reversible (the index dropped before the columns). No env vars, no backfill: every existing therapy reads as
+  closed, as before. Both columns are in `Therapy::$hidden` so no raw model dump can carry them.
+- **One rule, split in two (judgment call).** `Therapy::acceptsOffers()` is the therapy's own state, from attributes
+  only: public or `open_to_offers`, not a help chat, no counsellor, not ended. `Therapy::acceptsOffersFrom(Counsellor)`
+  adds the rest: the client exists and isn't the counsellor's own account, `Counsellor::mayTakeOnClients()` (new:
+  `isVerified() && ! isSuspended()`, the yes/no behind `EnsureCounsellorMayTakeOnClientsAction` and
+  `EnsureCanActAsCounsellorAction`), and a minor client isn't paused for a missing guardian
+  (`User::isPausedForMissingGuardian()`, the SCRUM-288 rule). The split exists because "did this therapy stop accepting
+  offers" (what closes offers) is about the therapy alone.
+- **Minor and verified checks: in the predicate, no double queries (the ticket asked to decide).** Both are in
+  `acceptsOffersFrom()`, because the card and the SCRUM-501 list need the full answer. They are cheap there: the client's
+  guardian cover, administrator flag and safeguarding exception are memoised on the `User`, the counsellor's suspension on
+  their user, and verification is attributes. The existing guard steps stay, ahead of it, for their specific messages:
+  `sendAssistanceRequest` now runs `EnsureCanActAsCounsellorAction` (new for offers -- a counsellor suspended in the
+  counsellor scope could offer on a public therapy before) and `EnsureCounsellorMayTakeOnClientsAction` **before** the
+  authorization step. Both are about the counsellor themselves, so they reveal nothing about the therapy; the existing
+  lapsed-counsellor test still gets `NOT_VERIFIED`. The predicate then answers from the memos. Every therapy-side refusal
+  is the generic `TherapyException::NOT_ALLOWED`, the same as a missing therapy. Side effect: a counsellor offering on a
+  therapy that already has a counsellor now gets that generic message instead of "This therapy already has a counsellor."
+  (less said, which is fine).
+- **The minor rule differs on purpose between offering and opening (judgment call).** Offering uses the pause rule, so a
+  minor under a super administrator's safeguarding exception counts as covered (the exception is exactly "may act
+  without a guardian"). **Turning it on** needs an actual active guardian (`User::lacksGuardianCover()`, exceptions not
+  counted): the user's decision was "only with an active guardian, who is notified and can turn it off", and with an
+  exception there is nobody to tell. The SQL scope is strict too (an adult date of birth, or an active guardianship via
+  `Guardianship::scopeActive()`), so the list can only ever hide a therapy the predicate would accept, never show one it
+  wouldn't. Live `isAdult()` is used (the pause rule's own), not `client_was_minor_at_creation`.
+- **Where the rule is used.** `EnsureCanSendTherapyAssistanceRequestAction` (replacing `$therapy->public`), again under
+  the lock in `TherapyService::sendAssistanceRequest`, and `ResolveTherapyCardStateAction` (replacing its inline
+  public/no counsellor/not ended check). The card primes minor clients' guardian cover for the page in at most three
+  queries (`User::primeGuardianCover()`: administrators, active guardianships, safeguarding exceptions by ward, filling the
+  same memos the per-person methods use). The query-count test fails without the priming. Grep for other inline
+  `->public` checks used for offers: `RequestResource::masksPrivateOfferFor` keys masking on `public` (SCRUM-499, kept: a
+  private open therapy's offers stay masked, which is intended); the access/topic/session/message checks are about
+  reading, not offering. `GetPublicTherapyFeedAction` and the dashboard's "could help" list stay public-only (SCRUM-501
+  adds the private list from the new scope).
+- **`scopeOpenToOffersFor(Counsellor)`** (for SCRUM-501): private, open, not a help chat, no counsellor, not ended, not
+  the counsellor's own client account, a minor client with an active guardian; nothing at all for a counsellor who may
+  not take on clients now. Grouped, like `publicForOutsider`. A test checks it against the predicate row by row.
+- **Setting it.** `openToOffers` / `offersShowStory` (nullable booleans) on the create and update requests, the DTO and
+  both actions. `EnsureCanOpenTherapyToOffersAction` runs only when it is being turned on (unchanged resends are never
+  refused), on create and under the update's lock; it refuses a help chat, an ended therapy and a minor without an active
+  guardian with one message, "This therapy can't be opened to offers right now." Help chats are forced off structurally:
+  `CreateHelpChatAction` never sets it (default false), `EnsureCanUpdateTherapyAction` already refuses editing a help
+  chat, and the predicate excludes them anyway. `offers_show_story` is stored freely (no rule; the preview is
+  SCRUM-501). Setting `open_to_offers` on a public therapy is allowed and harmless (it keeps it open if made private).
+  Where a path already refuses earlier (a minor without a guardian can't create a therapy at all; a paused therapy's
+  settings can't change), those refusals still come first, unchanged.
+- **Guardian notice.** New `TherapyOpenedToOffersGuardianNotification` (database, plus mail when the email is verified;
+  queued, `afterCommit` -- the other guardian notices' pattern), sent to the client's **active** guardians when a minor's
+  therapy is opened (on create or update; resending "on" tells nobody again). It stores only `therapy_id` and names
+  neither the ward nor the therapy, so it needs no `WardRef` / account-closure entry. Always sent (listed with the other
+  guardian notices in `NotificationChoicesTest`). Sent directly rather than through `AlertGuardianAction`, which tells
+  every guardian on record (active or not) and gates on the creation-time snapshot: the guardians told should be the ones
+  who can turn it off.
+- **Guardian's off switch: a separate endpoint (the least coupled option).** `PATCH /therapies/{id}/open-to-offers`
+  (`therapies.open_to_offers.close`, in the web routes next to `strict-payment-gate`, throttled), with `openToOffers`
+  validated `declined`: `true` is a 422, so a guardian can never turn it on, and the service only ever writes `false` to
+  that one column directly (not through `UpdateTherapyAction`, whose partial-update payment-data handling has nothing to
+  do with this). A guardian branch in `updateTherapy` would have meant teaching `EnsureCanUpdateTherapyAction` about
+  guardians -- write access to every setting. Allowed: an **active** guardian of the client (`isActiveGuardianOf`), the
+  same people who are told; anyone else, a help chat and a missing id get `NOT_ALLOWED`. Listed as allowed in
+  `GuardianPauseEntryPointsTest` (a guardian acts, never the paused minor, and it only ever closes). `TherapyResource`
+  sends `openToOffers` / `offersShowStory` to the client, and to an active guardian while it is on; nobody else.
+- **Closing offers.** `CloseOpenOffersOnTherapyAction` marks pending counsellor offers (`Request::scopeWhereAssistanceOffer`,
+  new -- `isAssistanceOffer()` as a query for any counsellor; `scopeWhereAssistanceOfferFrom` now builds on it) as
+  `INCONSEQUENCIAL`, with `responded_at` and the reason "This therapy is no longer open to offers." No notification. The
+  client's invitations and already-answered offers are untouched. It overwrites `data` with the reason, as the accept
+  path's closing of the other requests does. Triggered whenever an update (by the client, an admin or the guardian's
+  switch) takes the therapy from `acceptsOffers()` to not: open turned off while private, or public made private while
+  not open. Getting a counsellor already closes every other pending request -- verified in
+  `RespondToTherapyAssistanceRequestAction` and `PerformTherapyCounsellorLinkAction`.
+- **Locks.** `updateTherapy` now always saves in a transaction under the therapy's row lock (it took a transaction only
+  on the anonymity path before). Order: the therapy row, then (anonymity only) the Session rows
+  (`VideoJoinLock::lockSessionRows`), then the request rows the close updates -- the order a group's update takes (group
+  row, then sessions) and the accept path takes (therapy, then requests). Nothing takes Session rows and then a therapy
+  row. `sendAssistanceRequest`'s offer branch now locks the therapy row **first**, then the counsellor's (it locked only
+  the counsellor's before) -- the accept path's order (therapy, request, counsellor) and a group offer's (group,
+  counsellor) -- both before any plain read, so the SCRUM-394 snapshot rule for the cap still holds. Under the lock the
+  rule is asked again on the locked row (`fresh`: the guardianships re-read as a locking read), so an offer racing a
+  switch-off is refused, never left pending. The daily cap still counts closed offers (every status); a test checks.
+- **Re-offers** follow the public rule unchanged: the pending-request guard (either direction) and the cap. A test
+  re-offers after a decline.
+- **Seed data.** `DatabaseSeeder::createOpenToOffersDemoData()`, called from `createDiscoveryDemoData()`:
+  `discovery_demo_client`'s "Discovery Demo Therapy (open to offers)" and "(private, not open)"; `discovery_demo_minor`
+  (15), with active guardian `discovery_demo_guardian`, and "Discovery Demo Minor Therapy (open to offers)". Listed in
+  `documentation/seeded-data.md`. A method of its own because `createDiscoveryDemoData()` can't run on SQLite (its
+  `session_type 'Once'` fails the CHECK constraint there; MySQL's enum compares case-insensitively), so the new part is
+  tested on its own.
+- **Not done here (SCRUM-501):** any UI, the counsellor's list of private open therapies (the scope is ready), and what
+  the offer preview shows (`offers_show_story` is stored, and sent to the client only).
+- **Tests.** New `tests/Feature/OpenToOffersTest.php` (`oto_` helpers, 29 tests). Changed: `GuardianPauseEntryPointsTest`
+  (the new route allowed) and `NotificationChoicesTest` (the new notice always sent).
+
+#### SCRUM-500 review fixes
+
+- **User decision D6 (2026-12-06): a guardian's "off" sticks.** New `therapies.offers_closed_by_guardian_at` (nullable
+  timestamp), folded into this branch's own migration (no environment had run it; the dev database hadn't). The guardian's
+  `PATCH /therapies/{id}/open-to-offers` sets it (kept if already set) along with whatever it turns off; while it is set
+  and the client is a minor (`Therapy::offersBlockedByGuardian()`), the client's turning on either `openToOffers` or
+  `offersShowStory` is refused with "Your guardian has turned offers off for this therapy. They can allow them again from
+  the therapy's page." (`EnsureCanOpenTherapyToOffersAction::BLOCKED_BY_GUARDIAN`). New
+  `DELETE /therapies/{id}/open-to-offers/guardian-block` (`therapies.open_to_offers.allow`, throttled, listed as allowed
+  in `GuardianPauseEntryPointsTest`) clears the marker only -- nothing is turned on, so a guardian still never opens the
+  ward's therapy; the minor may then, which tells the guardian. Once the client is an adult the marker is ignored (and
+  left in place: it is harmless and keeps the history). `TherapyResource` sends `offersClosedByGuardian` to the client and
+  the guardian. Seeded: "Discovery Demo Minor Therapy (offers off by guardian)".
+- **M1, losing a guardian switches offers off.** New `CloseWardTherapiesToOffersAction`: every therapy of the ward with
+  either setting on gets both switched off and pending offers closed (`CloseOpenOffersOnTherapyAction`), each under its own
+  therapy row lock. It runs first in `HandleGuardianLossAction::execute()` (best effort like its other steps, logged as
+  `therapies_closed_to_offers`), which every loss path reaches: a guardian removed, deleted or suspended
+  (`RemoveGuardianFromWardAction`), a safeguarding exception ending, and a date-of-birth change (`around()`) making the
+  client a minor without a guardian. It does not set the guardian marker (nobody chose to block). Restoring or re-linking a
+  guardian leaves it off; the minor turning it on again tells the guardians then, so a new guardian is never left
+  unaware (tested: remove, restore, re-link, re-open). **Known edge, logged:** a minor who loses their last guardian while a
+  safeguarding exception is in force isn't "paused", so the loss handling waits until the exception ends; meanwhile I1
+  below already refuses every offer and every turn-on, but the flag and any pending offers stay until then.
+- **I1, strict guardian rule for offers.** `acceptsOffersFrom()` now needs an actual active guardian
+  (`User::lacksGuardianCover()`), not the pause rule: a safeguarding exception no longer stands in. Predicate and scope now
+  agree; the scope also counts an administrator minor as covered (`orWhereHas('administrator')`, as `lacksGuardianCover()`
+  does), which closes the last gap. `User::primeGuardianCover()` drops the safeguarding-exception query (at most two
+  queries now). This reverses the first round's "the minor rule differs on purpose" entry above.
+- **M2, only the client turns settings on.** `EnsureCanOpenTherapyToOffersAction` refuses turning on `openToOffers` or
+  `offersShowStory` by anyone but the client (an administrator, who can edit a therapy, included) with
+  `TherapyException::NOT_ALLOWED`. Turning off stays open to whoever may update the therapy.
+- **L1, leap day.** New `User::scopeWhereAdult()` (the negation of `whereNotAdult()`, `subYearsNoOverflow(18)`, by date),
+  used by the open-to-offers scope and by `Guardianship::scopeActive()` (which used `subYears(18)->endOfDay()`: on 29
+  February that is 1 March, so someone born on 1 March counted as adult a day early). Test frozen on 2028-02-29 for both
+  a client and a guardian, against `isAdult()`.
+- **L2, the race on turnsOn.** Whether to tell the guardians is decided inside the locked transaction, after `refresh()`,
+  and returned with the therapy (`[$therapy, $tellGuardians]`); covers reviewer nit 2.
+- **L3, existence oracle.** `sendAssistanceRequest` runs the counsellor-standing checks (`EnsureCanActAsCounsellorAction`,
+  `EnsureCounsellorMayTakeOnClientsAction`) before `EnsureTherapyExistsAction`, so an unverified or suspended counsellor
+  gets the same answer for a missing id as for a real one (tested).
+- **L4, the guardian branch only while the client is a minor.** The guardian endpoints and `TherapyResource`'s guardian
+  branch require `! $client->isAdult()`. The resource now gives an active guardian of a minor client the settings
+  whether on or off (they need them for the switches and the block); first round showed them only while on.
+- **L5, guardians and the story (choice: same endpoint, same marker).** The guardian's `PATCH` takes `openToOffers`
+  and/or `offersShowStory`, each validated `declined` when sent and at least one required; either sets the D6 marker,
+  which then blocks turning either back on -- one block, simplest to explain. The notice is also sent when a minor turns
+  the story on while the therapy is privately open; it stores `shows_story` (a boolean, no free text) and says so.
+- **I3, a guardian can't offer to their own ward.** `acceptsOffersFrom()` refuses a counsellor whose user is a guardian of
+  the client (any guardianship row, `User::wardIds()`, memoised per counsellor -- no per-row query on the card); the
+  scope excludes them with `whereDoesntHave('guardians', guardian_id = the counsellor's user)`.
+- **I2 (logged only):** the SCRUM-501 frontend sends `openToOffers` / `offersShowStory` only when they change, so an
+  unrelated edit never re-runs the turn-on checks or the D6 refusal.
+- **Reviewer should-fix 1:** the scope/predicate agreement test adds the counsellor's own therapy, no date of birth, a
+  client turning 18 today (and one turning 18 tomorrow), a counsellor-scope-suspended counsellor, an administrator minor,
+  a minor under a safeguarding exception, and the counsellor's own ward. No gap remains.
+- **Reviewer should-fix 2:** offering on a therapy whose minor client is paused for a missing guardian now gets the generic
+  `NOT_ALLOWED` (the predicate refuses before `EnsureMinorHasActiveGuardianAction`'s specific message); asserted in "a minor
+  with an active guardian can be offered on; one without is refused".
+- **Reviewer should-fix 3:** `EnsureCanSendTherapyAssistanceRequestAction`'s docblock rewritten around the current rule.
+- **Nits.** 1: `primeGuardianCover()` primes every instance (the same person loaded twice included; tested with no
+  queries). 3: the guardian notice goes only when the therapy becomes privately open and still waiting for a counsellor
+  (`Therapy::isPrivatelyOpenToOffers()` + `acceptsOffers()`), or the story is turned on while it is -- not when a public
+  therapy stores the flag (if it is later made private, that is when they are told); turning it on is refused for a
+  therapy that already has a counsellor. 4: `User::activeGuardianUsers()`, used by the notice and by
+  `SendSafetyFlagNoticeAction`. 6: `CloseOpenOffersOnTherapyAction` reads the offer ids, then updates by key (still
+  pending); it gained `ifNoLongerAccepted()`, used by every caller. 7: `EndTherapyAction` ends a 1:1 therapy under its row
+  lock and closes pending offers (groups unchanged). 8: skipped as asked.
+- **Devops (release-level context, no change):** the migration adds two columns and an index to `therapies`; on MySQL 8
+  that is an online (INPLACE) change, but it still waits for a metadata lock, so a long-running transaction on
+  `therapies` at deploy time can hold it up to `lock_wait_timeout`. Run it outside peak use when released with a large
+  batch of other migrations.
+
+#### SCRUM-500 security re-check, and user decision D7
+
+- **User decision D7 (2026-12-06): the guardian's "off" blocks public offers too.** While
+  `Therapy::offersBlockedByGuardian()` holds (the marker set, the client a minor):
+  - `Therapy::acceptsOffers()` is false even for a public therapy, so `acceptsOffersFrom()`, the offer endpoint and the
+    card follow (a blocked public therapy shows "view"; tested). The therapy stays publicly viewable. `acceptsOffers()`
+    now reads the client too (preloaded on lists; `isAdult()` is the date of birth, no query).
+  - The guardian's `PATCH .../open-to-offers` on a public therapy sets the marker and, because `acceptsOffers()` goes from
+    true to false, `CloseOpenOffersOnTherapyAction::ifNoLongerAccepted()` closes pending counsellor offers (invitations
+    untouched; tested).
+  - Making the therapy public is refused with `BLOCKED_BY_GUARDIAN`, reworded to cover both: "Your guardian has turned
+    offers off for this therapy, so it can't be opened to offers or made public. They can allow it again from the
+    therapy's page." Checked for whoever updates (an admin too): the block is about the therapy. In
+    `EnsureCanOpenTherapyToOffersAction`, under the update's lock.
+  - Lifting the block restores normal behaviour: a public therapy accepts offers again, nothing is turned on (tested).
+  - `scopeOpenToOffersFor()` also excludes a blocked therapy (marker null, or the client an adult) -- a private therapy
+    whose guardian switched off only the story stays open but blocked, and the scope now agrees with the predicate there.
+- **L-A:** `RespondToTherapyAssistanceRequestAction`, accepting a counsellor's offer (`Request::isAssistanceOffer()`), also
+  requires a minor client to have an actual active guardian (`lacksGuardianCover(fresh: true)`, under the existing
+  therapy lock), with the generic refusal. This closes the safeguarding-exception edge logged under M1: an offer still
+  pending when the last guardian went can't be accepted on the exception alone. Invitations (the client asking a
+  counsellor) keep the existing pause rule. Tested (refused with an exception, accepted once a guardian is linked).
+- **L-B:** not fixed here -- follow-up ticket filed.

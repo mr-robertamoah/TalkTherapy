@@ -142,6 +142,32 @@ class TherapyResource extends JsonResource
                 true,
             ),
             'safeguardingExceptionMaxDays' => $this->when($pause['client'] === true, SafeguardingException::MAX_DAYS),
+            // SCRUM-500 (TT-4.43b): the client's offer settings -- only for the client, and for an active guardian of a
+            // client who is a minor (their switches; review L4). Nobody else learns a private therapy is open to offers
+            // here. offersClosedByGuardian (review D6): the guardian's block is on (the minor can't turn them on).
+            ...$this->offerSettingsFor($user),
+        ];
+    }
+
+    private function offerSettingsFor(?User $user): array
+    {
+        $client = $this->addedby;
+
+        if (! $user || ! $client instanceof User) {
+            return [];
+        }
+
+        $isClient = $client->is($user);
+        $isGuardian = ! $isClient && ! $this->isHelpChat() && ! $client->isAdult() && $user->isActiveGuardianOf($client);
+
+        if (! $isClient && ! $isGuardian) {
+            return [];
+        }
+
+        return [
+            'openToOffers' => (bool) $this->open_to_offers,
+            'offersShowStory' => (bool) $this->offers_show_story,
+            'offersClosedByGuardian' => $this->offersBlockedByGuardian(),
         ];
     }
 

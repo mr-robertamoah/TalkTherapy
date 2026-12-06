@@ -9,11 +9,13 @@ use App\Actions\GroupTherapy\EnsureGroupTherapyCanBecomeAnonymousAction;
 use App\Actions\Guardianship\EnsureMinorHasActiveGuardianAction;
 use App\Actions\Request\SendTherapyAssistanceRequestAction;
 use App\Actions\Suspension\EnsureCanActAsCounsellorAction;
+use App\Actions\Therapy\CloseOpenOffersOnTherapyAction;
 use App\Actions\Therapy\CreateTherapyAction;
 use App\Actions\Therapy\DeleteTherapyAction;
 use App\Actions\Therapy\EndTherapyAction;
 use App\Actions\Therapy\EnsureCanCreateTherapyAction;
 use App\Actions\Therapy\EnsureCanEndTherapyAction;
+use App\Actions\Therapy\EnsureCanOpenTherapyToOffersAction;
 use App\Actions\Therapy\EnsureCanSendTherapyAssistanceRequestAction;
 use App\Actions\Therapy\EnsureCanSetStrictPaymentGateAction;
 use App\Actions\Therapy\EnsureCanUpdateTherapyAction;
@@ -38,14 +40,17 @@ use App\DTOs\GetTherapyDTO;
 use App\DTOs\GuardianAlertDTO;
 use App\DTOs\TherapyAssistanceRequestDTO;
 use App\Enums\PaginationEnum;
+use App\Exceptions\TherapyException;
 use App\Models\AdminContentAccess;
 use App\Models\Therapy;
 use App\Models\User;
 use App\Notifications\TherapyCreatedNotification;
+use App\Notifications\TherapyOpenedToOffersGuardianNotification;
 use App\Support\PreferenceMatch;
 use App\Support\PreferenceRanking;
 use App\Support\VideoJoinLock;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 
 class TherapyService extends Service
 {
@@ -56,6 +61,9 @@ class TherapyService extends Service
         EnsureCanCreateTherapyAction::new()->execute($createTherapyDTO->user);
 
         EnsureTherapyDataIsValidAction::new()->execute($createTherapyDTO);
+
+        // SCRUM-500: opening it to offers at creation (a minor needs an active guardian).
+        EnsureCanOpenTherapyToOffersAction::new()->execute($createTherapyDTO);
 
         // SCRUM-359: before anything is created (the request to them is refused too, later).
         EnsureCanActAsCounsellorAction::new()->execute($createTherapyDTO->counsellor, asTarget: true);
@@ -83,6 +91,10 @@ class TherapyService extends Service
             ])
         );
 
+        if ($this->guardianNoticeDue($therapy, false, false)) {
+            $this->tellGuardiansOpenedToOffers($therapy);
+        }
+
         return $therapy;
     }
 
@@ -99,20 +111,126 @@ class TherapyService extends Service
 
         EnsureTherapyDataIsValidAction::new()->execute($createTherapyDTO);
 
-        // SCRUM-334 (security review): the same rule and lock as a group -- no turning anonymity on while
-        // a video call is live, decided under the Session-row lock a join takes (see
-        // GroupTherapyService::updateGroupTherapy).
-        if ($createTherapyDTO->anonymous) {
-            return DB::transaction(function () use ($createTherapyDTO) {
-                VideoJoinLock::lockSessionRows($createTherapyDTO->therapy);
+        // SCRUM-500: saved under the therapy's row lock -- the lock a counsellor's offer re-checks under
+        // (sendAssistanceRequest) -- so turning offers off (or making a public therapy private) and an offer sent at
+        // the same moment can't leave that offer pending. Lock order: the therapy row, then (SCRUM-334) its Session
+        // rows, the order a group's update takes (GroupTherapyService::updateGroupTherapy); then the request rows.
+        // Whether the guardians are told is decided inside, from the locked row (review L2), and sent after commit.
+        [$therapy, $tellGuardians] = DB::transaction(function () use ($createTherapyDTO) {
+            $therapy = $createTherapyDTO->therapy;
+            Therapy::query()->lockForUpdate()->findOrFail($therapy->id, ['id']);
 
-                EnsureGroupTherapyCanBecomeAnonymousAction::new()->execute($createTherapyDTO->therapy->refresh(), $createTherapyDTO->anonymous);
+            // SCRUM-334 (security review): the same rule and lock as a group -- no turning anonymity on while
+            // a video call is live, decided under the Session-row lock a join takes.
+            if ($createTherapyDTO->anonymous) {
+                VideoJoinLock::lockSessionRows($therapy);
+            }
 
-                return UpdateTherapyAction::new()->execute($createTherapyDTO);
-            });
+            $therapy->refresh();
+
+            if ($createTherapyDTO->anonymous) {
+                EnsureGroupTherapyCanBecomeAnonymousAction::new()->execute($therapy, $createTherapyDTO->anonymous);
+            }
+
+            EnsureCanOpenTherapyToOffersAction::new()->execute($createTherapyDTO, fresh: true);
+
+            $acceptedOffers = $therapy->acceptsOffers();
+            $wasPrivatelyOpen = $therapy->isPrivatelyOpenToOffers();
+            $hadStory = (bool) $therapy->offers_show_story;
+
+            $therapy = UpdateTherapyAction::new()->execute($createTherapyDTO);
+            CloseOpenOffersOnTherapyAction::new()->ifNoLongerAccepted($therapy, $acceptedOffers);
+
+            return [$therapy, $this->guardianNoticeDue($therapy, $wasPrivatelyOpen, $hadStory)];
+        });
+
+        if ($tellGuardians) {
+            $this->tellGuardiansOpenedToOffers($therapy);
         }
 
-        return UpdateTherapyAction::new()->execute($createTherapyDTO);
+        return $therapy;
+    }
+
+    // SCRUM-500 (TT-4.43b): a minor client's active guardian turns "open to offers" and/or "show the story" off -- off
+    // only, never on (the request validates false, and only false is ever written here). Review D6 (the user's decision):
+    // it also marks the therapy (offers_closed_by_guardian_at), so the minor can't turn either back on until the guardian
+    // allows it (allowOffersAsGuardian()). Kept apart from updateTherapy(), like updateStrictPaymentGate():
+    // EnsureCanUpdateTherapyAction would hand a guardian every other setting. Under the therapy lock, like updateTherapy().
+    public function closeToOffersAsGuardian(CreateTherapyDTO $createTherapyDTO)
+    {
+        $therapy = $this->ensureGuardianOfMinorClient($createTherapyDTO);
+
+        return DB::transaction(function () use ($therapy, $createTherapyDTO) {
+            Therapy::query()->lockForUpdate()->findOrFail($therapy->id, ['id']);
+            $therapy->refresh();
+
+            $acceptedOffers = $therapy->acceptsOffers();
+            $therapy->update(array_filter([
+                'open_to_offers' => $createTherapyDTO->openToOffers === false ? false : null,
+                'offers_show_story' => $createTherapyDTO->offersShowStory === false ? false : null,
+            ], fn ($value) => ! is_null($value)) + ['offers_closed_by_guardian_at' => $therapy->offers_closed_by_guardian_at ?? now()]);
+            CloseOpenOffersOnTherapyAction::new()->ifNoLongerAccepted($therapy, $acceptedOffers);
+
+            return $therapy;
+        });
+    }
+
+    // SCRUM-500 (review D6): the guardian lifts their block -- the minor may turn offers (and the story) on again. Nothing
+    // is turned on here: a guardian never opens their ward's therapy to offers.
+    public function allowOffersAsGuardian(CreateTherapyDTO $createTherapyDTO)
+    {
+        $therapy = $this->ensureGuardianOfMinorClient($createTherapyDTO);
+
+        return DB::transaction(function () use ($therapy) {
+            Therapy::query()->lockForUpdate()->findOrFail($therapy->id, ['id']);
+            $therapy->refresh();
+            $therapy->update(['offers_closed_by_guardian_at' => null]);
+
+            return $therapy;
+        });
+    }
+
+    // SCRUM-500: the guardian's switches are for an active guardian of a client who is a minor now (review L4); a missing
+    // therapy, a help chat and anyone else get the same refusal.
+    private function ensureGuardianOfMinorClient(CreateTherapyDTO $createTherapyDTO): Therapy
+    {
+        EnsureTherapyExistsAction::new()->execute($createTherapyDTO);
+
+        $therapy = $createTherapyDTO->therapy;
+        $client = $therapy->addedby;
+
+        if ($therapy->isHelpChat() || ! $client instanceof User || $client->isAdult() || ! $createTherapyDTO->user->isActiveGuardianOf($client)) {
+            throw TherapyException::notAllowed();
+        }
+
+        return $therapy;
+    }
+
+    // SCRUM-500 (review nit 3, L5): the guardians are told when the therapy becomes open to offers in a way that matters
+    // (private, open, still waiting for a counsellor), or when the story is turned on while it is -- not when a public
+    // therapy, or one that already has a counsellor, merely stores the flag.
+    private function guardianNoticeDue(Therapy $after, bool $wasPrivatelyOpen, bool $hadStory): bool
+    {
+        return $after->isPrivatelyOpenToOffers()
+            && $after->acceptsOffers()
+            && (! $wasPrivatelyOpen || ($after->offers_show_story && ! $hadStory));
+    }
+
+    // SCRUM-500 (the user's decision): a minor's guardians are told -- the active ones (who can turn it off). Sent after
+    // commit (the notification's afterCommit). Nothing for an adult.
+    private function tellGuardiansOpenedToOffers(Therapy $therapy): void
+    {
+        $client = $therapy->addedby;
+
+        if (! $client instanceof User || $client->isAdult()) {
+            return;
+        }
+
+        $guardians = $client->activeGuardianUsers()->get();
+
+        if ($guardians->isNotEmpty()) {
+            Notification::send($guardians, new TherapyOpenedToOffersGuardianNotification($therapy));
+        }
     }
 
     // SCRUM-221/TT-7.5a: a separate, narrow entry point for the strict-payment-gate toggle,
@@ -207,6 +325,18 @@ class TherapyService extends Service
 
     public function sendAssistanceRequest(AssistTherapyDTO $assistTherapyDTO)
     {
+        $isClient = (bool) $assistTherapyDTO->therapy?->isUser($assistTherapyDTO->user);
+        $offering = $isClient ? null : $assistTherapyDTO->user->counsellor;
+
+        // SCRUM-500: a counsellor offering is told first about their own standing (suspended, SCRUM-359; not currently
+        // verified, SCRUM-31) -- about themselves, so it reveals nothing about the therapy. Before the existence check
+        // (review L3), so a missing id and a private one get the same answer. The offer rule
+        // (Therapy::acceptsOffersFrom()) asks both again from the memoised answers, and refuses generically.
+        if ($offering) {
+            EnsureCanActAsCounsellorAction::new()->execute($offering);
+            EnsureCounsellorMayTakeOnClientsAction::new()->execute($offering);
+        }
+
         EnsureTherapyExistsAction::new()->execute($assistTherapyDTO);
 
         EnsureCanSendTherapyAssistanceRequestAction::new()->execute($assistTherapyDTO);
@@ -216,7 +346,7 @@ class TherapyService extends Service
 
         EnsureTherapyHasNoAssistanceAction::new()->execute($assistTherapyDTO);
 
-        if ($assistTherapyDTO->therapy->isUser($assistTherapyDTO->user)) {
+        if ($isClient) {
 
             EnsureIsNotACounsellorAction::new()->execute($assistTherapyDTO);
 
@@ -242,20 +372,27 @@ class TherapyService extends Service
 
         EnsureIsCounsellorAction::new()->execute($assistTherapyDTO);
 
-        EnsureCounsellorMayTakeOnClientsAction::new()->execute($assistTherapyDTO->user->counsellor);
-
-        // SCRUM-394: the cap check and the new request together, under the counsellor's lock (a hard cap) --
-        // taken first, before any read; the pending check inside too, so a double submit sends one.
+        // SCRUM-394: the cap check and the new request together, under the counsellor's lock (a hard cap); the pending
+        // check inside too, so a double submit sends one.
+        // SCRUM-500: the therapy's row first (the accept path's order -- therapy, then counsellor -- and a group
+        // offer's), then the counsellor's, both before any plain read. The offer rule is asked again on the locked row:
+        // a therapy turned away from offers meanwhile (updateTherapy closes pending offers under this lock) refuses.
         DB::transaction(function () use ($assistTherapyDTO) {
+            $therapy = Therapy::query()->lockForUpdate()->findOrFail($assistTherapyDTO->therapy->id);
             EnsureCounsellorOfferCapAction::lockCounsellor($assistTherapyDTO->user->counsellor);
+
+            if (! $therapy->acceptsOffersFrom($assistTherapyDTO->user->counsellor, fresh: true)) {
+                throw TherapyException::notAllowed();
+            }
+
             EnsureThereIsNoPendingRequestForCounsellorAction::new()->execute($assistTherapyDTO);
             EnsureCounsellorOfferCapAction::new()->execute($assistTherapyDTO->user->counsellor);
 
             SendTherapyAssistanceRequestAction::new()->execute(
                 TherapyAssistanceRequestDTO::new()->fromArray([
                     'from' => $assistTherapyDTO->user->counsellor,
-                    'to' => $assistTherapyDTO->therapy->addedby,
-                    'for' => $assistTherapyDTO->therapy,
+                    'to' => $therapy->addedby,
+                    'for' => $therapy,
                 ])
             );
         });

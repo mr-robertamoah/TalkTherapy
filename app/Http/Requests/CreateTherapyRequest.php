@@ -45,6 +45,9 @@ class CreateTherapyRequest extends FormRequest
             ), 'numeric'],
             'currency' => ['nullable', Rule::requiredIf($this->get('paymentType') == TherapyPaymentTypeEnum::paid->value), Rule::in(config('currencies.supported'))],
             'strictPaymentGate' => ['nullable', 'boolean'],
+            // SCRUM-500: who may turn it on is checked in EnsureCanOpenTherapyToOffersAction.
+            'openToOffers' => ['nullable', 'boolean'],
+            'offersShowStory' => ['nullable', 'boolean'],
         ];
     }
 }

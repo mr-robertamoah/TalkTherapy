@@ -51,6 +51,12 @@ class CreateTherapyDTO extends BaseDTO
     // payment_data field's semantics (UpdateTherapyAction::setValueOnPaymentData()).
     public ?bool $strictPaymentGate = null;
 
+    // SCRUM-500 (TT-4.43b): "open to offers" (counsellors may offer to help a private therapy) and whether their
+    // preview shows the background story. Null on update means unchanged; off at creation unless asked for.
+    public ?bool $openToOffers = null;
+
+    public ?bool $offersShowStory = null;
+
     // SCRUM-491: deleting a therapy -- an administrator's "Also delete this therapy's recordings now". Honoured only
     // for an administrator (DeleteTherapyAction); anyone else's is ignored.
     public bool $deleteRecordingsNow = false;

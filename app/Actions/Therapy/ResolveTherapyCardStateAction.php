@@ -18,7 +18,8 @@ use Illuminate\Support\Collection;
 // SCRUM-114: which button each card on a page of therapies and groups shows its viewer -- decided
 // here, not again in the frontend, from the same rules the actions enforce (GroupTherapy::isFull,
 // canTakeCounsellor, admitsNewMembers). Per viewer once, and per page at most two queries (their
-// pending membership requests, and their counsellor profile's pending invites and offers). Rows
+// pending membership requests, and their counsellor profile's pending invites and offers) -- plus, for a
+// counsellor, up to two for minor clients' guardian cover (User::primeGuardianCover()). Rows
 // must be preloaded (PreloadTherapyListAction / PreloadGroupTherapyListAction). The result is on
 // each model's viewerCard: ['action' => ..., 'reason' => ?string].
 class ResolveTherapyCardStateAction extends Action
@@ -34,8 +35,13 @@ class ResolveTherapyCardStateAction extends Action
 
         $isAdmin = (bool) $viewer?->isAdmin();
         $counsellor = $viewer?->counsellor;
-        $counsellorMayHelp = $counsellor && $counsellor->isVerified() && ! $counsellor->isSuspended();
+        $counsellorMayHelp = $counsellor && $counsellor->mayTakeOnClients();
         $groups = $models->filter(fn ($row) => $row instanceof GroupTherapy);
+
+        // SCRUM-500: Therapy::acceptsOffersFrom() asks a minor client's guardian cover -- filled for the page at once.
+        if ($counsellorMayHelp) {
+            User::primeGuardianCover($models->filter(fn ($row) => $row instanceof Therapy && $row->acceptsOffers())->map->addedby);
+        }
 
         $membershipAsked = $viewer && $groups->isNotEmpty()
             ? Request::query()->wherePending()->whereFrom($viewer)
@@ -78,7 +84,8 @@ class ResolveTherapyCardStateAction extends Action
                 return $this->card($pending === 'invite' ? TherapyCardActionEnum::invited : TherapyCardActionEnum::offerSent);
             }
 
-            if ($counsellorMayHelp && $therapy->public && is_null($therapy->counsellor_id) && $therapy->status !== TherapyStatusEnum::ended->value) {
+            // SCRUM-500: the offer endpoint's own rule (public, or private and open to offers).
+            if ($counsellorMayHelp && $therapy->acceptsOffersFrom($counsellor)) {
                 return $this->card(TherapyCardActionEnum::offer);
             }
         }

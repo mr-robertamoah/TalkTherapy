@@ -56,6 +56,7 @@ const NCH_ALWAYS_SENT = [
     Notifications\TherapyCreatedNotification::class, Notifications\GroupTherapyCounsellorLinkUsedNotification::class,
     Notifications\GroupTherapyMemberJoinedGuardianNotification::class, Notifications\GroupTherapyMemberLeftGuardianNotification::class,
     Notifications\OrganizationMemberJoinedGuardianNotification::class, Notifications\TherapyAssistanceRequestAcceptedGuardianNotification::class,
+    Notifications\TherapyOpenedToOffersGuardianNotification::class,
     // Staff alerts (an organisation's refund that may need manual follow-up too)
     Notifications\OrganizationFinancedTransactionRefundedNotification::class,
     Notifications\CounsellorVerificationEndingAdminNotification::class, Notifications\SuspensionAppealSubmittedNotification::class,

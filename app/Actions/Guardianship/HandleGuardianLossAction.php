@@ -3,6 +3,7 @@
 namespace App\Actions\Guardianship;
 
 use App\Actions\Action;
+use App\Actions\Therapy\CloseWardTherapiesToOffersAction;
 use App\Actions\Video\RemovePersonFromLiveCallsAction;
 use App\Events\GuardianAccessChangedEvent;
 use App\Jobs\HandleGuardianLossJob;
@@ -23,7 +24,8 @@ use Illuminate\Support\Facades\Log;
 //  - takes them out of live calls (RemovePersonFromLiveCallsAction's GUARDIAN_LOSS policy: a 1:1
 //    room ends for both, in a group only they leave), retried from the queue when it can't be done now;
 //  - tells their open pages and the people involved (AnnounceGuardianAccessChangeAction), only when
-//    they have an open therapy or group.
+//    they have an open therapy or group;
+//  - SCRUM-500: switches "open to offers" off on their therapies (CloseWardTherapiesToOffersAction), first.
 // Nothing happens if they have a guardian again (or are an adult) by the time it runs.
 class HandleGuardianLossAction extends Action
 {
@@ -81,6 +83,14 @@ class HandleGuardianLossAction extends Action
             return;
         }
 
+        // SCRUM-500 (review M1): offers on their therapies switch off, pending ones closed. First, and best effort like the
+        // rest (offers are refused by Therapy::acceptsOffersFrom() meanwhile anyway: it needs an active guardian).
+        $closedToOffers = BestEffort::attempt(
+            fn () => CloseWardTherapiesToOffersAction::new()->execute($ward),
+            'guardian-loss-close-offers',
+            ['ward' => $ward->id],
+        ) ?? 0;
+
         $open = GetWardOpenTherapiesAction::new()->execute($ward);
         $removedFrom = BestEffort::attempt(
             fn () => RemovePersonFromLiveCallsAction::new()->execute($ward, RemovePersonFromLiveCallsAction::GUARDIAN_LOSS),
@@ -98,6 +108,7 @@ class HandleGuardianLossAction extends Action
             'therapies' => $open['therapies']->count(),
             'groups' => $open['groups']->count(),
             'video_rooms_left' => $removedFrom,
+            'therapies_closed_to_offers' => $closedToOffers,
         ]);
     }
 }

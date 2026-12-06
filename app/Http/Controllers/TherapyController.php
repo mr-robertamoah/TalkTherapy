@@ -109,6 +109,8 @@ class TherapyController extends Controller
                     'maxSessions' => $request->maxSessions,
                     'cases' => $request->cases,
                     'strictPaymentGate' => $request->strictPaymentGate,
+                    'openToOffers' => $request->openToOffers,
+                    'offersShowStory' => $request->offersShowStory,
                 ])
             );
 
@@ -147,6 +149,8 @@ class TherapyController extends Controller
                     'maxSessions' => $request->maxSessions,
                     'cases' => $request->cases,
                     'strictPaymentGate' => $request->strictPaymentGate,
+                    'openToOffers' => $request->openToOffers,
+                    'offersShowStory' => $request->offersShowStory,
                 ])
             );
 
@@ -170,6 +174,50 @@ class TherapyController extends Controller
                     'user' => $request->user(),
                     'therapy' => Therapy::find($request->route('therapyId')),
                     'strictPaymentGate' => $request->boolean('strictPaymentGate'),
+                ])
+            );
+
+            return $this->successResponse($request, ['status' => true], Redirect::back());
+        } catch (Throwable $th) {
+            return $this->failureResponse($request, $th);
+        }
+    }
+
+    // SCRUM-500 (TT-4.43b): a guardian's off switch for "open to offers" and "show the story" (review L5). `declined` --
+    // each value sent must be false, so a guardian can never turn either on (the service only ever writes false too). It
+    // also stops the minor turning them back on (review D6) until allowOffersAsGuardian().
+    public function closeToOffersAsGuardian(Request $request)
+    {
+        // One of the two, and each one sent must be false.
+        $request->validate([
+            'openToOffers' => ['required_without:offersShowStory', ...($request->has('openToOffers') ? ['declined'] : [])],
+            'offersShowStory' => ['required_without:openToOffers', ...($request->has('offersShowStory') ? ['declined'] : [])],
+        ]);
+
+        try {
+            TherapyService::new()->closeToOffersAsGuardian(
+                CreateTherapyDTO::new()->fromArray([
+                    'user' => $request->user(),
+                    'therapy' => Therapy::find($request->route('therapyId')),
+                    'openToOffers' => $request->has('openToOffers') ? false : null,
+                    'offersShowStory' => $request->has('offersShowStory') ? false : null,
+                ])
+            );
+
+            return $this->successResponse($request, ['status' => true], Redirect::back());
+        } catch (Throwable $th) {
+            return $this->failureResponse($request, $th);
+        }
+    }
+
+    // SCRUM-500 (review D6): the guardian lifts their block, so the minor may turn offers on again. Turns nothing on.
+    public function allowOffersAsGuardian(Request $request)
+    {
+        try {
+            TherapyService::new()->allowOffersAsGuardian(
+                CreateTherapyDTO::new()->fromArray([
+                    'user' => $request->user(),
+                    'therapy' => Therapy::find($request->route('therapyId')),
                 ])
             );
 
