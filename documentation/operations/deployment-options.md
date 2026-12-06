@@ -392,7 +392,8 @@ The current `docker/` images are dev images. T4 must:
     it (**done in SCRUM-504, in review: every scheduled task now has it**, not only the every-minute ones): `notify-starting-sessions`, `broadcast-started-sessions-and-discussions`,
     `notify-starting-discussions`, both `guardian-video-consent-*` reminders, `sweep-help-requests`,
     `scheduler-heartbeat` and `expire-idle-speaking-grants`. An accidental overlap then can't double-send.
-  - Add `schedule:interrupt` to the post-deploy hook.
+  - Add `schedule:interrupt` to the post-deploy hook, and `schedule:clear-cache` after the old scheduler has stopped
+    (SCRUM-504 review: every `withoutOverlapping()` now has an expiry of at most 120 minutes too).
 - **Workers:** stop timeout **≥ 70 s** (job `--timeout=60`). Alert on restart loops: if the urgent worker
   flaps for more than 2 minutes, rings expire unsent.
 - **Migrations (forward-only):** a Kamal **pre-deploy hook** runs `php artisan migrate --force` once, in a
@@ -403,7 +404,8 @@ The current `docker/` images are dev images. T4 must:
      - `kamal deploy --roles=web,worker,scheduler`;
      - kamal-proxy switches traffic once `/up` answers;
      - post-deploy: `queue:restart` and `schedule:interrupt`. These work only once the cache is shared
-       (T10).
+       (T10). Then, once the old scheduler container has stopped, `schedule:clear-cache` (SCRUM-504 review), so a
+       scheduler killed mid-task doesn't leave its overlap locks in the database.
   2. **Maintenance**, for breaking or slow data migrations (for example SCRUM-437, SCRUM-467). **Use the
      cache maintenance driver:** `APP_MAINTENANCE_DRIVER=cache`, `APP_MAINTENANCE_STORE=scheduler_database` (keys
      in `config/app.php`; tables from T10 / SCRUM-504).
