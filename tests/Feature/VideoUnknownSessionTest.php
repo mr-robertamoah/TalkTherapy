@@ -73,6 +73,7 @@ test('an unknown session gets the same answer as a real session the caller is no
     // Silent no-ops for anyone not in the call, so an unknown session is one too.
     'lower hand' => ['sessions.video.hand.lower', 200, ['message' => 'Hand lowered.']],
     'speaking activity' => ['sessions.video.speaking_activity', 200, ['message' => 'Activity recorded.']],
+    'resume speaking' => ['sessions.video.speaking.resume', 200, ['canSendAudio' => false, 'canSendVideo' => false, 'speakingGrantIdleRemaining' => null]],
     // SCRUM-379 already answered this one with its 404.
     'participant name' => ['sessions.video.participants.show', 404, ['message' => 'That participant is not in this video call.', 'videoConsentRequired' => false]],
 ]);

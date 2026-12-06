@@ -10,40 +10,38 @@ use App\Models\User;
 use App\Models\VideoSession;
 use App\Models\VideoSessionParticipant;
 use App\Models\VideoSessionSpeakingGrant;
+use App\Support\SpeakingGrantCarry;
 use Closure;
-use Illuminate\Support\Collection;
 
 // SCRUM-497 (TT-3.3-follow-up-1b): keeps a receive-only group member's floor across an AUTOMATIC rejoin -- the user's
-// decision (2026-12-05): a reload, a Leave or their own "Join video" starts without it, as before. Only
-// JoinVideoSessionAction calls it, inside its join transaction, after ensureRejoinAllowed() and once the new join row
-// exists, while holding the person's VideoJoinLock -- so no grant, revoke or idle expiry can land in between.
+// decision (2026-12-05): a reload, a Leave or their own "Join video" starts without it, as before. Only the join calls
+// execute(), once the rejoin's token is minted, while holding the person's VideoJoinLock -- so no grant, revoke or idle
+// expiry can land in between.
 //
-// Makes no provider call: the join mints the new token with the carried send rights (asking Daily to change a
-// participant who hasn't connected yet would race the connect). Whatever it closes is closed locally only.
+// It only moves the grant: the token stays receive-only (the user's decision D5 -- a send-capable token could be
+// copied and reused against the provider after a revoke), and the member's browser asks for the floor back once it has
+// connected (ResumeCarriedSpeakingGrantAction), which re-checks all of this and tells the provider.
 //
 // For the person's open grants in this call:
 //  - none: nothing to do;
-//  - they may no longer have the floor (left the group, now a creator/counsellor, or an under-18 whose guardians'
-//    consent no longer lets them speak): every open grant closes, and the caller tells the call after commit;
-//  - eligible, with an open grant on their latest earlier row that the idle sweep hasn't already passed: that grant
-//    closes as REJOINED and a copy opens on the new row (same granter, the idle clock carried unchanged), and any
-//    other open grant they hold closes as REJOINED too -- the floor is the person's, and now sits on the new row;
-//  - eligible, but the latest earlier row holds no grant (a second tab) or its grant is already idle: nothing is
-//    carried and nothing closed, so SCRUM-496's backstop (the sweep, a guardian's "watch only") still mutes the live
-//    join, which holds no grant, when it closes those.
+//  - they may no longer have the floor (ineligibility()): nothing is closed here -- the join closes the floor through
+//    closeFloor() (muting at the provider, and telling the call);
+//  - eligible, with an open grant on the latest of their rows that were still open when the rejoin arrived (the
+//    connection that dropped), the grant not idle: that grant closes as
+//    REJOINED and a copy opens on the new row (same granter, the idle clock carried unchanged), and any other open grant
+//    they hold closes as REJOINED too -- the floor is the person's, and now sits on the new row;
+//  - otherwise (a second tab joined after the one with the floor, a reload, an idle grant): nothing carried and nothing
+//    closed, so SCRUM-496's backstop (the sweep, a guardian's "watch only") still mutes the live join, which holds no
+//    grant, when it closes those.
 class CarryForwardSpeakingGrantAction extends Action
 {
+    // $openRowIds: the person's rows in this call that were still open when the rejoin arrived.
     // $speakingNote: the join's cached EnsureMemberMayBeGrantedSpeakingAction::reason() for this person.
-    // Returns the grant carried onto $newRow (or null), and the reason to broadcast a revoke with after commit (or null).
-    //
-    // @return array{0: ?VideoSessionSpeakingGrant, 1: ?SpeakingPermissionRevocationReasonEnum}
-    public function execute(Session $session, VideoSession $videoSession, User $user, VideoSessionParticipant $newRow, Closure $speakingNote): array
+    public function execute(Session $session, VideoSession $videoSession, User $user, VideoSessionParticipant $newRow, array $openRowIds, Closure $speakingNote): SpeakingGrantCarry
     {
-        $group = $session->for;
-
         // Only a group has receive-only members, so only a group has grants.
-        if (! $group instanceof GroupTherapy) {
-            return [null, null];
+        if (! $session->for instanceof GroupTherapy) {
+            return new SpeakingGrantCarry;
         }
 
         // Every row of theirs in this call, newest first -- locked before their grants are read (a grant, a revoke and
@@ -60,64 +58,109 @@ class CarryForwardSpeakingGrantAction extends Action
             ->get();
 
         if ($openGrants->isEmpty()) {
-            return [null, null];
+            return new SpeakingGrantCarry;
         }
 
-        if (! $group->isParticipant($user)) {
-            return [null, $this->close($openGrants, SpeakingPermissionRevocationReasonEnum::participant_removed)];
-        }
-
-        // A creator or counsellor speaks by their role, never by a grant: the floor isn't needed, and nothing they can
-        // do changes, so the call isn't told.
-        if (! $group->isReceiveOnlyVideoParticipant($user)) {
-            $this->close($openGrants, SpeakingPermissionRevocationReasonEnum::rejoined);
-
-            return [null, null];
-        }
-
-        // The minor rule (consent to speak withdrawn or down to "watch only", or anonymous). Broadcast as a plain
-        // revoke by SpeakingPermissionChangedEvent, so the call never learns they're under 18.
-        if ($speakingNote() !== null) {
-            return [null, $this->close($openGrants, SpeakingPermissionRevocationReasonEnum::guardian_consent)];
-        }
-
-        $source = $rows->first(fn (VideoSessionParticipant $row) => ! $row->is($newRow));
+        // The connection that dropped: the latest of their rows still open when the rejoin arrived -- never a row they
+        // left, or one a failed rejoin opened and closed again (a failed mint leaves the dropped row open, so the next
+        // rejoin still finds it). A reload or a second tab is the latest open row, holding no grant: nothing is carried.
+        $source = $rows->first(fn (VideoSessionParticipant $row) => in_array($row->id, $openRowIds, true));
         $sourceGrant = $source ? $openGrants->firstWhere('video_session_participant_id', $source->id) : null;
 
-        if (! $sourceGrant || $this->isIdle($sourceGrant)) {
-            return [null, null];
+        if ($reason = $this->ineligibility($session, $user, $sourceGrant, $speakingNote)) {
+            return new SpeakingGrantCarry(closeFloorFor: $reason);
         }
 
-        $this->close($openGrants, SpeakingPermissionRevocationReasonEnum::rejoined);
+        // Past the idle cutoff, the grant is the sweep's to close -- with a provider mute -- not something to carry.
+        if (! $sourceGrant || $sourceGrant->isIdleAt(VideoSessionSpeakingGrant::idleCutoff())) {
+            return new SpeakingGrantCarry;
+        }
 
-        $carried = $newRow->speakingGrants()->create([
+        $this->closeLocally($openGrants->modelKeys(), SpeakingPermissionRevocationReasonEnum::rejoined);
+
+        return new SpeakingGrantCarry($newRow->speakingGrants()->create([
             'carried_from_grant_id' => $sourceGrant->id,
             'granted_by_user_id' => $sourceGrant->granted_by_user_id,
             'granted_at' => now(),
-            // Unchanged, so rejoining can never reset the idle clock. A grant from before the first activity ping is
-            // measured from when it was given, as the sweep does.
-            'last_activity_at' => $sourceGrant->last_activity_at ?? $sourceGrant->granted_at,
-        ]);
-
-        return [$carried, null];
+            // Unchanged, so rejoining can never reset the idle clock (from the grant itself, before the first ping).
+            'last_activity_at' => $sourceGrant->idleSince(),
+        ]));
     }
 
-    // The idle sweep's own test (ExpireIdleSpeakingGrantsAction): past it, the grant is the sweep's to close -- with a
-    // provider mute -- not something to carry.
-    private function isIdle(VideoSessionSpeakingGrant $grant): bool
+    // Why this person may no longer hold the floor they had, or null. The same checks a counsellor's grant makes
+    // (GrantSpeakingPermissionAction::grant(): a participant of the group, receive-only, the minor rule), plus that
+    // whoever gave the floor is still one of the group's counsellors (review L2) -- a carried floor is still theirs.
+    // Asked by the rejoin and again by the resume. Callers hold the person's join lock and a fresh `$session->for`.
+    public function ineligibility(Session $session, User $user, ?VideoSessionSpeakingGrant $grant, Closure $speakingNote): ?SpeakingPermissionRevocationReasonEnum
     {
-        $cutoff = now()->subSeconds((int) config('video.speaking_grant_idle_timeout'));
+        $group = $session->for;
 
-        return ($grant->last_activity_at ?? $grant->granted_at)->lessThanOrEqualTo($cutoff);
+        if (! $group->isParticipant($user)) {
+            return SpeakingPermissionRevocationReasonEnum::participant_removed;
+        }
+
+        // A creator or counsellor speaks by their role, never by a grant.
+        if (! $group->isReceiveOnlyVideoParticipant($user)) {
+            return SpeakingPermissionRevocationReasonEnum::rejoined;
+        }
+
+        // The minor rule (consent to speak withdrawn or down to "watch only", or anonymous).
+        if ($speakingNote() !== null) {
+            return SpeakingPermissionRevocationReasonEnum::guardian_consent;
+        }
+
+        $granter = $grant ? User::query()->find($grant->granted_by_user_id) : null;
+
+        if ($grant && ! ($granter && $group->isCounsellorUser($granter))) {
+            return SpeakingPermissionRevocationReasonEnum::manual;
+        }
+
+        return null;
     }
 
-    private function close(Collection $grants, SpeakingPermissionRevocationReasonEnum $reason): SpeakingPermissionRevocationReasonEnum
+    // Closes every open grant this person holds in the call, for an ineligibility() reason, with $live their live join.
+    // The caller holds their join lock and no DB transaction (the revokes broadcast after their own commit).
+    //  - guardian_consent: as a guardian's "watch only" does (RemovePersonFromLiveCallsAction::stopSpeaking()) -- muted at
+    //    the provider and told to the call as a plain revoke, or taken out of the call if the provider can't mute them;
+    //  - participant_removed: closed and muted at the provider, as a removal does (EjectVideoParticipantAction);
+    //    the live-call removal for someone who left the group takes them out;
+    //  - rejoined (now a creator or counsellor, who speaks by their role) and manual (whoever gave the floor is no longer
+    //    a counsellor here): closed locally, nothing told -- the token is receive-only and the provider was never asked
+    //    to let them speak on this join.
+    public function closeFloor(VideoSession $videoSession, User $user, VideoSessionParticipant $live, SpeakingPermissionRevocationReasonEnum $reason): void
     {
-        VideoSessionSpeakingGrant::query()->whereKey($grants->modelKeys())->update([
+        if ($reason === SpeakingPermissionRevocationReasonEnum::guardian_consent) {
+            RemovePersonFromLiveCallsAction::new()->stopSpeaking($user, $live);
+
+            return;
+        }
+
+        if ($reason === SpeakingPermissionRevocationReasonEnum::participant_removed) {
+            $revoke = RevokeSpeakingPermissionAction::new();
+            $revoked = $revoke->revokeAllFor($videoSession, $live, $reason);
+
+            if ($revoked->isNotEmpty() && ! $revoked->contains('video_session_participant_id', $live->id)) {
+                $revoke->muteAtProvider($videoSession, $user, $reason);
+            }
+
+            return;
+        }
+
+        $this->closeLocally(
+            VideoSessionSpeakingGrant::query()
+                ->whereNull('revoked_at')
+                ->whereIn('video_session_participant_id', $videoSession->participantRowsFor($user->id)->select('id'))
+                ->pluck('id')
+                ->all(),
+            $reason,
+        );
+    }
+
+    private function closeLocally(array $grantIds, SpeakingPermissionRevocationReasonEnum $reason): void
+    {
+        VideoSessionSpeakingGrant::query()->whereKey($grantIds)->whereNull('revoked_at')->update([
             'revoked_at' => now(),
             'revocation_reason' => $reason->value,
         ]);
-
-        return $reason;
     }
 }

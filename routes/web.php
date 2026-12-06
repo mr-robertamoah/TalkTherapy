@@ -365,6 +365,9 @@ Route::middleware('auth')->group(function () {
     // TT-3.2f-h/SCRUM-325: a periodic background ping -- its own named limiter so it never eats
     // into the per-user `throttle:N,1` bucket join/raise/grant share (SCRUM-323 security F6).
     Route::post('/sessions/{sessionId}/video/speaking-activity', [VideoSessionController::class, 'speakingActivity'])->name('sessions.video.speaking_activity')->middleware('throttle:video-speaking-activity');
+    // SCRUM-497: a floor carried across an automatic rejoin, given back once the browser has connected. Calls the provider,
+    // so it counts on `video-provider` too, on top of its own small counter (one call per rejoin is all it needs).
+    Route::post('/sessions/{sessionId}/video/speaking/resume', [VideoSessionController::class, 'resumeSpeaking'])->name('sessions.video.speaking.resume')->middleware(['throttle:10,1,sessions.video.speaking.resume', 'throttle:20,1,video-provider']);
     // SCRUM-491 (TT-3.4d): recording consent. Each its own counter, apart from `video-provider` -- a withdrawal must
     // never be refused because join/end used up a shared allowance. Asking is the tightest (it puts a question to the
     // client); there is no decline route (not agreeing is the decline).

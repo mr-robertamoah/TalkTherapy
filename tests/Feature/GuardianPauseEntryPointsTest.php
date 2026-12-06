@@ -346,6 +346,8 @@ const GPEP_ALLOWED = [
     'POST sessions/{sessionId}/video/participants/{participantKey}/revoke-speaking', 'POST sessions/{sessionId}/video/participants/{participantKey}/remove',
     // Need a live call row, which a paused minor never has (removed on pause, and the join is refused).
     'POST sessions/{sessionId}/video/hand/raise', 'POST sessions/{sessionId}/video/participants/{participantKey}/grant-speaking', 'POST sessions/{sessionId}/video/speaking-activity',
+    // SCRUM-497: resuming a carried floor needs a live call row too.
+    'POST sessions/{sessionId}/video/speaking/resume',
     // A group's counsellors only -- they are never paused in a group (only the minor is).
     'POST group-therapies/{groupTherapyId}/sessions', 'PATCH group-therapies/{groupTherapyId}/sessions/{sessionId}', 'DELETE group-therapies/{groupTherapyId}/sessions/{sessionId}',
     'PATCH group-therapies/{groupTherapyId}/payment-gate',

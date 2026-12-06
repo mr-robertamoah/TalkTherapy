@@ -119,7 +119,9 @@ class RemovePersonFromLiveCallsAction extends Action
 
     // Takes the floor (and a minor creator's microphone and camera) away at the provider; if the provider can't, takes
     // them out of the call instead -- they may rejoin to watch. Whether anything was done.
-    private function stopSpeaking(User $person, VideoSessionParticipant $live): bool
+    // SCRUM-497 (review H1): also how a rejoin closes a minor's floor it may no longer carry
+    // (CarryForwardSpeakingGrantAction::closeFloor()). Callers hold the person's join lock.
+    public function stopSpeaking(User $person, VideoSessionParticipant $live): bool
     {
         // Waits for a grant being given right now (GrantSpeakingPermissionAction holds this row's lock while it asks the
         // same question), so one that lands just before this is seen and closed.

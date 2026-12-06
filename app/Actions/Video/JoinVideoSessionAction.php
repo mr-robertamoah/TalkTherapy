@@ -9,7 +9,6 @@ use App\Actions\Recording\GetSessionRecordingStateAction;
 use App\Actions\Therapy\EnsureTherapyCanProceedAction;
 use App\Contracts\VideoProviderInterface;
 use App\Enums\ConstantsEnum;
-use App\Events\SpeakingPermissionChangedEvent;
 use App\Events\VideoSessionStatusChangedEvent;
 use App\Exceptions\AppException;
 use App\Exceptions\VideoException;
@@ -20,6 +19,7 @@ use App\Models\User;
 use App\Models\VideoSession;
 use App\Models\VideoSessionParticipant;
 use App\Models\VideoSessionSpeakingGrant;
+use App\Support\SpeakingGrantCarry;
 use App\Support\VideoJoinLock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\DB;
@@ -87,7 +87,7 @@ class JoinVideoSessionAction extends Action
             EnsureVideoIsAvailableForSessionAction::new()->ensureGroupTherapyVideoIsAllowed($session, $user);
         }
 
-        [$videoSession, $participantRow, $carriedGrant] = $this->currentOrNewVideoSessionAndJoin($session, $user, $provider, $rejoinVideoSessionId);
+        [$videoSession, $participantRow, $openRowIds] = $this->currentOrNewVideoSessionAndJoin($session, $user, $provider, $rejoinVideoSessionId);
 
         // SCRUM-331/380: no one is ever a provider-side owner -- a Daily owner's browser can change
         // ANY participant's permissions client-side (bypassing the server-enforced minor/anonymity
@@ -98,9 +98,6 @@ class JoinVideoSessionAction extends Action
         $receiveOnly = $this->isReceiveOnly($session, $user);
         // SCRUM-332/379: the camera rule lives on the therapy (GroupTherapy::allowsCameraFor()).
         $withholdsCamera = ! $session->for->allowsCameraFor($user);
-        // SCRUM-497: a floor carried across an automatic rejoin is minted into the token itself -- audio, and video by
-        // the same camera rule a grant uses -- rather than given after the join (Daily would race the connect).
-        $mayPublish = ! $receiveOnly || $carriedGrant !== null;
 
         // SCRUM-335: guarded like createRoom() below -- an HTTP client error's code is the upstream
         // status and its message the provider's response body, neither of which may reach the user.
@@ -111,7 +108,10 @@ class JoinVideoSessionAction extends Action
                 $videoSession,
                 $user,
                 $session->for->displayNameOf($user),
-                receiveOnly: ! $mayPublish,
+                // SCRUM-497 (the user's decision D5): receive-only even when an automatic rejoin carries the floor -- a
+                // send-capable token could be copied and reused against the provider after a revoke. The floor comes
+                // back through ResumeCarriedSpeakingGrantAction once their browser has connected.
+                receiveOnly: $receiveOnly,
                 canSendVideo: ! $withholdsCamera,
             );
         } catch (Throwable $exception) {
@@ -129,9 +129,13 @@ class JoinVideoSessionAction extends Action
             throw new VideoException('Unable to start the video call right now. Please try again shortly.', 502);
         }
 
+        $carry = $rejoinVideoSessionId !== null
+            ? $this->replaceDroppedJoin($session, $videoSession, $user, $participantRow, $openRowIds)
+            : new SpeakingGrantCarry;
+
         return [
             ...$credentials,
-            'participant' => $this->participantStateFor($session, $user, $videoSession, $receiveOnly, $withholdsCamera, $carriedGrant),
+            'participant' => $this->participantStateFor($session, $user, $videoSession, $receiveOnly, $withholdsCamera, $carry->carried),
             // TT-3.3b/SCRUM-459: the call epoch just joined -- an automatic rejoin names it.
             'videoSessionId' => $videoSession->id,
             // SCRUM-491 (TT-3.4d): the recording status, whether the joiner may ask, and a request awaiting their answer.
@@ -145,8 +149,8 @@ class JoinVideoSessionAction extends Action
     // lets a counsellor who joins mid-call see the hands and speakers that already exist, since the
     // broadcasts that built them were sent before they subscribed.
     //
-    // SCRUM-497: `receiveOnly` is the role and stays true for a member whose floor an automatic rejoin carried; what
-    // they may send, and that they don't need a hand, comes from the carried grant.
+    // SCRUM-497: a floor an automatic rejoin carried isn't usable yet (the token is receive-only): `speakingGrantCarried`
+    // tells the browser to ask for it back once connected (ResumeCarriedSpeakingGrantAction), and no hand is offered.
     private function participantStateFor(Session $session, User $user, VideoSession $videoSession, bool $receiveOnly, bool $withholdsCamera, ?VideoSessionSpeakingGrant $carriedGrant): array
     {
         $isGroup = $session->for instanceof GroupTherapy;
@@ -154,25 +158,22 @@ class JoinVideoSessionAction extends Action
         // SCRUM-329: why a receive-only participant can't ask to speak (an under-18 without consent to speak, or
         // anonymous) -- for the call panel's copy; only about the joiner themselves.
         $speakingNote = $receiveOnly ? $this->speakingNote($session, $user) : null;
-        $mayPublish = ! $receiveOnly || $carriedGrant !== null;
-        $idleTimeout = (int) config('video.speaking_grant_idle_timeout');
 
         return [
             'receiveOnly' => $receiveOnly,
-            'canSendAudio' => $mayPublish,
-            'canSendVideo' => $mayPublish && ! $withholdsCamera,
+            'canSendAudio' => ! $receiveOnly,
+            'canSendVideo' => ! $receiveOnly && ! $withholdsCamera,
             'isAnonymous' => $withholdsCamera,
             // Mirrors RaiseHandAction's own refusal (SCRUM-324/329) -- a hand that couldn't be granted
             // is never offered; speakingNote says why. Nor while they hold the floor.
             'canRaiseHand' => $receiveOnly && ! $speakingNote && ! $carriedGrant,
             'speakingNote' => $speakingNote,
             'canModerate' => $canModerate,
-            'speakingGrantIdleTimeout' => $idleTimeout,
+            'speakingGrantIdleTimeout' => (int) config('video.speaking_grant_idle_timeout'),
+            'speakingGrantCarried' => $carriedGrant !== null,
             // SCRUM-497: seconds left before the idle sweep takes a carried floor away -- measured from its carried
             // last activity, so the client's countdown resumes rather than restarts. Null when nothing was carried.
-            'speakingGrantIdleRemaining' => $carriedGrant
-                ? max(0, $idleTimeout - (int) $carriedGrant->last_activity_at->diffInSeconds(now()))
-                : null,
+            'speakingGrantIdleRemaining' => $carriedGrant?->secondsUntilIdle(),
             // SCRUM-357: participant keys, never user ids -- the same identity the provider and the
             // broadcasts use. `key` is the joiner's own, so their browser can recognise itself.
             'key' => $videoSession->participantKeyFor($user->id),
@@ -260,8 +261,8 @@ class JoinVideoSessionAction extends Action
     // same transaction (it used to happen after this method returned) is what actually closes the
     // race: two near-simultaneous joins against an already-full room could otherwise both read
     // "N active, room for one more" before either's insert committed.
-    // Returns the video session, the participant row opened for this join, and the speaking grant an automatic rejoin
-    // carried onto it (SCRUM-497), if any.
+    // Returns the video session, the participant row opened for this join, and -- for an automatic rejoin -- the ids of
+    // the person's rows that were still open when it arrived (SCRUM-497: the join it replaces; closed once it succeeds).
     private function currentOrNewVideoSessionAndJoin(Session $session, User $user, VideoProviderInterface $provider, ?int $rejoinVideoSessionId): array
     {
         // wasNewlyCreated tracked outside the transaction closure deliberately -- this app's
@@ -272,10 +273,9 @@ class JoinVideoSessionAction extends Action
         $wasNewlyCreated = false;
 
         $participantRow = null;
-        $carriedGrant = null;
-        $speakingRevokedFor = null;
+        $openRowIds = [];
 
-        $videoSession = DB::transaction(function () use ($session, $user, $provider, $rejoinVideoSessionId, &$wasNewlyCreated, &$participantRow, &$carriedGrant, &$speakingRevokedFor) {
+        $videoSession = DB::transaction(function () use ($session, $user, $provider, $rejoinVideoSessionId, &$wasNewlyCreated, &$participantRow, &$openRowIds) {
             VideoJoinLock::lockSessionRows($session);
 
             // SCRUM-334: re-read the therapy under the lock. Making a group anonymous takes the same
@@ -337,10 +337,11 @@ class JoinVideoSessionAction extends Action
             $this->ensureChimeGroupTherapyCapacity($session, $videoSession, $user);
 
             // TT-3.3b/SCRUM-459 (security re-review): a rejoin replaces the join it dropped out of, so
-            // that one's row (left open by the drop, SCRUM-330) is closed here rather than lingering
-            // as "in the call". left_at only -- a removed row is already closed and keeps its mark.
+            // that one's row (left open by the drop, SCRUM-330) is closed rather than lingering as "in the
+            // call" -- SCRUM-497 (review M1): once the new token is minted (replaceDroppedJoin()), so a
+            // failed rejoin leaves things as they were and the next one can still carry the floor.
             if ($rejoinVideoSessionId !== null) {
-                $videoSession->participantRowsFor($user->id)->whereNull('left_at')->update(['left_at' => now()]);
+                $openRowIds = $videoSession->participantRowsFor($user->id)->whereNull('left_at')->pluck('id')->all();
             }
 
             $participantRow = VideoSessionParticipant::query()->create([
@@ -350,13 +351,6 @@ class JoinVideoSessionAction extends Action
                 'joined_at' => now(),
             ]);
 
-            // SCRUM-497: the floor follows an automatic rejoin only (the user's decision), decided under this lock.
-            if ($rejoinVideoSessionId !== null) {
-                [$carriedGrant, $speakingRevokedFor] = CarryForwardSpeakingGrantAction::new()->execute(
-                    $session, $videoSession, $user, $participantRow, fn () => $this->speakingNote($session, $user),
-                );
-            }
-
             return $videoSession;
         });
 
@@ -364,13 +358,34 @@ class JoinVideoSessionAction extends Action
             VideoSessionStatusChangedEvent::dispatch($videoSession, 'started');
         }
 
-        // SCRUM-497: a floor the rejoin closed instead of carrying, so the counsellors' lists drop them. The event tells
-        // a guardian's reason as a plain revoke.
-        if ($speakingRevokedFor) {
-            SpeakingPermissionChangedEvent::dispatch($videoSession, $user->id, false, false, $speakingRevokedFor->value);
+        return [$videoSession, $participantRow, $openRowIds];
+    }
+
+    // TT-3.3b/SCRUM-459, SCRUM-497: an automatic rejoin whose token was minted -- still under the person's join lock.
+    // Closes the rows the drop left open, and carries their floor onto the new row when they may still have it (the
+    // user's decision: automatic rejoins only). When they may not, closes it (review H1): muted at the provider and told
+    // to the call, and a minor the provider can't mute is taken out -- the rejoin is then refused as removed, and they may
+    // join again to watch.
+    private function replaceDroppedJoin(Session $session, VideoSession $videoSession, User $user, VideoSessionParticipant $participantRow, array $openRowIds): SpeakingGrantCarry
+    {
+        $carryForward = CarryForwardSpeakingGrantAction::new();
+
+        $carry = DB::transaction(function () use ($carryForward, $session, $videoSession, $user, $participantRow, $openRowIds) {
+            // left_at only -- a removed row is already closed and keeps its mark.
+            VideoSessionParticipant::query()->whereKey($openRowIds)->whereNull('left_at')->update(['left_at' => now()]);
+
+            return $carryForward->execute($session, $videoSession, $user, $participantRow, $openRowIds, fn () => $this->speakingNote($session, $user));
+        });
+
+        if ($carry->closeFloorFor) {
+            $carryForward->closeFloor($videoSession, $user, $participantRow, $carry->closeFloorFor);
+
+            if ($participantRow->fresh()->removed_at !== null) {
+                throw new VideoRejoinRefusedException(VideoRejoinRefusedException::REMOVED);
+            }
         }
 
-        return [$videoSession, $participantRow, $carriedGrant];
+        return $carry;
     }
 
     // TT-3.3b/SCRUM-459: an automatic rejoin may only put someone back into the very call they

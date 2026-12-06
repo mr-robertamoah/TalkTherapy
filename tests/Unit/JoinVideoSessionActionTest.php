@@ -97,6 +97,7 @@ test('joining creates a new VideoSession, calls the provider to create a room, a
             'speakingNote' => null,
             'canModerate' => false,
             'speakingGrantIdleTimeout' => (int) config('video.speaking_grant_idle_timeout'),
+            'speakingGrantCarried' => false,
             'speakingGrantIdleRemaining' => null,
             'key' => VideoParticipantKey::for($session->id, $client->id),
             'raisedHandKeys' => [],
