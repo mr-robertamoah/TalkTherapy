@@ -49,7 +49,7 @@ class EnsureUserHasAccessToTherapyAction extends Action
 
         // SCRUM-219/TT-7.5a: the client (the therapy's own addedby) is the only participant ever
         // subject to the strict payment gate below. Every other bypass in the big OR below
-        // (counsellor, admin, guardian, pending-request-counsellor) grants unconditional access,
+        // (counsellor, admin, guardian, invited counsellor) grants unconditional access,
         // unchanged.
         //
         // TT-7.5b-b2/SCRUM-266: widened to GroupTherapy, where "the client" isn't a single
@@ -77,7 +77,9 @@ class EnsureUserHasAccessToTherapyAction extends Action
                             $query->whereFor($therapy);
                         })
                         ->exists() ||
-                    $user->counsellor->hasPendingRequestFor($therapy)
+                    // SCRUM-499 (TT-4.43a): only an invitation TO the counsellor (the client's choice);
+                    // their own offer never opens a private therapy, e.g. after it was made private.
+                    $user->counsellor->hasPendingInvitationFor($therapy)
                 )
             ) ||
             $user->isAdmin() ||
