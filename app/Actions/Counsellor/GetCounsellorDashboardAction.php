@@ -8,6 +8,7 @@ use App\Actions\Payout\GetCounsellorPayoutOverviewAction;
 use App\Actions\Request\PreloadRequestListAction;
 use App\Actions\Session\GetCounsellorCalendarSessionsAction;
 use App\Actions\Therapy\GetPublicTherapyFeedAction;
+use App\Actions\Therapy\GetTherapiesOpenToOffersAction;
 use App\Actions\Therapy\PreloadTherapyListAction;
 use App\DTOs\GetCounsellorCalendarSessionsDTO;
 use App\Enums\CounsellorGroupTherapyStateEnum;
@@ -17,6 +18,7 @@ use App\Http\Resources\PublicTherapyResource;
 use App\Http\Resources\RequestResource;
 use App\Http\Resources\SessionResource;
 use App\Http\Resources\TherapyMiniResource;
+use App\Http\Resources\TherapyOfferPreviewResource;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
 use App\Models\Request;
@@ -43,6 +45,8 @@ class GetCounsellorDashboardAction extends Action
             'earnings' => $this->earnings($counsellor),
             // Only while they can take anyone on (SCRUM-31).
             'couldHelp' => $counsellor->isVerified() ? $this->couldHelp($viewer) : null,
+            // SCRUM-501: private therapies open to offers -- only while they may take on clients (verified, not suspended).
+            'openToOffers' => $counsellor->mayTakeOnClients() ? $this->openToOffers($counsellor, $viewer) : null,
             // SCRUM-33: "available for urgent help" (it lapses on its own).
             'urgentHelp' => [
                 'availableUntil' => $counsellor->isAvailableForUrgentHelp() ? $counsellor->urgent_help_available_until->toIso8601String() : null,
@@ -121,5 +125,20 @@ class GetCounsellorDashboardAction extends Action
         $page = GetPublicTherapyFeedAction::new()->execute($viewer, PreferenceRanking::seed(null), self::SHOWN, needsCounsellor: true);
 
         return ['total' => $page->total(), 'items' => PublicTherapyResource::collection($page->items())->resolve()];
+    }
+
+    // The first page of the counsellor-only list (GetTherapiesOpenToOffersAction), with the seed the section sends back to
+    // load more from counsellor.open_to_offers in the same order.
+    private function openToOffers(Counsellor $counsellor, User $viewer): array
+    {
+        $seed = PreferenceRanking::seed(null);
+        $page = GetTherapiesOpenToOffersAction::new()->execute($counsellor, $viewer, $seed);
+
+        return [
+            'total' => $page->total(),
+            'seed' => $seed,
+            'hasMore' => $page->hasMorePages(),
+            'items' => TherapyOfferPreviewResource::collection($page->items())->resolve(),
+        ];
     }
 }

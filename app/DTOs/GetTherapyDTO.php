@@ -20,8 +20,9 @@ class GetTherapyDTO extends BaseDTO
     // (FindUsableGroupInvitationAction).
     public ?string $invitationUuid = null;
 
-    // SCRUM-73/383: the group's page (only) may show a reduced preview of a private group to
-    // someone holding a usable invitation, or to a former member. Every other caller (the chat, the
+    // SCRUM-73/383: the group's page may show a reduced preview of a private group to someone
+    // holding a usable invitation, or to a former member; SCRUM-501: a 1:1 therapy's page, a private
+    // therapy open to offers to a counsellor who may offer on it. Every other caller (the chat, the
     // sessions) needs full access.
     public bool $allowPreview = false;
 }

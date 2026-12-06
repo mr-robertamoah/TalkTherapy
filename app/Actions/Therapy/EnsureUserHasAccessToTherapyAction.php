@@ -6,19 +6,25 @@ use App\Actions\Action;
 use App\Actions\Transaction\EnsureStrictPaymentGateSatisfiedAction;
 use App\DTOs\GetTherapyDTO;
 use App\Exceptions\TherapyAccessDeniedException;
+use App\Models\Counsellor;
 use App\Models\Discussion;
 use App\Models\Link;
 use App\Models\Request;
+use App\Models\Therapy;
 
 // Returns null for full access. SCRUM-73/383: when the caller allows it ($getTherapyDTO->allowPreview,
 // the group's page only), someone with no other way into a private group may still see a reduced
 // preview of it (GroupTherapyPreviewResource) -- the returned PREVIEW_* says why: a usable member
-// invitation ($invitation, from FindUsableGroupInvitationAction), or having been a member.
+// invitation ($invitation, from FindUsableGroupInvitationAction), or having been a member. SCRUM-501: on a
+// 1:1 therapy's page, a counsellor may see a private therapy open to offers as TherapyOfferPreviewResource
+// (PREVIEW_OFFER).
 class EnsureUserHasAccessToTherapyAction extends Action
 {
     public const PREVIEW_INVITATION = 'invitation';
 
     public const PREVIEW_FORMER_MEMBER = 'former_member';
+
+    public const PREVIEW_OFFER = 'offer';
 
     // SCRUM-385: never the therapy's name or id. SCRUM-499 (security review): also the answer for one that
     // doesn't exist, so a page can't be used to tell "private" from "no such therapy".
@@ -112,6 +118,11 @@ class EnsureUserHasAccessToTherapyAction extends Action
             return null;
         }
 
+        // SCRUM-501 (TT-4.43c): after full access is refused, the same way as a group's previews.
+        if ($therapy->is_therapy && $getTherapyDTO->allowPreview && $user->counsellor && self::mayPreviewOffer($therapy, $user->counsellor)) {
+            return self::PREVIEW_OFFER;
+        }
+
         if ($therapy->is_group_therapy && $getTherapyDTO->allowPreview) {
             if ($invitation) {
                 return self::PREVIEW_INVITATION;
@@ -123,6 +134,22 @@ class EnsureUserHasAccessToTherapyAction extends Action
         }
 
         throw new TherapyAccessDeniedException(self::deniedMessage($therapy), 422);
+    }
+
+    // A private therapy open to offers that this counsellor may offer on now (Therapy::acceptsOffersFrom(), the offer
+    // endpoint's rule), or one still taking offers that they have already offered on -- they keep seeing what they
+    // offered on (e.g. after their verification lapsed) until it is answered or closed (CloseOpenOffersOnTherapyAction
+    // closes it whenever the therapy stops taking offers). Anything else gets the generic refusal.
+    private static function mayPreviewOffer(Therapy $therapy, Counsellor $counsellor): bool
+    {
+        if ($therapy->public || ! $therapy->acceptsOffers()) {
+            return false;
+        }
+
+        // SCRUM-501 review (must-fix 2): a suspended counsellor never keeps the preview through a pending offer.
+        return $therapy->acceptsOffersFrom($counsellor)
+            || (! $counsellor->isSuspended()
+                && Request::query()->whereFor($therapy)->whereAssistanceOfferFrom($counsellor)->wherePending()->exists());
     }
 
     private static function deniedMessage($therapy): string

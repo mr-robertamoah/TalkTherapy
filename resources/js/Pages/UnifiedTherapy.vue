@@ -28,6 +28,8 @@ import ProposeSessionScheduleModal from '@/Components/ProposeSessionScheduleModa
 import SessionScheduleCounterOfferModal from '@/Components/SessionScheduleCounterOfferModal.vue'
 import SessionAttendanceSection from '@/Components/SessionAttendanceSection.vue'
 import SessionRecordingsCard from '@/Components/SessionRecordingsCard.vue'
+import TherapyOfferPreview from '@/Components/OpenToOffers/TherapyOfferPreview.vue'
+import GuardianOffersPanel from '@/Components/OpenToOffers/GuardianOffersPanel.vue'
 import Checkbox from '@/Components/Checkbox.vue'
 import { t } from '@/Support/i18n'
 
@@ -62,7 +64,8 @@ const props = defineProps({
   // SCRUM-383: opened from a member invitation link the viewer may use -- { uuid }.
   linkInvitation: { default: null },
   // SCRUM-73/383: why the server sent only a preview of a private group ('invitation' |
-  // 'former_member'), and whether the viewer left this group.
+  // 'former_member'), and whether the viewer left this group. SCRUM-501: 'offer' -- a counsellor's
+  // preview of a private individual therapy open to offers.
   preview: { default: null },
   isFormerMember: { type: Boolean, default: false },
   // SCRUM-491: decided by the server (an administrator the therapy doesn't involve, guardians included).
@@ -978,6 +981,7 @@ function reportCreated(report) {
     :link-invitation="linkInvitation"
     :is-former-member="isFormerMember"
     :former-member-view="preview === 'former_member'"
+    :offer-preview="therapyType === 'individual' && preview === 'offer'"
     :pending-session-schedule-proposal="pendingSessionScheduleProposal"
     :schedule-proposal-request="scheduleProposalRequest"
     @clicked-show-all="clickedShowAll"
@@ -1010,6 +1014,15 @@ function reportCreated(report) {
       <div class="flex justify-center p-4">
         <PrimaryButton @click="clickedGoToChat">go to chat</PrimaryButton>
       </div>
+    </template>
+
+    <template v-if="therapyType === 'individual' && preview === 'offer'" #offer-preview>
+      <TherapyOfferPreview :therapy="computedTherapy" />
+    </template>
+
+    <!-- SCRUM-501: a minor client's active guardian -- while the therapy is still waiting for a counsellor. -->
+    <template v-if="therapyType === 'individual' && computedTherapy?.offersViewer === 'guardian' && !computedTherapy.counsellor && computedTherapy.status !== 'ENDED'" #offers>
+      <GuardianOffersPanel :therapy="computedTherapy" />
     </template>
 
     <template v-if="therapyType === 'individual' && sessionRecordings.length" #recordings>

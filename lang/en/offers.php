@@ -1,0 +1,86 @@
+<?php
+
+// SCRUM-501 (TT-4.43c): "Open to offers" -- a client letting counsellors offer to help a private individual therapy. The
+// client's switches in the therapy forms, the counsellor's list on their dashboard and the preview of one therapy, and a
+// minor client's guardian's controls on the therapy's page.
+return [
+    // The list card and the preview, when the client keeps their background story until they accept an offer.
+    'story_hidden' => 'The client chose not to share their background story before an offer is accepted.',
+    // The client's create and edit forms (OpenToOffersFields.vue).
+    'form' => [
+        'title' => 'Open to offers',
+        'open' => 'Let counsellors offer to help',
+        'open_hint' => 'This therapy stays private. Counsellors who can take on new clients will see it on a list and can offer to help. You choose whether to accept an offer.',
+        'what_they_see' => 'Counsellors see the therapy\'s name, its cases, its payment and session terms, whether in-person sessions are allowed and when it was created. They never see your name, your age or anything else about you.',
+        'name_warning' => 'Counsellors see the therapy\'s name, so choose one that doesn\'t say who you are.',
+        'show_story' => 'Show my background story to counsellors',
+        'show_story_hint' => 'If this is on, counsellors also read your background story before they offer. If it is off, they see it only once you accept one of them.',
+        'show_story_needs_open' => 'Turn on "Let counsellors offer to help" first.',
+        'guardian_told' => 'Because you are under 18, your guardian will be told when you turn this on, and they can turn it off.',
+        'blocked' => 'Your guardian has turned offers off for this therapy, so it can\'t be opened to offers or made public for now. They can allow it again from the therapy\'s page.',
+    ],
+    // The counsellor's dashboard section (OpenToOffersSection.vue) and its cards (OfferPreviewCard.vue).
+    'list' => [
+        'title' => 'Open to offers',
+        'intro' => 'Private therapies whose clients have asked counsellors to offer help, closest to your profile first. You see only what each client chose to share.',
+        'empty' => 'No private therapies are open to offers right now.',
+        'more' => 'Show more',
+        'loading' => 'Loading…',
+        'failed' => 'More therapies could not be loaded. Please try again.',
+        'count' => ':count therapy|:count therapies',
+        'private' => 'Private',
+        'no_cases' => 'No cases chosen',
+        'offer_sent' => 'Offer sent',
+        'view_details' => 'View details',
+    ],
+    // The preview of one therapy on its page (TherapyOfferPreview.vue).
+    'preview' => [
+        'title' => 'A private therapy open to offers',
+        'intro' => 'Its client has asked counsellors to offer help, so you can see what they chose to share. You will see more about the therapy and its client only if they accept your offer.',
+        'cases' => 'Cases',
+        'session_type' => 'Session type',
+        'payment' => 'Payment',
+        'in_person' => 'In-person sessions',
+        'created' => 'Created',
+        'story' => 'Background story',
+        'free' => 'Free',
+        'paid_per_therapy' => ':amount :currency for the therapy',
+        'paid_per_session' => ':amount :currency a session',
+        'paid_in_person' => ':amount :currency a session in person',
+        'paid' => 'Paid',
+        'yes' => 'Allowed',
+        'no' => 'Not allowed',
+        'none' => 'None chosen',
+        'once' => 'One session',
+        'periodic' => 'Several sessions',
+        'offer' => 'Offer to help',
+        'offer_title' => 'Offer to help with this therapy',
+        'offer_body' => 'The client is asked to accept your offer. You will be told when they do.',
+        'cancel' => 'Cancel',
+        'send' => 'Send offer',
+        'sending' => 'Sending…',
+        'sent' => 'Your offer has been sent. The client is asked to accept it.',
+        'offer_sent' => 'You have offered to help. The client is asked to accept your offer.',
+        'cannot_offer' => 'You can\'t offer to help with this therapy right now.',
+    ],
+    // A minor client's active guardian, on the therapy's page (GuardianOffersPanel.vue).
+    'guardian' => [
+        'title' => 'Offers from counsellors',
+        'intro' => 'You can turn offers off on this therapy. Only the young person can turn them on, and you are told when they do.',
+        'public' => 'This therapy is public, so counsellors can offer to help.',
+        'open_on' => 'Open to offers: on. Counsellors who can take on new clients can see this therapy\'s name, cases and terms, and offer to help.',
+        'open_off' => 'Open to offers: off.',
+        'story_on' => 'Background story shown to counsellors before an offer is accepted: yes.',
+        'story_off' => 'Background story shown to counsellors before an offer is accepted: no.',
+        'blocked' => 'You have turned offers off. The young person can\'t turn them on or make the therapy public until you allow it again.',
+        'turn_off' => 'Turn off offers',
+        'hide_story' => 'Stop showing the story',
+        'allow' => 'Allow again',
+        'allow_hint' => 'Allowing again turns nothing on. It lets the young person choose again, and you are told if they open it.',
+        'saving' => 'Saving…',
+        'turned_off' => 'Offers are turned off for this therapy.',
+        'story_hidden' => 'Counsellors no longer see the background story before an offer is accepted.',
+        'allowed' => 'The young person can choose to open this therapy to offers again.',
+        'failed' => 'That could not be changed. Please try again.',
+    ],
+];

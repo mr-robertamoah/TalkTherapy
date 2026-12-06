@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Recording\ListSessionRecordingsAction;
+use App\Actions\Therapy\GetTherapiesOpenToOffersAction;
+use App\Actions\Therapy\ResolveTherapyCardStateAction;
 use App\DTOs\AssistTherapyDTO;
 use App\DTOs\CreateTherapyDTO;
 use App\DTOs\GetTherapyDTO;
@@ -14,6 +16,7 @@ use App\Http\Resources\PublicTherapyResource;
 use App\Http\Resources\RequestResource;
 use App\Http\Resources\SessionResource;
 use App\Http\Resources\TherapyMiniResource;
+use App\Http\Resources\TherapyOfferPreviewResource;
 use App\Http\Resources\TherapyResource;
 use App\Http\Resources\TherapyTopicResource;
 use App\Models\Counsellor;
@@ -271,12 +274,28 @@ class TherapyController extends Controller
     public function getTherapy(Request $request)
     {
         try {
-            $therapy = TherapyService::new()->getTherapy(
+            $page = TherapyService::new()->getTherapyPage(
                 GetTherapyDTO::new()->fromArray([
                     'user' => $request->user(),
                     'therapy' => Therapy::find($request->route('therapyId')),
+                    // SCRUM-501 review: the preview is for the page only; api.therapies.get (same action) needs full access.
+                    'allowPreview' => ! $request->is('api/*'),
                 ])
             );
+            $therapy = $page['therapy'];
+
+            // SCRUM-501 (TT-4.43c): a counsellor who may offer on a private therapy open to offers sees only what
+            // TherapyOfferPreviewResource allows -- with the card's button and the preferences label, and nothing else.
+            if ($page['preview']) {
+                $counsellor = $request->user()->counsellor;
+                ResolveTherapyCardStateAction::new()->execute(collect([$therapy->load('cases')]), $request->user());
+                GetTherapiesOpenToOffersAction::new()->rankOne($therapy, $counsellor);
+
+                return Inertia::render('Therapy/Index', [
+                    'therapy' => new TherapyOfferPreviewResource($therapy),
+                    'preview' => $page['preview'],
+                ]);
+            }
 
             // SCRUM-33: a quick help chat has its own page.
             if ($therapy->isHelpChat() && $therapy->helpRequest) {

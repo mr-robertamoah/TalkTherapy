@@ -141,6 +141,14 @@ export const ENFORCED = [
     'resources/js/Components/SessionRecordingsList.vue',
     'resources/js/Components/SessionRecordingsCard.vue',
     'resources/js/Pages/Profile/Partials/YourDataRecordings.vue',
+    // SCRUM-501 (TT-4.43c): "Open to offers" -- the form switches, the counsellor's list and preview, the guardian's
+    // controls (offers.*), written translated.
+    'resources/js/Components/OpenToOffers/OpenToOffersFields.vue',
+    'resources/js/Components/OpenToOffers/OpenToOffersSection.vue',
+    'resources/js/Components/OpenToOffers/OfferPreviewCard.vue',
+    'resources/js/Components/OpenToOffers/TherapyOfferPreview.vue',
+    'resources/js/Components/OpenToOffers/GuardianOffersPanel.vue',
+    'resources/js/Components/OpenToOffers/OfferToHelpConfirm.vue',
 ]
 
 export function rawText(vueSource) {

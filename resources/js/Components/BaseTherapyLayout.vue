@@ -48,7 +48,12 @@
       </div>
     </div>
 
-    <template v-if="!formerMemberView">
+    <!-- SCRUM-501: a counsellor's preview of a private therapy open to offers -- all they see, no participant actions. -->
+    <div v-if="offerPreview" class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4 pb-12">
+      <slot name="offer-preview" />
+    </div>
+
+    <template v-if="!formerMemberView && !offerPreview">
     <!-- Active Session/Discussion Sticky Header -->
     <TherapyActiveHeader
       :active-session="activeSession"
@@ -175,6 +180,11 @@
         <slot name="recordings" />
       </div>
 
+      <!-- SCRUM-501: a minor client's guardian's offer controls (the page decides). -->
+      <div v-if="$slots.offers" class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
+        <slot name="offers" />
+      </div>
+
       <!-- SCRUM-37: a 1:1 therapy's outcome check-ins, for its counsellor and its client (the server decides). -->
       <div v-if="therapyType !== 'group' && computedTherapy.checkInsEnabled" class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
         <OutcomeCheckInsPanel :therapy-id="computedTherapy.id" />
@@ -275,6 +285,8 @@ const props = defineProps({
   // "you left" box shows.
   isFormerMember: { type: Boolean, default: false },
   formerMemberView: { type: Boolean, default: false },
+  // SCRUM-501: the page is a counsellor's preview of a private therapy open to offers (the offer-preview slot).
+  offerPreview: { type: Boolean, default: false },
   pendingSessionScheduleProposal: { default: null },
   scheduleProposalRequest: { default: () => ({ responding: false }) },
 })
