@@ -434,6 +434,18 @@ Check every item before going live.
     (newest first), never a bare rollback (verified on MySQL 8: fresh + seed, rollback, migrate). Rolling back only
     `..100001` just drops the recognition-history triggers and loses nothing.
 
+## Existing uploads (SCRUM-506)
+
+- [ ] Before launch, in every real environment that already has user uploads, check them for files that aren't
+  images (or, for chat attachments, audio/video). Until SCRUM-506, post, how-to step, report evidence and chat
+  uploads weren't validated, so anyone signed in could store HTML or SVG. The public ones (posts, how-to steps)
+  were served from the app's own origin. Look under `storage/app/public/others/` for anything not
+  `.jpg/.jpeg/.png/.webp/.gif`, e.g. `find storage/app/public/others -type f ! -iregex '.*\.\(jpe?g\|png\|webp\|gif\)'`,
+  and check the `files` table for rows whose `name` ends in `.html`, `.htm`, `.svg`, `.xml`, `.js`, `.php` or
+  `.phtml`. Delete each blob and its `files` row (and the `fileables` rows that point at it) after checking who
+  uploaded it. The private disks (`message_attachments`, `report_evidence`) were always streamed as sandboxed
+  downloads, so files there are lower risk, but check them the same way.
+
 ## The proxy
 
 - [ ] It sets `X-Forwarded-Proto` (https), `X-Forwarded-For`, and `Host` / `X-Forwarded-Host` equal to
