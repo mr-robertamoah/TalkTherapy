@@ -35,6 +35,9 @@ class HandleGuardianRestoredAction extends Action
 
     public const SAFEGUARDING_EXCEPTION_GRANTED = 'safeguarding_exception_granted';
 
+    // SCRUM-502: a guardian's date of birth correction made them an adult again (HandleGuardianLossAction::around()).
+    public const GUARDIAN_DOB_CHANGED = 'guardian_dob_changed';
+
     /**
      * @template T
      *

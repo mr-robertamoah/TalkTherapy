@@ -7,8 +7,10 @@ use App\Actions\Therapy\CloseWardTherapiesToOffersAction;
 use App\Actions\Video\RemovePersonFromLiveCallsAction;
 use App\Events\GuardianAccessChangedEvent;
 use App\Jobs\HandleGuardianLossJob;
+use App\Models\Guardianship;
 use App\Models\User;
 use App\Support\BestEffort;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -31,6 +33,9 @@ class HandleGuardianLossAction extends Action
 {
     public const DOB_CHANGED = 'dob_changed';
 
+    // SCRUM-502: a guardian's date of birth change made them a minor, so they stopped counting (around()).
+    public const GUARDIAN_DOB_CHANGED = 'guardian_dob_changed';
+
     // guardians:announce-existing-pauses (accounts already paused before this ran on every path).
     public const EXISTING_PAUSE = 'existing_pause';
 
@@ -50,7 +55,8 @@ class HandleGuardianLossAction extends Action
      * SCRUM-382: a change to $user that may make them paused without a guardian going (their date
      * of birth). In one transaction: locks their row, reads (locking reads) whether they are paused,
      * makes the change, re-reads, and schedules the loss handling only when it took them from not
-     * paused to paused.
+     * paused to paused. SCRUM-502: the same for each of their wards (handleWards()), since the change
+     * can make them stop, or start again, counting as a guardian.
      *
      * @template T
      *
@@ -63,6 +69,12 @@ class HandleGuardianLossAction extends Action
             $before = User::query()->whereKey($user->id)->lockForUpdate()->first();
             $wasPaused = $before?->isPausedForMissingGuardian(fresh: true);
 
+            // SCRUM-502: the change can also make them stop (or start again) counting as a guardian -- only an adult
+            // guardian is active (Guardianship::scopeActive()) -- so their wards are read the same way, in the one lock
+            // order (them, then their wards in id order).
+            $wards = $before ? Guardianship::lockedWardsOf($before) : collect();
+            $wardsWerePaused = $wards->mapWithKeys(fn (User $ward) => [$ward->id => $ward->isPausedForMissingGuardian(fresh: true)]);
+
             $result = $change();
 
             $after = User::query()->whereKey($user->id)->lockForUpdate()->first();
@@ -71,7 +83,35 @@ class HandleGuardianLossAction extends Action
                 $this->schedule($after->id, $trigger);
             }
 
+            if ($before && $after) {
+                $this->handleWards($before, $after, $wards, $wardsWerePaused);
+            }
+
             return $result;
+        });
+    }
+
+    // SCRUM-502: what a guardian stopping or starting again to count does to each ward, as the other paths do it:
+    // newly paused -> the loss handling, queued (schedule(), as RemoveGuardianFromWardAction); paused no longer -> the
+    // restore notices after commit (HandleGuardianRestoredAction::execute(), as the suspension expiry sweep). A guardian
+    // who stops counting also stops covering a minor's group-call consent, so each ward is re-checked in their live
+    // calls, as a guardian's suspension does (the other guardians' consents keep them in).
+    private function handleWards(User $before, User $after, Collection $wards, Collection $wardsWerePaused): void
+    {
+        $guardianStoppedCounting = $before->isAdult() && ! $after->isAdult();
+
+        $wards->each(function (User $ward) use ($wardsWerePaused, $guardianStoppedCounting) {
+            $isPaused = $ward->isPausedForMissingGuardian(fresh: true);
+
+            if (! $wardsWerePaused[$ward->id] && $isPaused) {
+                $this->schedule($ward->id, self::GUARDIAN_DOB_CHANGED);
+            } elseif ($wardsWerePaused[$ward->id] && ! $isPaused) {
+                DB::afterCommit(fn () => HandleGuardianRestoredAction::new()->execute($ward, true, HandleGuardianRestoredAction::GUARDIAN_DOB_CHANGED));
+            }
+
+            if ($guardianStoppedCounting && ! $isPaused) {
+                DB::afterCommit(fn () => rescue(fn () => RemovePersonFromLiveCallsAction::new()->execute($ward, RemovePersonFromLiveCallsAction::VIDEO_CONSENT_WITHDRAWN), report: true));
+            }
         });
     }
 
