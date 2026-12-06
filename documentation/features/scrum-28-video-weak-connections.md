@@ -195,8 +195,9 @@ WebSocket, so the removal broadcast still arrives:
 - The composable's state machine (`useVideoSession.js`) has no JS test harness; it was exercised in
   the browser with the fake provider. The pure rules (`connectionPolicy.js`, `audioOnlyPolicy.js`)
   have node tests (`npm run test:js`).
-- A granted group speaker who goes through an app-level rejoin has to raise their hand again;
-  keeping the floor needs speaking grants tied to the person (SCRUM-462, later).
+- ~~A granted group speaker who goes through an app-level rejoin has to raise their hand again.~~
+  Since SCRUM-462 (SCRUM-496/497/498) they keep the floor, muted -- see
+  `documentation/features/scrum-462-keep-floor-across-rejoin.md`.
 - Chime's own reconnect timeout stays at its 120 s default.
 
 ## Test data
