@@ -1,0 +1,93 @@
+# What TalkTherapy is and how it helps. About 44 seconds.
+#
+# Every claim here was checked against the app's docs before it was written -- see the
+# "SCRUM-503 slice a" entry in documentation/decision-log.md for each claim's source, and for
+# what is deliberately left out (session recording, other languages, anything clinical,
+# "24/7" or response times).
+
+title: What is TalkTherapy?
+caption: |
+  Some things are hard to say out loud. TalkTherapy is a safe place to talk with a verified
+  counsellor, your way. Early access opens {early_access}. Follow {handle} to be one of the first.
+  #mentalhealth #itsokaynottobeokay #talktherapy
+
+scenes:
+  - type: caption
+    bg: cream
+    text: Some things are hard to say out loud.
+    sub: That's okay.
+    duration: 4.6
+    still: true
+
+  - type: caption
+    bg: cream
+    text: You don't have to carry them on your own.
+    duration: 3.6
+
+  - type: title
+    bg: plum
+    duration: 4.4
+    still: true
+
+  - type: caption
+    bg: cream
+    text: TalkTherapy connects you with verified counsellors.
+    sub: Every counsellor is checked before they can take you on.
+    duration: 4.8
+
+  - type: features
+    bg: plum
+    heading: Talk in the way that suits you
+    items:
+      - icon: chat
+        text: Chat by message
+      - icon: video
+        text: Video or audio calls
+      - icon: pin
+        text: Meet in person
+        sub: For adults, at a place you both agree
+      - icon: people
+        text: One-to-one or in a group
+    duration: 6.4
+    still: true
+
+  - type: features
+    bg: cream
+    heading: You stay in control
+    items:
+      - icon: mask
+        text: Stay anonymous if you'd rather
+      - icon: list
+        text: See what we hold about you
+      - icon: shield
+        text: Under 18? A guardian stays involved
+    duration: 6.0
+    still: true
+    still_4x5: true
+
+  - type: caption
+    bg: plum
+    text: Need someone right now?
+    sub: "Tap “I need help now” to ask an available counsellor to chat. In danger? Call your local emergency number."
+    duration: 5.8
+
+  - type: caption
+    bg: cream
+    text: Your organisation can support you too.
+    sub: Workplaces and groups can cover their members' sessions.
+    duration: 4.4
+
+  - type: stat
+    bg: plum
+    label: Early access opens
+    value: "{early_access}"
+    note: "Full launch: {full_launch}"
+    duration: 4.4
+    still: true
+
+  - type: cta
+    bg: plum
+    headline: Be one of the first
+    duration: 5.6
+    still: true
+    still_4x5: true
