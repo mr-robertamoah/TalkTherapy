@@ -8,7 +8,7 @@ import yaml
 from PIL import Image
 
 from .brand import SOCIAL, palette, tagline
-from .music import compose
+from .music import DEFAULT_SEED, choose_style, compose
 from .render import PORTRAIT, VERTICAL, ease_in_out
 from .scenes import build_scene
 
@@ -52,8 +52,11 @@ def fill(value, variables):
     return value
 
 
+MUSIC_KEYS = ('bpm', 'loudness', 'peak', 'fade_in', 'fade_out')   # passed straight to compose()
+
+
 class Post:
-    def __init__(self, path, config, today=None):
+    def __init__(self, path, config, today=None, music_style=None):
         self.path = Path(path)
         self.slug = self.path.stem
         with open(self.path, encoding='utf-8') as fh:
@@ -65,7 +68,7 @@ class Post:
         self.caption = data.get('caption', '')
         self.xfade = float(data.get('crossfade', 0.8))
         self.end_fade = float(data.get('end_fade', 1.0))
-        self.music = {**config.get('music', {}), **(data.get('music') or {})}
+        self.music = self._music(config.get('music') or {}, data.get('music') or {}, music_style)
         ctx = {'config': config, 'post_dir': str(self.path.parent), **self.vars}
         self.scenes = [build_scene(s, i, ctx) for i, s in enumerate(data['scenes'])]
         self.starts, at = [], 0.0
@@ -73,6 +76,13 @@ class Post:
             self.starts.append(at)
             at += s.duration - self.xfade
         self.duration = at + self.xfade
+
+    def _music(self, defaults, own, override):
+        """compose() arguments: the style (see music.choose_style) and the post's or config's settings."""
+        merged = {**defaults, **own}
+        style, turn = choose_style(merged, self.slug, self.title, override)
+        seed = own['seed'] if 'seed' in own else defaults.get('seed', DEFAULT_SEED) + turn
+        return {'style': style, 'seed': seed, **{k: merged[k] for k in MUSIC_KEYS if k in merged}}
 
     # -- timeline
     def frame(self, t, cv=VERTICAL):
@@ -130,7 +140,8 @@ class Post:
 
         ffmpeg = shutil.which('ffmpeg') or '/usr/bin/ffmpeg'
         wav = out / 'music.wav'
-        compose(wav, self.duration, **self.music)
+        lufs, peak = compose(wav, self.duration, **self.music)
+        log(f'  music: {self.music["style"]} (seed {self.music["seed"]}), {lufs:.1f} LUFS, true peak {peak:.1f} dBFS')
         mp4 = out / f'{self.slug}.mp4'
         cv = VERTICAL
         ff = subprocess.Popen(
