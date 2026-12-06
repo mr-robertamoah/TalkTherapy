@@ -301,6 +301,14 @@ class Counsellor extends Model
         return $this->verificationState() === CounsellorVerificationStateEnum::verified;
     }
 
+    // SCRUM-500: may take on a new client right now -- currently verified (EnsureCounsellorMayTakeOnClientsAction) and
+    // not suspended (EnsureCanActAsCounsellorAction). The yes/no those two refuse with their own messages; used where
+    // only the answer matters (Therapy::acceptsOffersFrom(), the card state). The suspension is memoised on the user.
+    public function mayTakeOnClients(): bool
+    {
+        return $this->isVerified() && ! $this->isSuspended();
+    }
+
     public function isNotVerified(): bool
     {
         return ! $this->isVerified();

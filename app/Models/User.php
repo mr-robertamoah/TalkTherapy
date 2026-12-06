@@ -574,6 +574,31 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
         return $this;
     }
 
+    // SCRUM-500: fills the memos isPausedForMissingGuardian() reads (administrator, active guardian, safeguarding
+    // exception) for many people at once -- a list asking it per row (ResolveTherapyCardStateAction) runs at most three
+    // queries, whatever the page size. The same queries as the per-person methods, by ward. Adults are skipped: the
+    // rule answers them without a query. Memos already filled are kept.
+    public static function primeGuardianCover(iterable $users): void
+    {
+        $minors = collect($users)->filter(fn ($user) => $user instanceof self && ! $user->isAdult())->unique('id');
+
+        if ($minors->isEmpty()) {
+            return;
+        }
+
+        $ids = $minors->pluck('id')->all();
+        $admins = Administrator::query()->whereIn('user_id', $ids)->pluck('user_id')->map(fn ($id) => (int) $id)->flip();
+        $guarded = Guardianship::query()->whereIn('ward_id', $ids)->active()->pluck('ward_id')->map(fn ($id) => (int) $id)->flip();
+        $exceptions = SafeguardingException::query()->whereIn('ward_id', $ids)->active()
+            ->orderBy('ends_at')->get(['ward_id', 'ends_at'])->keyBy(fn ($row) => (int) $row->ward_id);
+
+        foreach ($minors as $minor) {
+            $minor->isAdminCache ??= $admins->has((int) $minor->id);
+            $minor->hasActiveGuardianCache ??= $guarded->has((int) $minor->id);
+            $minor->activeSafeguardingExceptionEndsAt ??= $exceptions->get((int) $minor->id)?->ends_at ?? false;
+        }
+    }
+
     public function wards()
     {
         return $this->hasMany(Guardianship::class, 'guardian_id');

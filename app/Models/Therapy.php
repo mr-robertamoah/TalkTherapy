@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\TherapyStatusEnum;
 use App\Traits\Alertable;
 use App\Traits\Commentable;
 use App\Traits\Likeable;
@@ -24,14 +25,20 @@ class Therapy extends Model
     protected $fillable = [
         'session_type', 'payment_type', 'background_story', 'allow_in_person', 'name',
         'public', 'anonymous', 'payment_data', 'status', 'max_sessions', 'counsellor_id',
-        'video_consent_mode', 'client_was_minor_at_creation',
+        'video_consent_mode', 'client_was_minor_at_creation', 'open_to_offers', 'offers_show_story',
     ];
 
     protected $casts = [
         'payment_data' => 'array',
         'client_was_minor_at_creation' => 'boolean',
         'is_help_chat' => 'boolean',
+        'open_to_offers' => 'boolean',
+        'offers_show_story' => 'boolean',
     ];
+
+    // SCRUM-500: the client's own settings -- TherapyResource sends them to the client (and the guardian's off switch),
+    // never a raw model dump.
+    protected $hidden = ['open_to_offers', 'offers_show_story'];
 
     public function getIsTherapyAttribute()
     {
@@ -172,6 +179,64 @@ class Therapy extends Model
             ->when($user?->counsellor, fn ($query) => $query->where(fn ($query) => $query
                 ->whereNull('counsellor_id')
                 ->orWhere('counsellor_id', '!=', $user->counsellor->id))));
+    }
+
+    // SCRUM-500 (TT-4.43b): the one rule for "may a counsellor offer to help this therapy" -- the offer endpoint
+    // (EnsureCanSendTherapyAssistanceRequestAction, and again under the therapy lock in TherapyService), the card's
+    // "Offer to help" (ResolveTherapyCardStateAction) and, in SQL, scopeOpenToOffersFor(). The therapy's side is
+    // acceptsOffers(); then the counsellor isn't its client, may take on clients now (verified, not suspended), and
+    // a minor client isn't paused for a missing guardian (the SCRUM-288 rule). No query for an adult client once the
+    // client and the counsellor's user are loaded; a minor's guardian cover and the counsellor's suspension are
+    // memoised on those models (a list primes them: User::primeGuardianCover()). $fresh re-reads the client's cover
+    // as a locking read (under the therapy lock).
+    public function acceptsOffersFrom(Counsellor $counsellor, bool $fresh = false): bool
+    {
+        if (! $this->acceptsOffers()) {
+            return false;
+        }
+
+        $client = $this->addedby;
+
+        return $client instanceof User
+            && (int) $client->id !== (int) $counsellor->user_id
+            && $counsellor->mayTakeOnClients()
+            && ! $client->isPausedForMissingGuardian($fresh);
+    }
+
+    // SCRUM-500: the therapy's own state -- public, or private and open to offers; not a help chat; no counsellor yet;
+    // not ended. Attributes only. A change from true to false closes pending offers (TherapyService).
+    public function acceptsOffers(): bool
+    {
+        return ($this->public || $this->open_to_offers)
+            && ! $this->isHelpChat()
+            && is_null($this->counsellor_id)
+            && $this->status !== TherapyStatusEnum::ended->value;
+    }
+
+    // SCRUM-500: the private therapies $counsellor may offer to help (the SCRUM-501 list) -- acceptsOffersFrom() in
+    // SQL, for private, open ones only (public ones are publicForOutsider()). Nothing while the counsellor may not take
+    // on clients. A minor client needs an active guardian (Guardianship::scopeActive()); unlike the predicate, a
+    // safeguarding exception standing in for one doesn't list the therapy (the cautious side: it can only hide one).
+    // Grouped, so a caller's orWhere can't reach past it.
+    public function scopeOpenToOffersFor($query, Counsellor $counsellor)
+    {
+        if (! $counsellor->mayTakeOnClients()) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $adultDob = now()->subYears(18)->endOfDay()->toDateTimeString();
+
+        return $query->where(fn ($query) => $query
+            ->where($this->qualifyColumn('public'), false)
+            ->where($this->qualifyColumn('open_to_offers'), true)
+            ->withoutHelpChats()
+            ->whereNull($this->qualifyColumn('counsellor_id'))
+            ->where($this->qualifyColumn('status'), '!=', TherapyStatusEnum::ended->value)
+            ->whereHasMorph('addedby', [User::class], fn ($query) => $query
+                ->whereKeyNot($counsellor->user_id)
+                ->where(fn ($query) => $query
+                    ->where(fn ($query) => $query->whereNotNull('dob')->where('dob', '<=', $adultDob))
+                    ->orWhereHas('guardians', fn ($query) => $query->active()))));
     }
 
     public function scopeWhereHasNoCounsellor($query)

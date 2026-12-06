@@ -119,8 +119,14 @@ class Request extends Model
     // SCRUM-392: isAssistanceOffer() as a query -- $counsellor's own offers to help, any status.
     public function scopeWhereAssistanceOfferFrom($query, Counsellor $counsellor)
     {
+        return $query->whereAssistanceOffer()->whereFrom($counsellor);
+    }
+
+    // SCRUM-500: isAssistanceOffer() as a query -- any counsellor's offers to help (CloseOpenOffersOnTherapyAction).
+    public function scopeWhereAssistanceOffer($query)
+    {
         return $query->whereIn('type', self::ASSISTANCE_TYPES)
-            ->whereFrom($counsellor)
+            ->where('from_type', Counsellor::class)
             ->where('to_type', '!=', Counsellor::class);
     }
 
