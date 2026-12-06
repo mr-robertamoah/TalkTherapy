@@ -17036,3 +17036,58 @@ without asking.
 - **`screenshot` scene** (slice b): the interface is fixed (`caption`, `image`, `sub`, `focus`) and a static stub draws
   a phone frame with the image cropped in, or a placeholder screen. Not used by either post.
 - **Not committed:** `marketing/social/output/` (renders, music WAVs) is git-ignored.
+
+### SCRUM-503: louder background music (2026-12-06)
+
+- The user liked the intro's music but asked for it louder. The track is unchanged; only its level is raised:
+  `music.volume` in `marketing/social/config.yml` (and `compose()`'s default) goes from 0.3 to 0.85. The music now
+  peaks at about -1.4 dBFS with a mean of about -13 dB (it was -10.4 dBFS peak, about -22 dB mean), roughly three times
+  as loud to the ear. Every future post uses this level by default; a post can still set its own `music.volume`.
+- **Superseded the same day** by "SCRUM-503: louder, varied music" below: the user found it still too quiet.
+  `music.volume` is gone; the music is now mastered to `music.loudness` (-10 LUFS integrated, true peak about
+  -1 dBFS, mean about -11 to -13 dB in volumedetect). Measured the same way, this entry's version of the intro was
+  -12.2 LUFS integrated (true peak -1.4 dBFS, mean -13.1 dB), so the new level is about 2 LU louder.
+
+### SCRUM-503: louder, varied music (2026-12-06)
+
+The user's feedback on the louder intro: "The sound is still down. Increase it a little bit," and "You are not supposed
+to use the same sound throughout ... it should be varied. It could be a hot sound for things like walkthroughs."
+
+- **Loudness.** Peaks were already near full scale, so raising the level further needed loudness processing rather
+  than more gain. Every track now goes through one mastering chain in `tt_social/music.py`, all numpy: a soft-knee RMS
+  compressor (2.5:1, 8 dB knee, threshold 3 dB under the track's own RMS, gain smoothed over 120 ms so it doesn't pump;
+  about 2 dB of reduction), gain to the target measured the BS.1770-4 way (K-weighting, 400 ms gated blocks), then a
+  lookahead peak limiter (the smallest gain needed within +-8 ms, smoothed over the same span) with its ceiling lowered
+  until the 4x-oversampled true peak is at or under `peak` (-1.5 dBFS in the WAV; see AAC headroom), then the fades.
+  The limiter only acts on the odd transient (under 1% of samples, at most about 6 dB on a kick or strum), so there's
+  no audible clipping or pumping. The built-in meter agrees with ffmpeg's `ebur128` to within 0.1 LU.
+  - Target **-10 LUFS** (`music.loudness` in `config.yml`; a post can override it). The old `music.volume` (a peak
+    level) is replaced, not kept alongside it: two level controls would fight.
+- **Styles.** Seven synthesised styles, each with its own instruments, key, chords, tempo and rhythm (README "Music"
+  has the table): warm -- `warm_pads` (the intro's track, unchanged at seed 7 apart from the mastering),
+  `gentle_keys` (felt piano, F major, 64 bpm), `soft_guitar` (Karplus-Strong fingerpicking, G major, 84),
+  `lofi_warm` (electric piano, brushed swung beat, vinyl hiss/crackle/wobble, Bb major, 80), `ambient_bells` (soft
+  mallet bells, E major, 60); bright -- `bright_walkthrough` (marimba, plucky synth bass, light kick/claps/shaker,
+  D major, 104) and `uplift_pop` (strummed plucks, four-on-the-floor, A major, 112). Instruments live in a new
+  `tt_social/instruments.py` so `music.py` reads as styles + selection + mastering. Melodies are generated per pass of
+  the chords (chord tones on strong beats, scale steps between) and repeated with small changes.
+- **Seed.** Seed 7 (the default) plays each style's signature variant, so `warm_pads` at seed 7 is exactly the track
+  the user liked; other seeds pick another of three chord orders, arpeggio/picking pattern and melody.
+- **Selection.** `music: {style: <name>}` in a post wins; `--music-style` on the command line overrides every post (for
+  auditions and the test renders below). Without a style, a post gets `music.warm_styles[(number - 1) % 5]` from its
+  file number (else a hash of its title), so consecutive posts never share a track, and the seed moves on by one each
+  time the rotation wraps so a style's second turn is a different tune. Bright styles are never automatic. The task
+  asked for a `music.walkthrough_style` list: it is named exactly that, holds `[bright_walkthrough, uplift_pop]`, and
+  `style: walkthrough` rotates through it the same way (`style: warm` likewise for the warm list).
+- **Assignments.** `posts/001-intro.yml` sets `warm_pads`. Walkthrough and journey posts (the "App screenshots" rows in
+  `CALENDAR.md`, from 011) should set `style: walkthrough`; the rule is in `CALENDAR.md` and the README, since those post
+  files don't exist yet. Posts 003 and 004 live on the unmerged `content/scrum-503-week-1` branch, so they were
+  rendered from that branch's files with `--music-style gentle_keys` and `--music-style soft_guitar` and not changed
+  here; when that branch is updated, 003 and 004 should set those styles (by rotation they'd get `soft_guitar` and
+  `lofi_warm`).
+- **AAC headroom.** The WAV's true-peak ceiling is -1.5 dBFS, not -1: at -1 the AAC encoder pushed 004's plucked
+  guitar to -0.4 dBFS true peak in the MP4. At -1.5 every MP4 lands between -1.2 and -1.6.
+- **Measured** (ffmpeg `ebur128=peak=true` and `volumedetect`, on the finished MP4s): 001 intro (`warm_pads`)
+  -10.0 LUFS, true peak -1.4 dBFS, mean -11.0 dB; 003 (`gentle_keys`) -10.0 LUFS, -1.6 dBFS, mean -12.4 dB; 004
+  (`soft_guitar`) -10.0 LUFS, -1.2 dBFS, mean -12.8 dB. The 20-second WAV samples of each style all measure
+  -9.9 to -10.1 LUFS with true peaks of -1.5 to -1.7 dBFS.

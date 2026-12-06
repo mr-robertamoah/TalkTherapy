@@ -10,6 +10,7 @@ caption: |
   Some things are hard to say out loud. TalkTherapy is a safe place to talk with a verified
   counsellor, your way. Early access opens {early_access}. Follow {handle} to be one of the first.
   #mentalhealth #itsokaynottobeokay #talktherapy
+music: {style: warm_pads}   # the user picked this track for the intro (2026-12-06)
 
 scenes:
   - type: caption

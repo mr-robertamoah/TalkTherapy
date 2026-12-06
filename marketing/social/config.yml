@@ -18,7 +18,14 @@ dates:
   full_launch: 2027-04       # a month
 
 # Background music defaults (a post can override any of these under `music:`).
+# A post picks a style with `music: {style: <name>}` (see README.md "Music" for the list).
+# Without one it gets the next of `warm_styles`, by its number, so consecutive posts differ.
+# `style: walkthrough` rotates through `walkthrough_style` instead: use it (or name a bright
+# style) for walkthrough and journey posts.
 music:
-  bpm: 76        # slow and calm: 70-85
-  volume: 0.3    # peak level, 0-1; kept low and gentle
-  seed: 7        # changes the pad's phases and the reverb tail, not the tune
+  warm_styles: [warm_pads, gentle_keys, soft_guitar, lofi_warm, ambient_bells]
+  walkthrough_style: [bright_walkthrough, uplift_pop]
+  loudness: -10  # integrated loudness target in LUFS; the true peak stays at about -1 dBFS.
+                 # Raised at the user's request (2026-12-06). Quieter: -14 (streaming level)
+  seed: 7        # 7 plays each style's signature tune; other numbers give other chords and melodies
+  # bpm: 90      # optional: each style has its own tempo; this overrides it
