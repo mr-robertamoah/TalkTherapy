@@ -5,15 +5,19 @@ use App\Contracts\VideoProviderInterface;
 use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
 use App\Enums\SessionStatusEnum;
+use App\Enums\SuspensionScopeEnum;
 use App\Enums\TherapyStatusEnum;
 use App\Events\GuardianAccessChangedEvent;
 use App\Events\TherapyAccessChangedEvent;
 use App\Jobs\HandleGuardianLossJob;
+use App\Jobs\RemovePersonFromLiveCallJob;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
 use App\Models\Guardianship;
+use App\Models\Report;
 use App\Models\Request as TherapyRequest;
 use App\Models\Session;
+use App\Models\Suspension;
 use App\Models\Therapy;
 use App\Models\User;
 use App\Models\VideoSession;
@@ -65,7 +69,7 @@ function gdw_offer(Therapy $therapy): TherapyRequest
 }
 
 // As both approval paths call it: inside their own transaction, the person's row locked.
-function gdw_apply_dob(User $user, string $dob): void
+function gdw_apply_dob(User $user, ?string $dob): void
 {
     DB::transaction(function () use ($user, $dob) {
         $locked = User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
@@ -191,7 +195,9 @@ test('a ward who was not paused by the guardian\'s minor date is not "resumed" w
     Notification::assertNotSentTo($ward, GuardianAccessResumedNotification::class);
 });
 
-test('a still-covered ward in a group call on the now-minor guardian\'s consent alone is taken out of the call', function () {
+// A provider that records who was taken out of a call.
+function gdw_provider(): object
+{
     $provider = new class implements VideoProviderInterface
     {
         public array $removed = [];
@@ -217,9 +223,12 @@ test('a still-covered ward in a group call on the now-minor guardian\'s consent 
     };
     app()->instance(VideoProviderInterface::class, $provider);
 
-    $guardian = User::factory()->adult()->create(['email_verified_at' => now()]);
-    $ward = gdw_ward($guardian);
-    Guardianship::query()->create(['guardian_id' => User::factory()->adult()->create()->id, 'ward_id' => $ward->id]);
+    return $provider;
+}
+
+// $ward in a running group's live call.
+function gdw_ward_in_group_call(User $ward): GroupTherapy
+{
     $counsellor = Counsellor::factory()->create(['user_id' => User::factory()->adult()->create()->id, 'verified_at' => now()]);
     $group = GroupTherapy::factory()->create([
         'addedby_type' => User::class, 'addedby_id' => User::factory()->adult()->create()->id, 'status' => TherapyStatusEnum::in_session->value,
@@ -232,12 +241,124 @@ test('a still-covered ward in a group call on the now-minor guardian\'s consent 
     ]);
     $room = VideoSession::query()->create(['session_id' => $session->id, 'provider' => 'daily', 'started_at' => now()]);
     VideoSessionParticipant::query()->create(['video_session_id' => $room->id, 'participant_type' => User::class, 'participant_id' => $ward->id, 'joined_at' => now()]);
-    $this->actingAs($guardian)->postJson(route('group.therapies.video_consent.grant', ['groupTherapyId' => $group->id]), [
-        'wardId' => $ward->id, 'scope' => 'group', 'level' => 'SPEAK',
+
+    return $group;
+}
+
+function gdw_grant_group_consent(User $guardian, GroupTherapy $group, User $ward, string $scope = 'group'): void
+{
+    test()->actingAs($guardian)->postJson(route('group.therapies.video_consent.grant', ['groupTherapyId' => $group->id]), [
+        'wardId' => $ward->id, 'scope' => $scope, 'level' => 'SPEAK',
     ])->assertOk();
+}
+
+// An account suspension, written directly (the suspension flow is tested on its own).
+function gdw_suspend_account(User $person): void
+{
+    $report = new Report(['description' => 'gdw conduct']);
+    $report->addedby()->associate(User::factory()->adult()->create());
+    $report->reportable()->associate($person);
+    $report->save();
+    Suspension::query()->create([
+        'user_id' => $person->id, 'report_id' => $report->id, 'scope' => SuspensionScopeEnum::account->value,
+        'starts_at' => now()->subMinute(), 'ends_at' => now()->addDays(30), 'public_reason' => 'gdw reason',
+    ]);
+}
+
+function gdw_profile_dob($test, User $user, ?string $dob)
+{
+    return $test->actingAs($user)->patch(route('profile.update'), [
+        'firstName' => $user->firstName, 'lastName' => $user->lastName, 'dob' => $dob,
+    ]);
+}
+
+test('a still-covered ward in a group call on the now-minor guardian\'s consent alone is taken out of the call', function () {
+    $provider = gdw_provider();
+    $guardian = User::factory()->adult()->create(['email_verified_at' => now()]);
+    $ward = gdw_ward($guardian);
+    Guardianship::query()->create(['guardian_id' => User::factory()->adult()->create()->id, 'ward_id' => $ward->id]);
+    gdw_grant_group_consent($guardian, gdw_ward_in_group_call($ward), $ward);
 
     gdw_apply_dob($guardian, gdw_minor_dob());
 
     expect($ward->fresh()->isPausedForMissingGuardian())->toBeFalse()
         ->and($provider->removed)->toBe([$ward->id]);
+});
+
+test('a ward whose other adult guardian also consented stays in the call', function () {
+    $provider = gdw_provider();
+    $guardian = User::factory()->adult()->create(['email_verified_at' => now()]);
+    $other = User::factory()->adult()->create(['email_verified_at' => now()]);
+    $ward = gdw_ward($guardian);
+    Guardianship::query()->create(['guardian_id' => $other->id, 'ward_id' => $ward->id, 'ward_was_minor_at_creation' => true]);
+    $group = gdw_ward_in_group_call($ward);
+    gdw_grant_group_consent($guardian, $group, $ward);
+    // One valid grant per ward per group or session: the other guardian's is for this session.
+    gdw_grant_group_consent($other, $group, $ward, 'session');
+
+    gdw_apply_dob($guardian, gdw_minor_dob());
+
+    expect($ward->fresh()->isPausedForMissingGuardian())->toBeFalse()
+        ->and($provider->removed)->toBe([]);
+});
+
+test('a guardian\'s own profile edit to a minor date pauses their uncovered ward', function () {
+    $ward = gdw_ward();
+    $guardian = gdw_guardian_of($ward);
+    $therapy = gdw_open_therapy($ward);
+
+    gdw_profile_dob($this, $guardian, gdw_minor_dob())->assertSessionHasNoErrors();
+
+    expect($guardian->fresh()->dob->toDateString())->toBe(gdw_minor_dob())
+        ->and($ward->fresh()->isPausedForMissingGuardian())->toBeTrue()
+        ->and($therapy->fresh()->open_to_offers)->toBeFalse();
+    Notification::assertSentToTimes($ward, GuardianAccessPausedNotification::class, 1);
+});
+
+test('clearing a guardian\'s date of birth (which counts as a minor) pauses their uncovered ward', function () {
+    $ward = gdw_ward();
+    $guardian = gdw_guardian_of($ward);
+    gdw_open_therapy($ward);
+
+    gdw_apply_dob($guardian, null);
+
+    expect($guardian->fresh()->dob)->toBeNull()
+        ->and($ward->fresh()->isPausedForMissingGuardian())->toBeTrue();
+    Notification::assertSentToTimes($ward, GuardianAccessPausedNotification::class, 1);
+});
+
+test('an account-suspended guardian crossing 18 either way announces nothing: they never counted', function () {
+    Queue::fake();
+    $ward = gdw_ward();
+    $guardian = gdw_guardian_of($ward);
+    gdw_open_therapy($ward);
+    gdw_suspend_account($guardian);
+    expect($ward->fresh()->isPausedForMissingGuardian())->toBeTrue();
+
+    gdw_apply_dob($guardian, gdw_minor_dob());
+    gdw_apply_dob($guardian, gdw_adult_dob());
+
+    Queue::assertNotPushed(HandleGuardianLossJob::class, fn ($job) => gdw_job_field($job, 'wardId') === $ward->id);
+    Notification::assertNothingSentTo($ward);
+    expect($ward->fresh()->isPausedForMissingGuardian())->toBeTrue();
+});
+
+test('a guardian\'s date of birth edit that does not cross 18 neither reads nor locks their wards', function () {
+    Queue::fake();
+    $ward = gdw_ward();
+    $guardian = gdw_guardian_of($ward);
+    gdw_open_therapy($ward);
+    $sql = [];
+    DB::listen(function ($query) use (&$sql) {
+        $sql[] = $query->sql;
+    });
+
+    gdw_profile_dob($this, $guardian, gdw_adult_dob())->assertSessionHasNoErrors();
+
+    // Guardianship::lockedWardsOf() is the only query selecting a guardian's ward ids.
+    expect($guardian->fresh()->dob->toDateString())->toBe(gdw_adult_dob())
+        ->and(collect($sql)->filter(fn (string $q) => preg_match('/select\s+\W?ward_id\W?\s+from/i', $q))->values()->all())->toBe([]);
+    Queue::assertNotPushed(HandleGuardianLossJob::class);
+    Queue::assertNotPushed(RemovePersonFromLiveCallJob::class);
+    Notification::assertNothingSentTo($ward);
 });
