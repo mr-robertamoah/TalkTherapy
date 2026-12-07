@@ -112,7 +112,7 @@ From `docker-compose.yml`, `docker/`, `scripts/deploy.sh`, `.env.docker.example`
 | Health check | `health: '/up'` in `bootstrap/app.php`; `trustHosts` (SCRUM-397) applies to `/up` too | kamal-proxy probes the container by its internal address, so the Host header won't be `APP_URL`'s host. The probe will probably fail (rejected host). Fix and verify in T5: an nginx `location = /up` that sets `HTTP_HOST` to the public host before php-fpm, or the internal hostname in `TRUSTED_HOSTS` (the checklist allows bare non-serving names). |
 | Redis | Not used (no predis, no phpredis) | Not needed at launch or at 10× with database stores. Only for Reverb horizontal scaling (T11). |
 | Files | Local disks: `public`, plus four private disks under `storage/app/private`; no S3 package | A **persistent volume for all of `storage/app`** (public and private), mounted in **both** the web and the worker/scheduler roles, because scheduled jobs delete expired private files. A separate worker Droplet at 10× needs object storage first (T12). |
-| Uploads | Identity, licence and age-check documents allow 10 MB (`max:10240`) | nginx `client_max_body_size`, and PHP `upload_max_filesize` / `post_max_size`, at least **12M**. |
+| Uploads | Every upload allows 10 MB a file (`max:10240`); posts, chat, report evidence and how-to steps up to 10 files a request (SCRUM-506) | PHP `upload_max_filesize` at least **12M**; PHP `post_max_size` and nginx `client_max_body_size` at least **64M** (dev: `docker/php/conf.d/uploads.ini`, `docker/nginx/default.conf`). |
 | Mail / external | Mailgun (EU endpoint commented); Paystack webhook `POST /api/paystack/webhook`; Daily or Chime; web push | Outbound HTTPS. WAF skip rule for the webhook (section 7). |
 | Deploy | GitHub Actions → AWS SSM → `scripts/deploy.sh` on one EC2 box (`eu-north-1`); long-lived IAM keys | Section 6. |
 
@@ -337,8 +337,13 @@ The current `docker/` images are dev images. T4 must:
     roles; measure).
   - `memory_limit` ≥ 384M (journal PDF export, per the checklist).
   - `request_terminate_timeout` / `fastcgi_read_timeout` ≥ 90 s.
-- **Uploads:** nginx `client_max_body_size 12m`; PHP `upload_max_filesize=12M`, `post_max_size=12M`
-  (uploads allow 10 MB).
+- **Uploads:** nginx `client_max_body_size 64m`; PHP `upload_max_filesize=12M`, `post_max_size=64M`
+  (uploads allow 10 MB a file and up to 10 files a request -- SCRUM-506; the dev values are in
+  `docker/php/conf.d/uploads.ini` and `docker/nginx/default.conf`).
+- **Uploads are never executed (SCRUM-506):** nginx sends only `/index.php` to php-fpm (any other `.php` is a 404),
+  and `location ^~ /storage/` serves uploads as static files only (`.php`/`.phtml`/`.phar` a 404, everything else
+  with `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none'; sandbox`). Copy both
+  rules from `docker/nginx/default.conf` into the production nginx.
 - **Logs:** to **stdout/stderr** (`LOG_CHANNEL=stderr`, or a stack including stderr), with Docker log
   rotation (`max-size`/`max-file`) in the Kamal `logging` config. `storage/logs` is not on the volume.
 - **At container start:** `php artisan optimize` (config, routes, events, views).

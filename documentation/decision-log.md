@@ -17149,3 +17149,72 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   heartbeat), plus the framework's own (rate limiter counts, maintenance payload, restart timestamps). Risk: the
   tests' array store doesn't serialize, so a future object cached in app code would only show up as
   `__PHP_Incomplete_Class` outside tests; the config comment and checklist say to cache scalars and arrays only.
+
+## SCRUM-506 -- upload validation that actually runs, and no scriptable stored files (2026-12-06)
+
+- **The bug.** `CreatePostRequest` validated `'files*'`. That isn't a wildcard (`files.*` is), so the rule never ran,
+  and `mimetypes:image/*` would have allowed SVG anyway. `FileService` stored files under Laravel's `hashName()`,
+  whose extension comes from the detected type. So an HTML file became `others/<hash>.html` (and an SVG
+  `<hash>.svg`) on the public disk, served as a page from the app's own origin.
+- **Audit (every upload path).** Already correct and left alone: the counsellor avatar and cover, the organisation
+  logo and the user avatar (`ImageUploadRules::rules()`, jpg/jpeg/png/webp, 2 MB); the identity and licence documents
+  (`VerifyCounsellorRequest`) and the age-verification document (`SubmitAgeVerificationRequest`), which are
+  jpg/jpeg/png/pdf at 10 MB (pdf is legitimate there). Fixed: post create (`CreatePostRequest`), post edit
+  (`PostController::updatePost`, no validation at all), report evidence create and edit (`ReportController`, none),
+  how-to steps on create (`CreateHowToRequest`, none) and on edit (`HowToController::updateHowTo`, edited and added
+  steps, none), and chat attachments on create and edit (`CreateMessageRequest` / `UpdateMessageRequest`, none). No other
+  controller reads an uploaded file.
+- **Which types.** Posts, report evidence and how-to steps use the existing raster list (`ImageUploadRules::ALLOWED_MIMES`,
+  jpg/jpeg/png/webp) with a new `attachmentRules()` / `attachments()` at 10 MB, the limit the document uploads use.
+  No gif: no other image rule in the product allows it, and every one of these UIs is `accept="image/*"` only.
+  Chat attachments are different. `MediaCapture.vue` sends recorded audio and video, and
+  `StreamsPrivateDocuments::INLINE_MEDIA_TYPES` already previews gif, mp4/webm/mov and common audio for chat. So they get
+  `MessageAttachmentRules`, a `mimetypes:` allowlist of exactly those (plus `audio/x-m4a`, finfo's name for some m4a)
+  at 10 MB. Both check the server-detected type, never the client's file name or claimed type.
+- **Defence in depth.** `FileService` now picks the stored extension itself, from `STORED_EXTENSIONS` (detected
+  MIME -> extension: the raster images, gif, pdf and the chat media) and stores everything else as `.bin`.
+  It never uses the client's name. An HTML/SVG/PHP/JS/XML file that ever got past validation can't land with an
+  extension the web server would serve as a page. I chose a fallback over refusing the upload because validation is
+  the refusal layer, and existing tests and flows use fake files whose detected type is octet-stream. The `mime`
+  column still records the client-claimed type: the UI only uses it to choose `<img>`/`<video>`/`<audio>`, and the
+  private disks already stream by server-detected type.
+- **Existing data.** Files uploaded before this fix aren't touched. The production checklist now says to check real
+  environments for non-image uploads before launch.
+
+### SCRUM-506 security review fixes (2026-12-06)
+
+- **HIGH -- uploads could run as PHP.** Before the fix, a PHP payload was stored as `<hash>.php` (`hashName()` takes the
+  extension from finfo's `text/x-php`). The dev nginx sent every `.php` URL to php-fpm, so requesting it was remote code
+  execution. Fixed in `docker/nginx/default.conf` in two ways, either of which closes the hole on its own:
+  1. `location = /index.php` is now the only route to php-fpm. Every other `.php` URL gets a 404, which is safe
+     because `public/` has no other PHP entry point.
+  2. `location ^~ /storage/` serves uploads as static files only. `.php`/`.phtml`/`.phar` get a 404, everything else
+     is sent with `nosniff` and `CSP: default-src 'none'; sandbox`, and a missing file is a 404, not a fall-through
+     to Laravel (no route lives under `/storage`).
+
+  Verified with `nginx -t`, then on an isolated docker network (nginx:alpine + php-fpm, a stub `public/`, no host
+  ports). `/`, `/some/route` and `/index.php` reached the front controller. `/other.php`, `/storage/others/x.php`,
+  `/storage/others/x.phtml` and `/storage/others/a.html/x.php` were 404s. `/storage/others/a.html` was served with
+  both headers. The shared `talktherapy-nginx` was not restarted: it picks the config up on its next
+  `docker compose up -d --force-recreate web` (or `nginx -s reload`). The production checklist entry now treats any
+  `.php`/`.phtml`/`.phar` under `storage/app` as a possible webshell: check the access logs before deleting, and
+  escalate if any request appears.
+- **Detected MIME stored (L1).** `files.mime` is now `getMimeType()` (finfo) instead of the client's claim. Only the
+  UI's img/video/audio choice and the data export read it, and no test depended on the client value. One visible
+  difference: finfo reports audio-only webm recordings as `video/webm`, so they now show in a `<video>` element.
+  It still plays the audio.
+- **File count caps (L2).** No UI limit existed. `files` gets `max:10` (`ImageUploadRules::MAX_FILES`, shared by
+  posts, reports and chat). How-to `howToSteps`/`addedSteps` get `max:30` (`CreateHowToRequest::MAX_STEPS`), not 10.
+  The edit payload lists every existing step (unchanged ones as null), so 10 would stop an admin from editing a
+  longer tour. Each step carries at most one image.
+- **PHP/nginx body limits (L3).** `docker/php/conf.d/uploads.ini` (`upload_max_filesize=12M`, `post_max_size=64M`)
+  is COPY'd by `docker/php/Dockerfile` like the other ini files, so it needs `docker compose build php queue reverb`.
+  The dev nginx sets `client_max_body_size 64m`. `deployment-options.md` and the production checklist now state the
+  same values (it previously said `post_max_size=12M`, too small for several 10 MB files). `docker/prod` (SCRUM-505)
+  was not touched.
+- **Tests independent of `FILESYSTEM_DISK` (M).** `UploadValidationTest` pins `filesystems.default` to `public` and
+  fakes it, so its public-disk assertions are real under `.env.testing`'s `local` too. Ran the file with
+  `FILESYSTEM_DISK=local` and with `public`: both pass.
+- **INFO.** `audio/x-m4a` added to `StreamsPrivateDocuments::INLINE_MEDIA_TYPES`, so it matches the chat allowlist.
+  The webm/mp4 fixtures in `tests/Fixtures/uploads/` are real, generated with ffmpeg: about 1.2 KB of opus audio
+  and 1.5 KB of h264 video.

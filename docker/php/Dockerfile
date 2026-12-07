@@ -17,6 +17,8 @@ COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
 # 128M default -- too low to run the full Pest suite without --parallel.
 COPY docker/php/conf.d/memory-limit.ini /usr/local/etc/php/conf.d/memory-limit.ini
 COPY docker/php/conf.d/exceptions.ini /usr/local/etc/php/conf.d/exceptions.ini
+# SCRUM-506: per-file and per-request upload limits (12M / 64M).
+COPY docker/php/conf.d/uploads.ini /usr/local/etc/php/conf.d/uploads.ini
 
 # Set working directory
 WORKDIR /var/www/html

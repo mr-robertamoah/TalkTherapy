@@ -9,6 +9,7 @@ use App\Exceptions\ReportException;
 use App\Http\Resources\ReportResource;
 use App\Models\Report;
 use App\Services\ReportService;
+use App\Support\ImageUploadRules;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Throwable;
@@ -19,6 +20,9 @@ class ReportController extends Controller
     // property -- see the identical fix/rationale in SessionController (SCRUM-116/SCRUM-130).
     public function createReport(Request $request)
     {
+        // SCRUM-506: evidence is screenshots -- before this, any file was stored.
+        $request->validate(ImageUploadRules::attachments());
+
         try {
             $report = ReportService::new()->createReport(
                 CreateReportDTO::new()->fromArray([
@@ -40,6 +44,8 @@ class ReportController extends Controller
 
     public function updateReport(Request $request)
     {
+        $request->validate(ImageUploadRules::attachments()); // SCRUM-506
+
         try {
             // Security review (SCRUM-347): a re-point to a therapy id that doesn't exist answers like
             // one the reporter isn't in, instead of being silently ignored.

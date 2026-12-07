@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\MessageTypeEnum;
+use App\Support\MessageAttachmentRules;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -36,6 +37,7 @@ class CreateMessageRequest extends FormRequest
             'toType' => ['nullable', 'string', Rule::in(['Counsellor', 'User'])],
             'forId' => ['required', 'integer'],
             'forType' => ['required', 'string', Rule::in(['Discussion', 'Session'])],
+            ...MessageAttachmentRules::attachments(), // SCRUM-506: attachments were never validated
         ];
     }
 
