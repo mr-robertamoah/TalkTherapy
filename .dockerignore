@@ -1,0 +1,60 @@
+# SCRUM-505 (T4): keeps secrets, local state and dev clutter out of every image built from this directory. The
+# production image (docker/prod/Dockerfile) builds its own vendor/ and public/build; the dev image
+# (docker/php/Dockerfile) copies only docker/php/*, and its containers bind-mount the checkout anyway.
+# Patterns are relative to the repository root (`*.png` is root-level files only).
+
+# Secrets and local env -- never in an image, at any depth.
+**/.env
+**/.env.*
+**/auth.json
+**/*.pem
+**/*.key
+**/*.sqlite*
+**/.npmrc
+
+# VCS, editors, tooling, agent files
+.git
+.gitattributes
+.github
+.claude
+.marscode
+.playwright-mcp
+.vscode
+.idea
+.fleet
+.mcp.json
+.editorconfig
+
+# Built or installed per image
+node_modules
+vendor
+public/build
+public/hot
+public/storage
+bootstrap/cache/*
+!bootstrap/cache/.gitignore
+lang/php_*.json
+
+# Runtime state: the image recreates the storage skeleton.
+storage
+
+# Not needed at run time
+tests
+documentation
+marketing
+scripts
+tmp
+TODO
+todo.txt
+*.md
+*.png
+*.yml
+*.log
+*.pid
+supervisor.sock
+phpunit*.xml
+.phpunit.cache
+.phpunit.result.cache
+Homestead.*
+npm-debug.log
+yarn-error.log

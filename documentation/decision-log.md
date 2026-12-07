@@ -17218,3 +17218,105 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **INFO.** `audio/x-m4a` added to `StreamsPrivateDocuments::INLINE_MEDIA_TYPES`, so it matches the chat allowlist.
   The webm/mp4 fixtures in `tests/Fixtures/uploads/` are real, generated with ffmpeg: about 1.2 KB of opus audio
   and 1.5 KB of h264 video.
+
+## SCRUM-505 (T4) -- the production Docker image (2026-12-06)
+
+- **Where.** `docker/prod/` (Dockerfile, `run`, `healthcheck`, nginx/PHP/php-fpm/supervisord config, README), plus a
+  root `.dockerignore`. The dev stack (`docker-compose.yml`, `docker/php|nginx|queue|reverb`) is untouched; the dev
+  image only copies `docker/php/*`, and was rebuilt with the new ignore file to confirm it still builds.
+- **Provider-agnostic.** The brief's DO specifics (port 25060, DO's CA) became generic: the start-up wait reads
+  `DB_HOST:DB_PORT`, and the CA is an optional mounted file named by `MYSQL_ATTR_SSL_CA` (config already reads it).
+- **`/up` vs `trustHosts`: fixed in nginx, not app code.** Verified the problem first: through the generic PHP path,
+  `/up` by container IP returned 400. The image's `location = /up` passes the app `APP_URL`'s host (written by `run` at
+  start, validated as a bare hostname), so a probe by any name gets 200, or the real 500 when a migration is pending or
+  the database is down. Nothing else is exempt (`/login` by IP still 400). Rejected: putting a container name in
+  `TRUSTED_HOSTS` (kamal-proxy's target name changes every deploy) and exempting `/up` in the middleware (app code for
+  an infrastructure concern). Consequence: the checklist's "evil Host" smoke test now uses `/login`.
+- **Everything runs as www-data**, nginx included (supervisord, nginx and php-fpm masters are non-root). Binding :80
+  relies on Docker's default `ip_unprivileged_port_start=0` (bridge networking, Kamal's default); documented, with the
+  `--sysctl` fallback. The code is root-owned and read-only to the app; only `storage/` and `bootstrap/cache` are
+  writable. The base image leaves `/var/www/html` at 1777, so it's reset to 0755 (otherwise www-data could create a
+  `.env` there). The container never chowns: the volume's ownership is set once on the host (T5), and `run` refuses
+  to start if it can't write.
+- **One supervisord for the three workers** (urgent+default, urgent, recordings), same command lines as dev, with no
+  scheduler (its own role). This matches the dev topology and the deployment plan ("same command lines in the worker
+  role"). A crashed worker restarts in place, there's one stop timeout, and the health check fails unless all three
+  are RUNNING. `stopwaitsecs=70` for all three, so a deploy waits out the 60 s jobs; a 600 s recording copy-in still
+  running is killed and retried (`--tries=5`). Giving it 610 s would make every worker deploy wait up to ten minutes.
+- **Composer runs in a stage built on the runtime's PHP base** (the composer binary copied from `composer:2.8.12`),
+  so `composer check-platform-reqs` checks the real extension set rather than the composer image's.
+- **Extensions:** pdo_mysql, gd, intl, zip, bcmath, pcntl, opcache, on top of the official image's built-ins. Not
+  exif (nothing calls it), sockets or redis (unused; Redis is T11).
+- **Timeouts:** PHP `max_execution_time` 90, php-fpm `request_terminate_timeout` 120 s, nginx `fastcgi_read_timeout`
+  125 s. Each layer is longer than the one inside it, so a slow request ends as a Laravel error rather than a 504.
+- **`optimize` on every start** of the long-running roles (not `migrate`), so the cached config always matches the
+  container's env and the event cache is never stale.
+- **Image size:** 655 MB uncompressed. A recursive `chown` of the code added a duplicate 105 MB layer (764 MB) and
+  was dropped: `COPY` already makes the code root-owned.
+
+### SCRUM-505 review fixes (devops and security reviews, 2026-12-06)
+
+- **Supersedes the timeouts above:** php-fpm `request_terminate_timeout` is now 310 s and nginx `fastcgi_read_timeout`
+  320 s, so the data download's `set_time_limit(300)` isn't cut off. PHP `max_execution_time` stays 90 s for
+  everything else. kamal-proxy's `response_timeout` (and Cloudflare's lower read timeout) are in the README's T5 list.
+- **Stop:** `STOPSIGNAL SIGTERM`, because the php:fpm base's SIGQUIT killed the scheduler and Reverb with exit 131.
+  php-fpm `process_control_timeout = 30s`. Verified: a 12 s request in flight at `docker stop` finished with a 200
+  (the stop waited 9 s), not a 502.
+- **FATAL workers restart the container.** A supervisord event listener (`exit-on-fatal`) stops supervisord on
+  `PROCESS_STATE_FATAL`, in both the web and worker confs. `run` keeps supervisord as a child rather than exec'ing it,
+  so it can exit **1** after a FATAL (it forwards TERM to supervisord and otherwise passes its exit status through).
+  The workers have `startsecs=3`, `startretries=10`. Verified:
+  - a 30 s database stop was absorbed by the retries, with no container restart;
+  - a longer outage made `queue-worker` FATAL after about 60 s, and the container exited and was restarted
+    (RestartCount 1);
+  - the restarted container waited for the database and was healthy 16 s after the database came back.
+
+  The brief expected a 30 s blip to restart the container; with ten retries it doesn't need to, which is better.
+- **nginx:**
+  - PHP for `= /index.php` only, and every other `.php` URL returns 404;
+  - the dot-file deny comes first;
+  - `HTTP_PROXY ""`;
+  - `/up` has a fixed `REQUEST_URI` and an empty query string.
+
+  `/storage/` serves only image types (`jpg`, `jpeg`, `png`, `webp`, `gif`, `avif`), with `nosniff` and the sandbox
+  CSP, and 404s anything else. Checked first: every public-disk upload is an image (avatars, covers and logos via
+  `ImageUploadRules`; post and how-to images via `image/*` inputs); message, report, licence, identity and recording
+  files are on private disks. So an SVG or other image type a post might have stored is no longer served from
+  `/storage`. Upload validation itself is SCRUM-506.
+- **Security headers snippet:**
+  - HSTS, `nosniff`, `X-Frame-Options DENY`, `Referrer-Policy strict-origin-when-cross-origin`;
+  - `Permissions-Policy camera=(self), microphone=(self), geolocation=(self)`. Geolocation is `(self)`, not `()`,
+    because `useLocation.js` (the in-person place picker) calls `navigator.geolocation`. Video uses Daily's
+    in-page call object, not an iframe, so `(self)` covers camera and microphone.
+
+  `Referrer-Policy` and `X-Content-Type-Options` come from `map`s on the upstream header, so the app's own
+  `Referrer-Policy: no-referrer` on the signed-link pages isn't overridden. A second header with nginx's value would
+  have won, since browsers take the last valid value.
+- **`clear_env = yes`** for php-fpm. No `env[]` passthrough was needed: the only env read outside `config/` is a CLI
+  command's `SUDO_USER`. Verified: no `APP_KEY` or `DB_PASSWORD` in a pool worker's environment; pages render;
+  sessions persist to `http_sessions`; queued jobs are dispatched.
+- **`run` guards:**
+  - it refuses `APP_DEBUG` on with `APP_ENV=production`;
+  - `DB_PORT`, `REVERB_SERVER_PORT` and `PHP_FPM_MAX_CHILDREN` must be numeric;
+  - the database host and port go to the TCP probe as arguments;
+  - empty `PHP_MEMORY_LIMIT` / `PHP_FPM_MAX_CHILDREN` fall back to the defaults.
+
+  The defaults apply to everything `run` starts. A bare `docker exec php ...` with those set empty still warns,
+  because it bypasses `run`.
+- **`migrate --isolated`, except on the first deploy.** The isolation lock lives in the default cache store, which
+  with `CACHE_STORE=database` is a table the migrations create, so `--isolated` failed on an empty database (verified).
+  `run` checks for the lock table first and migrates without the lock (logging that it did) when it's missing.
+- **Cheap ones:**
+  - `LABEL service="talktherapy"`;
+  - `umask=027` in both supervisord confs;
+  - a baked placeholder `/tmp/nginx/app-host.conf`, so `nginx -t` passes on the bare image;
+  - fpm `log_limit` 65536;
+  - `.dockerignore` excludes `**/.env*`, `**/*.pem`, `**/*.key`, `**/*.sqlite*`, `**/.npmrc` and `**/auth.json`, and
+    keeps only `bootstrap/cache/.gitignore`. The dev image still builds.
+- **The worker health check** names the three workers, since the listener is a fourth supervisord process.
+- **Not done here, listed in the README:**
+  - digest pinning, AWS SDK trimming (T6);
+  - `--cap-drop` docs, moving off port 80 (T5);
+  - restart-loop alerting (T9);
+  - PHP 8.2 end of life (SCRUM-507).
+- **Image size:** 655 MB, unchanged.
