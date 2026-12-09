@@ -17,6 +17,16 @@ dates:
   early_access: 2027-02-01   # a day
   full_launch: 2027-04       # a month
 
+# How long text stays fully on screen before the next scene starts fading it: `base` seconds to
+# find it plus one second per `words_per_second` words, never under `min_hold`. Every scene is
+# lengthened to fit; a scene's own `duration` only ever makes it longer. A post can override any
+# of these under `reading:`. Set slower after the first posts moved on before captions were read
+# (2026-12-09). `python3 build.py posts/NNN.yml --timing` prints each scene's numbers.
+reading:
+  words_per_second: 2.5
+  base: 1.0
+  min_hold: 2.0
+
 # Background music defaults (a post can override any of these under `music:`).
 # A post picks a style with `music: {style: <name>}` (see README.md "Music" for the list).
 # Without one it gets the next of `warm_styles`, by its number, so consecutive posts differ.

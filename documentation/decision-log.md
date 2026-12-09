@@ -17320,3 +17320,15 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   - restart-loop alerting (T9);
   - PHP 8.2 end of life (SCRUM-507).
 - **Image size:** 655 MB, unchanged.
+
+## SCRUM-503 -- captions stay on screen long enough to read (2026-12-09)
+
+- **Problem (user feedback).** Captions moved on before they could be read. Hand-set durations left a 9-10 word caption
+  fully visible for only 2.0-2.6 s once the ease-in (about 1 s) and the cross-fade (0.8 s) were taken out.
+- **Decision.** The generator now sets every scene's length from its words: it waits for the last line to ease in,
+  holds everything fully visible for 1 s + 0.4 s per word (2.5 words a second, minimum 2 s), then starts the hand-over
+  (the end fade for the last scene). A post's `duration` is now only a minimum. The rate is in `config.yml`
+  (`reading:`) so it can be tuned in one place; `build.py --timing` prints it per scene without rendering.
+- **Effect.** Posts 003 and 004 grow from about 28 s to about 52 s. Rather than speed the text up again, future posts
+  should cut words if they run long. 001 (already posted) is unchanged on TikTok; its file isn't edited.
+- **Calendar.** 003 wasn't posted on Tue 8 Dec; it moves to Thu 10 Dec so 004 keeps Fri 11 Dec and nothing later shifts.

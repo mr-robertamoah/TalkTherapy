@@ -59,7 +59,8 @@ class Scene:
                              + (f'missing {missing} ' if missing else '')
                              + (f'unknown fields {sorted(unknown)}' if unknown else ''))
         self.spec, self.index, self.ctx = spec, index, ctx
-        self.duration = float(spec.get('duration', 4.0))
+        # A minimum: Post lengthens the scene until its words can be read (see reading_hold()).
+        self.duration = float(spec.get('duration', 0))
         self.th = theme(spec.get('bg', self.default_bg))
         self._layouts = {}
 
@@ -86,6 +87,18 @@ class Scene:
 
     def draw(self, img, cv, t, lay):
         raise NotImplementedError
+
+    # -- reading time: what the viewer has to read, and when the last of it is fully on screen
+    def texts(self):
+        """Every string the scene shows."""
+        return []
+
+    def ready_at(self):
+        """Seconds into the scene when the last text has finished easing in."""
+        return 1.0
+
+    def word_count(self):
+        return sum(len(str(t).split()) for t in self.texts() if t)
 
     # -- helpers
     def text(self, txt, cv, size, weight=700, color='text', max_h=None, min_size=40, align='center',
@@ -114,6 +127,14 @@ class Scene:
         return rounded_rect(w, height, height // 2, tuple(self.th['accent'])) if k > 0 else None
 
 
+APPEAR = 0.7   # how long render.appear() takes to ease a layer in
+
+
+def _stack_ready(n, step, start=0.25):
+    """When the last of n layers placed by Scene.stack() with this step has finished easing in."""
+    return start + step * (n - 1) + APPEAR
+
+
 def _logo(size):
     mark = logo_mark()
     return mark.resize((size, round(mark.height * size / mark.width)), Image.LANCZOS)
@@ -137,6 +158,14 @@ class TitleScene(Scene):
         items[0] = (items[0][0], 0)
         return dict(items=items)
 
+    def texts(self):
+        s = self.spec
+        return [s.get('kicker'), s.get('title', wordmark_text()), s.get('tagline', tagline())]
+
+    def ready_at(self):
+        n = 2 + bool(self.spec.get('kicker')) + bool(self.spec.get('logo', True))
+        return _stack_ready(n, 0.3)
+
     def draw(self, img, cv, t, lay):
         self.stack(img, cv, t, lay['items'], step=0.3)
 
@@ -156,6 +185,12 @@ class CaptionScene(Scene):
         sub = self.text(s['sub'], cv, 60, 500, 'muted', max_h=cv.safe_h * 0.3, min_size=44,
                         leading=1.25) if s.get('sub') else None
         return dict(main=main, sub=sub)
+
+    def texts(self):
+        return [self.spec['text'], self.spec.get('sub')]
+
+    def ready_at(self):
+        return (1.0 if self.spec.get('sub') else 0.3) + APPEAR
 
     def draw(self, img, cv, t, lay):
         bar_slot = Image.new('RGBA', (140, 12), (0, 0, 0, 0))
@@ -208,6 +243,12 @@ class FeaturesScene(Scene):
         heading = self.text(s['heading'], cv, 84, 800, max_h=260, min_size=56) if s.get('heading') else None
         return dict(rows=rows, heading=heading)
 
+    def texts(self):
+        return [self.spec.get('heading')] + [x for it in self.spec['items'] for x in (it['text'], it.get('sub'))]
+
+    def ready_at(self):
+        return 0.6 + 0.45 * (len(self.spec['items']) - 1) + APPEAR
+
     def draw(self, img, cv, t, lay):
         items = []
         if lay['heading']:
@@ -250,6 +291,15 @@ class StatScene(Scene):
         items[0] = (items[0][0], 0)
         return dict(items=items)
 
+    def texts(self):
+        s = self.spec
+        return [s.get('quote'), s.get('by')] if s.get('quote') else [s.get('label'), s.get('value'), s.get('note')]
+
+    def ready_at(self):
+        s = self.spec
+        n = 2 + bool(s.get('by')) if s.get('quote') else 1 + bool(s.get('label')) + bool(s.get('note'))
+        return _stack_ready(n, 0.35)
+
     def draw(self, img, cv, t, lay):
         self.stack(img, cv, t, lay['items'], step=0.35)
 
@@ -279,6 +329,13 @@ class CountdownScene(Scene):
             label = self.text(s.get('label', default), cv, 76, 700, max_h=240, min_size=52)
         note = self.text(s['note'], cv, 52, 500, 'muted', max_h=200, leading=1.25) if s.get('note') else None
         return dict(big=big, label=label, note=note, r=r)
+
+    def texts(self):
+        s = self.spec
+        return [s.get('label', 'days to early access'), s.get('note'), '0']   # the number reads as a word
+
+    def ready_at(self):
+        return (1.3 if self.spec.get('note') else 0.9) + APPEAR
 
     def draw(self, img, cv, t, lay):
         r = lay['r']
@@ -338,6 +395,18 @@ class CtaScene(Scene):
         pill.alpha_composite(txt, (32, 14))
         return pill
 
+    def texts(self):
+        cta = self.ctx['config']['cta']
+        signup, mode = (cta.get('signup_url') or '').strip(), cta.get('signup_mode', 'both')
+        head = [self.spec.get('headline', 'Be one of the first')]
+        if signup and mode == 'replace':
+            return head + ['Sign up for early access at', signup]
+        follow = ['Follow', cta['handle'], f"on {cta['platform']} for early access", cta['profile_url']]
+        return head + follow + ([f'or sign up at {signup}'] if signup else [])
+
+    def ready_at(self):
+        return _stack_ready(1 + len(self.texts()), 0.22)   # the logo, then a line per text
+
     def draw(self, img, cv, t, lay):
         self.stack(img, cv, t, lay['items'], step=0.22)
 
@@ -375,6 +444,12 @@ class ScreenshotScene(Scene):
         mask = rounded_rect(sw, sh, 48, (255, 255, 255)).getchannel('A')
         phone.paste(screen, (bezel, bezel), mask)
         return dict(cap=cap, sub=sub, phone=phone)
+
+    def texts(self):
+        return [self.spec['caption'], self.spec.get('sub')]
+
+    def ready_at(self):
+        return 0.7 + APPEAR   # the phone eases in last
 
     def draw(self, img, cv, t, lay):
         items = [(lay['cap'], 0)]

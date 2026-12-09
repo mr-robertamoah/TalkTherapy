@@ -24,6 +24,8 @@ Two videos a week, every **Tuesday and Friday**, from the intro (posted Sunday 6
   keeps `warm_pads`). **Walkthrough and journey posts** -- the ones marked "App screenshots" below, starting with
   011 "Your journey: finding support" -- set `music: {style: walkthrough}` (or name `bright_walkthrough` or
   `uplift_pop`) for a brighter, upbeat track. See README.md, "Music".
+- **Every caption must be readable without pausing.** The generator lengthens scenes to fit their words
+  (README.md, "Reading time"); check with `--timing` and cut words if a video runs long.
 - Videos and stills stay on your machine (`output/` is gitignored); only the post files go in git.
 
 Status: `posted`, `ready` (rendered, reviewed), `planned`.
@@ -33,8 +35,8 @@ Status: `posted`, `ready` (rendered, reviewed), `planned`.
 | # | Date | Post | Visuals | Notes | Status |
 |---|---|---|---|---|---|
 | 001 | Sun 6 Dec | **What is TalkTherapy?** The intro: hard to say out loud, verified counsellors, talk your way, you stay in control, help now, organisations, early access 1 Feb | Graphics | `posts/001-intro.yml` | posted |
-| 003 | Tue 8 Dec | **Why we built TalkTherapy.** Finding someone to talk to shouldn't feel this hard; a safe, private place to start | Graphics | Founder's voice, short; `posts/003-why-we-built.yml` | ready |
-| 004 | Fri 11 Dec | **It's okay to talk.** Myth vs fact: talking to someone doesn't mean something is "wrong" with you | Graphics | Gentle, no statistics unless sourced; `posts/004-okay-to-talk.yml` | ready |
+| 003 | Thu 10 Dec | **Why we built TalkTherapy.** Finding someone to talk to shouldn't feel this hard; a safe, private place to start | Graphics | Founder's voice, short; `posts/003-why-we-built.yml`. Moved from Tue 8 Dec (not posted then); re-rendered with the new reading time | ready |
+| 004 | Fri 11 Dec | **It's okay to talk.** Myth vs fact: talking to someone doesn't mean something is "wrong" with you | Graphics | Gentle, no statistics unless sourced; `posts/004-okay-to-talk.yml`; re-rendered with the new reading time | ready |
 | 005 | Tue 15 Dec | **Who you'll talk to.** Every counsellor is checked before they can take anyone on; verification is renewed | Graphics | Source: `scrum-31-counsellor-verification-renewal.md` | planned |
 | 006 | Fri 18 Dec | **Stay anonymous if you'd rather.** Your name stays hidden from others in your therapy if you choose | Graphics | Source: `scrum-71-anonymity-masking.md` | planned |
 | 007 | Tue 22 Dec | **When the holidays are hard.** It's okay if this season isn't joyful for you; you're not alone | Graphics | Include the emergency-number line | planned |
