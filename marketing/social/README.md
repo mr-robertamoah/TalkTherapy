@@ -40,7 +40,8 @@ A 45-second post takes about a minute and a half to render.
 ## Adding a post
 
 Copy one in `posts/` and edit it. A post is a title, an optional social caption and a list of
-scenes; the video's length is the scenes' durations minus the cross-fades between them.
+scenes. Each scene lasts as long as its text needs to be read (see "Reading time"); the video's
+length is the scenes' lengths minus the cross-fades between them.
 
 ```yaml
 title: Countdown to early access      # for the console output only
@@ -54,7 +55,7 @@ scenes:
     bg: cream                         # cream or plum
     text: Some things are hard to say out loud.
     sub: That's okay.
-    duration: 4.6                     # seconds (default 4)
+    duration: 8                       # optional minimum in seconds; normally leave it out
     still: true                       # save a PNG when the scene has settled (or a time in seconds)
     still_4x5: true                   # also save a 1080x1350 version of that moment
 ```
@@ -73,7 +74,25 @@ scenes:
 
 Text auto-fits: it wraps evenly and steps the size down until it fits its box. If a caption is
 still too long at the smallest size, it overflows visibly in the stills, which is the hint to
-shorten it. Keep lines short; a caption should be readable in the scene's duration.
+shorten it. Keep lines short: every word adds 0.4 s to the video.
+
+### Reading time
+
+Nobody should have to pause the video to finish a caption. So the generator sets each scene's
+length itself: it waits until the scene's last line has eased in, keeps everything fully on screen
+for **1 second plus 0.4 seconds a word** (never less than 2 seconds), and only then starts the
+cross-fade to the next scene (or, for the last scene, the end fade). A 9-word caption stays readable
+for about 4.6 s. The numbers live in `config.yml` under `reading:` (a post can override them), and
+a scene's `duration` can only make it longer, for a deliberate pause.
+
+Check a post without rendering it:
+
+```
+python3 build.py posts/004-okay-to-talk.yml --timing
+```
+
+prints each scene's word count, how long it stays readable and how long it lasts. Long videos are
+a sign of too many words: cut words rather than lowering the reading time.
 
 ### Template variables
 

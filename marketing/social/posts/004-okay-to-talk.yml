@@ -15,34 +15,28 @@ scenes:
   - type: caption
     bg: cream
     text: "Myth: talking to someone means something is wrong with you."
-    duration: 4.4
     still: true
 
   - type: caption
     bg: plum
     text: "Truth: it means you're looking after yourself."
-    duration: 3.8
     still: true
 
   - type: caption
     bg: cream
     text: "Myth: you should only talk when things get really bad."
-    duration: 4.2
 
   - type: caption
     bg: plum
     text: "Truth: there's no problem too small to talk about."
-    duration: 3.8
 
   - type: caption
     bg: cream
     text: "Myth: asking for help makes you weak."
-    duration: 3.8
 
   - type: caption
     bg: plum
     text: "Truth: it takes courage. And you don't have to do it alone."
-    duration: 4.4
     still: true
     still_4x5: true
 
@@ -50,9 +44,7 @@ scenes:
     bg: cream
     text: TalkTherapy is a safe place to talk with a verified counsellor.
     sub: "Early access opens {early_access}."
-    duration: 4.6
 
   - type: cta
     bg: plum
     headline: It's okay to talk
-    duration: 5.2

@@ -1,4 +1,4 @@
-# Post 003, Tuesday 8 December 2026: why we built TalkTherapy (CALENDAR.md).
+# Post 003, Thursday 10 December 2026 (moved from Tuesday 8, not posted then): why we built TalkTherapy (CALENDAR.md).
 # Founder's voice, short and warm. No statistics: nothing here needs a source beyond what the
 # intro already verified (verified counsellors, anonymity -- see "SCRUM-503 slice a" in the
 # decision log).
@@ -17,19 +17,16 @@ scenes:
   - type: caption
     bg: cream
     text: Finding someone to talk to shouldn't feel this hard.
-    duration: 4.4
     still: true
 
   - type: caption
     bg: cream
     text: Who do I ask? Can I trust them? Will anyone find out?
     sub: Questions like these stop many of us before we start.
-    duration: 5.4
 
   - type: caption
     bg: plum
     text: So we're building a place where starting feels safe.
-    duration: 4.2
 
   - type: features
     bg: plum
@@ -41,21 +38,17 @@ scenes:
         text: Private, and anonymous if you'd rather
       - icon: chat
         text: Talking in the way that suits you
-    duration: 6.0
     still: true
     still_4x5: true
 
   - type: caption
     bg: cream
     text: Wherever you're starting from, you're welcome here.
-    duration: 4.0
 
   - type: title
     bg: plum
-    duration: 3.6
 
   - type: cta
     bg: plum
     headline: Be one of the first
-    duration: 5.4
     still: true

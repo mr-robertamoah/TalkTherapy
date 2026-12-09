@@ -52,6 +52,16 @@ def fill(value, variables):
     return value
 
 
+# How long a scene's words stay fully on screen: `base` seconds to find the text plus one second per
+# `words_per_second` words, never less than `min_hold`. config.yml's `reading` block (or a post's)
+# overrides these. Raised after the first posts, where captions moved on before they were read.
+READING = {'words_per_second': 2.5, 'base': 1.0, 'min_hold': 2.0}
+
+
+def reading_hold(words, reading):
+    return max(reading['min_hold'], reading['base'] + words / reading['words_per_second'])
+
+
 MUSIC_KEYS = ('bpm', 'loudness', 'peak', 'fade_in', 'fade_out')   # passed straight to compose()
 
 
@@ -71,11 +81,32 @@ class Post:
         self.music = self._music(config.get('music') or {}, data.get('music') or {}, music_style)
         ctx = {'config': config, 'post_dir': str(self.path.parent), **self.vars}
         self.scenes = [build_scene(s, i, ctx) for i, s in enumerate(data['scenes'])]
+        self.reading = {**READING, **(config.get('reading') or {}), **(data.get('reading') or {})}
+        self._fit_to_reading()
         self.starts, at = [], 0.0
         for s in self.scenes:
             self.starts.append(at)
             at += s.duration - self.xfade
         self.duration = at + self.xfade
+
+    def _fit_to_reading(self):
+        """Lengthen each scene so its text is fully visible for its reading time.
+
+        A scene's words are fully on screen from ready_at() until the hand-over to the next scene
+        starts fading them (crossfade seconds before its end), or for the last scene, until the
+        end fade. A scene's own `duration` is a minimum on top of that.
+        """
+        for i, s in enumerate(self.scenes):
+            out = self.end_fade if i == len(self.scenes) - 1 else self.xfade
+            s.words = s.word_count()
+            s.hold_needed = reading_hold(s.words, self.reading)
+            s.duration = max(s.duration, s.ready_at() + s.hold_needed + out)
+            s.readable = s.duration - s.ready_at() - out
+
+    def timing(self):
+        """One line per scene: words, seconds fully readable, scene length."""
+        return [f'scene {i + 1:>2} {s.type_name:<10} {s.words:>3} words, readable {s.readable:4.1f}s '
+                f'(needs {s.hold_needed:.1f}s), {s.duration:4.1f}s long' for i, s in enumerate(self.scenes)]
 
     def _music(self, defaults, own, override):
         """compose() arguments: the style (see music.choose_style) and the post's or config's settings."""

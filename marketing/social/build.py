@@ -5,6 +5,7 @@
     python3 build.py posts/001-intro.yml --stills-only   # stills only, seconds not minutes
     python3 build.py posts/*.yml --out /tmp/social        # several posts, another folder
     python3 build.py posts/003-why-we-built.yml --music-style gentle_keys   # try another music style
+    python3 build.py posts/*.yml --timing                  # how long each scene's text stays readable
 
 Output goes to marketing/social/output/<post>/ by default (git-ignored).
 """
@@ -32,6 +33,8 @@ def main():
                     help='pretend today is YYYY-MM-DD (countdowns are computed from it)')
     ap.add_argument('--music-style', default=None, metavar='STYLE',
                     help=f'override the posts\' music style: {", ".join(STYLES)}, or warm / walkthrough')
+    ap.add_argument('--timing', action='store_true',
+                    help='only print each scene\'s reading time and length, render nothing')
     args = ap.parse_args()
 
     config = load_config(args.config)
@@ -43,6 +46,10 @@ def main():
             sys.exit(f'{path}: {e}')
         started = time.time()
         print(f'{post.slug}: "{post.title}", {len(post.scenes)} scenes, {post.duration:.1f}s')
+        for line in post.timing():
+            print(f'  {line}')
+        if args.timing:
+            continue
         for p in post.render(args.out, stills_only=args.stills_only):
             print(f'  wrote {Path(p).resolve()}')
         print(f'  done in {time.time() - started:.0f}s')
