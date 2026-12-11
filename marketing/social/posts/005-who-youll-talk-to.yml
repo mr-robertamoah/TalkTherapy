@@ -1,0 +1,49 @@
+# Post 005, Tuesday 15 December 2026: who you'll talk to (CALENDAR.md).
+# Source: documentation/features/scrum-31-counsellor-verification-renewal.md -- an administrator
+# checks a national ID and the licence before a counsellor shows as Verified; until then (or once
+# it ends) they can't take on new clients; verification lasts 12 months and is renewed.
+
+title: Who you'll talk to
+caption: |
+  Who will you actually be talking to? Every counsellor on TalkTherapy has their ID and licence
+  checked by our team before they can take anyone on, and they renew it every year. Early access
+  opens {early_access}. Follow {handle}.
+  #mentalhealth #counselling #talktherapy
+
+scenes:
+  - type: caption
+    bg: cream
+    text: Who will I actually be talking to?
+    sub: It's a fair question.
+    still: true
+
+  - type: caption
+    bg: plum
+    text: Every counsellor on TalkTherapy is checked by our team first.
+
+  - type: features
+    bg: plum
+    heading: Before they can take anyone on
+    items:
+      - icon: person
+        text: Their ID is checked
+      - icon: shield
+        text: Their professional licence is checked
+      - icon: check
+        text: Only then do they show as Verified
+    still: true
+    still_4x5: true
+
+  - type: caption
+    bg: cream
+    text: Verification lasts a year. Then they renew it.
+    sub: If it ends, they can't take on anyone new until it's renewed.
+
+  - type: caption
+    bg: plum
+    text: So you can focus on talking, not wondering.
+    still: true
+
+  - type: cta
+    bg: plum
+    headline: Be one of the first
