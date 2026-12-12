@@ -651,6 +651,60 @@ Pre-launch content ahead of early access (1 February 2027) and full launch (Apri
 | TT-13.1a | 🔄 **In review** (SCRUM-503 slice a). `marketing/social/`: `build.py <post.yml> [--stills-only] [--out] [--today]`, scene library (title, caption, features, stat/quote, countdown, CTA; `screenshot` stubbed), auto-fit text, soft hand-overs and a fade to plum, calm generated music (pads and plucks, 76 bpm, no drums), `config.yml` (CTA handle/URL, future `signup_url`, dates), brand kit (`brand/`: palette, logo mark, Figtree wordmark, tagline "A safe place to talk.", Figtree OFL); posts `001-intro` (~43 s) and `002-countdown`. See the "SCRUM-503 slice a" entry in `documentation/decision-log.md` | Task | Medium | 5 | SCRUM-503 (a) | — |
 | TT-13.1b | 📋 **Planned** (SCRUM-503 slice b). The `screenshot` scene implemented: phone frame plus app screenshot plus caption (interface and a static stub landed in slice a) | Task | Medium | 3 | SCRUM-503 (b) | TT-13.1a |
 
+## Epic TT-14: UI consistency, mobile first (SCRUM-508) — *New, 2026-12-12*
+Planned from a review of every role (client, minor and guardian, counsellor, organisation, admin, visitor): code reviews plus a browser walk at 390px. The user's decisions:
+- **Look:** consistency first, keeping today's calm, plain look. This includes page and modal section backgrounds, and where status cards sit ("session active", "someone is online").
+- **Devices:** phone first.
+- **Timing:** everything before early access on 1 February 2027, in three waves.
+
+All UI work follows `.claude/skills/frontend-design`.
+
+| Key | Story | Wave | Size | Depends on |
+|---|---|---|---|---|
+| SCRUM-510 | UI-1: One modal component (titled, closable, fits phones, one scroll) | 1 | M | — |
+| SCRUM-511 | UI-2: Consistent page and section backgrounds, white cards, mobile gutter | 1 | M | — |
+| SCRUM-512 | UI-3: Button variants, accessible alerts and loaders, keyboard-usable help and Requests | 1 | S–M | — |
+| SCRUM-513 | UI-4: One confirmation dialog for every destructive action | 1 | M | UI-1 |
+| SCRUM-514 | UI-5: Session status bar replaces "show session information" | 1 | M | UI-4 |
+| SCRUM-515 | UI-6: Therapy page layout (individual and group) | 1 | L | UI-2, UI-5 |
+| SCRUM-516 | UI-7: Chat page full height on phones, one accessible message box | 2 | M–L | UI-5 |
+| SCRUM-517 | UI-8: Therapy and session forms (field bugs, then one form per create/edit pair) | 2 | S+L | UI-1 |
+| SCRUM-518 | UI-9: Counsellor lands on the dashboard, top-level nav, "Today" block | 2 | M | — |
+| SCRUM-519 | UI-10: Organisation dead ends (create organisation, propose compensation, end membership or affiliation) | 2 | L | UI-4 |
+| SCRUM-520 | UI-11: Organisation pages on phones, way out of billing suspension, readable statuses | 2 | M | UI-1 |
+| SCRUM-521 | UI-12: Calendar agenda view on phones, accessible controls | 3 | M | — |
+| SCRUM-522 | UI-13: Counsellor settings page, separate from the public profile | 3 | L | UI-4, UI-9 |
+| SCRUM-523 | UI-14: "Become a counsellor" steps and chips | 3 | S | — |
+| SCRUM-524 | UI-15: Client "My sessions", account menu, guardian hub | 3 | L | — |
+| SCRUM-525 | UI-16: Wording and translation pass, housekeeping | 3 | M | — |
+| SCRUM-526 | UI-17: Admin organisation page, reasons on verification rejections | 3 | L | UI-4 |
+| SCRUM-527 | UI-18: Admin consistency (headings, spelling, paging, platform settings) | 3 | S–M | — |
+| SCRUM-528 | UI-19: Public pages (error states, reduced motion, auth headings, leftovers) | 3 | M | — |
+
+## Epic TT-15: Payment history (SCRUM-509) — *New, 2026-12-12*
+Before this epic, no role had a payment-history page, although all the data already existed. Privacy rules that apply throughout:
+- a therapy or session `name` is never shown;
+- anonymous clients stay anonymous;
+- every role sees only its own rows, with leak tests for each role.
+
+| Key | Story | Size | Depends on |
+|---|---|---|---|
+| SCRUM-529 | P1: Shared payment-history backend, one view per role | M | — |
+| SCRUM-530 | P2: Client "Your payments" page | M | P1 |
+| SCRUM-531 | P3: Client PDF receipts | M | P1, P2 |
+| SCRUM-532 | P4: Counsellor full earnings and payouts history, CSV | L | P1 |
+| SCRUM-533 | P5: Sponsoring organisation: filters, refunds, totals, CSV, invoice PDF | M | P1 |
+| SCRUM-534 | P6: Guardian: read-only view of a ward's payments | M | P1 |
+| SCRUM-535 | P7: Sponsoring organisation: name a member only with their consent | M–L | P5 |
+| SCRUM-536 | P8: Provider organisations receive money (discovery) | S | — |
+
+**Order across both epics:**
+1. UI wave 1, plus P1, P2 and P6.
+2. UI wave 2.
+3. UI wave 3, plus P3, P4, P5, P7 and P8.
+
+SCRUM-507 (the PHP and Node upgrade) has to land before 31 December alongside wave 1. Wave 3 and the later payment tickets are at risk of running past 1 February.
+
 ## Reconciled Sprint Roadmap
 
 | Sprint | Focus | Epics | Why here |

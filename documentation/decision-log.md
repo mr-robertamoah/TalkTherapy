@@ -17332,3 +17332,29 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Effect.** Posts 003 and 004 grow from about 28 s to about 52 s. Rather than speed the text up again, future posts
   should cut words if they run long. 001 (already posted) is unchanged on TikTok; its file isn't edited.
 - **Calendar.** 003 wasn't posted on Tue 8 Dec; it moves to Thu 10 Dec so 004 keeps Fri 11 Dec and nothing later shifts.
+
+## SCRUM-508 / SCRUM-509 -- UI consistency programme and payment history (2026-12-12)
+
+- **How the plan was made.** Four read-only reviews:
+  - payment-history visibility;
+  - UI for clients, minors and guardians;
+  - UI for counsellors;
+  - UI for organisations, admins and visitors.
+
+  These were backed by a Playwright walk at 390px as a client and a counsellor. The plan became two epics: SCRUM-508, with 19 UI tickets in three waves, and SCRUM-509, with 8 payment tickets.
+- **UI direction (the user's decision).**
+  - Consistency first, keeping today's look.
+  - Page and modal section backgrounds become one surface with white cards, replacing alternating grey and slate bands.
+  - Phone first.
+  - All of it before early access on 1 Feb, accepting that wave 3 may run past it.
+- **"Show session information" (`TherapyActiveHeader.vue`).** The user asked whether it should stay and where it belongs. It stays, but changes form: an always-visible session status bar under the therapy title, with the same component on the chat page (SCRUM-514). What was wrong with the current card:
+  - it was hidden behind a toggle that isn't a real button;
+  - its minutes-only timer went negative ("-40906 minutes beyond end time");
+  - it named only one online person, even in a group;
+  - session details opened only on a double-click;
+  - the session and discussion cards shared one show/hide switch;
+  - its "abandoned" state could never appear;
+  - green text on green.
+- **Guardians and payments.** Guardians get a read-only view of their ward's payments (SCRUM-534). This narrows the SCRUM-368 rule, which hid payment status from guardians, for payment history only. Therapy content and names stay hidden, and access ends at 18 or when the guardianship ends.
+- **Sponsoring organisations naming members.** By default an organisation never sees which member a payment was for. A member can consent to being named; the consent is stored per membership with a timestamp, and withdrawing it takes effect immediately (SCRUM-535). A member is never named for an anonymous therapy or group, and no clinical text is ever shown.
+- **Provider organisations receiving money.** The user's answer was "yes, plan it", so a discovery ticket (SCRUM-536) comes before any build work. Today money never flows to an organisation.
