@@ -1,0 +1,46 @@
+# Post 006, Friday 18 December 2026: stay anonymous if you'd rather (CALENDAR.md).
+# Source: documentation/features/scrum-71-anonymity-masking.md (an anonymous therapy hides the
+# client from everyone else, the counsellor included -- TherapyResource shows "Client (Anonymous
+# User)"; a group member can hide their own name from the other members) and lang/en/legal.php
+# ("I need help now" can be asked anonymously). No claim that admins can never see it.
+
+title: Stay anonymous if you'd rather
+caption: |
+  Not ready to share your name? That's okay. On TalkTherapy you can start a therapy anonymously,
+  stay anonymous in a group, or ask for help without your name. Early access opens {early_access}.
+  Follow {handle}.
+  #mentalhealth #privacy #talktherapy
+
+scenes:
+  - type: caption
+    bg: cream
+    text: Not ready to share your name?
+    sub: That's okay.
+    still: true
+
+  - type: caption
+    bg: plum
+    text: Start a therapy anonymously, and your name stays hidden.
+    sub: Even your counsellor just sees "Anonymous".
+
+  - type: features
+    bg: plum
+    heading: Anonymous if you'd rather
+    items:
+      - icon: mask
+        text: In a one-to-one therapy
+      - icon: people
+        text: In a group, from the other members
+      - icon: hand
+        text: When you ask for help right away
+    still: true
+    still_4x5: true
+
+  - type: caption
+    bg: cream
+    text: You decide how much of yourself to share.
+    still: true
+
+  - type: cta
+    bg: plum
+    headline: Be one of the first
