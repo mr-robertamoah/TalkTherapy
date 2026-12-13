@@ -53,6 +53,7 @@ use App\Notifications\GuardianshipRequestNotification;
 use App\Notifications\GuardianVideoConsentReminderNotification;
 use App\Notifications\HelpRequestWaitingNotification;
 use App\Notifications\HelpTherapyInviteNotification;
+use App\Notifications\OrganizationCounsellorAffiliationEndedNotification;
 use App\Notifications\OrganizationCounsellorCompensationChangeAcceptedNotification;
 use App\Notifications\OrganizationCounsellorCompensationChangeExpiredNotification;
 use App\Notifications\OrganizationCounsellorCompensationChangeExpiryReminderNotification;
@@ -60,6 +61,7 @@ use App\Notifications\OrganizationCounsellorCompensationChangeProposedNotificati
 use App\Notifications\OrganizationCounsellorCompensationChangeRejectedNotification;
 use App\Notifications\OrganizationFinancedTransactionRefundedNotification;
 use App\Notifications\OrganizationMemberJoinedGuardianNotification;
+use App\Notifications\OrganizationMembershipEndedNotification;
 use App\Notifications\RefundFailedNotification;
 use App\Notifications\RefundRequestRejectedNotification;
 use App\Notifications\RefundSucceededNotification;
@@ -213,6 +215,9 @@ dataset('ncent worded notifications', function () {
         'terms expiring' => [fn () => new OrganizationCounsellorCompensationChangeExpiryReminderNotification($request()), $orgs, 'expires soon'],
         'terms proposed' => [fn () => new OrganizationCounsellorCompensationChangeProposedNotification($organization(), []), $orgs, 'proposed'],
         'terms declined' => [fn () => new OrganizationCounsellorCompensationChangeRejectedNotification($request()), $orgs, 'declined'],
+        'membership ended' => [fn () => new OrganizationMembershipEndedNotification($organization(), 'Contract over'), $orgs, 'Contract over'],
+        'membership ended (no reason)' => [fn () => new OrganizationMembershipEndedNotification($organization()), $orgs, 'Org no longer pays'],
+        'affiliation ended' => [fn () => new OrganizationCounsellorAffiliationEndedNotification($organization(), 'Programme closed'), $orgs, 'Programme closed'],
         'financed refund' => [fn () => new OrganizationFinancedTransactionRefundedNotification($transaction(), true), $orgs, 'manual follow-up'],
         'refund failed' => [fn () => new RefundFailedNotification($refund()), null, 'could not'],
         'refund declined' => [fn () => new RefundRequestRejectedNotification($forRequest($transaction(), ['rejectionReason' => 'x'])), null, 'declined'],

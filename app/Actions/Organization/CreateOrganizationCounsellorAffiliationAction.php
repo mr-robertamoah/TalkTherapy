@@ -17,11 +17,10 @@ class CreateOrganizationCounsellorAffiliationAction extends Action
     // transitioned to accepted -- the resulting row starts `pending`; TT-6.4b (SCRUM-122)
     // transitions it to `active` once compensation terms are agreed.
     //
-    // If a row for this (organization, counsellor) pair already exists, this intentionally
-    // leaves it untouched rather than resetting its status/source -- e.g. a previously `ended`
-    // affiliation being re-accepted does NOT reactivate it here. Making re-affiliation an
-    // explicit, deliberate action (rather than an accept-time side effect silently reviving a
-    // stale row) is left to whichever ticket introduces the `ended` status transition.
+    // If a row for this (organization, counsellor) pair already exists, it is left as it is --
+    // unless it has ended (SCRUM-519, which introduced ending one): a new invitation or application
+    // accepted is the deliberate way back, so the row returns to `pending` and new compensation
+    // terms must be agreed before it is active again (OrganizationCounsellor::reaffiliate()).
     public function execute(Request $request): OrganizationCounsellor
     {
         $organization = $request->for;
@@ -29,18 +28,22 @@ class CreateOrganizationCounsellorAffiliationAction extends Action
 
         EnsureCounsellorIsPlatformVerifiedAction::new()->execute($counsellor);
 
+        $source = $request->type === RequestTypeEnum::organizationCounsellorApplication->value
+            ? OrganizationCounsellorSourceEnum::applied->value
+            : OrganizationCounsellorSourceEnum::invited->value;
+
         $existing = OrganizationCounsellor::query()
             ->where('organization_id', $organization->id)
             ->where('counsellor_id', $counsellor->id)
             ->first();
 
         if ($existing) {
+            if ($existing->isEnded()) {
+                $existing->reaffiliate($source);
+            }
+
             return $existing;
         }
-
-        $source = $request->type === RequestTypeEnum::organizationCounsellorApplication->value
-            ? OrganizationCounsellorSourceEnum::applied->value
-            : OrganizationCounsellorSourceEnum::invited->value;
 
         // Mirrors RespondToGuardianshipRequestAction::createGuardianshipIfMissing() -- the
         // existence check above isn't atomic with this insert, so two concurrently-accepted

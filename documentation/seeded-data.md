@@ -917,3 +917,23 @@ re-run changes nothing. It never adds a second set of accounts.
 
 See `documentation/features/session-status-bar.md` for the QA steps, including how to show the "starts in" and
 "running over" states.
+
+## Organisation lifecycle (SCRUM-519, `OrganizationLifecycleDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Every account is an adult with a verified email and the password
+`password`. Its own organisation, so ending things here never disturbs the "Org Demo Wellness Collective" demos.
+
+| Username | Who |
+|---|---|
+| `org_lifecycle_owner` | Owner of **"Lifecycle Demo Collective"** (verified, provider and consumer). |
+| `org_lifecycle_admin` | A plain (non-owner) admin of the same organisation -- can propose terms and end things too. |
+| `org_lifecycle_terms_counsellor` | Dr. Lifecycle TermsCounsellor -- affiliated, **PENDING**, no terms and no negotiation: "set terms" on their row. |
+| `org_lifecycle_active_counsellor` | Dr. Lifecycle ActiveCounsellor -- **ACTIVE** on free terms: "end" on their row. |
+| `org_lifecycle_member` | An **ACTIVE** member on a retainer: "end" on their row. |
+| `org_lifecycle_former_member` | A membership already **ENDED** by the owner ("Moved to another employer."). |
+| `org_lifecycle_outsider` | In no organisation: creates one from My Organizations; refused if they try to manage the one above. |
+
+To add them to an existing local database (or restore them after ending things):
+`docker compose exec -u www-data php php artisan db:seed --class=OrganizationLifecycleDemoSeeder` -- it adds only what is
+missing; it does not re-open a membership or affiliation you ended (end-then-reseed leaves it ended -- re-invite them
+instead, which re-opens the same row). See `documentation/features/organisation-lifecycle.md`.

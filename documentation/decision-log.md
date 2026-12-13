@@ -17656,3 +17656,36 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
     `therapy.page.delete_dialog.*` / `leave_dialog.*`.
   - `DisclosureSection`'s panel is a region only when asked (`region`), so eight sections don't flood the landmark
     list. The badges take a `fill` prop instead of fighting their `max-w-sm` with a class override.
+
+## SCRUM-519 (UI-10) -- organisation dead ends: create, propose terms, end a membership or affiliation (2026-12-13)
+
+- **No Laravel Policy class**: the app has no `app/Policies`; authorization is Ensure* actions called from the service
+  (as every other organisation write). New `EnsureUserCanEndOrganizationAffiliationAction` (owners and admins -- the
+  ticket's "only org owners and admins"; plain admins included, like billing and terms). A missing id gets the same 403
+  as a forbidden one (SCRUM-170's no-enumeration rule), unlike the older billing-config route's 404.
+- **Nothing blocks ending** except it having already ended (422). Checked the side effects instead: every coverage
+  path (retainer cover, sponsored badge, org card charge) reads an ACTIVE membership/affiliation, so ending stops
+  future cover by itself; past charges, earnings and retainer invoice lines stay (the organisation used them). Ending
+  mid-therapy is the organisation's call; the person is told their therapies carry on and paid sessions become theirs.
+  A pending compensation negotiation is closed as inconsequential (as DeleteCounsellorAction does), since accepting it
+  would fail anyway. Proposing terms on an ended affiliation is now refused (422).
+- **Ending is recorded on the row** (`ended_at`, `ended_by_id`, `end_reason`; no FK on the admin id, as the SCRUM-513
+  lift columns), so the list can say when, and the reason survives in the notification center.
+- **Re-joining re-opens the same row** (the unique pair forbids a second): `CreateOrganizationMemberAction` makes an
+  ended membership active again (last billing still applies; guardians of a minor are told again, as on joining);
+  `CreateOrganizationCounsellorAffiliationAction` puts an ended affiliation back to PENDING, so new terms are agreed
+  first. Its old comment had left exactly this to "whichever ticket introduces the ended transition".
+- **Notifications are always sent** (not in a switchable category): they change who pays for someone's care. Database
+  + mail (with a verified email), as the other organisation notifications; no broadcast (none of them broadcast).
+- **The terms dialog is the existing CompensationCounterOfferModal**, taught to propose (`affiliation` prop) as well as
+  counter (`request`). It gained the negotiated-rate amount field: the server has always required it for a
+  NEGOTIATED_RATE basis, so that option could never be submitted before. Row state "awaiting the organisation" (a
+  counsellor's counter) points to Requests rather than offering a second proposal (one negotiation at a time).
+- **Create form scope**: the ticket's fields (name, provider/consumer, legal name, registration number); description,
+  email and phone stay in "edit profile". A page form now redirects to the new dashboard with a `successAlert`; a JSON
+  caller still gets the JSON.
+- **Counsellors and Members tables** moved to the AdminTable/AdminRow/AdminCell layout (stacked on phones) because the
+  new action buttons would otherwise overflow at 390px; their dialogs got Cancel. Strings of the files touched moved to
+  a new `lang/en/organizations.php` group.
+- **Seed**: a self-contained "Lifecycle Demo Collective" (`OrganizationLifecycleDemoSeeder`) rather than more rows on
+  "Org Demo Wellness Collective", so ending things in QA can't break the older organisation demos' documented states.

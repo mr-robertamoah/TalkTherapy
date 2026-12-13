@@ -13,6 +13,7 @@ import MembersSection from './Partials/MembersSection.vue';
 import RequestQueueSection from './Partials/RequestQueueSection.vue';
 import AdminsSection from './Partials/AdminsSection.vue';
 import SelfApplyLinkPanel from './Partials/SelfApplyLinkPanel.vue';
+import { t } from '@/Support/i18n';
 
 const props = defineProps({
     organization: {
@@ -75,11 +76,16 @@ function onChildAlert(alert) {
 
                     <div class="flex flex-wrap gap-2 mb-4">
                         <span class="text-xs font-semibold px-2 py-1 rounded-full" :class="organization.isVerified ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'">
-                            {{ organization.isVerified ? 'Verified' : 'Verification pending' }}
+                            {{ organization.isVerified ? t('organizations.verification.verified') : t('organizations.verification.pending') }}
                         </span>
                         <span v-if="organization.isProvider" class="text-xs font-semibold px-2 py-1 rounded-full bg-blue-100 text-blue-700">Provider</span>
                         <span v-if="organization.isConsumer" class="text-xs font-semibold px-2 py-1 rounded-full bg-purple-100 text-purple-700">Consumer</span>
                     </div>
+
+                    <!-- SCRUM-519: what "Verification pending" means -- what waits on it, and that the team does it. -->
+                    <p v-if="!organization.isVerified" class="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                        {{ t('organizations.verification.pending_explained') }}
+                    </p>
 
                     <p v-if="organization.description" class="text-gray-700">{{ organization.description }}</p>
                     <p v-else class="text-gray-500 italic">No description added yet.</p>
@@ -99,6 +105,7 @@ function onChildAlert(alert) {
                     :initial-counsellors="counsellors"
                     @alert="onChildAlert"
                     @invited="() => $refs.requestQueueSection?.reload()"
+                    @proposed="() => $refs.requestQueueSection?.reload()"
                 />
             </div>
 

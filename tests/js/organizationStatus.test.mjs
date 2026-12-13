@@ -1,0 +1,65 @@
+// SCRUM-519: what an organisation's dashboard shows for each affiliation and membership, which actions an owner or
+// admin gets on it, and what the compensation-terms form sends.
+import { describe, it } from 'node:test'
+import assert from 'node:assert/strict'
+import { affiliationState, compensationPayload, membershipState } from '../../resources/js/Support/organizationStatus.js'
+
+describe('affiliationState', () => {
+    it('a pending affiliation with no negotiation: terms can be set, and it can be ended', () => {
+        assert.deepEqual(affiliationState({ status: 'PENDING', pendingTerms: null }), { status: 'pending', negotiation: null, canSetTerms: true, canEnd: true })
+    })
+
+    it('terms the organisation proposed wait on the counsellor -- no second proposal meanwhile', () => {
+        assert.deepEqual(affiliationState({ status: 'PENDING', pendingTerms: { awaiting: 'COUNSELLOR' } }), { status: 'pending', negotiation: 'awaiting_counsellor', canSetTerms: false, canEnd: true })
+    })
+
+    it('a counter-offer waits on the organisation (answered under Requests)', () => {
+        assert.deepEqual(affiliationState({ status: 'ACTIVE', pendingTerms: { awaiting: 'ORGANIZATION' } }), { status: 'active', negotiation: 'awaiting_organization', canSetTerms: false, canEnd: true })
+    })
+
+    it('an active affiliation can be renegotiated', () => {
+        assert.equal(affiliationState({ status: 'ACTIVE' }).canSetTerms, true)
+    })
+
+    it('an ended one offers nothing, and shows no negotiation', () => {
+        assert.deepEqual(affiliationState({ status: 'ENDED', pendingTerms: { awaiting: 'COUNSELLOR' } }), { status: 'ended', negotiation: null, canSetTerms: false, canEnd: false })
+    })
+
+    it('anything unknown or missing is treated as ended -- never offered an action', () => {
+        assert.equal(affiliationState({ status: 'SOMETHING' }).canEnd, false)
+        assert.equal(affiliationState().canSetTerms, false)
+        assert.equal(affiliationState(null).status, 'ended')
+    })
+})
+
+describe('membershipState', () => {
+    it('an active membership: billing editable, can be ended', () => {
+        assert.deepEqual(membershipState({ status: 'ACTIVE' }), { status: 'active', canEditBilling: true, canEnd: true })
+    })
+
+    it('an ended (or unknown) one: neither', () => {
+        assert.deepEqual(membershipState({ status: 'ENDED' }), { status: 'ended', canEditBilling: false, canEnd: false })
+        assert.equal(membershipState(undefined).canEnd, false)
+    })
+})
+
+describe('compensationPayload', () => {
+    const base = { amount: '1500', currency: 'USD', percentage: '40', basis: 'COUNSELLOR_RATE', negotiatedRateAmount: '9000', expiryDays: '' }
+
+    it('fixed: the amount and currency only', () => {
+        assert.deepEqual(compensationPayload({ ...base, type: 'FIXED' }), { type: 'FIXED', amount: '1500', currency: 'USD' })
+    })
+
+    it('a percentage of the counsellor\'s rate: no negotiated rate', () => {
+        assert.deepEqual(compensationPayload({ ...base, type: 'PERCENTAGE' }), { type: 'PERCENTAGE', percentage: '40', basis: 'COUNSELLOR_RATE' })
+    })
+
+    it('a percentage of a negotiated rate carries the rate', () => {
+        assert.deepEqual(compensationPayload({ ...base, type: 'PERCENTAGE', basis: 'NEGOTIATED_RATE' }), { type: 'PERCENTAGE', percentage: '40', basis: 'NEGOTIATED_RATE', negotiatedRateAmount: '9000' })
+    })
+
+    it('free: the type alone, plus an expiry when given', () => {
+        assert.deepEqual(compensationPayload({ ...base, type: 'FREE' }), { type: 'FREE' })
+        assert.deepEqual(compensationPayload({ ...base, type: 'FREE', expiryDays: '5' }), { type: 'FREE', expiryDays: '5' })
+    })
+})

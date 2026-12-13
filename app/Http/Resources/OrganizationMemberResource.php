@@ -32,6 +32,9 @@ class OrganizationMemberResource extends JsonResource
                 $this->relationLoaded('latestBillingConfig'),
                 fn () => $this->latestBillingConfig ? new OrganizationMemberBillingConfigResource($this->latestBillingConfig) : null
             ),
+            // SCRUM-519: when, and the admin's own note why, an owner or admin ended it (admin-only resource).
+            'endedAt' => $this->ended_at,
+            'endReason' => $this->end_reason,
         ];
     }
 }

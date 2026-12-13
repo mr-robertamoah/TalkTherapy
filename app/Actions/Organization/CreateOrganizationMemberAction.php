@@ -33,18 +33,24 @@ class CreateOrganizationMemberAction extends Action
         $organization = $request->for;
         $member = self::memberOf($request);
 
+        $source = $request->type === RequestTypeEnum::organizationMemberApplication->value
+            ? OrganizationMemberSourceEnum::applied->value
+            : OrganizationMemberSourceEnum::invited->value;
+
         $existing = OrganizationMember::query()
             ->where('organization_id', $organization->id)
             ->where('user_id', $member->id)
             ->first();
 
+        // SCRUM-519: a membership that was ended comes back when the person joins again -- same row, active.
         if ($existing) {
+            if ($existing->isEnded()) {
+                $existing->rejoin($source);
+                $this->tellGuardians($organization, $member, $source);
+            }
+
             return $existing;
         }
-
-        $source = $request->type === RequestTypeEnum::organizationMemberApplication->value
-            ? OrganizationMemberSourceEnum::applied->value
-            : OrganizationMemberSourceEnum::invited->value;
 
         // Mirrors CreateOrganizationCounsellorAffiliationAction's race handling.
         try {

@@ -300,6 +300,9 @@ class DatabaseSeeder extends Seeder
         // SCRUM-514: a live session in an anonymous 1:1 ("Status Bar Demo Therapy") and in a group with an anonymous
         // member ("Status Bar Demo Group"), for the session status bar (status_bar_* accounts).
         $this->call(SessionStatusBarDemoSeeder::class);
+        // SCRUM-519: "Lifecycle Demo Collective" (org_lifecycle_* accounts) -- propose a counsellor's terms, end a
+        // membership or an affiliation; org_lifecycle_outsider creates an organisation.
+        $this->call(OrganizationLifecycleDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:

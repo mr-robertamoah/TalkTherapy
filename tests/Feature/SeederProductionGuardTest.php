@@ -7,6 +7,7 @@ use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\GoogleSignInSeeder;
 use Database\Seeders\LocaleDemoSeeder;
 use Database\Seeders\NotificationCenterSeeder;
+use Database\Seeders\OrganizationLifecycleDemoSeeder;
 use Database\Seeders\SessionRecordingDemoSeeder;
 use Database\Seeders\SessionStatusBarDemoSeeder;
 use Database\Seeders\YourDataSeeder;
@@ -43,6 +44,7 @@ test('seeding refuses anywhere but local and testing, and creates nobody', funct
     ['production', LocaleDemoSeeder::class],
     ['production', SessionRecordingDemoSeeder::class],
     ['production', SessionStatusBarDemoSeeder::class],
+    ['production', OrganizationLifecycleDemoSeeder::class],
 ]);
 
 test('the override works outside production, but never in production', function () {

@@ -2,6 +2,9 @@
 import { ref } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import PageSection from '@/Components/PageSection.vue';
+import PrimaryButton from '@/Components/PrimaryButton.vue';
+import CreateOrganizationForm from './CreateOrganizationForm.vue';
+import { t } from '@/Support/i18n';
 
 const props = defineProps({
     initialAdministeredOrganizations: {
@@ -13,6 +16,8 @@ const props = defineProps({
 const organizations = ref([...props.initialAdministeredOrganizations.data])
 const nextPageUrl = ref(props.initialAdministeredOrganizations.links?.next ?? null)
 const loadingMore = ref(false)
+// SCRUM-519: any signed-in person can create an organisation (and becomes its owner).
+const showCreate = ref(false)
 
 async function loadMore() {
     if (!nextPageUrl.value) return
@@ -31,6 +36,10 @@ async function loadMore() {
 
 <template>
     <PageSection title="Organizations I Administer">
+        <template #actions>
+            <PrimaryButton @click="() => showCreate = true">{{ t('organizations.create.open') }}</PrimaryButton>
+        </template>
+
         <div v-if="!organizations.length" class="text-center py-8 text-gray-500">You don't administer any organization yet.</div>
 
         <div v-else class="space-y-3">
@@ -39,7 +48,7 @@ async function loadMore() {
                     <div class="text-sm font-semibold text-gray-900">{{ organization.name }}</div>
                     <div class="flex items-center gap-2 mt-1">
                         <span class="text-xs font-semibold px-2 py-1 rounded-full" :class="organization.isVerified ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'">
-                            {{ organization.isVerified ? 'Verified' : 'Verification pending' }}
+                            {{ organization.isVerified ? t('organizations.verification.verified') : t('organizations.verification.pending') }}
                         </span>
                         <span class="text-xs font-semibold px-2 py-1 rounded-full" :class="organization.role === 'OWNER' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'">
                             {{ organization.role === 'OWNER' ? 'Owner' : 'Admin' }}
@@ -59,4 +68,6 @@ async function loadMore() {
             </div>
         </div>
     </PageSection>
+
+    <CreateOrganizationForm :show="showCreate" @close="() => showCreate = false" />
 </template>

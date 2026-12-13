@@ -65,7 +65,14 @@ class OrganizationController extends Controller
                 ])
             );
 
-            return $this->successResponse($request, ['organization' => new OrganizationResource($organization)]);
+            // SCRUM-519: a page form lands on the new organisation's dashboard (its "Verification pending" note);
+            // a script still gets the JSON.
+            return $this->successResponse(
+                $request,
+                ['organization' => new OrganizationResource($organization)],
+                Redirect::route('organizations.dashboard', ['organizationId' => $organization->id])
+                    ->with('successAlert', __('organizations.create.done')),
+            );
         } catch (Throwable $th) {
             return $this->failureResponse($request, $th);
         }

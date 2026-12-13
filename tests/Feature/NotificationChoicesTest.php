@@ -57,6 +57,8 @@ const NCH_ALWAYS_SENT = [
     Notifications\GroupTherapyMemberJoinedGuardianNotification::class, Notifications\GroupTherapyMemberLeftGuardianNotification::class,
     Notifications\OrganizationMemberJoinedGuardianNotification::class, Notifications\TherapyAssistanceRequestAcceptedGuardianNotification::class,
     Notifications\TherapyOpenedToOffersGuardianNotification::class,
+    // An organisation ending someone's membership or affiliation: it changes who pays for their care (SCRUM-519)
+    Notifications\OrganizationMembershipEndedNotification::class, Notifications\OrganizationCounsellorAffiliationEndedNotification::class,
     // Staff alerts (an organisation's refund that may need manual follow-up too)
     Notifications\OrganizationFinancedTransactionRefundedNotification::class,
     Notifications\CounsellorVerificationEndingAdminNotification::class, Notifications\SuspensionAppealSubmittedNotification::class,
