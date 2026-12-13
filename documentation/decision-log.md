@@ -17656,3 +17656,28 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
     `therapy.page.delete_dialog.*` / `leave_dialog.*`.
   - `DisclosureSection`'s panel is a region only when asked (`region`), so eight sections don't flood the landmark
     list. The badges take a `fill` prop instead of fighting their `max-w-sm` with a class override.
+
+## SCRUM-516 (UI-7) -- chat page full height, one accessible message box (2026-12-13)
+
+- **The composer presents, the pages keep the pipeline.** `ChatComposer.vue` takes the message text (`v-model`),
+  `replying`, `editing`, `files`, `canSend`, `readOnly`, `loading`, and emits `send` / `cancel-reply` / `cancel-edit` /
+  `remove-file` / `attach`. `useMessage()`, the hidden file input and `MediaCapture` stay in each page, unchanged, so the
+  file/voice/camera uploads run exactly as before. Therapy-only bits (typing labels, "filtered by", the confidential
+  checkbox) come in through `#status` / `#options` slots.
+- **The help button lives in the message bar on chat pages** instead of floating. Moving or shrinking a fixed button
+  can't be guaranteed clear of a full-height chat at every size, so the chat pages render `HelpNowInlineButton` at the
+  start of the bar and `HelpNowRoot` hides its floating one while any inline one is mounted (a counter on
+  `useHelpNow`). The bar is always there in chat mode (read-only and loading included), so the button never vanishes.
+- **Full height = `AuthenticatedLayout` `fill` prop** (`100dvh`, no footer, slimmer header), not while the phone menu
+  is open (it can be taller than the screen). The therapy chat page fills only while a session is going; without one
+  it stays the sessions/topics browser as a normal page. A `min-h` on the message box keeps it usable when the video
+  panel or an expanded notes panel takes room; then (only then) the column scrolls too.
+- **Enter sends everywhere, phones included**, as the ticket says. On a phone's on-screen keyboard there is no Shift,
+  so a new line isn't possible there; flagged as a follow-up candidate (Enter = new line on coarse pointers).
+- **Escape cancels an edit or a reply** (not asked for; costs nothing, and pairs with the visible cancel buttons).
+- **Send is always shown, disabled when empty** (was hidden), so it is discoverable and its place doesn't jump.
+- **Message actions by keyboard**: a "Message options" (⋯) button per message opens the existing actions dialog, so
+  reply/edit are reachable without a double-click. MessageBadge's delete/confirm code is untouched (SCRUM-538's).
+- **Session notes moved above the messages** (they were under the composer), so the box can be the last thing.
+- **Loading**: the box hides only while the first page of messages loads (it used to hide during every fetch, older
+  pages included) -- sending during the first load could be wiped by that load's reset.

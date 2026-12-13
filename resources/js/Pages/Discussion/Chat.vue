@@ -6,13 +6,7 @@ import Alert from "@/Components/Alert.vue";
 import SessionStatusBar from "@/Components/SessionStatusBar.vue";
 import MessageBadge from "@/Components/MessageBadge.vue";
 import MediaCapture from "@/Components/MediaCapture.vue";
-import TextBox from "@/Components/TextBox.vue";
-import FilePreview from "@/Components/FilePreview.vue";
-import PaperplaneIcon from "@/Icons/PaperplaneIcon.vue";
-import PaperclipIcon from "@/Icons/PaperclipIcon.vue";
-import CameraIcon from "@/Icons/CameraIcon.vue";
-import MicrophoneIcon from "@/Icons/MicrophoneIcon.vue";
-import FileIcon from "@/Icons/FileIcon.vue";
+import ChatComposer from "@/Components/ChatComposer.vue";
 import useMessage from "@/Composables/useMessage";
 import useAlert from "@/Composables/useAlert";
 import useAuth from "@/Composables/useAuth";
@@ -21,6 +15,7 @@ import useConnectionStatus from "@/Composables/useConnectionStatus";
 import { createAnnouncementQueue } from "@/Composables/announcements";
 import { acquireChannel } from "@/Composables/sharedChannel";
 import useTypingIndicator from "@/Composables/useTypingIndicator";
+import { t } from "@/Support/i18n";
 
 let discussionChannel = null;
 
@@ -44,7 +39,6 @@ const {
   files,
   computedHasMessage,
   scrollToBottom,
-  showAttachmentIcons,
   messageFilesInput,
   messageArea,
   changeFile,
@@ -267,6 +261,17 @@ function replaceFirstMessage(data) {
   discussionMessages.value.data.splice(0, 1, { ...data });
 }
 
+// SCRUM-516: from the message box (ChatComposer).
+function sendComposedMessage() {
+  sendMessage({
+    item: props.discussion,
+    itemType: "Discussion",
+    addNewMessage,
+    from: computedCounsellorAccount.value,
+    action: replaceOldMessage,
+  });
+}
+
 function addNewMessage(newMessage) {
   if (!newMessage) return;
 
@@ -282,24 +287,25 @@ function addNewMessage(newMessage) {
 <template>
   <Head :title="`${discussion?.name ?? 'Discussion'} - Chat`" />
 
-  <AuthenticatedLayout>
+  <!-- SCRUM-516: the screen's height -- header, status bar, the messages (the one thing that scrolls), the message box. -->
+  <AuthenticatedLayout fill>
     <template #header>
-      <div class="flex justify-between items-center w-full">
-        <h2 class="font-semibold text-xl text-gray-800 leading-tight capitalize">
+      <div class="flex justify-between items-center gap-3 w-full">
+        <h2 class="min-w-0 truncate font-semibold text-lg sm:text-xl text-gray-800 leading-tight capitalize">
           {{ discussion?.name }} chat
         </h2>
-        <Link :href="computedBackHref" class="text-sm text-gray-600 hover:underline">
+        <Link :href="computedBackHref" class="shrink-0 text-sm text-gray-600 hover:underline">
           back to therapy
         </Link>
       </div>
     </template>
 
-    <div class="max-w-4xl mx-auto sm:px-6 lg:px-8 py-6 relative">
+    <div class="max-w-4xl w-full mx-auto sm:px-6 lg:px-8 pt-2 sm:py-4 relative flex-1 min-h-0 flex flex-col overflow-y-auto">
       <!-- SCRUM-514: where the discussion is in its time, as on its therapy's page (its actions are in its dialog there). -->
-      <SessionStatusBar v-if="discussion" kind="discussion" class="px-4 sm:px-0 mb-2" :item="discussion" :sticky="false" />
-      <div class="rounded-lg min-h-[400px] bg-stone-200 h-full w-full shrink mb-2">
+      <SessionStatusBar v-if="discussion" kind="discussion" class="px-4 sm:px-0 mb-2 shrink-0" :item="discussion" :sticky="false" />
+      <div class="rounded-lg bg-stone-200 w-full mb-2 flex flex-col flex-1 min-h-[10rem]">
         <div
-          class="h-[60vh] relative p-2 overflow-hidden overflow-y-auto space-y-2 flex items-center flex-col"
+          class="flex-1 min-h-0 relative p-2 overflow-hidden overflow-y-auto space-y-2 flex items-center flex-col"
           :class="{ 'justify-end': discussionMessages.data?.length <= 3 }"
           id="message_area"
           ref="messageArea"
@@ -313,12 +319,15 @@ function addNewMessage(newMessage) {
             no more messages
           </div>
           <div v-if="!getting.show && discussionMessages.page > 1" class="w-full">
-            <div
+            <button
+              type="button"
+              :aria-label="t('therapy.chat.load_older')"
+              :title="t('therapy.chat.load_older')"
               @click="getDiscussionMessages"
-              class="w-fit mx-auto p-4 text-lg text-gray-600 cursor-pointer"
+              class="block mx-auto min-w-[44px] min-h-[44px] p-2 text-lg text-gray-600 rounded-md hover:bg-stone-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
-              ...
-            </div>
+              <span aria-hidden="true">...</span>
+            </button>
           </div>
           <template v-if="discussionMessages.data.length">
             <MessageBadge
@@ -338,121 +347,31 @@ function addNewMessage(newMessage) {
           </template>
           <div
             v-else
-            class="text-gray-600 text-sm font-bold w-full h-[300px] flex justify-center items-center my-auto"
+            class="text-gray-600 text-sm font-bold w-full flex-1 py-8 flex justify-center items-center my-auto"
           >
             no discussion messages
           </div>
         </div>
       </div>
 
-      <div
-        class="rounded-lg bg-stone-100 w-full p-2"
-        v-if="computedCanSendMessage && !getting.show"
+      <ChatComposer
+        v-model="message.content"
+        :replying="message.replying"
+        :editing="!!message.id"
+        :files="files"
+        :can-send="computedHasMessage"
+        :read-only="!getting.show && !computedCanSendMessage"
+        :loading="getting.show && !discussionMessages.data.length"
+        @send="sendComposedMessage"
+        @cancel-reply="removeReply"
+        @cancel-edit="resetMessage"
+        @remove-file="removeUploadFile"
+        @attach="clickedIcon"
       >
-        <div v-if="message.replying" class="relative">
-          <MessageBadge
-            :msg="message.replying"
-            :allow-actions="false"
-            :allow-details="false"
-            :reply="true"
-          />
-          <div
-            @click="removeReply"
-            class="-top-2 absolute bg-blue-600 cursor-pointer flex h-5 items-center justify-center p-2 rounded-full text-blue-200 text-xs w-5 z-[1]"
-          >
-            <div>X</div>
-          </div>
-        </div>
-        <div v-if="message.id" class="flex justify-between items-center">
-          <div
-            class="text-gray-300 bg-gray-800 rounded-full p-2 cursor-pointer w-4 flex justify-center items-center text-xs h-4"
-            @click="resetMessage"
-          >
-            x
-          </div>
-          <div class="text-xs text-gray-600 my-2 text-center">updating message</div>
-        </div>
-        <div class="text-xs text-gray-500 italic min-h-4" role="status" aria-live="polite">{{ typingLabel }}</div>
-        <div class="w-full mx-auto min-h-10 flex justify-center items-center gap-2">
-          <TextBox rows="1" class="w-full shrink" v-model="message.content" />
-          <div class="flex justify-end gap-2 items-start">
-            <PaperplaneIcon
-              title="send message"
-              v-if="computedHasMessage"
-              @click="
-                () =>
-                  sendMessage({
-                    item: discussion,
-                    itemType: 'Discussion',
-                    addNewMessage,
-                    from: computedCounsellorAccount,
-                    action: replaceOldMessage,
-                  })
-              "
-              class="w-8 cursor-pointer p-2 h-8 rotate-45 shrink-0"
-            />
-            <PaperclipIcon
-              class="w-8 cursor-pointer p-2 h-8 shrink-0"
-              @click="() => (showAttachmentIcons = true)"
-            />
-          </div>
-        </div>
-        <div
-          class="w-full max-h-[100px] p-2 flex justify-start overflow-hidden overflow-x-auto items-center space-x-2"
-          v-if="files?.length"
-        >
-          <FilePreview
-            v-for="(file, idx) in files"
-            :key="idx"
-            :file="file"
-            class="h-[90px] w-[90px]"
-            @remove-file="() => removeUploadFile(file, idx)"
-          />
-        </div>
-      </div>
-      <div
-        v-else-if="!getting.show"
-        class="text-center text-sm text-gray-600 py-4"
-      >
-        You cannot send messages in this discussion right now.
-      </div>
-
-      <div
-        @click.self="() => (showAttachmentIcons = false)"
-        :class="[
-          showAttachmentIcons ? 'opacity-100 visible z-[1]' : 'opacity-0 invisible -z-[1]',
-        ]"
-        class="w-full top-0 absolute transition-all duration-100 right-0 h-full bg-gray-900/50 flex justify-center items-center"
-      >
-        <div
-          class="relative w-[85%] max-w-sm bg-white shadow-2xl rounded-2xl p-6 flex justify-center items-start gap-6"
-        >
-          <button
-            type="button"
-            title="close"
-            @click="() => (showAttachmentIcons = false)"
-            class="absolute top-2 right-2 w-6 h-6 flex items-center justify-center rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100"
-          >&times;</button>
-          <div class="flex flex-col items-center gap-2 cursor-pointer group" @click="() => clickedIcon('camera')">
-            <div class="w-12 h-12 rounded-full bg-gray-100 group-hover:bg-gray-200 flex items-center justify-center transition-colors">
-              <CameraIcon title="take a picture" class="w-6 h-6" />
-            </div>
-            <span class="text-xs text-gray-500">Camera</span>
-          </div>
-          <div class="flex flex-col items-center gap-2 cursor-pointer group" @click="() => clickedIcon('microphone')">
-            <div class="w-12 h-12 rounded-full bg-gray-100 group-hover:bg-gray-200 flex items-center justify-center transition-colors">
-              <MicrophoneIcon title="record your voice note" class="w-6 h-6" />
-            </div>
-            <span class="text-xs text-gray-500">Voice</span>
-          </div>
-          <div class="flex flex-col items-center gap-2 cursor-pointer group" @click="() => clickedIcon('file')">
-            <div class="w-12 h-12 rounded-full bg-gray-100 group-hover:bg-gray-200 flex items-center justify-center transition-colors">
-              <FileIcon title="upload an image or pdf file" class="w-6 h-6" />
-            </div>
-            <span class="text-xs text-gray-500">File</span>
-          </div>
-        </div>
-      </div>
+        <template #status>
+          <div class="text-xs text-gray-500 italic min-h-4" role="status" aria-live="polite">{{ typingLabel }}</div>
+        </template>
+      </ChatComposer>
 
       <input
         type="file"

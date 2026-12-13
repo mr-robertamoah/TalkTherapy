@@ -97,6 +97,31 @@ return [
             'confirm' => 'end session for you',
         ],
     ],
+    // SCRUM-516: the message box at the bottom of every chat -- therapy, group and discussion (Components/ChatComposer.vue).
+    'composer' => [
+        'label' => 'Message',
+        'placeholder' => 'Write a message',
+        'keyboard_hint' => 'Enter sends. Shift and Enter starts a new line.',
+        'send' => 'Send message',
+        'attach' => 'Attach a photo, picture or voice note',
+        'attach_title' => 'Attach',
+        'camera' => 'Take a photo',
+        'voice' => 'Record a voice note',
+        'file' => 'Choose a picture',
+        'replying' => 'Replying to this message',
+        'cancel_reply' => 'Cancel reply',
+        'editing' => 'Editing your message',
+        'cancel_edit' => 'Cancel editing',
+        'read_only' => "You can't send messages here right now.",
+        // The button on each message that opens its actions (reply, edit, delete...) -- the keyboard's way to them.
+        'message_options' => 'Message options',
+    ],
+    // SCRUM-516: the chat's own controls around the messages (Components/TherapyComponent.vue).
+    'chat' => [
+        'load_older' => 'Load older messages',
+        'new_messages' => 'Go to the newest messages',
+        'more_items' => 'Show more',
+    ],
     // SCRUM-515: the therapy page's header (status, main actions, the "More" menu) and its sections, for individual
     // and group therapies alike.
     'page' => [

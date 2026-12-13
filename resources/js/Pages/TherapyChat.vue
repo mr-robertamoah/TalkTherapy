@@ -221,10 +221,13 @@ function clickedSessionAction(action) {
     :title="`${therapyType === 'group' ? 'Group ' : ''}Therapy Chat${computedTherapy ? ` - ${computedTherapy.name}` : ''}`"
   />
 
-  <AuthenticatedLayout>
+  <!-- SCRUM-516: with a session going the page is the chat -- the screen's height: header, status bar, the messages (the
+       one thing that scrolls), the message box at the bottom. Without one it's the sessions-and-topics browser, a
+       normal page. -->
+  <AuthenticatedLayout :fill="!!activeSession">
     <template #header>
-      <div class="flex justify-between items-center w-full">
-        <h2 class="font-semibold text-xl text-gray-800 leading-tight capitalize">
+      <div class="flex justify-between items-center gap-3 w-full">
+        <h2 class="min-w-0 truncate font-semibold text-lg sm:text-xl text-gray-800 leading-tight capitalize">
           {{ computedTherapy?.name }} chat
         </h2>
         <Link
@@ -234,20 +237,23 @@ function clickedSessionAction(action) {
                 computedTherapy?.id,
             })
           "
-          class="text-sm text-gray-600 hover:underline"
+          class="shrink-0 text-sm text-gray-600 hover:underline"
         >
           back to therapy
         </Link>
       </div>
     </template>
 
-    <div class="max-w-4xl mx-auto sm:px-6 lg:px-8 py-6 relative">
+    <div
+      class="max-w-4xl w-full mx-auto sm:px-6 lg:px-8 relative"
+      :class="activeSession ? 'flex-1 min-h-0 flex flex-col overflow-y-auto pt-2 sm:py-4' : 'py-6'"
+    >
       <!-- SCRUM-514: the same status bar as the therapy page -- "Join video" while a call is open to this person. Someone
            reading a public therapy's chat sees where the session is, but not who is online and no actions (the presence
            channel and the actions are participants'). -->
       <SessionStatusBar
         v-if="activeSession"
-        class="px-4 sm:px-0 mb-2"
+        class="px-4 sm:px-0 mb-2 shrink-0"
         :item="activeSession"
         :participants="computedIsParticipant ? onlineParticipants : null"
         :group="therapyType === 'group'"
@@ -270,6 +276,7 @@ function clickedSessionAction(action) {
         :is-counsellor="computedIsCounsellor"
         :show-sessions="!activeSession"
         v-model:video-active="videoActive"
+        :class="{ 'flex-1': activeSession }"
         @update-active-session="(data) => (activeSession = data)"
         @created="addSessionOrTopic"
         @updated="handleSessionTopicUpdate"

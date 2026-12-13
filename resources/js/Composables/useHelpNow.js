@@ -13,6 +13,9 @@ const numbersFailed = ref(false)
 const request = ref(null) // HelpRequestResource, the person's own
 const starting = ref(false)
 const error = ref('')
+// SCRUM-516: how many in-page "I need help now" buttons are showing (HelpNowInlineButton -- the chat pages put one in
+// their message bar). While any is, HelpNowRoot's floating one is hidden, so it never covers the chat.
+const inlineButtons = ref(0)
 
 let channel = null
 let channelFor = null
@@ -116,5 +119,5 @@ function show() {
 }
 
 export default function useHelpNow() {
-    return { open, numbers, numbersLoading, numbersFailed, request, starting, error, show, loadNumbers, resume, start, cancel, startAgain, refresh, forget }
+    return { open, inlineButtons, numbers, numbersLoading, numbersFailed, request, starting, error, show, loadNumbers, resume, start, cancel, startAgain, refresh, forget }
 }

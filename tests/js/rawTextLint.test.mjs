@@ -167,6 +167,9 @@ export const ENFORCED = [
     'resources/js/Components/TherapyActions.vue',
     'resources/js/Components/TherapyRecentSections.vue',
     'resources/js/Components/TherapyDiscussions.vue',
+    // SCRUM-516: the one chat message box (therapy.composer.*) and the in-page "I need help now" (safety.help_now.*).
+    'resources/js/Components/ChatComposer.vue',
+    'resources/js/Components/HelpNow/HelpNowInlineButton.vue',
 ]
 
 export function rawText(vueSource) {

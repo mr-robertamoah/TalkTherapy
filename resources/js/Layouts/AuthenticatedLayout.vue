@@ -32,7 +32,11 @@ const { alertData, clearAlertData, setAlertData, setSuccessAlertData } = useAler
 
 const page = usePage();
 
-const props = defineProps({});
+const props = defineProps({
+  // SCRUM-516: a chat page -- exactly the screen's height, the page's own content (its message list) the only thing that
+  // scrolls, no footer. Not while the phone menu is open: that can be taller than the screen.
+  fill: { type: Boolean, default: false },
+});
 
 const listening = ref(false);
 
@@ -238,6 +242,7 @@ onMounted(fetchPendingRequests);
 onBeforeUnmount(() => refreshPendingRequests.cancel());
 watch(requestsRefreshKey, refreshPendingRequests);
 const showingNavigationDropdown = ref(false);
+const filling = computed(() => props.fill && !showingNavigationDropdown.value);
 const showBecomeCounsellorButton = computed(() => {
   return !(
     route().current() == "profile.show" ||
@@ -288,8 +293,8 @@ function goToTherapy(data) {
 
 <template>
   <div v-bind="$attrs">
-    <div class="min-h-screen bg-stone-100 flex flex-col">
-      <nav class="bg-white border-b border-gray-100">
+    <div class="bg-stone-100 flex flex-col" :class="filling ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'">
+      <nav class="bg-white border-b border-gray-100 shrink-0">
         <!-- Primary Navigation Menu -->
         <div class="mx-auto px-4 sm:px-6 lg:px-8">
           <div class="flex justify-between min-h-16 space-x-4">
@@ -631,20 +636,20 @@ function goToTherapy(data) {
       <LocaleOfferBar />
 
       <!-- Page Heading -->
-      <header class="bg-white shadow" v-if="$slots.header">
-        <div class="max-w-7xl mx-auto py-6 px-4 sm:px-6 lg:px-8">
+      <header class="bg-white shadow shrink-0" v-if="$slots.header">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" :class="filling ? 'py-3 sm:py-4' : 'py-6'">
           <slot name="header" />
         </div>
       </header>
 
       <!-- Page Content -->
       <!-- SCRUM-485: focusable by script only (LocaleOfferBar moves focus here once answered). -->
-      <main id="main-content" tabindex="-1" class="flex-1 focus:outline-none">
+      <main id="main-content" tabindex="-1" class="flex-1 focus:outline-none" :class="{ 'min-h-0 flex flex-col': filling }">
         <slot />
       </main>
       
       <!-- Footer -->
-      <Footer @contact-us="() => showModal('contact')" />
+      <Footer v-if="!filling" @contact-us="() => showModal('contact')" />
     </div>
   </div>
 
