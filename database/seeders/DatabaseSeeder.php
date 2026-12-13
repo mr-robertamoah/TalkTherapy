@@ -300,6 +300,9 @@ class DatabaseSeeder extends Seeder
         // SCRUM-514: a live session in an anonymous 1:1 ("Status Bar Demo Therapy") and in a group with an anonymous
         // member ("Status Bar Demo Group"), for the session status bar (status_bar_* accounts).
         $this->call(SessionStatusBarDemoSeeder::class);
+        // SCRUM-530/534: the payment history pages -- payment_history_demo_client (paid, failed, refunded,
+        // organisation-paid, ...) and payment_history_demo_guardian with a minor ward's payments.
+        $this->call(PaymentHistoryDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:

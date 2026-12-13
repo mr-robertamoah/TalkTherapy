@@ -920,3 +920,20 @@ re-run changes nothing. It never adds a second set of accounts.
 
 See `documentation/features/session-status-bar.md` for the QA steps, including how to show the "starts in" and
 "running over" states.
+
+## Payment history (SCRUM-530 / SCRUM-534, `PaymentHistoryDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Every account has a verified email and the password `password`.
+
+| Username | Email | Who |
+|---|---|---|
+| `payment_history_demo_client` | payment.history.demo.client@example.com | PaymentHistory Client (32), 12 payments over the last year (two pages): paid, failed, not completed (abandoned), pending, refunded, a refund in progress, and one paid by "Payment History Demo Org" -- for therapies (one anonymous), a session and a group. |
+| `payment_history_demo_guardian` | payment.history.demo.guardian@example.com | PaymentHistory Guardian (44), active guardian of the two below. |
+| `payment_history_demo_ward` | payment.history.demo.ward@example.com | PaymentHistory Ward (15), with three payments (paid, failed, refunded) for an anonymous therapy. |
+| `payment_history_demo_adult_ward` | payment.history.demo.adult.ward@example.com | PaymentHistory AdultWard (19), a guardianship left over from their minority, with one payment the guardian can't see. |
+| `payment_history_demo_counsellor` | payment.history.demo.counsellor@example.com | Dr. PaymentHistory Counsellor (41), verified; the counsellor of every therapy above. |
+
+Every seeded therapy, session and group is named "Payment History Demo -- private ... name": that text must never show
+on a payment page. To add them to an existing local database, run
+`docker compose exec -u www-data php php artisan db:seed --class=PaymentHistoryDemoSeeder` (skipped once
+`payment_history_demo_client` exists). See `documentation/features/payment-history-pages.md`.

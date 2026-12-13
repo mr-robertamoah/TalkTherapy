@@ -44,19 +44,26 @@ class PaymentHistoryRowResource extends JsonResource
         };
     }
 
+    // SCRUM-530: a payment an organisation made for the person (organization_id set) is "paid by your organisation",
+    // without its amount or its refunds' amounts -- the data export's rule (ExportYourDataAction): the amount is the
+    // organisation's and the counsellor's terms. Only the organisation's own ledger shows it
+    // (OrganizationFinancedTransactionResource::showsOrganizationAmounts()).
     private function payment(Transaction $transaction): array
     {
         $subject = $this->subjectOf($transaction);
+        $paidByOrganization = ! is_null($transaction->organization_id);
+        $withAmount = ! $paidByOrganization || $this->showsOrganizationAmounts();
 
         return [
             'id' => $transaction->id,
             'kind' => self::KIND_PAYMENT,
             'reference' => $transaction->reference,
-            'amount' => $transaction->amount,
-            'currency' => $transaction->currency,
+            'amount' => $withAmount ? $transaction->amount : null,
+            'currency' => $withAmount ? $transaction->currency : null,
             'status' => $transaction->status,
+            'paidByOrganization' => $paidByOrganization,
             ...$this->subject($subject),
-            'refunds' => $this->refunds($transaction, withAmounts: true),
+            'refunds' => $this->refunds($transaction, withAmounts: $withAmount),
             'reversal' => null,
             'createdAt' => $transaction->created_at,
         ];
@@ -110,6 +117,12 @@ class PaymentHistoryRowResource extends JsonResource
             'reversal' => null,
             'createdAt' => $payout->created_at,
         ];
+    }
+
+    // Whether a payment an organisation made shows its amount -- only on the organisation's own ledger.
+    protected function showsOrganizationAmounts(): bool
+    {
+        return false;
     }
 
     // Only a therapy, session or group place is a subject a row can name -- anything else (an organisation's

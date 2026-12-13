@@ -35,6 +35,13 @@
                                 <template v-if="!row.person.deleted">@{{ row.person.username }} · </template>{{ group.key === 'wards' ? t('profile.guardianship.ward_since', { date: day(row.since) }) : t('profile.guardianship.guardian_since', { date: day(row.since) }) }}
                             </p>
                         </div>
+                        <!-- SCRUM-534: a minor ward's payments, read-only (the page itself decides who may see them). -->
+                        <Link
+                            v-if="group.key === 'wards' && row.paymentsVisible && !row.person.deleted"
+                            :href="route('guardian.wards.payments', { ward: row.person.id })"
+                            class="inline-flex min-h-[44px] items-center rounded-md border border-gray-300 bg-white px-4 text-xs font-semibold uppercase tracking-widest text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                            :aria-label="t('payments.links.ward_label', { name: name(row.person) })"
+                        >{{ t('payments.links.ward') }}</Link>
                         <SecondaryButton
                             v-if="group.key === 'wards'"
                             type="button"
@@ -92,7 +99,7 @@ import SecondaryButton from './SecondaryButton.vue';
 import DangerButton from './DangerButton.vue';
 import InputError from './InputError.vue';
 import MiniModal from './MiniModal.vue';
-import { usePage } from '@inertiajs/vue3';
+import { Link, usePage } from '@inertiajs/vue3';
 import useFormat from '@/Composables/useFormat';
 import { t } from '@/Support/i18n';
 
@@ -108,7 +115,7 @@ const guardianship = ref([])
 
 onBeforeMount(getGuardians)
 
-const wards = computed(() => guardianship.value.filter((g) => g.isWard).map((g) => ({ id: g.id, person: g.ward ?? {}, since: g.since })))
+const wards = computed(() => guardianship.value.filter((g) => g.isWard).map((g) => ({ id: g.id, person: g.ward ?? {}, since: g.since, paymentsVisible: !!g.paymentsVisible })))
 const guardians = computed(() => guardianship.value.filter((g) => !g.isWard).map((g) => ({ id: g.id, person: g.guardian ?? {}, since: g.since })))
 
 const groups = computed(() => {
