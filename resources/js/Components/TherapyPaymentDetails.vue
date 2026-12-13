@@ -1,8 +1,8 @@
 <template>
-  <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 sm:p-6 w-full" id="therapy_payment_details">
-    <div class="text-lg font-medium text-gray-900 capitalize">
-      Payment per {{ therapy.per }}
-    </div>
+  <PageSection class="w-full" id="therapy_payment_details">
+    <template #title>
+      <span class="capitalize">Payment per {{ therapy.per }}</span>
+    </template>
     <div class="my-4">
       <div class="flex justify-start items-center mb-4">
         <div
@@ -166,7 +166,7 @@
       :time="alertData.time"
       @close="clearAlertData"
     />
-  </div>
+  </PageSection>
 </template>
 
 <script setup>
@@ -183,6 +183,7 @@ import InputError from '@/Components/InputError.vue'
 import Alert from '@/Components/Alert.vue'
 import useAlert from '@/Composables/useAlert'
 import usePayment from '@/Composables/usePayment'
+import PageSection from '@/Components/PageSection.vue'
 
 const props = defineProps({
   therapy: { default: null },

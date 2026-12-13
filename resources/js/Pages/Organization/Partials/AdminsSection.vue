@@ -11,6 +11,7 @@ import FormLoader from '@/Components/FormLoader.vue';
 import SearchSelect from '@/Components/SearchSelect.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import useConfirm from '@/Composables/useConfirm';
+import PageSection from '@/Components/PageSection.vue';
 
 const props = defineProps({
     organizationId: {
@@ -127,52 +128,47 @@ async function remove(admin) {
 </script>
 
 <template>
-    <div class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm">
-        <div class="p-4 sm:p-6">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-                <div>
-                    <div class="text-lg font-medium text-gray-900">Admins</div>
-                </div>
-                <PrimaryButton v-if="isOwner" @click="() => showInviteModal = true">add admin</PrimaryButton>
-            </div>
+    <PageSection title="Admins">
+        <template #actions>
+            <PrimaryButton v-if="isOwner" @click="() => showInviteModal = true">add admin</PrimaryButton>
+        </template>
 
-            <div class="overflow-x-auto">
-                <table class="min-w-full text-sm text-left">
-                    <thead>
-                        <tr class="text-gray-500 uppercase text-xs">
-                            <th class="py-2 pr-4">Admin</th>
-                            <th class="py-2 pr-4">Role</th>
-                            <th v-if="isOwner" class="py-2 pr-4"></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="admin in admins" :key="admin.id" class="border-t border-gray-100">
-                            <td class="py-3 pr-4">{{ admin.fullName ?? admin.username }}</td>
-                            <td class="py-3 pr-4">
-                                <span class="text-xs font-semibold px-2 py-1 rounded-full" :class="admin.role === 'OWNER' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'">
-                                    {{ admin.role === 'OWNER' ? 'Owner' : 'Admin' }}
-                                </span>
-                            </td>
-                            <td v-if="isOwner" class="py-3 pr-4">
-                                <div class="flex items-center space-x-2">
-                                    <SecondaryButton
-                                        @click="() => changeRole(admin)"
-                                        :disabled="actingOnId === admin.id"
-                                        class="text-xs"
-                                    >{{ admin.role === 'OWNER' ? 'demote' : 'promote' }}</SecondaryButton>
-                                    <DangerButton
-                                        @click="() => askRemove(admin)"
-                                        :disabled="actingOnId === admin.id"
-                                        class="text-xs"
-                                    >remove</DangerButton>
-                                </div>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+        <div class="overflow-x-auto">
+            <table class="min-w-full text-sm text-left">
+                <thead>
+                    <tr class="text-gray-500 uppercase text-xs">
+                        <th class="py-2 pr-4">Admin</th>
+                        <th class="py-2 pr-4">Role</th>
+                        <th v-if="isOwner" class="py-2 pr-4"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="admin in admins" :key="admin.id" class="border-t border-gray-100">
+                        <td class="py-3 pr-4">{{ admin.fullName ?? admin.username }}</td>
+                        <td class="py-3 pr-4">
+                            <span class="text-xs font-semibold px-2 py-1 rounded-full" :class="admin.role === 'OWNER' ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'">
+                                {{ admin.role === 'OWNER' ? 'Owner' : 'Admin' }}
+                            </span>
+                        </td>
+                        <td v-if="isOwner" class="py-3 pr-4">
+                            <div class="flex items-center space-x-2">
+                                <SecondaryButton
+                                    @click="() => changeRole(admin)"
+                                    :disabled="actingOnId === admin.id"
+                                    class="text-xs"
+                                >{{ admin.role === 'OWNER' ? 'demote' : 'promote' }}</SecondaryButton>
+                                <DangerButton
+                                    @click="() => askRemove(admin)"
+                                    :disabled="actingOnId === admin.id"
+                                    class="text-xs"
+                                >remove</DangerButton>
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
         </div>
-    </div>
+    </PageSection>
 
     <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 

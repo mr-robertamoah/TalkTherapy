@@ -7,6 +7,7 @@ import InputError from '@/Components/InputError.vue';
 import FormLoader from '@/Components/FormLoader.vue';
 import Pagination from '@/Components/Pagination.vue';
 import SearchSelect from '@/Components/SearchSelect.vue';
+import PageSection from '@/Components/PageSection.vue';
 
 const props = defineProps({
     organizationId: {
@@ -85,40 +86,35 @@ async function invite() {
 </script>
 
 <template>
-    <div class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm">
-        <div class="p-4 sm:p-6">
-            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-                <div>
-                    <div class="text-lg font-medium text-gray-900">Affiliated Counsellors</div>
-                </div>
-                <PrimaryButton @click="() => showInviteModal = true">invite counsellor</PrimaryButton>
-            </div>
+    <PageSection title="Affiliated Counsellors">
+        <template #actions>
+            <PrimaryButton @click="() => showInviteModal = true">invite counsellor</PrimaryButton>
+        </template>
 
-            <div v-if="!counsellors.length" class="text-center py-8 text-gray-500">No counsellors affiliated yet.</div>
+        <div v-if="!counsellors.length" class="text-center py-8 text-gray-500">No counsellors affiliated yet.</div>
 
-            <div v-else class="overflow-x-auto">
-                <table class="min-w-full text-sm text-left">
-                    <thead>
-                        <tr class="text-gray-500 uppercase text-xs">
-                            <th class="py-2 pr-4">Counsellor</th>
-                            <th class="py-2 pr-4">Status</th>
-                            <th class="py-2 pr-4">Compensation</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="counsellor in counsellors" :key="counsellor.id" class="border-t border-gray-100">
-                            <td class="py-3 pr-4">{{ counsellor.counsellor?.deleted ? 'Deleted counsellor' : counsellor.counsellor?.name }}</td>
-                            <td class="py-3 pr-4">{{ statusLabel(counsellor) }}</td>
-                            <td class="py-3 pr-4">{{ compensationSummary(counsellor) }}</td>
-                        </tr>
-                    </tbody>
-                </table>
+        <div v-else class="overflow-x-auto">
+            <table class="min-w-full text-sm text-left">
+                <thead>
+                    <tr class="text-gray-500 uppercase text-xs">
+                        <th class="py-2 pr-4">Counsellor</th>
+                        <th class="py-2 pr-4">Status</th>
+                        <th class="py-2 pr-4">Compensation</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="counsellor in counsellors" :key="counsellor.id" class="border-t border-gray-100">
+                        <td class="py-3 pr-4">{{ counsellor.counsellor?.deleted ? 'Deleted counsellor' : counsellor.counsellor?.name }}</td>
+                        <td class="py-3 pr-4">{{ statusLabel(counsellor) }}</td>
+                        <td class="py-3 pr-4">{{ compensationSummary(counsellor) }}</td>
+                    </tr>
+                </tbody>
+            </table>
 
-                <div v-if="loadingPage" class="text-center mt-4 text-sm text-gray-500">loading...</div>
-                <Pagination v-else :meta="meta" @navigate="goToPage" />
-            </div>
+            <div v-if="loadingPage" class="text-center mt-4 text-sm text-gray-500">loading...</div>
+            <Pagination v-else :meta="meta" @navigate="goToPage" />
         </div>
-    </div>
+    </PageSection>
 
     <Modal :show="showInviteModal" size="md" title="Invite a Counsellor" @close="() => { showInviteModal = false; selectedCounsellor = null }">
         <div class="p-6">

@@ -15,6 +15,7 @@ import DangerButton from '@/Components/DangerButton.vue'
 import CopyLinkField from '@/Components/CopyLinkField.vue'
 import useAppLink from '@/Composables/useAppLink'
 import { refusalMessage } from '@/Composables/useOfferToHelp'
+import PageSection from '@/Components/PageSection.vue'
 
 const props = defineProps({
     organization: { type: Object, required: true },
@@ -98,12 +99,8 @@ onMounted(() => {
 </script>
 
 <template>
-    <section class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm" aria-labelledby="self-apply-link-title">
-        <div class="p-4 sm:p-6 space-y-4">
-            <div>
-                <h3 id="self-apply-link-title" class="text-lg font-medium text-gray-900">Join links</h3>
-            </div>
-
+    <PageSection title="Join links">
+        <div class="space-y-4">
             <p v-if="blockedReason" class="text-sm text-gray-600">{{ blockedReason }}</p>
 
             <template v-else>
@@ -162,5 +159,5 @@ onMounted(() => {
                 </div>
             </template>
         </div>
-    </section>
+    </PageSection>
 </template>

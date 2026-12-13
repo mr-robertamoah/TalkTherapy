@@ -1,10 +1,7 @@
 <template>
   <div id="therapy-actions-id" class="relative"></div>
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
-    <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 sm:p-6">
-      <div class="text-lg font-medium text-gray-900 mb-4">
-        Actions
-      </div>
+    <PageSection title="Actions">
 
       <div
         class="flex flex-wrap gap-2 items-center w-full"
@@ -81,7 +78,7 @@
           </template>
         </template>
       </div>
-    </div>
+    </PageSection>
   </div>
 </template>
 
@@ -90,6 +87,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue'
 import DangerButton from '@/Components/DangerButton.vue'
 import { computed } from 'vue'
 import { t } from '@/Support/i18n'
+import PageSection from '@/Components/PageSection.vue'
 
 const props = defineProps({
   therapy: { default: null },

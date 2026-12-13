@@ -1,7 +1,6 @@
 <template>
-  <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 sm:p-6 w-full text-sm text-gray-600">
-    <div class="text-lg font-medium text-gray-900">{{ title }}</div>
-    <div class="my-2 w-full">{{ description }}</div>
+  <PageSection :title="title" class="w-full text-sm text-gray-600">
+    <div class="mb-2 w-full">{{ description }}</div>
 
     <div v-if="busy" class="text-center text-sm w-full my-4 text-green-700 bg-green-100 rounded">
       {{ busyText }}
@@ -42,12 +41,13 @@
         get link
       </PrimaryButton>
     </div>
-  </div>
+  </PageSection>
 </template>
 
 <script setup>
 import LinkComponent from '@/Components/LinkComponent.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
+import PageSection from '@/Components/PageSection.vue'
 
 // SCRUM-383: one invitation-link panel (counsellor links, and a group's member links) -- the list,
 // "more", and "get link". The owner keeps the list (links: { page, data }), fetches and creates, and

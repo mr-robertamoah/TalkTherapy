@@ -1,7 +1,6 @@
 <template>
-  <div v-if="therapy.videoConsent" class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 sm:p-6 w-full">
-    <div class="text-lg font-medium text-gray-900">Video Consent</div>
-    <div class="mt-1 mb-4 text-xs text-gray-500">
+  <PageSection v-if="therapy.videoConsent" title="Video Consent" class="w-full">
+    <div class="mb-4 text-xs text-gray-500">
       This client is under 18. A guardian must approve video access before they can join a video call for this therapy.
     </div>
 
@@ -91,7 +90,7 @@
       :time="alertData.time"
       @close="clearAlertData"
     />
-  </div>
+  </PageSection>
 </template>
 
 <script setup>
@@ -106,6 +105,7 @@ import MiniModal from '@/Components/MiniModal.vue'
 import Alert from '@/Components/Alert.vue'
 import useModal from '@/Composables/useModal'
 import useAlert from '@/Composables/useAlert'
+import PageSection from '@/Components/PageSection.vue'
 
 // TT-3.1e-f/SCRUM-285: the whole panel is null/hidden unless TherapyResource's own videoConsent
 // field is present (a real, still-minor client) -- this component never independently decides

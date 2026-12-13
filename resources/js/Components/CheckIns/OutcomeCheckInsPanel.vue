@@ -13,6 +13,7 @@ import InputError from '@/Components/InputError.vue'
 import EmergencyNumbersPanel from '@/Components/HelpNow/EmergencyNumbersPanel.vue'
 import OutcomeScoreChart from '@/Components/CheckIns/OutcomeScoreChart.vue'
 import useHelpNow from '@/Composables/useHelpNow'
+import Card from '@/Components/Card.vue'
 
 const props = defineProps({
     therapyId: { type: [Number, String], required: true },
@@ -181,7 +182,7 @@ function days(iso) {
 </script>
 
 <template>
-    <section aria-labelledby="check-ins-title" class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 sm:p-6 text-sm text-gray-700 min-w-0 break-words">
+    <Card as="section" aria-labelledby="check-ins-title" class="text-sm text-gray-700 min-w-0 break-words">
         <h2 id="check-ins-title" ref="heading" tabindex="-1" class="text-lg font-medium text-gray-900 focus:outline-none">Check-ins</h2>
         <p class="mt-1 text-gray-600">
             Short, standard questionnaires about the last two weeks. They help track how things change -- they are not a
@@ -320,5 +321,5 @@ function days(iso) {
                 </template>
             </div>
         </MiniModal>
-    </section>
+    </Card>
 </template>

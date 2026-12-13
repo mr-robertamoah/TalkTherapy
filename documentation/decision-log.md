@@ -17495,8 +17495,17 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   `TherapyActions`, `TherapyLinksPanel`, `TherapyPaymentDetails`, `VideoConsentPanel`, `SessionScheduleProposalSection`,
   the check-ins, safety-flag, recordings and offers panels -- got the same classes (`bg-white rounded-lg border
   border-gray-200 shadow-sm p-4 sm:p-6`) on their existing root instead, to keep the two branches from conflicting.
-  Those roots are swapped to `<Card>` in this same PR, once SCRUM-513 has merged into the integration branch.
-  `Profile/Counsellor/Show` is classes-only for the same reason (SCRUM-513 edits its withdraw flow).
+  `Profile/Counsellor/Show` got the same treatment (SCRUM-513 edits its withdraw flow). **Done:** with SCRUM-513
+  merged into the integration branch, those roots are now swapped in this same PR. A section whose title uses the
+  one section-title style became a `PageSection` (the organisation sections -- now all h2, the two that had h3 included,
+  since their pages have no h2 above them -- plus `TherapyActions`, `TherapyLinksPanel`, `TherapyPaymentDetails`,
+  `VideoConsentPanel` and `SessionScheduleProposalSection`). One whose heading is its own (a different size, an id
+  something focuses, a badge or mark beside it) became a `Card`, its heading untouched: the check-ins, safety-flag,
+  recordings and offers panels, `CounsellorVerificationStatusCard`, the `Profile/Counsellor/Show` cards and
+  `TherapyInformation`'s tab bar (`:padded="false"` where an inner wrapper sets its own padding). No hand-written copy
+  of the card classes is left in `resources/js` outside `Card.vue`; cards spelled with the classes in another order
+  (`Privacy`, `Suspended`, `Help/Chat`, `AdminTable`, `RequestBadge` and other small inner boxes) were not part of
+  this ticket's list and stay as they are.
 - **Review round.** PageSection gained `level` (the counsellor dashboard's sections are h3 under the page's h2) and
   `padded`, and only names itself with `aria-labelledby` when it renders a landmark (section/article/aside). The
   dead `light`/`dark` props (CounsellorCreationSteps, ImageUploadField) went with the dark gradients they served. The

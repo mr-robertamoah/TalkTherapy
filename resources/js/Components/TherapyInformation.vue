@@ -5,9 +5,8 @@
   <div id="therapy-info-id" class="relative"></div>
   <!-- The page's own background, so content scrolling under the stuck bar doesn't show beside it. -->
   <div class="sticky top-0 z-10 bg-stone-100 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
-  <div
-    class="bg-white rounded-lg border border-gray-200 shadow-sm p-2 flex justify-start items-center overflow-x-auto"
-  >
+  <Card :padded="false">
+  <div class="p-2 flex justify-start items-center overflow-x-auto">
     <button
       v-for="item in allTabItems"
       :key="item.id"
@@ -22,6 +21,7 @@
       {{ item.name }}
     </button>
   </div>
+  </Card>
   </div>
 
   <!-- Tab Content -->
