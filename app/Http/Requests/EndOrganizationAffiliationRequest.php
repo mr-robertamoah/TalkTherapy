@@ -8,7 +8,7 @@ use Illuminate\Foundation\Http\FormRequest;
 // SCRUM-519: ending a membership or a counsellor's affiliation -- the reason is optional, and is shown to the person.
 class EndOrganizationAffiliationRequest extends FormRequest
 {
-    // Who may end it is decided in the service (EnsureUserCanEndOrganizationAffiliationAction).
+    // Who may end it is decided in the service (EnsureUserIsOrganizationAdminAction).
     public function authorize(): bool
     {
         return true;

@@ -286,6 +286,22 @@ test('the refusal for a real ward that isn\'t theirs looks exactly like one for 
     expect($real->getContent())->toBe($missing->getContent());
 });
 
+test('a bad filter doesn\'t tell a real ward that isn\'t theirs from an account that doesn\'t exist', function (array $query) {
+    $guardian = phpages_guardianOf(phpages_minor());
+    $stranger = phpages_minor();
+
+    $real = $this->actingAs($guardian)->get(route('guardian.wards.payments', ['ward' => $stranger->id, ...$query]));
+    $missing = $this->actingAs($guardian)->get(route('guardian.wards.payments', ['ward' => 999999, ...$query]));
+
+    expect($real->status())->toBe(404)->toBe($missing->status());
+    expect($real->getContent())->toBe($missing->getContent());
+    $real->assertSessionHasNoErrors();
+})->with([
+    'a bogus status' => [['status' => 'bogus']],
+    'a bad date' => [['from' => 'not-a-date']],
+    'to before from' => [['from' => '2026-05-02', 'to' => '2026-05-01']],
+]);
+
 test('the guardian\'s view takes the same filters, validated', function () {
     $ward = phpages_minor();
     $guardian = phpages_guardianOf($ward);

@@ -7,7 +7,6 @@ use App\Actions\Organization\EndOrganizationCounsellorAffiliationAction;
 use App\Actions\Organization\EndOrganizationMembershipAction;
 use App\Actions\Organization\EnsureCanRegisterOrganizationPaymentInstrumentAction;
 use App\Actions\Organization\EnsureOrganizationDataIsValidAction;
-use App\Actions\Organization\EnsureUserCanEndOrganizationAffiliationAction;
 use App\Actions\Organization\EnsureUserIsOrganizationAdminAction;
 use App\Actions\Organization\GetBillingSuspendedOrganizationsForAdminAction;
 use App\Actions\Organization\GetMyAdministeredOrganizationsAction;
@@ -207,17 +206,17 @@ class OrganizationService extends Service
     }
 
     // SCRUM-519: an owner or admin ends a membership / a counsellor's affiliation. The authorization reads the
-    // organisation from the row itself, never from the request.
+    // organisation from the row itself, never from the request; a missing row is the same 403 as a forbidden one.
     public function endMembership(EndOrganizationAffiliationDTO $dto): OrganizationMember
     {
-        EnsureUserCanEndOrganizationAffiliationAction::new()->execute($dto->user, $dto->organizationMember?->organization);
+        EnsureUserIsOrganizationAdminAction::new()->execute(OrganizationDTO::new()->fromArray(['user' => $dto->user, 'organization' => $dto->organizationMember?->organization]));
 
         return EndOrganizationMembershipAction::new()->execute($dto);
     }
 
     public function endCounsellorAffiliation(EndOrganizationAffiliationDTO $dto): OrganizationCounsellor
     {
-        EnsureUserCanEndOrganizationAffiliationAction::new()->execute($dto->user, $dto->organizationCounsellor?->organization);
+        EnsureUserIsOrganizationAdminAction::new()->execute(OrganizationDTO::new()->fromArray(['user' => $dto->user, 'organization' => $dto->organizationCounsellor?->organization]));
 
         return EndOrganizationCounsellorAffiliationAction::new()->execute($dto);
     }

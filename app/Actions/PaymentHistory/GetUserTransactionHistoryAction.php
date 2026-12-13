@@ -11,6 +11,7 @@ use App\Models\GroupTherapy;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\Transaction;
+use App\Models\User;
 use Illuminate\Pagination\LengthAwarePaginator;
 
 // SCRUM-529: a client's own payments -- what they paid for a therapy, session or group place, each with any refund of
@@ -38,11 +39,7 @@ class GetUserTransactionHistoryAction extends Action
             throw new PaymentHistoryException('You must be signed in to see payment history.', 401);
         }
 
-        // A guardian only while the ward is a minor: a guardianship can outlive the minority, and an adult's spending is
-        // their own (SCRUM-534, the user's decision: access ends at 18 or when the guardianship ends).
-        $isGuardian = ! $subject->isAdult() && $dto->user->isActiveGuardianOf($subject);
-
-        if (! $dto->user->is($subject) && ! $isGuardian) {
+        if (! self::mayView($dto->user, $subject)) {
             throw new PaymentHistoryException('You are not allowed to see these payments.', 403);
         }
 
@@ -56,5 +53,13 @@ class GetUserTransactionHistoryAction extends Action
         LoadTransactionSubjectsAction::new()->execute($paginator->getCollection());
 
         return $paginator;
+    }
+
+    // The person themselves, or an active guardian while the subject is a minor: a guardianship can outlive the
+    // minority, and an adult's spending is their own (SCRUM-534, the user's decision: access ends at 18 or when the
+    // guardianship ends). ShowPaymentHistoryRequest asks this too, before it validates the filters.
+    public static function mayView(User $viewer, User $subject): bool
+    {
+        return $viewer->is($subject) || (! $subject->isAdult() && $viewer->isActiveGuardianOf($subject));
     }
 }

@@ -41,14 +41,14 @@ function clickedCreate() {
         <IndividualTherapyFormModal
             mode="create"
             :show="modalData.show && modalData.type == 'individual'"
-            @close-modal="closeModal"
+            @close="closeModal"
             :counsellor="counsellor"
         />
         
         <GroupTherapyFormModal
             mode="create"
             :show="modalData.show && modalData.type == 'group'"
-            @close-modal="closeModal"
+            @close="closeModal"
         />
 
         <MiniModal

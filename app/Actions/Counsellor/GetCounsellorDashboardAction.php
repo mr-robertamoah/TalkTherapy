@@ -14,7 +14,6 @@ use App\Actions\Therapy\GetTherapiesOpenToOffersAction;
 use App\Actions\Therapy\PreloadTherapyListAction;
 use App\DTOs\GetCounsellorCalendarSessionsDTO;
 use App\Enums\CounsellorGroupTherapyStateEnum;
-use App\Enums\SessionTypeEnum;
 use App\Enums\TherapyStatusEnum;
 use App\Http\Resources\GroupTherapyMiniResource;
 use App\Http\Resources\PublicTherapyResource;
@@ -110,11 +109,8 @@ class GetCounsellorDashboardAction extends Action
     // is worked out per session, but only for the few in-person sessions inside that window.
     private function attendanceToMark(Collection $sessions): Collection
     {
-        $candidates = $sessions->filter(fn (Session $session) => $session->type === SessionTypeEnum::in_person->value
-            && $session->for
-            && ! in_array($session->status, EnsureCanRecordSessionAttendanceAction::FINAL_STATUSES, true)
-            && now()->greaterThanOrEqualTo($session->start_time)
-            && now()->lessThanOrEqualTo(EnsureCanRecordSessionAttendanceAction::closesAt($session)));
+        $candidates = $sessions->filter(fn (Session $session) => $session->for
+            && EnsureCanRecordSessionAttendanceAction::isOpenForMarking($session));
 
         if ($candidates->isEmpty()) {
             return $candidates->values();

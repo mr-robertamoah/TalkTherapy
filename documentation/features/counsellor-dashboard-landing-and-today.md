@@ -20,6 +20,9 @@
   minutes, is in its window, or is running over -- goes to the therapy's or group's chat page, where the status bar
   is) or **Open** (anything else, and every in-person session -- the therapy/group page). The buttons update on the
   shared 15-second clock (`useNow`). Logic: `resources/js/Support/todaySessions.js`.
+  Which sessions count as "today" is decided on the server in the **app timezone**, while each session's time is
+  shown in the **browser's timezone** -- so a counsellor far from the app timezone can see a session listed under
+  Today whose displayed time falls on another calendar day (or miss one that is "today" locally).
 - **Later this week** (was "Upcoming sessions (next 7 days)"): sessions after today, up to 7 days from now.
 - **Needs your action** now also counts:
   - **Attendance to mark**: in-person sessions of theirs that have started, whose marking window

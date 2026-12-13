@@ -466,6 +466,17 @@ Check every item before going live.
   - Rolling back: prefer the code only -- older code ignores the new columns and table. Rolling the migrations back
     deletes the suspension/lift history, so dump `organization_billing_suspension_events` first, and roll back the
     code before the schema, never the other way round.
+- [ ] **Ending organisation memberships and affiliations (SCRUM-519):**
+  - The deploy brings `2026_12_24_000000_add_ending_to_organization_affiliations`: three nullable columns (`ended_at`,
+    `ended_by_id` -- indexed, no foreign key -- and `end_reason`) on `organization_members` and
+    `organization_counsellors`. Additive only, no data migrated, no triggers, no env vars.
+  - The "your membership/affiliation has ended" notifications are **queued** (mail + database), so the queue worker
+    must be running for the person to be told -- nothing reaches them, not even the notification center, until it is.
+  - Rolling back SCRUM-519: roll back the code first (older code ignores the columns, and treats an ENDED row as not
+    active, the same as today). Rolling the migration back loses who ended each row, when and why, so dump `ended_at`,
+    `ended_by_id` and `end_reason` of both tables first, then on the **current** code run
+    `php artisan migrate:rollback --path=database/migrations/2026_12_24_000000_add_ending_to_organization_affiliations.php`,
+    never a bare rollback.
 
 ## Existing uploads (SCRUM-506)
 

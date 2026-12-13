@@ -277,13 +277,12 @@ import useAuth from "@/Composables/useAuth"
 import useModal from "@/Composables/useModal"
 import { usePage } from "@inertiajs/vue3";
 import { t } from "@/Support/i18n";
-import { computed, onBeforeUnmount, ref, watchEffect, nextTick, watch } from "vue"
+import { computed, onBeforeUnmount, ref, watchEffect, nextTick } from "vue"
 import Modal from "./Modal.vue";
 import Alert from "./Alert.vue";
 import MiniModal from "./MiniModal.vue";
 import PrimaryButton from "./PrimaryButton.vue";
 import DangerButton from "./DangerButton.vue";
-import SecondaryButton from "./SecondaryButton.vue";
 import { formatDistance } from 'date-fns';
 import FilePreview from "./FilePreview.vue";
 import FileModal from "./FileModal.vue";
@@ -578,9 +577,9 @@ async function deleteMessage() {
 // SCRUM-538: confirmed like the delete for everyone -- its own dialog over the actions menu; a failure stays in it.
 function askDeleteForMe() {
     ask({
-        title: 'Delete this message for you?',
-        message: "The message disappears from this chat for you only -- everyone else still sees it. You can't undo this.",
-        confirmLabel: 'delete for me',
+        title: t('ui.confirm_actions.delete_message_for_me.title'),
+        message: t('ui.confirm_actions.delete_message_for_me.message'),
+        confirmLabel: t('ui.confirm_actions.delete_message_for_me.confirm'),
     }, async () => {
         const problem = await deleteForMe()
         if (problem) return problem

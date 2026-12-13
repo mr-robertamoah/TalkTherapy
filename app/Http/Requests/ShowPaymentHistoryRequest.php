@@ -3,17 +3,28 @@
 namespace App\Http\Requests;
 
 use App\Actions\PaymentHistory\ApplyPaymentHistoryFiltersAction;
+use App\Actions\PaymentHistory\GetUserTransactionHistoryAction;
 use App\Enums\TransactionStatusEnum;
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 // SCRUM-530/534: the filters of a client's or a guardian's payments page -- inclusive days (Y-m-d) and one payment
-// status. Who may see the rows is decided by GetUserTransactionHistoryAction, not here. A bad filter sends the visit to
+// status. Who may see the rows is decided by GetUserTransactionHistoryAction (a ward's page asks it up front, below). A bad filter sends the visit to
 // the page without its filters, with the error, rather than "back" -- for a typed URL that is the same bad URL again.
 class ShowPaymentHistoryRequest extends FormRequest
 {
+    // The ward's page answers anyone who may not see the ward's payments (their own id included -- that is /payments)
+    // with the same 404 a missing account gets, BEFORE the filters are validated: otherwise a bad filter would redirect
+    // for a real account and 404 for a missing one, and tell the two apart.
     public function authorize(): bool
     {
+        $ward = $this->route('ward');
+
+        if ($ward instanceof User) {
+            abort_if($ward->is($this->user()) || ! GetUserTransactionHistoryAction::mayView($this->user(), $ward), 404);
+        }
+
         return true;
     }
 

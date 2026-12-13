@@ -380,6 +380,22 @@ test('a counsellor whose affiliation ended is affiliated again on a new invitati
 
 // --- the demo data ---
 
+// --- the admin-typed reason in the emails ---
+
+test('an end reason can\'t add a heading or a link to the email', function (Closure $notifiable, Closure $notification) {
+    [$organization] = olcOrganization();
+    $reason = "Budget cut\n# You are reinstated\n[Click here](https://example.com)";
+
+    $html = (string) $notification($organization, $reason)->toMail($notifiable($organization))->render();
+
+    expect($html)->toContain('Budget cut')
+        ->not->toMatch('/<h[1-6][^>]*>\s*You are reinstated/')
+        ->not->toContain('href="https://example.com"');
+})->with([
+    'a membership' => [fn (Organization $organization) => olcMember($organization)->user, fn (Organization $organization, string $reason) => new OrganizationMembershipEndedNotification($organization, $reason)],
+    'an affiliation' => [fn (Organization $organization) => olcAffiliation($organization)->counsellor, fn (Organization $organization, string $reason) => new OrganizationCounsellorAffiliationEndedNotification($organization, $reason)],
+]);
+
 test('the demo seeder makes the lifecycle organisation in the states the feature doc names, and runs again without duplicates', function () {
     $this->seed(OrganizationLifecycleDemoSeeder::class);
     $this->seed(OrganizationLifecycleDemoSeeder::class);

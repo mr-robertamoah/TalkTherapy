@@ -17877,6 +17877,14 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   a new `lang/en/organizations.php` group.
 - **Seed**: a self-contained "Lifecycle Demo Collective" (`OrganizationLifecycleDemoSeeder`) rather than more rows on
   "Org Demo Wellness Collective", so ending things in QA can't break the older organisation demos' documented states.
+- **The end record is not an audit trail**: it lives on the row and is cleared when the person re-joins (or the
+  counsellor is invited again), so the previous ending's who/when/why is not kept -- the notification center copy is all
+  that survives. Follow-up ticket if an audit trail of endings is wanted.
+- **Review fix (SCRUM-508 wave 2)**: `EnsureUserCanEndOrganizationAffiliationAction` duplicated
+  `EnsureUserIsOrganizationAdminAction` and was removed; the service now calls the existing action with an
+  `OrganizationDTO` built from the row's organisation (same 403 for a missing row, a 401 only if ever reached
+  signed out). The migration was renamed to `2026_12_24_000000_...` -- its first timestamp collided with SCRUM-470's
+  `2026_12_13_100000` and sat before already-run develop migrations.
 
 ## SCRUM-520 (UI-11) -- organisation pages on phones, a way out of billing suspension, readable statuses (2026-12-13)
 

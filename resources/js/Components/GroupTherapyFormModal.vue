@@ -1,6 +1,6 @@
 <script setup>
 // SCRUM-517: the one group therapy form, for creating (mode "create": axios to group.therapies.create, the new group
-// emitted as `successful` and handed to an injected onCreatedNewGroupTherapy) and editing (mode "edit": an Inertia
+// emitted as `saved` and handed to an injected onCreatedNewGroupTherapy) and editing (mode "edit": an Inertia
 // patch to group.therapies.update, which reloads the page's props). Replaces GroupTherapyFormModal (create) +
 // UpdateGroupTherapyFormModal.
 import { computed, inject, ref, useId, watch, watchEffect } from 'vue';
@@ -41,7 +41,7 @@ const props = defineProps({
         default: null,
     },
 })
-const emits = defineEmits(['successful', 'closeModal'])
+const emits = defineEmits(['saved', 'close'])
 
 const editing = props.mode === 'edit'
 const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
@@ -254,7 +254,7 @@ async function createTherapy() {
             message: 'Your therapy has been created successfully. Visit Therapies page if you are already not there.',
             time: 10000
         })
-        emits('successful', groupTherapy)
+        emits('saved', groupTherapy)
 
         if (updateNewGroupTherapy)
             updateNewGroupTherapy(groupTherapy)
@@ -286,6 +286,7 @@ function updateTherapy() {
                 message: 'Your therapy has been successfully updated.',
                 time: 10000,
             })
+            emits('saved')
             closeModal()
         }
     })
@@ -322,7 +323,7 @@ function clearData() {
 
 function closeModal() {
     clearData()
-    emits('closeModal')
+    emits('close')
 }
 </script>
 

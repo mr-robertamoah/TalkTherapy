@@ -44,7 +44,7 @@ phone, so the new buttons never push the page sideways. Their invite and billing
 
 ## Who can do it
 
-Only the organisation's **owners and admins** (`EnsureUserCanEndOrganizationAffiliationAction`, and the existing
+Only the organisation's **owners and admins** (`EnsureUserIsOrganizationAdminAction`, and the existing
 `EnsureUserCanSetOrganizationCounsellorCompensationAction` for terms). A member, the counsellor themselves, another
 organisation's admin or a stranger gets 403 -- and a membership/affiliation id that doesn't exist gets the same 403
 (no id probing). The organisation is always read from the row, never from the request.
@@ -58,7 +58,7 @@ organisation's admin or a stranger gets 403 -- and a membership/affiliation id t
 | POST | `/organization-members/{id}/end` | `organization_members.end` (new, `reason` optional) |
 | POST | `/organization-counsellors/{id}/end` | `organization_counsellors.end` (new, `reason` optional) |
 
-Migration `2026_12_13_100000_add_ending_to_organization_affiliations`: `ended_at`, `ended_by_id` (indexed, no foreign
+Migration `2026_12_24_000000_add_ending_to_organization_affiliations`: `ended_at`, `ended_by_id` (indexed, no foreign
 key) and `end_reason` on `organization_members` and `organization_counsellors`, all nullable.
 
 ## How to try it

@@ -1,7 +1,7 @@
 <template>
     <div v-bind="$attrs" class="relative">
         <div class="relative bg-white rounded-xl shadow-lg border border-gray-100 p-4">
-            <FormLoader :show="loading" :text="post?.id ? 'updating' : 'creating' "/>
+            <FormLoader :show="loading" :text="deleting ? 'deleting' : (post?.id ? 'updating' : 'creating')"/>
             <div class="flex space-x-2 justify-end items-center w-full mb-2" v-if="computedIsAddedby">
                 <PrimaryButton @click="() => showModal('update')" class="shrink-0 text-xs px-3 py-1">update</PrimaryButton>
                 <DangerButton type="button" @click="askDelete" class="shrink-0 text-xs px-3 py-1">delete</DangerButton>
@@ -219,6 +219,7 @@ const props = defineProps({
 })
 
 const loading = ref(false)
+const deleting = ref(false)
 const copying = ref('')
 const liking = ref(false)
 const failed = ref(false)
@@ -445,6 +446,7 @@ function askDelete() {
 
 async function deletePost() {
     loading.value = true
+    deleting.value = true
 
     try {
         const res = await axios.delete(route('api.posts.delete', { postId: props.post.id }))
@@ -454,6 +456,7 @@ async function deletePost() {
         throw err
     } finally {
         loading.value = false
+        deleting.value = false
     }
 }
 

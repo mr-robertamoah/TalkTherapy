@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Contracts\ShownInNotificationCenter;
 use App\Models\Counsellor;
 use App\Models\Organization;
+use App\Support\MailText;
 use App\Support\NotificationEntry;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -47,7 +48,7 @@ class OrganizationCounsellorAffiliationEndedNotification extends Notification im
             ->line("Your affiliation with {$this->organization->name} has been ended by the organization.");
 
         if ($this->reason) {
-            $mail->line("Their reason: {$this->reason}");
+            $mail->line('Their reason: '.MailText::inline($this->reason));
         }
 
         return $mail

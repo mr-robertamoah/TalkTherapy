@@ -45,7 +45,7 @@ const props = defineProps({
         default: null,
     },
 })
-const emits = defineEmits(['successful', 'closeModal'])
+const emits = defineEmits(['saved', 'close'])
 
 const editing = props.mode === 'edit'
 const { PaymentTypeEnum, SessionTypeEnum } = useEnums()
@@ -212,6 +212,7 @@ async function createTherapy() {
 
         if (updateNewTherapy)
             updateNewTherapy(result.response.data.therapy)
+        emits('saved', result.response.data.therapy)
         closeModal()
         return
     }
@@ -242,6 +243,7 @@ function updateTherapy() {
                 message: 'Your therapy has been successfully updated.',
                 time: 10000,
             })
+            emits('saved')
             closeModal()
         }
     })
@@ -269,7 +271,7 @@ function clearData() {
 
 function closeModal() {
     clearData()
-    emits('closeModal')
+    emits('close')
 }
 </script>
 

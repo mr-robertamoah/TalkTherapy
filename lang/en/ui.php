@@ -35,6 +35,11 @@ return [
             'message' => "The link stops working at once, so no one can use it any more. You can't undo this.",
             'confirm' => 'delete link',
         ],
+        'delete_message_for_me' => [
+            'title' => 'Delete this message for you?',
+            'message' => "The message disappears from this chat for you only -- everyone else still sees it. You can't undo this.",
+            'confirm' => 'delete for me',
+        ],
     ],
     'guided_tours' => [
         'start' => 'Start Guilded Tour on :page page',

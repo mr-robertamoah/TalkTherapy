@@ -1,6 +1,6 @@
 <script setup>
 import { Head, router, useForm, usePage } from '@inertiajs/vue3'
-import { computed, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
+import { computed, ref, watch, watchEffect } from 'vue'
 import { default as _ } from 'lodash'
 
 import BaseTherapyLayout from '@/Components/BaseTherapyLayout.vue'
@@ -1363,7 +1363,7 @@ function reportCreated(report) {
         mode="edit"
         :show="modalData.show && modalData.type == 'update'"
         :therapy="computedTherapy"
-        @close-modal="closeModal"
+        @close="closeModal"
       />
       
       <GroupTherapyFormModal
@@ -1371,7 +1371,7 @@ function reportCreated(report) {
         mode="edit"
         :show="modalData.show && modalData.type == 'update'"
         :therapy="computedTherapy"
-        @close-modal="closeModal"
+        @close="closeModal"
       />
 
       <!-- Create Session Modal -->

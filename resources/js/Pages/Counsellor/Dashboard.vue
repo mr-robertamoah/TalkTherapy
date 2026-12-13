@@ -64,10 +64,8 @@ const joinClass = 'inline-flex min-h-[44px] items-center justify-center rounded-
 const openClass = 'inline-flex min-h-[44px] items-center justify-center rounded-md border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2'
 
 function sessionHref(session) {
-    if (!session.for?.id) return null
-    return session.forType === 'group'
-        ? route('group.therapies.get', { groupTherapyId: session.for.id })
-        : route('therapies.get', { therapyId: session.for.id })
+    const target = todaySessionTarget(session, 'open')
+    return target ? route(...target) : null
 }
 
 // An answered request reloads the dashboard (counts change).

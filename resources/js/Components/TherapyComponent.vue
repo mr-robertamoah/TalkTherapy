@@ -296,7 +296,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, unref, watch, watchEffect } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue';
 import { default as _ } from 'lodash';
 import TherapyFilterItem from './TherapyFilterItem.vue';
 import ChatComposer from './ChatComposer.vue';
