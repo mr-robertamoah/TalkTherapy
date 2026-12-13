@@ -4,12 +4,10 @@
             <SessionBadge 
                 :session="item" 
                 :therapy="therapy"
-                :loaded-topics="loadedTopics"
                 :is-active="isActive"
                 :has-actions="hasActions"
                 :show-details="showDetails"
                 :listen="listen"
-                :loaded-topics-page="loadedTopicsPage"
                 @on-update="(data) => emits('onUpdate', data)"
                 @on-delete="(data) => emits('onDelete', data)"
                 @on-message-created="(data) => emits('onMessageCreated', data)"
@@ -22,8 +20,6 @@
                 :therapy="therapy"
                 :has-actions="hasActions"
                 :show-details="showDetails"
-                :loaded-sessions="loadedSessions"
-                :loaded-sessions-page="loadedSessionsPage"
                 @on-update="(data) => emits('onUpdate', data)"
                 @on-delete="(data) => emits('onDelete', data)"
                 @on-message-created="(data) => emits('onMessageCreated', data)"
@@ -61,18 +57,6 @@ const props = defineProps({
     type: {
         default: '',
         type: String
-    },
-    loadedTopics: {
-        default: []
-    },
-    loadedTopicsPage: {
-        default: 0
-    },
-    loadedSessions: {
-        default: []
-    },
-    loadedSessionsPage: {
-        default: 0
     },
 })
 </script>

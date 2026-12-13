@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\DTOs\EndOrganizationAffiliationDTO;
 use App\DTOs\OrganizationDTO;
 use App\DTOs\OrganizationMemberRequestDTO;
+use App\Http\Requests\EndOrganizationAffiliationRequest;
 use App\Http\Requests\InviteOrganizationMemberRequest;
 use App\Http\Resources\OrganizationMemberResource;
 use App\Http\Resources\OrganizationRequestResource;
 use App\Models\Organization;
+use App\Models\OrganizationMember;
 use App\Models\User;
 use App\Services\OrganizationMemberRequestService;
 use App\Services\OrganizationService;
@@ -85,6 +88,26 @@ class OrganizationMemberController extends Controller
             );
 
             return response()->json(['request' => new OrganizationRequestResource($organizationRequest)]);
+        } catch (Throwable $th) {
+            return $this->failureResponse($request, $th);
+        }
+    }
+
+    // SCRUM-519: an owner or admin ends a membership; the member is told.
+    public function end(EndOrganizationAffiliationRequest $request)
+    {
+        try {
+            $reason = trim((string) $request->validated('reason'));
+
+            $membership = OrganizationService::new()->endMembership(
+                EndOrganizationAffiliationDTO::new()->fromArray([
+                    'user' => $request->user(),
+                    'organizationMember' => OrganizationMember::find($request->route('organizationMemberId')),
+                    'reason' => $reason === '' ? null : $reason,
+                ])
+            );
+
+            return $this->successResponse($request, ['member' => new OrganizationMemberResource($membership)]);
         } catch (Throwable $th) {
             return $this->failureResponse($request, $th);
         }

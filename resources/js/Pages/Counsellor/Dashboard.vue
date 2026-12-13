@@ -3,6 +3,8 @@
 // sessions, their current therapies and groups, their verification, their earnings, and public
 // therapies they could help with. Everything comes from GetCounsellorDashboardAction; each block
 // shows a few items and links to where the full list lives.
+// SCRUM-518: today's sessions first, each with Join (an online one that is due or running) or Open; "Needs your
+// action" also lists in-person sessions whose attendance is still to be marked.
 import { Head, Link, router, usePage } from '@inertiajs/vue3'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import axios from 'axios'
@@ -19,6 +21,9 @@ import MiniGroupTherapyComponent from '@/Components/MiniGroupTherapyComponent.vu
 import OpenToOffersSection from '@/Components/OpenToOffers/OpenToOffersSection.vue'
 import Alert from '@/Components/Alert.vue'
 import useAlert from '@/Composables/useAlert'
+import useNow from '@/Composables/useNow'
+import { sessionPhase } from '@/Support/sessionStatus'
+import { todaySessionAction, todaySessionTarget } from '@/Support/todaySessions'
 
 const props = defineProps({
     dashboard: { type: Object, required: true },
@@ -36,11 +41,31 @@ function formatWhen(value) {
     return value ? new Date(value).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''
 }
 
+function formatTime(value) {
+    return value ? new Date(value).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : ''
+}
+
+// SCRUM-518: today's sessions -- Join or Open, from the shared clock (useNow), so the button changes as the time comes.
+const clock = useNow()
+const todayRows = computed(() => props.dashboard.today.items.map((session) => {
+    const action = todaySessionAction(session, clock.value)
+    const target = todaySessionTarget(session, action)
+    const { phase } = sessionPhase(session, clock.value)
+
+    return { session, action, href: target ? route(...target) : null, phase }
+}))
+const PHASE_LABELS = { live: 'Live now', ready: 'Ready to start', over: 'Running over', missed: 'Missed' }
+// Finished ones say how they ended.
+function statusLabel(session, phase) {
+    if (PHASE_LABELS[phase]) return PHASE_LABELS[phase]
+    return { HELD: 'Held', ABANDONED: 'Abandoned', FAILED: 'Not held' }[session.status] ?? null
+}
+const joinClass = 'inline-flex min-h-[44px] items-center justify-center rounded-md border border-transparent bg-gray-800 px-4 text-sm font-semibold text-white hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2'
+const openClass = 'inline-flex min-h-[44px] items-center justify-center rounded-md border border-gray-300 bg-white px-4 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2'
+
 function sessionHref(session) {
-    if (!session.for?.id) return null
-    return session.forType === 'group'
-        ? route('group.therapies.get', { groupTherapyId: session.for.id })
-        : route('therapies.get', { therapyId: session.for.id })
+    const target = todaySessionTarget(session, 'open')
+    return target ? route(...target) : null
 }
 
 // An answered request reloads the dashboard (counts change).
@@ -84,6 +109,40 @@ const more = 'text-sm font-medium text-blue-700 underline'
 
         <div class="mx-auto w-full max-w-6xl space-y-6 px-4 py-8">
             <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <!-- SCRUM-518: today's sessions, first -->
+                <PageSection :level="3" title="Today" class="lg:col-span-2">
+                    <template #actions>
+                        <Link :href="route('counsellor.calendar')" :class="more">Calendar</Link>
+                    </template>
+                    <p v-if="!dashboard.today.total" class="mt-3 text-sm text-gray-600">No sessions today.</p>
+                    <ul v-else class="mt-3 divide-y divide-gray-100">
+                        <li v-for="row in todayRows" :key="row.session.id" class="flex flex-wrap items-center justify-between gap-3 py-3">
+                            <div class="min-w-0 flex-1">
+                                <div class="text-sm font-semibold text-gray-900">
+                                    <time :datetime="row.session.startTime">{{ formatTime(row.session.startTime) }}</time>
+                                    &ndash;
+                                    <time :datetime="row.session.endTime">{{ formatTime(row.session.endTime) }}</time>
+                                </div>
+                                <div class="truncate text-sm text-gray-900">{{ row.session.name }}</div>
+                                <div class="truncate text-xs text-gray-600">{{ row.session.for?.name }}</div>
+                                <div class="mt-1 flex flex-wrap gap-1">
+                                    <span v-if="row.session.type === 'IN_PERSON'" class="rounded-full border border-gray-200 bg-gray-50 px-2 py-0.5 text-xs text-gray-700">In person</span>
+                                    <span v-if="statusLabel(row.session, row.phase)"
+                                        class="rounded-full border px-2 py-0.5 text-xs"
+                                        :class="['live', 'over'].includes(row.phase) ? 'border-green-200 bg-green-50 text-green-800' : 'border-gray-200 bg-gray-50 text-gray-700'"
+                                    >{{ statusLabel(row.session, row.phase) }}</span>
+                                </div>
+                            </div>
+                            <Link v-if="row.href" :href="row.href" :class="row.action === 'join' ? joinClass : openClass" class="shrink-0" :aria-label="`${row.action === 'join' ? 'Join' : 'Open'} ${row.session.name}`">
+                                {{ row.action === 'join' ? 'Join' : 'Open' }}
+                            </Link>
+                        </li>
+                    </ul>
+                    <p v-if="dashboard.today.total > dashboard.today.items.length" class="mt-2 text-sm text-gray-600">
+                        And {{ dashboard.today.total - dashboard.today.items.length }} more in your calendar.
+                    </p>
+                </PageSection>
+
                 <!-- Needs your action -->
                 <PageSection :level="3" title="Needs your action">
                     <template #actions>
@@ -91,6 +150,20 @@ const more = 'text-sm font-medium text-blue-700 underline'
                     </template>
                     <p v-if="!dashboard.needsAction.total" class="mt-3 text-sm text-gray-600">Nothing is waiting on you.</p>
                     <div v-else class="mt-3 space-y-3">
+                        <!-- SCRUM-518: in-person sessions whose attendance is still to be marked (on the therapy page). -->
+                        <ul v-if="dashboard.needsAction.attendance.total" class="space-y-2" aria-label="Attendance to mark">
+                            <li v-for="session in dashboard.needsAction.attendance.items" :key="`attendance-${session.id}`"
+                                class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 p-3">
+                                <div class="min-w-0">
+                                    <div class="text-sm font-medium text-gray-900">Mark attendance: {{ session.name }}</div>
+                                    <div class="truncate text-xs text-gray-700">{{ session.for?.name }} &middot; {{ formatWhen(session.startTime) }}</div>
+                                </div>
+                                <Link v-if="sessionHref(session)" :href="sessionHref(session)" :class="openClass" class="shrink-0" :aria-label="`Mark attendance for ${session.name}`">Mark</Link>
+                            </li>
+                            <li v-if="dashboard.needsAction.attendance.total > dashboard.needsAction.attendance.items.length" class="text-sm text-gray-600">
+                                And {{ dashboard.needsAction.attendance.total - dashboard.needsAction.attendance.items.length }} more sessions to mark.
+                            </li>
+                        </ul>
                         <RequestBadge
                             v-for="request in dashboard.needsAction.items"
                             :key="request.id"
@@ -100,18 +173,18 @@ const more = 'text-sm font-medium text-blue-700 underline'
                             @refused="answered"
                             @alert="(data) => setAlertData(data)"
                         />
-                        <p v-if="dashboard.needsAction.total > dashboard.needsAction.items.length" class="text-sm text-gray-600">
-                            And {{ dashboard.needsAction.total - dashboard.needsAction.items.length }} more in your requests.
+                        <p v-if="dashboard.needsAction.requestsTotal > dashboard.needsAction.items.length" class="text-sm text-gray-600">
+                            And {{ dashboard.needsAction.requestsTotal - dashboard.needsAction.items.length }} more in your requests.
                         </p>
                     </div>
                 </PageSection>
 
-                <!-- Upcoming sessions -->
-                <PageSection :level="3" title="Upcoming sessions (next 7 days)">
+                <!-- Upcoming sessions (after today) -->
+                <PageSection :level="3" title="Later this week">
                     <template #actions>
                         <Link :href="route('counsellor.calendar')" :class="more">Calendar</Link>
                     </template>
-                    <p v-if="!dashboard.upcomingSessions.total" class="mt-3 text-sm text-gray-600">No sessions in the next 7 days.</p>
+                    <p v-if="!dashboard.upcomingSessions.total" class="mt-3 text-sm text-gray-600">No more sessions in the next 7 days.</p>
                     <ul v-else class="mt-3 divide-y divide-gray-100">
                         <li v-for="session in dashboard.upcomingSessions.items" :key="session.id" class="flex flex-wrap items-baseline justify-between gap-2 py-2">
                             <div class="min-w-0">
@@ -156,7 +229,7 @@ const more = 'text-sm font-medium text-blue-700 underline'
                 <!-- Earnings -->
                 <PageSection :level="3" title="Earnings">
                     <template #actions>
-                        <Link :href="route('counsellor.show', { counsellorId })" :class="more">Payouts</Link>
+                        <Link :href="`${route('counsellor.show', { counsellorId })}#payouts`" :class="more">Payouts</Link>
                     </template>
                     <dl class="mt-3 grid grid-cols-2 gap-3 text-sm">
                         <div>

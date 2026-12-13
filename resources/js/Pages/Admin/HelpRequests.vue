@@ -11,6 +11,8 @@ import Card from '@/Components/Card.vue'
 import AdminSearchBox from '@/Components/Admin/AdminSearchBox.vue'
 import Alert from '@/Components/Alert.vue'
 import MiniModal from '@/Components/MiniModal.vue'
+import ConfirmDialog from '@/Components/ConfirmDialog.vue'
+import useConfirm from '@/Composables/useConfirm'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
 import DangerButton from '@/Components/DangerButton.vue'
@@ -91,21 +93,29 @@ async function ringAgain(row) {
         .finally(() => { busy.value = null })
 }
 
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
+
 // TT-4.4c: our team suggests the person continues with the counsellor they spoke with (they decide).
 // Confirmed first (QA): it emails the person and can't be taken back.
-const inviting = ref(null)
+function askInvite(row) {
+    ask({
+        title: 'Suggest a regular therapy?',
+        message: `The person is told, on their chat and by email, that our team suggests they could continue with ${row.counsellor ?? 'the counsellor they spoke with'} in a regular therapy -- it's up to them, and the chat isn't copied. It can't be taken back, so check with the counsellor first.`,
+        confirmLabel: 'Send',
+        variant: 'primary',
+    }, async () => {
+        busy.value = `invite-${row.id}`
+        try {
+            await axios.post(route('admin.help_requests.invite', { helpRequest: row.id }))
+        } catch (err) {
+            return refusal(err)
+        } finally {
+            busy.value = null
+        }
 
-async function inviteToTherapy() {
-    const row = inviting.value
-    busy.value = `invite-${row.id}`
-    await axios.post(route('admin.help_requests.invite', { helpRequest: row.id }))
-        .then(() => {
-            setSuccessAlertData({ message: `They've been told they could continue with ${row.counsellor ?? 'the counsellor'}. It's up to them.` })
-            inviting.value = null
-            reload()
-        })
-        .catch((err) => { setFailedAlertData({ message: refusal(err) }); inviting.value = null })
-        .finally(() => { busy.value = null })
+        setSuccessAlertData({ message: `They've been told they could continue with ${row.counsellor ?? 'the counsellor'}. It's up to them.` })
+        reload()
+    })
 }
 
 async function reveal(row) {
@@ -152,20 +162,28 @@ async function ringCounsellor(counsellor) {
         .finally(() => { busy.value = null })
 }
 
-// Closing a request.
-const closing = ref(null)
-const closeNote = ref('')
+// Closing a request, with an optional note for the record.
+function askClose(row) {
+    ask({
+        title: 'Close this request?',
+        message: "The person is told it was closed and shown the emergency number. Only close it if they're being helped another way.",
+        confirmLabel: 'Close request',
+        cancelLabel: 'Keep it open',
+        reason: 'optional',
+        reasonLabel: 'Note for the record (optional)',
+        reasonMax: 300,
+    }, async (note) => {
+        busy.value = 'close'
+        try {
+            await axios.post(route('admin.help_requests.close', { helpRequest: row.id }), { note: note ?? '' })
+        } catch (err) {
+            return refusal(err)
+        } finally {
+            busy.value = null
+        }
 
-async function close() {
-    busy.value = 'close'
-    await axios.post(route('admin.help_requests.close', { helpRequest: closing.value.id }), { note: closeNote.value })
-        .then(() => {
-            setSuccessAlertData({ message: 'Request closed. The person has been told, with the emergency number.' })
-            closing.value = null
-            closeNote.value = ''
-        })
-        .catch((err) => setFailedAlertData({ message: refusal(err) }))
-        .finally(() => { busy.value = null })
+        setSuccessAlertData({ message: 'Request closed. The person has been told, with the emergency number.' })
+    })
 }
 
 onMounted(() => {
@@ -230,7 +248,7 @@ onBeforeUnmount(() => {
                                 <PrimaryButton type="button" :disabled="busy === `ring-${row.id}`" @click="ringAgain(row)">Ring on call again</PrimaryButton>
                                 <SecondaryButton type="button" @click="startPicking(row)">Ring a counsellor</SecondaryButton>
                                 <SecondaryButton v-if="!revealed[row.id]" type="button" :disabled="busy === `reveal-${row.id}`" @click="reveal(row)">Show who asked</SecondaryButton>
-                                <DangerButton type="button" @click="() => { closing = row; closeNote = '' }">Close</DangerButton>
+                                <DangerButton type="button" @click="askClose(row)">Close</DangerButton>
                             </div>
                         </div>
                 </li>
@@ -264,7 +282,7 @@ onBeforeUnmount(() => {
                         <!-- TT-4.4c: invite the person to a regular therapy with the counsellor they spoke with. -->
                         <p v-if="row.invitedAt" class="text-xs text-gray-600">Invited to a regular therapy with {{ row.counsellor ?? 'the counsellor' }}</p>
                         <div v-else-if="row.canInvite" class="mt-1">
-                            <SecondaryButton type="button" :disabled="busy === `invite-${row.id}`" @click="inviting = row">Invite to a regular therapy</SecondaryButton>
+                            <SecondaryButton type="button" :disabled="busy === `invite-${row.id}`" @click="askInvite(row)">Invite to a regular therapy</SecondaryButton>
                         </div>
                 </li>
             </ul>
@@ -289,33 +307,8 @@ onBeforeUnmount(() => {
         </div>
     </MiniModal>
 
-    <MiniModal :show="!!inviting" title="Suggest a regular therapy?" @close="inviting = null">
-        <div v-if="inviting" class="space-y-4">
-            <p class="text-sm text-gray-600">
-                The person is told, on their chat and by email, that our team suggests they could continue with
-                {{ inviting.counsellor ?? 'the counsellor they spoke with' }} in a regular therapy -- it's up to them, and the chat isn't copied.
-                It can't be taken back, so check with the counsellor first.
-            </p>
-            <div class="flex justify-end gap-2">
-                <SecondaryButton type="button" :disabled="busy === `invite-${inviting.id}`" @click="inviting = null">Cancel</SecondaryButton>
-                <PrimaryButton type="button" :disabled="busy === `invite-${inviting.id}`" @click="inviteToTherapy">Send</PrimaryButton>
-            </div>
-        </div>
-    </MiniModal>
-
-    <MiniModal :show="!!closing" title="Close this request?" @close="closing = null">
-        <form v-if="closing" class="space-y-4" @submit.prevent="close">
-            <p class="text-sm text-gray-600">The person is told it was closed and shown the emergency number. Only close it if they're being helped another way.</p>
-            <div>
-                <label for="help-close-note" class="block text-sm font-medium text-gray-700">Note for the record (optional)</label>
-                <TextInput id="help-close-note" v-model="closeNote" maxlength="300" class="mt-1 block w-full" />
-            </div>
-            <div class="flex justify-end gap-2">
-                <SecondaryButton type="button" :disabled="busy === 'close'" @click="closing = null">Keep it open</SecondaryButton>
-                <DangerButton :disabled="busy === 'close'">Close request</DangerButton>
-            </div>
-        </form>
-    </MiniModal>
+    <!-- SCRUM-538: inviting and closing are asked on the shared confirmation; a refusal stays in it. -->
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <Alert :show="alertData.show" :type="alertData.type" :message="alertData.message" :time="alertData.time" @close="clearAlertData" />
 </template>

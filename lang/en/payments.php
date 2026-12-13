@@ -1,0 +1,70 @@
+<?php
+
+// SCRUM-530 / SCRUM-534: the payment history pages -- a client's own payments (/payments) and a guardian's read-only
+// view of a minor ward's (/guardian/wards/{ward}/payments), which share one list (PaymentHistoryList.vue). What a row
+// was for comes from the server (PaymentSubjectLabel) and is never a therapy's or session's own name.
+return [
+    'page' => [
+        'title' => 'Your payments',
+        'intro' => 'Every payment made from your account, newest first. A refund is shown under the payment it belongs to.',
+    ],
+    'ward' => [
+        'title' => ':name\'s payments',
+        'intro' => 'A read-only view of the payments made from :name\'s account while they are under 18. It shows what each payment was for, never what was said in a therapy. You can\'t pay or ask for a refund from here.',
+        'back' => 'Back to your profile',
+    ],
+    'filters' => [
+        'title' => 'Filter payments',
+        'from' => 'From',
+        'to' => 'To',
+        'status' => 'Status',
+        'any_status' => 'Any status',
+        'apply' => 'Apply filters',
+        'clear' => 'Clear filters',
+        'invalid_date' => 'Enter a date like 2026-01-31.',
+        'to_before_from' => 'The "To" date must be on or after the "From" date.',
+        'invalid_status' => 'Choose a status from the list.',
+    ],
+    'empty' => [
+        'own' => 'You haven\'t made any payments yet. When you pay for a therapy, a session or a group, it will show here.',
+        'ward' => 'No payments have been made from :name\'s account yet.',
+        'filtered' => 'No payments match these filters.',
+    ],
+    'list' => [
+        'label' => 'Payments',
+        'date' => 'Date',
+        'paid_for' => 'Paid for',
+        'amount' => 'Amount',
+        'status' => 'Status',
+        'reference' => 'Reference',
+        'refund' => 'Refund',
+        'unknown_subject' => 'A payment',
+        'paid_by_your_organisation' => 'Paid by your organisation',
+        'paid_by_their_organisation' => 'Paid by their organisation',
+        'loading' => 'Loading payments',
+    ],
+    // A payment's status (transactions.status).
+    'status' => [
+        'PENDING' => 'Pending',
+        'SUCCESS' => 'Paid',
+        'FAILED' => 'Failed',
+        'ABANDONED' => 'Not completed',
+        'unknown' => 'Unknown',
+    ],
+    // A refund's status (refunds.status); :amount is only there when the amount may be shown.
+    'refund' => [
+        'PENDING' => 'Refund approved',
+        'PROCESSING' => 'Refund in progress',
+        'SUCCESS' => 'Refunded',
+        'FAILED' => 'Refund failed',
+        'unknown' => 'Refund',
+        'with_amount' => ':status: :amount',
+    ],
+    'links' => [
+        // TherapyPaymentDetails.vue, under a therapy's payment section.
+        'all_payments' => 'See all your payments',
+        // The guardian hub (GuardianshipSection.vue), on a minor ward's row.
+        'ward' => 'Payments',
+        'ward_label' => 'See :name\'s payments',
+    ],
+];

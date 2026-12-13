@@ -1,19 +1,20 @@
 <script setup>
-import useAlert from "@/Composables/useAlert";
+// The counsellor's cases, languages and religions. SCRUM-508: one PreferencePicker each (the preferences page's), the
+// saved ones chosen to start with; a case, language or religion that isn't listed is added as this Counsellor
+// (AddPreferenceItemModal). Every list is sent as it stands, so removing the last one clears that kind.
 import useModal from "@/Composables/useModal";
 import { useForm } from "@inertiajs/vue3";
-import { ref, watch, watchEffect } from "vue";
-import Alert from "./Alert.vue";
+import { computed, ref, watch } from "vue";
 import FormLoader from "./FormLoader.vue";
 import PrimaryButton from "./PrimaryButton.vue";
 import Modal from "./Modal.vue";
-import ProfileReligionSection from "@/Pages/Profile/Partials/ProfileReligionSection.vue";
-import ProfileLanguageSection from "@/Pages/Profile/Partials/ProfileLanguageSection.vue";
-import ProfileCaseSection from "@/Pages/Profile/Partials/ProfileCaseSection.vue";
+import InputError from "./InputError.vue";
+import PreferencePicker from "./PreferencePicker.vue";
+import AddPreferenceItemModal from "./AddPreferenceItemModal.vue";
+import { sameIds } from "@/Support/preferencePicker";
 import { t } from "@/Support/i18n";
 
 const { modalData, closeModal } = useModal()
-const { alertData, setAlertData, clearAlertData } = useAlert()
 
 const updateForm = useForm({
     selectedCases: [],
@@ -31,27 +32,24 @@ const props = defineProps({
     counsellor: {
         default: null,
     },
-    cases: {
-        default: []
-    },
-    languages: {
-        default: [] 
-    },
-    religions: {
-        default: []
-    },
 })
 
-const data = ref({
-    selectedCases: [],
-    selectedLanguages: [],
-    selectedReligions: [],
-    cases: [],
-    languages: [],
-    religions: [],
-})
+const chosen = ref({ cases: [], languages: [], religions: [] })
+const pickers = {}
+const adding = ref({ open: false, kind: 'cases', name: '' })
 const loading = ref(false)
-const formDataChanged = ref(false)
+
+const saved = () => ({
+    cases: props.counsellor?.cases ?? [],
+    languages: props.counsellor?.languages ?? [],
+    religions: props.counsellor?.religions ?? [],
+})
+
+const formDataChanged = computed(() => {
+    const was = saved()
+
+    return Object.keys(chosen.value).some((kind) => !sameIds(chosen.value[kind], was[kind]))
+})
 
 watch(
     () => props.show,
@@ -61,55 +59,29 @@ watch(
         if (props.show) setUpdateData()
     }
 )
-watchEffect(() => {
-    formDataChanged.value = false
-    
-    if (containSameIds(data.value.selectedCases.map((a) => a.id), props.counsellor.cases.map((a) => a.id))) {
-        updateForm.clearErrors('selectedCases')
-        return formDataChanged.value = true
-    }
-    
-    if (containSameIds(data.value.selectedLanguages.map((a) => a.id), props.counsellor.languages.map((a) => a.id))) {
-        updateForm.clearErrors('selectedLanguages')
-        return formDataChanged.value = true
-    }
-    
-    if (containSameIds(data.value.selectedReligions.map((a) => a.id), props.counsellor.religions.map((a) => a.id))) {
-        updateForm.clearErrors('selectedReligions')
-        return formDataChanged.value = true
-    }
-})
+
+function setUpdateData() {
+    const was = saved()
+    chosen.value = { cases: [...was.cases], languages: [...was.languages], religions: [...was.religions] }
+    updateForm.clearErrors()
+}
 
 function closeThisModal() {
-    resetUpdateData()
+    updateForm.reset()
+    adding.value.open = false
     emits('closeModal')
     closeModal()
 }
 
-function containSameIds(frontArray, backArray) {
-    if (frontArray.length !== backArray.length) return false
+function updateCounsellor() {
+    if (!formDataChanged.value) return
 
-    let same = true
+    updateForm.selectedCases = chosen.value.cases.map((item) => item.id)
+    updateForm.selectedLanguages = chosen.value.languages.map((item) => item.id)
+    updateForm.selectedReligions = chosen.value.religions.map((item) => item.id)
 
-    frontArray.forEach((frontId) => {
-        if (!backArray.includes(frontId))
-            same = false
-    })
-    return same
-}
- 
-function updateCounsellor() { 
-    
-    if (thereIsNoData()) {
-        setAlertData({
-            show: true,
-            type: 'failed',
-            message: t('counsellors.edit.nothing_to_update')
-        })
-        return
-    }
-
-    updateForm.post(route(`counsellor.update`, { counsellorId: props.counsellor?.id}), {
+    updateForm.post(route(`counsellor.update`, { counsellorId: props.counsellor?.id }), {
+        preserveScroll: true,
         onSuccess: () => {
             closeThisModal()
         },
@@ -122,33 +94,21 @@ function updateCounsellor() {
     })
 }
 
-function setUpdateData() {
-    data.value.cases = [...props.cases]
-    data.value.languages = [...props.languages]
-    data.value.religions = [...props.religions]
-
-    if (props.counsellor?.cases?.length)
-        data.value.selectedCases = [...props.counsellor.cases]
-    if (props.counsellor?.languages?.length)
-        data.value.selectedLanguages = [...props.counsellor.languages]
-    if (props.counsellor?.religions?.length)
-        data.value.selectedReligions = [...props.counsellor.religions]
+function startAdding(kind, name) {
+    adding.value = { open: true, kind, name }
 }
 
-function resetUpdateData() {
-    updateForm.reset(
-        'selectedCases', 'selectedLanguages', 'selectedReligions'
-    )
+function addedNew(item) {
+    pickers[adding.value.kind]?.added(item)
+    adding.value.open = false
 }
 
-function thereIsNoData() {
-    if (
-        updateForm.selectedLanguages.length || updateForm.selectedReligions.length ||
-        updateForm.selectedCases.length
-    ) return false
-
-    return true
-}
+// Literal keys, so the key checks find them.
+const SECTIONS = computed(() => [
+    { kind: 'cases', title: t('profile.pickers.cases.title'), intro: t('profile.pickers.cases.intro'), error: updateForm.errors.selectedCases },
+    { kind: 'languages', title: t('profile.pickers.languages_spoken.title'), intro: t('profile.pickers.languages_spoken.intro'), error: updateForm.errors.selectedLanguages },
+    { kind: 'religions', title: t('profile.pickers.religions.title'), intro: t('profile.pickers.religions.intro'), error: updateForm.errors.selectedReligions },
+])
 </script>
 
 <template>
@@ -160,71 +120,43 @@ function thereIsNoData() {
         <div class="p-4">
 
             <FormLoader class="top-14 mx-auto" :show="loading" :text="t('counsellors.edit.preferences.updating')"/>
-            <div class="p-2">
-                <form 
-                    @submit.prevent="updateCounsellor"
+            <form class="space-y-4" @submit.prevent="updateCounsellor">
+                <section
+                    v-for="section in SECTIONS"
+                    :key="section.kind"
+                    class="rounded-lg border border-gray-200 bg-white p-4 sm:p-6"
+                    :aria-labelledby="`counsellor-preferences-${section.kind}`"
                 >
-                    <div class="w-full mt-4 mx-auto max-w-[700px]">
-                        <ProfileCaseSection
-                            class="bg-gray-200 rounded-sm"
-                            @on-data="(data) => {
-                                updateForm.selectedCases = [...data.map(d => d.id)]
-                            }"
-                            :loaded-cases="data.cases"
-                            :selected-cases="data.selectedCases"
-                            :addedby="{
-                                type: 'Counsellor',
-                                id: counsellor.id
-                            }"
-                        />
-                    </div>
+                    <h3 :id="`counsellor-preferences-${section.kind}`" class="text-lg font-medium text-gray-900">{{ section.title }}</h3>
+                    <p class="mt-1 mb-4 text-sm text-gray-600">{{ section.intro }}</p>
+                    <PreferencePicker
+                        v-if="modalData.show"
+                        :ref="(el) => { pickers[section.kind] = el }"
+                        v-model="chosen[section.kind]"
+                        :kind="section.kind"
+                        can-add
+                        @add="(name) => startAdding(section.kind, name)"
+                    />
+                    <InputError class="mt-2" :message="section.error" />
+                </section>
 
-                    <div class="w-full mt-4 mx-auto max-w-[700px]">
-                        <ProfileLanguageSection
-                            class="bg-gray-200 rounded-sm"
-                            @on-data="(data) => {
-                                updateForm.selectedLanguages = [...data.map(d => d.id)]
-                            }"
-                            :loaded-languages="data.languages"
-                            :selected-languages="data.selectedLanguages"
-                            :addedby="{
-                                type: 'Counsellor',
-                                id: counsellor.id
-                            }"
-                        />
-                    </div>
+                <InputError :message="updateForm.errors.alert" />
 
-                    <div class="w-full mt-4 mx-auto max-w-[700px]">
-                        <ProfileReligionSection
-                            class="bg-gray-200 rounded-sm"
-                            @on-data="(data) => {
-                                updateForm.selectedReligions = [...data.map(d => d.id)]
-                            }"
-                            :loaded-religions="data.religions"
-                            :selected-religions="data.selectedReligions"
-                            :addedby="{
-                                type: 'Counsellor',
-                                id: counsellor.id
-                            }"
-                        />
-                    </div>
-
-                    <div class="w-full flex items-center justify-end mt-4">
-
-                        <PrimaryButton class="ms-4" :busy="loading" :disabled="!formDataChanged">
-                            {{ t('counsellors.edit.update') }}
-                        </PrimaryButton>
-                    </div>
-                </form>
-            </div>
+                <div class="flex items-center justify-end">
+                    <PrimaryButton :busy="loading" :disabled="!formDataChanged">
+                        {{ t('counsellors.edit.update') }}
+                    </PrimaryButton>
+                </div>
+            </form>
         </div>
     </Modal>
 
-    <Alert
-        :show="alertData.show"
-        :type="alertData.type"
-        :message="alertData.message"
-        :time="alertData.time"
-        @close="clearAlertData"
+    <AddPreferenceItemModal
+        :show="adding.open"
+        :kind="adding.kind"
+        :initial-name="adding.name"
+        :addedby="{ type: 'Counsellor', id: counsellor?.id }"
+        @close="adding.open = false"
+        @added="addedNew"
     />
 </template>

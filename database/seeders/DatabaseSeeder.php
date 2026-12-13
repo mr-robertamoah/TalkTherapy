@@ -300,6 +300,13 @@ class DatabaseSeeder extends Seeder
         // SCRUM-514: a live session in an anonymous 1:1 ("Status Bar Demo Therapy") and in a group with an anonymous
         // member ("Status Bar Demo Group"), for the session status bar (status_bar_* accounts).
         $this->call(SessionStatusBarDemoSeeder::class);
+        // SCRUM-530/534: the payment history pages -- payment_history_demo_client (paid, failed, refunded,
+        // organisation-paid, ...) and payment_history_demo_guardian with a minor ward's payments.
+        $this->call(PaymentHistoryDemoSeeder::class);
+
+        // SCRUM-519: "Lifecycle Demo Collective" (org_lifecycle_* accounts) -- propose a counsellor's terms, end a
+        // membership or an affiliation; org_lifecycle_outsider creates an organisation.
+        $this->call(OrganizationLifecycleDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:
@@ -1743,6 +1750,17 @@ class DatabaseSeeder extends Seeder
             'type' => 'online',
             'status' => 'in_session',
         ]);
+
+        // SCRUM-508: two cases and two topics, so the session form's case picker (it picks from the therapy's cases)
+        // and its topic picker, and the topic form's session picker, have something to show.
+        $therapy->cases()->attach(TherapyCase::query()->orderBy('id')->limit(2)->pluck('id'));
+        foreach (['Chat Demo Topic: Sleep', 'Chat Demo Topic: Work stress'] as $topicName) {
+            $therapy->topics()->create([
+                'name' => $topicName,
+                'description' => 'Seeded topic for trying the session and topic forms\' pickers.',
+                'counsellor_id' => $counsellor->id,
+            ]);
+        }
 
         // Group therapy with a live "in session" session, for testing the group therapy chat
         // page (log in as maria_garcia or sarah_johnson and visit /group-therapies/{id}/chat).

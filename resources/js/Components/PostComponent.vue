@@ -1,10 +1,10 @@
 <template>
     <div v-bind="$attrs" class="relative">
         <div class="relative bg-white rounded-xl shadow-lg border border-gray-100 p-4">
-            <FormLoader :show="loading" :text="post?.id ? 'updating' : 'creating' "/>
+            <FormLoader :show="loading" :text="deleting ? 'deleting' : (post?.id ? 'updating' : 'creating')"/>
             <div class="flex space-x-2 justify-end items-center w-full mb-2" v-if="computedIsAddedby">
                 <PrimaryButton @click="() => showModal('update')" class="shrink-0 text-xs px-3 py-1">update</PrimaryButton>
-                <DangerButton @click="() => showModal('delete')" class="shrink-0 text-xs px-3 py-1">delete</DangerButton>
+                <DangerButton type="button" @click="askDelete" class="shrink-0 text-xs px-3 py-1">delete</DangerButton>
             </div>
             <div v-if="computedIsAddedby" class="mb-3 h-px bg-gray-200"></div>
             <div class="text-xs font-medium text-end mb-3" v-if="post?.id">
@@ -116,10 +116,11 @@
         @close="clearAlertData"
     />
 
-    <UpdatePostModal
+    <PostFormModal
+        mode="edit"
         :show="modalData.show && modalData.type == 'update'"
         :post="post"
-        @updated="updatePost"
+        @saved="updatePost"
         @close="() => closeModal()"
     />
 
@@ -152,23 +153,10 @@
     />
 
     <MiniModal
-        :show="modalData.show && ['delete', 'share'].includes(modalData.type)"
-        :title="modalData.type == 'share' ? 'Copy link' : 'Delete post'"
+        :show="modalData.show && modalData.type == 'share'"
+        title="Copy link"
         @close="closeModal"
     >
-        <div v-if="modalData.type == 'delete'">
-
-            <div class="relative">
-                <div class="my-4 text-sm text-red-700 text-center w-[90%] mx-auto font-bold tracking-wide">
-                    Are you sure you want to delete this post?
-                </div>
-            </div>
-
-            <div class="flex space-x-2 justify-end items-center w-full p-2">
-                <SecondaryButton @click="() => closeModal()" class="shrink-0">cancel</SecondaryButton>
-                <DangerButton @click="deletePost" class="shrink-0">delete</DangerButton>
-            </div>
-        </div>
         <div v-if="modalData.type == 'share'">
             <div class="relative">
                 <div class="flex justify-end my-2">
@@ -182,6 +170,9 @@
             </div>
         </div>
     </MiniModal>
+
+    <!-- SCRUM-538: deleting the post, on the shared confirmation. -->
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 </template>
 
 <script setup>
@@ -195,8 +186,10 @@ import { ref, watchEffect } from 'vue';
 import Alert from './Alert.vue';
 import DangerButton from './DangerButton.vue';
 import PrimaryButton from './PrimaryButton.vue';
-import SecondaryButton from './SecondaryButton.vue';
-import UpdatePostModal from './UpdatePostModal.vue';
+import PostFormModal from './PostFormModal.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
+import useConfirm from '@/Composables/useConfirm';
+import { t } from '@/Support/i18n';
 import MiniModal from './MiniModal.vue';
 import FileModal from './FileModal.vue';
 import FilePreview from './FilePreview.vue';
@@ -212,6 +205,7 @@ import Avatar from './Avatar.vue';
 const { alertData, clearAlertData, setFailedAlertData } = useAlert()
 const { showMore, toggleShowMore, getShowMoreContent } = useShowMore()
 const { modalData, closeModal, showModal } = useModal()
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
 const emits = defineEmits(['updated', 'deleted', 'created'])
 
@@ -225,6 +219,7 @@ const props = defineProps({
 })
 
 const loading = ref(false)
+const deleting = ref(false)
 const copying = ref('')
 const liking = ref(false)
 const failed = ref(false)
@@ -440,30 +435,29 @@ async function updatePost(post) {
         })
 }
 
-async function deletePost() {
-    closeModal()
-    if (loading.value) return
-    
-    loading.value = true
-    
-    await axios
-        .delete(route('api.posts.delete', { postId: props.post.id }))
-        .then((res) => {
-            console.log(res)
+// SCRUM-538: asks first; a failure keeps the dialog open with the reason.
+function askDelete() {
+    ask({
+        title: t('ui.confirm_actions.delete_post.title'),
+        message: t('ui.confirm_actions.delete_post.message'),
+        confirmLabel: t('ui.confirm_actions.delete_post.confirm'),
+    }, deletePost)
+}
 
-            emits('deleted', res.data.post)
-        })
-        .catch((err) => {
-            console.log(err)
-            goToLogin(err)
-            
-            setFailedAlertData({
-                message: "Post was not deleted. Try again in a short while."
-            })
-        })
-        .finally(() => {
-            loading.value = false
-        })
+async function deletePost() {
+    loading.value = true
+    deleting.value = true
+
+    try {
+        const res = await axios.delete(route('api.posts.delete', { postId: props.post.id }))
+        emits('deleted', res.data.post)
+    } catch (err) {
+        goToLogin(err)
+        throw err
+    } finally {
+        loading.value = false
+        deleting.value = false
+    }
 }
 
 </script>

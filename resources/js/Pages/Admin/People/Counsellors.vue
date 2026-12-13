@@ -7,15 +7,14 @@ import { onMounted, ref, watch } from 'vue'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import FormLoader from '@/Components/FormLoader.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
-import SecondaryButton from '@/Components/SecondaryButton.vue'
-import DangerButton from '@/Components/DangerButton.vue'
-import MiniModal from '@/Components/MiniModal.vue'
+import ConfirmDialog from '@/Components/ConfirmDialog.vue'
 import CounsellorModal from '@/Components/CounsellorModal.vue'
 import Alert from '@/Components/Alert.vue'
 import AdminSearchBox from '@/Components/Admin/AdminSearchBox.vue'
 import AdminTable from '@/Components/Admin/AdminTable.vue'
 import AdminCounsellorRow from '@/Components/Admin/AdminCounsellorRow.vue'
 import useAlert from '@/Composables/useAlert'
+import useConfirm from '@/Composables/useConfirm'
 
 defineOptions({ layout: AdminLayout })
 
@@ -82,27 +81,22 @@ const columns = [
     { label: 'Actions', srOnly: true },
 ]
 
-const { alertData, setFailedAlertData, setSuccessAlertData, clearAlertData } = useAlert()
-const toDelete = ref(null)
+const { alertData, setSuccessAlertData, clearAlertData } = useAlert()
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 const viewing = ref(null)
 const lastViewed = ref(null)
-const deleting = ref(false)
 
-async function deleteCounsellor() {
-    const counsellor = toDelete.value
-    if (!counsellor || deleting.value) return
-    deleting.value = true
-
-    await axios.delete(route('admin.counsellors.delete', { counsellorId: counsellor.id }))
-        .then(() => {
-            setSuccessAlertData({ message: `${counsellor.name}'s counsellor account has been deleted.` })
-            counsellors.value = counsellors.value.filter((c) => c.id !== counsellor.id)
-            toDelete.value = null
-        })
-        .catch((err) => {
-            setFailedAlertData({ message: err.response?.data?.message ?? 'Something unfortunate happened. Please try again later.' })
-        })
-        .finally(() => { deleting.value = false })
+// SCRUM-538: asks first; a refusal (e.g. they still have a pending session) keeps the dialog open with the reason.
+function askDelete(counsellor) {
+    ask({
+        title: `Delete ${counsellor.name}'s counsellor profile?`,
+        message: "Their counsellor profile is closed for good and their former clients are told; you can't undo this.",
+        confirmLabel: 'delete counsellor profile',
+    }, async () => {
+        await axios.delete(route('admin.counsellors.delete', { counsellorId: counsellor.id }))
+        setSuccessAlertData({ message: `${counsellor.name}'s counsellor account has been deleted.` })
+        counsellors.value = counsellors.value.filter((c) => c.id !== counsellor.id)
+    })
 }
 </script>
 
@@ -132,7 +126,7 @@ async function deleteCounsellor() {
                     :key="counsellor.id"
                     :counsellor="counsellor"
                     @view="(c) => { viewing = c; lastViewed = c }"
-                    @delete="(c) => toDelete = c"
+                    @delete="askDelete"
                 />
             </AdminTable>
 
@@ -145,23 +139,14 @@ async function deleteCounsellor() {
     <!-- Kept mounted once opened (the last one shown), so it opens and closes like any modal. -->
     <CounsellorModal v-if="lastViewed" :show="!!viewing" :counsellor="lastViewed" @close="() => viewing = null" />
 
-    <MiniModal :show="!!toDelete" :title="`Delete ${toDelete?.name}'s counsellor account`" @close="() => toDelete = null">
-        <div v-if="toDelete">
-            <FormLoader :danger="true" class="mx-auto" :show="deleting" :text="'deleting counsellor account'"/>
-
-            <div class="my-4 text-sm text-red-700 text-center w-[90%] mx-auto font-bold tracking-wide">
-                Are you sure you want to delete this counsellor account? This is the same eligibility-gated
-                deletion the counsellor themselves would trigger -- it will fail if they have pending sessions,
-                an in-session therapy, an active group therapy or organization affiliation, or pending requests
-                awaiting their decision.
-            </div>
-
-            <div class="flex space-x-2 justify-end items-center w-full p-2">
-                <SecondaryButton type="button" @click="() => toDelete = null" class="shrink-0">cancel</SecondaryButton>
-                <DangerButton :disabled="deleting" @click="deleteCounsellor" class="shrink-0">delete</DangerButton>
-            </div>
-        </div>
-    </MiniModal>
+    <!-- SCRUM-538: deleting a counsellor profile, on the shared confirmation. -->
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel">
+        <p class="mt-2 text-sm text-gray-600">
+            This is the same eligibility-gated deletion the counsellor themselves would trigger -- it fails if they have
+            pending sessions, an in-session therapy, an active group therapy or organization affiliation, or pending
+            requests awaiting their decision.
+        </p>
+    </ConfirmDialog>
 
     <Alert
         :show="alertData.show"

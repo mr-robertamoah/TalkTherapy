@@ -5,12 +5,20 @@ import Modal from '@/Components/Modal.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import Checkbox from '@/Components/Checkbox.vue';
-import FormLoader from '@/Components/FormLoader.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
+import DangerButton from '@/Components/DangerButton.vue';
 import Pagination from '@/Components/Pagination.vue';
 import SearchSelect from '@/Components/SearchSelect.vue';
-import useErrorHandler from '@/Composables/useErrorHandler';
 import PageSection from '@/Components/PageSection.vue';
+import AdminTable from '@/Components/Admin/AdminTable.vue';
+import AdminRow from '@/Components/Admin/AdminRow.vue';
+import AdminCell from '@/Components/Admin/AdminCell.vue';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import useConfirm from '@/Composables/useConfirm';
+import useErrorHandler from '@/Composables/useErrorHandler';
+import useFormat from '@/Composables/useFormat';
+import { billingMode, membershipState } from '@/Support/organizationStatus';
+import { t } from '@/Support/i18n';
 
 const props = defineProps({
     organizationId: {
@@ -27,6 +35,8 @@ const props = defineProps({
 // nothing renders, since only the parent Show.vue mounts an <Alert>. Emit up instead.
 const emit = defineEmits(['alert', 'invited'])
 const { setErrorData } = useErrorHandler()
+const { formatDate } = useFormat()
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
 const members = ref([...props.initialMembers.data])
 const meta = ref(props.initialMembers.meta)
@@ -42,20 +52,28 @@ const billingForm = ref({ mode: 'RETAINER', per: 'PER_THERAPY', includeGroupTher
 const savingBillingConfig = ref(false)
 const billingErrors = ref({})
 
-// AC7: an affiliation that exists but is PENDING (billing not yet finalized) is a different
-// state from a pending Request in the queue below -- worded distinctly here.
+const columns = [
+    { label: t('organizations.members.column_member') },
+    { label: t('organizations.members.column_status') },
+    { label: t('organizations.members.column_billing') },
+    { label: t('organizations.members.column_actions'), srOnly: true, class: 'text-right' },
+]
+
+const nameOf = (member) => (member.user?.deleted ? t('organizations.members.deleted') : (member.user?.fullName ?? member.user?.username ?? ''))
+
 function statusLabel(member) {
-    if (member.status === 'PENDING') return 'Affiliated -- awaiting billing agreement'
-    if (member.status === 'ACTIVE') return 'Active'
-    return 'Ended'
+    return membershipState(member).status === 'active' ? t('organizations.members.status.active') : t('organizations.members.status.ended')
 }
 
-function billingSummary(member) {
-    const billingConfig = member.billingConfig
-    if (!billingConfig) return 'No billing config set'
-    if (billingConfig.mode === 'RETAINER') return 'Retainer'
-    return `Pay per use (${billingConfig.per === 'PER_THERAPY' ? 'per therapy' : 'per session'})`
+// SCRUM-520: billing as words, each with one line on what it means for the organisation.
+const BILLING = {
+    none: () => [t('organizations.members.billing.none'), t('organizations.members.billing.none_help')],
+    retainer: () => [t('organizations.members.billing.retainer'), t('organizations.members.billing.retainer_help')],
+    pay_per_use_therapy: () => [t('organizations.members.billing.pay_per_use_therapy'), t('organizations.members.billing.pay_per_use_therapy_help')],
+    pay_per_use_session: () => [t('organizations.members.billing.pay_per_use_session'), t('organizations.members.billing.pay_per_use_session_help')],
 }
+
+const billingWords = (config) => BILLING[billingMode(config)]()
 
 async function goToPage(url) {
     if (!url) return
@@ -71,6 +89,13 @@ async function goToPage(url) {
         })
 }
 
+function closeInvite() {
+    if (inviting.value) return
+    showInviteModal.value = false
+    selectedUser.value = null
+    inviteError.value = ''
+}
+
 async function invite() {
     inviteError.value = ''
     inviting.value = true
@@ -79,13 +104,13 @@ async function invite() {
         userId: selectedUser.value?.id,
     })
         .then(() => {
-            emit('alert', { type: 'success', message: 'Invite sent.' })
+            emit('alert', { type: 'success', message: t('organizations.invite.sent') })
             emit('invited')
             showInviteModal.value = false
             selectedUser.value = null
         })
         .catch((err) => {
-            inviteError.value = err.response?.data?.message ?? 'Could not send the invite.'
+            inviteError.value = err.response?.data?.message ?? t('organizations.invite.failed')
             emit('alert', { type: 'failed', message: inviteError.value })
         })
 
@@ -102,6 +127,10 @@ function openBillingConfig(member) {
     billingErrors.value = {}
 }
 
+function closeBillingConfig() {
+    if (!savingBillingConfig.value) billingConfigMember.value = null
+}
+
 async function saveBillingConfig() {
     savingBillingConfig.value = true
     billingErrors.value = {}
@@ -110,7 +139,7 @@ async function saveBillingConfig() {
         .then((res) => {
             const member = members.value.find((m) => m.id === billingConfigMember.value.id)
             if (member) member.billingConfig = res.data.billingConfig ?? res.data
-            emit('alert', { type: 'success', message: 'Billing config saved.' })
+            emit('alert', { type: 'success', message: t('organizations.members.billing.saved') })
             billingConfigMember.value = null
         })
         .catch((err) => {
@@ -119,102 +148,131 @@ async function saveBillingConfig() {
             if (err.response?.data?.errors) {
                 setErrorData(billingErrors, err.response.data.errors, ['mode', 'per', 'includeGroupTherapies'])
             }
-            emit('alert', { type: 'failed', message: err.response?.data?.message ?? 'Could not save billing config.' })
+            emit('alert', { type: 'failed', message: err.response?.data?.message ?? t('organizations.members.billing.failed') })
         })
 
     savingBillingConfig.value = false
 }
+
+// SCRUM-519: ending is confirmed, with an optional reason the member is told.
+function askEnd(member) {
+    const name = nameOf(member)
+
+    ask({
+        title: t('organizations.members.end_title', { name }),
+        message: t('organizations.members.end_message', { name }),
+        confirmLabel: t('organizations.members.end_confirm'),
+        reason: 'optional',
+    }, async (reason) => {
+        const res = await axios.post(route('organization_members.end', { organizationMemberId: member.id }), { reason })
+        members.value = members.value.map((m) => (m.id === member.id ? { ...m, ...res.data.member } : m))
+        emit('alert', { type: 'success', message: t('organizations.members.ended') })
+    })
+}
 </script>
 
 <template>
-    <PageSection title="Members">
+    <PageSection :title="t('organizations.members.title')">
         <template #actions>
-            <PrimaryButton @click="() => showInviteModal = true">invite member</PrimaryButton>
+            <PrimaryButton @click="() => showInviteModal = true">{{ t('organizations.members.invite') }}</PrimaryButton>
         </template>
 
-        <div v-if="!members.length" class="text-center py-8 text-gray-500">No members yet.</div>
+        <AdminTable
+            :columns="columns"
+            :caption="t('organizations.members.caption')"
+            :empty="!members.length"
+            :empty-text="t('organizations.members.empty')"
+        >
+            <AdminRow v-for="member in members" :key="member.id">
+                <AdminCell :label="t('organizations.members.column_member')">
+                    <span class="font-medium text-gray-900">{{ nameOf(member) }}</span>
+                </AdminCell>
+                <AdminCell :label="t('organizations.members.column_status')">
+                    <div>{{ statusLabel(member) }}</div>
+                    <div v-if="member.endedAt" class="mt-1 text-xs text-gray-500">{{ t('organizations.members.ended_on', { date: formatDate(member.endedAt) }) }}</div>
+                </AdminCell>
+                <AdminCell :label="t('organizations.members.column_billing')">
+                    <div>{{ billingWords(member.billingConfig)[0] }}</div>
+                    <div class="mt-1 text-xs text-gray-600">{{ billingWords(member.billingConfig)[1] }}</div>
+                </AdminCell>
+                <AdminCell actions>
+                    <SecondaryButton
+                        v-if="membershipState(member).canEditBilling"
+                        :aria-label="t('organizations.members.edit_billing_for', { name: nameOf(member) })"
+                        @click="() => openBillingConfig(member)"
+                    >{{ t('organizations.members.edit_billing') }}</SecondaryButton>
+                    <DangerButton
+                        v-if="membershipState(member).canEnd"
+                        type="button"
+                        :aria-label="t('organizations.members.end_for', { name: nameOf(member) })"
+                        @click="() => askEnd(member)"
+                    >{{ t('organizations.members.end') }}</DangerButton>
+                </AdminCell>
+            </AdminRow>
+        </AdminTable>
 
-        <div v-else class="overflow-x-auto">
-            <table class="min-w-full text-sm text-left">
-                <thead>
-                    <tr class="text-gray-500 uppercase text-xs">
-                        <th class="py-2 pr-4">Member</th>
-                        <th class="py-2 pr-4">Status</th>
-                        <th class="py-2 pr-4">Billing</th>
-                        <th class="py-2 pr-4"></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr v-for="member in members" :key="member.id" class="border-t border-gray-100">
-                        <td class="py-3 pr-4">{{ member.user?.deleted ? 'Deleted user' : (member.user?.fullName ?? member.user?.username) }}</td>
-                        <td class="py-3 pr-4">{{ statusLabel(member) }}</td>
-                        <td class="py-3 pr-4">{{ billingSummary(member) }}</td>
-                        <td class="py-3 pr-4">
-                            <SecondaryButton @click="() => openBillingConfig(member)" class="text-xs">edit billing</SecondaryButton>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-
-            <div v-if="loadingPage" class="text-center mt-4 text-sm text-gray-500">loading...</div>
-            <Pagination v-else :meta="meta" @navigate="goToPage" />
-        </div>
+        <div v-if="loadingPage" class="text-center mt-4 text-sm text-gray-500">{{ t('organizations.loading') }}</div>
+        <Pagination v-else-if="members.length" :meta="meta" @navigate="goToPage" />
     </PageSection>
 
-    <Modal :show="showInviteModal" size="md" title="Invite a Member" @close="() => { showInviteModal = false; selectedUser = null }">
-        <div class="p-6">
-            <FormLoader :show="inviting" text="sending invite" />
+    <Modal :show="showInviteModal" size="md" :title="t('organizations.invite.member_title')" :closeable="!inviting" padded @close="closeInvite">
+        <form id="invite-member-form" @submit.prevent="invite">
+            <InputLabel for="user" :value="t('organizations.invite.member_label')" />
+            <SearchSelect
+                id="user"
+                v-model="selectedUser"
+                search-route="api.users"
+                :placeholder="t('organizations.invite.member_placeholder')"
+                :disabled="inviting"
+            />
+            <InputError class="mt-2" :message="inviteError" />
+        </form>
 
-            <form @submit.prevent="invite">
-                <InputLabel for="user" value="User" />
-                <SearchSelect
-                    id="user"
-                    v-model="selectedUser"
-                    search-route="api.users"
-                    placeholder="search for user by name or username"
-                    :disabled="inviting"
-                />
-                <InputError class="mt-2" :message="inviteError" />
-
-                <div class="flex items-center justify-end mt-4">
-                    <PrimaryButton :disabled="inviting || !selectedUser">send invite</PrimaryButton>
-                </div>
-            </form>
-        </div>
+        <template #footer>
+            <SecondaryButton :disabled="inviting" @click="closeInvite">{{ t('organizations.invite.cancel') }}</SecondaryButton>
+            <PrimaryButton form="invite-member-form" :busy="inviting" :disabled="!selectedUser">{{ t('organizations.invite.send') }}</PrimaryButton>
+        </template>
     </Modal>
 
-    <Modal :show="!!billingConfigMember" size="md" title="Billing Config" @close="() => billingConfigMember = null">
-        <div class="p-6" v-if="billingConfigMember">
-            <FormLoader :show="savingBillingConfig" text="saving" />
+    <Modal
+        :show="!!billingConfigMember"
+        size="md"
+        :title="billingConfigMember ? t('organizations.members.billing.title_for', { name: nameOf(billingConfigMember) }) : t('organizations.members.billing.title')"
+        :closeable="!savingBillingConfig"
+        padded
+        @close="closeBillingConfig"
+    >
+        <form v-if="billingConfigMember" id="billing-config-form" class="space-y-4" @submit.prevent="saveBillingConfig">
+            <div>
+                <InputLabel for="mode" :value="t('organizations.members.billing.mode')" />
+                <select id="mode" v-model="billingForm.mode" aria-describedby="billing-mode-help" class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm">
+                    <option value="RETAINER">{{ t('organizations.members.billing.retainer') }}</option>
+                    <option value="PAY_PER_USE">{{ t('organizations.members.billing.pay_per_use') }}</option>
+                </select>
+                <p id="billing-mode-help" class="mt-1 text-xs text-gray-600">{{ billingWords(billingForm)[1] }}</p>
+                <InputError class="mt-2" :message="billingErrors.mode" />
+            </div>
 
-            <form @submit.prevent="saveBillingConfig" class="space-y-4">
-                <div>
-                    <InputLabel for="mode" value="Mode" />
-                    <select id="mode" v-model="billingForm.mode" class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm">
-                        <option value="RETAINER">Retainer</option>
-                        <option value="PAY_PER_USE">Pay per use</option>
-                    </select>
-                    <InputError class="mt-2" :message="billingErrors.mode" />
-                </div>
+            <div v-if="billingForm.mode === 'PAY_PER_USE'">
+                <InputLabel for="per" :value="t('organizations.members.billing.per')" />
+                <select id="per" v-model="billingForm.per" class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm">
+                    <option value="PER_THERAPY">{{ t('organizations.members.billing.per_therapy') }}</option>
+                    <option value="PER_SESSION">{{ t('organizations.members.billing.per_session') }}</option>
+                </select>
+                <InputError class="mt-2" :message="billingErrors.per" />
+            </div>
 
-                <div v-if="billingForm.mode === 'PAY_PER_USE'">
-                    <InputLabel for="per" value="Per" />
-                    <select id="per" v-model="billingForm.per" class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm">
-                        <option value="PER_THERAPY">Per therapy</option>
-                        <option value="PER_SESSION">Per session</option>
-                    </select>
-                    <InputError class="mt-2" :message="billingErrors.per" />
-                </div>
+            <div class="flex items-center">
+                <Checkbox id="includeGroupTherapies" :checked="billingForm.includeGroupTherapies" @update:checked="(val) => billingForm.includeGroupTherapies = val" />
+                <InputLabel for="includeGroupTherapies" :value="t('organizations.members.billing.include_groups')" class="ml-2" />
+            </div>
+        </form>
 
-                <div class="flex items-center">
-                    <Checkbox id="includeGroupTherapies" :checked="billingForm.includeGroupTherapies" @update:checked="(val) => billingForm.includeGroupTherapies = val" />
-                    <InputLabel for="includeGroupTherapies" value="Include group therapies" class="ml-2" />
-                </div>
-
-                <div class="flex items-center justify-end">
-                    <PrimaryButton :disabled="savingBillingConfig">save</PrimaryButton>
-                </div>
-            </form>
-        </div>
+        <template #footer>
+            <SecondaryButton :disabled="savingBillingConfig" @click="closeBillingConfig">{{ t('organizations.members.billing.cancel') }}</SecondaryButton>
+            <PrimaryButton form="billing-config-form" :busy="savingBillingConfig">{{ t('organizations.members.billing.save') }}</PrimaryButton>
+        </template>
     </Modal>
+
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 </template>

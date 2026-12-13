@@ -101,10 +101,6 @@ export const ENFORCED = [
     'resources/js/Pages/Profile/Partials/GoogleSignInSection.vue',
     'resources/js/Pages/Profile/Partials/NotificationChannelsForm.vue',
     'resources/js/Pages/Profile/Partials/NotificationRetentionForm.vue',
-    'resources/js/Pages/Profile/Partials/ProfileCaseSection.vue',
-    'resources/js/Pages/Profile/Partials/ProfileLanguageSection.vue',
-    'resources/js/Pages/Profile/Partials/ProfileProfessionSection.vue',
-    'resources/js/Pages/Profile/Partials/ProfileReligionSection.vue',
     'resources/js/Pages/Profile/Partials/TherapiesSection.vue',
     'resources/js/Pages/Profile/Partials/TwoFactorSection.vue',
     'resources/js/Pages/Profile/Partials/UpdateAvatarForm.vue',
@@ -125,11 +121,6 @@ export const ENFORCED = [
     'resources/js/Components/UpdateCounsellorPricing.vue',
     'resources/js/Components/UpdateCounsellorPayoutDestination.vue',
     'resources/js/Components/CreateLicensingAuthorityModal.vue',
-    'resources/js/Components/CreateCaseModal.vue',
-    'resources/js/Components/CreateLanguageModal.vue',
-    'resources/js/Components/CreateReligionModal.vue',
-    'resources/js/Components/CreateProfessionModal.vue',
-    'resources/js/Components/PreferenceItem.vue',
     'resources/js/Components/ImageUploadField.vue',
     'resources/js/Components/LocaleOfferBar.vue',
     'resources/js/Components/FooterLocaleSwitcher.vue',
@@ -167,6 +158,26 @@ export const ENFORCED = [
     'resources/js/Components/TherapyActions.vue',
     'resources/js/Components/TherapyRecentSections.vue',
     'resources/js/Components/TherapyDiscussions.vue',
+    // SCRUM-516: the one chat message box (therapy.composer.*) and the in-page "I need help now" (safety.help_now.*).
+    'resources/js/Components/ChatComposer.vue',
+    'resources/js/Components/HelpNow/HelpNowInlineButton.vue',
+
+    // SCRUM-519/520: the organisation pages' create form, counsellor and member lists, terms dialog, browse lists,
+    // dashboard header and reconciliation page (organizations.*), written translated.
+    'resources/js/Pages/Organization/Partials/CreateOrganizationForm.vue',
+    'resources/js/Pages/Organization/Partials/CounsellorsSection.vue',
+    'resources/js/Pages/Organization/Partials/MembersSection.vue',
+    'resources/js/Pages/Organization/Partials/BrowseOrganizationsSection.vue',
+    'resources/js/Pages/Organization/Partials/MyAdministeredOrganizationsSection.vue',
+    'resources/js/Components/CompensationCounterOfferModal.vue',
+    'resources/js/Pages/Organization/Reconciliation.vue',
+    'resources/js/Pages/Organization/Show.vue',
+    'resources/js/Pages/Organization/MyOrganizations.vue',
+    // SCRUM-508: the one picker for attaching cases, languages, religions, professions, topics and sessions, and its
+    // "add one" dialog (ui.picker.*) -- they replace the four Profile*Section pickers, their create dialogs and
+    // PreferenceItem, which were enforced here.
+    'resources/js/Components/PreferencePicker.vue',
+    'resources/js/Components/AddPreferenceItemModal.vue',
 ]
 
 export function rawText(vueSource) {

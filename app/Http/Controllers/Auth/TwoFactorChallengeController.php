@@ -9,7 +9,7 @@ use App\Exceptions\TwoFactorException;
 use App\Http\Controllers\Controller;
 use App\Models\TwoFactorReset;
 use App\Notifications\TwoFactorChangedNotification;
-use App\Providers\RouteServiceProvider;
+use App\Support\SignInDestination;
 use App\Support\TwoFactorLogin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -63,7 +63,8 @@ class TwoFactorChallengeController extends Controller
             $user->notify(new TwoFactorChangedNotification(TwoFactorChangedNotification::RECOVERY_CODE_USED));
         }
 
-        return redirect()->intended(RouteServiceProvider::HOME);
+        // SCRUM-518: as BeginSignInAction -- a verified counsellor lands on their dashboard.
+        return redirect()->intended(SignInDestination::for($user));
     }
 
     private function restart(Request $request): RedirectResponse

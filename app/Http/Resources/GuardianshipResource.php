@@ -26,6 +26,10 @@ class GuardianshipResource extends JsonResource
             // SCRUM-439: a real date, for "Guardian since 3 March 2026".
             'since' => $this->created_at?->toDateString(),
             'isWard' => $isWard,
+            // SCRUM-534: whether the guardian hub links to this ward's payments (a minor ward only -- an adult's spending
+            // is their own). Only a hint for the link: GetUserTransactionHistoryAction decides, and also refuses a
+            // guardianship that no longer counts (Guardianship::scopeActive()).
+            'paymentsVisible' => $this->when($isWard, fn () => $this->ward !== null && ! $this->ward->isAdult()),
         ];
     }
 }

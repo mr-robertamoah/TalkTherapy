@@ -18,6 +18,13 @@ class OrganizationMember extends Model
         'source',
     ];
 
+    protected function casts(): array
+    {
+        return [
+            'ended_at' => 'datetime',
+        ];
+    }
+
     public function organization()
     {
         return $this->belongsTo(Organization::class);
@@ -31,6 +38,35 @@ class OrganizationMember extends Model
     public function isActive(): bool
     {
         return $this->status === OrganizationMemberStatusEnum::active->value;
+    }
+
+    public function isEnded(): bool
+    {
+        return $this->status === OrganizationMemberStatusEnum::ended->value;
+    }
+
+    // SCRUM-519: an owner or admin ending the membership (EndOrganizationMembershipAction) -- who, when and why.
+    public function end(User $by, ?string $reason): void
+    {
+        $this->forceFill([
+            'status' => OrganizationMemberStatusEnum::ended->value,
+            'ended_at' => now(),
+            'ended_by_id' => $by->id,
+            'end_reason' => $reason,
+        ])->save();
+    }
+
+    // SCRUM-519: a person whose membership ended joins again (an invitation or application accepted) -- the same row,
+    // active again, with the ending cleared. Their last billing configuration still applies.
+    public function rejoin(string $source): void
+    {
+        $this->forceFill([
+            'status' => OrganizationMemberStatusEnum::active->value,
+            'source' => $source,
+            'ended_at' => null,
+            'ended_by_id' => null,
+            'end_reason' => null,
+        ])->save();
     }
 
     public function billingConfigs()

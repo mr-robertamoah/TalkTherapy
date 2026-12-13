@@ -1,6 +1,8 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import Modal from '@/Components/Modal.vue'
+import ConfirmDialog from '@/Components/ConfirmDialog.vue'
+import useConfirm from '@/Composables/useConfirm'
 import { t, tChoice } from '@/Support/i18n'
 import { consentWordingUsable, showAskControl, showWithdrawControl, withdrawKind } from '@/Video/recordingPolicy'
 
@@ -29,7 +31,8 @@ const canAsk = computed(() => showAskControl(state.value))
 // Security review L2: not while this person still has their own answer to give (open or closed here).
 const canWithdraw = computed(() => showWithdrawControl(state.value, !!prompt.value || !!dismissedRequest.value))
 const deleting = computed(() => withdrawKind(state.value) === 'delete')
-const confirmingWithdraw = ref(false)
+// SCRUM-538: withdrawing is asked on the shared confirmation (it was an inline panel); a failure stays in it.
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 // A short confirmation after this person's own agree or withdraw ('' | 'agreed' | 'withdrawn').
 const done = ref('')
 
@@ -101,32 +104,28 @@ function clickedReopen() {
   props.recording.reopenConsent()
 }
 
-// Review 8: the confirm takes focus (on Cancel, the safe choice) and gives it back to the control on cancel.
-const withdrawTrigger = ref(null)
-const withdrawCancel = ref(null)
+// Review 8: the confirm takes focus (on Cancel, the safe choice -- ConfirmDialog has no X) and gives it back to the
+// control when it closes.
+function openWithdrawConfirm() {
+  ask({
+    title: deleting.value ? t('video.recording.withdraw.confirm_title_delete') : t('video.recording.withdraw.confirm_title'),
+    message: deleting.value ? t('video.recording.withdraw.confirm_body_delete') : t('video.recording.withdraw.confirm_body'),
+    confirmLabel: t('video.recording.withdraw.confirm'),
+    cancelLabel: t('video.recording.withdraw.cancel'),
+  }, async () => {
+    done.value = ''
+    // Shown in this dialog, not under the panel as well.
+    failedIn.value = 'dialog'
+    if (!(await props.recording.withdraw())) return failureText.value || t('video.recording.errors.withdraw_failed')
 
-async function openWithdrawConfirm() {
-  confirmingWithdraw.value = true
-  await nextTick()
-  withdrawCancel.value?.focus()
-}
-
-async function cancelWithdraw() {
-  confirmingWithdraw.value = false
-  await nextTick()
-  withdrawTrigger.value?.focus()
-}
-
-async function confirmWithdraw() {
-  done.value = ''
-  failedIn.value = 'panel'
-  if (await props.recording.withdraw()) done.value = 'withdrawn'
-  confirmingWithdraw.value = false
+    failedIn.value = 'panel'
+    done.value = 'withdrawn'
+  })
 }
 
 // The withdraw confirm goes with the control (e.g. the other person withdrew first).
 watch(canWithdraw, (can) => {
-  if (!can) confirmingWithdraw.value = false
+  if (!can) cancel()
 })
 
 // Once recording is running, "you agreed" is no longer news.
@@ -167,8 +166,7 @@ watch(() => state.value.status, (status) => {
         </button>
 
         <button
-          v-if="canWithdraw && !confirmingWithdraw"
-          ref="withdrawTrigger"
+          v-if="canWithdraw"
           type="button"
           class="px-3 py-1.5 text-sm rounded-md border border-gray-200 bg-white text-gray-700 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
           :disabled="!!busy"
@@ -179,45 +177,12 @@ watch(() => state.value.status, (status) => {
         </button>
       </div>
 
-      <div
-        v-if="confirmingWithdraw"
-        class="mt-3 rounded-md border border-red-200 bg-red-50 p-3"
-        role="alertdialog"
-        aria-labelledby="video-recording-withdraw-title"
-        aria-describedby="video-recording-withdraw-body"
-      >
-        <div id="video-recording-withdraw-title" class="font-medium text-red-900">
-          {{ deleting ? t('video.recording.withdraw.confirm_title_delete') : t('video.recording.withdraw.confirm_title') }}
-        </div>
-        <div id="video-recording-withdraw-body" class="mt-1 text-red-900">
-          {{ deleting ? t('video.recording.withdraw.confirm_body_delete') : t('video.recording.withdraw.confirm_body') }}
-        </div>
-        <div class="mt-3 flex gap-3">
-          <button
-            type="button"
-            class="px-3 py-1.5 text-sm rounded-md border border-red-700 bg-red-700 text-white hover:bg-red-800 disabled:opacity-50"
-            :disabled="!!busy"
-            data-testid="video-recording-withdraw-confirm"
-            @click="confirmWithdraw"
-          >
-            {{ busy === 'withdraw' ? t('video.recording.withdraw.busy') : t('video.recording.withdraw.confirm') }}
-          </button>
-          <button
-            ref="withdrawCancel"
-            type="button"
-            class="px-3 py-1.5 text-sm rounded-md border border-gray-200 bg-white text-gray-700"
-            :disabled="busy === 'withdraw'"
-            @click="cancelWithdraw"
-          >
-            {{ t('video.recording.withdraw.cancel') }}
-          </button>
-        </div>
-      </div>
-
       <div v-if="panelFailure" class="mt-2 text-gray-700" role="status" data-testid="video-recording-error">{{ panelFailure }}</div>
       <div v-else-if="done === 'withdrawn'" class="mt-2 text-gray-700" role="status">{{ t('video.recording.withdraw.done') }}</div>
       <div v-else-if="done === 'agreed'" class="mt-2 text-gray-700" role="status">{{ t('video.recording.consent.agreed') }}</div>
     </div>
+
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <!-- The consent dialog. Closing it (Escape, the backdrop) is the same as "Don't record": nothing is sent. The
          wording, not either button, takes focus first, so neither answer is preselected. -->

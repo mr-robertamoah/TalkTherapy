@@ -10,8 +10,7 @@ import AdminCell from '@/Components/Admin/AdminCell.vue'
 import AdminActionButton from '@/Components/Admin/AdminActionButton.vue'
 import Alert from '@/Components/Alert.vue'
 import Checkbox from '@/Components/Checkbox.vue'
-import DangerButton from '@/Components/DangerButton.vue'
-import Modal from '@/Components/Modal.vue'
+import ConfirmDialog from '@/Components/ConfirmDialog.vue'
 import Pagination from '@/Components/Pagination.vue'
 import useAlert from '@/Composables/useAlert'
 import { searchPage } from '@/Composables/useAdminSearch'
@@ -29,7 +28,7 @@ const props = defineProps({
     search: { type: String, default: '' },
 })
 
-const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
+const { alertData, clearAlertData, setSuccessAlertData } = useAlert()
 
 const columns = computed(() => [
     { label: t('therapy.admin.columns.name') },
@@ -68,11 +67,15 @@ function formatDate(value) {
     return value ? new Date(value).toLocaleDateString() : '--'
 }
 
-// The delete dialog; its "recordings now" box is unticked whenever it opens or closes.
+// The delete dialog; its "recordings now" box is unticked, and its error cleared, whenever it opens or closes.
 const deleting = ref(null)
 const deleteRecordingsNow = ref(false)
 const busy = ref(false)
-watch(deleting, () => { deleteRecordingsNow.value = false })
+const deleteError = ref('')
+watch(deleting, () => {
+    deleteRecordingsNow.value = false
+    deleteError.value = ''
+})
 
 const offerRecordingsNow = computed(() => deleting.value?.type === 'individual' && !deleting.value?.viewerTakesPart)
 
@@ -82,7 +85,9 @@ async function confirmDelete() {
         ? route('group.therapies.delete', { groupTherapyId: therapy.id })
         : route('therapies.delete', { therapyId: therapy.id })
 
+    if (!therapy || busy.value) return
     busy.value = true
+    deleteError.value = ''
 
     try {
         const response = await axios.delete(url, { data: offerRecordingsNow.value ? { deleteRecordingsNow: deleteRecordingsNow.value } : {} })
@@ -90,7 +95,7 @@ async function confirmDelete() {
         setSuccessAlertData({ message: response.data?.recordingsKeptMessage || t('therapy.admin.deleted', { name: displayName(therapy) }), time: 8000 })
         router.reload({ only: ['therapies'] })
     } catch (error) {
-        setFailedAlertData({ message: error.response?.data?.message || t('therapy.admin.delete_failed') })
+        deleteError.value = error.response?.data?.message || t('therapy.admin.delete_failed')
     } finally {
         busy.value = false
     }
@@ -153,25 +158,29 @@ async function confirmDelete() {
         </div>
     </div>
 
-    <Modal :show="!!deleting" :title="t('therapy.admin.confirm_title')" size="sm" @close="() => deleting = null">
-        <div v-if="deleting" class="p-4 sm:p-6 space-y-4">
-            <p class="text-sm text-gray-700">{{ t('therapy.admin.confirm', { name: displayName(deleting) }) }}</p>
-
-            <label v-if="offerRecordingsNow" class="flex items-start gap-2 p-3 rounded-md border border-gray-200 bg-white text-sm text-gray-700">
+    <!-- SCRUM-538: on the shared confirmation (the "recordings now" choice in its body); a refusal stays in it. -->
+    <ConfirmDialog
+        :show="!!deleting"
+        :title="t('therapy.admin.confirm_title')"
+        :message="deleting ? t('therapy.admin.confirm', { name: displayName(deleting) }) : ''"
+        :confirm-label="t('therapy.admin.delete')"
+        :cancel-label="t('therapy.admin.cancel')"
+        :busy="busy"
+        :error="deleteError"
+        @confirm="confirmDelete"
+        @cancel="() => deleting = null"
+    >
+        <template v-if="deleting">
+            <label v-if="offerRecordingsNow" class="mt-4 flex items-start gap-2 p-3 rounded-md border border-gray-200 bg-white text-sm text-gray-700">
                 <Checkbox v-model:checked="deleteRecordingsNow" class="mt-0.5 shrink-0" />
                 <span>
                     <span class="block font-semibold">{{ t('therapy.delete.recordings_now') }}</span>
                     <span class="block text-xs text-gray-500">{{ t('therapy.delete.recordings_now_hint') }}</span>
                 </span>
             </label>
-            <p v-else-if="deleting.type === 'individual' && deleting.viewerTakesPart" class="text-sm text-gray-600">{{ t('therapy.admin.takes_part') }}</p>
-
-            <div class="flex justify-end gap-2">
-                <button type="button" class="min-h-[44px] px-4 rounded-md border border-gray-300 bg-white text-sm text-gray-700 hover:bg-gray-50" @click="() => deleting = null">{{ t('therapy.admin.cancel') }}</button>
-                <DangerButton :disabled="busy" @click="confirmDelete">{{ t('therapy.admin.delete') }}</DangerButton>
-            </div>
-        </div>
-    </Modal>
+            <p v-else-if="deleting.type === 'individual' && deleting.viewerTakesPart" class="mt-4 text-sm text-gray-600">{{ t('therapy.admin.takes_part') }}</p>
+        </template>
+    </ConfirmDialog>
 
     <Alert :show="alertData.show" :type="alertData.type" :message="alertData.message" :time="alertData.time" @close="clearAlertData" />
 </template>

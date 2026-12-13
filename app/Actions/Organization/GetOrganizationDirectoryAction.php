@@ -27,6 +27,8 @@ class GetOrganizationDirectoryAction extends Action
             ->when(! is_null($dto->isConsumer), function ($query) use ($dto) {
                 $query->where('is_consumer', $dto->isConsumer);
             })
+            // SCRUM-520: the browse lists' search -- by name, the one field every card leads with.
+            ->when(! is_null($dto->search), fn ($query) => $query->whereContains('name', $dto->search))
             ->latest()
             ->paginate(PaginationEnum::preferencesPagination->value);
     }

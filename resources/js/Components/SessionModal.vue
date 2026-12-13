@@ -130,7 +130,6 @@ import useMap from '@/Composables/useMap';
 import Modal from './Modal.vue';
 import SessionAttendanceSection from './SessionAttendanceSection.vue';
 import NameAndValue from './NameAndValue.vue';
-import PreferenceItem from './PreferenceItem.vue';
 
 const { addMarker, createMap, setMarkerPosition, markerPosition } = useMap();
 const { currentLocation, getCurrentLocation } = useLocation();

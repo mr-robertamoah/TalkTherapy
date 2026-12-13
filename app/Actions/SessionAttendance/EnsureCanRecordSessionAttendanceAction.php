@@ -34,6 +34,11 @@ class EnsureCanRecordSessionAttendanceAction extends Action
             throw new SessionAttendanceException(self::NOT_ALLOWED, 422);
         }
 
+        if (self::isOpenForMarking($dto->session)) {
+            return;
+        }
+
+        // Closed: say why.
         self::ensureInPerson($dto->session);
 
         if (in_array($dto->session->status, self::FINAL_STATUSES, true)) {
@@ -47,6 +52,17 @@ class EnsureCanRecordSessionAttendanceAction extends Action
         if (now()->greaterThan(self::closesAt($dto->session))) {
             throw new SessionAttendanceException(self::WINDOW_CLOSED, 422);
         }
+    }
+
+    // The one rule for when a session's register can be marked (in person, not closed as FAILED/ABANDONED, started,
+    // window not yet over) -- execute() and the counsellor dashboard's "attendance to mark" (GetCounsellorDashboardAction)
+    // both ask it.
+    public static function isOpenForMarking(Session $session): bool
+    {
+        return $session->type === SessionTypeEnum::in_person->value
+            && ! in_array($session->status, self::FINAL_STATUSES, true)
+            && now()->greaterThanOrEqualTo($session->start_time)
+            && now()->lessThanOrEqualTo(self::closesAt($session));
     }
 
     public static function isCounsellorOf(Session $session, ?User $user): bool

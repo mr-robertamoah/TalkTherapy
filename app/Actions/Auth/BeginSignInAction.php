@@ -4,8 +4,8 @@ namespace App\Actions\Auth;
 
 use App\Actions\Action;
 use App\Models\User;
-use App\Providers\RouteServiceProvider;
 use App\Support\PendingGoogleSignUp;
+use App\Support\SignInDestination;
 use App\Support\TwoFactorLogin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,6 +29,7 @@ class BeginSignInAction extends Action
 
         CompleteLoginAction::new()->execute($request, $user, $remember);
 
-        return redirect()->intended(RouteServiceProvider::HOME);
+        // SCRUM-518: a verified counsellor lands on their dashboard, unless a link sent them here.
+        return redirect()->intended(SignInDestination::for($user));
     }
 }

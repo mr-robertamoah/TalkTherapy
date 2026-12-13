@@ -79,6 +79,9 @@ exercising the dedicated chat pages (see `documentation/features/scrum-20-live-c
 `Chat Demo Individual Therapy` and `Chat Demo Group Therapy` (both `IN_SESSION` with a live
 session, client `maria_garcia` / counsellor `sarah_johnson`), and a `Chat Demo Discussion`
 (`IN_SESSION`, between `sarah_johnson` and `michael_chen`, with existing messages).
+`Chat Demo Individual Therapy` also has two cases and two topics (`Chat Demo Topic: Sleep`, `Chat Demo Topic: Work
+stress`), so the session and topic forms' pickers have something to show (SCRUM-508, see
+`documentation/features/picker-everywhere.md`).
 An `Editable Demo Discussion` (`PENDING`, three days out at 10:00–10:40, owned by `sarah_johnson`
 with `michael_chen`, on the `Chat Demo Individual Therapy`) is there for trying the update-discussion
 form (SCRUM-379).
@@ -909,6 +912,9 @@ Local and testing only; `DatabaseSeeder` calls it last. Every account is an adul
   progress, from 10 minutes before seeding to 50 minutes after.
 - **"Status Bar Demo Group"**: a private, non-anonymous group (allow anyone off) with **"Status Bar Live Group Session"**
   -- online, in progress, the same window.
+- **"Status Bar Later Session"** (SCRUM-518) in "Status Bar Demo Therapy": online, pending, two hours after seeding --
+  the counsellor dashboard's Today block shows it with "Open" next to the live sessions' "Join". A re-run moves it to
+  two hours from then once it has started. See `documentation/features/counsellor-dashboard-landing-and-today.md`.
 
 To add them to an existing local database, or to **top the live sessions up** after QA (or once their hour is over),
 run `docker compose exec -u www-data php php artisan db:seed --class=SessionStatusBarDemoSeeder`. A live session that is
@@ -917,3 +923,40 @@ re-run changes nothing. It never adds a second set of accounts.
 
 See `documentation/features/session-status-bar.md` for the QA steps, including how to show the "starts in" and
 "running over" states.
+
+## Payment history (SCRUM-530 / SCRUM-534, `PaymentHistoryDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Every account has a verified email and the password `password`.
+
+| Username | Email | Who |
+|---|---|---|
+| `payment_history_demo_client` | payment.history.demo.client@example.com | PaymentHistory Client (32), 12 payments over the last year (two pages): paid, failed, not completed (abandoned), pending, refunded, a refund in progress, and one paid by "Payment History Demo Org" -- for therapies (one anonymous), a session and a group. |
+| `payment_history_demo_guardian` | payment.history.demo.guardian@example.com | PaymentHistory Guardian (44), active guardian of the two below. |
+| `payment_history_demo_ward` | payment.history.demo.ward@example.com | PaymentHistory Ward (15), with three payments (paid, failed, refunded) for an anonymous therapy. |
+| `payment_history_demo_adult_ward` | payment.history.demo.adult.ward@example.com | PaymentHistory AdultWard (19), a guardianship left over from their minority, with one payment the guardian can't see. |
+| `payment_history_demo_counsellor` | payment.history.demo.counsellor@example.com | Dr. PaymentHistory Counsellor (41), verified; the counsellor of every therapy above. |
+
+Every seeded therapy, session and group is named "Payment History Demo -- private ... name": that text must never show
+on a payment page. To add them to an existing local database, run
+`docker compose exec -u www-data php php artisan db:seed --class=PaymentHistoryDemoSeeder` (skipped once
+`payment_history_demo_client` exists). See `documentation/features/payment-history-pages.md`.
+
+## Organisation lifecycle (SCRUM-519, `OrganizationLifecycleDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Every account is an adult with a verified email and the password
+`password`. Its own organisation, so ending things here never disturbs the "Org Demo Wellness Collective" demos.
+
+| Username | Who |
+|---|---|
+| `org_lifecycle_owner` | Owner of **"Lifecycle Demo Collective"** (verified, provider and consumer). |
+| `org_lifecycle_admin` | A plain (non-owner) admin of the same organisation -- can propose terms and end things too. |
+| `org_lifecycle_terms_counsellor` | Dr. Lifecycle TermsCounsellor -- affiliated, **PENDING**, no terms and no negotiation: "set terms" on their row. |
+| `org_lifecycle_active_counsellor` | Dr. Lifecycle ActiveCounsellor -- **ACTIVE** on free terms: "end" on their row. |
+| `org_lifecycle_member` | An **ACTIVE** member on a retainer: "end" on their row. |
+| `org_lifecycle_former_member` | A membership already **ENDED** by the owner ("Moved to another employer."). |
+| `org_lifecycle_outsider` | In no organisation: creates one from My Organizations; refused if they try to manage the one above. |
+
+To add them to an existing local database (or restore them after ending things):
+`docker compose exec -u www-data php php artisan db:seed --class=OrganizationLifecycleDemoSeeder` -- it adds only what is
+missing; it does not re-open a membership or affiliation you ended (end-then-reseed leaves it ended -- re-invite them
+instead, which re-opens the same row). See `documentation/features/organisation-lifecycle.md`.

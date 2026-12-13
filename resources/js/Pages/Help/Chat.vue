@@ -9,13 +9,14 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
 import DangerButton from '@/Components/DangerButton.vue'
-import MiniModal from '@/Components/MiniModal.vue'
+import ConfirmDialog from '@/Components/ConfirmDialog.vue'
 import VideoCallPanel from '@/Components/VideoCallPanel.vue'
 import SafetyFlagModal from '@/Components/Safety/SafetyFlagModal.vue'
 import ReportHelpRequestModal from '@/Components/HelpNow/ReportHelpRequestModal.vue'
 import SafetyFlagStatusList from '@/Components/Safety/SafetyFlagStatusList.vue'
 import { acquireChannel } from '@/Composables/sharedChannel'
 import useHelpNow, { helpRefusal } from '@/Composables/useHelpNow'
+import useConfirm from '@/Composables/useConfirm'
 
 const props = defineProps({
     helpRequest: { type: Object, required: true },
@@ -29,8 +30,6 @@ const thread = ref([...props.messages])
 const draft = ref('')
 const sending = ref(false)
 const error = ref('')
-const confirmingEnd = ref(false)
-const ending = ref(false)
 const inCall = ref(false)
 const flagging = ref(false)
 // SCRUM-398: the counsellor reports the request (a prank, abuse).
@@ -80,31 +79,42 @@ async function send() {
         .finally(() => { sending.value = false })
 }
 
-async function end() {
-    ending.value = true
-    await axios.post(route('help.requests.end', { helpRequest: help.value.id }))
-        .then((res) => {
+// SCRUM-538: ending the chat and inviting them to a therapy are asked on the shared confirmation; a refusal keeps it
+// open with the reason.
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
+
+function askEnd() {
+    ask({
+        title: 'End this chat?',
+        message: `No more messages can be sent once it ends, though you'll both still be able to read it.${help.value.isPerson ? ' You can ask for help again any time.' : ''}`,
+        confirmLabel: 'End chat',
+        cancelLabel: 'Keep chatting',
+    }, async () => {
+        try {
+            const res = await axios.post(route('help.requests.end', { helpRequest: help.value.id }))
             help.value = res.data.helpRequest
             inCall.value = false
-            confirmingEnd.value = false
-        })
-        .catch((err) => { error.value = helpRefusal(err, 'The chat could not be ended.') })
-        .finally(() => { ending.value = false })
+        } catch (err) {
+            return helpRefusal(err, 'The chat could not be ended.')
+        }
+    })
 }
 
-// TT-4.4c: the counsellor invites the person to continue in a regular therapy with them.
-const confirmingInvite = ref(false)
-const inviting = ref(false)
-
-async function invite() {
-    inviting.value = true
-    await axios.post(route('help.requests.invite', { helpRequest: help.value.id }))
-        .then((res) => {
+// TT-4.4c: the counsellor invites the person to continue in a regular therapy with them (nothing is lost: primary).
+function askInvite() {
+    ask({
+        title: 'Invite them to a regular therapy?',
+        message: "They'll be told you'd like to continue with them, and can start a therapy with you if they choose -- you'll get their request as usual. This chat isn't copied into it, and if they asked anonymously you'll only learn who they are if they decide to share it.",
+        confirmLabel: 'Send the invitation',
+        variant: 'primary',
+    }, async () => {
+        try {
+            const res = await axios.post(route('help.requests.invite', { helpRequest: help.value.id }))
             help.value = res.data.helpRequest
-            confirmingInvite.value = false
-        })
-        .catch((err) => { error.value = helpRefusal(err, 'The invitation could not be sent.'); confirmingInvite.value = false })
-        .finally(() => { inviting.value = false })
+        } catch (err) {
+            return helpRefusal(err, 'The invitation could not be sent.')
+        }
+    })
 }
 
 function formatDate(value) {
@@ -150,7 +160,7 @@ onBeforeUnmount(() => channel?.release())
                     <SecondaryButton v-if="help.canRaiseSafetyFlag" type="button" @click="flagging = true">Raise a safety flag</SecondaryButton>
                     <!-- SCRUM-398: the counsellor reports the request; nothing changes for the person. -->
                     <SecondaryButton v-if="help.canReport" type="button" @click="reporting = true">Report</SecondaryButton>
-                    <DangerButton v-if="connected" type="button" @click="confirmingEnd = true">End chat</DangerButton>
+                    <DangerButton v-if="connected" type="button" @click="askEnd">End chat</DangerButton>
                 </div>
             </div>
 
@@ -168,7 +178,7 @@ onBeforeUnmount(() => channel?.release())
                 <p v-if="help.invitedAt" class="text-sm text-gray-700">They were invited to a regular therapy with you on {{ formatDate(help.invitedAt) }}. It's up to them whether to start one.</p>
                 <template v-else>
                     <p class="text-sm text-gray-700">Would they benefit from regular support? You can invite them to start a therapy with you.</p>
-                    <SecondaryButton type="button" @click="confirmingInvite = true">Invite to a regular therapy</SecondaryButton>
+                    <SecondaryButton type="button" @click="askInvite">Invite to a regular therapy</SecondaryButton>
                 </template>
             </div>
 
@@ -227,23 +237,6 @@ onBeforeUnmount(() => channel?.release())
             @close="reporting = false"
         />
 
-        <MiniModal :show="confirmingEnd" title="End this chat?" @close="confirmingEnd = false">
-            <div class="space-y-4">
-                <p class="text-sm text-gray-600">You'll both still be able to read it. {{ help.isPerson ? 'You can ask for help again any time.' : '' }}</p>
-                <div class="flex justify-end gap-2">
-                    <SecondaryButton type="button" :disabled="ending" @click="confirmingEnd = false">Keep chatting</SecondaryButton>
-                    <DangerButton type="button" :disabled="ending" @click="end">End chat</DangerButton>
-                </div>
-            </div>
-        </MiniModal>
-        <MiniModal :show="confirmingInvite" title="Invite them to a regular therapy?" @close="confirmingInvite = false">
-            <div class="space-y-4">
-                <p class="text-sm text-gray-600">They'll be told you'd like to continue with them, and can start a therapy with you if they choose -- you'll get their request as usual. This chat isn't copied into it, and if they asked anonymously you'll only learn who they are if they decide to share it.</p>
-                <div class="flex justify-end gap-2">
-                    <SecondaryButton type="button" :disabled="inviting" @click="confirmingInvite = false">Cancel</SecondaryButton>
-                    <PrimaryButton type="button" :disabled="inviting" @click="invite">Send the invitation</PrimaryButton>
-                </div>
-            </div>
-        </MiniModal>
+        <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
     </AuthenticatedLayout>
 </template>

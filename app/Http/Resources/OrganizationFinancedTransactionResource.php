@@ -59,4 +59,10 @@ class OrganizationFinancedTransactionResource extends PaymentHistoryRowResource
             'payoutStatus' => $earnings->isEmpty() ? null : ($payoutStatuses->count() === 1 ? $payoutStatuses->first() : 'MIXED'),
         ];
     }
+
+    // SCRUM-530: the organisation's own ledger is where its payments' amounts belong (a member's history leaves them out).
+    protected function showsOrganizationAmounts(): bool
+    {
+        return true;
+    }
 }

@@ -60,7 +60,6 @@ return [
             'confirm_title_delete' => 'Delete this session\'s recording?',
             'confirm_body_delete' => 'What has been recorded in this session is set to be deleted, and recording can\'t be asked for again in this session. The other person will see that recording has been turned off.',
             'confirm' => 'Stop recording',
-            'busy' => 'Stopping…',
             'cancel' => 'Cancel',
             'done' => 'Recording is off for the rest of this session.',
         ],

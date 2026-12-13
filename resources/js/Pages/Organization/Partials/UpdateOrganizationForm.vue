@@ -4,6 +4,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
 import Checkbox from '@/Components/Checkbox.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
 import Modal from '@/Components/Modal.vue';
 import FormLoader from '@/Components/FormLoader.vue';
 import ImageUploadField from '@/Components/ImageUploadField.vue';
@@ -49,6 +50,10 @@ watch(() => props.show, () => {
     }
 })
 
+function close() {
+    if (!form.processing) emit('closeModal')
+}
+
 function submit() {
     // PHP/Laravel cannot parse a multipart body on a genuine PATCH request (a longstanding PHP
     // limitation -- $_FILES is only ever populated for POST), so form.patch() would silently
@@ -69,12 +74,12 @@ function submit() {
 </script>
 
 <template>
-    <Modal :show="show" size="md" title="Edit Organization Profile" @close="() => emit('closeModal')">
+    <Modal :show="show" size="md" title="Edit Organization Profile" :closeable="!form.processing" @close="close">
         <div class="p-6">
 
             <FormLoader :show="form.processing" text="saving" />
 
-            <form @submit.prevent="submit" class="space-y-4">
+            <form id="update-organization-form" @submit.prevent="submit" class="space-y-4">
                 <div>
                     <InputLabel for="logo" value="Logo" />
                     <div class="mt-1">
@@ -140,13 +145,13 @@ function submit() {
                     <Checkbox id="selfApplyEnabled" :checked="form.selfApplyEnabled" @update:checked="(val) => form.selfApplyEnabled = val" />
                     <InputLabel for="selfApplyEnabled" value="Allow members to self-apply" class="ml-2" />
                 </div>
-
-                <div class="flex items-center justify-end">
-                    <PrimaryButton :busy="form.processing">
-                        save
-                    </PrimaryButton>
-                </div>
             </form>
         </div>
+
+        <!-- SCRUM-520: Cancel beside Save, both always in view under the scrolling form. -->
+        <template #footer>
+            <SecondaryButton :disabled="form.processing" @click="close">cancel</SecondaryButton>
+            <PrimaryButton form="update-organization-form" :busy="form.processing">save</PrimaryButton>
+        </template>
     </Modal>
 </template>

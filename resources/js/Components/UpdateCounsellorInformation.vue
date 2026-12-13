@@ -10,7 +10,8 @@ import TextInput from "./TextInput.vue";
 import InputError from "./InputError.vue";
 import PrimaryButton from "./PrimaryButton.vue";
 import Modal from "./Modal.vue";
-import ProfileProfessionSection from "@/Pages/Profile/Partials/ProfileProfessionSection.vue";
+import PreferencePicker from "./PreferencePicker.vue";
+import AddPreferenceItemModal from "./AddPreferenceItemModal.vue";
 import TextBox from "./TextBox.vue";
 import { t } from "@/Support/i18n";
 
@@ -33,17 +34,22 @@ const props = defineProps({
     counsellor: {
         default: null,
     },
-    professions: {
-        default: []
-    },
 })
 
 const loading = ref(false)
 const formDataChanged = ref(false)
-const data = ref({
-    profession: null,
-    professions: [],
-})
+// SCRUM-508: the profession, as the one item a PreferencePicker with a max of one holds; updateForm.professionId keeps
+// its id. Taking it off and saving leaves the saved one (the server only sets a profession, never clears it).
+const chosenProfession = ref([])
+const professionPicker = ref(null)
+const addingProfession = ref({ open: false, name: '' })
+
+watch(chosenProfession, (chosen) => { updateForm.professionId = chosen[0]?.id ?? null })
+
+function addedProfession(item) {
+    professionPicker.value?.added(item)
+    addingProfession.value.open = false
+}
 
 watch(
     () => props.show,
@@ -66,7 +72,7 @@ watchEffect(() => {
         return formDataChanged.value = true
     }
     
-    if (updateForm.professionId !== props.counsellor.profession?.id) {
+    if (updateForm.professionId && updateForm.professionId !== props.counsellor.profession?.id) {
         updateForm.clearErrors('professionId')
         return formDataChanged.value = true
     }
@@ -103,11 +109,8 @@ function updateCounsellor() {
 }
 
 function setUpdateData() {
-    data.value.professions = [...props.professions]
+    chosenProfession.value = props.counsellor?.profession ? [props.counsellor.profession] : []
 
-    if (props.counsellor?.profession)
-        data.value.profession = {...props.counsellor.professions}
-    
     if (props.counsellor?.name)
         updateForm.name = props.counsellor.name
 
@@ -119,13 +122,14 @@ function resetUpdateData() {
     updateForm.reset(
         'name', 'about', 'professionId'
     )
+    addingProfession.value.open = false
 }
 
 function thereIsNoData() {
     if (
         updateForm.name !== props.counsellor?.name ||
         updateForm.about !== props.counsellor?.about ||
-        updateForm.professionId !== props.counsellor?.profession?.id
+        (updateForm.professionId && updateForm.professionId !== props.counsellor?.profession?.id)
     ) return false
 
     return true
@@ -182,20 +186,21 @@ function thereIsNoData() {
                         </div>
                     </div>
 
-                    <div class="w-full mt-4 mx-auto max-w-[700px]">
-                        <ProfileProfessionSection
-                            class="bg-gray-200 rounded-sm"
-                            @on-data="(data) => {
-                                updateForm.professionId = data?.id
-                            }"
-                            :loaded-professions="data.professions"
-                            :selected-profession="counsellor.profession"
-                            :addedby="{
-                                type: 'Counsellor',
-                                id: counsellor.id
-                            }"
+                    <section class="w-full mt-4 mx-auto max-w-[700px] bg-gray-200 sm:rounded-lg p-4 sm:p-6" aria-labelledby="counsellor-information-profession">
+                        <h3 id="counsellor-information-profession" class="text-lg font-medium text-gray-900">{{ t('profile.pickers.professions.title') }}</h3>
+                        <p class="mt-1 mb-4 text-sm text-gray-600">{{ t('profile.pickers.professions.intro') }}</p>
+                        <PreferencePicker
+                            v-if="modalData.show"
+                            ref="professionPicker"
+                            v-model="chosenProfession"
+                            kind="professions"
+                            :max="1"
+                            can-add
+                            @add="(name) => addingProfession = { open: true, name }"
                         />
-                    </div>
+                        <p class="mt-3 text-xs text-gray-600">{{ t('profile.pickers.professions.no_removal') }}</p>
+                        <InputError class="mt-2" :message="updateForm.errors.professionId" />
+                    </section>
 
                     <div class="w-full flex items-center justify-end mt-4">
 
@@ -207,6 +212,15 @@ function thereIsNoData() {
             </div>
         </div>
     </Modal>
+
+    <AddPreferenceItemModal
+        :show="addingProfession.open"
+        kind="professions"
+        :initial-name="addingProfession.name"
+        :addedby="{ type: 'Counsellor', id: counsellor?.id }"
+        @close="addingProfession.open = false"
+        @added="addedProfession"
+    />
 
     <Alert
         :show="alertData.show"

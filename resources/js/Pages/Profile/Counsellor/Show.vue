@@ -58,18 +58,6 @@ const props = defineProps({
     counsellorCreationStep: {
         type: Number,
     },
-    loadedCases: {
-        default: []
-    },
-    loadedLanguages: {
-        default: []
-    },
-    loadedReligions: {
-        default: []
-    },
-    loadedProfessions: {
-        default: []
-    },
     payoutOverview: {
         default: null
     },
@@ -283,7 +271,9 @@ function alertCounsellor() {
     })
 }
 
+// SCRUM-538: from its ConfirmDialog; a refusal (`alert`) shows in it, a wrong password under the field.
 function deleteCounsellor() {
+    if (deleteForm.processing) return
 
     deleteForm.delete(route(`counsellor.delete`, { counsellorId: props.counsellor?.id}), {
         preserveScroll: true,
@@ -293,11 +283,7 @@ function deleteCounsellor() {
         onError: () => {
             deletePasswordInput.value?.focus()
         },
-        onBefore: () => {
-            loading.value = true
-        },
         onFinish: () => {
-            loading.value = false
             deleteForm.reset()
         },
     })
@@ -838,7 +824,8 @@ function closeModal() {
                 </Card>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8" v-if="isCounsellor">
+            <!-- SCRUM-518: #payouts -- the counsellor dashboard's "Payouts" link lands here. -->
+            <div id="payouts" class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8 scroll-mt-4" v-if="isCounsellor">
                 <Card class="text-gray-900">
                     <div class="flex justify-between items-center">
                         <div class="capitalize text-lg font-medium text-gray-900">{{ t('counsellors.profile.payouts.title') }}</div>
@@ -962,9 +949,9 @@ function closeModal() {
     </AuthenticatedLayout>
 
     <Modal
-        :show="modalData.show && ['verify', 'delete'].includes(modalData.type)"
-        :size="modalData.type == 'delete' ? 'sm' : 'lg'"
-        :title="modalData.type == 'delete' ? t('counsellors.profile.delete.dialog_title') : t('counsellors.profile.verify.title')"
+        :show="modalData.show && modalData.type == 'verify'"
+        size="lg"
+        :title="t('counsellors.profile.verify.title')"
         @close="closeModal"
     >
         <div class="p-4 select-none" v-if="modalData.type == 'verify'">
@@ -1066,45 +1053,36 @@ function closeModal() {
 
         </div>
         
-        <div class="p-4 select-none" v-if="modalData.type == 'delete'">
-
-            <div>
-                <FormLoader class="mx-auto" :show="loading" :text="t('counsellors.profile.delete.deleting')"/>
-                <div class="my-6 w-full text-center text-red-700">
-                    {{ t('counsellors.profile.delete.confirm') }}
-                </div>
-
-                <div class="w-full sm:w-3/4 mx-auto">
-                    <InputLabel for="deletePassword" :value="t('counsellors.profile.delete.password_label')" />
-                    <TextInput
-                        id="deletePassword"
-                        ref="deletePasswordInput"
-                        v-model="deleteForm.password"
-                        type="password"
-                        class="mt-1 block w-full"
-                        :placeholder="t('counsellors.profile.delete.password_placeholder')"
-                        @keyup.enter="deleteCounsellor"
-                    />
-                    <InputError :message="deleteForm.errors.password" class="mt-2" />
-                </div>
-
-                    <div class="flex items-center justify-end mt-4">
-
-                        <SecondaryButton type="button" @click="() => closeModal()" class="ms-4" :disabled="loading">
-                            {{ t('counsellors.profile.delete.cancel') }}
-                        </SecondaryButton>
-                        <form
-                            @submit.prevent="deleteCounsellor"
-                        >
-
-                            <DangerButton class="ms-4" :busy="loading">
-                                {{ t('counsellors.profile.delete.delete') }}
-                            </DangerButton>
-                        </form>
-                    </div>
-            </div>
-        </div>
     </Modal>
+
+    <!-- SCRUM-538: deleting the counsellor profile, on the shared confirmation, with the password it needs. -->
+    <ConfirmDialog
+        :show="modalData.show && modalData.type == 'delete'"
+        :title="t('counsellors.profile.delete.dialog_title')"
+        :message="t('counsellors.profile.delete.confirm')"
+        :confirm-label="t('counsellors.profile.delete.delete')"
+        :cancel-label="t('counsellors.profile.delete.cancel')"
+        :busy="deleteForm.processing"
+        :error="deleteForm.errors.alert"
+        @confirm="deleteCounsellor"
+        @cancel="closeModal"
+    >
+        <div class="mt-4">
+            <InputLabel for="deletePassword" :value="t('counsellors.profile.delete.password_label')" />
+            <TextInput
+                id="deletePassword"
+                ref="deletePasswordInput"
+                v-model="deleteForm.password"
+                type="password"
+                class="mt-1 block w-full"
+                autocomplete="current-password"
+                :aria-invalid="deleteForm.errors.password ? 'true' : undefined"
+                aria-describedby="delete-counsellor-password-error"
+                @keyup.enter="deleteCounsellor"
+            />
+            <InputError id="delete-counsellor-password-error" :message="deleteForm.errors.password" class="mt-2" />
+        </div>
+    </ConfirmDialog>
 
     <ConfirmDialog
         v-if="isCounsellor"
@@ -1148,7 +1126,6 @@ function closeModal() {
     <UpdateCounsellorInformation
         :counsellor="counsellor"
         :show="modalData.show && modalData.type == 'update main'"
-        :professions="loadedProfessions?.data ?? []"
         @close-modal="() => {
             closeModal()
         }"
@@ -1157,9 +1134,6 @@ function closeModal() {
     <UpdateCounsellorPreferences
         :counsellor="counsellor"
         :show="modalData.show && modalData.type == 'update preferences'"
-        :cases="loadedCases?.data ?? []"
-        :languages="loadedLanguages?.data ?? []"
-        :religions="loadedReligions?.data ?? []"
         @close-modal="() => {
             closeModal()
         }"

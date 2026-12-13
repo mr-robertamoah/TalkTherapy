@@ -1,13 +1,13 @@
 # Payment history: shared backend (SCRUM-529, epic SCRUM-509)
 
-The read layer every payment-history screen builds on. It's backend only: no page or route yet. Later tickets add the
+The read layer every payment-history screen builds on. It was backend only; the pages came with SCRUM-530/534 (`documentation/features/payment-history-pages.md`). Later tickets add the
 screens on top of it: P2 client page, P4 counsellor, P5 organisation, P6 guardian.
 
 ## What was built
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| `GetUserTransactionHistoryAction` | `app/Actions/PaymentHistory/` | A client's own personal payments (`transactions` for a Therapy, Session or GroupTherapy, `organization_id` null), each with its refunds. The viewer must be the subject, or an **active** guardian of theirs (`User::isActiveGuardianOf`) while the subject is a minor. P6 uses this; a guardian of an adult ward is refused. |
+| `GetUserTransactionHistoryAction` | `app/Actions/PaymentHistory/` | A client's own payments (`transactions` for a Therapy, Session or GroupTherapy), each with its refunds. Since SCRUM-530 this includes payments an organisation made for them, shown as `paidByOrganization: true` with no amount (see below). The viewer must be the subject, or an **active** guardian of theirs (`User::isActiveGuardianOf`) while the subject is a minor. P6 uses this; a guardian of an adult ward is refused. |
 | `GetCounsellorEarningHistoryAction` | `app/Actions/PaymentHistory/` | A counsellor's own `earnings` (default) or `payouts` (`kind`). Earnings come with the refunds of the payment they came from, and their reversal if they were reversed. Only the counsellor themselves. Verification doesn't matter, so a lapsed counsellor can still see what they were paid. |
 | `GetOrganizationFinancedTransactionsAction` (extended) | `app/Actions/Organization/` | The org ledger. It now takes the same filters (an optional second `PaymentHistoryDTO`), attaches refunds, and checks inside the action that the viewer is this organisation's admin. That is the only place the check happens. |
 | `ApplyPaymentHistoryFiltersAction` | `app/Actions/PaymentHistory/` | The filters and paging all three share: `from`/`to` (inclusive days on `created_at`, strictly `Y-m-d` between 2000 and 2100), `status` (must be a status that list can have), `currency` (3 letters, case-insensitive), `perPage` (default 10, max 50), `page`. Newest first, then by id. A filter that can't match anything real is refused with a 422 `PaymentHistoryException`, not ignored. |
@@ -26,9 +26,14 @@ screens on top of it: P2 client page, P4 counsellor, P5 organisation, P6 guardia
 On an **earning** row, refunds are listed without their amount: the payment may have paid other counsellors too. The
 row's `reversal` says what this counsellor lost.
 
+### Payments an organisation made for the client (SCRUM-530)
+
+They are listed, with `paidByOrganization: true` and `amount`/`currency` null, and their refunds without amounts. This
+is the data export's rule (`ExportYourDataAction`): the amount reflects the organisation's terms. Only the
+organisation's own ledger (`OrganizationFinancedTransactionResource::showsOrganizationAmounts()`) shows it.
+
 ### Deliberately not in the client's history
 
-- Payments an organisation made for the client (`organization_id` set). They belong to the organisation's ledger.
 - An org admin's retainer settlements and payment-method checks (`for` an OrganizationInvoice/Organization). Those are
   the organisation's money, not the admin's personal spending.
 
@@ -83,8 +88,8 @@ These are existing seeded accounts. See `documentation/seeded-data.md`; all pass
 - **Client:** `refund_demo_client`, whose paid therapies include one already refunded.
 - **Counsellor:** `payout_demo_counsellor`, with two pending GHS earnings.
 - **Organisation:** `org_demo_admin`, admin of "Org Demo Wellness Collective" (id 1 in a fresh seed), with financed rows from `org_demo_payperuse_member`.
-- **Guardian:** no seeded guardian has a ward with payments yet. The guardian path is covered by the Pest tests, and
-  P6 (the guardian screen) adds seed data for it.
+- **Guardian:** `payment_history_demo_guardian`, guardian of `payment_history_demo_ward` (15). See
+  `documentation/features/payment-history-pages.md` (SCRUM-530/534), which also adds the pages.
 
 ## Tests
 

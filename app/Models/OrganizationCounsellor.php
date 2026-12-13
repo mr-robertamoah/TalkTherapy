@@ -3,9 +3,12 @@
 namespace App\Models;
 
 use App\Enums\OrganizationCounsellorStatusEnum;
+use App\Enums\RequestStatusEnum;
+use App\Enums\RequestTypeEnum;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 class OrganizationCounsellor extends Model
 {
@@ -17,6 +20,13 @@ class OrganizationCounsellor extends Model
         'status',
         'source',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'ended_at' => 'datetime',
+        ];
+    }
 
     public function organization()
     {
@@ -51,6 +61,16 @@ class OrganizationCounsellor extends Model
         return $this->latestCompensation;
     }
 
+    // SCRUM-519: the compensation-change negotiation still waiting on someone, if any -- at most one at a time
+    // (OrganizationCounsellorCompensationService locks the affiliation around creating one). Eager-loadable, for the
+    // organisation's counsellor list ("terms proposed, awaiting the counsellor").
+    public function pendingCompensationRequest(): MorphOne
+    {
+        return $this->morphOne(Request::class, 'for')
+            ->where('type', RequestTypeEnum::organizationCounsellorCompensationChange->value)
+            ->where('status', RequestStatusEnum::pending->value);
+    }
+
     public function hasCompensation(): bool
     {
         return $this->compensations()->exists();
@@ -64,6 +84,35 @@ class OrganizationCounsellor extends Model
     public function isPending(): bool
     {
         return $this->status === OrganizationCounsellorStatusEnum::pending->value;
+    }
+
+    public function isEnded(): bool
+    {
+        return $this->status === OrganizationCounsellorStatusEnum::ended->value;
+    }
+
+    // SCRUM-519: an owner or admin ending the affiliation (EndOrganizationCounsellorAffiliationAction).
+    public function end(User $by, ?string $reason): void
+    {
+        $this->forceFill([
+            'status' => OrganizationCounsellorStatusEnum::ended->value,
+            'ended_at' => now(),
+            'ended_by_id' => $by->id,
+            'end_reason' => $reason,
+        ])->save();
+    }
+
+    // SCRUM-519: a counsellor whose affiliation ended is affiliated again (an invitation or application accepted) --
+    // the same row, back to pending: new compensation terms must be agreed before it is active again.
+    public function reaffiliate(string $source): void
+    {
+        $this->forceFill([
+            'status' => OrganizationCounsellorStatusEnum::pending->value,
+            'source' => $source,
+            'ended_at' => null,
+            'ended_by_id' => null,
+            'end_reason' => null,
+        ])->save();
     }
 
     public function activate(): void

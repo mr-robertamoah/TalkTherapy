@@ -34,9 +34,14 @@ class UpdateCounsellorRequest extends FormRequest
             'about' => ['nullable', 'string'],
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:13'],
+            // SCRUM-508: real ids only, each once (as PreferenceController::set()) -- a sent list
+            // replaces the saved one, so an unknown id is refused rather than silently dropped.
             'selectedCases' => ['nullable', 'array'],
+            'selectedCases.*' => ['integer', 'distinct', 'exists:therapy_cases,id'],
             'selectedLanguages' => ['nullable', 'array'],
+            'selectedLanguages.*' => ['integer', 'distinct', 'exists:languages,id'],
             'selectedReligions' => ['nullable', 'array'],
+            'selectedReligions.*' => ['integer', 'distinct', 'exists:religions,id'],
             'professionId' => ['nullable', 'integer'],
             'contactVisible' => ['nullable', 'bool'],
         ];

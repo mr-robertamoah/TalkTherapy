@@ -132,6 +132,7 @@
           :recent-sessions="recentSessions"
           :recent-topics="recentTopics"
           :therapy="therapy"
+          :therapy-type="therapyType"
           @on-update="$emit('handle-session-topic-update', $event)"
           @on-delete="$emit('handle-session-topic-delete', $event)"
         />

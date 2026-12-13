@@ -12,7 +12,6 @@ use App\Actions\Counsellor\EnsureCanUpdateCounsellorAction;
 use App\Actions\Counsellor\EnsureCounsellorDoesNotHavePendingVerificationRequestAction;
 use App\Actions\Counsellor\EnsureCounsellorExistsAction;
 use App\Actions\Counsellor\EnsureDataAdequacyAction;
-use App\Actions\Counsellor\EnsureDataValidityAction;
 use App\Actions\Counsellor\EnsureUrlSignatureIsValidAction;
 use App\Actions\Counsellor\EnsureUserCanBecomeCounsellorAction;
 use App\Actions\Counsellor\EnsureVerificationRequestDataIsValidAction;
@@ -126,10 +125,6 @@ class CounsellorService extends Service
     public function getCounsellorData(Counsellor $counsellor): array
     {
         $data = [
-            'loadedCases' => TherapyCaseService::new()->getCases(),
-            'loadedLanguages' => LanguageService::new()->getLanguages(),
-            'loadedReligions' => ReligionService::new()->getReligions(),
-            'loadedProfessions' => ProfessionService::new()->getProfessions(),
             // TT-7.6d/SCRUM-228: only ever merged into the page's props for the counsellor's own
             // profile view (see CounsellorController::show()'s own gate) -- private financial
             // data, never exposed on another viewer's request for this same page.
@@ -170,8 +165,6 @@ class CounsellorService extends Service
                 'user' => $updateCounsellorDTO->user,
             ])
         );
-
-        EnsureDataValidityAction::new()->execute($updateCounsellorDTO);
 
         return UpdateCounsellorAction::new()->execute($updateCounsellorDTO);
     }

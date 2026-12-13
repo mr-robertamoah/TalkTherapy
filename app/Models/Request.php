@@ -340,7 +340,7 @@ class Request extends Model
     }
 
     // SCRUM-391: the pending requests a counsellor answers -- addressed to their counsellor profile
-    // (a therapy or group invitation, a discussion invitation, a schedule proposal), or to their
+    // (a therapy or group invitation, a discussion invitation, a schedule proposal, a compensation offer), or to their
     // account about a group their counsellor profile created (a membership request, a counsellor's
     // offer to help). Matches on `to`, as EnsureUserCanRespondToRequestAction does. A dashboard view,
     // not the authority: a new request type a counsellor answers needs adding here too.
@@ -356,6 +356,8 @@ class Request extends Model
                     RequestTypeEnum::sessionScheduleProposal->value,
                     // TT-7.11d1/SCRUM-473: featuring consent for a recognition.
                     RequestTypeEnum::counsellorRecognition->value,
+                    // SCRUM-518: an organisation's compensation offer (or counter-offer) waiting on them.
+                    RequestTypeEnum::organizationCounsellorCompensationChange->value,
                 ]))
             ->orWhere(fn (Builder $query) => $query
                 ->where('to_type', User::class)

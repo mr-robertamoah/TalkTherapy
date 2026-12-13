@@ -11,7 +11,8 @@ import { usePage } from '@inertiajs/vue3'
 import axios from 'axios'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
-import DangerButton from '@/Components/DangerButton.vue'
+import ConfirmDialog from '@/Components/ConfirmDialog.vue'
+import useConfirm from '@/Composables/useConfirm'
 import CopyLinkField from '@/Components/CopyLinkField.vue'
 import useAppLink from '@/Composables/useAppLink'
 import { refusalMessage } from '@/Composables/useOfferToHelp'
@@ -33,9 +34,9 @@ const links = ref([])
 const nextPageUrl = ref(null)
 const loading = ref(false)
 const loadError = ref('')
-const confirmingId = ref(null)
 const revokingId = ref(null)
-const rowError = ref({})
+// SCRUM-538: revoking is asked on the shared confirmation (it was an inline second click); a refusal stays in it.
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
 const blockedReason = computed(() => {
     if (!props.organization.selfApplyEnabled) {
@@ -79,18 +80,22 @@ async function create() {
     await loadLinks()
 }
 
-async function revoke(link) {
-    revokingId.value = link.id
-    rowError.value = { ...rowError.value, [link.id]: '' }
-    await axios.post(route('organizations.join_links.revoke', { organizationId: props.organization.id, linkId: link.id }))
-        .then((res) => {
+function askRevoke(link) {
+    ask({
+        title: 'Revoke this join link?',
+        message: "The link stops working at once, so whoever has it can't use it to ask to join. You can't undo this.",
+        confirmLabel: 'revoke link',
+    }, async () => {
+        revokingId.value = link.id
+        try {
+            const res = await axios.post(route('organizations.join_links.revoke', { organizationId: props.organization.id, linkId: link.id }))
             links.value = links.value.map((item) => item.id === link.id ? res.data.link : item)
-            confirmingId.value = null
-        })
-        .catch((err) => {
-            rowError.value = { ...rowError.value, [link.id]: refusalMessage(err, "Couldn't revoke this link.") }
-        })
-        .finally(() => { revokingId.value = null })
+        } catch (err) {
+            return refusalMessage(err, "Couldn't revoke this link.")
+        } finally {
+            revokingId.value = null
+        }
+    })
 }
 
 onMounted(() => {
@@ -130,16 +135,7 @@ onMounted(() => {
                                     <span v-if="link.id === newLinkId" class="ml-1 inline-block rounded-full bg-blue-100 text-blue-800 px-2 py-0.5 text-xs font-medium">New</span>
                                     <span class="ml-2 text-gray-600">Created {{ link.createdAt }}<template v-if="link.createdBy"> by {{ link.createdBy }}</template></span>
                                 </div>
-                                <template v-if="link.status === 'ACTIVE'">
-                                    <div v-if="confirmingId === link.id" class="flex items-center gap-2">
-                                        <span class="text-gray-700">Revoke this link?</span>
-                                        <DangerButton type="button" :disabled="revokingId === link.id" @click="revoke(link)">
-                                            {{ revokingId === link.id ? 'revoking…' : 'revoke' }}
-                                        </DangerButton>
-                                        <SecondaryButton type="button" @click="confirmingId = null">keep</SecondaryButton>
-                                    </div>
-                                    <SecondaryButton v-else type="button" @click="confirmingId = link.id">revoke</SecondaryButton>
-                                </template>
+                                <SecondaryButton v-if="link.status === 'ACTIVE'" type="button" :disabled="revokingId === link.id" @click="askRevoke(link)">revoke</SecondaryButton>
                             </div>
                             <CopyLinkField
                                 v-if="link.status === 'ACTIVE' && link.uuid"
@@ -147,7 +143,6 @@ onMounted(() => {
                                 :url="urlFor(link.uuid)"
                                 label="Join link"
                             />
-                            <p v-if="rowError[link.id]" class="text-sm text-red-700" role="alert">{{ rowError[link.id] }}</p>
                         </li>
                     </ul>
 
@@ -159,5 +154,7 @@ onMounted(() => {
                 </div>
             </template>
         </div>
+
+        <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
     </PageSection>
 </template>

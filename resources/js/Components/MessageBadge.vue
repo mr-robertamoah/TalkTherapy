@@ -66,6 +66,16 @@
                 </div>
             </div>
             <div class="flex justify-end items-center space-x-2" v-if="!reply">
+                <!-- SCRUM-516: the keyboard's (and anyone's) way to a message's actions -- double-clicking it still works. -->
+                <button
+                    v-if="allowActions && msg.id && !status?.includes('deleted for')"
+                    type="button"
+                    class="me-auto inline-flex h-8 w-8 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    :aria-label="t('therapy.composer.message_options')"
+                    :title="t('therapy.composer.message_options')"
+                    aria-haspopup="dialog"
+                    @click="clickedActions"
+                ><svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M4 10a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm7.5 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0ZM19 10a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z" /></svg></button>
                 <!-- SCRUM-361: only the sender and the recipient ever see a confidential message. -->
                 <div
                     v-if="msg.confidential"
@@ -244,7 +254,7 @@
                     }">update</PrimaryButton>
                     <DangerButton class="w-fit" @click="askDeleteMessage">delete</DangerButton>
                 </template>
-                <DangerButton class="w-fit" @click="clickedDeleteForMe">delete for me</DangerButton>
+                <DangerButton class="w-fit" @click="askDeleteForMe">delete for me</DangerButton>
             </div>
         </div>
             
@@ -266,13 +276,13 @@ import useAlert from "@/Composables/useAlert";
 import useAuth from "@/Composables/useAuth"
 import useModal from "@/Composables/useModal"
 import { usePage } from "@inertiajs/vue3";
-import { computed, onBeforeUnmount, ref, watchEffect, nextTick, watch } from "vue"
+import { t } from "@/Support/i18n";
+import { computed, onBeforeUnmount, ref, watchEffect, nextTick } from "vue"
 import Modal from "./Modal.vue";
 import Alert from "./Alert.vue";
 import MiniModal from "./MiniModal.vue";
 import PrimaryButton from "./PrimaryButton.vue";
 import DangerButton from "./DangerButton.vue";
-import SecondaryButton from "./SecondaryButton.vue";
 import { formatDistance } from 'date-fns';
 import FilePreview from "./FilePreview.vue";
 import FileModal from "./FileModal.vue";
@@ -564,16 +574,27 @@ async function deleteMessage() {
         })
 }
 
-async function clickedDeleteForMe() {
-    closeModal()
+// SCRUM-538: confirmed like the delete for everyone -- its own dialog over the actions menu; a failure stays in it.
+function askDeleteForMe() {
+    ask({
+        title: t('ui.confirm_actions.delete_message_for_me.title'),
+        message: t('ui.confirm_actions.delete_message_for_me.message'),
+        confirmLabel: t('ui.confirm_actions.delete_message_for_me.confirm'),
+    }, async () => {
+        const problem = await deleteForMe()
+        if (problem) return problem
+        closeModal()
+    })
+}
+
+// Only ever from its dialog: a failure is returned for it to show.
+async function deleteForMe() {
     loading.value = true
     status.value = 'deleting for me'
-    
-    await axios
+
+    return await axios
         .delete(route('api.messages.delete.me', { messageId: props.msg.id }))
         .then((res) => {
-            console.log(res)
-
             status.value = res.data.message.status
             emits('onUpdate', res.data.message)
         })
@@ -582,11 +603,12 @@ async function clickedDeleteForMe() {
             goToLogin(err)
             status.value = 'sent'
 
-            if (handleRateLimitError(err)) return
+            if (err.response?.status === 429) return 'You have made too many requests within a short period. Try again shortly.'
 
-            setFailedAlertData({
-                message: "Message was not deleted for you. Try again in a short while."
-            })
+            // A refusal's own reason (e.g. already deleted for you), else the generic one.
+            if (err.response?.status === 422 && err.response.data?.message) return err.response.data.message
+
+            return 'Message was not deleted for you. Try again in a short while.'
         })
         .finally(() => {
             loading.value = false

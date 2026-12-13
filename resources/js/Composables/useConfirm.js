@@ -10,19 +10,22 @@
 // The logic is Support/confirm.js (tested in tests/js/confirm.test.mjs).
 import { reactive } from 'vue'
 import { t } from '@/Support/i18n'
-import { CLOSED, confirmController, failureMessage as baseFailureMessage, visitAsPromise } from '@/Support/confirm'
+import { CLOSED, confirmController, failureMessage as baseFailureMessage, routerVisitArgs, visitAsPromise } from '@/Support/confirm'
 
 export function failureMessage(err) {
     return baseFailureMessage(err, t('common.errors.generic'))
 }
 
 // A useForm() form or the router, posting (or `method`) to `url`; resolves as Support/confirm.js visitAsPromise() says.
-// With the router, `data` is what's sent. Other options (preserveScroll...) pass through to the visit.
+// With the router, `data` is what's sent (routerVisitArgs() puts it where that method takes it). Other options
+// (preserveScroll...) pass through to the visit.
 export function inertiaAsPromise(target, url, { method = 'post', data = {}, errorKeys, onSuccess, onError, onFinish, ...options } = {}) {
     const isForm = typeof target?.transform === 'function'
 
     return visitAsPromise(
-        (callbacks) => (isForm ? target[method](url, { ...options, ...callbacks }) : target[method](url, data, { ...options, ...callbacks })),
+        (callbacks) => (isForm
+            ? target[method](url, { ...options, ...callbacks })
+            : target[method](...routerVisitArgs(method, url, data, { ...options, ...callbacks }))),
         { errorKeys, generic: t('common.errors.generic'), onSuccess, onError, onFinish },
     )
 }

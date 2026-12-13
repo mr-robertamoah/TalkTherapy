@@ -17657,6 +17657,324 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   - `DisclosureSection`'s panel is a region only when asked (`region`), so eight sections don't flood the landmark
     list. The badges take a `fill` prop instead of fighting their `max-w-sm` with a class override.
 
+## SCRUM-518 (UI-9) -- counsellor landing, top-level nav, Today block (2026-12-13)
+
+- **Who lands on the dashboard**: only a *currently verified* counsellor (`Counsellor::isVerified()`); unverified,
+  lapsed and revoked counsellors land on `/` as before (the ticket says "verified counsellors"). A suspended but
+  verified counsellor lands on the dashboard, which already explains the suspension. `redirect()->intended()` still
+  wins. Decided in one place (`App\Support\SignInDestination`), used by both sign-in endings (`BeginSignInAction` --
+  password and Google -- and the two-factor code step).
+- **"Today" is the app timezone**: no user or counsellor has a stored timezone; the calendar and the old 7-day list
+  already used `now()`. The browser shows times in local time, so near midnight a non-UTC counsellor may see a session
+  listed as "today" that is late-yesterday/early-tomorrow locally. Accepted until users get a timezone.
+- **Today vs upcoming**: Today = every session starting today (any status, finished ones included, so the day reads
+  as an agenda), up to 10; the old "Upcoming sessions (next 7 days)" became "Later this week" and starts after today,
+  so nothing is listed twice.
+- **Join vs Open**: Join only for an *online* session that is due (5 minutes before start, the therapy page's own
+  lead), in its window or running over -- to the chat page (where the status bar and video are). In-person sessions
+  always get Open (the therapy page has the attendance section). Pure function in `Support/todaySessions.js`.
+- **"Attendance still to be marked"** = in-person, started, marking window open, not FAILED/ABANDONED (the same rules as
+  `EnsureCanRecordSessionAttendanceAction`), and someone on the register (`GetSessionAttendanceRosterAction`) unmarked.
+  The roster is computed per candidate session -- only in-person sessions inside the window, so a handful at most.
+- **"Pending compensation offers"** = pending `organizationCounsellorCompensationChange` requests addressed to their
+  counsellor profile, added to `Request::scopeAwaitingCounsellor()` (so it also feeds the dashboard's request list;
+  the generic request badge already renders and answers that type). The nav's pending-count route was already counting
+  them (it matches on `to`).
+- **Sessions starting today** were not added to the "Needs your action" count -- the Today block is where they live
+  (the ticket's proposal lists only attendance and compensation for the count).
+- **Nav**: Home + Requests are top-level for every signed-in user (not only counsellors), with My dashboard and
+  Calendar for counsellors; Requests left the username dropdown for everyone, as did the username's red dot (the badge
+  is now visible on Requests itself). From `sm` to `lg` the links get their own row under the bar instead of crowding
+  it; one `primaryLinks` list renders the desktop bar and the phone menu, so they can't drift. Labels: "Home",
+  "My dashboard", "Calendar" (`layout.nav.home`/`my_dashboard`/`calendar`; `my_calendar` removed).
+- **Dashboard page strings stay English**: `Pages/Counsellor/Dashboard.vue` was never moved to translations; the new
+  block follows the page rather than half-converting it. Only the nav labels (in the enforced layout) are in `lang/`.
+- **Seed**: `SessionStatusBarDemoSeeder` already gave `status_bar_counsellor` two live sessions today; it now also
+  seeds "Status Bar Later Session" (pending, +2h) so Open is QA-able. Attendance-to-mark and compensation offers reuse
+  the existing `michael_chen` and `org_demo_counsellor` seeds.
+
+## SCRUM-516 (UI-7) -- chat page full height, one accessible message box (2026-12-13)
+
+- **The composer presents, the pages keep the pipeline.** `ChatComposer.vue` takes the message text (`v-model`),
+  `replying`, `editing`, `files`, `canSend`, `readOnly`, `loading`, and emits `send` / `cancel-reply` / `cancel-edit` /
+  `remove-file` / `attach`. `useMessage()`, the hidden file input and `MediaCapture` stay in each page, unchanged, so the
+  file/voice/camera uploads run exactly as before. Therapy-only bits (typing labels, "filtered by", the confidential
+  checkbox) come in through `#status` / `#options` slots.
+- **The help button lives in the message bar on chat pages** instead of floating. Moving or shrinking a fixed button
+  can't be guaranteed clear of a full-height chat at every size, so the chat pages render `HelpNowInlineButton` at the
+  start of the bar and `HelpNowRoot` hides its floating one while any inline one is mounted (a counter on
+  `useHelpNow`). The bar is always there in chat mode (read-only and loading included), so the button never vanishes.
+- **Full height = `AuthenticatedLayout` `fill` prop** (`100dvh`, no footer, slimmer header), not while the phone menu
+  is open (it can be taller than the screen). The therapy chat page fills only while a session is going; without one
+  it stays the sessions/topics browser as a normal page. A `min-h` on the message box keeps it usable when the video
+  panel or an expanded notes panel takes room; then (only then) the column scrolls too.
+- **Enter sends everywhere, phones included**, as the ticket says. On a phone's on-screen keyboard there is no Shift,
+  so a new line isn't possible there; flagged as a follow-up candidate (Enter = new line on coarse pointers).
+- **Escape cancels an edit or a reply** (not asked for; costs nothing, and pairs with the visible cancel buttons).
+- **Send is always shown, disabled when empty** (was hidden), so it is discoverable and its place doesn't jump.
+- **Message actions by keyboard**: a "Message options" (⋯) button per message opens the existing actions dialog, so
+  reply/edit are reachable without a double-click. MessageBadge's delete/confirm code is untouched (SCRUM-538's).
+- **Session notes moved above the messages** (they were under the composer), so the box can be the last thing.
+- **Loading**: the box hides only while the first page of messages loads (it used to hide during every fetch, older
+  pages included) -- sending during the first load could be wiped by that load's reset.
+
+## SCRUM-530 / SCRUM-534 (P2 / P6) -- "Your payments" and a guardian's read-only view of a ward's payments (2026-12-13)
+
+- **Organisation-paid rows are listed, without amounts** (the user's decision recorded in SCRUM-529's log).
+  `GetUserTransactionHistoryAction` no longer drops `organization_id` rows. `PaymentHistoryRowResource` gives them
+  `paidByOrganization: true`, `amount`/`currency` null, and refunds without amounts, because a refund's amount would
+  reveal the charge. The resource fails closed: only `OrganizationFinancedTransactionResource` overrides
+  `showsOrganizationAmounts()`.
+- **The organisation rule is the data export's, `organization_id` set, as asked.** Known edge (SCRUM-420): a group's
+  "my organisation pays" checkout charges the member's own card but also carries `organization_id`. The member sees
+  that row as "Paid by your organisation" with no amount, exactly as in their export. This is conservative: nothing
+  leaks, the row is just less informative. Revisit with a reference-prefix test (as `ResolveTherapySponsorAction` does)
+  if members ask.
+- **SCRUM-368 loosened for payment history only (the user's decision, 2026-12-12).** An active guardian
+  (`Guardianship::scopeActive()`) of a ward under 18 sees the ward's payments: date, amount, status, refund status and
+  amount, safe label, reference. They never see therapy, session or group names, messages, the story, notes or a
+  refund's reason. The view is read-only, and the routes answer GET only.
+- **Every guardian refusal is the same 404**, so an id can't be probed: not your ward, an adult now, guardianship ended
+  or not counting, the viewer's own id, a deleted or missing account. The controller turns the action's 403 into a 404;
+  route-model binding already gives a 404 for a missing or soft-deleted user. Authorization stays in the action.
+- **The ward's name is shown on the guardian page.** The guardian already sees it in their guardianship list.
+- **Guardian hub link.** "Payments" sits on each ward's row in Profile, Guardianship (`GuardianshipSection`), the only
+  place guardians see their wards today. `GuardianshipResource` sends `paymentsVisible` (ward exists and is under 18)
+  as a hint for showing the link. It doesn't reflect a paused guardianship: SCRUM-439 keeps a guardian's suspension
+  unrevealed, and the page itself refuses.
+- **Account menu: one entry, "Your Payments", in both renderings of the menu.** That is the desktop dropdown and the
+  phone menu (`ResponsiveNavLink`). Without the second, phones couldn't reach it. Shown to every signed-in user;
+  counsellors are clients too.
+- **Therapy page link.** "See all your payments" under the payment section, for the therapy's client or a group member
+  (`computedIsParticipant && !computedIsCounsellor`), not the counsellor.
+- **Cards at every width**, with a short grid inside from `sm` up, rather than a separate desktop table. The ticket
+  allowed either, and one markup keeps a single source.
+- **Filters are server visits** (`?from&to&status&page`). Bad ones redirect to the page without filters, with field
+  errors, rather than "back" to the same bad URL (`ShowPaymentHistoryRequest::getRedirectUrl`). The DTO is built from
+  validated input only; `user` and `subject` are set server-side.
+- **Seed data.** `PaymentHistoryDemoSeeder` (new accounts `payment_history_demo_*`) rather than extending
+  `refund_demo_client`, which has no failed, abandoned or organisation-paid rows and is used by other QA docs.
+
+## SCRUM-517 (UI-8) -- therapy and session forms: field fixes, one form per create/edit pair (2026-12-13)
+
+- **Two commits, as the ticket asked.** The field fixes (Payment Type error key, label/id pairs, currency label,
+  `select-none`) landed first on the old components. The merge came second.
+- **Create forms never showed a field error.** A Laravel 422 has a `message` as well as `errors`, and both create
+  therapy forms checked `message` first. A server error therefore only ever appeared as an alert. The fix checks
+  field errors first, and also went into the first commit, because acceptance item 1 ("shows under Payment Type in
+  create") can't pass without it. Refusals have no `errors` (`FailureResponse`), so they still show their own message.
+- **One component per entity, `mode` prop.** The modes are `create` and `edit`, fixed per instance. Individual and
+  group therapy stay two components: they are two entities with different fields.
+  - Names: the create-side files that had no prefix keep their names (`IndividualTherapyFormModal`,
+    `GroupTherapyFormModal`). The rest are new: `SessionFormModal`, `DiscussionFormModal`, `TopicFormModal`,
+    `PostFormModal`.
+  - Deleted: all eight twins and `Composables/useTherapyFormValidation.js`. Its checks moved to the pure
+    `Support/therapyForm.js`, with Node tests.
+- **`useForm` everywhere, endpoints unchanged.** Several endpoints are JSON (`api.*`), and an Inertia visit can't
+  read a JSON reply. Those forms keep `useForm` for state and errors and submit through axios with
+  `Support/formSubmit.js` `sendForm()`, which mirrors `form.post()`: busy flag, errors cleared, and a 422's errors
+  set on the form. The Inertia endpoints (therapy edit, session create) still use `form.patch`/`form.post`.
+- **Events.** The therapy forms keep `successful`/`closeModal`, because their callers and the injected
+  `onCreatedNewTherapy`/`onCreatedNewGroupTherapy` didn't need to change. The session, discussion, topic and post
+  forms each had two pairs of names (`onSuccess`/`onUpdate`, `created`/`updated`, `close`/`closeModal`), now `saved`
+  and `close`. Every caller was updated, and each does exactly what it did before.
+- **Locks preserved exactly** (`lockedAfterFirstSession`): after a held session, an edit hides the session type,
+  the maximum sessions and the payment details. Payment Type stays visible, as before. The server refuses changing
+  it, and a new Pest test pins that.
+  - The create-only fields are never sent by an edit: `strictPaymentGate`, and for groups also
+    `allowFreeHistoricalAccess`. Their own routes authorize them. The old edit forms didn't send them either.
+- **Small consistency changes made while merging** (each one the safer of the two old behaviours):
+  - **Group in-person rule.** The group edit form now applies the under-18 in-person rule (`inPersonLocked`) the
+    other three forms already had. The server refuses it either way.
+  - **Group in-person amount.** The group form now shows and sends In-person Amount on create as well as edit, and
+    defaults it to the amount the way the individual form does.
+    - Create: `CreateGroupTherapyRequest` requires it for PAID + per session + in-person, and the old create form
+      had no field for it, so that combination always failed.
+    - Edit: the old edit form showed the field but never sent it (`inPersonAmount` wasn't in its `useForm`
+      defaults).
+  - **Earnings sharing.** The group earnings-share fields show on create only. The old edit form wrapped them in a
+    bare `<template>`, so they never rendered.
+  - **Session create error key.** The type error is read from `errors.type` (it read `errors.sessionType`, a key
+    that doesn't exist).
+  - **Discussion edit refusals.** A discussion edit refusal (a 422 with only a message) now shows its message. Before,
+    it showed nothing.
+  - **Message wording.** The topic edit's "Name is required for a session." now says "topic", and the discussion's
+    says "discussion".
+- **Footer submit.** Submit and Cancel moved into the Modal footer (`form="<id>"`, the documented Modal pattern), so
+  they stay on screen at 390px. Field ids come from `useId()`, because several edit forms can be mounted on one page
+  (one per session, discussion or topic badge).
+- **English kept.** These forms were English and don't import the translations. Moving all of their text into
+  `lang/` is a separate slice. The few new words ("Currency", "cancel") follow the forms' own convention.
+- **Not done.** The inputs inside shared sub-components (`ProfileCaseSection`, `OpenToOffersFields`,
+  `InPersonPlacePicker`, `TopicSection`, `SessionSection`) were not audited for label/id pairs. They are separate
+  components used elsewhere too, and out of this ticket's file list.
+
+## SCRUM-538 (UI-4b) -- the remaining "are you sure" dialogs on ConfirmDialog (2026-12-13)
+
+- **Scope went past the ticket's list, on purpose.** Acceptance asks for *no* hand-rolled confirmation left in
+  `resources/js`, so besides the listed ones (therapy delete, LinkComponent, CommentBadge, PostComponent, AdminHowTo,
+  AdminUsers, Counsellors, "delete for me", "abandon discussion", Payouts' commission-free end/delete) the search
+  turned up and converted: account delete (DeleteUserForm), counsellor-account delete, journal deletes, removing a
+  ward, testimonial delete, clearing pricing, 1:1 video-consent revoke, group video-consent withdraw, live-call
+  recording withdraw, the recordings list delete, the in-person no-show close, join-link revoke, withdrawing an org
+  application, the help chat's end/invite, and the admin emergency-number remove, therapy delete, help-request
+  close/invite, and the recognition page's fee-waiver end/delete. `tests/js/confirmDialogs.test.mjs` now keeps it so.
+- **Therapy delete (after SCRUM-515) was already on ConfirmDialog**; only its failure went to a toast. Delete, end and
+  leave now show their failure in the (still open) dialog (`therapyDialogError`, cleared when another dialog opens).
+- **Not converted: the recognition page's approve / skip / add step.** It is a small form (the optional fee waiver,
+  validated before the confirm button enables) inside the row, not a yes/no question; skip and add share that panel.
+  Moving it into a dialog is a redesign of that page, not a swap -- left for a follow-up if wanted.
+- **Password-gated deletes keep their password field inside the dialog's slot** (account delete, counsellor-account
+  delete): a wrong password shows under the field, a refusal (`errors.alert`) as the dialog's error.
+- **"Invite to a regular therapy" (help chat, admin help requests) uses `variant="primary"`**: it loses nothing, though
+  it can't be taken back. Every other converted confirm is danger.
+- **Admin pages stay English** (as SCRUM-513's admin dialogs and the raw-text lint's admin exemption); non-admin
+  components that already used `t()` got their copy in lang (`profile`, `counsellors`, `therapy`), and the three shared
+  pieces without translations yet (comment, post, link) got `ui.confirm_actions.*`. Old "Are you sure ..." lines were
+  reworded to a title plus one sentence; keys left unused by the swap (`profile.delete.password`,
+  `profile.guardianship.removing`, `profile.testimonials.deleting`, `counsellors.profile.delete.deleting`/
+  `password_placeholder`, `video.recording.withdraw.busy`) were removed.
+- **Bug fixed in `inertiaAsPromise`**: with the router and `method: 'delete'` (or `get`), the options -- callbacks
+  included -- were passed as the visit's data, so the promise only settled via the generic fallback. New
+  `routerVisitArgs()` in `Support/confirm.js`, tested. `CLOSED` also resets `reasonMax`, so one dialog's limit (the
+  help-request close note, 300) doesn't carry into the next.
+- **Focus return** is ConfirmDialog's (useFocusTrap): openers that were `<div @click>` (LinkComponent's actions) became
+  real buttons, and LinkComponent hides its actions with `v-show` rather than `v-if` while busy, so the opener survives a
+  failed attempt. Where the opener goes with a deleted row, the existing behaviour (focus to the dialog beneath or the
+  heading) stays.
+- `useAppLink().deleteLink` (toast on failure) was removed: LinkComponent was its only caller and now makes the request
+  itself so the failure can stay in the dialog.
+
+## SCRUM-519 (UI-10) -- organisation dead ends: create, propose terms, end a membership or affiliation (2026-12-13)
+
+- **No Laravel Policy class**: the app has no `app/Policies`; authorization is Ensure* actions called from the service
+  (as every other organisation write). New `EnsureUserCanEndOrganizationAffiliationAction` (owners and admins -- the
+  ticket's "only org owners and admins"; plain admins included, like billing and terms). A missing id gets the same 403
+  as a forbidden one (SCRUM-170's no-enumeration rule), unlike the older billing-config route's 404.
+- **Nothing blocks ending** except it having already ended (422). Checked the side effects instead: every coverage
+  path (retainer cover, sponsored badge, org card charge) reads an ACTIVE membership/affiliation, so ending stops
+  future cover by itself; past charges, earnings and retainer invoice lines stay (the organisation used them). Ending
+  mid-therapy is the organisation's call; the person is told their therapies carry on and paid sessions become theirs.
+  A pending compensation negotiation is closed as inconsequential (as DeleteCounsellorAction does), since accepting it
+  would fail anyway. Proposing terms on an ended affiliation is now refused (422).
+- **Ending is recorded on the row** (`ended_at`, `ended_by_id`, `end_reason`; no FK on the admin id, as the SCRUM-513
+  lift columns), so the list can say when, and the reason survives in the notification center.
+- **Re-joining re-opens the same row** (the unique pair forbids a second): `CreateOrganizationMemberAction` makes an
+  ended membership active again (last billing still applies; guardians of a minor are told again, as on joining);
+  `CreateOrganizationCounsellorAffiliationAction` puts an ended affiliation back to PENDING, so new terms are agreed
+  first. Its old comment had left exactly this to "whichever ticket introduces the ended transition".
+- **Notifications are always sent** (not in a switchable category): they change who pays for someone's care. Database
+  + mail (with a verified email), as the other organisation notifications; no broadcast (none of them broadcast).
+- **The terms dialog is the existing CompensationCounterOfferModal**, taught to propose (`affiliation` prop) as well as
+  counter (`request`). It gained the negotiated-rate amount field: the server has always required it for a
+  NEGOTIATED_RATE basis, so that option could never be submitted before. Row state "awaiting the organisation" (a
+  counsellor's counter) points to Requests rather than offering a second proposal (one negotiation at a time).
+- **Create form scope**: the ticket's fields (name, provider/consumer, legal name, registration number); description,
+  email and phone stay in "edit profile". A page form now redirects to the new dashboard with a `successAlert`; a JSON
+  caller still gets the JSON.
+- **Counsellors and Members tables** moved to the AdminTable/AdminRow/AdminCell layout (stacked on phones) because the
+  new action buttons would otherwise overflow at 390px; their dialogs got Cancel. Strings of the files touched moved to
+  a new `lang/en/organizations.php` group.
+- **Seed**: a self-contained "Lifecycle Demo Collective" (`OrganizationLifecycleDemoSeeder`) rather than more rows on
+  "Org Demo Wellness Collective", so ending things in QA can't break the older organisation demos' documented states.
+- **The end record is not an audit trail**: it lives on the row and is cleared when the person re-joins (or the
+  counsellor is invited again), so the previous ending's who/when/why is not kept -- the notification center copy is all
+  that survives. Follow-up ticket if an audit trail of endings is wanted.
+- **Review fix (SCRUM-508 wave 2)**: `EnsureUserCanEndOrganizationAffiliationAction` duplicated
+  `EnsureUserIsOrganizationAdminAction` and was removed; the service now calls the existing action with an
+  `OrganizationDTO` built from the row's organisation (same 403 for a missing row, a 401 only if ever reached
+  signed out). The migration was renamed to `2026_12_24_000000_...` -- its first timestamp collided with SCRUM-470's
+  `2026_12_13_100000` and sat before already-run develop migrations.
+
+## SCRUM-520 (UI-11) -- organisation pages on phones, a way out of billing suspension, readable statuses (2026-12-13)
+
+- **Gutters and the "edit profile" button were already fixed** by SCRUM-511 (every organisation page has `px-4`
+  below 640px; the button is in the header's flex row, not absolutely positioned). Checked at the cited lines and
+  kept; the button only gained `shrink-0`, and the organisation's name became the page's `h1`.
+- **No "Retry now" for organisations.** The only retry of a failed retainer invoice and the suspension lift are
+  platform-admin actions (SCRUM-245 / SCRUM-513), and the ticket says not to expose those. The banner instead links to
+  Payment Method and says the team retries and lifts once told (Contact Us). Nothing tells admins automatically when a
+  suspended organisation replaces its card -- worth a follow-up ticket (notify admins from
+  CaptureOrganizationPaymentInstrumentAction when the organisation is suspended), not built here.
+- **Statuses**: mapped in `Support/organizationStatus.js` to codes the pages word with literal `t()` calls (the i18n
+  key check forbids dynamic keys); an unexpected value reads "Unknown", never a raw enum. Payout `null` (no earning, or no payout
+  of it yet) reads "Not paid out yet", which holds either way. Billing modes are explained in the members list and, for the chosen mode, in the billing dialog.
+- **Reflow**: both Reconciliation tables reuse the admin area's AdminTable/AdminRow/AdminCell (the pattern the ticket
+  names) rather than a copy; an invoice's sessions are a full-width row under it, a list (not a nested table) so it
+  reads on a phone. The expand control is a `<button aria-expanded aria-controls>` with "show sessions (N)".
+- **Browse lists**: merged into one `BrowseOrganizationsSection` (`as="counsellor" | "member"`) -- they were near
+  copies, which is how both ended up titled "Browse Organizations". Search is server-side (`?search=` on
+  `organizations.index`, name only, `whereContains`, max 100) because the lists are paginated; typed with a 300ms delay,
+  only the latest answer shown. The member list still drops organisations with self-apply off client-side, as before.
+- **Titles**: "Organizations I Counsel With" (was a second "My Organizations"); "Find an Organization to Counsel With" /
+  "Find an Organization to Join as a Member".
+- **Dialogs**: Edit profile and Add an Admin got a footer with Cancel beside the action (the rest came with SCRUM-519);
+  none closes while saving.
+- **Translations**: the fully worded organisation files are added to the raw-text lint's ENFORCED list. Older files
+  only touched lightly (UpdateOrganizationForm, AdminsSection, MyAffiliationsSection) stay English, unimported, as
+  before.
+
+## SCRUM-508 -- one picker for attaching cases, languages, religions, professions, topics and sessions (2026-12-13)
+
+- **One component, configured by `kind`.** `PreferencePicker` takes `kind` (cases | languages | religions |
+  professions | topics | sessions). The kind picks the words (`ui.picker.kinds.*`, with literal `t()` keys because
+  the key check forbids dynamic ones) and the default lookup route (`Support/preferencePicker.js`). Two more props
+  cover the other uses: `lookupParams` (a therapy's topics and sessions need `{ therapyId }`, the same endpoints and
+  params as the old TopicSection/SessionSection), and `options` (a fixed list searched locally, for a session's cases,
+  which come from its therapy's).
+- **Max follows the server.** It stays 20 on the Preferences page (`PreferenceRanking::MAX_PER_KIND`). Therapy cases,
+  counsellor cases/languages/religions, session cases/topics and topic sessions have no server limit, so the picker
+  has none there and shows "N chosen". The profession is a single `professionId`, so its max is 1, and choosing
+  another replaces it rather than being blocked.
+- **"Add a ..." is one dialog** (`AddPreferenceItemModal`), replacing the four Create*Modal copies. It posts the kind's
+  detail field (`description` for cases and professions, `about` for languages and religions). `addedbyType`/`addedbyId`
+  are sent only from the counsellor's dialogs (as that Counsellor, as before). The therapy forms used to send
+  `User` + the signed-in user's id, which is exactly the server's default, so they now send nothing. A refusal shows
+  inside the dialog. `canAdd` now defaults to false, so a picker offers adding only where its caller asks for it
+  (never for topics or sessions).
+- **Backend change, kept small: an empty list clears a counsellor's preferences.** `UpdateCounsellorAction` ignored an
+  empty `selectedCases`/`selectedLanguages`/`selectedReligions`, so the new "Remove" on a counsellor's last language
+  saved nothing. It now syncs any list that's sent (`! is_null`). The preferences dialog always sends all three. The
+  other counsellor dialogs never send these keys, so they're unaffected. Pest:
+  `CounsellorPreferencesUpdateTest`, including someone else trying it.
+- **Not changed: clearing a profession.** `professionId` null still means "unchanged". The contact, images and pricing
+  dialogs post to the same route without it, so it can't mean "clear". Removing your profession and saving keeps the
+  saved one. That's said in a code comment, and the button stays disabled for that change alone.
+- **Counsellor dialogs' "changed" logic was inverted** (it enabled Update when the lists were the same). It now
+  compares ids with `sameIds`. The "nothing to update" alert is replaced by the disabled button. A server refusal
+  (`errors.alert`) now shows in the dialog. Before, nothing showed it.
+- **Pickers load only when their dialog opens** (`v-if="show"`). Each session/topic badge mounts its own edit form, so
+  loading on mount would have fired one lookup per badge. The `loadedTopics`/`loadedSessions` preload props, which
+  were threaded TherapyComponent → TherapyFilterItem → badges → forms, were removed because nothing reads them. The
+  counsellor page's `loadedCases`/`loadedLanguages`/`loadedReligions`/`loadedProfessions` are still sent by
+  `CounsellorService` and still declared on the page, but no longer passed down. Dropping them server-side is a small
+  follow-up, left out to keep backend changes to the one above.
+- **No topic picker on a group session's form.** Topics are 1:1-only (SCRUM-379). An edit isn't told the therapy type,
+  so `SessionFormModal` treats a therapy with `maxUsers` (only the group resources have it), a `forType` of group, or
+  `therapyType` 'group' as a group.
+- **Read-only views** (`TopicModal`, `SessionModal`) already showed attached items as plain cards. They only lost a
+  dead `PreferenceItem` import and were otherwise left alone.
+- **Out of scope, noted:** `DiscussionFormModal`'s single-session choice (SessionBadge cards in a sideways-scrolling
+  row) is a different control (one session, not a set) and wasn't part of this request. It's a candidate for the
+  same treatment later.
+- **Seed:** "Chat Demo Individual Therapy" gets two cases and two topics, so the session and topic forms' pickers can be
+  tried without setup.
+- **Review fix: the counsellor's lists are validated like the Preferences page's.** `UpdateCounsellorRequest` now
+  checks each item of `selectedCases`/`selectedLanguages`/`selectedReligions` (`integer`, `distinct`, `exists`, as
+  `PreferenceController::set()` does, but with no max because the counsellor fields have none). An unknown id is a 422
+  under that field (`selectedCases.0`) and nothing is saved. `EnsureDataValidityAction` only checked that the items
+  were ids, which the rules now cover, so it was deleted. Review fix 2 adds a Pest test for the `addedby` guard on the
+  four create routes: naming another counsellor is a 422, and your own counsellor profile works. Review fix 3 makes the
+  session form take the group/individual type from its callers (`therapyType`, passed through
+  BaseTherapyLayout → TherapyRecentSections → SessionBadge) instead of guessing from `maxUsers`.
+- **Review fix: the unused `loaded*` props are gone.** `CounsellorService::getCounsellorData()` no longer sends
+  `loadedCases`/`loadedLanguages`/`loadedReligions`/`loadedProfessions`, and the counsellor page no longer declares
+  them (no test asserted them). The picker now has one always-mounted polite live region. It announces loading, a load
+  failure, whether a newly added item was chosen or left out at the limit, and why a blocked chip can't be chosen.
+  Blocked chips use `aria-disabled` so they stay focusable. A non-paginated lookup body counts as "nothing to choose"
+  (`readLookupPage`). The remove button is 32px, and a hint under the profession picker says it can be changed but not
+  removed.
+
 ## SCRUM-537 -- composer.lock refresh clears all 77 advisories; Symfony held on 7.4 LTS; audit gate in CI (2026-12-13)
 
 - **Refresh, not upgrade.** `composer update` in the PHP 8.4 image, inside the existing `composer.json` constraints

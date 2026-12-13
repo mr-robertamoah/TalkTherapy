@@ -10,6 +10,7 @@
         <SessionBadge
           :session="item"
           :therapy="therapy"
+          :therapy-type="therapyType"
           :listen="false"
           @on-update="(item) => $emit('on-update', item)"
           @on-delete="(item) => $emit('on-delete', item)"
@@ -52,6 +53,7 @@ defineProps({
   recentSessions: { default: () => [] },
   recentTopics: { default: () => [] },
   therapy: { default: null },
+  therapyType: { type: String, default: 'individual' },
 })
 
 defineEmits(['on-update', 'on-delete'])
