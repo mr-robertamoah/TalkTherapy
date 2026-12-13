@@ -17689,3 +17689,31 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   a new `lang/en/organizations.php` group.
 - **Seed**: a self-contained "Lifecycle Demo Collective" (`OrganizationLifecycleDemoSeeder`) rather than more rows on
   "Org Demo Wellness Collective", so ending things in QA can't break the older organisation demos' documented states.
+
+## SCRUM-520 (UI-11) -- organisation pages on phones, a way out of billing suspension, readable statuses (2026-12-13)
+
+- **Gutters and the "edit profile" button were already fixed** by SCRUM-511 (every organisation page has `px-4`
+  below 640px; the button is in the header's flex row, not absolutely positioned). Checked at the cited lines and
+  kept; the button only gained `shrink-0`, and the organisation's name became the page's `h1`.
+- **No "Retry now" for organisations.** The only retry of a failed retainer invoice and the suspension lift are
+  platform-admin actions (SCRUM-245 / SCRUM-513), and the ticket says not to expose those. The banner instead links to
+  Payment Method and says the team retries and lifts once told (Contact Us). Nothing tells admins automatically when a
+  suspended organisation replaces its card -- worth a follow-up ticket (notify admins from
+  CaptureOrganizationPaymentInstrumentAction when the organisation is suspended), not built here.
+- **Statuses**: mapped in `Support/organizationStatus.js` to codes the pages word with literal `t()` calls (the i18n
+  key check forbids dynamic keys); an unexpected value reads "Unknown", never a raw enum. Payout `null` (no earning, or no payout
+  of it yet) reads "Not paid out yet", which holds either way. Billing modes are explained in the members list and, for the chosen mode, in the billing dialog.
+- **Reflow**: both Reconciliation tables reuse the admin area's AdminTable/AdminRow/AdminCell (the pattern the ticket
+  names) rather than a copy; an invoice's sessions are a full-width row under it, a list (not a nested table) so it
+  reads on a phone. The expand control is a `<button aria-expanded aria-controls>` with "show sessions (N)".
+- **Browse lists**: merged into one `BrowseOrganizationsSection` (`as="counsellor" | "member"`) -- they were near
+  copies, which is how both ended up titled "Browse Organizations". Search is server-side (`?search=` on
+  `organizations.index`, name only, `whereContains`, max 100) because the lists are paginated; typed with a 300ms delay,
+  only the latest answer shown. The member list still drops organisations with self-apply off client-side, as before.
+- **Titles**: "Organizations I Counsel With" (was a second "My Organizations"); "Find an Organization to Counsel With" /
+  "Find an Organization to Join as a Member".
+- **Dialogs**: Edit profile and Add an Admin got a footer with Cancel beside the action (the rest came with SCRUM-519);
+  none closes while saving.
+- **Translations**: the fully worded organisation files are added to the raw-text lint's ENFORCED list. Older files
+  only touched lightly (UpdateOrganizationForm, AdminsSection, MyAffiliationsSection) stay English, unimported, as
+  before.

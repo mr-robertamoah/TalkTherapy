@@ -52,3 +52,33 @@ export function compensationPayload(form = {}) {
 
     return payload
 }
+
+// SCRUM-520: the reconciliation page's statuses, as words rather than enum names. Each maps the server's value to a
+// code the page words (a label and a one-line explanation); anything unexpected is `unknown`, never a raw enum.
+
+// A pay-per-use charge to the organisation's card (TransactionStatusEnum).
+export function transactionStatus(status) {
+    return { PENDING: 'pending', SUCCESS: 'paid', FAILED: 'failed', ABANDONED: 'abandoned' }[status] ?? 'unknown'
+}
+
+// Where the counsellor's share of a charge is (OrganizationFinancedTransactionResource's payoutStatus: a
+// CounsellorPayoutStatusEnum value, MIXED when its counsellors differ, or null when no payout has been made for it yet).
+export function payoutStatus(status) {
+    if (status == null) return 'not_paid_out'
+
+    return { PENDING: 'starting', PROCESSING: 'in_progress', SUCCEEDED: 'paid_out', FAILED: 'failed', MIXED: 'partly' }[status] ?? 'unknown'
+}
+
+// A retainer invoice (OrganizationInvoiceStatusEnum).
+export function invoiceStatus(status) {
+    return { OPEN: 'open', PENDING: 'charging', SETTLED: 'paid', FAILED: 'failed' }[status] ?? 'unknown'
+}
+
+// A member's billing (OrganizationMemberBillingModeEnum, with `per` for pay per use): none | retainer |
+// pay_per_use_therapy | pay_per_use_session.
+export function billingMode(config) {
+    if (!config?.mode) return 'none'
+    if (config.mode === 'RETAINER') return 'retainer'
+
+    return config.per === 'PER_SESSION' ? 'pay_per_use_session' : 'pay_per_use_therapy'
+}

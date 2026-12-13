@@ -17,7 +17,7 @@ import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import useConfirm from '@/Composables/useConfirm';
 import useErrorHandler from '@/Composables/useErrorHandler';
 import useFormat from '@/Composables/useFormat';
-import { membershipState } from '@/Support/organizationStatus';
+import { billingMode, membershipState } from '@/Support/organizationStatus';
 import { t } from '@/Support/i18n';
 
 const props = defineProps({
@@ -65,12 +65,15 @@ function statusLabel(member) {
     return membershipState(member).status === 'active' ? t('organizations.members.status.active') : t('organizations.members.status.ended')
 }
 
-function billingSummary(member) {
-    const billingConfig = member.billingConfig
-    if (!billingConfig) return t('organizations.members.billing.none')
-    if (billingConfig.mode === 'RETAINER') return t('organizations.members.billing.retainer')
-    return billingConfig.per === 'PER_THERAPY' ? t('organizations.members.billing.pay_per_use_therapy') : t('organizations.members.billing.pay_per_use_session')
+// SCRUM-520: billing as words, each with one line on what it means for the organisation.
+const BILLING = {
+    none: () => [t('organizations.members.billing.none'), t('organizations.members.billing.none_help')],
+    retainer: () => [t('organizations.members.billing.retainer'), t('organizations.members.billing.retainer_help')],
+    pay_per_use_therapy: () => [t('organizations.members.billing.pay_per_use_therapy'), t('organizations.members.billing.pay_per_use_therapy_help')],
+    pay_per_use_session: () => [t('organizations.members.billing.pay_per_use_session'), t('organizations.members.billing.pay_per_use_session_help')],
 }
+
+const billingWords = (config) => BILLING[billingMode(config)]()
 
 async function goToPage(url) {
     if (!url) return
@@ -188,7 +191,10 @@ function askEnd(member) {
                     <div>{{ statusLabel(member) }}</div>
                     <div v-if="member.endedAt" class="mt-1 text-xs text-gray-500">{{ t('organizations.members.ended_on', { date: formatDate(member.endedAt) }) }}</div>
                 </AdminCell>
-                <AdminCell :label="t('organizations.members.column_billing')">{{ billingSummary(member) }}</AdminCell>
+                <AdminCell :label="t('organizations.members.column_billing')">
+                    <div>{{ billingWords(member.billingConfig)[0] }}</div>
+                    <div class="mt-1 text-xs text-gray-600">{{ billingWords(member.billingConfig)[1] }}</div>
+                </AdminCell>
                 <AdminCell actions>
                     <SecondaryButton
                         v-if="membershipState(member).canEditBilling"
@@ -239,10 +245,11 @@ function askEnd(member) {
         <form v-if="billingConfigMember" id="billing-config-form" class="space-y-4" @submit.prevent="saveBillingConfig">
             <div>
                 <InputLabel for="mode" :value="t('organizations.members.billing.mode')" />
-                <select id="mode" v-model="billingForm.mode" class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm">
+                <select id="mode" v-model="billingForm.mode" aria-describedby="billing-mode-help" class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm">
                     <option value="RETAINER">{{ t('organizations.members.billing.retainer') }}</option>
                     <option value="PAY_PER_USE">{{ t('organizations.members.billing.pay_per_use') }}</option>
                 </select>
+                <p id="billing-mode-help" class="mt-1 text-xs text-gray-600">{{ billingWords(billingForm)[1] }}</p>
                 <InputError class="mt-2" :message="billingErrors.mode" />
             </div>
 

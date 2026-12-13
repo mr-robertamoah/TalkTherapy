@@ -62,7 +62,8 @@ defineExpose({ reload })
 </script>
 
 <template>
-    <PageSection title="My Organizations">
+    <!-- SCRUM-520: not "My Organizations" -- that's the page's own heading. -->
+    <PageSection title="Organizations I Counsel With">
         <div v-if="!affiliations.length" class="text-center py-8 text-gray-500">You're not affiliated with any organization yet.</div>
 
         <div v-else class="overflow-x-auto">

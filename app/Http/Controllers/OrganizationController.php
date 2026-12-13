@@ -31,11 +31,17 @@ class OrganizationController extends Controller
     // OrganizationDirectoryResource and GetOrganizationDirectoryAction's own comments.
     public function index(Request $request)
     {
+        // SCRUM-520: ?search= narrows the browse lists by name. Outside the try, so a too-long one is the field's own
+        // 422, not a generic failure.
+        $validated = $request->validate(['search' => ['nullable', 'string', 'max:100']]);
+        $search = trim((string) ($validated['search'] ?? ''));
+
         try {
             $organizations = OrganizationService::new()->getOrganizationDirectory(
                 GetOrganizationDirectoryDTO::new()->fromArray([
                     'isProvider' => $request->has('isProvider') ? $request->boolean('isProvider') : null,
                     'isConsumer' => $request->has('isConsumer') ? $request->boolean('isConsumer') : null,
+                    'search' => $search === '' ? null : $search,
                 ])
             );
 

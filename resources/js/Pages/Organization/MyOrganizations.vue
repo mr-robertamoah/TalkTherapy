@@ -5,11 +5,11 @@ import Alert from '@/Components/Alert.vue';
 import useAlert from '@/Composables/useAlert';
 import MyAffiliationsSection from './Partials/MyAffiliationsSection.vue';
 import MyOrganizationRequestQueueSection from './Partials/MyOrganizationRequestQueueSection.vue';
-import BrowseProviderOrganizationsSection from './Partials/BrowseProviderOrganizationsSection.vue';
-import BrowseConsumerOrganizationsSection from './Partials/BrowseConsumerOrganizationsSection.vue';
+import BrowseOrganizationsSection from './Partials/BrowseOrganizationsSection.vue';
 import MyMembershipsSection from './Partials/MyMembershipsSection.vue';
 import MyPendingApplicationsSection from './Partials/MyPendingApplicationsSection.vue';
 import MyAdministeredOrganizationsSection from './Partials/MyAdministeredOrganizationsSection.vue';
+import { t } from '@/Support/i18n';
 
 defineProps({
     // null for a user with no Counsellor account (SCRUM-168) -- the counsellor-only sections
@@ -50,12 +50,12 @@ function onChildAlert(alert) {
 </script>
 
 <template>
-    <Head title="My Organizations" />
+    <Head :title="t('organizations.mine.title')" />
 
     <AuthenticatedLayout>
         <div class="pt-4 pb-12">
             <div class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8">
-                <div class="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">My Organizations</div>
+                <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">{{ t('organizations.mine.title') }}</h1>
                 <div class="w-16 h-1 bg-blue-600 mb-6"></div>
             </div>
 
@@ -77,7 +77,8 @@ function onChildAlert(alert) {
             </div>
 
             <div v-if="affiliations" class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8 mt-8">
-                <BrowseProviderOrganizationsSection
+                <BrowseOrganizationsSection
+                    as="counsellor"
                     @alert="onChildAlert"
                     @applied="() => $refs.requestQueueSection?.reload()"
                 />
@@ -94,7 +95,7 @@ function onChildAlert(alert) {
             <!-- Always shown (SCRUM-169/TT-6.5c2): any user can self-apply as a plain member,
                  independent of having a Counsellor account, unlike the provider-side section above. -->
             <div class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8 mt-8">
-                <BrowseConsumerOrganizationsSection @alert="onChildAlert" @applied="() => $refs.pendingApplicationsSection?.reload()" />
+                <BrowseOrganizationsSection as="member" @alert="onChildAlert" @applied="() => $refs.pendingApplicationsSection?.reload()" />
             </div>
         </div>
     </AuthenticatedLayout>
