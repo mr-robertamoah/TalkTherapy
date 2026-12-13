@@ -3,8 +3,11 @@
 namespace App\Actions\Session;
 
 use App\Actions\Action;
+use App\Actions\Transaction\EnsureStrictPaymentGateSatisfiedAction;
 use App\Enums\SessionStatusEnum;
 use App\Enums\TherapyStatusEnum;
+use App\Exceptions\OrganizationBillingSuspendedException;
+use App\Exceptions\PaymentRequiredException;
 use App\Models\GroupTherapy;
 use App\Models\Session;
 use App\Models\Therapy;
@@ -26,15 +29,49 @@ class GetClientUpcomingSessionsAction extends Action
     {
         $query = $this->query($user);
 
+        $items = $query
+            ->with('for')
+            ->orderBy('start_time')
+            ->orderBy('id')
+            ->limit(self::SHOWN)
+            ->get();
+
+        $this->markPaymentLocked($items, $user);
+
         return [
             'total' => (clone $query)->count(),
-            'items' => $query
-                ->with('for')
-                ->orderBy('start_time')
-                ->orderBy('id')
-                ->limit(self::SHOWN)
-                ->get(),
+            'items' => $items,
         ];
+    }
+
+    // Security review: a therapy or group whose page the strict payment gate keeps closed to $user keeps its sessions'
+    // names closed too (a name can describe what is talked about). The row stays -- the time is theirs to know, and
+    // opening it leads to the page that asks for payment -- but ClientSessionResource drops the name. Same check, and
+    // same "the whole therapy" (PER_THERAPY) case, as EnsureUserHasAccessToTherapyAction's page load.
+    private function markPaymentLocked(Collection $items, User $user): void
+    {
+        $locked = [];
+
+        foreach ($items as $session) {
+            $for = $session->for;
+
+            if (! $for) {
+                continue;
+            }
+
+            $key = $for::class.':'.$for->id;
+
+            if (! array_key_exists($key, $locked)) {
+                try {
+                    EnsureStrictPaymentGateSatisfiedAction::new()->execute($for, $user);
+                    $locked[$key] = false;
+                } catch (PaymentRequiredException|OrganizationBillingSuspendedException) {
+                    $locked[$key] = true;
+                }
+            }
+
+            $session->paymentLocked = $locked[$key];
+        }
     }
 
     private function query(User $user): Builder

@@ -6,6 +6,7 @@ use App\Models\CounsellorPayoutAccount;
 use App\Models\User;
 use App\Notifications\CounsellorVerificationEndedNotification;
 use App\Notifications\CounsellorVerificationEndingNotification;
+use App\Notifications\CounsellorVerificationRequestRejectedNotification;
 use App\Notifications\CounsellorVerificationRevokedNotification;
 use Inertia\Testing\AssertableInertia;
 
@@ -96,4 +97,5 @@ test('the verification emails link to the settings page\'s verify form', functio
     'ending' => fn () => new CounsellorVerificationEndingNotification(now()->addDays(7), 7),
     'ended' => fn () => new CounsellorVerificationEndedNotification(now()->subDay()),
     'revoked' => fn () => new CounsellorVerificationRevokedNotification('Licence expired.'),
+    'rejected' => fn () => new CounsellorVerificationRequestRejectedNotification('Licence number missing.'),
 ]);

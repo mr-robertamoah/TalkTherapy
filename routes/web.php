@@ -104,7 +104,7 @@ Route::middleware('auth')->get('/counsellor/dashboard', CounsellorDashboardContr
 Route::middleware(['auth', 'throttle:60,1,counsellor.open_to_offers'])->get('/counsellor/open-to-offers', CounsellorOpenToOffersController::class)->name('counsellor.open_to_offers');
 Route::get('/counsellor/{counsellorId}', [CounsellorController::class, 'show'])->name('counsellor.show');
 // SCRUM-522 (UI-13): a counsellor's own settings page (profile and pricing, verification, payouts, account) -- the owner only.
-Route::middleware('auth')->get('/counsellor/{counsellorId}/settings', [CounsellorController::class, 'settings'])->name('counsellor.settings')->whereNumber('counsellorId');
+Route::middleware('auth')->get('/counsellor/{counsellorId}/settings', [CounsellorController::class, 'settings'])->name('counsellor.settings')->whereNumber('counsellorId')->middleware('throttle:60,1,counsellor.settings');
 
 Route::get('/posts/{postId}', [PostController::class, 'getPost'])->name('posts.get');
 

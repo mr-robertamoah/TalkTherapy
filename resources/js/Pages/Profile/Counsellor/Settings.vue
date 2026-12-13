@@ -41,6 +41,8 @@ watch(
         const message = Object.values(errors ?? {}).filter(Boolean).join('\n');
         if (message) showAlert({ type: 'failed', message });
     },
+    // One flashed on arrival (a refused contact-email verification link) shows too.
+    { immediate: true },
 );
 
 const sections = [

@@ -18,6 +18,7 @@ return [
     // A session's times, e.g. "10:00 – 11:00".
     'time_range' => ':start – :end',
     'in_person' => 'In person',
+    'payment_needed' => 'Session (payment needed to see the details)',
     'phase' => [
         'live' => 'Live now',
         'ready' => 'Ready to start',

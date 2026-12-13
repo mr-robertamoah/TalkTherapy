@@ -28,6 +28,7 @@ class GetOwnCounsellorForSettingsAction extends Action
             throw new CannotUpdateCounsellorException(self::NOT_YOURS, 403);
         }
 
-        return $counsellor;
+        // What the settings page's CounsellorResource reads, in one go.
+        return $counsellor->loadMissing(['pricings', 'cases', 'languages', 'religions', 'profession']);
     }
 }

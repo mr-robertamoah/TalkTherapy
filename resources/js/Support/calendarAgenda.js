@@ -2,6 +2,8 @@
 // event opens. Pure (no Vue, no date-fns), so it runs in Node tests (tests/js/calendarAgenda.test.mjs). Display only:
 // the server checks everything again. (Relative imports only: this file also runs in Node, which has no `@` alias.)
 
+import { localDayKey } from './days.js'
+
 // The type and time filters ('all' | 'individual' | 'group', 'all' | 'upcoming' | 'past'). Past = ended before now.
 export function filterCalendarSessions(sessions = [], { type = 'all', time = 'all', toDate, now = new Date() } = {}) {
     return (sessions ?? []).filter((session) => {
@@ -19,11 +21,7 @@ export function filterCalendarSessions(sessions = [], { type = 'all', time = 'al
 }
 
 // A local calendar day's key (yyyy-mm-dd, the viewer's own timezone) -- how events are bucketed into days.
-export function localDayKey(date) {
-    const pad = (n) => String(n).padStart(2, '0')
-
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-}
+export { localDayKey }
 
 // The agenda: one entry per local day that has events, in date order, each day's events by start time. `toDate` turns
 // a server time into a Date (useCalendar's toLocalDate). `start`/`end` (Dates, optional) keep only the days between

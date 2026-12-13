@@ -4,15 +4,10 @@
 // (Relative imports: this file also runs in Node, which has no `@` alias.)
 import { sessionPhase } from './sessionStatus.js'
 import { todaySessionAction, todaySessionTarget } from './todaySessions.js'
+import { localDayKey } from './days.js'
 
 // A local calendar day as YYYY-MM-DD (never toISOString(): that is the UTC day, a day off near midnight).
-export function localDayKey(value) {
-    const date = value instanceof Date ? value : new Date(value)
-    if (Number.isNaN(date.getTime())) return null
-
-    const pad = (n) => String(n).padStart(2, '0')
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
-}
+export { localDayKey }
 
 // 'today', 'tomorrow' or 'later' -- which heading a day gets. A session running since yesterday counts as today.
 export function dayKind(key, now = Date.now()) {

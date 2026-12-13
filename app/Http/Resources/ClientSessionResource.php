@@ -20,7 +20,9 @@ class ClientSessionResource extends JsonResource
     {
         return [
             'id' => $this->id,
-            'name' => $this->name,
+            // Payment still due on a strictly gated therapy: no session name (GetClientUpcomingSessionsAction).
+            'name' => $this->paymentLocked ? __('my_sessions.payment_needed') : $this->name,
+            'paymentLocked' => (bool) $this->paymentLocked,
             'type' => $this->type,
             'status' => $this->status,
             'startTime' => $this->start_time,

@@ -129,7 +129,7 @@ function clickedBecome() {
         <PrimaryButton v-if="step < 1" @click="clickedBecome" class="capitalize text-center text-nowrap">{{ buttonText }}</PrimaryButton>
         <StyledLink
             v-else-if="step == 1"
-            :href="route('counsellor.show', counsellorId)"
+            :href="route('counsellor.settings', { counsellorId, verify: 1 }) + '#verification'"
             :text="t('layout.become_counsellor.verify_link')"
             class="text-center"
         />

@@ -18218,3 +18218,12 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   short line. New keys under `guest.home.*`. The section titles everyone sees (Public Therapies, Public Group
   Therapies, Posts, and the "View All" links) use `t()`. The signed-in-only sections, the empty/loading lines and the
   page `<Head>` title were left alone for SCRUM-525 and the logged-in tickets.
+
+## SCRUM-508 wave 3 -- review fixes on the integration branch (2026-12-13)
+- **"Verify counsellor account" (become-counsellor step 1)** pointed at the public profile, which since SCRUM-522 has no verify form (a merge of 522 and 523). It now opens `counsellor.settings?verify=1#verification`, like the dashboard.
+- **My sessions and the strict payment gate** (security review): a therapy or group whose page the strict gate keeps closed to the client keeps its sessions' names closed too. The row stays (its time, and "Open" leads to the page that asks for payment), but the name reads "Session (payment needed to see the details)" and the row carries `paymentLocked`. Same check as the page load (`EnsureStrictPaymentGateSatisfiedAction`, the whole-therapy case).
+- **Counsellor rejection email** links to the settings page's verify form (like the other three verification emails) and says "counsellor settings".
+- **Rejecting a counsellor's verification** now waits for the server: a refusal (reason too long, answered in another tab) keeps the dialog open with the typed reason and the error, and the accept/reject buttons usable. `VerificationRequestModal` takes a `respondWith` function instead of emitting.
+- **The contact-email verification link** returns to the settings page (`#profile`), where those controls now are; the page shows an error flashed on arrival.
+- Smaller: one `localDayKey` (`Support/days.js`) for the calendar agenda and My sessions; the settings page loads the counsellor's pricings, cases, languages, religions and profession in one go; `counsellor.settings` is throttled like its neighbours.
+- **Left for later** (follow-ups, not bugs): one shared admin check for the three admin controllers that each have their own; a "My wards" menu entry for someone who isn't a guardian yet but has a request waiting (the hub already shows it; the menu doesn't offer it); one jump-menu component for the settings and profile pages; `calendarEventTarget` folded into `todaySessionTarget`. The format copies and the account-menu casing go into SCRUM-525.

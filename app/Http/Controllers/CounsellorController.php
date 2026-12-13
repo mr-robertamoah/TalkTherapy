@@ -40,12 +40,13 @@ class CounsellorController extends Controller
                 ])
             );
 
-            return redirect()->route('counsellor.show', ['counsellorId' => $request->route('counsellorId')]);
+            // SCRUM-522 review: the contact email's controls live on the settings page now.
+            return redirect()->to(route('counsellor.settings', ['counsellorId' => $request->route('counsellorId')]).'#profile');
         } catch (Throwable $th) {
             $status = $this->statusFor($th);
             $message = $this->messageFor($th, $status);
 
-            return redirect()->route('counsellor.show', ['counsellorId' => $request->route('counsellorId')])->withErrors(['alert' => $message]);
+            return redirect()->to(route('counsellor.settings', ['counsellorId' => $request->route('counsellorId')]).'#profile')->withErrors(['alert' => $message]);
         }
     }
 

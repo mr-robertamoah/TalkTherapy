@@ -13,6 +13,7 @@ use App\Models\Guardianship;
 use App\Models\Request;
 use App\Models\Session;
 use App\Models\Therapy;
+use App\Models\Transaction;
 use App\Models\User;
 use Database\Seeders\MySessionsAndGuardianHubDemoSeeder;
 use Inertia\Testing\AssertableInertia;
@@ -142,6 +143,35 @@ test('a client sees their upcoming sessions across every therapy and group, earl
             ->tap(fn ($page) => expect(msghSessionIds($page))->toBe([$running->id, $groupSoon->id, $anonymousLater->id, $createdLater->id])));
 });
 
+test('a strictly gated group or therapy not yet paid for keeps its sessions\' names hidden, until it is paid', function () {
+    $client = User::factory()->adult()->create();
+    $gated = ['payment_type' => 'PAID', 'payment_data' => ['per' => 'PER_THERAPY', 'amount' => 50, 'currency' => 'GHS', 'strictPaymentGate' => true]];
+    $group = msghGroup($gated);
+    msghJoin($group, $client);
+    $therapy = msghTherapy($client, attributes: $gated);
+    $groupSession = msghSession($group, ['name' => 'msgh secret group topic']);
+    $therapySession = msghSession($therapy, ['name' => 'msgh secret therapy topic', 'start_time' => now()->addDays(2), 'end_time' => now()->addDays(2)->addHour()]);
+
+    $this->actingAs($client)->get(route('sessions.mine'))
+        ->assertOk()
+        ->assertDontSee('msgh secret')
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('sessions.total', 2)
+            ->where('sessions.items.0.id', $groupSession->id)
+            ->where('sessions.items.0.paymentLocked', true)
+            ->where('sessions.items.0.name', __('my_sessions.payment_needed'))
+            ->where('sessions.items.1.paymentLocked', true));
+
+    Transaction::factory()->create(['for_type' => GroupTherapy::class, 'for_id' => $group->id, 'user_id' => $client->id, 'status' => 'SUCCESS']);
+
+    $this->actingAs($client)->get(route('sessions.mine'))
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('sessions.items.0.paymentLocked', false)
+            ->where('sessions.items.0.name', 'msgh secret group topic')
+            ->where('sessions.items.1.paymentLocked', true)
+            ->where('sessions.items.1.id', $therapySession->id));
+});
+
 test('finished, past, ended-therapy, help-chat and left-group sessions are not listed', function () {
     $client = User::factory()->adult()->create();
     $therapy = msghTherapy($client);
@@ -206,7 +236,7 @@ test('a row says nothing about the people in it, in an anonymous therapy or any 
     $this->actingAs($client)->get(route('sessions.mine'))
         ->assertInertia(fn (AssertableInertia $page) => $page->tap(function ($page) {
             foreach ($page->toArray()['props']['sessions']['items'] as $row) {
-                expect(array_keys($row))->toBe(['id', 'name', 'type', 'status', 'startTime', 'endTime', 'forType', 'for'])
+                expect(array_keys($row))->toBe(['id', 'name', 'paymentLocked', 'type', 'status', 'startTime', 'endTime', 'forType', 'for'])
                     ->and(array_keys($row['for']))->toBe(['id', 'name']);
             }
         }));

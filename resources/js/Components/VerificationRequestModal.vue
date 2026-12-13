@@ -17,10 +17,15 @@ const props = defineProps({
     show: {
         default: false,
         type: Boolean,
-    }
+    },
+    // (response, reason) => Promise resolving with nothing on success, or the failure's message.
+    respondWith: {
+        type: Function,
+        required: true,
+    },
 })
 
-const emits = defineEmits(['close', 'onResponse'])
+const emits = defineEmits(['close'])
 
 const responding = ref(false)
 
@@ -43,9 +48,13 @@ function closeModal() {
     emits('close')
 }
 
-function clickedResponse(response, reason = null) {
+// Waits for the server, so a refused answer leaves the buttons usable (and the reject dialog open, with the reason).
+async function clickedResponse(response, reason = null) {
     responding.value = true
-    emits('onResponse', response, reason)
+    const problem = await props.respondWith(response, reason)
+    if (problem) responding.value = false
+
+    return problem
 }
 
 // SCRUM-526: a rejection needs a reason -- the counsellor is told it, in the app and by email.

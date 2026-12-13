@@ -33,8 +33,8 @@ class CounsellorVerificationRequestRejectedNotification extends Notification imp
             ->greeting('Hello '.MailText::inline($notifiable->getName()).',')
             ->line('An administrator has reviewed your counsellor verification request and could not approve it. The reason given:')
             ->line(MailText::inline($this->reason))
-            ->line('You can fix what was asked and send a new verification request from your counsellor profile.')
-            ->action('Request verification', route('counsellor.show', ['counsellorId' => $notifiable->id]).'?verify=1');
+            ->line('You can fix what was asked and send a new verification request from your counsellor settings.')
+            ->action('Request verification', route('counsellor.settings', ['counsellorId' => $notifiable->id, 'verify' => 1]).'#verification');
     }
 
     public function toArray(object $notifiable): array

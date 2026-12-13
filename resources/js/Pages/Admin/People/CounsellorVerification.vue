@@ -1,4 +1,5 @@
 <script setup>
+import { failureMessage } from '@/Support/confirm'
 // SCRUM-387: the old /administrator "counsellors > verification requests" tab as its own page --
 // counsellors' verification requests, pending ones by default, one status at a time (?status=, in
 // the URL). Each opens the licence review modal, answered through requests.respond. The same
@@ -109,13 +110,14 @@ async function getRenewals() {
         .finally(() => { if (ticket === latestRenewals) renewalsLoading.value = false })
 }
 
-// SCRUM-526: a rejection carries the administrator's reason (required; the counsellor is told it).
+// SCRUM-526: a rejection carries the administrator's reason (required; the counsellor is told it). Resolves with
+// nothing on success, or the failure's message -- the reject dialog keeps it (and the typed reason) on screen.
 function respond(requestId, response, reason = null) {
-    axios.post(route('requests.respond', { requestId }), { response: response.toUpperCase(), ...(reason ? { reason } : {}) })
+    return axios.post(route('requests.respond', { requestId }), { response: response.toUpperCase(), ...(reason ? { reason } : {}) })
         .then((res) => {
             if (res.data.error) {
                 setFailedAlertData({ message: res.data.error })
-                return
+                return res.data.error
             }
 
             requests.value.splice(requests.value.findIndex((request) => request.id == res.data.request.id), 1, res.data.request)
@@ -123,13 +125,16 @@ function respond(requestId, response, reason = null) {
             refreshAdminBadges({ force: true })
         })
         .catch((err) => {
-            setFailedAlertData({ message: err.response?.data?.error ?? 'Something unfortunate happened. Please try again later.' })
+            const message = failureMessage(err, 'Something unfortunate happened. Please try again later.')
+            setFailedAlertData({ message })
 
             // SCRUM-388: refused (e.g. answered in another tab) -- show what's true now.
             if (err.response?.status == 422) {
                 reloadRequests()
                 refreshAdminBadges({ force: true })
             }
+
+            return message
         })
 }
 
@@ -258,7 +263,7 @@ watch(() => props.search, () => {
                     v-for="request in requests"
                     :key="request.id"
                     :request="request"
-                    @on-response="(response, reason) => respond(request.id, response, reason)"
+                    :respond-with="(response, reason) => respond(request.id, response, reason)"
                 />
             </AdminTable>
 
