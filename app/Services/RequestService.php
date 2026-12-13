@@ -68,7 +68,10 @@ class RequestService extends Service
         // filter is applied once, outside it -- AND binds tighter than OR, so a status filter
         // added after a bare chain of orWhere()s would only attach to the last branch.
         return Request::query()->where(function ($query) use ($user, $counsellor, $administeredOrganizationIds, $wardIds, $isAdmin, $awaitingThem) {
-            $query->where(fn ($query) => $query->whereTo($user));
+            // SCRUM-512 (security review): a dobChange is never listed through its `to` -- that guardian may have been
+            // removed since, and the request carries a minor's date of birth. Its guardians see it only through the live
+            // ward branch below, an administrator through their queue, the ward through `from`.
+            $query->where(fn ($query) => $query->whereTo($user)->where('type', '!=', RequestTypeEnum::dobChange->value));
 
             if (! $awaitingThem) {
                 $query->orWhere(fn ($query) => $query->whereFrom($user));

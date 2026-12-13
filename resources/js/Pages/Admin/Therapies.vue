@@ -153,7 +153,7 @@ async function confirmDelete() {
         </div>
     </div>
 
-    <Modal :show="!!deleting" :title="t('therapy.admin.confirm_title')" max-width="lg" @close="() => deleting = null">
+    <Modal :show="!!deleting" :title="t('therapy.admin.confirm_title')" size="sm" @close="() => deleting = null">
         <div v-if="deleting" class="p-4 sm:p-6 space-y-4">
             <p class="text-sm text-gray-700">{{ t('therapy.admin.confirm', { name: displayName(deleting) }) }}</p>
 

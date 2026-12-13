@@ -363,7 +363,7 @@ may respond" is reachable without hand-building data through `tinker` first.
 | Username | Password | Purpose |
 |---|---|---|
 | `dobchange_demo_multi_guardian` | `password` | The minor (`dob` set to 15 years ago), with an already-PENDING dobChange request addressed to `dobchange_demo_first_guardian`. |
-| `dobchange_demo_first_guardian` | `password` | The guardian the request is addressed to (`to`) — can see and act on it via the normal `whereTo` match. |
+| `dobchange_demo_first_guardian` | `password` | The guardian the request is addressed to (`to`) — can see and act on it as one of the ward's guardians (since SCRUM-512 a dobChange is listed only through a live guardianship, never through `to` alone). |
 | `dobchange_demo_second_guardian` | `password` | A second, equally-valid guardian of the same minor, NOT named in the request's `to` — log in as this account and open Requests to confirm the request is still visible and actionable. |
 
 ## Age verification (SCRUM-289/TT-4.11)

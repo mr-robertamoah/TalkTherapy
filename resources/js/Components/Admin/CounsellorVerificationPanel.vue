@@ -101,13 +101,12 @@ async function revoke() {
         </div>
 
         <div class="mt-3 flex flex-wrap gap-2">
-            <SecondaryButton type="button" class="min-h-[40px]" :aria-expanded="historyOpen ? 'true' : 'false'" @click="toggleHistory">
+            <SecondaryButton type="button" :aria-expanded="historyOpen ? 'true' : 'false'" @click="toggleHistory">
                 {{ historyOpen ? 'Hide history' : 'History' }}
             </SecondaryButton>
             <DangerButton
                 v-if="canRevoke && ['verified', 'lapsed'].includes(current?.state) && !revoking"
                 type="button"
-                class="min-h-[40px]"
                 @click="() => revoking = true"
             >Revoke</DangerButton>
         </div>

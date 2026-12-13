@@ -224,7 +224,7 @@ watch(() => state.value.status, (status) => {
     <Modal
       :show="!!prompt"
       :title="wording ? wording.title : t('video.recording.consent.v2026_12_04.title')"
-      max-width="lg"
+      size="md"
       @close="clickedDecline"
     >
       <div class="p-6" data-testid="video-recording-consent">
