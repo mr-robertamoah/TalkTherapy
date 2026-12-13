@@ -17385,3 +17385,31 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   longer lists a dobChange through its `to`: a guardian removed after it was sent kept seeing a minor's date of
   birth. A ward's guardians see it through the live ward branch, administrators through their own queue (no-guardian
   requests), and the ward through `from`.
+
+## SCRUM-507 -- PHP 8.4 and Node 22 LTS across dev, prod and CI (2026-12-13)
+
+- **Problem.** PHP 8.2's security support ends on 31 December 2026, and Node 20 reached end of life in April 2026.
+  The dev image, the production image (SCRUM-505) and CI all ran 8.2 / Node 20.
+- **Decision: PHP 8.4, not 8.3.** `composer why-not php 8.4.0` inside the new image reports nothing blocking, and
+  `composer check-platform-reqs` passes against the locked vendor set. 8.4 is supported until the end of 2028, a year
+  longer than 8.3. One version everywhere: `docker/php/Dockerfile` and `docker/prod/Dockerfile` (both
+  `php:8.4-fpm-bookworm`; prod needs bookworm for its pinned `libicu72` etc.) and every `setup-php` job in
+  `ci.yml`. `main.yml` (the EC2 deploy) installs nothing itself, so it is unchanged.
+- **Node 22 LTS.** `node:22.24-bookworm-slim` in the prod `assets` stage, `node:22.24` for the dev `vite` service, and
+  `node-version: '22'` in CI.
+- **`composer.json` requires `"php": "^8.4"`, with `config.platform.php` = 8.4.0** (devops review). The lock was
+  re-hashed with `composer update --lock`; no package versions changed. `testing` and `main` have never been promoted
+  from `develop`, and we're moving away from AWS; the EC2 path (`scripts/deploy.sh`, run by `main.yml`) only runs on
+  `main`. **That host must be on PHP 8.4+ before any promotion to `main`**, or `composer install` there fails.
+- **`package.json` `engines.node` is `>=22`**, and the dev `vite` service is pinned to `node:22.24`, the prod minor.
+- **Dev image pinned to bookworm (`php:8.4-fpm-bookworm`), composer pinned to `composer:2.8.12`** (devops review).
+  The unpinned `php:8.4-fpm` resolves to Debian trixie, whose MariaDB 11.8 client enforces TLS verification and can't
+  connect to the dev MySQL's self-signed certificate (the entrypoint's migrate/seed and `mysql -h db` break). Same
+  base and composer as the prod image.
+- **Follow-up:** `composer audit` reports 77 advisories; recommended as a separate ticket (not part of this upgrade).
+- **Verified:** the full Pest suite on the 8.4 dev image (no PHP deprecation output); the prod image builds, runs PHP
+  8.4.28 with the same extension set, `nginx -t`, `route:list`, `view:cache`; `vite build` on Node 22. Pint reports
+  the same pre-existing whole-repo findings on 8.2 and 8.4 (CI lints changed files only; no PHP file changed here).
+- **Rollout.** Existing dev stacks keep the old image until rebuilt:
+  `docker compose build php queue reverb && docker compose up -d --force-recreate php queue reverb`, and
+  `docker compose pull vite && docker compose up -d --force-recreate --renew-anon-volumes vite`.
