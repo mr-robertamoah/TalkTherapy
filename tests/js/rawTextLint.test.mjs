@@ -191,6 +191,28 @@ export const ENFORCED = [
     'resources/js/Pages/Sessions/Mine.vue',
     'resources/js/Pages/Guardian/Wards.vue',
     'resources/js/Components/WardTherapiesSection.vue',
+    // SCRUM-525 (UI-16): the wording and translation pass -- the signed-in home page (home.*), the Therapies page
+    // (therapies.*), the therapy page and its chat (therapy.*), a discussion's chat (discussions.*), the session card and
+    // form (sessions.*), the therapy forms (therapy_forms.*), preferences (preferences.*), the journal (journal.*), the
+    // urgent help chat (safety.chat.*), the invitation-link panel, and the counsellor calendar (calendar.*, SCRUM-521).
+    'resources/js/Pages/Home.vue',
+    'resources/js/Pages/Therapy/Show.vue',
+    'resources/js/Pages/UnifiedTherapy.vue',
+    'resources/js/Pages/TherapyChat.vue',
+    'resources/js/Pages/Discussion/Chat.vue',
+    'resources/js/Components/SessionBadge.vue',
+    'resources/js/Components/SessionFormModal.vue',
+    'resources/js/Components/IndividualTherapyFormModal.vue',
+    'resources/js/Components/GroupTherapyFormModal.vue',
+    'resources/js/Components/TherapyLinksPanel.vue',
+    'resources/js/Pages/Preferences.vue',
+    'resources/js/Pages/Profile/Journal.vue',
+    'resources/js/Pages/Help/Chat.vue',
+    'resources/js/Pages/Counsellor/Calendar.vue',
+    'resources/js/Components/CalendarAgendaView.vue',
+    'resources/js/Components/CalendarEvent.vue',
+    'resources/js/Components/CalendarMonthView.vue',
+    'resources/js/Components/CalendarWeekView.vue',
 ]
 
 export function rawText(vueSource) {

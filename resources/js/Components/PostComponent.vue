@@ -295,12 +295,11 @@ async function createPost() {
             headers: {'Content-Type': 'multipart/form-data'},
         })
         .then((res) => {
-            console.log(res)
 
             emits('created', res.data.post)
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             goToLogin(err)
             
             failed.value = true
@@ -337,10 +336,9 @@ async function clickedDislike() {
             likeableId: props.post?.id,
         })
         .then((res) => {
-            console.log(res)
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             goToLogin(err)
             
             emits('updated', {...props.post, isLiked: true, likesCount})
@@ -377,10 +375,9 @@ async function clickedLike() {
             likeableId: props.post?.id,
         })
         .then((res) => {
-            console.log(res)
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             goToLogin(err)
             
             emits('updated', {...props.post, isLiked: false, likesCount})
@@ -417,12 +414,11 @@ async function updatePost(post) {
             headers: {'Content-Type': 'multipart/form-data'},
         })
         .then((res) => {
-            console.log(res)
 
             emits('updated', res.data.post)
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             goToLogin(err)
             
             failed.value = true

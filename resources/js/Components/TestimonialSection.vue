@@ -125,11 +125,10 @@ async function getTestimonial() {
 
     await axios.get(route(`api.testimonials`, { addedbyType: props.byType, addedbyId: props.byId }))
         .then((res) => {
-            console.log(res)
             testimonial.value = res.data.data?.length ? res.data.data[0] : null
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             goToLogin(err)
 
             if (err.response?.data?.message) {

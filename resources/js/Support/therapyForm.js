@@ -7,28 +7,19 @@ const FREE = 'FREE'
 const ONCE = 'ONCE'
 const PERIODIC = 'PERIODIC'
 
-// The first problem with the form's values, as the message to show, or null when there is none. The server checks
+// The first problem with the form's values, as a code -- 'name', 'payment_details', 'free_public', 'once_per_therapy' or
+// 'periodic_max' (the forms word it: therapy_forms.shared.problems.*) -- or null when there is none. The server checks
 // all of these again (EnsureTherapyDataIsValidAction); this only saves a round trip.
 export function therapyFormError(form) {
-    if (!form.name) {
-        return 'Name is required for a therapy.'
-    }
+    if (!form.name) return 'name'
 
-    if (form.paymentType == PAID && !(form.amount && form.currency && form.per)) {
-        return 'Amount, currency and per what? All of these are required since you selected PAID payment type.'
-    }
+    if (form.paymentType == PAID && !(form.amount && form.currency && form.per)) return 'payment_details'
 
-    if (form.paymentType == FREE && !form.public) {
-        return 'FREE payment types requires that you set public to true.'
-    }
+    if (form.paymentType == FREE && !form.public) return 'free_public'
 
-    if (form.paymentType == PAID && form.sessionType == ONCE && form.per !== 'PER_THERAPY') {
-        return 'Since ONCE and PAID have been selected for session and payment types respectively, you must select per THERAPY.'
-    }
+    if (form.paymentType == PAID && form.sessionType == ONCE && form.per !== 'PER_THERAPY') return 'once_per_therapy'
 
-    if (form.sessionType == PERIODIC && (!form.maxSessions || form.maxSessions < 2)) {
-        return 'Since PERIODIC has been selected for the session type, the maximum number of sessions must be at least 2.'
-    }
+    if (form.sessionType == PERIODIC && (!form.maxSessions || form.maxSessions < 2)) return 'periodic_max'
 
     return null
 }

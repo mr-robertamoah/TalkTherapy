@@ -10,6 +10,7 @@ import useAlert from '@/Composables/useAlert';
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import axios from 'axios';
+import useFormat from '@/Composables/useFormat';
 
 // TT-7.3b-i/SCRUM-240: org-admin "add/replace payment method" screen -- the TT-7.3b-a backend
 // (organization_payment_instruments, InitiateOrganizationPaymentInstrumentRegistrationAction) had
@@ -64,11 +65,8 @@ const verificationAmountForSelectedCurrency = computed(() => {
     return props.verificationAmounts.find(entry => entry.currency === currency.value)?.amount ?? null
 })
 
-function formatMoney(minorUnitsAmount, currencyCode) {
-    if (minorUnitsAmount == null || !currencyCode) return '--'
-
-    return `${currencyCode} ${(minorUnitsAmount / 100).toFixed(2)}`
-}
+// SCRUM-525: the shared money formatting (`--` when there's no amount).
+const { formatMoneyOrDash: formatMoney } = useFormat()
 
 async function registerPaymentInstrument() {
     if (!currency.value) {

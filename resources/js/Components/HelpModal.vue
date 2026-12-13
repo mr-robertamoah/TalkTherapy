@@ -95,7 +95,6 @@ async function getHowTos() {
         pageLike: props.page,
     }))
         .then((res) => {
-            console.log(res)
             if (!user) {
                 howTos.value = [
                     ...res.data.data,
@@ -116,7 +115,7 @@ async function getHowTos() {
             howTos.value = data
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             setFailedAlertData({
                 message: t('ui.guided_tours.load_failed')
             })

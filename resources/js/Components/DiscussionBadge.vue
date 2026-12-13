@@ -143,7 +143,6 @@ async function deleteSession() {
 
     return await axios.delete(route(`api.discussions.delete`, { discussionId: props.discussion.id }))
         .then((res) => {
-            console.log(res)
             
             setSuccessAlertData({
                 message: 'Your discussion has been successfully deleted.',
@@ -152,7 +151,7 @@ async function deleteSession() {
             closeModal()
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
 
             return err.response?.data?.message || err.alert || 'Something unfortunate happened. Please try again later.'
         })

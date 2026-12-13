@@ -14,6 +14,7 @@ import TextInput from '@/Components/TextInput.vue'
 import YourDataSection from './Partials/YourDataSection.vue'
 import YourDataRecordings from './Partials/YourDataRecordings.vue'
 import { consentSummary } from '@/Support/recognitionConsent.js'
+import useFormat from '@/Composables/useFormat'
 
 const props = defineProps({
     data: { type: Object, required: true },
@@ -87,19 +88,22 @@ function plural(count, one, many) {
     return `${count} ${count === 1 ? one : many}`
 }
 
+// SCRUM-525: the shared formatting (Support/format.js) instead of copies of it.
+const { formatDate, formatMoney } = useFormat()
+
 function date(iso) {
     if (!iso) return ''
-    return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
+    return formatDate(iso, { year: 'numeric', month: 'long', day: 'numeric' })
 }
 
 // A date of birth is a calendar day, not an instant: never shift it by the viewer's time zone.
 function day(value) {
     if (!value) return ''
-    return new Date(`${value}T00:00:00Z`).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
+    return formatDate(`${value}T00:00:00Z`, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
 }
 
 function money(currency, minorUnits) {
-    return `${currency} ${(minorUnits / 100).toFixed(2)}`
+    return formatMoney(minorUnits, currency)
 }
 
 function words(value) {

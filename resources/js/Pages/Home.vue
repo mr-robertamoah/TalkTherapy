@@ -21,7 +21,8 @@ import GuidedTour from '@/Components/GuidedTour.vue';
 import useGuidedTours from '@/Composables/useGuidedTours';
 import PaymentRequiredBanner from '@/Components/PaymentRequiredBanner.vue';
 import Card from '@/Components/Card.vue';
-// SCRUM-484: only the two counsellor lists are worded through lang/ so far; the rest of Home moves later.
+import CreateTherapyButton from '@/Components/CreateTherapyButton.vue';
+// SCRUM-525: every line is worded through lang/ (home.*, with guest.home.* and counsellors.home.*).
 import { t } from '@/Support/i18n';
 
 
@@ -188,7 +189,6 @@ async function getRandomCounsellors() {
     setGetting('counsellors')
     await axios.get(route('api.counsellors.random', { page: randomCounsellors.value.page, seed: visitSeed }))
         .then((res) => {
-            console.log(res)
             if (randomCounsellors.value.page == 1)
                 randomCounsellors.value.data = []
             
@@ -200,7 +200,7 @@ async function getRandomCounsellors() {
             updatePage(res, randomCounsellors)
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
         })
         .finally(() => {
             clearGetting()
@@ -213,7 +213,6 @@ async function getPosts() {
     setGetting('posts')
     await axios.get(route('api.posts', {page: posts.value.page}))
         .then((res) => {
-            console.log(res)
             if (posts.value.page == 1)
                 posts.value.data = []
             
@@ -225,7 +224,7 @@ async function getPosts() {
             updatePage(res, posts)
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
         })
         .finally(() => {
             clearGetting()
@@ -238,7 +237,6 @@ function getRandomTherapies() {
     setGetting('therapies')
     axios.get(route('api.therapies.random', { page: randomTherapies.value.page, seed: visitSeed }))
         .then((res) => {
-            console.log(res)
             if (randomTherapies.value.page == 1)
                 randomTherapies.value.data = []
             
@@ -250,7 +248,7 @@ function getRandomTherapies() {
             updatePage(res, randomTherapies)
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
         })
         .finally(() => {
             clearGetting()
@@ -263,7 +261,6 @@ function getRandomGroupTherapies() {
     setGetting('group-therapies')
     axios.get(route('api.group.therapies.random', { page: randomGroupTherapies.value.page, seed: visitSeed }))
         .then((res) => {
-            console.log(res)
             if (randomGroupTherapies.value.page == 1)
                 randomGroupTherapies.value.data = []
             
@@ -275,7 +272,7 @@ function getRandomGroupTherapies() {
             updatePage(res, randomGroupTherapies)
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
         })
         .finally(() => {
             clearGetting()
@@ -328,7 +325,7 @@ function showPost() {
 </script>
 
 <template>
-    <Head title="Home" />
+    <Head :title="t('home.title')" />
 
     <AuthenticatedLayout>
         <PaymentRequiredBanner
@@ -348,7 +345,7 @@ function showPost() {
             </div>
             <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 my-4 flex justify-end">
                 <HelpButton
-                    title="get help on Home Page"
+                    :title="t('home.help')"
                     :page="PAGES.home"
                     class="mr-4"
                     :user="$page.props.auth?.user"
@@ -392,19 +389,20 @@ function showPost() {
                                 />
                             </div>
                             <div v-else-if="!getting.show && getting.type !== 'counsellors'" class="text-center text-sm w-full my-4 text-gray-600">{{ t('counsellors.home.list_empty') }}</div>
-                            <div v-if="getting.show && getting.type == 'counsellors'" class="text-center text-sm w-full text-green-600">{{ t('counsellors.home.list_loading_more') }}</div>
-                            <div
+                            <div v-if="getting.show && getting.type == 'counsellors'" class="text-center text-sm w-full text-gray-600" role="status">{{ t('counsellors.home.list_loading_more') }}</div>
+                            <button
                                 v-if="randomCounsellors.page > 1 && !getting.show && getting.type !== 'counsellors'"
-                                class="text-center text-sm w-fit mx-auto p-4 text-gray-600 cursor-pointer"
+                                type="button"
+                                class="block text-center text-sm w-fit mx-auto p-4 text-gray-600 hover:text-gray-900"
                                 @click="getRandomCounsellors"
-                            >...</div>
+                            >{{ t('home.more') }}</button>
                         </div>
                     </div>
                     <!-- TODO show recent and random therapies -->
                     <div id="home-therapies-id" class="relative"></div>
                     <div class="max-w-7xl mx-auto sm:px-6 lg:px-8" v-if="$page.props.auth.user">
                         <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                            <h2 class="p-6 text-gray-900">Your Recent Therapies</h2>
+                            <h2 class="p-6 text-gray-900">{{ t('home.recent.title') }}</h2>
                             <div v-if="loading" class="m-2 px-4 pb-6 overflow-hidden overflow-x-auto space-x-5 flex justify-start items-center">
                                 <TherapyCardLoader v-for="i in 3" :key="i" />
                             </div>
@@ -416,13 +414,16 @@ function showPost() {
                                     class="w-[250px] shrink-0"
                                 />
                             </div>
-                            <div v-else class="text-center text-sm w-full my-4 text-gray-600">you have no individual therapies</div>
+                            <div v-else class="px-6 pb-6 text-sm text-gray-600 space-y-3">
+                                <p>{{ t('home.recent.empty') }}</p>
+                                <CreateTherapyButton kind="individual" :label="t('home.recent.start')" />
+                            </div>
                         </div>
                     </div>
                     
                     <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4" v-if="$page.props.auth.user">
                         <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                            <h2 class="p-6 text-gray-900">Your Recent Group Therapies</h2>
+                            <h2 class="p-6 text-gray-900">{{ t('home.recent_groups.title') }}</h2>
                             <div v-if="loading" class="m-2 px-4 pb-6 overflow-hidden overflow-x-auto space-x-5 flex justify-start items-center">
                                 <TherapyCardLoader v-for="i in 3" :key="i" />
                             </div>
@@ -434,7 +435,13 @@ function showPost() {
                                     class="w-[250px] shrink-0"
                                 />
                             </div>
-                            <div v-else class="text-center text-sm w-full my-4 text-gray-600">you have no group therapies</div>
+                            <div v-else class="px-6 pb-6 text-sm text-gray-600 space-y-3">
+                                <p>{{ t('home.recent_groups.empty') }}</p>
+                                <div class="flex flex-wrap items-center gap-4">
+                                    <a :href="route('public.therapies')" class="font-medium text-blue-700 hover:text-blue-900 underline">{{ t('home.recent_groups.browse') }}</a>
+                                    <CreateTherapyButton kind="group" :label="t('home.recent_groups.start')" />
+                                </div>
+                            </div>
                         </div>
                     </div>
                     
@@ -456,13 +463,18 @@ function showPost() {
                                         class="w-[250px] shrink-0"
                                     />
                                 </template>
-                                <div v-else-if="!getting.show && getting.type !== 'therapies'" class="text-center text-sm w-full text-gray-600">there are no individual therapies for public at the moment.</div>
-                                <div v-if="getting.show && getting.type == 'therapies'" class="text-center text-sm w-full text-green-600">getting more therapies.</div>
-                                <div
+                                <div v-else-if="!getting.show && getting.type !== 'therapies'" class="text-sm w-full text-gray-600 space-y-3">
+                                    <p>{{ t('home.public.empty') }}</p>
+                                    <CreateTherapyButton v-if="$page.props.auth.user" kind="individual" :label="t('home.public.start')" />
+                                    <a v-else :href="route('register')" class="font-medium text-blue-700 hover:text-blue-900 underline">{{ t('home.public.sign_up') }}</a>
+                                </div>
+                                <div v-if="getting.show && getting.type == 'therapies'" class="text-center text-sm w-full text-gray-600" role="status">{{ t('home.loading_more') }}</div>
+                                <button
                                     v-if="randomTherapies.page > 1 && !getting.show && getting.type !== 'therapies'"
-                                    class="text-center text-sm w-fit mx-auto p-4 text-gray-600 cursor-pointer"
+                                    type="button"
+                                    class="shrink-0 text-center text-sm w-fit mx-auto p-4 text-gray-600 hover:text-gray-900"
                                     @click="getRandomTherapies"
-                                >...</div>
+                                >{{ t('home.more') }}</button>
                             </div>
                         </div>
                     </div>
@@ -486,13 +498,18 @@ function showPost() {
                                         @joined="(event) => joinedGroup(therapy, event)"
                                     />
                                 </template>
-                                <div v-else-if="!getting.show && getting.type !== 'group-therapies'" class="text-center text-sm w-full text-gray-600">there are no group therapies for public at the moment.</div>
-                                <div v-if="getting.show && getting.type == 'group-therapies'" class="text-center text-sm w-full text-green-600">getting more group therapies.</div>
-                                <div
+                                <div v-else-if="!getting.show && getting.type !== 'group-therapies'" class="text-sm w-full text-gray-600 space-y-3">
+                                    <p>{{ t('home.public.groups_empty') }}</p>
+                                    <CreateTherapyButton v-if="$page.props.auth.user" kind="group" :label="t('home.public.start_group')" />
+                                    <a v-else :href="route('register')" class="font-medium text-blue-700 hover:text-blue-900 underline">{{ t('home.public.sign_up') }}</a>
+                                </div>
+                                <div v-if="getting.show && getting.type == 'group-therapies'" class="text-center text-sm w-full text-gray-600" role="status">{{ t('home.loading_more') }}</div>
+                                <button
                                     v-if="randomGroupTherapies.page > 1 && !getting.show && getting.type !== 'group-therapies'"
-                                    class="text-center text-sm w-fit mx-auto p-4 text-gray-600 cursor-pointer"
+                                    type="button"
+                                    class="shrink-0 text-center text-sm w-fit mx-auto p-4 text-gray-600 hover:text-gray-900"
                                     @click="getRandomGroupTherapies"
-                                >...</div>
+                                >{{ t('home.more') }}</button>
                             </div>
                         </div>
                     </div>
@@ -507,7 +524,7 @@ function showPost() {
                                 <h2>{{ t('guest.home.sections.posts') }}</h2>
                                 <PrimaryButton
                                     v-if="computedCanCreatePost"
-                                    @click="() => showModal('create post')">create post</PrimaryButton>
+                                    @click="() => showModal('create post')">{{ t('home.posts.create') }}</PrimaryButton>
                             </div>
                             <div v-if="loading" class="p-2 space-y-4 w-full">
                                 <PostCardLoader v-for="i in 3" :key="i" />
@@ -524,19 +541,23 @@ function showPost() {
                                     class="w-full max-w-sm sm:max-w-full sm:w-[350px] md:w-96 lg:w-[400px] xl:w-[450px] mx-auto mb-8"
                                 />
                             </div>
-                            <div v-else class="text-sm text-gray-600 w-full h-[200px] flex justify-center items-center">no posts yet</div>
+                            <div v-else class="text-sm text-gray-600 w-full h-[200px] flex flex-col gap-3 justify-center items-center">
+                                <p>{{ t('home.posts.empty') }}</p>
+                                <PrimaryButton v-if="computedCanCreatePost" @click="() => showModal('create post')">{{ t('home.posts.write_first') }}</PrimaryButton>
+                            </div>
                             <div
                                 v-if="getting.show && getting.type == 'posts'"
-                                class="my-4 p-2 rounded text-center text-sm lg:text-base w-[90%] sm:w-[70%] lg:w-[80%] mx-auto bg-green-300 text-green-600"
-                            >getting posts...</div>
-                            <div
+                                class="my-4 p-2 text-center text-sm text-gray-600"
+                                role="status"
+                            >{{ t('home.posts.loading') }}</div>
+                            <button
                                 v-if="posts.data?.length && posts.page && getting.type !== 'posts'"
+                                type="button"
                                 @click="getPosts"
-                                class="text-3xl p-2 mb-4 w-fit mx-auto cursor-pointer" title="get more posts">...</div>
+                                class="block text-sm p-2 mb-4 w-fit mx-auto text-gray-600 hover:text-gray-900">{{ t('home.posts.more') }}</button>
                             <div
                                 v-if="posts.data?.length && !posts.page"
-                                @click="getPosts"
-                                class="text-sm w-full my-4 text-center text-gray-60">no more posts</div>
+                                class="text-sm w-full my-4 text-center text-gray-600">{{ t('home.posts.no_more') }}</div>
                         </div>
                     </div>
 

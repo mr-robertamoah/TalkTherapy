@@ -24,6 +24,7 @@ import useAlert from '@/Composables/useAlert'
 import useNow from '@/Composables/useNow'
 import { sessionPhase } from '@/Support/sessionStatus'
 import { todaySessionAction, todaySessionTarget } from '@/Support/todaySessions'
+import useFormat from '@/Composables/useFormat'
 
 const props = defineProps({
     dashboard: { type: Object, required: true },
@@ -32,18 +33,10 @@ const props = defineProps({
 const { alertData, clearAlertData, setAlertData } = useAlert()
 const counsellorId = usePage().props.auth.user?.counsellor?.id
 
-function formatMoney(minorUnits, currency) {
-    if (minorUnits == null || !currency) return '--'
-    return `${currency} ${(minorUnits / 100).toFixed(2)}`
-}
-
-function formatWhen(value) {
-    return value ? new Date(value).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''
-}
-
-function formatTime(value) {
-    return value ? new Date(value).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }) : ''
-}
+// SCRUM-525: the shared formatting (Support/format.js) instead of copies of it.
+const { formatDateTime, formatMoneyOrDash: formatMoney, formatTime: formatTimeIn } = useFormat()
+const formatWhen = (value) => formatDateTime(value, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+const formatTime = (value) => formatTimeIn(value, { hour: '2-digit', minute: '2-digit' })
 
 // SCRUM-518: today's sessions -- Join or Open, from the shared clock (useNow), so the button changes as the time comes.
 const clock = useNow()

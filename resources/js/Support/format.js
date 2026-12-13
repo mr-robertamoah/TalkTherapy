@@ -73,6 +73,11 @@ export function formatDateString(value, language = {}) {
     return date.toLocaleDateString(intlLocale(language), { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })
 }
 
+// SCRUM-525: Date.toLocaleTimeString's equivalent; '' when there's no (valid) date.
+export function formatTime(value, options = undefined, language = {}) {
+    return toDate(value)?.toLocaleTimeString(intlLocale(language), options) ?? ''
+}
+
 // Number.toLocaleString's equivalent; '' when there's no number (like the date helpers).
 export function formatNumber(value, options = undefined, language = {}) {
     if (value == null || value === '' || Number.isNaN(Number(value))) return ''
@@ -91,6 +96,17 @@ export function formatMoney(minor, currency, language = {}) {
     if (Number.isNaN(major)) return `${currency} NaN`
 
     return `${currency} ${formatNumber(Object.is(major, -0) ? 0 : major, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }, language)}`
+}
+
+// SCRUM-525: formatMoney for a list or table cell that may have no amount -- `--` when the amount (in minor units) or
+// its currency is missing, as the pages that each had their own copy of this showed. Major units (a pricing's
+// `amount`, e.g. "50.00") must never come here: formatMoney would show them a hundred times too small.
+export const NO_VALUE = '--'
+
+export function formatMoneyOrDash(minor, currency, language = {}) {
+    if (minor == null || !currency) return NO_VALUE
+
+    return formatMoney(minor, currency, language)
 }
 
 const RELATIVE_UNITS = [

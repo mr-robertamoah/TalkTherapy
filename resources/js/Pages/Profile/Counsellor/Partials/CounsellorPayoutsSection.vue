@@ -30,13 +30,7 @@ const emit = defineEmits(['alert']);
 
 const { modalData, showModal, closeModal } = useModal();
 const { dialog, ask, confirm, cancel } = useConfirm();
-const { formatDate, formatMoney: formatAmount } = useFormat();
-
-function formatMoney(minorUnitsAmount, currency) {
-    if (minorUnitsAmount == null || !currency) return '--';
-
-    return formatAmount(minorUnitsAmount, currency);
-}
+const { formatDate, formatMoneyOrDash: formatMoney } = useFormat();
 
 const availability = computed(() => payoutAvailability(props.payoutOverview));
 const accountTypeLabel = (type) => (type === 'MOBILE_MONEY' ? t('counsellors.profile.payouts.mobile_money') : t('counsellors.profile.payouts.bank_account'));

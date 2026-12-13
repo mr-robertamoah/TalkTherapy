@@ -146,7 +146,6 @@ async function deleteSession() {
 
     return await axios.delete(route(`api.topics.delete`, { topicId: props.topic.id }))
         .then((res) => {
-            console.log(res)
             
             setAlertData({
                 message: 'Your topic has been successfully deleted.',
@@ -157,7 +156,7 @@ async function deleteSession() {
             closeModal()
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
 
             return err.response?.data?.message || err.alert || 'Something unfortunate happened. Please try again later.'
         })

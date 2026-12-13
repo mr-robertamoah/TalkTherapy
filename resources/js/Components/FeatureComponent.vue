@@ -99,7 +99,6 @@ const showMore = ref(false)
 const showMoreDescription = ref(false)
 
 const computedBg = computed(() => {
-    console.log(props.feature.featureType)
     return {
         'available': 'shadow-teal-600',
         'next': 'shadow-blue-600',

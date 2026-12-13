@@ -96,7 +96,6 @@ async function getOtherLicensingAuthorities() {
     await axios
     .get(route('licensing_authorities', {name: search.value, page: page.value}))
     .then((res) => {
-        console.log(res)
         if (page.value > 1) {
             licensingAuthorities.value = [...licensingAuthorities.value, ...res.data.data]
             updatePage(res)
@@ -107,7 +106,7 @@ async function getOtherLicensingAuthorities() {
         updatePage(res)
     })
     .catch((err) => {
-        console.log(err)
+        console.error(err)
     })
     .finally(() => {
         loading.value = false

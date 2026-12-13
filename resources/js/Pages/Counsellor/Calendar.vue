@@ -72,7 +72,7 @@ async function fetchSessions() {
       sessions.value = res.data.sessions
     })
     .catch((err) => {
-      console.log(err)
+      console.error(err)
       setFailedAlertData({
         message: err.response?.data?.message ?? t('calendar.load_failed'),
       })
@@ -112,9 +112,9 @@ function clickedEvent(session) {
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 space-y-4">
       <Card class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
         <div class="flex flex-wrap items-center gap-2" role="group" :aria-label="t('calendar.nav.label')">
-          <SecondaryButton :aria-label="previousLabel" :title="previousLabel" @click="goToPrevious"><span aria-hidden="true">&larr;</span></SecondaryButton>
+          <SecondaryButton :aria-label="previousLabel" :title="previousLabel" @click="goToPrevious"><span aria-hidden="true">←</span></SecondaryButton>
           <SecondaryButton @click="goToToday">{{ t('calendar.nav.today') }}</SecondaryButton>
-          <SecondaryButton :aria-label="nextLabel" :title="nextLabel" @click="goToNext"><span aria-hidden="true">&rarr;</span></SecondaryButton>
+          <SecondaryButton :aria-label="nextLabel" :title="nextLabel" @click="goToNext"><span aria-hidden="true">→</span></SecondaryButton>
           <div class="text-gray-700 font-semibold ml-1" aria-live="polite">{{ rangeLabel }}</div>
         </div>
 

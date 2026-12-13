@@ -92,17 +92,17 @@ function handleSessionTopicDelete(item) {
 async function clickedAbandonSession() {
   if (!activeSession.value?.id) return;
 
-  sessionActionRunning.value = "abandoning session";
+  sessionActionRunning.value = t("therapy.session_actions.abandoning");
   await axios
     .post(route("api.sessions.abandon", activeSession.value.id))
     .then((res) => {
       updateSessionOrTopic(res.data.session);
     })
     .catch((err) => {
-      console.log(err);
+      console.error(err);
       goToLogin(err);
       setFailedAlertData({
-        message: `Something unfortunate happened while ${sessionActionRunning.value}. Try again shortly.`,
+        message: t("therapy.session_actions.abandon_failed"),
       });
     })
     .finally(() => {
@@ -113,17 +113,17 @@ async function clickedAbandonSession() {
 async function clickedStartSession() {
   if (!activeSession.value?.id) return;
 
-  sessionActionRunning.value = "starting session";
+  sessionActionRunning.value = t("therapy.session_actions.starting");
   await axios
     .post(route("api.sessions.in_session", activeSession.value.id))
     .then((res) => {
       updateSessionOrTopic(res.data.session);
     })
     .catch((err) => {
-      console.log(err);
+      console.error(err);
       goToLogin(err);
       setFailedAlertData({
-        message: `Something unfortunate happened while ${sessionActionRunning.value}. Try again shortly.`,
+        message: t("therapy.session_actions.start_failed"),
         timer: 4000,
       });
     })
@@ -135,17 +135,17 @@ async function clickedStartSession() {
 async function clickedEndSession() {
   if (!activeSession.value?.id) return;
 
-  sessionActionRunning.value = "ending session";
+  sessionActionRunning.value = t("therapy.session_actions.ending");
   await axios
     .post(route("api.sessions.end", activeSession.value.id))
     .then((res) => {
       updateSessionOrTopic(res.data.session);
     })
     .catch((err) => {
-      console.log(err);
+      console.error(err);
       goToLogin(err);
       setFailedAlertData({
-        message: `Something unfortunate happened while ${sessionActionRunning.value}. Try again shortly.`,
+        message: t("therapy.session_actions.end_failed"),
         timer: 4000,
       });
     })
@@ -206,9 +206,9 @@ function clickedSessionAction(action) {
   if (action === "abandon") {
     return ask(
       {
-        title: "Abandon this session?",
-        message: "The session ends now for everyone in it, and it can't be continued or started again.",
-        confirmLabel: "abandon session",
+        title: t("therapy.session_actions.abandon_confirm.title"),
+        message: t("therapy.session_actions.abandon_confirm.message"),
+        confirmLabel: t("therapy.session_actions.abandon_confirm.confirm"),
       },
       () => clickedAbandonSession()
     );
@@ -218,7 +218,7 @@ function clickedSessionAction(action) {
 
 <template>
   <Head
-    :title="`${therapyType === 'group' ? 'Group ' : ''}Therapy Chat${computedTherapy ? ` - ${computedTherapy.name}` : ''}`"
+    :title="computedTherapy?.name ? t('therapy.chat.head', { name: computedTherapy.name }) : t('therapy.chat.untitled')"
   />
 
   <!-- SCRUM-516: with a session going the page is the chat -- the screen's height: header, status bar, the messages (the
@@ -227,8 +227,8 @@ function clickedSessionAction(action) {
   <AuthenticatedLayout :fill="!!activeSession">
     <template #header>
       <div class="flex justify-between items-center gap-3 w-full">
-        <h2 class="min-w-0 truncate font-semibold text-lg sm:text-xl text-gray-800 leading-tight capitalize">
-          {{ computedTherapy?.name }} chat
+        <h2 class="min-w-0 truncate font-semibold text-lg sm:text-xl text-gray-800 leading-tight">
+          {{ t('therapy.chat.heading', { name: computedTherapy?.name ?? '' }) }}
         </h2>
         <Link
           :href="
@@ -239,7 +239,7 @@ function clickedSessionAction(action) {
           "
           class="shrink-0 text-sm text-gray-600 hover:underline"
         >
-          back to therapy
+          {{ t('therapy.chat.back') }}
         </Link>
       </div>
     </template>

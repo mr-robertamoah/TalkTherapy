@@ -19,6 +19,8 @@ import AdminLayout from '@/Layouts/AdminLayout.vue';
 import Card from '@/Components/Card.vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { formatUtc, waiverStatusPill } from '@/Support/commissionFree.js';
+// SCRUM-525: the shared formatting (Support/format.js), English as before -- administration stays English.
+import { formatDate, formatMoneyOrDash as formatMoney } from '@/Support/format.js';
 import { computed, reactive, ref, watch } from 'vue';
 import { default as _ } from 'lodash';
 
@@ -160,12 +162,6 @@ async function selectCounsellor(counsellor) {
         .finally(() => {
             loadingOverview.value = false
         })
-}
-
-function formatMoney(minorUnitsAmount, currency) {
-    if (minorUnitsAmount == null || !currency) return '--'
-
-    return `${currency} ${(minorUnitsAmount / 100).toFixed(2)}`
 }
 
 const hasPayoutDestination = computed(() => !!counsellorOverview.value?.payoutAccount)
@@ -427,7 +423,7 @@ function statusTone(status) {
                             <AdminCell label="Initiated by" half>{{ payout.initiatedBy }}</AdminCell>
                             <AdminCell label="Reference"><span class="break-all">{{ payout.reference }}</span></AdminCell>
                             <AdminCell :label="payout.failureMessage ? 'Failure reason' : ''"><span class="text-red-700">{{ payout.failureMessage }}</span></AdminCell>
-                            <AdminCell label="Date" half><span class="whitespace-nowrap">{{ new Date(payout.createdAt).toLocaleDateString() }}</span></AdminCell>
+                            <AdminCell label="Date" half><span class="whitespace-nowrap">{{ formatDate(payout.createdAt) }}</span></AdminCell>
                         </AdminRow>
                     </AdminTable>
 
