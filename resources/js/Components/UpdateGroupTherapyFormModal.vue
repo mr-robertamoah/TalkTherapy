@@ -166,8 +166,9 @@ async function updateTherapy() {
                 return
             }
 
+            // SCRUM-517: anything else here is field errors, shown beside their fields.
             setFailedAlertData({
-                message: 'Something unfortunate happened. Please try again later.',
+                message: 'There has been a validation error. Please check your form.',
                 time: 10000,
             })
         },
@@ -271,7 +272,7 @@ function closeModal() {
         title="Update Group Therapy"
         @close="closeModal"
     >
-        <div class="select-none relative">
+        <div class="relative">
 
 
             <FormLoader class="mx-auto" :show="loader.show && loader.type == 'updating'" :text="`updating group therapy`"/>
@@ -306,7 +307,7 @@ function closeModal() {
                                 <InputLabel for="about" value="About" />
 
                                 <TextBox
-                                    id="story"
+                                    id="about"
                                     class="mt-1 block w-full"
                                     v-model="therapyForm.about"
                                     rows="5"
@@ -522,7 +523,7 @@ function closeModal() {
                                 />
 
                                 <div class="mt-2 text-xs text-gray-500">If free is selected, your therapy becomes automatically public. The publicity does not affect your anonymity.</div>
-                                <InputError class="mt-2" :message="therapyForm.errors.sessionType" />
+                                <InputError class="mt-2" :message="therapyForm.errors.paymentType" />
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]" v-if="therapyForm.paymentType == PaymentTypeEnum.paid && !therapy.sessionsHeld">
@@ -538,23 +539,28 @@ function closeModal() {
                                         :disabled="therapyForm.paymentType == PaymentTypeEnum.paid && therapyForm.sessionType == SessionTypeEnum.once"
                                     />
 
-                                    <InputLabel class="mt-4" for="amount" value="Amount" />
-                                    <div class="flex justify-start items-center">
-                                        <Select
-                                            id="currency"
-                                            class="mt-1 block w-[30%] max-w-[100px]"
-                                            v-model="therapyForm.currency"
-                                            :options="currencyOptions"
-                                            :default-option="'currency'"
-                                            required
-                                        />
-                                        <TextInput
-                                            id="amount"
-                                            type="number"
-                                            class="mt-1 block w-full"
-                                            v-model="therapyForm.amount"
-                                            required
-                                        />
+                                    <div class="mt-4 flex items-start gap-2">
+                                        <div class="w-[30%] max-w-[100px] shrink-0">
+                                            <InputLabel for="currency" value="Currency" />
+                                            <Select
+                                                id="currency"
+                                                class="mt-1 block w-full"
+                                                v-model="therapyForm.currency"
+                                                :options="currencyOptions"
+                                                :default-option="'currency'"
+                                                required
+                                            />
+                                        </div>
+                                        <div class="flex-1 min-w-0">
+                                            <InputLabel for="amount" value="Amount" />
+                                            <TextInput
+                                                id="amount"
+                                                type="number"
+                                                class="mt-1 block w-full"
+                                                v-model="therapyForm.amount"
+                                                required
+                                            />
+                                        </div>
                                     </div>
                                     
                                     <template v-if="computedShowInPersonAmount">

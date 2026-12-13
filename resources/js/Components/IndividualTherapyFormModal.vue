@@ -205,20 +205,25 @@ async function createTherapy() {
     })
     .catch((err) => {
         console.log(err)
-        if (err.response?.data?.message) {
-            setFailedAlertData({
-                message: err.response.data.message,
-                time: 10000,
-            })
-            return
-        }
-
+        // SCRUM-517: a validation 422 carries a message too, so this must come first or the field errors never show.
         if (err.response?.status == 422 && err.response?.data?.errors) {
             setErrorData(therapyErrors, err.response.data.errors, [
                 'name', 'backgroundStory', 'anonymous', 'allowInPerson', 'public', 'sessionType',
                 'paymentType', 'per', 'amount', 'currency', 'maxSessions', 'strictPaymentGate',
                 'openToOffers', 'offersShowStory'
             ])
+            setFailedAlertData({
+                message: 'There has been a validation error. Please check your form.',
+                time: 10000,
+            })
+            return
+        }
+
+        if (err.response?.data?.message) {
+            setFailedAlertData({
+                message: err.response.data.message,
+                time: 10000,
+            })
             return
         }
 
@@ -262,7 +267,7 @@ function closeModal() {
         title="Create Individual Therapy"
         @close="closeModal"
     >
-        <div class="select-none relative">
+        <div class="relative">
 
             <div class="p-4 w-full mt-2 mb-4">
                 <div v-if="computedMessage" class="mt-3 text-sm text-gray-600">{{ computedMessage }}</div>
@@ -312,7 +317,7 @@ function closeModal() {
                                 <InputLabel for="backgroundStory" value="Background Story" />
 
                                 <TextBox
-                                    id="story"
+                                    id="backgroundStory"
                                     class="mt-1 block w-full"
                                     v-model="therapyData.backgroundStory"
                                     rows="5"
@@ -424,7 +429,7 @@ function closeModal() {
                                 />
 
                                 <div class="mt-2 text-xs text-gray-500">If free is selected, your therapy becomes automatically public. The publicity does not affect your anonymity.</div>
-                                <InputError class="mt-2" :message="therapyErrors.sessionType" />
+                                <InputError class="mt-2" :message="therapyErrors.paymentType" />
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]" v-if="therapyData.paymentType == PaymentTypeEnum.paid">
@@ -440,23 +445,28 @@ function closeModal() {
                                         :disabled="therapyData.paymentType == PaymentTypeEnum.paid && therapyData.sessionType == SessionTypeEnum.once"
                                     />
 
-                                    <InputLabel class="mt-4" for="amount" value="Amount" />
-                                    <div class="flex justify-start items-center">
-                                        <Select
-                                            id="currency"
-                                            class="mt-1 block w-[30%] max-w-[100px]"
-                                            v-model="therapyData.currency"
-                                            :options="currencyOptions"
-                                            :default-option="'currency'"
-                                            required
-                                        />
-                                        <TextInput
-                                            id="amount"
-                                            type="number"
-                                            class="mt-1 block w-full"
-                                            v-model="therapyData.amount"
-                                            required
-                                        />
+                                    <div class="mt-4 flex items-start gap-2">
+                                        <div class="w-[30%] max-w-[100px] shrink-0">
+                                            <InputLabel for="currency" value="Currency" />
+                                            <Select
+                                                id="currency"
+                                                class="mt-1 block w-full"
+                                                v-model="therapyData.currency"
+                                                :options="currencyOptions"
+                                                :default-option="'currency'"
+                                                required
+                                            />
+                                        </div>
+                                        <div class="flex-1 min-w-0">
+                                            <InputLabel for="amount" value="Amount" />
+                                            <TextInput
+                                                id="amount"
+                                                type="number"
+                                                class="mt-1 block w-full"
+                                                v-model="therapyData.amount"
+                                                required
+                                            />
+                                        </div>
                                     </div>
                                     
                                     <template v-if="computedShowInPersonAmount">
