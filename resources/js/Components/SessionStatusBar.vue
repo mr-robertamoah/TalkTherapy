@@ -15,8 +15,9 @@
 // Not a <Card> (review N9): the bar needs a coloured left edge and tighter padding at 390px, and Card's own border and
 // padding classes can't reliably be overridden through `class` (which utility wins depends on Tailwind's stylesheet
 // order -- the frontend-design skill's StyledLink gotcha). Same look otherwise: white, gray-200 border, shadow-sm.
-import { computed, nextTick, onBeforeUnmount, onBeforeUpdate, ref, useId, watch } from 'vue'
+import { computed, ref } from 'vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
+import ActionMenu from '@/Components/ActionMenu.vue'
 import { t, tChoice } from '@/Support/i18n'
 import useFormat from '@/Composables/useFormat'
 import useNow from '@/Composables/useNow'
@@ -132,103 +133,9 @@ const groupNames = computed(() => (props.group ? others.value.map((person) => pe
 
 const hasDetails = computed(() => props.actions.some((action) => action.key === 'details'))
 
-// The "⋯" menu (the WAI-ARIA menu button pattern): Enter, Space or Down opens it on its first item, Up on its last;
-// Up/Down/Home/End move; Escape closes it back onto the button; Tab or a click elsewhere just closes it.
-const menuId = useId()
-const buttonId = useId()
-const menuOpen = ref(false)
+// The "⋯" menu is ActionMenu (SCRUM-515: shared with the therapy page's "More"). When the chosen action takes the menu
+// away, focus falls back to the bar itself (review N4).
 const root = ref(null)
-const menuButton = ref(null)
-// Function refs (review N1), in the menu's order.
-let menuItems = []
-const setMenuItem = (index) => (el) => { if (el) menuItems[index] = el }
-onBeforeUpdate(() => { menuItems = [] })
-
-function focusItem(index) {
-    const items = menuItems.filter(Boolean)
-    if (!items.length) return
-    items[(index + items.length) % items.length]?.focus()
-}
-
-// The button, or -- when it went with the action chosen (review N4) -- the bar itself, so focus isn't lost.
-function focusMenuButton() {
-    nextTick(() => {
-        const target = menuButton.value?.isConnected ? menuButton.value : root.value
-        target?.focus()
-    })
-}
-
-function openMenu(at = 0) {
-    menuOpen.value = true
-    nextTick(() => focusItem(at === 'last' ? props.actions.length - 1 : at))
-}
-
-function closeMenu(returnFocus = true) {
-    if (!menuOpen.value) return
-    menuOpen.value = false
-    if (returnFocus) focusMenuButton()
-}
-
-function toggleMenu() {
-    if (menuOpen.value) closeMenu()
-    else openMenu(0)
-}
-
-function onButtonKeydown(event) {
-    if (event.key === 'ArrowDown') {
-        event.preventDefault()
-        openMenu(0)
-    } else if (event.key === 'ArrowUp') {
-        event.preventDefault()
-        openMenu('last')
-    }
-}
-
-function onMenuKeydown(event) {
-    const items = menuItems.filter(Boolean)
-    const current = items.indexOf(document.activeElement)
-    const moves = {
-        ArrowDown: current + 1,
-        ArrowUp: current - 1,
-        Home: 0,
-        End: items.length - 1,
-    }
-
-    if (event.key in moves) {
-        event.preventDefault()
-        focusItem(moves[event.key])
-    } else if (event.key === 'Escape') {
-        event.preventDefault()
-        closeMenu()
-    } else if (event.key === 'Tab') {
-        closeMenu(false)
-    }
-}
-
-// While an action runs, the items stay focusable but do nothing (review N3).
-function choose(action) {
-    if (props.primaryBusy) return
-    closeMenu()
-    emit('action', action.key)
-}
-
-function onPointerDown(event) {
-    if (menuOpen.value && !root.value?.contains(event.target)) closeMenu(false)
-}
-
-watch(menuOpen, (open) => {
-    if (open) document.addEventListener('pointerdown', onPointerDown)
-    else document.removeEventListener('pointerdown', onPointerDown)
-})
-
-// A menu whose actions all went (the session moved on) closes.
-watch(() => props.actions.length, (length) => {
-    if (!length) closeMenu(false)
-})
-
-onBeforeUnmount(() => {
-    document.removeEventListener('pointerdown', onPointerDown)
-})
 </script>
 
 <template>
@@ -291,46 +198,13 @@ onBeforeUnmount(() => {
                 <div class="flex shrink-0 items-center gap-1">
                     <PrimaryButton v-if="primary" type="button" :busy="primaryBusy" @click="emit('action', primary.key)">{{ primary.label }}</PrimaryButton>
 
-                    <div v-if="actions.length" class="relative">
-                        <button
-                            :id="buttonId"
-                            ref="menuButton"
-                            type="button"
-                            class="inline-flex h-11 w-11 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                            aria-haspopup="menu"
-                            :aria-expanded="menuOpen ? 'true' : 'false'"
-                            :aria-controls="menuOpen ? menuId : undefined"
-                            :aria-label="menuLabel"
-                            @click="toggleMenu"
-                            @keydown="onButtonKeydown"
-                        >
-                            <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                <path d="M4 10a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm7.5 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0ZM19 10a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z" />
-                            </svg>
-                        </button>
-
-                        <ul
-                            v-if="menuOpen"
-                            :id="menuId"
-                            role="menu"
-                            :aria-labelledby="buttonId"
-                            class="absolute right-0 top-full z-30 mt-1 min-w-[13rem] rounded-md border border-gray-200 bg-white py-1 shadow-lg"
-                            @keydown="onMenuKeydown"
-                        >
-                            <li v-for="(action, index) in actions" :key="action.key" role="none">
-                                <button
-                                    :ref="setMenuItem(index)"
-                                    type="button"
-                                    role="menuitem"
-                                    tabindex="-1"
-                                    :aria-disabled="primaryBusy ? 'true' : undefined"
-                                    class="block w-full px-4 py-3 text-left text-sm hover:bg-gray-50 focus:bg-gray-100 focus:outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-                                    :class="action.danger ? 'text-red-700' : 'text-gray-800'"
-                                    @click="choose(action)"
-                                >{{ action.label }}</button>
-                            </li>
-                        </ul>
-                    </div>
+                    <ActionMenu
+                        :items="actions"
+                        :label="menuLabel"
+                        :busy="primaryBusy"
+                        :fallback-focus="() => root"
+                        @select="(key) => emit('action', key)"
+                    />
                 </div>
             </div>
 

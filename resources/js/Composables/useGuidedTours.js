@@ -226,7 +226,7 @@ export default function useGuidedTours() {
                     id: 3,
                     position: 3,
                     name: 'Therapy Information', 
-                    description: 'With this section, you get to see the various information about this therapy.',
+                    description: 'This section holds the various information about this therapy, in parts you open one at a time.',
                     elementId: 'therapy-info-id',
                     messages: [
                         {
@@ -247,7 +247,7 @@ export default function useGuidedTours() {
                     id: 5,
                     position: 5,
                     name: 'Actions', 
-                    description: 'This section reveals the various actions a user or counsellor can perform such as Creating, Updating or Deleting sessions, etc.',
+                    description: 'At the top of the page are the main things you can do here, such as opening the chat or creating a session. Everything else, such as updating, reporting, ending or deleting, is under "More".',
                     elementId: 'therapy-actions-id',
                     scroll: true,
                 },

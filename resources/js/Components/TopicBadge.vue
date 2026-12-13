@@ -1,5 +1,5 @@
 <template>
-    <div v-bind="$attrs" class="rounded bg-white shadow-sm p-2 select-none cursor-pointer max-w-sm">
+    <div v-bind="$attrs" class="rounded bg-white shadow-sm p-2 select-none cursor-pointer" :class="fill ? 'w-full' : 'max-w-sm'">
         <div class="text-xs my-2 w-fit ml-auto mr-2 text-gray-600">{{ topic.createdAt }}</div>
         <div class="capitalize text-gray-600 text-sm sm:text-base text-center font-bold tracking-wide px-2">
             {{ topic.name }}
@@ -13,16 +13,18 @@
             >{{ showMore ? 'Show Less' : 'Show More' }}</button>
         </div>
         <div class="flex justify-end items-center my-2">
-            <div 
+            <button
+                type="button"
                 v-if="computedCanPerformActions"
                 @click="() => showModal('actions')"
-                class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600"
-            >show actions</div>
-            <div 
+                class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
+            >show actions</button>
+            <button
+                type="button"
                 v-if="showDetails"
                 @click="() => showModal('details')"
-                class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600"
-            >show details</div>
+                class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
+            >show details</button>
         </div>
     </div>
 
@@ -108,6 +110,11 @@ function toggleShowMore() {
 const emits = defineEmits(['onUpdate', 'onDelete'])
 
 const props = defineProps({
+    // SCRUM-515: fill its column (the therapy page's lists) instead of stopping at max-w-sm.
+    fill: {
+        type: Boolean,
+        default: false,
+    },
     topic: {
         default: null
     },

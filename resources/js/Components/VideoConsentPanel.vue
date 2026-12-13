@@ -1,5 +1,6 @@
 <template>
-  <PageSection v-if="therapy.videoConsent" title="Video Consent" class="w-full">
+  <!-- SCRUM-515: the "Video consent" section's content (the page's disclosure is its card and heading). -->
+  <div v-if="therapy.videoConsent" class="w-full">
     <div class="mb-4 text-xs text-gray-500">
       This client is under 18. A guardian must approve video access before they can join a video call for this therapy.
     </div>
@@ -90,7 +91,7 @@
       :time="alertData.time"
       @close="clearAlertData"
     />
-  </PageSection>
+  </div>
 </template>
 
 <script setup>
@@ -105,7 +106,6 @@ import MiniModal from '@/Components/MiniModal.vue'
 import Alert from '@/Components/Alert.vue'
 import useModal from '@/Composables/useModal'
 import useAlert from '@/Composables/useAlert'
-import PageSection from '@/Components/PageSection.vue'
 
 // TT-3.1e-f/SCRUM-285: the whole panel is null/hidden unless TherapyResource's own videoConsent
 // field is present (a real, still-minor client) -- this component never independently decides

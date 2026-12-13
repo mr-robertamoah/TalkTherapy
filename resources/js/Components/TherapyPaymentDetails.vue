@@ -1,8 +1,7 @@
 <template>
-  <PageSection class="w-full" id="therapy_payment_details">
-    <template #title>
-      <span class="capitalize">Payment per {{ therapy.per }}</span>
-    </template>
+  <!-- SCRUM-515: the "Payment" section's content (the page's disclosure is its card and heading). -->
+  <div class="w-full" id="therapy_payment_details">
+    <h4 class="text-base font-semibold text-gray-900 capitalize">Payment per {{ therapy.per }}</h4>
     <div class="my-4">
       <div class="flex justify-start items-center mb-4">
         <div
@@ -166,7 +165,7 @@
       :time="alertData.time"
       @close="clearAlertData"
     />
-  </PageSection>
+  </div>
 </template>
 
 <script setup>
@@ -183,7 +182,6 @@ import InputError from '@/Components/InputError.vue'
 import Alert from '@/Components/Alert.vue'
 import useAlert from '@/Composables/useAlert'
 import usePayment from '@/Composables/usePayment'
-import PageSection from '@/Components/PageSection.vue'
 
 const props = defineProps({
   therapy: { default: null },

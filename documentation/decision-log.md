@@ -17568,3 +17568,65 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   - **One clock** (S4): the bars and the action gates read one shared ticking `now` (`Composables/useNow.js`) through
     countdown.js's `minutesUntilWindow`; the gates no longer read useTherapyState's minute counter.
   - **"1 hr 59 min"** under a day (N8), whole days beyond.
+
+---
+
+## SCRUM-515 (UI-6) -- therapy page puts the main task first; collapsible sections; More menu (2026-12-13)
+
+- **The header holds the actions.** `TherapyActions` moved from the bottom "Actions" panel into the page header, beside
+  the title, status chip (Active / Paused / Ended), Free/Paid chip, the existing Sponsored badge and "Created ...". The
+  stray ". about 1 month ago" is now "Created about 1 month ago". The help "?" sits beside the title (it had a row of
+  its own). The session status bar stays right under the header.
+- **At most two buttons, the rest in "⋯ More".** "Open chat" for every participant (also while the status bar's own
+  "Open chat" shows -- the ticket asks for it always), plus one role action, the first that applies: "Create session"
+  (counsellor), "Propose a time" (1:1 participant), "Request a counsellor" (a client, or a group's creator, with no
+  counsellor; opens the existing find-a-counsellor dialog), "Join group" (someone not in the group; the invitation link
+  carries through). More holds "Propose a time" when a counsellor's button is "Create session", "Create discussion",
+  "Edit therapy", "Make a report", then -- under a rule -- "End therapy", "Leave group", "Delete therapy". Every
+  condition is the old panel's, unchanged; the ticket counted only destructive actions for More, but editing and
+  discussions are rare too, and keeping them out of the header is what lets the two main buttons fit at 390px.
+- **"Leave group" left the Participants section** (it was a DangerButton there) so destructive actions live only in
+  More; the section now says where to find it.
+- **Delete and leave moved onto ConfirmDialog** (AC3 "use the UI-4 confirmations"). Their handlers and wording stay;
+  the delete dialog keeps the administrator's "also delete recordings now" checkbox in ConfirmDialog's slot. Ending
+  already used it. Report opens the report form directly, as before.
+- **One menu component.** The "⋯" menu-button logic moved out of `SessionStatusBar` into `ActionMenu.vue` (same
+  markup, keys, focus handling), used by both. The only behaviour change there: clicking elsewhere in the status bar
+  now closes its open menu (the click-outside root is the menu, not the whole bar).
+- **Tabs became disclosures** (`DisclosureSection.vue`, a heading with a button carrying aria-expanded/aria-controls)
+  inside one "About this therapy" card. Several may be open at once. Lazy loading is kept: a section's content renders
+  only while it's open, exactly as a tab's did only while active (so `VideoConsentPanel` etc. mount on opening). The
+  story starts open, as its tab did; a member-invitation visitor starts on Participants (SCRUM-383 QA). The section
+  components (`TherapyDetails`, `TherapyOtherDetails`, `TherapyStats`, `TherapyPaymentDetails`, `VideoConsentPanel`)
+  lost their own card and title (the disclosure is both), and Participants' sub-cards became plain sub-headed blocks.
+  Nothing on the page is sticky any more except the status bar (the old tab bar collided with it).
+- **No horizontal scrolling**: sessions and topics are two compact cards side by side from `lg` (stacked on phones),
+  each a vertical list; discussions wrap into two columns with a "Show more discussions" button; invitation links
+  stack. The badges' "show details"/"show actions" became real buttons, so each session is reachable by keyboard. The
+  find-a-counsellor dialog's own sideways lists were left (they're in a dialog, not the page).
+- **The paused explanation moved up**, straight under the status bar, so it sits next to the actions it explains. An
+  ended therapy gets a one-line note under the header.
+- **Translations**: the new header, menu, section and card text is in `therapy.page.*`; the five new or rewritten
+  components are in the raw-text lint's ENFORCED list. Older English kept in `TherapyInformation`/`BaseTherapyLayout`
+  stays (warning-only, as before).
+- **Review round.**
+  - **ActionMenu absorbed the SCRUM-514 menu fixes**: items found in the DOM (`querySelectorAll('[role=menuitem]')`,
+    not template refs), the menu named by its button (`aria-labelledby`), `busy` making items `aria-disabled` and inert,
+    and a `fallbackFocus` callback for when the chosen action removes the menu (the status bar passes its own root).
+    The danger divider is a `role="separator"` item. The "More" button is a `SecondaryButton` (BaseButton's type),
+    which forwards the attributes and is found by id, not by ref.
+  - **The policy is a pure function** (`Support/therapyActions.js`), tested per persona.
+  - **"Propose a time" needs a counsellor** (B2), and "Request a counsellor" is ordered ahead of it.
+  - **"Offer to help"** (S4): a counsellor not on the therapy who may offer gets it as the role action, ahead of
+    "Join group" -- same conditions as the participants section's button (a 1:1 with no counsellor and nothing pending;
+    a group whose server-sent `viewer.action` is "offer"). It opens the same offer dialog.
+  - **"Waiting for a counsellor"** chip (S3, sky blue): PENDING with no counsellor. Not just PENDING, because a group
+    stays PENDING until its first session even with counsellors.
+  - **Guided tour anchors** (B1): the tour mounts into its target and wiped the content, so the four ids are back on
+    empty `<div class="relative">` anchors just before their content; the actions anchor renders even with no actions.
+  - **Chat history** is hidden for participants (they have "Open chat" in the header), so its section never sits empty.
+  - **Delete copy** now says what DeleteTherapyAction does: unfinished sessions end, recordings are deleted (one may be
+    kept for a while for a complaint), no one can open it again; there is no restore. Delete and leave text is in
+    `therapy.page.delete_dialog.*` / `leave_dialog.*`.
+  - `DisclosureSection`'s panel is a region only when asked (`region`), so eight sections don't flood the landmark
+    list. The badges take a `fill` prop instead of fighting their `max-w-sm` with a class override.
