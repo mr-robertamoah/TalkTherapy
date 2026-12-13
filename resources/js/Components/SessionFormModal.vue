@@ -35,7 +35,8 @@ const props = defineProps({
     therapy: {
         default: null,
     },
-    // create -- SCRUM-426: a group therapy's sessions go to its own route.
+    // 'individual' | 'group', from the caller (the therapy page knows it). Create: SCRUM-426, a group therapy's
+    // sessions go to its own route. Both: SCRUM-508, a group session's form has no topic picker.
     therapyType: { type: String, default: 'individual' },
     // edit: the session being edited.
     session: {
@@ -76,8 +77,8 @@ const sessionForm = useForm({
 })
 const busy = computed(() => sessionForm.processing)
 // SCRUM-508: topics belong to 1:1 therapies only (SCRUM-379: api.topics.get resolves a Therapy by id), so a group
-// session's form has no topic picker. An edit isn't told the therapy type: a group's resource is the one with maxUsers.
-const forGroup = computed(() => props.therapyType === 'group' || props.session?.forType === 'group' || props.therapy?.maxUsers !== undefined)
+// session's form has no topic picker. The session's own forType (when its therapy was loaded) agrees with the prop.
+const forGroup = computed(() => props.therapyType === 'group' || props.session?.forType === 'group')
 
 watch(() => props.show, () => {
     if (props.show && editing) fillFromSession()

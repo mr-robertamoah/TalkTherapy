@@ -58,20 +58,6 @@ const props = defineProps({
     counsellorCreationStep: {
         type: Number,
     },
-    // Still sent by the server (CounsellorService), no longer read: since SCRUM-508 the edit dialogs' pickers fetch
-    // their own first page. Declared so they don't fall through as attributes.
-    loadedCases: {
-        default: []
-    },
-    loadedLanguages: {
-        default: []
-    },
-    loadedReligions: {
-        default: []
-    },
-    loadedProfessions: {
-        default: []
-    },
     payoutOverview: {
         default: null
     },

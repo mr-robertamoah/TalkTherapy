@@ -17959,3 +17959,18 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   same treatment later.
 - **Seed:** "Chat Demo Individual Therapy" gets two cases and two topics, so the session and topic forms' pickers can be
   tried without setup.
+- **Review fix: the counsellor's lists are validated like the Preferences page's.** `UpdateCounsellorRequest` now
+  checks each item of `selectedCases`/`selectedLanguages`/`selectedReligions` (`integer`, `distinct`, `exists`, as
+  `PreferenceController::set()` does, but with no max because the counsellor fields have none). An unknown id is a 422
+  under that field (`selectedCases.0`) and nothing is saved. `EnsureDataValidityAction` only checked that the items
+  were ids, which the rules now cover, so it was deleted. Review fix 2 adds a Pest test for the `addedby` guard on the
+  four create routes: naming another counsellor is a 422, and your own counsellor profile works. Review fix 3 makes the
+  session form take the group/individual type from its callers (`therapyType`, passed through
+  BaseTherapyLayout → TherapyRecentSections → SessionBadge) instead of guessing from `maxUsers`.
+- **Review fix: the unused `loaded*` props are gone.** `CounsellorService::getCounsellorData()` no longer sends
+  `loadedCases`/`loadedLanguages`/`loadedReligions`/`loadedProfessions`, and the counsellor page no longer declares
+  them (no test asserted them). The picker now has one always-mounted polite live region. It announces loading, a load
+  failure, whether a newly added item was chosen or left out at the limit, and why a blocked chip can't be chosen.
+  Blocked chips use `aria-disabled` so they stay focusable. A non-paginated lookup body counts as "nothing to choose"
+  (`readLookupPage`). The remove button is 32px, and a hint under the profession picker says it can be changed but not
+  removed.

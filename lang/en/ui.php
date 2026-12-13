@@ -106,6 +106,10 @@ return [
         'full' => "That's the most you can choose. Remove one to pick another.",
         'one_only' => 'You can choose one. Choosing another replaces it.',
         'remove' => 'Remove :name',
+        // Announced (a polite live region) when a new one is added, and when a chip is tapped with no room for it.
+        'added_chosen' => ':name added and chosen.',
+        'added_full' => ":name added. You're at the limit, so it isn't chosen.",
+        'blocked' => "You can't choose :name: that's the most you can choose. Remove one to pick another.",
         'add_dialog' => [
             'title' => 'Add a :thing',
             'intro' => "It's added to the list for everyone, and chosen here.",

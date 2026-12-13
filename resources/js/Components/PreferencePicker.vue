@@ -8,10 +8,10 @@
 // id); `options` picks from a fixed list instead (a session's cases, from its therapy's). `max` null is no limit; a
 // max of one swaps. "Add a ..." emits `add` (the search typed so far) -- the parent opens AddPreferenceItemModal and
 // hands the new item back with added(item).
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import TextInput from './TextInput.vue'
 import { t } from '@/Support/i18n'
-import { PICKER_KINDS, filterOptions, isChosen, isFull, addChoice, toggleChoice } from '@/Support/preferencePicker'
+import { PICKER_KINDS, filterOptions, isChosen, isFull, addChoice, addOutcome, readLookupPage, toggleChoice } from '@/Support/preferencePicker'
 
 const props = defineProps({
     modelValue: { type: Array, default: () => [] },
@@ -49,6 +49,9 @@ const page = ref(1)
 const hasMore = ref(false)
 const loading = ref(false)
 const failed = ref(false)
+// One always-mounted polite live region (a region that appears with its text is often not read): loading, a load
+// failure, what happened to a newly added item, and why a chip can't be chosen.
+const announcement = ref('')
 let timer = null
 let latest = 0
 
@@ -61,23 +64,36 @@ const chosen = (item) => isChosen(props.modelValue, item)
 // A max of one swaps, so a chip is only ever off-limits when several may be chosen and there's no room.
 const blocked = (item) => !chosen(item) && full.value && props.max !== 1
 
+// Cleared first, so the same words said twice in a row are read again.
+function announce(message) {
+    announcement.value = ''
+    if (message) nextTick(() => { announcement.value = message })
+}
+
 async function load(more = false) {
     if (fixed.value) return
 
     const ticket = ++latest
     loading.value = true
     failed.value = false
+    announce(t('ui.picker.loading', { things: words.value.things }))
     const nextPage = more ? page.value + 1 : 1
     const lookup = props.lookupRoute ?? PICKER_KINDS[props.kind].lookupRoute
 
     await axios.get(route(lookup, { ...props.lookupParams, name: search.value.trim(), page: nextPage }))
         .then((res) => {
             if (ticket !== latest) return
-            fetched.value = more ? [...fetched.value, ...res.data.data] : [...res.data.data]
+            const lookupPage = readLookupPage(res.data)
+            fetched.value = more ? [...fetched.value, ...lookupPage.items] : [...lookupPage.items]
             page.value = nextPage
-            hasMore.value = Boolean(res.data.links?.next)
+            hasMore.value = lookupPage.hasMore
+            announce('')
         })
-        .catch(() => { if (ticket === latest) failed.value = true })
+        .catch(() => {
+            if (ticket !== latest) return
+            failed.value = true
+            announce(t('ui.picker.load_failed', { things: words.value.things }))
+        })
         .finally(() => { if (ticket === latest) loading.value = false })
 }
 
@@ -91,7 +107,11 @@ onMounted(() => load())
 onBeforeUnmount(() => clearTimeout(timer))
 
 function toggle(item) {
-    if (blocked(item)) return
+    // Blocked chips stay focusable (aria-disabled), so a tap says why instead of doing nothing.
+    if (blocked(item)) {
+        announce(t('ui.picker.blocked', { name: item.name }))
+        return
+    }
     emit('update:modelValue', toggleChoice(props.modelValue, item, props.max))
 }
 
@@ -100,7 +120,10 @@ function added(item) {
     if (!item) return
     fetched.value = [item, ...fetched.value.filter((existing) => existing.id !== item.id)]
     const next = addChoice(props.modelValue, item, props.max)
+    const outcome = addOutcome(props.modelValue, next, item)
     if (next !== props.modelValue) emit('update:modelValue', next)
+    if (outcome === 'chosen') announce(t('ui.picker.added_chosen', { name: item.name }))
+    else if (outcome === 'full') announce(t('ui.picker.added_full', { name: item.name }))
 }
 
 defineExpose({ added })
@@ -138,7 +161,7 @@ const chip = 'inline-flex max-w-full items-center gap-1.5 min-h-[36px] rounded-f
                     : 'border-gray-300 bg-white text-gray-800 hover:border-gray-400 hover:bg-gray-50',
                     blocked(item) ? 'cursor-not-allowed opacity-50' : '']"
                 :aria-pressed="chosen(item)"
-                :disabled="blocked(item)"
+                :aria-disabled="blocked(item) ? 'true' : undefined"
                 :title="item.description ?? item.about ?? ''"
                 @click="toggle(item)"
             >
@@ -155,11 +178,13 @@ const chip = 'inline-flex max-w-full items-center gap-1.5 min-h-[36px] rounded-f
             </p>
         </div>
 
-        <p v-if="failed" class="mt-2 text-sm text-red-700" role="alert">
+        <p class="sr-only" aria-live="polite" aria-atomic="true">{{ announcement }}</p>
+
+        <p v-if="failed" class="mt-2 text-sm text-red-700">
             {{ t('ui.picker.load_failed', { things: words.things }) }}
             <button type="button" class="font-medium underline" @click="load()">{{ t('ui.picker.try_again') }}</button>
         </p>
-        <p v-else-if="loading" class="mt-2 text-sm text-gray-600" aria-live="polite">{{ t('ui.picker.loading', { things: words.things }) }}</p>
+        <p v-else-if="loading" class="mt-2 text-sm text-gray-600">{{ t('ui.picker.loading', { things: words.things }) }}</p>
 
         <div v-if="(hasMore && !loading) || canAdd" class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             <button v-if="hasMore && !loading" type="button" class="font-medium text-blue-700 underline" @click="load(true)">
@@ -182,11 +207,11 @@ const chip = 'inline-flex max-w-full items-center gap-1.5 min-h-[36px] rounded-f
             </div>
             <p v-if="!modelValue.length" class="mt-2 text-sm text-gray-600">{{ t('ui.picker.none_chosen') }}</p>
             <ul v-else class="mt-2 flex flex-wrap gap-2">
-                <li v-for="item in modelValue" :key="item.id" class="inline-flex max-w-full items-center gap-1 rounded-full border border-gray-200 bg-gray-100 py-1 pl-3 pr-1 text-sm capitalize text-gray-800">
+                <li v-for="item in modelValue" :key="item.id" class="inline-flex max-w-full items-center gap-1 rounded-full border border-gray-200 bg-gray-100 py-0.5 pl-3 pr-0.5 text-sm capitalize text-gray-800">
                     <span class="min-w-0 break-words">{{ item.name }}</span>
                     <button
                         type="button"
-                        class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-gray-600 hover:bg-gray-300 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                        class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-gray-600 hover:bg-gray-300 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
                         :aria-label="t('ui.picker.remove', { name: item.name })"
                         @click="emit('update:modelValue', modelValue.filter((one) => one.id !== item.id))"
                     >

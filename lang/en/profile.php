@@ -378,6 +378,8 @@ return [
         'professions' => [
             'title' => 'Profession',
             'intro' => 'This is a way to set your profession on this platform. This goes a long way to indicate to a potential client what it is to expect from you.',
+            // Under the picker: saving with none chosen keeps the saved profession (the server never clears it).
+            'no_removal' => 'You can change your profession, but not remove it.',
         ],
     ],
 ];

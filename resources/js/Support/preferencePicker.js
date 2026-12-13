@@ -62,3 +62,19 @@ export function createPayload(kind, { name, detail, addedby = null }) {
 
     return payload
 }
+
+// A lookup's body as { items, hasMore }. Only a paginated body ({ data: [...], links }) has anything to choose from;
+// anything else (a bare [] from a route with nothing to list, an empty body) is "nothing to choose", not a failure.
+export function readLookupPage(body) {
+    if (!body || !Array.isArray(body.data)) return { items: [], hasMore: false }
+
+    return { items: body.data, hasMore: Boolean(body.links?.next) }
+}
+
+// After a new item is added: 'chosen' when it's now chosen, 'full' when there was no room for it, 'already' when it
+// already was. `before` / `after` are the chosen lists either side of addChoice().
+export function addOutcome(before, after, item) {
+    if (isChosen(before, item)) return 'already'
+
+    return isChosen(after, item) ? 'chosen' : 'full'
+}

@@ -198,6 +198,7 @@ function thereIsNoData() {
                             can-add
                             @add="(name) => addingProfession = { open: true, name }"
                         />
+                        <p class="mt-3 text-xs text-gray-600">{{ t('profile.pickers.professions.no_removal') }}</p>
                         <InputError class="mt-2" :message="updateForm.errors.professionId" />
                     </section>
 

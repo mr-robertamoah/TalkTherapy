@@ -48,6 +48,7 @@
         mode="edit"
         :session="session"
         :therapy="therapy"
+        :therapy-type="therapyType"
         :show="modalData.type == 'update' && modalData.show"
         @close="closeModal"
         @saved="(data) => {
@@ -149,6 +150,11 @@ const props = defineProps({
     },
     therapy: {
         default: null
+    },
+    // 'individual' | 'group' -- passed on to the edit form (SCRUM-508: a group session has no topics).
+    therapyType: {
+        type: String,
+        default: 'individual'
     },
     isActive: {
         default: false

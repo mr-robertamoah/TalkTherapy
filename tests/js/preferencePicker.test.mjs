@@ -3,7 +3,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-    PICKER_KINDS, addChoice, canCreate, createPayload, filterOptions, isFull, sameIds, toggleChoice,
+    PICKER_KINDS, addChoice, addOutcome, canCreate, createPayload, filterOptions, isFull, readLookupPage, sameIds, toggleChoice,
 } from '../../resources/js/Support/preferencePicker.js'
 
 const a = { id: 1, name: 'Anxiety' }
@@ -93,5 +93,28 @@ describe('PICKER_KINDS', () => {
     it('looks every kind up, and only cases, languages, religions and professions can be added', () => {
         for (const kind of Object.keys(PICKER_KINDS)) assert.ok(PICKER_KINDS[kind].lookupRoute, kind)
         assert.deepEqual(Object.keys(PICKER_KINDS).filter(canCreate), ['cases', 'languages', 'religions', 'professions'])
+    })
+})
+
+describe('readLookupPage', () => {
+    it('reads a paginated body and whether there is a next page', () => {
+        assert.deepEqual(readLookupPage({ data: [a, b], links: { next: '/x?page=2' } }), { items: [a, b], hasMore: true })
+        assert.deepEqual(readLookupPage({ data: [a], links: { next: null } }), { items: [a], hasMore: false })
+        assert.deepEqual(readLookupPage({ data: [] }), { items: [], hasMore: false })
+    })
+
+    it('treats any other body as nothing to choose, not a failure', () => {
+        for (const body of [[], '', null, undefined, {}, { data: null }]) {
+            assert.deepEqual(readLookupPage(body), { items: [], hasMore: false })
+        }
+    })
+})
+
+describe('addOutcome', () => {
+    it('says whether a new item ended up chosen', () => {
+        assert.equal(addOutcome([a], addChoice([a], b, 5), b), 'chosen')
+        assert.equal(addOutcome([a, b], addChoice([a, b], c, 2), c), 'full')
+        assert.equal(addOutcome([a], addChoice([a], c, 1), c), 'chosen')
+        assert.equal(addOutcome([a], addChoice([a], a, 5), a), 'already')
     })
 })

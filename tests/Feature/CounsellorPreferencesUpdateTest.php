@@ -80,3 +80,43 @@ test('someone else cannot clear a counsellor\'s lists', function () {
 
     expect($counsellor->fresh()->cases->pluck('id')->all())->toBe([$case->id]);
 });
+
+test('an unknown id in a list is refused under that list, and nothing changes', function (string $field) {
+    $counsellor = cpuCounsellor();
+    $case = cpuCase();
+    $language = cpuLanguage();
+    $religion = cpuReligion();
+    $counsellor->cases()->sync([$case->id]);
+    $counsellor->languages()->sync([$language->id]);
+    $counsellor->religions()->sync([$religion->id]);
+
+    $this->actingAs($counsellor->user)->from('/profile')
+        ->post(route('counsellor.update', ['counsellorId' => $counsellor->id]), [
+            'selectedCases' => [$case->id],
+            'selectedLanguages' => [$language->id],
+            'selectedReligions' => [$religion->id],
+            $field => [999999999],
+            'about' => 'Changed',
+        ])
+        ->assertSessionHasErrors("{$field}.0");
+
+    $counsellor->refresh();
+    expect($counsellor->cases->pluck('id')->all())->toBe([$case->id])
+        ->and($counsellor->languages->pluck('id')->all())->toBe([$language->id])
+        ->and($counsellor->religions->pluck('id')->all())->toBe([$religion->id])
+        ->and($counsellor->about)->not->toBe('Changed');
+})->with(['selectedCases', 'selectedLanguages', 'selectedReligions']);
+
+test('a repeated or non-numeric id is refused', function () {
+    $counsellor = cpuCounsellor();
+    $case = cpuCase();
+
+    $this->actingAs($counsellor->user)->from('/profile')
+        ->post(route('counsellor.update', ['counsellorId' => $counsellor->id]), [
+            'selectedCases' => [$case->id, $case->id],
+            'selectedLanguages' => ['abc'],
+        ])
+        ->assertSessionHasErrors(['selectedCases.0', 'selectedLanguages.0']);
+
+    expect($counsellor->fresh()->cases)->toHaveCount(0);
+});
