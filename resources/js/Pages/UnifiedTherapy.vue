@@ -33,6 +33,8 @@ import TherapyOfferPreview from '@/Components/OpenToOffers/TherapyOfferPreview.v
 import GuardianOffersPanel from '@/Components/OpenToOffers/GuardianOffersPanel.vue'
 import Checkbox from '@/Components/Checkbox.vue'
 import SessionStatusBar from '@/Components/SessionStatusBar.vue'
+import SessionModal from '@/Components/SessionModal.vue'
+import useLinkedSession from '@/Composables/useLinkedSession'
 import { t } from '@/Support/i18n'
 import { sessionActionGates, sessionBarLayout } from '@/Support/sessionStatus'
 import useNow from '@/Composables/useNow'
@@ -221,6 +223,16 @@ watchEffect(() => {
         : props.therapy.counsellors
     }
   }
+})
+
+// SCRUM-521 (UI-12): opened from the calendar with ?session=<id> -- that session's details open here (not for a preview).
+const { linkedSession, unavailable: linkedSessionUnavailable, closeLinkedSession } = useLinkedSession({
+  therapyId: () => computedTherapy.value?.id,
+  therapyType: () => props.therapyType,
+  enabled: () => !props.preview && !computedTherapy.value?.isPreview,
+})
+watch(linkedSessionUnavailable, (unavailable) => {
+  if (unavailable) setFailedAlertData({ message: t('calendar.linked_session_unavailable'), time: 6000 })
 })
 
 watchEffect(() => {
@@ -1430,6 +1442,15 @@ function reportCreated(report) {
         @close="() => scheduleCounterOfferRequest = null"
         @sent="scheduleCounterOfferSent"
         @alert="handleScheduleModalAlert"
+      />
+
+      <!-- SCRUM-521: the session this page was linked to from the calendar -->
+      <SessionModal
+        v-if="linkedSession"
+        :session="linkedSession"
+        :show="!!linkedSession"
+        @close="closeLinkedSession"
+        @updated="(updated) => { if (updated) { linkedSession = updated; updateSessionOrTopic(updated) } }"
       />
 
       <!-- Alert -->

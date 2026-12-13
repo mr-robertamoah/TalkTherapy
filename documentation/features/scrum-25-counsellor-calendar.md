@@ -20,6 +20,8 @@ frontend calendar UI). Individual `Therapy` and `GroupTherapy` only — no other
 - Each calendar entry shows its time, status (color-coded), individual-vs-group label, and
   therapy/group name. Clicking one navigates straight to the underlying `Therapy`/`GroupTherapy`
   page — the calendar itself never mutates a session (no accept/reject/end from here).
+  SCRUM-521 (UI-12): it now opens that session's details there (`?session=<id>`), phones get an agenda list, and
+  the controls are named -- see `calendar-agenda-and-accessibility.md`.
 - Anonymity is respected: an anonymous therapy's client identity is masked on the calendar exactly
   the way it already is on the therapy page itself (this extraction also fixed the same masking
   logic being independently duplicated in five different places across the codebase).
@@ -35,7 +37,8 @@ frontend calendar UI). Individual `Therapy` and `GroupTherapy` only — no other
 3. The current week shows any existing sessions (e.g. the seeded "Chat Demo Live Session"). Use
    **←** / **today** / **→** to navigate, or switch to **month** view.
 4. Use the filters to narrow to individual-only or group-only sessions, or upcoming-only/past-only.
-5. Click any session — it navigates to that session's actual Therapy or Group Therapy page.
+5. Click any session — it navigates to that session's actual Therapy or Group Therapy page, with the session's
+   details open (SCRUM-521).
 6. Navigate to a week/month with nothing scheduled to see the empty state (the grid itself stays
    visible for navigation context — only a small banner indicates there's nothing to show).
 7. Log in as a non-counsellor account (e.g. `maria_garcia` / `password`) — "My Calendar" doesn't

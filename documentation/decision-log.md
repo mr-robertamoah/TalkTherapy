@@ -18010,3 +18010,29 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
     the reason and its follow-up ticket here.
   - **Local dev.** Rebuild the images before installing. On an 8.2 container `composer install` succeeds, then every
     request, queue worker and Reverb process fails the platform check.
+
+## SCRUM-521 (UI-12) -- calendar agenda view and accessible controls (2026-12-13)
+
+- **Session deep link reuses what exists.** No session page or session route exists; a session's details are the
+  `SessionModal` on the therapy page, and only its five most recent sessions are in the page's props. Rather than add
+  a route or prop, the calendar links to the therapy (or group) page with `?session=<id>`, and the page fetches that
+  session from the existing, already authorised `GET /api/sessions/{id}` (`api.sessions.show`,
+  `EnsureUserCanAccessTherapyContentAction`) and opens `SessionModal`. The client also checks the fetched session's
+  `for`/`forType` match the page, so a hand-edited link pointing at another therapy's session opens nothing (the
+  server already refuses anyone without access). Refused or mismatched: an alert, no dialog. Not done for a preview.
+  The URL keeps `?session=` after the dialog closes (a reload reopens it); left alone rather than rewriting Inertia's
+  history state.
+- **Agenda by CSS, not JS.** The agenda renders `sm:hidden` and the grids `hidden sm:block`, so there is no
+  `matchMedia` listener and no flash on load; the hidden copy is `display:none`, so it is out of the tab order and the
+  accessibility tree.
+- **Agenda lists only days with sessions**, and in the month view only the month's own days (the grid's padding days
+  belong to the next/previous month's agenda). Its own empty message replaces the page's "no sessions" card on phones.
+- **Month cells grow** instead of the 110px scroll box, so no event button hides in a nested scroll area.
+- **Filter "past" now reads the end time as UTC** (`toLocalDate`), like the rest of the calendar; it was
+  `new Date("Y-m-d H:i:s")`, which browsers read as local time. Moved to `Support/calendarAgenda.js`
+  (`filterCalendarSessions`) with the grouping and link logic, so SCRUM-524's client page can reuse them.
+- **Strings** in a new `lang/en/calendar.php` group (rather than appending to a shared file); status labels translated
+  through a static map (the key check forbids dynamic keys). Weekday/month names still come from date-fns in English,
+  as before.
+- **Seed data**: a dedicated `CalendarDemoSeeder` (`calendar_demo_*` accounts) instead of adding sessions to the Chat
+  Demo therapies, whose active-session and Today behaviour other docs rely on.

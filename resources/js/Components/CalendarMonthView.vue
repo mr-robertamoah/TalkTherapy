@@ -3,6 +3,9 @@ import { computed } from 'vue'
 import CalendarEvent from '@/Components/CalendarEvent.vue'
 import useCalendar from '@/Composables/useCalendar'
 
+// SCRUM-521 (UI-12): shown from the sm breakpoint up (phones get CalendarAgendaView); a day's sessions are no longer
+// capped to a 110px scroll box -- the row grows with them, so every event button stays reachable.
+
 const props = defineProps({
   days: { type: Array, required: true },
   events: { type: Array, default: () => [] },
@@ -43,15 +46,15 @@ const today = new Date()
       <div
         v-for="day in week"
         :key="day.toISOString()"
-        class="bg-white rounded-lg shadow-sm p-1.5 min-h-[100px]"
+        class="bg-white rounded-lg shadow-sm p-1.5 min-h-[100px] min-w-0"
         :class="[
           isSameDay(day, today) ? 'ring-2 ring-blue-400' : '',
           isCurrentMonth(day) ? '' : 'opacity-40',
         ]"
       >
-        <div class="text-xs font-semibold text-gray-600 text-right pr-1">{{ format(day, 'd') }}</div>
+        <div class="text-xs font-semibold text-gray-600 text-right pr-1"><time :datetime="format(day, 'yyyy-MM-dd')">{{ format(day, 'd') }}</time></div>
 
-        <div class="space-y-1 mt-1 max-h-[110px] overflow-y-auto">
+        <div class="space-y-1 mt-1">
           <CalendarEvent
             v-for="event in eventsFor(day)"
             :key="event.id"

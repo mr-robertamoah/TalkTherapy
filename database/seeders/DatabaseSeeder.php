@@ -307,6 +307,10 @@ class DatabaseSeeder extends Seeder
         // SCRUM-519: "Lifecycle Demo Collective" (org_lifecycle_* accounts) -- propose a counsellor's terms, end a
         // membership or an affiliation; org_lifecycle_outsider creates an organisation.
         $this->call(OrganizationLifecycleDemoSeeder::class);
+
+        // SCRUM-521 (UI-12): calendar_demo_counsellor's calendar -- sessions across the week and month, three on one
+        // day, individual and group, past and upcoming (phone agenda, week/month grids, opening a session).
+        $this->call(CalendarDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:
