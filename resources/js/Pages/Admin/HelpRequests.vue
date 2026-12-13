@@ -7,6 +7,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import axios from 'axios'
 import { Head } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
+import Card from '@/Components/Card.vue'
 import AdminSearchBox from '@/Components/Admin/AdminSearchBox.vue'
 import Alert from '@/Components/Alert.vue'
 import MiniModal from '@/Components/MiniModal.vue'
@@ -202,8 +203,8 @@ onBeforeUnmount(() => {
         <AdminSearchBox :model-value="search" label="Search by the counsellor's name" :too-many="searchTooMany" @search="(term) => searchPage('administrator.help_requests', term, {})" />
 
         <!-- Waiting -->
-        <section class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm sm:p-6" aria-labelledby="help-waiting">
-            <h2 id="help-waiting" class="text-lg font-semibold text-gray-900">Waiting for a counsellor <span class="text-sm font-normal text-gray-600">({{ waiting.length }})</span></h2>
+        <Card as="section" aria-labelledby="help-waiting">
+            <h2 id="help-waiting" class="text-lg font-medium text-gray-900">Waiting for a counsellor <span class="text-sm font-normal text-gray-600">({{ waiting.length }})</span></h2>
             <p v-if="!waiting.length" class="mt-2 text-sm text-gray-600">Nobody is waiting.</p>
             <ul v-else class="mt-3 space-y-3">
                 <li v-for="row in waiting" :key="row.id" class="rounded-md border border-amber-200 bg-amber-50 p-4">
@@ -234,11 +235,11 @@ onBeforeUnmount(() => {
                         </div>
                 </li>
             </ul>
-        </section>
+        </Card>
 
         <!-- In a chat -->
-        <section class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm sm:p-6" aria-labelledby="help-connected">
-            <h2 id="help-connected" class="text-lg font-semibold text-gray-900">In a chat <span class="text-sm font-normal text-gray-600">({{ connected.length }})</span></h2>
+        <Card as="section" aria-labelledby="help-connected">
+            <h2 id="help-connected" class="text-lg font-medium text-gray-900">In a chat <span class="text-sm font-normal text-gray-600">({{ connected.length }})</span></h2>
             <p v-if="!connected.length" class="mt-2 text-sm text-gray-600">No help chats right now.</p>
             <ul v-else class="mt-3 divide-y divide-gray-100">
                 <li v-for="row in connected" :key="row.id" class="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm">
@@ -246,11 +247,11 @@ onBeforeUnmount(() => {
                         <span class="text-xs text-gray-600">since {{ formatTime(row.acceptedAt) }}</span>
                 </li>
             </ul>
-        </section>
+        </Card>
 
         <!-- The last day -->
-        <section class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm sm:p-6" aria-labelledby="help-closed">
-            <h2 id="help-closed" class="text-lg font-semibold text-gray-900">The last day</h2>
+        <Card as="section" aria-labelledby="help-closed">
+            <h2 id="help-closed" class="text-lg font-medium text-gray-900">The last day</h2>
             <p v-if="!closed.length" class="mt-2 text-sm text-gray-600">Nothing else in the last day.</p>
             <ul v-else class="mt-3 divide-y divide-gray-100">
                 <li v-for="row in closed" :key="row.id" class="py-2 text-sm">
@@ -267,12 +268,11 @@ onBeforeUnmount(() => {
                         </div>
                 </li>
             </ul>
-        </section>
+        </Card>
     </div>
 
-    <MiniModal :show="!!picking" labelledby="help-pick-title" @close="picking = null">
+    <MiniModal :show="!!picking" title="Ring a counsellor" @close="picking = null">
         <div v-if="picking" class="space-y-4">
-            <h2 id="help-pick-title" class="text-lg font-semibold text-gray-900">Ring a counsellor</h2>
             <p class="text-sm text-gray-600">They're rung now, if they have TalkTherapy open, and can accept -- even if they aren't on call. Counsellors on call are listed first.</p>
             <div>
                 <label for="help-pick-search" class="block text-sm font-medium text-gray-700">Find a counsellor</label>
@@ -289,9 +289,8 @@ onBeforeUnmount(() => {
         </div>
     </MiniModal>
 
-    <MiniModal :show="!!inviting" labelledby="help-invite-title" @close="inviting = null">
+    <MiniModal :show="!!inviting" title="Suggest a regular therapy?" @close="inviting = null">
         <div v-if="inviting" class="space-y-4">
-            <h2 id="help-invite-title" class="text-lg font-semibold text-gray-900">Suggest a regular therapy?</h2>
             <p class="text-sm text-gray-600">
                 The person is told, on their chat and by email, that our team suggests they could continue with
                 {{ inviting.counsellor ?? 'the counsellor they spoke with' }} in a regular therapy -- it's up to them, and the chat isn't copied.
@@ -304,9 +303,8 @@ onBeforeUnmount(() => {
         </div>
     </MiniModal>
 
-    <MiniModal :show="!!closing" labelledby="help-close-title" @close="closing = null">
+    <MiniModal :show="!!closing" title="Close this request?" @close="closing = null">
         <form v-if="closing" class="space-y-4" @submit.prevent="close">
-            <h2 id="help-close-title" class="text-lg font-semibold text-gray-900">Close this request?</h2>
             <p class="text-sm text-gray-600">The person is told it was closed and shown the emergency number. Only close it if they're being helped another way.</p>
             <div>
                 <label for="help-close-note" class="block text-sm font-medium text-gray-700">Note for the record (optional)</label>

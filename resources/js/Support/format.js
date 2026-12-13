@@ -127,3 +127,38 @@ function relativeFormatter(tag) {
 
     return relativeFormatters.get(tag)
 }
+
+// SCRUM-514: a length of time, in minutes, as the session status bar shows it -- the largest friendly unit: minutes
+// under an hour; hours and their leftover minutes under a day ("1 hr 59 min"); then whole days. Rounded down to whole
+// minutes, never negative: the caller says which way the time runs ("Starts in", "left", "over"), so a negative length
+// is shown as its size, and an invalid one as the minimum. Under a minute shows as 1 min -- "0 min left" reads as over.
+// Returns the parts, largest first: [{ value, unit }].
+export function durationParts(minutes) {
+    const size = Math.floor(Math.abs(Number(minutes)))
+    const whole = Number.isFinite(size) ? Math.max(1, size) : 1
+
+    if (whole < 60) return [{ value: whole, unit: 'minute' }]
+    if (whole < 24 * 60) {
+        const parts = [{ value: Math.floor(whole / 60), unit: 'hour' }]
+        if (whole % 60) parts.push({ value: whole % 60, unit: 'minute' })
+
+        return parts
+    }
+
+    return [{ value: Math.floor(whole / (24 * 60)), unit: 'day' }]
+}
+
+// "12 min", "1 hr 59 min", "2 days" -- Intl.NumberFormat's short unit style, in the interface language (English is
+// always English here, never the browser's default: these words sit inside an English sentence).
+export function formatDuration(minutes, language = {}) {
+    const tag = intlLocale(language) ?? 'en'
+
+    return durationParts(minutes).map(({ value, unit }) => {
+        try {
+            return new Intl.NumberFormat(tag, { style: 'unit', unit, unitDisplay: 'short' }).format(value)
+        } catch {
+            // A browser without unit formatting.
+            return `${value} ${unit}${value === 1 ? '' : 's'}`
+        }
+    }).join(' ')
+}

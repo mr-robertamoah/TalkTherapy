@@ -1,15 +1,13 @@
 <template>
     <Modal
         :show="show"
+        :title="howTo.name"
         @close="closeModal"
     >
         <div class="select-none relative">
 
-            <div class="p-4 w-full mt-2 mb-4">
-                <div
-                    class="capitalize w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >{{ howTo.name }}</div>
-                <div class="mt-2 text-xs text-gray-600 text-justify w-[95%] mx-auto mb-2">{{ howTo.description }}</div>
+            <div class="p-4 w-full mb-4">
+                <div class="text-xs text-gray-600 w-[95%] mx-auto mb-2">{{ howTo.description }}</div>
                 <hr>
             </div>
 
@@ -39,7 +37,7 @@
                             v-if="computedHasDescription"
                             @click="() => showMoreDescription = !showMoreDescription" 
                             :class="[showMoreDescription ? 'bottom-0' : '-bottom-3' ]"
-                            class="cursor-pointer absolute w-full text-justify bg-gray-600 text-gray-200 p-2 rounded">
+                            class="cursor-pointer absolute w-full bg-gray-600 text-gray-200 p-2 rounded">
                             <div :class="{'mb-2': showMoreDescription}" class="text-center font-bold">click to toggle description</div>
                             <div v-if="showMoreDescription">{{ howTo.howToSteps[index].description }}</div>
                         </div>

@@ -42,9 +42,8 @@ watch(() => page.props.auth?.user?.id, () => load())
 </script>
 
 <template>
-    <MiniModal :show="!!notice" labelledby="safety-notice-title" @close="putAside">
+    <MiniModal :show="!!notice" title="A message from the TalkTherapy team" @close="putAside">
         <div v-if="notice" class="space-y-4 text-gray-900">
-            <h2 id="safety-notice-title" class="text-lg font-semibold">A message from the TalkTherapy team</h2>
             <p class="text-sm text-gray-700">{{ notice.message }}</p>
             <div class="flex flex-wrap justify-end gap-2">
                 <SecondaryButton type="button" @click="dismissAndNext">I've read this</SecondaryButton>

@@ -10,6 +10,7 @@ import OfferToHelpConfirm from '@/Components/OpenToOffers/OfferToHelpConfirm.vue
 import useFormat from '@/Composables/useFormat'
 import { t } from '@/Support/i18n'
 import { paymentLines } from '@/Support/openToOffers'
+import Card from '@/Components/Card.vue'
 
 const props = defineProps({
     therapy: { type: Object, required: true },
@@ -53,10 +54,10 @@ function offerSent() {
 </script>
 
 <template>
-    <section aria-labelledby="offer-preview-title" class="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
+    <Card as="section" aria-labelledby="offer-preview-title">
         <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
-                <h2 id="offer-preview-title" class="text-lg font-semibold text-gray-900">{{ t('offers.preview.title') }}</h2>
+                <h2 id="offer-preview-title" class="text-lg font-medium text-gray-900">{{ t('offers.preview.title') }}</h2>
                 <p class="mt-1 text-sm text-gray-600">{{ t('offers.preview.intro') }}</p>
             </div>
             <PreferenceMatchMark v-if="therapy.viewer?.matchesPreferences" />
@@ -98,5 +99,5 @@ function offerSent() {
         </div>
 
         <OfferToHelpConfirm :show="confirming" :therapy-id="therapy.id" @close="confirming = false" @sent="offerSent" />
-    </section>
+    </Card>
 </template>

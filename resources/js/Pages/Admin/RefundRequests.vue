@@ -9,12 +9,13 @@ import AdminTable from '@/Components/Admin/AdminTable.vue'
 import AdminRow from '@/Components/Admin/AdminRow.vue'
 import AdminCell from '@/Components/Admin/AdminCell.vue'
 import AdminActionButton from '@/Components/Admin/AdminActionButton.vue'
-import FormLoader from '@/Components/FormLoader.vue'
-import RefundRejectionReasonForm from '@/Components/RefundRejectionReasonForm.vue'
+import ConfirmDialog from '@/Components/ConfirmDialog.vue'
 import useAlert from '@/Composables/useAlert'
+import useConfirm from '@/Composables/useConfirm'
 import { refreshAdminBadges } from '@/Composables/useAdminBadges'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import { Head } from '@inertiajs/vue3'
+import { t } from '@/Support/i18n'
 
 // SCRUM-387: the admin area's shell (sidebar inside AuthenticatedLayout), kept across admin pages.
 defineOptions({ layout: AdminLayout })
@@ -40,7 +41,9 @@ const requests = ref([...props.refundRequests.data])
 const meta = ref(props.refundRequests.meta)
 const loadingPage = ref(false)
 const respondingId = ref(null)
-const rejectingId = ref(null)
+// SCRUM-513: approving and rejecting are both confirmed, each with a required reason (kept on the request; a
+// rejection's reason is sent to the client).
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
 // SCRUM-430: the shared admin tables.
 const requestColumns = [
@@ -78,41 +81,38 @@ function removeFromQueue(requestId) {
     refreshAdminBadges({ force: true })
 }
 
-async function approve(request) {
+function moneyOf(request) {
+    return request.transaction ? formatMoney(request.transaction.amount, request.transaction.currency) : 'the payment'
+}
+
+function askApprove(request) {
+    ask({
+        title: t('requests.badge.confirm.approve_refund_title'),
+        message: `Approving starts a full refund of ${moneyOf(request)} to ${clientName(request)}. This can't be undone.`,
+        confirmLabel: t('requests.badge.confirm.approve'),
+        reason: 'required',
+        reasonLabel: t('requests.badge.confirm.approve_reason'),
+    }, (reason) => respond(request, 'accepted', reason, 'Refund request approved.'))
+}
+
+function askReject(request) {
+    ask({
+        title: 'Reject this refund request?',
+        message: `${clientName(request)} gets no money back, and the request can't be answered again. They are notified, with your reason.`,
+        confirmLabel: t('requests.badge.reject'),
+        reason: 'required',
+        reasonLabel: 'Why is this being declined? (the client sees this)',
+    }, (reason) => respond(request, 'rejected', reason, 'Refund request rejected.'))
+}
+
+// Throws on failure: the dialog stays open and shows why.
+async function respond(request, response, reason, done) {
     respondingId.value = request.id
 
     try {
-        await axios.post(route('requests.respond', { requestId: request.id }), { response: 'accepted' })
-        setSuccessAlertData({ message: 'Refund request approved.' })
+        await axios.post(route('requests.respond', { requestId: request.id }), { response, reason })
+        setSuccessAlertData({ message: done })
         removeFromQueue(request.id)
-    } catch (err) {
-        setFailedAlertData({ message: err.response?.data?.error ?? 'Could not approve the refund request.' })
-    } finally {
-        respondingId.value = null
-    }
-}
-
-function startReject(request) {
-    rejectingId.value = request.id
-}
-
-function cancelReject() {
-    rejectingId.value = null
-}
-
-async function confirmReject(request, reason) {
-    respondingId.value = request.id
-
-    try {
-        await axios.post(route('requests.respond', { requestId: request.id }), {
-            response: 'rejected',
-            reason,
-        })
-        setSuccessAlertData({ message: 'Refund request rejected.' })
-        removeFromQueue(request.id)
-        cancelReject()
-    } catch (err) {
-        setFailedAlertData({ message: err.response?.data?.error ?? 'Could not reject the refund request.' })
     } finally {
         respondingId.value = null
     }
@@ -170,29 +170,18 @@ function searchFor(term) {
                         <AdminCell label="Reason"><div class="md:max-w-[240px] text-gray-600">{{ request.reason ?? '--' }}</div></AdminCell>
                         <AdminCell label="Requested" half>{{ request.createdAt }}</AdminCell>
                         <AdminCell actions>
-                            <div v-if="rejectingId === request.id" class="relative w-full md:min-w-[260px] text-left">
-                                <FormLoader class="mx-auto" :show="respondingId === request.id" :text="'submitting'" />
-                                <RefundRejectionReasonForm
-                                    :request-id="request.id"
-                                    :responding="respondingId === request.id"
-                                    @cancel="cancelReject"
-                                    @submit="(reason) => confirmReject(request, reason)"
-                                />
-                            </div>
-                            <template v-else>
-                                <AdminActionButton
-                                    tone="primary"
-                                    :disabled="respondingId === request.id"
-                                    :aria-label="`Approve the refund for ${clientName(request)}`"
-                                    @click="() => approve(request)"
-                                >Approve</AdminActionButton>
-                                <AdminActionButton
-                                    tone="danger"
-                                    :disabled="respondingId === request.id"
-                                    :aria-label="`Reject the refund for ${clientName(request)}`"
-                                    @click="() => startReject(request)"
-                                >Reject</AdminActionButton>
-                            </template>
+                            <AdminActionButton
+                                tone="primary"
+                                :disabled="respondingId === request.id"
+                                :aria-label="`Approve the refund for ${clientName(request)}`"
+                                @click="() => askApprove(request)"
+                            >Approve</AdminActionButton>
+                            <AdminActionButton
+                                tone="danger"
+                                :disabled="respondingId === request.id"
+                                :aria-label="`Reject the refund for ${clientName(request)}`"
+                                @click="() => askReject(request)"
+                            >Reject</AdminActionButton>
                         </AdminCell>
                     </AdminRow>
                 </AdminTable>
@@ -203,7 +192,7 @@ function searchFor(term) {
 
             <section aria-labelledby="failed-refunds-heading" class="space-y-4">
                 <div>
-                    <h2 id="failed-refunds-heading" class="text-lg font-semibold text-gray-900">Failed refunds</h2>
+                    <h2 id="failed-refunds-heading" class="text-lg font-medium text-gray-900">Failed refunds</h2>
                     <p class="mt-1 text-sm text-gray-600">
                         Approved refunds the payment provider could not complete. Nothing retries these automatically --
                         follow each one up with the client and the provider.
@@ -223,6 +212,8 @@ function searchFor(term) {
             </section>
         </div>
     </div>
+
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <Alert
         :show="alertData.show"

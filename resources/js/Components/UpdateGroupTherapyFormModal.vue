@@ -268,16 +268,11 @@ function closeModal() {
 <template>
     <Modal
         :show="show"
+        title="Update Group Therapy"
         @close="closeModal"
     >
         <div class="select-none relative">
 
-            <div class="p-4 w-full mt-2 mb-4">
-                <div
-                    class="capitalize w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >Update Group therapy</div>
-                <hr>
-            </div>
 
             <FormLoader class="mx-auto" :show="loader.show && loader.type == 'updating'" :text="`updating group therapy`"/>
             <div class="p-4 relative">
@@ -286,10 +281,10 @@ function closeModal() {
                 >
 
                     <div v-if="therapy.sessionsHeld"
-                        class="my-4 text-sm text-gray-600 w-full text-justify tracking-wide"
+                        class="my-4 text-sm text-gray-600 w-full tracking-wide"
                     ><strong>Note:</strong> You cannot make changes to payment type and amounts since at least a session has been held. The same applies to session types (ONCE, PERIODIC).</div>
                 
-                    <div class="overflow-hidden overflow-y-auto h-[70vh] px-4 pb-4">
+                    <div class="px-4 pb-4">
                         <div class="p-4 rounded bg-gray-200 shadow-sm">
                             <div class="text-sm text-gray-600 text-start mb-4 font-semibold">This section can be updated any time.</div>
                             <div class="mt-4 mx-auto max-w-[400px]">
@@ -370,7 +365,7 @@ function closeModal() {
                             class="p-4 rounded bg-gray-200 my-4 shadow-sm min-h-[100px]"
                         >
                             <div
-                                class="w-full text-justify capitalize mt-4 mb-1 text-lg font-medium text-gray-600"
+                                class="w-full capitalize mt-4 mb-1 text-lg font-medium text-gray-600"
                             >
                                 Counsellor Search
                             </div>
@@ -623,7 +618,7 @@ function closeModal() {
 
                     <div class="flex items-center justify-end mt-4">
 
-                        <PrimaryButton class="ms-4" :class="{ 'opacity-25': loader.show }" :disabled="loader.show">
+                        <PrimaryButton class="ms-4" :busy="loader.show">
                             update
                         </PrimaryButton>
                     </div>

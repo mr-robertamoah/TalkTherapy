@@ -60,11 +60,10 @@ async function send() {
 </script>
 
 <template>
-    <Modal :show="show" max-width="lg" @close="emit('close')">
+    <Modal :show="show" size="md" title="Ask for a safeguarding exception" @close="emit('close')">
         <div class="p-6 space-y-4">
             <div>
-                <div class="text-lg font-semibold text-gray-900">Ask for a safeguarding exception</div>
-                <p class="mt-1 text-sm text-gray-600">
+                <p class="text-sm text-gray-600">
                     <template v-if="member">{{ member.name }}'s</template><template v-else>Your client's</template>
                     participation is paused because their account has no guardian. The super administrator can let it
                     carry on for up to {{ maxDays }} days while that is sorted out. Video calls still need a guardian's consent.

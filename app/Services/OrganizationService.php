@@ -27,6 +27,7 @@ use App\Actions\Organization\UpdateOrganizationAction;
 use App\DTOs\GetOrganizationDirectoryDTO;
 use App\DTOs\OrganizationDTO;
 use App\DTOs\OrganizationPaymentInstrumentDTO;
+use App\DTOs\PaymentHistoryDTO;
 use App\Models\Link;
 use App\Models\Organization;
 use App\Models\OrganizationInvoice;
@@ -128,11 +129,10 @@ class OrganizationService extends Service
     // shape as the two methods above (TT-6.6a), split into a pay-per-use half (this method) and a
     // retainer half (below), never merged into one query since they read from different tables
     // with different lifecycles.
-    public function getOrganizationFinancedTransactions(OrganizationDTO $dto): LengthAwarePaginator
+    // SCRUM-529: the action checks the viewer is this organisation's admin itself -- the one place it's decided.
+    public function getOrganizationFinancedTransactions(OrganizationDTO $dto, ?PaymentHistoryDTO $filters = null): LengthAwarePaginator
     {
-        EnsureUserIsOrganizationAdminAction::new()->execute($dto);
-
-        return GetOrganizationFinancedTransactionsAction::new()->execute($dto);
+        return GetOrganizationFinancedTransactionsAction::new()->execute($dto, $filters);
     }
 
     public function getOrganizationRetainerInvoices(OrganizationDTO $dto): LengthAwarePaginator
@@ -195,8 +195,8 @@ class OrganizationService extends Service
         return RetryOrganizationInvoiceSettlementAction::new()->execute($user, $invoice);
     }
 
-    public function liftOrganizationBillingSuspension(?User $user, ?Organization $organization): Organization
+    public function liftOrganizationBillingSuspension(?User $user, ?Organization $organization, ?string $reason = null): Organization
     {
-        return LiftOrganizationBillingSuspensionAction::new()->execute($user, $organization);
+        return LiftOrganizationBillingSuspensionAction::new()->execute($user, $organization, $reason);
     }
 }

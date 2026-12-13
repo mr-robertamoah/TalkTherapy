@@ -8,7 +8,8 @@ import Alert from './Alert.vue';
 import FormLoader from './FormLoader.vue';
 import useEnums from '@/Composables/useEnums';
 import SafeguardingExceptionApprovalForm from './SafeguardingExceptionApprovalForm.vue';
-import RefundRejectionReasonForm from './RefundRejectionReasonForm.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
+import useConfirm from '@/Composables/useConfirm';
 import useFormat from '@/Composables/useFormat';
 import { t } from '@/Support/i18n';
 
@@ -308,69 +309,89 @@ function visitTherapy() {
 // and reason (SafeguardingExceptionApprovalForm, prefilled with what the counsellor proposed).
 const approving = ref(false)
 
-// SCRUM-387 (QA): declining a refund request needs a reason for the client
-// (RefundRejectionReasonForm, as on the refund requests page).
-const rejectingRefund = ref(false)
+// SCRUM-513: rejecting (and approving a refund) is asked first. Whether a reason is required, optional or not asked
+// is the server's own rule, sent with the request (rejectReason -- Request::rejectionReasonPolicy()). A failure stays
+// in the dialog, with what was typed.
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
 function clickedReject() {
-    if (props.request.type != RequestTypeEnum.refund)
-        return clickedResponse('rejected')
+    const reason = props.request.rejectReason ?? 'none'
+    const refund = props.request.type == RequestTypeEnum.refund
 
-    rejectingRefund.value = true
+    ask({
+        title: t('requests.badge.confirm.reject_title'),
+        message: refund
+            ? t('requests.badge.confirm.reject_refund')
+            : (reason === 'none' ? t('requests.badge.confirm.reject') : t('requests.badge.confirm.reject_with_reason')),
+        confirmLabel: t('requests.badge.reject'),
+        reason,
+        reasonLabel: reason === 'required' ? t('requests.badge.confirm.reason_required') : t('requests.badge.confirm.reason_optional'),
+    }, (text) => clickedResponse('rejected', text ? { reason: text } : {}, true))
 }
 
 function clickedAccept() {
-    if (props.request.type != RequestTypeEnum.safeguardingException)
+    if (props.request.type == RequestTypeEnum.safeguardingException) {
+        approving.value = true
+        return
+    }
+
+    if (props.request.type != RequestTypeEnum.refund)
         return clickedResponse('accepted')
 
-    approving.value = true
+    ask({
+        title: t('requests.badge.confirm.approve_refund_title'),
+        message: t('requests.badge.confirm.approve_refund'),
+        confirmLabel: t('requests.badge.confirm.approve'),
+        reason: 'required',
+        reasonLabel: t('requests.badge.confirm.approve_reason'),
+    }, (text) => clickedResponse('accepted', { reason: text }, true))
 }
 
-async function clickedResponse(response, extra = {}) {
+// From a dialog (`inDialog`), a failure is returned for the dialog to show; otherwise it's an alert. Either way a
+// refusal (422) reloads what the parent shows (SCRUM-388).
+async function clickedResponse(response, extra = {}, inDialog = false) {
     responding.value = true
-    await axios.post(route('requests.respond', { requestId: props.request.id }), { response, ...extra })
-        .then((res) => {
-            console.log(res)
 
-            emits('onData', res.data.request)
-            approving.value = false
-            rejectingRefund.value = false
-            status.value = res.data.request.status
-            if (res.data.request?.status !== status.value && status.value == RequestStatusEnum.accepted) {
-                emits('alert', {
-                    type: 'success',
-                    time: 5000,
-                    message: res.data.request.type == RequestTypeEnum.therapy ? t('requests.badge.responded_therapy') : ''
-                })
-                return
-            }
+    try {
+        const res = await axios.post(route('requests.respond', { requestId: props.request.id }), { response, ...extra })
 
+        emits('onData', res.data.request)
+        approving.value = false
+        status.value = res.data.request.status
+        if (res.data.request?.status !== status.value && status.value == RequestStatusEnum.accepted) {
             emits('alert', {
                 type: 'success',
                 time: 5000,
-                message: t('requests.badge.responded')
+                message: res.data.request.type == RequestTypeEnum.therapy ? t('requests.badge.responded_therapy') : ''
             })
+            return
+        }
+
+        emits('alert', {
+            type: 'success',
+            time: 5000,
+            message: t('requests.badge.responded')
         })
-        .catch((err) => {
-            console.log(err)
+    } catch (err) {
+        console.log(err)
 
-            // SCRUM-387 (QA): a refusal (422) says why, for every type -- requests.respond's failure
-            // shape uses an "error" key (RequestController::respond()).
-            const serverMessage = err.response?.status == 422
-                ? (err.response?.data?.error ?? err.response?.data?.message)
-                : null
+        // SCRUM-387 (QA): a refusal (422) says why, for every type -- requests.respond's failure
+        // shape uses an "error" key (RequestController::respond()).
+        const serverMessage = err.response?.status == 422
+            ? (err.response?.data?.error ?? err.response?.data?.message)
+            : null
+        const message = serverMessage || t('common.errors.generic')
 
-            emits('alert', {
-                type: 'failed',
-                time: 5000,
-                message: serverMessage || t('common.errors.generic')
-            })
+        // SCRUM-388: refused (e.g. already answered elsewhere) -- the parent reloads what's shown.
+        if (err.response?.status == 422)
+            emits('refused')
 
-            // SCRUM-388: refused (e.g. already answered elsewhere) -- the parent reloads what's shown.
-            if (err.response?.status == 422)
-                emits('refused')
-        })
-    responding.value = false
+        if (inDialog) return message
+
+        emits('alert', { type: 'failed', time: 5000, message })
+    } finally {
+        responding.value = false
+    }
 }
 </script>
 
@@ -431,6 +452,7 @@ async function clickedResponse(response, extra = {}) {
         </div>
 
         <div v-if="computedStatus" class="text-xs text-gray-500 mt-2">{{ computedStatus }}</div>
+        <div v-if="request.rejectionReason" class="text-xs text-gray-700 mt-1 whitespace-pre-line break-words">{{ t('requests.badge.rejection_reason', { reason: request.rejectionReason }) }}</div>
 
         <SafeguardingExceptionApprovalForm
             v-if="request.status == RequestStatusEnum.pending && request.safeguardingException?.isRespondent && approving"
@@ -441,20 +463,13 @@ async function clickedResponse(response, extra = {}) {
             @submit="(terms) => clickedResponse('accepted', terms)"
         />
 
-        <RefundRejectionReasonForm
-            v-else-if="computedCanRespond && rejectingRefund"
-            class="mt-3 border-t border-gray-200 pt-3"
-            :request-id="request.id"
-            :responding="responding"
-            @cancel="rejectingRefund = false"
-            @submit="(reason) => clickedResponse('rejected', { reason })"
-        />
-
         <div v-else-if="computedCanRespond" class="flex justify-end gap-2 mt-3">
             <PrimaryButton :disabled="responding" @click="clickedAccept">{{ t('requests.badge.accept') }}</PrimaryButton>
             <DangerButton :disabled="responding" @click="clickedReject">{{ t('requests.badge.reject') }}</DangerButton>
         </div>
     </div>
+
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <Alert
         :show="alertData.show"

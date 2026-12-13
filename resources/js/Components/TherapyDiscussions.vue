@@ -1,49 +1,36 @@
 <template>
-  <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
-    <div class="p-6 overflow-hidden shadow-sm sm:rounded-lg my-8 bg-slate-200">
-      <div class="text-gray-600 font-semibold tracking-wide text-center mb-4">
-        Discussions
-      </div>
-      <div
-        v-if="loader.show && loader.type == 'discussions'"
-        class="text-center text-sm w-full my-4 text-green-600 bg-green-200"
-      >
-        getting discussions
-      </div>
-      <div
-        class="flex space-x-3 justify-start items-center p-2 overflow-hidden overflow-x-auto w-full"
-      >
-        <template v-if="discussions.data?.length">
+  <!-- SCRUM-515: a compact card in the page's grid; the discussions wrap into columns instead of scrolling sideways. -->
+  <PageSection :title="t('therapy.page.discussions.title')" class="min-w-0">
+    <p v-if="loader.show && loader.type == 'discussions'" class="mb-3 text-sm text-gray-600" role="status">
+      {{ t('therapy.page.discussions.loading') }}
+    </p>
+    <template v-if="discussions.data?.length">
+      <ul class="grid gap-3 sm:grid-cols-2">
+        <li v-for="(item, idx) in discussions.data" :key="item.id ?? idx">
           <DiscussionBadge
-            v-for="(item, idx) in discussions.data"
-            :key="idx"
             :discussion="item"
             :show-details="true"
             :show-actions="$page.props.auth.user?.id == item.addedby?.userId"
             @onUpdate="(data) => $emit('on-update', data, idx)"
             @onDelete="(data) => $emit('on-delete', data, idx)"
-            class="w-[60%] shrink-0 bg-slate-200 rounded"
+            fill
+          class="border border-gray-200"
           />
-
-          <div
-            title="get more discussions"
-            @click="$emit('get-discussions', computedTherapy)"
-            v-if="discussions.page"
-            class="cursor-pointer p-2 text-gray-600 font-bold"
-          >
-            ...
-          </div>
-        </template>
-        <div v-else class="text-sm text-center text-gray-600 my-2">
-          no discussions
-        </div>
+        </li>
+      </ul>
+      <div v-if="discussions.page" class="mt-3">
+        <SecondaryButton @click="$emit('get-discussions', computedTherapy)">{{ t('therapy.page.discussions.more') }}</SecondaryButton>
       </div>
-    </div>
-  </div>
+    </template>
+    <p v-else class="text-sm text-gray-600">{{ t('therapy.page.discussions.empty') }}</p>
+  </PageSection>
 </template>
 
 <script setup>
+import PageSection from '@/Components/PageSection.vue'
 import DiscussionBadge from '@/Components/DiscussionBadge.vue'
+import SecondaryButton from '@/Components/SecondaryButton.vue'
+import { t } from '@/Support/i18n'
 
 defineProps({
   discussions: { default: () => ({ page: 1, data: [] }) },

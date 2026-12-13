@@ -17358,3 +17358,301 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Guardians and payments.** Guardians get a read-only view of their ward's payments (SCRUM-534). This narrows the SCRUM-368 rule, which hid payment status from guardians, for payment history only. Therapy content and names stay hidden, and access ends at 18 or when the guardianship ends.
 - **Sponsoring organisations naming members.** By default an organisation never sees which member a payment was for. A member can consent to being named; the consent is stored per membership with a timestamp, and withdrawing it takes effect immediately (SCRUM-535). A member is never named for an anonymous therapy or group, and no clinical text is ever shown.
 - **Provider organisations receiving money.** The user's answer was "yes, plan it", so a discovery ticket (SCRUM-536) comes before any build work. Today money never flows to an organisation.
+
+## SCRUM-529 -- payment history read layer, one view per role (2026-12-13)
+
+- **Backend only, no routes.** The ticket made a JSON endpoint optional. P2/P4/P5/P6 will each add the route their
+  page needs, so none are added now. That adds no unused authenticated surface.
+- **Client history is personal spending only.** It covers transactions for a Therapy, Session or GroupTherapy with
+  `organization_id` null. These are left out:
+  - payments an organisation made for the client, which are on the organisation's ledger;
+  - an org admin's retainer settlements and payment-method checks, which are also stored with the admin's `user_id`.
+
+  P2 may want a "paid by your organisation" line later. That needs its own decision on what the member sees, because
+  the amount reflects the organisation's terms.
+- **Guardians are included now, for minor wards only.** The viewer must be the subject, or an *active* guardian of
+  theirs (`User::isActiveGuardianOf`, the same rule as video consent) while the ward is a minor. A guardian of an
+  **adult** ward (the guardianship outlived the minority) is refused: this fails closed, after review. P6 (SCRUM-534)
+  can open it deliberately.
+- **Refunds on earning rows carry no amount.** A group or organisation charge pays several counsellors. Its refund
+  amount is the whole charge, which would reveal the other counsellors' shares. The earning's own `reversal` (its net
+  amount, plus when it was reversed) says what this counsellor lost. Payment and ledger rows show the refund amount.
+- **Refund `reason` is never exposed** on any row. It's client free text.
+- **Retainer earnings** are labelled by their invoice line's session date (the existing `sessionLabel` rule), not the
+  settlement transaction. The label rules moved to `App\Support\PaymentSubjectLabel`, and both org resources use it.
+- **Org ledger checks admin inside the action.** This is AC4. The action is now the only place the check happens; the
+  duplicate in `OrganizationService` was removed after review. The ledger's sort now adds `id desc` as a tie-break so paging is stable.
+  `OrganizationFinancedTransactionResource` extends the shared row, so its JSON gains `kind`, `refunds` and
+  `reversal`. Existing keys are unchanged.
+- **Filters refuse nonsense.** An unknown status, a bad currency, an unparseable date or `from` after `to` returns 422
+  instead of being silently ignored. `perPage` is capped at 50.
+- **`LoadTransactionSubjectsAction` loads the morphTo itself first.** `loadMorph()` only loads relations of an
+  already-loaded morphTo; the old org action got away with it through `with('for')`. The first cut of the shared
+  loader didn't, and the query-count tests caught it querying per row. They now pin this.
+- **Review fixes.**
+  - Subjects load `withTrashed`, so a payment for a therapy, session or group deleted since keeps its label.
+  - Dates are strict `Y-m-d` within 2000-2100. "tomorrow", "2026-02-30" and "+9000 years" are refused with a 422.
+
+## SCRUM-513 (UI-4) -- one confirmation dialog for every destructive action (2026-12-13)
+
+- **`ConfirmDialog` + `useConfirm`.** One `Modal size="sm"` with a title, a one-sentence message (plus a slot for
+  details), Cancel (Secondary) and Confirm (Danger by default; `variant` warning/primary for actions that lose
+  nothing). `useConfirm()` holds the dialog's state for a component with several confirmations: the action runs with the
+  dialog busy (it can't be closed mid-request), and an error keeps the dialog open so a typed reason isn't lost. The
+  X button is hidden so focus lands on Cancel (or the reason field), never on a destructive button.
+- **Where a reason is required, and where it lives.**
+  - Rejecting an organisation *application* (counsellor or member): required, server-side too
+    (`EnsureRequestResponseReasonIsValidAction`, `Request::REJECTION_REASON_REQUIRED`). Invitations and compensation
+    changes were not made to require one: an invitee declining an invitation isn't "rejecting an application".
+  - Rejecting a therapy request, or an organisation invitation: optional, kept when given.
+  - Both are stored as `requests.data.rejectionReason` (the key refunds already used), never over `data.reason`, which
+    keeps meaning "why it was asked" or "why it was closed". `RequestResource` shows it on a rejected request of those
+    types, so the sender sees why. No migration: `data` is already JSON.
+  - Approving a refund: required (`data.approvalReason`), checked in `RespondToRefundRequestAction` beside the existing
+    reject check. Existing tests that approved without one now pass a reason.
+  - Lifting a billing suspension: required at the endpoint (`$request->validate`, so it returns as `errors.reason`),
+    stored as the organisation's last lift (`billing_suspension_lifted_at`, `_lifted_by_id`, `_lift_reason`) because
+    `resumeBilling()` already clears the suspension's own reason. One additive, reversible migration. The admin id is
+    indexed, not a foreign key: on SQLite, adding a constraint rebuilds `organizations` and drops its inline
+    provider-or-consumer CHECK (the suite's raw-insert test caught it).
+  - A missing `response` counts as a rejection (as every RespondTo*RequestAction reads it), so it can't skip the reason.
+- **No reason** for abandoning a session, deleting notes/messages/sessions/discussions/topics, removing or demoting an
+  admin, retrying a settlement, saving the platform fee, or withdrawing earnings -- nothing on the backend would read it.
+- **Refund rejection reuses the dialog.** `RefundRejectionReasonForm` (an inline form with Danger before Secondary and a
+  client-only 10-character minimum) is replaced by the dialog with a required reason, on the refund page and in the
+  Requests modal, and deleted. The 10-character minimum is gone; the server never had it.
+- **Badge deletes moved onto the dialog over the actions menu.** Session, discussion, topic and message deletes used to
+  swap the "Actions" MiniModal's body for a confirmation (still titled "Actions", with "Are sure you want..."). The
+  actions menu now stays open underneath (titled "Session actions", "Message actions", ...), so its delete button is
+  still there to take focus back on Cancel.
+- **Not changed:** "delete for me" on a message (hides it for the viewer only), "abandon discussion" in
+  `DiscussionModal`, and the therapy delete dialog (already a two-step confirmation) -- not in the ticket's list.
+
+### SCRUM-513 review and security fixes (2026-12-13)
+
+- **Breaking API change: approving a refund needs a `reason`.** `POST requests/{id}` with `response: accepted` on a
+  `REFUND_REQUEST` now returns 422 ("A reason is required to approve a refund request.") without one. Any external
+  client approving refunds must send it. (Deployment note.)
+- **One rule for reasons.** `Request::rejectionReasonPolicy()` (`required` / `optional` / null) and
+  `approvalReasonRequired()`, checked by `EnsureRequestResponseReasonIsValidAction::ensureGiven()` -- before the lock
+  for every request, and again by `RespondToRefundRequestAction` under its lock. `RequestResource` and
+  `OrganizationRequestResource` send it as `rejectReason`, which RequestBadge and both org queues read instead of their
+  own copies of the rule.
+- **Wording.** No notification is sent for a rejected therapy request or org application/invitation, so the dialogs
+  say the sender "will see the rejection (and your reason) in their requests". A refund rejection does notify the
+  client, so its copy says "notified".
+- **Failures keep the dialog open.** Every action behind a ConfirmDialog now returns its failure for the dialog to show
+  (the reason typed stays); the Inertia ones go through `inertiaAsPromise()`, which always settles -- `onFinish` falls
+  back to the generic error, first result wins -- so a cancelled visit can't leave a dialog busy.
+- **Focus after a dialog closes** is restored a tick later (`Support/focusReturn.js`): the opener if it's still on the
+  page, else the opener of the dialog that was beneath it, else the dialog still on top (never outside it). A dialog
+  that opens in the same tick as another closes still focuses its own first item. When the whole row is gone (a deleted
+  session, discussion or topic badge) there is nothing left to focus, and focus stays where the browser puts it.
+- **M1: anonymising a closed account clears `data.rejectionReason`** on requests of the reason-keeping types they were
+  on (from or to, as themselves or their counsellor profile) or that were about their therapy. Refunds' rejection and
+  approval reasons stay: they're part of the financial record.
+- **L1: `organization_billing_suspension_events`**, append-only (model and triggers, as
+  `platform_fee_waiver_events`): every suspension and lift, its reason and actor. No foreign keys -- the history
+  outlives the organisation or admin, and on SQLite a foreign-key action is an UPDATE/DELETE the triggers refuse. The
+  `billing_suspension_lifted_*` columns stay as the last lift.
+- **L2: `approvalReason`** is in `RefundRequestResource` for platform admins only (everything returning it is
+  admin-only today; the gate keeps it so).
+- **L3, accepted: a client's optional reason for rejecting a counsellor's offer on a private (masked) therapy is shown
+  to that counsellor.** It's the client's own words to the person who offered; the therapy itself stays masked.
+
+## SCRUM-510 / SCRUM-512 -- one Modal, button variants, accessible alerts, the Requests badge (2026-12-13)
+
+- **The Requests badge's count is its own JSON route, not an Inertia prop.** `GET /api/requests/pending-count`
+  (`requests.pending_count`) is fetched by `AuthenticatedLayout` once a page is up, and again (debounced) when the
+  list may have changed. This follows the admin badges (SCRUM-387/410): no page waits on a count, and a partial
+  reload never reruns a page's controller for it. It counts only the pending requests waiting on the person's
+  answer, not the whole Pending tab (which also lists the ones they sent).
+- **MiniModal is kept as a thin alias** of `Modal` (padded body, `size="sm"` unless one is given) rather than deleted.
+  Its ~45 call sites stay small; new code should use `<Modal size="sm" padded>`. Modal's legacy `maxWidth`,
+  `labelledby`, `label` and `classes` were dropped once no caller used them; every dialog now passes `title` (or the
+  `#title` slot).
+- **Error alerts stay until dismissed** (role="alert"); success/info alerts are polite statuses that still hide
+  themselves. Alerts share one stack so lingering errors sit one under another, and an Alert's box is marked
+  `data-trap-include` so a keyboard user can reach its close button while a dialog holds focus.
+- **dobChange visibility comes only through live guardianship** (security review). `RequestService::visibleTo()` no
+  longer lists a dobChange through its `to`: a guardian removed after it was sent kept seeing a minor's date of
+  birth. A ward's guardians see it through the live ward branch, administrators through their own queue (no-guardian
+  requests), and the ward through `from`.
+
+## SCRUM-507 -- PHP 8.4 and Node 22 LTS across dev, prod and CI (2026-12-13)
+
+- **Problem.** PHP 8.2's security support ends on 31 December 2026, and Node 20 reached end of life in April 2026.
+  The dev image, the production image (SCRUM-505) and CI all ran 8.2 / Node 20.
+- **Decision: PHP 8.4, not 8.3.** `composer why-not php 8.4.0` inside the new image reports nothing blocking, and
+  `composer check-platform-reqs` passes against the locked vendor set. 8.4 is supported until the end of 2028, a year
+  longer than 8.3. One version everywhere: `docker/php/Dockerfile` and `docker/prod/Dockerfile` (both
+  `php:8.4-fpm-bookworm`; prod needs bookworm for its pinned `libicu72` etc.) and every `setup-php` job in
+  `ci.yml`. `main.yml` (the EC2 deploy) installs nothing itself, so it is unchanged.
+- **Node 22 LTS.** `node:22.24-bookworm-slim` in the prod `assets` stage, `node:22.24` for the dev `vite` service, and
+  `node-version: '22'` in CI.
+- **`composer.json` requires `"php": "^8.4"`, with `config.platform.php` = 8.4.0** (devops review). The lock was
+  re-hashed with `composer update --lock`; no package versions changed. `testing` and `main` have never been promoted
+  from `develop`, and we're moving away from AWS; the EC2 path (`scripts/deploy.sh`, run by `main.yml`) only runs on
+  `main`. **That host must be on PHP 8.4+ before any promotion to `main`**, or `composer install` there fails.
+- **`package.json` `engines.node` is `>=22`**, and the dev `vite` service is pinned to `node:22.24`, the prod minor.
+- **Dev image pinned to bookworm (`php:8.4-fpm-bookworm`), composer pinned to `composer:2.8.12`** (devops review).
+  The unpinned `php:8.4-fpm` resolves to Debian trixie, whose MariaDB 11.8 client enforces TLS verification and can't
+  connect to the dev MySQL's self-signed certificate (the entrypoint's migrate/seed and `mysql -h db` break). Same
+  base and composer as the prod image.
+- **Follow-up:** `composer audit` reports 77 advisories; recommended as a separate ticket (not part of this upgrade).
+- **Verified:** the full Pest suite on the 8.4 dev image (no PHP deprecation output); the prod image builds, runs PHP
+  8.4.28 with the same extension set, `nginx -t`, `route:list`, `view:cache`; `vite build` on Node 22. Pint reports
+  the same pre-existing whole-repo findings on 8.2 and 8.4 (CI lints changed files only; no PHP file changed here).
+- **Rollout.** Existing dev stacks keep the old image until rebuilt:
+  `docker compose build php queue reverb && docker compose up -d --force-recreate php queue reverb`, and
+  `docker compose pull vite && docker compose up -d --force-recreate --renew-anon-volumes vite`.
+
+## SCRUM-511 (UI-2) -- one page background, shared Card and PageSection, phone gutter (2026-12-13)
+
+- **The page background stays `bg-stone-100`**, the one `AuthenticatedLayout` already paints (the ticket allowed
+  "bg-gray-50 or whatever the main layout uses"). Pages that painted their own (`Profile/Show`, `Profile/YourData`,
+  `Profile/Journal`: `bg-gray-50 min-h-screen`) no longer do, so every signed-in page shows the layout's.
+- **One section-title style: `text-lg font-medium text-gray-900`.** It is what the Breeze profile partials (13 of
+  them) already used; the therapy page's centred grey `tracking-wide` titles and the organisation sections'
+  `text-xl font-bold` plus blue accent bar now match it. Page headings (`text-2xl font-bold` with the blue bar on admin
+  and organisation pages) are page titles, not section titles, and were left alone.
+- **Card vs. class-only.** Pages and presentational components now render `Card`/`PageSection`. Components with
+  actions that SCRUM-513 (confirmation dialogs) is editing in parallel -- the organisation section partials,
+  `TherapyActions`, `TherapyLinksPanel`, `TherapyPaymentDetails`, `VideoConsentPanel`, `SessionScheduleProposalSection`,
+  the check-ins, safety-flag, recordings and offers panels -- got the same classes (`bg-white rounded-lg border
+  border-gray-200 shadow-sm p-4 sm:p-6`) on their existing root instead, to keep the two branches from conflicting.
+  `Profile/Counsellor/Show` got the same treatment (SCRUM-513 edits its withdraw flow). **Done:** with SCRUM-513
+  merged into the integration branch, those roots are now swapped in this same PR. A section whose title uses the
+  one section-title style became a `PageSection` (the organisation sections -- now all h2, the two that had h3 included,
+  since their pages have no h2 above them -- plus `TherapyActions`, `TherapyLinksPanel`, `TherapyPaymentDetails`,
+  `VideoConsentPanel` and `SessionScheduleProposalSection`). One whose heading is its own (a different size, an id
+  something focuses, a badge or mark beside it) became a `Card`, its heading untouched: the check-ins, safety-flag,
+  recordings and offers panels, `CounsellorVerificationStatusCard`, the `Profile/Counsellor/Show` cards and
+  `TherapyInformation`'s tab bar (`:padded="false"` where an inner wrapper sets its own padding). No hand-written copy
+  of the card classes is left in `resources/js` outside `Card.vue`; cards spelled with the classes in another order
+  (`Privacy`, `Suspended`, `Help/Chat`, `AdminTable`, `RequestBadge` and other small inner boxes) were not part of
+  this ticket's list and stay as they are.
+- **Review round.** PageSection gained `level` (the counsellor dashboard's sections are h3 under the page's h2) and
+  `padded`, and only names itself with `aria-labelledby` when it renders a landmark (section/article/aside). The
+  dead `light`/`dark` props (CounsellorCreationSteps, ImageUploadField) went with the dark gradients they served. The
+  sticky therapy tab bar's wrapper is painted `bg-stone-100` (SCRUM-515 replaces those tabs); TherapyInformation now
+  has one root, which replaces BaseTherapyLayout's wrapper and keeps the bar sticking only over the tab content.
+- **`text-justify` is gone app-wide**, not only on the listed pages (AC3 says to grep and remove it).
+- **Gradient exceptions left in place** (none are in a file this ticket touched): the guest `About`/`Welcome` pages'
+  marketing hero and gradient text, `FeatureComponent`, and the counsellor cover-photo placeholder and the dark
+  legibility scrim over cover photos (`CounsellorCard`, `Profile/Counsellor/Show`) -- the frontend-design skill keeps
+  such scrims.
+
+## SCRUM-514 (UI-5) -- always-visible session status bar on therapy, chat and discussion pages (2026-12-13)
+
+- **No toggle at all** (AC5 allowed either): `SessionStatusBar` is always shown while there is an active session (to
+  participants) or discussion; `TherapyActiveHeader.vue` is deleted and with it the shared `showAll` switch, the
+  double-click handler and the dead red "abandoned" branch. BaseTherapyLayout lost the props/events only the header
+  used (`activeDiscussion`, `timer`, `sessionActionRunning`, `clicked-show-all`, `clicked-active-session`,
+  `clicked-active-discussion`) and gained a `#status` slot the page fills.
+- **A fourth pill state, "Ready to start · N min left"** (indigo), for a session inside its window that nobody has
+  started (PENDING). The ticket listed three states; calling an unstarted session "Live" would be wrong.
+- **The bar keeps its own clock** (recomputed from start/end times every 15 s) instead of reading useTherapyState's
+  shared minute counter, which timed whichever of session/discussion was active -- that is what makes the session and
+  discussion bars independent. The counter still drives the action gates, as before.
+- **Durations round down to whole units and never show 0**: under a minute is "1 min"; 90 minutes is "1 hr". English
+  unit words are always English (`en`), not the browser's default locale, since they sit inside English sentences.
+- **One copy of the session action gates** (`Support/sessionStatus.js` `sessionActionGates`). The therapy page's dialog
+  and the chat page's buttons disagreed slightly; the merged rule (the review round, below, tightened it): start --
+  PENDING, or an IN_SESSION_CONFIRMATION someone else set, before the end, not while paused; abandon --
+  PENDING/IN_SESSION/IN_SESSION_CONFIRMATION before the end while due; end -- after the end, IN_SESSION, or a
+  HELD_CONFIRMATION someone else set. So the chat page no longer offers ending a PENDING session past its end, or a
+  HELD_CONFIRMATION the viewer set. The server still decides every one -- but it does **not** refuse ending a PENDING
+  session past its end (the first version of this entry said it did; that was wrong, and a follow-up ticket covers the
+  server side). "Someone else" is the session's updatedBy: in a group that is one other person, not "the other side"
+  (also a follow-up ticket).
+- **Chat page**: its start/abandon/end/join-video row in `TherapyComponent` moved into the bar; `TherapyComponent`'s
+  `videoActive` became a `v-model:video-active` so the bar's "Join video" opens the call panel it still renders. A group
+  minor's video-consent note stays in `TherapyComponent`. The chat bar's menu has no "details" (there is no session
+  dialog on that page; "back to therapy" is in the header). Someone reading a public therapy's chat still sees where
+  the session is, but no presence and no actions (both are participants').
+- **Presence is shown exactly as the presence channel names people** (`routes/channels.php`): an anonymous member's
+  name is already the masked label there, so nothing new was added to the payload. Group avatars are a generic
+  person icon, never initials. The count and names are of the others online, not the viewer.
+- **Discussions**: the therapy page's discussion bar has "Open chat" (the discussion chat) and "Discussion details"
+  (the discussion dialog, which keeps the discussion's own start/end/abandon); it never sticks, so it can't cover the
+  session's. `Discussion/Chat` shows the bar with no actions or presence.
+- **Seeded live sessions**: `SessionStatusBarDemoSeeder` (an anonymous 1:1 and a group with an anonymous member, each
+  with a live online session that a re-run tops up), since the only existing live session (the recording demo) is
+  1:1 and not anonymous.
+- **Review round.**
+  - **Ending is confirmed** (review S1, reversing the first cut): ending a session someone else has already ended
+    finalises it as held -- billed, and it can't be undone -- so "End session for you" goes through ConfirmDialog
+    (warning variant) on both pages and in the session dialog. **Starting stays unconfirmed**: it loses nothing and
+    the other person still has to confirm it.
+  - **Never end a half-started session** (security LOW-1): IN_SESSION_CONFIRMATION is no longer endable, even past its
+    end -- nobody confirmed it started, and held is billed.
+  - **The main button follows the session** (S2): "Start session for you" when that's due, else "End session for
+    you", else the page's own ("Open chat" / "Join video"), which then moves into the menu (`sessionBarLayout`).
+  - **Missed sessions** (S3): past its end and never started (PENDING, or a discussion never started) is its own
+    grey, non-sticky phase, "Not started · ended N min ago"; "Running over" is only for started ones.
+  - **One clock** (S4): the bars and the action gates read one shared ticking `now` (`Composables/useNow.js`) through
+    countdown.js's `minutesUntilWindow`; the gates no longer read useTherapyState's minute counter.
+  - **"1 hr 59 min"** under a day (N8), whole days beyond.
+
+---
+
+## SCRUM-515 (UI-6) -- therapy page puts the main task first; collapsible sections; More menu (2026-12-13)
+
+- **The header holds the actions.** `TherapyActions` moved from the bottom "Actions" panel into the page header, beside
+  the title, status chip (Active / Paused / Ended), Free/Paid chip, the existing Sponsored badge and "Created ...". The
+  stray ". about 1 month ago" is now "Created about 1 month ago". The help "?" sits beside the title (it had a row of
+  its own). The session status bar stays right under the header.
+- **At most two buttons, the rest in "⋯ More".** "Open chat" for every participant (also while the status bar's own
+  "Open chat" shows -- the ticket asks for it always), plus one role action, the first that applies: "Create session"
+  (counsellor), "Propose a time" (1:1 participant), "Request a counsellor" (a client, or a group's creator, with no
+  counsellor; opens the existing find-a-counsellor dialog), "Join group" (someone not in the group; the invitation link
+  carries through). More holds "Propose a time" when a counsellor's button is "Create session", "Create discussion",
+  "Edit therapy", "Make a report", then -- under a rule -- "End therapy", "Leave group", "Delete therapy". Every
+  condition is the old panel's, unchanged; the ticket counted only destructive actions for More, but editing and
+  discussions are rare too, and keeping them out of the header is what lets the two main buttons fit at 390px.
+- **"Leave group" left the Participants section** (it was a DangerButton there) so destructive actions live only in
+  More; the section now says where to find it.
+- **Delete and leave moved onto ConfirmDialog** (AC3 "use the UI-4 confirmations"). Their handlers and wording stay;
+  the delete dialog keeps the administrator's "also delete recordings now" checkbox in ConfirmDialog's slot. Ending
+  already used it. Report opens the report form directly, as before.
+- **One menu component.** The "⋯" menu-button logic moved out of `SessionStatusBar` into `ActionMenu.vue` (same
+  markup, keys, focus handling), used by both. The only behaviour change there: clicking elsewhere in the status bar
+  now closes its open menu (the click-outside root is the menu, not the whole bar).
+- **Tabs became disclosures** (`DisclosureSection.vue`, a heading with a button carrying aria-expanded/aria-controls)
+  inside one "About this therapy" card. Several may be open at once. Lazy loading is kept: a section's content renders
+  only while it's open, exactly as a tab's did only while active (so `VideoConsentPanel` etc. mount on opening). The
+  story starts open, as its tab did; a member-invitation visitor starts on Participants (SCRUM-383 QA). The section
+  components (`TherapyDetails`, `TherapyOtherDetails`, `TherapyStats`, `TherapyPaymentDetails`, `VideoConsentPanel`)
+  lost their own card and title (the disclosure is both), and Participants' sub-cards became plain sub-headed blocks.
+  Nothing on the page is sticky any more except the status bar (the old tab bar collided with it).
+- **No horizontal scrolling**: sessions and topics are two compact cards side by side from `lg` (stacked on phones),
+  each a vertical list; discussions wrap into two columns with a "Show more discussions" button; invitation links
+  stack. The badges' "show details"/"show actions" became real buttons, so each session is reachable by keyboard. The
+  find-a-counsellor dialog's own sideways lists were left (they're in a dialog, not the page).
+- **The paused explanation moved up**, straight under the status bar, so it sits next to the actions it explains. An
+  ended therapy gets a one-line note under the header.
+- **Translations**: the new header, menu, section and card text is in `therapy.page.*`; the five new or rewritten
+  components are in the raw-text lint's ENFORCED list. Older English kept in `TherapyInformation`/`BaseTherapyLayout`
+  stays (warning-only, as before).
+- **Review round.**
+  - **ActionMenu absorbed the SCRUM-514 menu fixes**: items found in the DOM (`querySelectorAll('[role=menuitem]')`,
+    not template refs), the menu named by its button (`aria-labelledby`), `busy` making items `aria-disabled` and inert,
+    and a `fallbackFocus` callback for when the chosen action removes the menu (the status bar passes its own root).
+    The danger divider is a `role="separator"` item. The "More" button is a `SecondaryButton` (BaseButton's type),
+    which forwards the attributes and is found by id, not by ref.
+  - **The policy is a pure function** (`Support/therapyActions.js`), tested per persona.
+  - **"Propose a time" needs a counsellor** (B2), and "Request a counsellor" is ordered ahead of it.
+  - **"Offer to help"** (S4): a counsellor not on the therapy who may offer gets it as the role action, ahead of
+    "Join group" -- same conditions as the participants section's button (a 1:1 with no counsellor and nothing pending;
+    a group whose server-sent `viewer.action` is "offer"). It opens the same offer dialog.
+  - **"Waiting for a counsellor"** chip (S3, sky blue): PENDING with no counsellor. Not just PENDING, because a group
+    stays PENDING until its first session even with counsellors.
+  - **Guided tour anchors** (B1): the tour mounts into its target and wiped the content, so the four ids are back on
+    empty `<div class="relative">` anchors just before their content; the actions anchor renders even with no actions.
+  - **Chat history** is hidden for participants (they have "Open chat" in the header), so its section never sits empty.
+  - **Delete copy** now says what DeleteTherapyAction does: unfinished sessions end, recordings are deleted (one may be
+    kept for a while for a complaint), no one can open it again; there is no restore. Delete and leave text is in
+    `therapy.page.delete_dialog.*` / `leave_dialog.*`.
+  - `DisclosureSection`'s panel is a region only when asked (`region`), so eight sections don't flood the landmark
+    list. The badges take a `fill` prop instead of fighting their `max-w-sm` with a class override.

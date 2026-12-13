@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { t } from '@/Support/i18n'
 import SessionRecordingsList from '@/Components/SessionRecordingsList.vue'
+import Card from '@/Components/Card.vue'
 
 // SCRUM-493 (TT-3.4f): the recordings list in a solid card with its heading -- on a therapy's page (the people allowed
 // to play, who may also delete), on the administrator's report page (play only, each play logged) and on the suspended
@@ -22,9 +23,9 @@ const intro = computed(() => {
 </script>
 
 <template>
-  <section aria-labelledby="session-recordings-title" class="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
-    <h2 id="session-recordings-title" class="text-lg font-semibold text-gray-900">{{ t('recordings.list.title') }}</h2>
+  <Card as="section" aria-labelledby="session-recordings-title">
+    <h2 id="session-recordings-title" class="text-lg font-medium text-gray-900">{{ t('recordings.list.title') }}</h2>
     <p class="mt-1 text-sm text-gray-600">{{ intro }}</p>
     <SessionRecordingsList class="mt-3" :recordings="recordings" :play-url="playUrl" :deletable="!admin" />
-  </section>
+  </Card>
 </template>

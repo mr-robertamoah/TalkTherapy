@@ -13,6 +13,7 @@ import InputError from '@/Components/InputError.vue'
 import EmergencyNumbersPanel from '@/Components/HelpNow/EmergencyNumbersPanel.vue'
 import OutcomeScoreChart from '@/Components/CheckIns/OutcomeScoreChart.vue'
 import useHelpNow from '@/Composables/useHelpNow'
+import Card from '@/Components/Card.vue'
 
 const props = defineProps({
     therapyId: { type: [Number, String], required: true },
@@ -181,8 +182,8 @@ function days(iso) {
 </script>
 
 <template>
-    <section aria-labelledby="check-ins-title" class="bg-white shadow-sm border border-gray-200 rounded-lg p-6 text-sm text-gray-700">
-        <h2 id="check-ins-title" ref="heading" tabindex="-1" class="text-lg font-semibold text-gray-900 focus:outline-none">Check-ins</h2>
+    <Card as="section" aria-labelledby="check-ins-title" class="text-sm text-gray-700 min-w-0 break-words">
+        <h2 id="check-ins-title" ref="heading" tabindex="-1" class="text-lg font-medium text-gray-900 focus:outline-none">Check-ins</h2>
         <p class="mt-1 text-gray-600">
             Short, standard questionnaires about the last two weeks. They help track how things change -- they are not a
             diagnosis.
@@ -197,13 +198,13 @@ function days(iso) {
 
             <!-- The counsellor sends one. -->
             <form v-if="isCounsellor && canSend" class="mt-3 flex flex-wrap items-end gap-3" @submit.prevent="send">
-                <div>
+                <div class="min-w-0 max-w-full">
                     <label for="check-in-measure" class="block text-xs font-medium text-gray-700">Questionnaire</label>
-                    <select id="check-in-measure" v-model="sendMeasure" class="mt-1 rounded-md border-gray-300 text-sm">
+                    <select id="check-in-measure" v-model="sendMeasure" class="mt-1 block w-full max-w-full rounded-md border-gray-300 text-sm">
                         <option v-for="m in measures" :key="m.key" :value="m.key">{{ m.title }}</option>
                     </select>
                 </div>
-                <PrimaryButton :disabled="sending" :class="{ 'opacity-25': sending }">{{ sending ? 'Sending…' : 'Send to your client' }}</PrimaryButton>
+                <PrimaryButton :busy="sending">{{ sending ? 'Sending…' : 'Send to your client' }}</PrimaryButton>
                 <InputError class="w-full" role="alert" :message="sendError" />
             </form>
 
@@ -220,8 +221,8 @@ function days(iso) {
             </div>
 
             <!-- Over time. -->
-            <div v-if="charts.length" class="mt-6 grid gap-6 sm:grid-cols-2">
-                <div v-for="chart in charts" :key="chart.measure.key">
+            <div v-if="charts.length" class="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
+                <div v-for="chart in charts" :key="chart.measure.key" class="min-w-0">
                     <h3 class="font-semibold text-gray-900">{{ chart.measure.title }} over time</h3>
                     <OutcomeScoreChart class="mt-2" :measure="chart.measure" :points="chart.points" />
                 </div>
@@ -265,9 +266,8 @@ function days(iso) {
         </template>
 
         <!-- Answering: every question, then the result. -->
-        <MiniModal :show="!!answering" max-width="2xl" labelledby="check-in-answer-title" @close="closeAnswer">
+        <MiniModal :show="!!answering" :title="answeringMeasure?.title ?? ''" size="lg" @close="closeAnswer">
             <div v-if="answering && answeringMeasure" class="p-6 text-sm text-gray-700">
-                <h3 id="check-in-answer-title" class="text-lg font-semibold text-gray-900">{{ answeringMeasure.title }}</h3>
 
                 <template v-if="!result">
                     <p class="mt-1">{{ answeringMeasure.preamble }}</p>
@@ -297,7 +297,7 @@ function days(iso) {
                         <InputError role="alert" :message="answerError" />
                         <div class="flex justify-end gap-3">
                             <SecondaryButton type="button" :disabled="submitting" @click="closeAnswer">Cancel</SecondaryButton>
-                            <PrimaryButton :disabled="submitting" :class="{ 'opacity-25': submitting }">{{ submitting ? 'Sending…' : 'Send answers' }}</PrimaryButton>
+                            <PrimaryButton :busy="submitting">{{ submitting ? 'Sending…' : 'Send answers' }}</PrimaryButton>
                         </div>
                     </form>
                 </template>
@@ -321,5 +321,5 @@ function days(iso) {
                 </template>
             </div>
         </MiniModal>
-    </section>
+    </Card>
 </template>

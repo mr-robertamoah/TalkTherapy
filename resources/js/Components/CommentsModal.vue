@@ -120,18 +120,12 @@ function updatePage(res) {
 <template>
     <Modal
         :show="show"
+        title="Comments"
         @close="closeModal"
     >
-        <div class="p-6">
-            <div class="w-full mb-6">
-                <div class="text-center">
-                    <h2 class="text-2xl font-bold text-gray-800 mb-2">Comments</h2>
-                    <div class="w-16 h-1 bg-blue-600 mx-auto rounded-full"></div>
-                </div>
-            </div>
-
+        <div class="p-4 sm:p-6">
             <div class="">
-                <div class="h-[50vh] overflow-hidden overflow-y-auto p-4 bg-gray-50 rounded-lg">
+                <div class="min-h-[12rem] p-4 bg-gray-50 rounded-lg">
                     <div v-if="loading" class="p-3 text-center text-blue-600 bg-blue-50 rounded-lg mb-4">Loading comments...</div>
                     <div v-if="comments.data?.length" class="space-y-4">
                         <CommentBadge
@@ -152,14 +146,19 @@ function updatePage(res) {
                         <div class="text-gray-600 text-lg cursor-pointer p-2">...</div>
                     </div>
                 </div>
+            </div>
+        </div>
 
+        <!-- SCRUM-510: the comment box stays put under the list. -->
+        <template #footer>
+            <div class="w-full">
                 <div v-if="$page.props.auth.user">
                     <div class="text-center text-sm text-gray-600 my-2" v-if="commenting">commenting...</div>
-                    <div class="w-[90%] mx-auto">
+                    <div class="w-full">
                         <TextBox
                             id="name"
                             type="text"
-                            rows="3"
+                            rows="2"
                             class="mt-1 block w-full"
                             v-model="content"
                             placeholder="add your comment"
@@ -174,7 +173,7 @@ function updatePage(res) {
                     <a :href="route('login')" class="text-blue-600 hover:text-blue-800 font-medium transition-colors">Log in to add a comment</a>
                 </div>
             </div>
-        </div>
+        </template>
     </Modal>
 
     <Alert

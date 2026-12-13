@@ -10,8 +10,9 @@ import { offerToHelp, refusalMessage } from '@/Composables/useOfferToHelp'
 import Alert from '@/Components/Alert.vue'
 import FormLoader from '@/Components/FormLoader.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
+import WarningButton from '@/Components/WarningButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
-import DangerButton from '@/Components/DangerButton.vue'
+import ConfirmDialog from '@/Components/ConfirmDialog.vue'
 import TextInput from '@/Components/TextInput.vue'
 import TextBox from '@/Components/TextBox.vue'
 import InputLabel from '@/Components/InputLabel.vue'
@@ -31,7 +32,10 @@ import SessionRecordingsCard from '@/Components/SessionRecordingsCard.vue'
 import TherapyOfferPreview from '@/Components/OpenToOffers/TherapyOfferPreview.vue'
 import GuardianOffersPanel from '@/Components/OpenToOffers/GuardianOffersPanel.vue'
 import Checkbox from '@/Components/Checkbox.vue'
+import SessionStatusBar from '@/Components/SessionStatusBar.vue'
 import { t } from '@/Support/i18n'
+import { sessionActionGates, sessionBarLayout } from '@/Support/sessionStatus'
+import useNow from '@/Composables/useNow'
 
 import useTherapyState from '@/Composables/useTherapyState'
 import useModal from '@/Composables/useModal'
@@ -40,9 +44,12 @@ import useAuth from '@/Composables/useAuth'
 import useAppLink from '@/Composables/useAppLink'
 import useEnums from '@/Composables/useEnums'
 import usePayment from '@/Composables/usePayment'
+import useConfirm from '@/Composables/useConfirm'
 
 const { modalData, showModal, closeModal } = useModal()
-const { RequestTypeEnum, SessionStatusEnum } = useEnums()
+// SCRUM-513: abandoning the active session is asked first (ending the therapy has its own dialog below).
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
+const { RequestTypeEnum } = useEnums()
 const { goToLogin } = useAuth()
 const { createLink, getlinks } = useAppLink()
 const {
@@ -128,19 +135,6 @@ const {
   viewerScopedPaymentStatus,
 } = usePayment(therapyRef, props.therapyType)
 
-// Tab items configuration (kept for compatibility)
-const scrollItems = computed(() => {
-  const baseItems = [
-    { id: "therapy_background_story", name: props.therapyType === 'group' ? "about" : "background story" },
-    { id: "therapy_participants", name: "participants" },
-    { id: "therapy_details", name: "details" },
-    { id: "therapy_payment_details", name: "payment details" },
-    { id: "therapy_other_details", name: "other details" },
-    { id: "therapy_stats", name: "stats" },
-  ]
-  return baseItems
-})
-
 // UI state
 const loader = ref({ show: false, type: "" })
 const sessionActionRunning = ref("")
@@ -162,7 +156,6 @@ const therapyLinks = ref({
 const currentUpdatedSessionOrTopic = ref(null)
 const getting = ref({ show: false, type: "" })
 const currentDeletedSessionOrTopic = ref(null)
-const activeItemId = ref('')
 const searchedCounsellors = ref([])
 const selectedCounsellors = ref([])
 const page = ref(1)
@@ -175,6 +168,8 @@ const computedCanDeleteRecordingsNow = computed(() => props.therapyType === 'ind
 watch(() => modalData.value.show && modalData.value.type === 'delete', () => deleteForm.reset())
 
 // Computed properties
+// SCRUM-510: the assistance dialog's heading.
+const therapyActionTitle = computed(() => (computedIsUser.value ? 'Find a counsellor' : 'Offer to help'))
 const computedCanParticipate = computed(() => {
   const user = usePage().props.auth.user
   // `user?.id &&`: a masked client has a null id (SCRUM-345), and a guest's undefined == null.
@@ -293,21 +288,53 @@ function shouldGetCounsellorLinks() {
   }
 }
 
-// Event handlers
-function clickedShowAll() {
-  // Implementation for showing all session/discussion info
+// SCRUM-514: the active session's actions -- one set of gates for its status bar and its details dialog, against the
+// page's one wall clock (the bar reads the same).
+const now = useNow()
+const sessionGates = computed(() => sessionActionGates({
+  session: activeSession.value,
+  userId: userId.value,
+  now: now.value,
+  isParticipant: computedIsParticipant.value,
+  accessPaused: !!(computedTherapy.value?.viewerAccessPaused || computedTherapy.value?.clientAccessPaused),
+  therapyType: props.therapyType,
+}))
+
+// The session bar: start or end it when that's due, otherwise "Open chat" for an online session (as its dialog's
+// "show message box"); the menu has its details and the rest. Ending and abandoning are asked first.
+const sessionBar = computed(() => sessionBarLayout(sessionGates.value, {
+  fallback: activeSession.value?.type === 'ONLINE' ? { key: 'chat', label: t('therapy.status_bar.actions.open_chat') } : null,
+  details: { key: 'details', label: t('therapy.status_bar.actions.session_details') },
+  labels: {
+    start: t('therapy.status_bar.actions.start'),
+    end: t('therapy.status_bar.actions.end'),
+    abandon: t('therapy.status_bar.actions.abandon'),
+  },
+}))
+
+function sessionBarAction(key) {
+  if (key === 'details') return showModal('have session')
+  if (key === 'chat') return clickedGoToChat()
+  if (key === 'start') return clickedStartSession()
+  if (key === 'end') return askEndSession()
+  if (key === 'abandon') return askAbandonSession()
 }
 
-function clickedActiveSession() {
-  if (activeSession.value) {
-    showModal("have session")
-    return
-  }
-  showModal("have discussion")
+// Review S1: once the other person has ended it, ending finalises it as held -- billed, and final.
+function askEndSession() {
+  ask(
+    {
+      title: t('therapy.status_bar.confirm_end.title'),
+      message: t('therapy.status_bar.confirm_end.message'),
+      confirmLabel: t('therapy.status_bar.confirm_end.confirm'),
+      variant: 'warning',
+    },
+    () => clickedEndSession()
+  )
 }
 
-function clickedActiveDiscussion() {
-  if (activeDiscussion.value) showModal("have discussion")
+function clickedGoToDiscussionChat() {
+  router.get(route('discussions.chat', { discussionId: activeDiscussion.value.id }))
 }
 
 function clickedGoToChat() {
@@ -833,6 +860,17 @@ async function endTherapy() {
 }
 
 // Session actions
+function askAbandonSession() {
+  ask(
+    {
+      title: 'Abandon this session?',
+      message: "The session ends now for everyone in it, and it can't be continued or started again.",
+      confirmLabel: 'abandon session',
+    },
+    () => clickedAbandonSession()
+  )
+}
+
 async function clickedAbandonSession() {
   if (!activeSession.value?.id) return
 
@@ -935,12 +973,6 @@ async function clickedRequestSessionRefund() {
   }
 }
 
-function clickedSessionAction(action) {
-  if (action == "start") return clickedStartSession()
-  if (action == "end") return clickedEndSession()
-  clickedAbandonSession()
-}
-
 function reportCreated(report) {
   console.log(report)
 }
@@ -953,11 +985,9 @@ function reportCreated(report) {
     :therapy="therapy"
     :therapy-type="therapyType"
     :active-session="activeSession"
-    :active-discussion="activeDiscussion"
     :recent-sessions="recentSessions"
     :recent-topics="recentTopics"
     :discussions="discussions"
-    :timer="timer"
     :computed-therapy="computedTherapy"
     :computed-is-user="computedIsUser"
     :computed-is-counsellor="computedIsCounsellor"
@@ -966,9 +996,6 @@ function reportCreated(report) {
     :computed-can-participate="computedCanParticipate"
     :user-id="userId"
     :loader="loader"
-    :session-action-running="sessionActionRunning"
-    :scroll-items="scrollItems"
-    :active-item-id="activeItemId"
     :getting="getting"
     :counsellor="counsellor"
     :counsellors="counsellors"
@@ -984,10 +1011,7 @@ function reportCreated(report) {
     :offer-preview="therapyType === 'individual' && preview === 'offer'"
     :pending-session-schedule-proposal="pendingSessionScheduleProposal"
     :schedule-proposal-request="scheduleProposalRequest"
-    @clicked-show-all="clickedShowAll"
     @clicked-assistance-request="() => showModal('request assistance')"
-    @clicked-active-session="clickedActiveSession"
-    @clicked-active-discussion="clickedActiveDiscussion"
     @handle-session-topic-update="handleSessionTopicUpdate"
     @handle-session-topic-delete="handleSessionTopicDelete"
     @get-discussions="getDiscussions"
@@ -1009,10 +1033,38 @@ function reportCreated(report) {
     @clicked-propose-schedule="clickedProposeSchedule"
     @clicked-schedule-response="clickedScheduleResponse"
     @clicked-schedule-counter-offer="clickedScheduleCounterOffer"
+    @clicked-go-to-chat="clickedGoToChat"
   >
+    <!-- SCRUM-514: the active session's bar (participants only, as its presence channel), then a counsellor's active
+         discussion's -- each its own clock and menu. -->
+    <template #status>
+      <SessionStatusBar
+        v-if="activeSession && computedIsParticipant"
+        class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-2"
+        :item="activeSession"
+        :participants="onlineParticipants"
+        :group="therapyType === 'group'"
+        :primary="sessionBar.primary"
+        :primary-busy="!!sessionActionRunning"
+        :actions="sessionBar.menu"
+        :feedback="sessionActionRunning"
+        @action="sessionBarAction"
+      />
+      <SessionStatusBar
+        v-if="activeDiscussion"
+        kind="discussion"
+        class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"
+        :item="activeDiscussion"
+        :sticky="false"
+        :primary="{ key: 'chat', label: t('therapy.status_bar.actions.open_chat') }"
+        :actions="[{ key: 'details', label: t('therapy.status_bar.actions.discussion_details') }]"
+        @action="(key) => (key === 'chat' ? clickedGoToDiscussionChat() : showModal('have discussion'))"
+      />
+    </template>
+
     <template #therapy-component>
-      <div class="flex justify-center p-4">
-        <PrimaryButton @click="clickedGoToChat">go to chat</PrimaryButton>
+      <div class="flex justify-center p-2">
+        <PrimaryButton @click="clickedGoToChat">{{ t('therapy.page.actions.open_chat') }}</PrimaryButton>
       </div>
     </template>
 
@@ -1035,17 +1087,13 @@ function reportCreated(report) {
     <template #modals>
       <!-- Assistance Request Modal -->
       <MiniModal
-        :show="modalData.show && ['request assistance', 'delete', 'end'].includes(modalData.type)"
+        :show="modalData.show && modalData.type == 'request assistance'"
+        size="lg"
+        :title="therapyActionTitle"
         @close="closeModal"
       >
         <div class="select-none">
           <template v-if="modalData.type == 'request assistance'">
-            <div class="text-gray-600 text-center font-bold tracking-wide">
-              {{ computedIsUser ? 'Find a counsellor' : 'Offer to help' }}
-            </div>
-
-            <hr class="my-2" />
-
             <div class="relative">
               <FormLoader
                 :text="
@@ -1058,7 +1106,7 @@ function reportCreated(report) {
                 :show="loader.show && ['assistance', 'counsellors'].includes(loader.type)"
               />
 
-              <div v-if="computedIsUser" class="overflow-hidden overflow-y-auto h-[60vh]">
+              <div v-if="computedIsUser">
                 <div class="w-[90%] mx-auto text-sm text-center text-gray-600 my-2">
                   Search counsellors, select the ones you want and send the request.
                   You can send it to more than one counsellor.
@@ -1146,68 +1194,45 @@ function reportCreated(report) {
             </div>
           </template>
 
-          <template v-if="modalData.type == 'delete'">
-            <div class="text-gray-600 text-center font-bold tracking-wide">
-              Delete {{ therapyType === 'group' ? 'Group ' : '' }}Therapy
-            </div>
-
-            <hr class="my-2" />
-
-            <div class="relative">
-              <FormLoader :text="'deleting therapy'" :show="loader.show" :danger="true" />
-
-              <div
-                class="my-4 text-sm text-red-700 text-center w-[90%] mx-auto font-bold tracking-wide"
-              >
-                Are you sure you want to delete this {{ therapyType }} therapy?
-              </div>
-
-              <label
-                v-if="computedCanDeleteRecordingsNow"
-                class="flex items-start gap-2 w-[90%] mx-auto my-2 p-3 rounded-md border border-gray-200 bg-white text-sm text-gray-700"
-              >
-                <Checkbox v-model:checked="deleteForm.deleteRecordingsNow" class="mt-0.5 shrink-0" />
-                <span>
-                  <span class="block font-semibold">{{ t('therapy.delete.recordings_now') }}</span>
-                  <span class="block text-xs text-gray-500">{{ t('therapy.delete.recordings_now_hint') }}</span>
-                </span>
-              </label>
-            </div>
-
-            <div class="flex space-x-2 justify-end items-center w-full p-2">
-              <PrimaryButton @click="closeModal" class="shrink-0"
-                >cancel</PrimaryButton
-              >
-              <DangerButton @click="deleteTherapy" class="shrink-0">delete</DangerButton>
-            </div>
-          </template>
-
-          <template v-if="modalData.type == 'end'">
-            <div class="text-gray-600 text-center font-bold tracking-wide">
-              End {{ therapyType === 'group' ? 'Group ' : '' }}Therapy
-            </div>
-
-            <hr class="my-2" />
-
-            <div class="relative">
-              <FormLoader :text="'ending therapy'" :show="loader.show" />
-
-              <div
-                class="my-4 text-sm text-gray-700 text-center w-[90%] mx-auto font-bold tracking-wide"
-              >
-                Are you sure you want to end this {{ therapyType }} therapy?
-              </div>
-            </div>
-
-            <div class="flex space-x-2 justify-end items-center w-full p-2">
-              <PrimaryButton @click="closeModal" class="shrink-0"
-                >cancel</PrimaryButton
-              >
-              <DangerButton @click="endTherapy" class="shrink-0">end</DangerButton>
-            </div>
-          </template>
         </div>
       </MiniModal>
+
+      <!-- SCRUM-515: deleting the therapy (from "More"), on the shared confirmation; the recordings choice stays. -->
+      <ConfirmDialog
+        :show="modalData.show && modalData.type == 'delete'"
+        :title="therapyType === 'group' ? t('therapy.page.delete_dialog.group_title') : t('therapy.page.delete_dialog.title')"
+        :message="t('therapy.page.delete_dialog.message')"
+        :confirm-label="therapyType === 'group' ? t('therapy.page.actions.delete_group') : t('therapy.page.actions.delete')"
+        :busy="loader.show && loader.type == 'delete'"
+        @confirm="deleteTherapy"
+        @cancel="closeModal"
+      >
+        <label
+          v-if="computedCanDeleteRecordingsNow"
+          class="mt-4 flex items-start gap-2 p-3 rounded-md border border-gray-200 bg-white text-sm text-gray-700"
+        >
+          <Checkbox v-model:checked="deleteForm.deleteRecordingsNow" class="mt-0.5 shrink-0" />
+          <span>
+            <span class="block font-semibold">{{ t('therapy.delete.recordings_now') }}</span>
+            <span class="block text-xs text-gray-500">{{ t('therapy.delete.recordings_now_hint') }}</span>
+          </span>
+        </label>
+      </ConfirmDialog>
+
+      <!-- SCRUM-513: ending the therapy -->
+      <ConfirmDialog
+        :show="modalData.show && modalData.type == 'end'"
+        :title="`End this ${therapyType === 'group' ? 'group ' : ''}therapy?`"
+        :message="therapyType === 'group'
+          ? 'Ending closes this group for good: its sessions that haven\'t been held end, and no new sessions can be held. You can\'t undo this.'
+          : 'Ending closes this therapy for good: its sessions that haven\'t been held end, no new sessions can be held, and any open offers to help close. You can\'t undo this.'"
+        confirm-label="end therapy"
+        :busy="loader.show"
+        @confirm="endTherapy"
+        @cancel="closeModal"
+      />
+
+      <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
       <!-- Join Group Therapy Modal (SCRUM-392: the shared one) -->
       <JoinGroupTherapyModal
@@ -1220,52 +1245,31 @@ function reportCreated(report) {
         @done="joinedGroup"
       />
 
-      <!-- Leave Group Therapy Modal (SCRUM-73) -->
-      <MiniModal
+      <!-- Leaving a group (SCRUM-73), from "More" -- SCRUM-515: on the shared confirmation. -->
+      <ConfirmDialog
         v-if="therapyType === 'group'"
         :show="modalData.show && modalData.type == 'leave group'"
-        @close="closeModal"
+        :title="t('therapy.page.leave_dialog.title')"
+        :message="t('therapy.page.leave_dialog.message', { name: computedTherapy.name })"
+        :confirm-label="t('therapy.page.actions.leave')"
+        :busy="loader.show && loader.type == 'leave group'"
+        @confirm="leaveGroupTherapy"
+        @cancel="closeModal"
       >
-        <div class="select-none">
-          <div class="text-gray-600 text-center font-bold tracking-wide">
-            Leave Group Therapy
-          </div>
-
-          <hr class="my-2" />
-
-          <div class="relative">
-            <FormLoader :text="'leaving group'" :show="loader.show && loader.type == 'leave group'" />
-
-            <div class="my-4 text-sm text-gray-700 w-[90%] mx-auto space-y-2">
-              <p>You are about to leave <strong>{{ computedTherapy.name }}</strong>.</p>
-              <p>Your earlier messages stay in the group's history. {{ computedTherapy.public ? 'You can still read it, as this group is public.' : 'You will no longer be able to read it.' }}</p>
-              <p>Nothing is refunded automatically. If you paid, you can still request a refund as usual.</p>
-              <p>You can join again later, following the group's usual joining rules.</p>
-            </div>
-          </div>
-
-          <div class="flex space-x-2 justify-end items-center w-full p-2">
-            <SecondaryButton @click="closeModal" class="shrink-0">cancel</SecondaryButton>
-            <DangerButton
-              @click="leaveGroupTherapy"
-              :disabled="loader.show && loader.type == 'leave group'"
-              class="shrink-0"
-              >leave</DangerButton
-            >
-          </div>
+        <div class="mt-2 space-y-2 text-sm text-gray-700">
+          <p>{{ t('therapy.page.leave_dialog.history') }} {{ computedTherapy.public ? t('therapy.page.leave_dialog.history_public') : t('therapy.page.leave_dialog.history_private') }}</p>
+          <p>{{ t('therapy.page.leave_dialog.refund') }}</p>
+          <p>{{ t('therapy.page.leave_dialog.rejoin') }}</p>
         </div>
-      </MiniModal>
+      </ConfirmDialog>
 
       <!-- Session Actions Modal -->
       <MiniModal
         :show="modalData.show && ['have session'].includes(modalData.type)"
+        title="Session Actions"
         @close="closeModal"
       >
         <div class="select-none">
-          <div class="text-gray-600 text-center font-bold tracking-wide">Session Actions</div>
-
-          <hr class="my-2" />
-
           <div class="relative">
             <div
               class="space-y-3 flex flex-col justify-center items-center"
@@ -1279,13 +1283,13 @@ function reportCreated(report) {
                   <!-- SCRUM-180: the organisation is named only to the client, or on a public, non-anonymous therapy. -->
                   This session is covered under {{ computedTherapy.orgRetainerCoverage.organizationName ? `${computedTherapy.orgRetainerCoverage.organizationName}'s` : "an organization's" }} plan with TalkTherapy -- no payment needed.
                 </div>
-                <PrimaryButton
+                <component
+                  :is="isRetryStatus(viewerScopedPaymentStatus(activeSession)) ? WarningButton : PrimaryButton"
                   v-else-if="canPayForSession(activeSession, computedIsParticipant, computedIsCounsellor)"
-                  :disabled="payInitiating"
+                  :busy="payInitiating"
                   @click="clickedPaySession"
                   class="shrink-0"
-                  :class="isRetryStatus(viewerScopedPaymentStatus(activeSession)) ? 'bg-amber-600 hover:bg-amber-700' : ''"
-                  >{{ isRetryStatus(viewerScopedPaymentStatus(activeSession)) ? 'try payment again' : 'pay now' }}</PrimaryButton
+                  >{{ isRetryStatus(viewerScopedPaymentStatus(activeSession)) ? 'try payment again' : 'pay now' }}</component
                 >
                 <!-- TT-7.7e/SCRUM-253: mirrors TherapyPaymentDetails.vue's identical "Refunded"
                      override -- activeSession.paymentStatus itself never flips off SUCCESS on
@@ -1317,7 +1321,7 @@ function reportCreated(report) {
                     <div v-if="activeSession?.refundRequestStatus === 'REJECTED'" class="text-sm text-gray-500 mb-2 text-center">
                       Your previous refund request was declined. You may request again below.
                     </div>
-                    <PrimaryButton v-if="!showSessionRefundForm" @click="showSessionRefundForm = true" class="bg-gray-600 hover:bg-gray-700 mx-auto block">request a refund</PrimaryButton>
+                    <SecondaryButton v-if="!showSessionRefundForm" @click="showSessionRefundForm = true" class="mx-auto">request a refund</SecondaryButton>
                     <div v-else class="relative">
                       <FormLoader class="mx-auto" :show="requestingRefund" :text="'submitting your refund request'" />
                       <InputLabel for="session_refund_reason" value="Why are you requesting a refund?" />
@@ -1331,14 +1335,7 @@ function reportCreated(report) {
                   </template>
                 </div>
                 <PrimaryButton
-                  v-if="
-                    [SessionStatusEnum.pending, SessionStatusEnum.inSessionConfirmation].includes(
-                      activeSession?.status
-                    ) &&
-                    userId !== activeSession?.updatedById &&
-                    activeSession?.status !== SessionStatusEnum.inSession &&
-                    timer.beforeEnd > 0
-                  "
+                  v-if="sessionGates.canStart"
                   @click="clickedStartSession"
                   class="shrink-0"
                   >start session for you</PrimaryButton
@@ -1350,28 +1347,14 @@ function reportCreated(report) {
                   >show message box</PrimaryButton
                 >
                 <PrimaryButton
-                  v-if="
-                    [
-                      SessionStatusEnum.pending,
-                      SessionStatusEnum.inSession,
-                      SessionStatusEnum.inSessionConfirmation,
-                    ].includes(activeSession?.status) &&
-                    timer.beforeEnd > 0 &&
-                    computedIsInSession
-                  "
-                  @click="clickedAbandonSession"
+                  v-if="sessionGates.canAbandon"
+                  @click="askAbandonSession"
                   class="shrink-0"
                   >abandon session</PrimaryButton
                 >
                 <PrimaryButton
-                  v-if="
-                    computedIsInSession &&
-                    timer.beforeEnd < 0 &&
-                    ((userId !== activeSession?.updatedById &&
-                      SessionStatusEnum.heldConfirmation == activeSession?.status) ||
-                      activeSession?.status == SessionStatusEnum.inSession)
-                  "
-                  @click="clickedEndSession"
+                  v-if="sessionGates.canEnd"
+                  @click="askEndSession"
                   class="shrink-0"
                   >end session for you</PrimaryButton
                 >

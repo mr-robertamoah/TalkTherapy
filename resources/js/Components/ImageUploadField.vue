@@ -58,10 +58,6 @@ const props = defineProps({
         type: String,
         default: '', // shape === 'rect' only; shape === 'circle' uses Avatar.vue's own fallback text
     },
-    dark: {
-        type: Boolean,
-        default: false, // true when placed on a dark/saturated background (e.g. a gradient hero)
-    },
     disabled: {
         type: Boolean,
         default: false, // true while the consuming form has a submission in flight -- without
@@ -166,7 +162,7 @@ function toggleRemoveOrRestore() {
                     :alt="label"
                     class="w-full h-full object-cover"
                 >
-                <div v-else class="text-sm w-full h-full flex items-center justify-center" :class="dark ? 'text-white/70' : 'text-gray-400'">
+                <div v-else class="text-sm w-full h-full flex items-center justify-center text-gray-400">
                     {{ emptyText || t('ui.image_upload.none', { label }) }}
                 </div>
             </template>
@@ -200,7 +196,7 @@ function toggleRemoveOrRestore() {
             :disabled="disabled"
             @click="triggerFileInput"
             class="mt-2 block text-xs sm:text-sm underline underline-offset-2 disabled:cursor-not-allowed disabled:no-underline"
-            :class="[dark ? 'text-white/90 hover:text-white' : 'text-gray-600 hover:text-gray-900', disabled ? 'opacity-50' : '']"
+            :class="['text-gray-600 hover:text-gray-900', disabled ? 'opacity-50' : '']"
         >{{ changeLabel }}</button>
 
         <InputError v-if="displayError" class="mt-1" :message="displayError" />

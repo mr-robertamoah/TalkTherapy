@@ -3,6 +3,7 @@ import { Head, Link, usePage } from "@inertiajs/vue3";
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout.vue";
 import Alert from "@/Components/Alert.vue";
+import SessionStatusBar from "@/Components/SessionStatusBar.vue";
 import MessageBadge from "@/Components/MessageBadge.vue";
 import MediaCapture from "@/Components/MediaCapture.vue";
 import TextBox from "@/Components/TextBox.vue";
@@ -294,6 +295,8 @@ function addNewMessage(newMessage) {
     </template>
 
     <div class="max-w-4xl mx-auto sm:px-6 lg:px-8 py-6 relative">
+      <!-- SCRUM-514: where the discussion is in its time, as on its therapy's page (its actions are in its dialog there). -->
+      <SessionStatusBar v-if="discussion" kind="discussion" class="px-4 sm:px-0 mb-2" :item="discussion" :sticky="false" />
       <div class="rounded-lg min-h-[400px] bg-stone-200 h-full w-full shrink mb-2">
         <div
           class="h-[60vh] relative p-2 overflow-hidden overflow-y-auto space-y-2 flex items-center flex-col"

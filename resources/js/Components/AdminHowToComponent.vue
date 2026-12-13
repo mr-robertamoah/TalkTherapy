@@ -1,7 +1,7 @@
 <template>
-    <div v-bind="$attrs" class="p-4 bg-slate-200 rounded-lg select-none">
+    <div v-bind="$attrs" class="p-4 bg-gray-50 border border-gray-200 rounded-lg select-none">
         <div class="mb-4 text-gray-800 text-center text-sm font-bold tracking-wide">{{ howTo.name }}</div>
-        <div class="text-sm text-justify text-gray-600 mx-auto w-[90%]">{{ howTo.description }}</div>
+        <div class="text-sm text-gray-600 mx-auto w-[90%]">{{ howTo.description }}</div>
         <div class="my-4 p-2 flex justify-start items-center overflow-hidden overflow-x-auto space-x-3">
             <AdminHowToStepComponent
                 v-for="(howToStep, idx) in howTo.howToSteps.sort((a, b) => a.position - b.position)"
@@ -27,15 +27,11 @@
 
     <MiniModal
         :show="modalData.show && modalData.type == 'delete'"
+        :title="`Delete '${howTo.name}' How-to`"
         @close="closeModal"
     >
         <div>
             <FormLoader :danger="true" class="mx-auto" :show="loading" :text="'deleting how-to'"/>
-            <div class="text-gray-600 text-center font-bold tracking-wide">
-                Delete '{{ howTo.name }}' How-to
-            </div>
-
-            <hr class="my-2">
 
             <div class="relative">
                 <div class="my-4 text-sm text-red-700 text-center w-[90%] mx-auto font-bold tracking-wide">
@@ -44,7 +40,7 @@
             </div>
 
             <div class="flex space-x-2 justify-end items-center w-full p-2">
-                <PrimaryButton @click="() => closeModal()" class="shrink-0">cancel</PrimaryButton>
+                <SecondaryButton @click="() => closeModal()" class="shrink-0">cancel</SecondaryButton>
                 <DangerButton @click="deleteUser" class="shrink-0">delete</DangerButton>
             </div>
         </div>
@@ -75,6 +71,7 @@ import AdminHowToUpdateModal from "@/Components/AdminHowToUpdateModal.vue"
 import { ref } from "vue"
 import DangerButton from "./DangerButton.vue"
 import PrimaryButton from "./PrimaryButton.vue"
+import SecondaryButton from "./SecondaryButton.vue"
 import FormLoader from "./FormLoader.vue"
 import MiniModal from "./MiniModal.vue"
 import AdminHowToStepComponent from "./AdminHowToStepComponent.vue"

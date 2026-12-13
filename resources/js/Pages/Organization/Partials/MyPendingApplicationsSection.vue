@@ -6,6 +6,7 @@ import { ref } from 'vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import { refusalMessage } from '@/Composables/useOfferToHelp';
+import PageSection from '@/Components/PageSection.vue';
 
 const props = defineProps({
     initialApplications: {
@@ -81,47 +82,39 @@ defineExpose({ reload })
 </script>
 
 <template>
-    <section class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl" aria-labelledby="pending-applications-title">
-        <div class="p-6 sm:p-8">
-            <div class="mb-4">
-                <h3 id="pending-applications-title" class="text-xl font-bold text-gray-900">Pending applications</h3>
-                <div class="w-12 h-1 bg-blue-600 mt-2"></div>
-                <p class="text-sm text-gray-600 mt-2">
-                    Organizations you've asked to join. You'll be notified when an admin responds.
-                </p>
-            </div>
+    <PageSection title="Pending applications">
+        <p class="mb-4 text-sm text-gray-600">Organizations you've asked to join. You'll be notified when an admin responds.</p>
 
-            <p class="text-sm text-green-800" role="status" aria-live="polite">{{ withdrawnNotice }}</p>
+        <p class="text-sm text-green-800" role="status" aria-live="polite">{{ withdrawnNotice }}</p>
 
-            <p v-if="!applications.length" class="text-center py-6 text-gray-500">You have no applications waiting.</p>
+        <p v-if="!applications.length" class="text-center py-6 text-gray-500">You have no applications waiting.</p>
 
-            <ul v-else class="divide-y divide-gray-100">
-                <li v-for="application in applications" :key="application.id" class="py-3 text-sm space-y-2">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                            <span class="font-medium text-gray-900">{{ orgName(application) }}</span>
-                            <span class="ml-2 text-gray-500">Requested {{ application.createdAt }}</span>
-                        </div>
-                        <SecondaryButton v-if="confirmingId !== application.id" type="button" @click="confirmingId = application.id">withdraw</SecondaryButton>
+        <ul v-else class="divide-y divide-gray-100">
+            <li v-for="application in applications" :key="application.id" class="py-3 text-sm space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <span class="font-medium text-gray-900">{{ orgName(application) }}</span>
+                        <span class="ml-2 text-gray-500">Requested {{ application.createdAt }}</span>
                     </div>
-                    <div v-if="confirmingId === application.id" class="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 p-3">
-                        <span class="text-gray-700">Withdraw your application to {{ orgName(application) }}? You can apply again later if they're still accepting members.</span>
-                        <DangerButton type="button" :disabled="withdrawingId === application.id" @click="withdraw(application)">
-                            {{ withdrawingId === application.id ? 'withdrawing…' : 'withdraw' }}
-                        </DangerButton>
-                        <SecondaryButton type="button" @click="confirmingId = null">keep it</SecondaryButton>
-                    </div>
-                    <p v-if="rowError[application.id]" class="text-red-700" role="alert">{{ rowError[application.id] }}</p>
-                </li>
-            </ul>
+                    <SecondaryButton v-if="confirmingId !== application.id" type="button" @click="confirmingId = application.id">withdraw</SecondaryButton>
+                </div>
+                <div v-if="confirmingId === application.id" class="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 p-3">
+                    <span class="text-gray-700">Withdraw your application to {{ orgName(application) }}? You can apply again later if they're still accepting members.</span>
+                    <DangerButton type="button" :disabled="withdrawingId === application.id" @click="withdraw(application)">
+                        {{ withdrawingId === application.id ? 'withdrawing…' : 'withdraw' }}
+                    </DangerButton>
+                    <SecondaryButton type="button" @click="confirmingId = null">keep it</SecondaryButton>
+                </div>
+                <p v-if="rowError[application.id]" class="text-red-700" role="alert">{{ rowError[application.id] }}</p>
+            </li>
+        </ul>
 
-            <p v-if="loadError" class="mt-3 text-sm text-red-700" role="alert">{{ loadError }}</p>
+        <p v-if="loadError" class="mt-3 text-sm text-red-700" role="alert">{{ loadError }}</p>
 
-            <div v-if="nextPageUrl" class="text-center mt-4">
-                <button type="button" @click="loadMore" :disabled="loadingMore" class="text-sm text-blue-600 hover:underline">
-                    {{ loadingMore ? 'loading...' : 'load more' }}
-                </button>
-            </div>
+        <div v-if="nextPageUrl" class="text-center mt-4">
+            <button type="button" @click="loadMore" :disabled="loadingMore" class="text-sm text-blue-600 hover:underline">
+                {{ loadingMore ? 'loading...' : 'load more' }}
+            </button>
         </div>
-    </section>
+    </PageSection>
 </template>

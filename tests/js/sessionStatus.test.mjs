@@ -1,0 +1,140 @@
+// SCRUM-514: resources/js/Support/sessionStatus.js -- run with `npm run test:js`.
+import { describe, it } from 'node:test'
+import assert from 'node:assert/strict'
+import { isRunning, othersOnline, sessionActionGates, sessionBarLayout, sessionPhase } from '../../resources/js/Support/sessionStatus.js'
+
+const now = new Date('2026-12-13T12:00:00Z')
+const at = (minutes) => new Date(now.getTime() + minutes * 60000).toISOString()
+const window = (startMinutes, endMinutes, status = 'PENDING') => ({ status, startTime: at(startMinutes), endTime: at(endMinutes) })
+
+describe('sessionPhase', () => {
+    it('counts down to the start, rounding up', () => {
+        assert.deepEqual(sessionPhase(window(12, 72), now), { phase: 'upcoming', minutes: 12 })
+        assert.deepEqual(sessionPhase(window(0.5, 60), now), { phase: 'upcoming', minutes: 1 })
+    })
+
+    it('is live once someone has started it, ready until then -- counting the minutes left, rounded down', () => {
+        assert.deepEqual(sessionPhase(window(-10, 18.7, 'IN_SESSION'), now), { phase: 'live', minutes: 18 })
+        assert.deepEqual(sessionPhase(window(-10, 18, 'IN_SESSION_CONFIRMATION'), now), { phase: 'live', minutes: 18 })
+        assert.deepEqual(sessionPhase(window(-10, 18, 'PENDING'), now), { phase: 'ready', minutes: 18 })
+    })
+
+    it('runs over only when it was started -- counting the minutes past the end, never negative', () => {
+        assert.deepEqual(sessionPhase(window(-65, -5, 'IN_SESSION'), now), { phase: 'over', minutes: 5 })
+        assert.deepEqual(sessionPhase(window(-40966, -40906, 'HELD_CONFIRMATION'), now), { phase: 'over', minutes: 40906 })
+    })
+
+    it('is missed when it was never started and its end has passed (sessions and discussions alike)', () => {
+        assert.deepEqual(sessionPhase(window(-65, -5, 'PENDING'), now), { phase: 'missed', minutes: 5 })
+        assert.deepEqual(sessionPhase(window(-3000, -2940), now), { phase: 'missed', minutes: 2940 })
+        assert.equal(isRunning(sessionPhase(window(-65, -5), now).phase), false)
+    })
+
+    it('shows nothing for a finished session, or without times', () => {
+        for (const status of ['HELD', 'ABANDONED', 'FAILED']) assert.equal(sessionPhase(window(-10, 10, status), now).phase, 'finished')
+        assert.equal(sessionPhase({ status: 'PENDING' }, now).phase, 'finished')
+        assert.equal(sessionPhase({ status: 'PENDING', startTime: 'nope', endTime: 'nope' }, now).phase, 'finished')
+        assert.equal(sessionPhase(undefined, now).phase, 'finished')
+    })
+
+    it('is running only while live or over', () => {
+        assert.deepEqual(['upcoming', 'ready', 'live', 'over', 'missed', 'finished'].filter(isRunning), ['live', 'over'])
+    })
+})
+
+describe('sessionActionGates (from the wall clock)', () => {
+    // A session ending `end` minutes from now, started 60 minutes before that unless said otherwise.
+    const session = (status, end, { updatedById = null, type = 'ONLINE', start = end - 60 } = {}) => ({ status, updatedById, type, startTime: at(start), endTime: at(end) })
+    const gates = (s, extra = {}) => sessionActionGates({ userId: 7, isParticipant: true, now, session: s, ...extra })
+
+    it('lets a participant start a pending session, or confirm one someone else started, before its end', () => {
+        assert.equal(gates(session('PENDING', 30)).canStart, true)
+        assert.equal(gates(session('IN_SESSION_CONFIRMATION', 30, { updatedById: 9 })).canStart, true)
+        // Not one they started themselves, not after its end, not while paused, not once running.
+        assert.equal(gates(session('IN_SESSION_CONFIRMATION', 30, { updatedById: 7 })).canStart, false)
+        assert.equal(gates(session('PENDING', -1)).canStart, false)
+        assert.equal(gates(session('PENDING', 30), { accessPaused: true }).canStart, false)
+        assert.equal(gates(session('IN_SESSION', 30)).canStart, false)
+    })
+
+    it('lets them abandon it before its end once it is due (started, or starting within 5 minutes)', () => {
+        assert.equal(gates(session('IN_SESSION', 30)).canAbandon, true)
+        assert.equal(gates(session('PENDING', 63, { start: 3 })).canAbandon, true)
+        assert.equal(gates(session('PENDING', 70, { start: 10 })).canAbandon, false)
+        assert.equal(gates(session('IN_SESSION', -1)).canAbandon, false)
+        assert.equal(gates(session('HELD_CONFIRMATION', 30, { updatedById: 9 })).canAbandon, false)
+    })
+
+    it('lets them end it after its end -- running, or confirming someone else ended it', () => {
+        assert.equal(gates(session('IN_SESSION', -2)).canEnd, true)
+        assert.equal(gates(session('HELD_CONFIRMATION', -2, { updatedById: 9 })).canEnd, true)
+        assert.equal(gates(session('HELD_CONFIRMATION', -2, { updatedById: 7 })).canEnd, false)
+        assert.equal(gates(session('IN_SESSION', 5)).canEnd, false)
+        assert.equal(gates(session('PENDING', -2)).canEnd, false)
+    })
+
+    // Security LOW-1: ending finalises a session as held, and held is billed -- never one that was only half started.
+    it('never lets them end a session nobody confirmed as started', () => {
+        assert.equal(gates(session('IN_SESSION_CONFIRMATION', -2, { updatedById: 9 })).canEnd, false)
+        assert.equal(gates(session('IN_SESSION_CONFIRMATION', -2, { updatedById: 7 })).canEnd, false)
+    })
+
+    it('follows the clock it is given, not a counter', () => {
+        const s = session('IN_SESSION', 1)
+        assert.deepEqual([gates(s).canAbandon, gates(s).canEnd], [true, false])
+        const later = new Date(now.getTime() + 3 * 60000)
+        assert.deepEqual([gates(s, { now: later }).canAbandon, gates(s, { now: later }).canEnd], [false, true])
+    })
+
+    it('offers video in a started online session, except to a group minor without consent', () => {
+        assert.equal(gates(session('IN_SESSION', 30)).canJoinVideo, true)
+        assert.equal(gates(session('IN_SESSION', 30, { type: 'IN_PERSON' })).canJoinVideo, false)
+        assert.equal(gates(session('PENDING', 30)).canJoinVideo, false)
+        assert.equal(gates(session('IN_SESSION', 30), { isParticipant: false }).canJoinVideo, false)
+        assert.equal(gates(session('IN_SESSION', 30), { accessPaused: true }).canJoinVideo, false)
+
+        const minor = gates(session('IN_SESSION', 30), { therapyType: 'group', needsGuardianVideoConsent: true })
+        assert.deepEqual([minor.canJoinVideo, minor.videoNeedsConsent], [false, true])
+        // The consent rule is a group one.
+        assert.equal(gates(session('IN_SESSION', 30), { needsGuardianVideoConsent: true }).canJoinVideo, true)
+    })
+
+    it('gives nothing without a session', () => {
+        assert.deepEqual(gates(null), { canStart: false, canAbandon: false, canEnd: false, canJoinVideo: false, videoNeedsConsent: false })
+    })
+})
+
+describe('sessionBarLayout', () => {
+    const labels = { start: 'Start', end: 'End', abandon: 'Abandon' }
+    const chat = { key: 'chat', label: 'Open chat' }
+    const details = { key: 'details', label: 'Details' }
+    const keys = ({ primary, menu }) => [primary?.key ?? null, menu.map((item) => item.key)]
+
+    it("makes starting the main action when it's due, moving the page's own action into the menu", () => {
+        assert.deepEqual(keys(sessionBarLayout({ canStart: true, canAbandon: true }, { fallback: chat, details, labels })), ['start', ['details', 'chat', 'abandon']])
+    })
+
+    it('then ending', () => {
+        assert.deepEqual(keys(sessionBarLayout({ canEnd: true }, { fallback: chat, details, labels })), ['end', ['details', 'chat']])
+    })
+
+    it("otherwise the page's own action, abandoning always in the menu (and marked)", () => {
+        const layout = sessionBarLayout({ canAbandon: true }, { fallback: chat, details, labels })
+        assert.deepEqual(keys(layout), ['chat', ['details', 'abandon']])
+        assert.equal(layout.menu.at(-1).danger, true)
+        assert.deepEqual(keys(sessionBarLayout({}, { labels })), [null, []])
+    })
+})
+
+describe('othersOnline', () => {
+    it('lists everyone online but this browser, once each, as the channel named them', () => {
+        const people = [
+            { id: 'a', name: 'Dr Sarah', isMe: false },
+            { id: 'me', name: 'Ama', isMe: true },
+            { id: 'b', name: 'Client (Anonymous User)', isMe: false },
+            { id: 'a', name: 'Dr Sarah', isMe: false },
+        ]
+        assert.deepEqual(othersOnline(people).map((p) => p.name), ['Dr Sarah', 'Client (Anonymous User)'])
+        assert.deepEqual(othersOnline(null), [])
+    })
+})

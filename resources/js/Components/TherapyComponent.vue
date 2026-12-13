@@ -23,28 +23,15 @@
         </div>
         <FormLoader class="mx-auto relative" :show="loading" :text="`getting ${computedCurrentFilter}s`"/>
     </div>
-    <div v-else-if="computedHasActions" class="flex my-2 p-2 justify-start items-center overflow-hidden overflow-x-auto space-x-2">
-            <PrimaryButton
-                v-if="computedCanStart"
-                @click="() => clickedSessionAction('start')" class="shrink-0">start session for you</PrimaryButton>
-            <PrimaryButton
-                v-if="computedCanAbandon"
-                @click="() => clickedSessionAction('abandon')" class="shrink-0">abandon session</PrimaryButton>
-            <PrimaryButton
-                v-if="computedCanEnd"
-                @click="() => clickedSessionAction('end')" class="shrink-0">end session for you</PrimaryButton>
-            <PrimaryButton
-                v-if="computedCanJoinVideo && !videoActive"
-                @click="videoActive = true" class="shrink-0">join video</PrimaryButton>
+    <div v-else-if="computedGroupVideoNeedsConsent" class="flex my-2 p-2 justify-start items-center overflow-hidden overflow-x-auto space-x-2">
+            <!-- SCRUM-514: start / end / abandon and "join video" moved to the page's session status bar
+                 (SessionStatusBar); only a group minor's video-consent note stays here, beside the call it is about. -->
             <span
-                v-if="computedGroupVideoNeedsConsent"
                 class="min-w-0 shrink whitespace-normal text-sm text-gray-600">Video calls in a group need a parent or guardian's consent first.</span>
             <PrimaryButton
-                v-if="computedGroupVideoNeedsConsent"
                 :disabled="askingForVideoConsent"
                 @click="askForGroupVideoConsent" class="shrink-0">ask a parent or guardian</PrimaryButton>
             <button
-                v-if="computedGroupVideoNeedsConsent"
                 type="button"
                 class="shrink-0 text-sm text-gray-700 underline"
                 @click="() => router.reload()">check again</button>
@@ -305,15 +292,11 @@
 
         <MiniModal
             :show="modalData.show && ['topic action'].includes(modalData.type)"
+            title="Actions"
             @close="closeModal"
         >
             <div class="select-none">
                 
-                <div class="text-gray-600 text-center font-bold tracking-wide">
-                    Actions
-                </div>
-
-                <hr class="my-2">
 
                 <div class="relative">
                     <div class="space-y-3 flex flex-col justify-center items-center">
@@ -392,6 +375,7 @@ import TherapyPausedBanner from './TherapyPausedBanner.vue';
 import { createAnnouncementQueue } from '@/Composables/announcements';
 import { acquireChannel } from '@/Composables/sharedChannel';
 import useTypingIndicator from '@/Composables/useTypingIndicator';
+import { sessionActionGates } from '@/Support/sessionStatus';
 
 const { goToLogin } = useAuth()
 const {
@@ -416,7 +400,7 @@ const { bindConnectionStatus, unbindConnectionStatus } = useConnectionStatus({
 
 const emits = defineEmits([
     'deselectActiveSession', 'updateActiveSession', 'created', 'updated', 'deleted',
-    'doneUpdating', 'doneDeleting', 'sessionAction', 'setTopic'
+    'doneUpdating', 'doneDeleting', 'setTopic'
 ])
 
 const props = defineProps({
@@ -441,15 +425,6 @@ const props = defineProps({
     },
     activeSession: {
         default: null
-    },
-    canStart: {
-        default: false
-    },
-    canAbandon: {
-        default: false
-    },
-    canEnd: {
-        default: false
     },
     selectedActiveSession: {
         default: false,
@@ -489,10 +464,11 @@ const selectedTopicSession = ref(null)
 const receivedMessages = ref(0)
 const otherPartyTyping = ref(false)
 let typingIdleTimer = null
-// TT-3.1c/SCRUM-276: local-only display state -- VideoCallPanel.vue owns the actual video
-// session's own lifecycle (it joins on mount, leaves on unmount); this ref only decides whether
-// that component is mounted at all.
-const videoActive = ref(false)
+// TT-3.1c/SCRUM-276: display state -- VideoCallPanel.vue owns the actual video
+// session's own lifecycle (it joins on mount, leaves on unmount); this only decides whether
+// that component is mounted at all. SCRUM-514: the page's (v-model:video-active) -- its session status bar's
+// "Join video" opens the call.
+const videoActive = defineModel('videoActive', { type: Boolean, default: false })
 const sessions = ref([])
 const chatMessages = ref([])
 const messages = reactive({
@@ -694,27 +670,8 @@ const computedCanSendMessage = computed(() => {
         !['FAILED', 'ABANDONED', 'HELD', 'PENDING'].includes(props.activeSession?.status) &&
         props.activeSession?.type == 'ONLINE'
 })
-const computedCanStart = computed(() => {
-    return !computedAccessPaused.value &&
-            ['PENDING', 'IN_SESSION_CONFIRMATION'].includes(props.activeSession?.status) && 
-            userId !== props.activeSession?.updatedById && 
-            props.activeSession?.status !== 'IN_SESSION' &&
-            props.canStart
-})
-const computedCanEnd = computed(() => {
-    if (
-        'IN_SESSION_CONFIRMATION' == props.activeSession?.status && 
-        userId == props.activeSession?.updatedById
-    ) return false
-
-    return props.activeSession?.status !== 'ABANDONED' && 
-        props.canEnd
-})
-const computedCanAbandon = computed(() => {
-    return ['PENDING', 'IN_SESSION', 'IN_SESSION_CONFIRMATION']
-            .includes(props.activeSession?.status) &&
-            props.canAbandon
-})
+// SCRUM-514: start / end / abandon are the page's session status bar's now (Support/sessionStatus.js
+// sessionActionGates, the one copy of those gates).
 // TT-3.1c/SCRUM-276: display-only mirror of the backend's own gate
 // (EnsureVideoIsAvailableForSessionAction) -- a defense-in-depth nicety, not the real
 // authorization, which the backend re-checks on every join/leave/end call regardless.
@@ -745,27 +702,18 @@ async function askForGroupVideoConsent() {
         .catch((err) => setFailedAlertData({ message: err.response?.data?.message || 'Could not ask your parent or guardian right now. Please try again.' }))
         .finally(() => { askingForVideoConsent.value = false })
 }
-const computedVideoIsLive = computed(() => {
-    if (computedAccessPaused.value || !props.isParticipant) return false
-
-    return props.activeSession?.type === 'ONLINE' &&
-        ['IN_SESSION', 'IN_SESSION_CONFIRMATION'].includes(props.activeSession?.status)
-})
-const computedGroupVideoNeedsConsent = computed(() => {
-    return computedVideoIsLive.value && props.therapyType === 'group' && !!props.therapy?.viewerNeedsGuardianVideoConsent
-})
-const computedCanJoinVideo = computed(() => {
-    if (!computedVideoIsLive.value) return false
-
-    if (props.therapyType === 'individual') return true
-
-    // TT-3.2f-j/SCRUM-327: every group participant -- an ordinary member joins receive-only
-    // (SCRUM-321's backend allow-list) -- except a minor, above.
-    return props.therapyType === 'group' && !computedGroupVideoNeedsConsent.value
-})
-const computedHasActions = computed(() => {
-    return computedCanStart.value || computedCanEnd.value || computedCanAbandon.value || computedCanJoinVideo.value || computedGroupVideoNeedsConsent.value
-})
+// TT-3.2f-j/SCRUM-327: every group participant may join (an ordinary member receive-only, SCRUM-321's backend
+// allow-list) -- except a minor without consent, above. SCRUM-514: Support/sessionStatus.js sessionActionGates, the
+// same gate the chat page's status bar offers "Join video" by.
+const computedVideoGates = computed(() => sessionActionGates({
+    session: props.activeSession,
+    isParticipant: props.isParticipant,
+    accessPaused: computedAccessPaused.value,
+    therapyType: props.therapyType,
+    needsGuardianVideoConsent: !!props.therapy?.viewerNeedsGuardianVideoConsent,
+}))
+const computedGroupVideoNeedsConsent = computed(() => computedVideoGates.value.videoNeedsConsent)
+const computedCanJoinVideo = computed(() => computedVideoGates.value.canJoinVideo)
 // Closes a stale panel if the active session changes out from under it (a different session
 // becomes active, or this one leaves the online/in-progress window) -- VideoCallPanel.vue's own
 // onBeforeUnmount already handles leaving the call cleanly either way.
@@ -900,10 +848,6 @@ function clearTypingIdleTimer() {
 function clearTypingIndicator() {
     otherPartyTyping.value = false
     clearTypingIdleTimer()
-}
-
-function clickedSessionAction(action) {
-    emits('sessionAction', action)
 }
 
 function getMessageTo() {

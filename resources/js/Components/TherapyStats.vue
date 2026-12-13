@@ -1,6 +1,6 @@
 <template>
-  <div class="bg-white p-6 shrink-0 w-full" id="therapy_stats">
-    <div class="text-gray-600 tracking-wide font-semibold">Stats</div>
+  <!-- SCRUM-515: the "Stats" section's content (the page's disclosure is its card and heading). -->
+  <div class="w-full" id="therapy_stats">
     <div class="my-4">
       <ActivityBadge
         :name="'total sessions'"

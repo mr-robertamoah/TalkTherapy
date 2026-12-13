@@ -10,6 +10,7 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import Pagination from '@/Components/Pagination.vue';
 import SearchSelect from '@/Components/SearchSelect.vue';
 import useErrorHandler from '@/Composables/useErrorHandler';
+import PageSection from '@/Components/PageSection.vue';
 
 const props = defineProps({
     organizationId: {
@@ -126,49 +127,42 @@ async function saveBillingConfig() {
 </script>
 
 <template>
-    <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl">
-        <div class="p-6 sm:p-8">
-            <div class="flex items-center justify-between mb-4">
-                <div>
-                    <div class="text-xl font-bold text-gray-900">Members</div>
-                    <div class="w-12 h-1 bg-blue-600 mt-2"></div>
-                </div>
-                <PrimaryButton @click="() => showInviteModal = true">invite member</PrimaryButton>
-            </div>
+    <PageSection title="Members">
+        <template #actions>
+            <PrimaryButton @click="() => showInviteModal = true">invite member</PrimaryButton>
+        </template>
 
-            <div v-if="!members.length" class="text-center py-8 text-gray-500">No members yet.</div>
+        <div v-if="!members.length" class="text-center py-8 text-gray-500">No members yet.</div>
 
-            <div v-else class="overflow-x-auto">
-                <table class="min-w-full text-sm text-left">
-                    <thead>
-                        <tr class="text-gray-500 uppercase text-xs">
-                            <th class="py-2 pr-4">Member</th>
-                            <th class="py-2 pr-4">Status</th>
-                            <th class="py-2 pr-4">Billing</th>
-                            <th class="py-2 pr-4"></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="member in members" :key="member.id" class="border-t border-gray-100">
-                            <td class="py-3 pr-4">{{ member.user?.deleted ? 'Deleted user' : (member.user?.fullName ?? member.user?.username) }}</td>
-                            <td class="py-3 pr-4">{{ statusLabel(member) }}</td>
-                            <td class="py-3 pr-4">{{ billingSummary(member) }}</td>
-                            <td class="py-3 pr-4">
-                                <SecondaryButton @click="() => openBillingConfig(member)" class="text-xs">edit billing</SecondaryButton>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
+        <div v-else class="overflow-x-auto">
+            <table class="min-w-full text-sm text-left">
+                <thead>
+                    <tr class="text-gray-500 uppercase text-xs">
+                        <th class="py-2 pr-4">Member</th>
+                        <th class="py-2 pr-4">Status</th>
+                        <th class="py-2 pr-4">Billing</th>
+                        <th class="py-2 pr-4"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="member in members" :key="member.id" class="border-t border-gray-100">
+                        <td class="py-3 pr-4">{{ member.user?.deleted ? 'Deleted user' : (member.user?.fullName ?? member.user?.username) }}</td>
+                        <td class="py-3 pr-4">{{ statusLabel(member) }}</td>
+                        <td class="py-3 pr-4">{{ billingSummary(member) }}</td>
+                        <td class="py-3 pr-4">
+                            <SecondaryButton @click="() => openBillingConfig(member)" class="text-xs">edit billing</SecondaryButton>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
 
-                <div v-if="loadingPage" class="text-center mt-4 text-sm text-gray-500">loading...</div>
-                <Pagination v-else :meta="meta" @navigate="goToPage" />
-            </div>
+            <div v-if="loadingPage" class="text-center mt-4 text-sm text-gray-500">loading...</div>
+            <Pagination v-else :meta="meta" @navigate="goToPage" />
         </div>
-    </div>
+    </PageSection>
 
-    <Modal :show="showInviteModal" @close="() => { showInviteModal = false; selectedUser = null }">
+    <Modal :show="showInviteModal" size="md" title="Invite a Member" @close="() => { showInviteModal = false; selectedUser = null }">
         <div class="p-6">
-            <div class="text-lg font-bold text-gray-900 mb-4">Invite a Member</div>
             <FormLoader :show="inviting" text="sending invite" />
 
             <form @submit.prevent="invite">
@@ -189,9 +183,8 @@ async function saveBillingConfig() {
         </div>
     </Modal>
 
-    <Modal :show="!!billingConfigMember" @close="() => billingConfigMember = null">
+    <Modal :show="!!billingConfigMember" size="md" title="Billing Config" @close="() => billingConfigMember = null">
         <div class="p-6" v-if="billingConfigMember">
-            <div class="text-lg font-bold text-gray-900 mb-4">Billing Config</div>
             <FormLoader :show="savingBillingConfig" text="saving" />
 
             <form @submit.prevent="saveBillingConfig" class="space-y-4">

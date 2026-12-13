@@ -4,6 +4,7 @@ import AdminSearchBox from '@/Components/Admin/AdminSearchBox.vue'
 import { searchPage } from '@/Composables/useAdminSearch'
 import { Head, router, useForm } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
+import Card from '@/Components/Card.vue'
 import Alert from '@/Components/Alert.vue'
 import Pagination from '@/Components/Pagination.vue'
 import InputLabel from '@/Components/InputLabel.vue'
@@ -126,8 +127,8 @@ function searchFor(term) {
                     <template v-if="!canManage"> Only the super administrator can grant, renew or end one.</template>
                 </div>
             </div>
-            <section class="bg-white shadow-sm border border-gray-200 sm:rounded-lg p-6 space-y-3">
-                <div class="text-lg font-semibold text-gray-900">Paused now</div>
+            <Card as="section" class="space-y-3">
+                <div class="text-lg font-medium text-gray-900">Paused now</div>
                 <div v-if="pausedMinors.data.length === 0" class="text-sm text-gray-500 italic">Nobody with an open therapy is paused for a missing guardian.</div>
 
                 <div v-for="minor in pausedMinors.data" :key="minor.key" class="border border-gray-200 rounded-md p-4 text-sm space-y-3">
@@ -191,11 +192,11 @@ function searchFor(term) {
                 </div>
 
                 <Pagination :meta="pausedMinors.meta" @navigate="goToPage" />
-            </section>
+            </Card>
 
-            <section v-if="noLongerNeeded.length" class="bg-white shadow-sm border border-gray-200 sm:rounded-lg p-6 space-y-3">
+            <Card as="section" v-if="noLongerNeeded.length" class="space-y-3">
                 <div>
-                    <div class="text-lg font-semibold text-gray-900">Requests no longer needed</div>
+                    <div class="text-lg font-medium text-gray-900">Requests no longer needed</div>
                     <div class="mt-1 text-sm text-gray-600">
                         These counsellors' requests are still waiting, but the client isn't paused any more, so they can't be
                         approved.<template v-if="canManage"> Reject them to close them and let the counsellor know.</template>
@@ -221,10 +222,10 @@ function searchFor(term) {
                         </div>
                     </template>
                 </div>
-            </section>
+            </Card>
 
-            <section class="bg-white shadow-sm border border-gray-200 sm:rounded-lg p-6 space-y-3">
-                <div class="text-lg font-semibold text-gray-900">Exceptions</div>
+            <Card as="section" class="space-y-3">
+                <div class="text-lg font-medium text-gray-900">Exceptions</div>
                 <AdminSearchBox :model-value="search" label="Search exceptions by the minor's name or username" :too-many="searchTooMany" @search="searchFor" />
                 <div v-if="exceptions.data.length === 0" class="text-sm text-gray-500 italic">{{ search ? 'No exceptions match your search.' : 'No safeguarding exceptions yet.' }}</div>
 
@@ -287,7 +288,7 @@ function searchFor(term) {
                 </div>
 
                 <Pagination :meta="exceptions.meta" @navigate="goToPage" />
-            </section>
+            </Card>
         </div>
     </div>
 

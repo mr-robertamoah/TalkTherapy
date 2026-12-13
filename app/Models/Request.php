@@ -103,6 +103,57 @@ class Request extends Model
         return (bool) ($this->data['withdrawn'] ?? false);
     }
 
+    // SCRUM-513: the one rule for a rejection's reason (rejectionReasonPolicy()), read by the server's checks and sent to
+    // the frontend (rejectReason on the request resources) so the dialog asks for exactly what the server wants.
+    // These types keep the rejecter's reason as data.rejectionReason (rejectionReasonAttributes()), shown to both parties;
+    // data.reason stays what it was -- why it was asked, or why it was closed.
+    public const REJECTION_REASON_REQUIRED = [
+        RequestTypeEnum::organizationCounsellorApplication->value,
+        RequestTypeEnum::organizationMemberApplication->value,
+    ];
+
+    public const REJECTION_REASON_OPTIONAL = [
+        RequestTypeEnum::therapy->value,
+        RequestTypeEnum::organizationCounsellorInvite->value,
+        RequestTypeEnum::organizationMemberInvite->value,
+    ];
+
+    public const REJECTION_REASON_TYPES = [...self::REJECTION_REASON_REQUIRED, ...self::REJECTION_REASON_OPTIONAL];
+
+    public const REASON_REQUIRED = 'required';
+
+    public const REASON_OPTIONAL = 'optional';
+
+    // SCRUM-513: whether rejecting this request needs a reason ('required'), may carry one ('optional'), or keeps none
+    // (null). A refund needs one too, but keeps it itself (RespondToRefundRequestAction, a financial record).
+    public function rejectionReasonPolicy(): ?string
+    {
+        return match (true) {
+            $this->type === RequestTypeEnum::refund->value, in_array($this->type, self::REJECTION_REASON_REQUIRED, true) => self::REASON_REQUIRED,
+            in_array($this->type, self::REJECTION_REASON_OPTIONAL, true) => self::REASON_OPTIONAL,
+            default => null,
+        };
+    }
+
+    // SCRUM-513: approving a refund (money goes back, for good) needs the administrator's reason; nothing else does.
+    public function approvalReasonRequired(): bool
+    {
+        return $this->type === RequestTypeEnum::refund->value;
+    }
+
+    // SCRUM-513: the attributes that record a rejection's reason alongside its status -- none unless it's a rejection
+    // with a reason, of a type that keeps one.
+    public function rejectionReasonAttributes(string $status, ?string $reason): array
+    {
+        $reason = trim((string) $reason);
+
+        if ($status !== RequestStatusEnum::rejected->value || $reason === '' || ! in_array($this->type, self::REJECTION_REASON_TYPES, true)) {
+            return [];
+        }
+
+        return ['data' => array_merge($this->data ?? [], ['rejectionReason' => $reason])];
+    }
+
     // SCRUM-392: the request types that ask a counsellor onto a therapy or a group.
     public const ASSISTANCE_TYPES = [RequestTypeEnum::therapy->value, RequestTypeEnum::groupTherapy->value];
 

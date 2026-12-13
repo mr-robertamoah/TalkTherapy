@@ -7,6 +7,7 @@ import axios from 'axios'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
 import SafetyFlagModal from '@/Components/Safety/SafetyFlagModal.vue'
 import SafetyFlagStatusList from '@/Components/Safety/SafetyFlagStatusList.vue'
+import Card from '@/Components/Card.vue'
 
 const props = defineProps({
     therapyId: { type: [Number, String], required: true },
@@ -44,7 +45,7 @@ async function start() {
 </script>
 
 <template>
-    <section class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm" aria-labelledby="safety-flag-panel-title">
+    <Card as="section" aria-labelledby="safety-flag-panel-title">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
                 <h3 id="safety-flag-panel-title" class="text-sm font-semibold text-gray-900">Worried about someone's safety?</h3>
@@ -77,5 +78,5 @@ async function start() {
             @close="open = false; members = null; memberKey = ''"
             @raised="statusList?.load()"
         />
-    </section>
+    </Card>
 </template>

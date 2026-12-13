@@ -5,6 +5,7 @@ import AdminRow from '@/Components/Admin/AdminRow.vue'
 import AdminCell from '@/Components/Admin/AdminCell.vue'
 import AdminStatusPill from '@/Components/Admin/AdminStatusPill.vue'
 import Alert from '@/Components/Alert.vue';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import FormLoader from '@/Components/FormLoader.vue';
@@ -14,7 +15,9 @@ import Pagination from '@/Components/Pagination.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import useAlert from '@/Composables/useAlert';
+import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
+import Card from '@/Components/Card.vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { formatUtc, waiverStatusPill } from '@/Support/commissionFree.js';
 import { computed, reactive, ref, watch } from 'vue';
@@ -45,13 +48,21 @@ const amountsForm = useForm({
     amounts: props.settings.minimumPayoutAmounts.map((row) => ({ ...row })),
 })
 
+// SCRUM-513: the fee applies to every counsellor's next earnings, so it's confirmed first. A rejected value or a
+// refusal shows in the dialog (and a rejected value under the field too).
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
+
 function saveFee() {
-    feeForm.post(route('admin.settings.platform-fee.update'), {
+    ask({
+        title: 'Change the platform fee?',
+        message: `From now on, ${feeForm.percentage}% is taken as the platform fee from every payment counsellors earn from. Earnings already recorded keep the fee they had.`,
+        confirmLabel: 'save platform fee',
+        variant: 'warning',
+    }, () => inertiaAsPromise(feeForm, route('admin.settings.platform-fee.update'), {
+        preserveScroll: true,
+        errorKeys: ['percentage', 'alert'],
         onSuccess: () => setSuccessAlertData({ message: 'Platform fee updated.' }),
-        onError: (errors) => {
-            if (errors.alert) setFailedAlertData({ message: errors.alert })
-        },
-    })
+    }))
 }
 
 function saveMinimumAmounts() {
@@ -286,7 +297,7 @@ function statusTone(status) {
         <div class="my-8 w-full max-w-7xl mx-auto space-y-8 px-4">
 
             <!-- Platform Settings -->
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
+            <Card>
                 <div class="text-lg font-medium text-gray-900">Platform Settings</div>
                 <div class="mt-1 text-sm text-gray-600">
                     Controls used across every counsellor's earnings/payout calculation.
@@ -305,7 +316,7 @@ function statusTone(status) {
                                 class="block w-full"
                                 v-model="feeForm.percentage"
                             />
-                            <PrimaryButton :class="{ 'opacity-25': feeForm.processing }" :disabled="feeForm.processing">save</PrimaryButton>
+                            <PrimaryButton :busy="feeForm.processing">save</PrimaryButton>
                         </div>
                         <InputError class="mt-2" :message="feeForm.errors.percentage" />
                     </form>
@@ -328,14 +339,14 @@ function statusTone(status) {
                         </div>
                         <InputError class="mt-2" :message="amountsForm.errors.amounts" />
                         <div class="flex justify-end mt-2">
-                            <PrimaryButton :class="{ 'opacity-25': amountsForm.processing }" :disabled="amountsForm.processing">save</PrimaryButton>
+                            <PrimaryButton :busy="amountsForm.processing">save</PrimaryButton>
                         </div>
                     </form>
                 </div>
-            </div>
+            </Card>
 
             <!-- Commission-free periods (TT-7.10b/SCRUM-468) -->
-            <section aria-labelledby="fee-waivers-heading" class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
+            <Card as="section" aria-labelledby="fee-waivers-heading">
                 <h2 id="fee-waivers-heading" class="text-lg font-medium text-gray-900">Commission-free periods</h2>
                 <div class="mt-1 text-sm text-gray-600">
                     No platform fee is taken on payments made during a period, across the whole platform. Counsellors and
@@ -368,7 +379,7 @@ function statusTone(status) {
                     </div>
                     <div class="sm:col-span-2 flex items-center justify-between gap-4">
                         <p class="text-xs text-gray-500">A period runs from its start up to (not including) its end. It can't start in the past or overlap another.</p>
-                        <PrimaryButton :class="{ 'opacity-25': waiverForm.processing }" :disabled="waiverForm.processing">add period</PrimaryButton>
+                        <PrimaryButton :busy="waiverForm.processing">add period</PrimaryButton>
                     </div>
                 </form>
 
@@ -402,10 +413,10 @@ function statusTone(status) {
                         </AdminRow>
                     </AdminTable>
                 </div>
-            </section>
+            </Card>
 
             <!-- Trigger Payout -->
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
+            <Card>
                 <div class="text-lg font-medium text-gray-900">Trigger Payout</div>
                 <div class="mt-1 text-sm text-gray-600">
                     Select a counsellor to view their available balance and trigger a payout on their behalf.
@@ -454,15 +465,15 @@ function statusTone(status) {
                             <div class="relative">
                                 <FormLoader class="mx-auto" :show="triggeringPayout" :text="'requesting payout'" />
                                 <PrimaryButton
-                                    :disabled="!canTriggerPayout || triggeringPayout"
-                                    :class="{ 'opacity-25': !canTriggerPayout || triggeringPayout }"
+                                    :disabled="!canTriggerPayout"
+                                    :busy="triggeringPayout"
                                     @click="triggerPayoutForSelectedCounsellor"
                                 >trigger payout</PrimaryButton>
                             </div>
                         </div>
                     </div>
                 </div>
-            </div>
+            </Card>
 
             <!-- Payout Audit History -->
             <section aria-labelledby="payout-history-heading" class="space-y-4">
@@ -491,6 +502,8 @@ function statusTone(status) {
                 </div>
             </section>
         </div>
+
+        <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
         <Alert
             :show="alertData.show"

@@ -60,4 +60,122 @@ return [
         'deleted' => '":name" was deleted.',
         'delete_failed' => 'The therapy could not be deleted. Please try again.',
     ],
+    // SCRUM-514: the session status bar under a therapy's title and at the top of its chat (Components/SessionStatusBar.vue).
+    // :time is a length of time in the interface language ("12 min", "3 hr", "2 days").
+    'status_bar' => [
+        'session_region' => 'Current session',
+        'discussion_region' => 'Current discussion',
+        'session' => 'Session',
+        'discussion' => 'Discussion',
+        'starts_in' => 'Starts in :time',
+        'ready' => 'Ready to start · :time left',
+        'live' => 'Live · :time left',
+        'over' => 'Running :time over',
+        // Past its end and nobody ever started it (the scheduler fails it later).
+        'missed' => 'Not started · ended :time ago',
+        // Who else is on the therapy's page or chat right now. :name is as the server sends it -- an anonymous
+        // person's is already the masked label.
+        'online_one' => ':name is online',
+        'online_count' => ':count online|:count online',
+        'online_more' => '+:count',
+        'nobody_online' => 'No one else is online yet',
+        'menu_session' => 'More session actions',
+        'menu_discussion' => 'More discussion actions',
+        'actions' => [
+            'open_chat' => 'Open chat',
+            'join_video' => 'Join video',
+            'session_details' => 'Session details',
+            'discussion_details' => 'Discussion details',
+            'start' => 'Start session for you',
+            'end' => 'End session for you',
+            'abandon' => 'Abandon session',
+        ],
+        // Ending is asked first (review S1): once the other person has ended it too, it is held -- billed, and final.
+        'confirm_end' => [
+            'title' => 'End this session for you?',
+            'message' => "If the other person has already ended it, this finalises the session as held: it's billed and can't be undone. Otherwise they're asked to confirm.",
+            'confirm' => 'end session for you',
+        ],
+    ],
+    // SCRUM-515: the therapy page's header (status, main actions, the "More" menu) and its sections, for individual
+    // and group therapies alike.
+    'page' => [
+        'created' => 'Created :time',
+        'group' => 'Group therapy',
+        'status' => [
+            'active' => 'Active',
+            'paused' => 'Paused',
+            'waiting' => 'Waiting for a counsellor',
+            'ended' => 'Ended',
+        ],
+        'payment' => [
+            'paid' => 'Paid',
+            'free' => 'Free',
+        ],
+        'ended_note' => 'This therapy has ended, so no new sessions can be held. You can still read its history.',
+        'group_ended_note' => 'This group therapy has ended, so no new sessions can be held. You can still read its history.',
+        'actions' => [
+            'open_chat' => 'Open chat',
+            'create_session' => 'Create session',
+            'propose_time' => 'Propose a time',
+            'request_counsellor' => 'Request a counsellor',
+            'offer_help' => 'Offer to help',
+            'join_group' => 'Join group',
+            'more' => 'More',
+            'more_label' => 'More therapy actions',
+            'create_discussion' => 'Create discussion',
+            'update' => 'Edit therapy',
+            'update_group' => 'Edit group therapy',
+            'report' => 'Make a report',
+            'end' => 'End therapy',
+            'end_group' => 'End group therapy',
+            'leave' => 'Leave group',
+            'delete' => 'Delete therapy',
+            'delete_group' => 'Delete group therapy',
+        ],
+        'sessions' => [
+            'title' => 'Upcoming and recent sessions',
+            'empty' => 'No sessions yet.',
+        ],
+        'topics' => [
+            'title' => 'Topics',
+            'empty' => 'No topics yet.',
+        ],
+        'discussions' => [
+            'title' => 'Discussions',
+            'empty' => 'No discussions yet.',
+            'loading' => 'Getting discussions…',
+            'more' => 'Show more discussions',
+        ],
+        'sections' => [
+            'title' => 'About this therapy',
+            'group_title' => 'About this group',
+            'story' => 'Background story',
+            'about' => 'About',
+            'participants' => 'Participants',
+            'details' => 'Details',
+            'payment' => 'Payment',
+            'video_consent' => 'Video consent',
+            'other_details' => 'Other details',
+            'stats' => 'Stats',
+            'chat_history' => 'Chat history',
+        ],
+        'member_leave_hint' => 'To leave, use "More" at the top of the page.',
+        // The confirmations behind "More" (DeleteTherapyAction: unfinished sessions end, recordings are deleted -- one
+        // under an open complaint is kept for a short while -- and the therapy is gone for its people).
+        'delete_dialog' => [
+            'title' => 'Delete this therapy?',
+            'group_title' => 'Delete this group therapy?',
+            'message' => "Its sessions that haven't finished end, its session recordings are deleted (one may be kept for a short while if a complaint needs it), and no one can open it again. You can't undo this.",
+        ],
+        'leave_dialog' => [
+            'title' => 'Leave this group therapy?',
+            'message' => 'You are about to leave :name.',
+            'history' => "Your earlier messages stay in the group's history.",
+            'history_public' => 'You can still read it, as this group is public.',
+            'history_private' => 'You will no longer be able to read it.',
+            'refund' => 'Nothing is refunded automatically. If you paid, you can still request a refund as usual.',
+            'rejoin' => "You can join again later, following the group's usual joining rules.",
+        ],
+    ],
 ];

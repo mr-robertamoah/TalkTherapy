@@ -1,8 +1,10 @@
 <template>
-    <Modal :show="show" max-width="lg" :labelledby="titleId" @close="emits('close')">
-        <!-- QA: Modal's panel has no padding of its own (MiniModal's has p-6). -->
+    <Modal :show="show" size="md" @close="emits('close')">
+        <template #title>
+            <span ref="heading" tabindex="-1" class="focus:outline-none">Attendance</span>
+        </template>
+        <!-- Modal's body is unpadded unless `padded` (MiniModal pads it): this one pads its own. -->
         <div class="relative p-6">
-            <h2 :id="titleId" ref="heading" tabindex="-1" class="text-lg font-semibold text-gray-800 focus:outline-none">Attendance</h2>
             <p class="text-sm text-gray-600">{{ session?.name }}</p>
 
             <hr class="my-3">
@@ -76,12 +78,10 @@
             </template>
         </div>
 
-        <MiniModal :show="confirmingNoShow" max-width="md" :labelledby="`${titleId}-no-show`" @close="confirmingNoShow = false">
+        <MiniModal :show="confirmingNoShow" title="Close as a no-show?" @close="confirmingNoShow = false">
             <div class="relative">
                 <FormLoader class="mx-auto" :danger="true" :show="closing" text="closing the session" />
-                <h3 :id="`${titleId}-no-show`" class="text-center font-bold tracking-wide text-red-700">Close as a no-show?</h3>
-                <hr class="my-2">
-                <p class="my-3 text-sm text-gray-700">
+                <p class="mb-3 text-sm text-gray-700">
                     This marks "{{ session?.name }}" as failed: it did not take place, and nobody is charged for it.
                     You can't undo this, and its attendance can't be changed afterwards.
                 </p>
@@ -126,7 +126,6 @@ const emits = defineEmits(['close', 'saved', 'updated'])
 const { toLocalDate } = useLocalDateTimed()
 
 const heading = ref(null)
-const titleId = computed(() => `session-attendance-${props.session?.id}`)
 const data = ref(null)
 const marks = ref({})
 const loading = ref(false)

@@ -60,7 +60,7 @@ function submit() {
                 >
                     {{ useRecovery ? 'Use a code from my app' : 'Lost your phone? Use a recovery code' }}
                 </button>
-                <PrimaryButton :class="{ 'opacity-25': form.processing }" :disabled="form.processing || !form.code">Continue</PrimaryButton>
+                <PrimaryButton :busy="form.processing" :disabled="!form.code">Continue</PrimaryButton>
             </div>
         </form>
 

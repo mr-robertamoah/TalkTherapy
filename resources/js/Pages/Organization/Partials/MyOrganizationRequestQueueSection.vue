@@ -5,7 +5,10 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import CompensationCounterOfferModal from '@/Components/CompensationCounterOfferModal.vue';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import useConfirm from '@/Composables/useConfirm';
 import useEnums from '@/Composables/useEnums';
+import PageSection from '@/Components/PageSection.vue';
 
 const props = defineProps({
     initialRequests: {
@@ -90,25 +93,47 @@ function removeFromQueue(requestId) {
     requests.value = requests.value.filter((r) => r.id !== requestId)
 }
 
-async function respond(request, response) {
+// SCRUM-513: rejecting is confirmed first. Whether a reason is required, optional or not asked is the server's own
+// rule, sent with the request (rejectReason -- Request::rejectionReasonPolicy()); the sender sees it in their requests.
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
+
+function askReject(request) {
+    const reason = request.rejectReason ?? 'none'
+
+    ask({
+        title: `Reject this ${(TYPE_LABELS[request.type] ?? 'request').toLowerCase()}?`,
+        message: reason === 'none'
+            ? `${partyLabel(request.from)} will see the rejection in their requests, and it can't be answered again.`
+            : `${partyLabel(request.from)} will see the rejection and your reason in their requests, and it can't be answered again.`,
+        confirmLabel: 'reject',
+        reason,
+        reasonLabel: reason === 'required' ? 'Reason -- they will see it' : 'Reason (optional) -- they will see it',
+    }, (text) => respond(request, 'rejected', text, true))
+}
+
+// From the reject dialog (`inDialog`), a failure is returned for the dialog to show, with the reason still typed;
+// otherwise it's an alert.
+async function respond(request, response, reason = null, inDialog = false) {
     respondingId.value = request.id
-    await axios.post(route('requests.respond', { requestId: request.id }), { response })
-        .then(() => {
-            emit('alert', { type: 'success', message: `Request ${response}.` })
-            removeFromQueue(request.id)
-            // Accepting a compensation-change Request updates the affiliation's current
-            // compensation -- the sibling MyAffiliationsSection has no other way to learn its
-            // "current compensation" cell just went stale (QA-caught, SCRUM-167).
-            if (response === 'accepted' && isCompensationChange(request)) {
-                emit('compensation-accepted')
-            }
-        })
-        .catch((err) => {
-            // requests.respond's failure shape uses an "error" key, not "message" (see
-            // RequestController::respond()).
-            emit('alert', { type: 'failed', message: err.response?.data?.error ?? 'Could not respond to the request.' })
-        })
-    respondingId.value = null
+
+    try {
+        await axios.post(route('requests.respond', { requestId: request.id }), reason ? { response, reason } : { response })
+        emit('alert', { type: 'success', message: `Request ${response}.` })
+        removeFromQueue(request.id)
+        // Accepting a compensation-change Request updates the affiliation's current
+        // compensation -- the sibling MyAffiliationsSection has no other way to learn its
+        // "current compensation" cell just went stale (QA-caught, SCRUM-167).
+        if (response === 'accepted' && isCompensationChange(request)) {
+            emit('compensation-accepted')
+        }
+    } catch (err) {
+        // requests.respond's failure shape uses an "error" key, not "message" (see RequestController::respond()).
+        const message = err.response?.data?.error ?? 'Could not respond to the request.'
+        if (inDialog) return message
+        emit('alert', { type: 'failed', message })
+    } finally {
+        respondingId.value = null
+    }
 }
 
 function openCounterOffer(request) {
@@ -122,48 +147,44 @@ function counterOfferSent() {
 </script>
 
 <template>
-    <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl">
-        <div class="p-6 sm:p-8">
-            <div class="mb-4">
-                <div class="text-xl font-bold text-gray-900">Pending Applications &amp; Invites</div>
-                <div class="w-12 h-1 bg-blue-600 mt-2"></div>
-                <div class="text-sm text-gray-600 mt-2">
-                    Requests awaiting a decision -- distinct from an already-affiliated organization still awaiting compensation terms above.
+    <PageSection title="Pending Applications &amp; Invites">
+        <p class="mb-4 text-sm text-gray-600">
+            Requests awaiting a decision -- distinct from an already-affiliated organization still awaiting compensation terms above.
+        </p>
+
+        <div v-if="!requests.length" class="text-center py-8 text-gray-500">No pending requests.</div>
+
+        <div v-else class="space-y-3">
+            <div v-for="request in requests" :key="request.id" class="border border-gray-200 rounded-lg p-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <div class="text-sm font-semibold text-gray-900">{{ TYPE_LABELS[request.type] ?? request.type }}</div>
+                        <div class="text-xs text-gray-500 mt-1">from {{ partyLabel(request.from) }} to {{ partyLabel(request.to) }}</div>
+                        <template v-if="isCompensationChange(request)">
+                            <div class="text-xs text-gray-700 mt-2">Proposed: {{ proposedTermsSummary(request) }}</div>
+                            <div v-if="request.round" class="text-xs text-gray-500">Round {{ request.round }}</div>
+                            <div v-if="request.expiresAt" class="text-xs text-gray-500">Expires {{ request.expiresAt }}</div>
+                        </template>
+                    </div>
+                    <div v-if="!isActionable(request)" class="text-xs text-gray-500 italic">awaiting their response</div>
+                </div>
+
+                <div v-if="isActionable(request)" class="flex items-center justify-end space-x-2 mt-3">
+                    <PrimaryButton :disabled="respondingId === request.id" @click="() => respond(request, 'accepted')">accept</PrimaryButton>
+                    <DangerButton :disabled="respondingId === request.id" @click="() => askReject(request)">reject</DangerButton>
+                    <SecondaryButton v-if="isCompensationChange(request)" @click="() => openCounterOffer(request)">counter-offer</SecondaryButton>
                 </div>
             </div>
 
-            <div v-if="!requests.length" class="text-center py-8 text-gray-500">No pending requests.</div>
-
-            <div v-else class="space-y-3">
-                <div v-for="request in requests" :key="request.id" class="border border-gray-200 rounded-lg p-4">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <div class="text-sm font-semibold text-gray-900">{{ TYPE_LABELS[request.type] ?? request.type }}</div>
-                            <div class="text-xs text-gray-500 mt-1">from {{ partyLabel(request.from) }} to {{ partyLabel(request.to) }}</div>
-                            <template v-if="isCompensationChange(request)">
-                                <div class="text-xs text-gray-700 mt-2">Proposed: {{ proposedTermsSummary(request) }}</div>
-                                <div v-if="request.round" class="text-xs text-gray-500">Round {{ request.round }}</div>
-                                <div v-if="request.expiresAt" class="text-xs text-gray-500">Expires {{ request.expiresAt }}</div>
-                            </template>
-                        </div>
-                        <div v-if="!isActionable(request)" class="text-xs text-gray-500 italic">awaiting their response</div>
-                    </div>
-
-                    <div v-if="isActionable(request)" class="flex items-center justify-end space-x-2 mt-3">
-                        <PrimaryButton :disabled="respondingId === request.id" @click="() => respond(request, 'accepted')">accept</PrimaryButton>
-                        <DangerButton :disabled="respondingId === request.id" @click="() => respond(request, 'rejected')">reject</DangerButton>
-                        <SecondaryButton v-if="isCompensationChange(request)" @click="() => openCounterOffer(request)">counter-offer</SecondaryButton>
-                    </div>
-                </div>
-
-                <div v-if="nextPageUrl" class="text-center mt-4">
-                    <button @click="loadMore" :disabled="loadingMore" class="text-sm text-blue-600 hover:underline">
-                        {{ loadingMore ? 'loading...' : 'load more' }}
-                    </button>
-                </div>
+            <div v-if="nextPageUrl" class="text-center mt-4">
+                <button @click="loadMore" :disabled="loadingMore" class="text-sm text-blue-600 hover:underline">
+                    {{ loadingMore ? 'loading...' : 'load more' }}
+                </button>
             </div>
         </div>
-    </div>
+    </PageSection>
+
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <CompensationCounterOfferModal
         :request="counterOfferRequest"

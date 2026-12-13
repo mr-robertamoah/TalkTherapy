@@ -101,22 +101,17 @@ function saveDestination() {
 <template>
     <Modal
         :show="modalData.show"
+        :title="payoutAccount ? t('counsellors.edit.payout_destination.update_title') : t('counsellors.edit.payout_destination.set_up_title')"
         @close="closeThisModal"
     >
         <div class="p-4">
-            <div class="w-full mt-2 mb-4">
-                <div
-                    class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >{{ payoutAccount ? t('counsellors.edit.payout_destination.update_title') : t('counsellors.edit.payout_destination.set_up_title') }}</div>
-                <hr>
-            </div>
 
             <div class="text-sm text-gray-600 text-center mb-4">
                 {{ t('counsellors.edit.payout_destination.intro') }}
             </div>
 
             <FormLoader class="top-14 mx-auto" :show="destinationForm.processing" :text="t('counsellors.edit.payout_destination.saving')"/>
-            <div class="max-h-[80vh] overflow-hidden p-2 overflow-y-auto">
+            <div class="p-2">
                 <form @submit.prevent="saveDestination">
                     <div class="w-full mt-4 mx-auto max-w-[500px] bg-gray-200 sm:rounded-lg p-6">
                         <div class="mb-4">
@@ -167,7 +162,7 @@ function saveDestination() {
                     </div>
 
                     <div class="w-full flex items-center justify-end mt-4">
-                        <PrimaryButton :class="{ 'opacity-25': destinationForm.processing }" :disabled="!canSave || destinationForm.processing">
+                        <PrimaryButton :busy="destinationForm.processing" :disabled="!canSave">
                             {{ t('counsellors.edit.payout_destination.save') }}
                         </PrimaryButton>
                     </div>

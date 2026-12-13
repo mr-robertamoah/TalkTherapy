@@ -12,6 +12,7 @@ import SecondaryButton from '@/Components/SecondaryButton.vue'
 import TextInput from '@/Components/TextInput.vue'
 import useAlert from '@/Composables/useAlert'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
+import Card from '@/Components/Card.vue'
 import { formatUtc } from '@/Support/commissionFree.js'
 import { recognitionAlerts, recognitionEventLabel, STAR_CAP_FIELDS, waiverOptionErrors, waiverPrefill } from '@/Support/recognition.js'
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
@@ -341,7 +342,7 @@ const eventColumns = [
         <div class="my-8 w-full max-w-7xl mx-auto space-y-8 px-4">
 
             <!-- Month and summary -->
-            <section aria-labelledby="recognition-heading" class="bg-white border border-gray-200 shadow-sm rounded-lg p-6">
+            <Card as="section" aria-labelledby="recognition-heading">
                 <div class="flex flex-wrap items-start justify-between gap-4">
                     <div>
                         <h1 id="recognition-heading" class="text-lg font-medium text-gray-900">Counsellor recognition</h1>
@@ -379,7 +380,7 @@ const eventColumns = [
                     <span class="font-medium">{{ recognition.unattributedOpenReports }} open {{ recognition.unattributedOpenReports === 1 ? 'report' : 'reports' }} not counted against anyone.</span>
                     {{ recognition.unattributedOpenReportsNote }}
                 </div>
-            </section>
+            </Card>
 
             <!-- A period refused after its approval was saved (TT-7.11e2/SCRUM-477) -->
             <div v-if="waiverError" role="alert" class="flex items-start justify-between gap-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
@@ -453,7 +454,7 @@ const eventColumns = [
             </section>
 
             <!-- Add a counsellor (super admin) -->
-            <section v-if="canManage" aria-labelledby="add-heading" class="bg-white border border-gray-200 shadow-sm rounded-lg p-6">
+            <Card as="section" v-if="canManage" aria-labelledby="add-heading">
                 <h2 id="add-heading" class="text-lg font-medium text-gray-900">Add a counsellor</h2>
                 <p class="mt-1 text-sm text-gray-600">Recognise someone who isn't suggested for {{ monthLabel }}. Only counsellors who can be recognised now, and aren't already listed above, are found.</p>
 
@@ -479,7 +480,7 @@ const eventColumns = [
                     </ul>
                     <p v-else-if="search.trim().length >= 2 && !searching && !searchError" class="mt-2 text-sm text-gray-500">No counsellor who can be recognised matches.</p>
                 </div>
-            </section>
+            </Card>
 
             <!-- Audit -->
             <section aria-labelledby="events-heading" class="space-y-3">
@@ -498,7 +499,7 @@ const eventColumns = [
             </section>
 
             <!-- Star limits -->
-            <section aria-labelledby="caps-heading" class="bg-white border border-gray-200 shadow-sm rounded-lg p-6">
+            <Card as="section" aria-labelledby="caps-heading">
                 <h2 id="caps-heading" class="text-lg font-medium text-gray-900">Star limits</h2>
                 <p class="mt-1 text-sm text-gray-600">
                     The most stars a counsellor can earn in a UTC day from each source, and from any one post's likes and comments.
@@ -526,7 +527,7 @@ const eventColumns = [
                     </div>
                     <div class="mt-4 flex items-center justify-between gap-4">
                         <p class="text-xs text-gray-500">Whole numbers from 0 to {{ capsMax.session }} ({{ capsMax.session_per_client }} for the per-client and per-group limits, likes and comments per client included). 0 stops that source earning stars.</p>
-                        <PrimaryButton :class="{ 'opacity-25': capsForm.processing }" :disabled="capsForm.processing">save limits</PrimaryButton>
+                        <PrimaryButton :busy="capsForm.processing">save limits</PrimaryButton>
                     </div>
                 </form>
 
@@ -537,7 +538,7 @@ const eventColumns = [
                         <dd class="text-xs text-gray-500">{{ field.hint }}</dd>
                     </div>
                 </dl>
-            </section>
+            </Card>
         </div>
 
         <Alert

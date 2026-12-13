@@ -109,7 +109,7 @@ test('a platform admin can lift a billing suspension via the real HTTP endpoint'
 
     $this->actingAs($admin);
 
-    $response = $this->post(route('admin.organizations.lift_billing_suspension', ['organizationId' => $organization->id]));
+    $response = $this->post(route('admin.organizations.lift_billing_suspension', ['organizationId' => $organization->id]), ['reason' => 'Invoice paid by bank transfer.']);
 
     $response->assertRedirect();
     $response->assertSessionHasNoErrors();

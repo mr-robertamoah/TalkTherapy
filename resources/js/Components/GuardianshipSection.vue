@@ -59,9 +59,8 @@
         </template>
 
         <!-- Removing a ward: who, and what follows. -->
-        <MiniModal :show="!!confirming" max-width="md" labelledby="guardianship-remove-title" @close="closeConfirm">
+        <MiniModal :show="!!confirming" :title="t('profile.guardianship.confirm_title', { name: confirming ? name(confirming.person) : '' })" @close="closeConfirm">
             <div class="p-6">
-                <h3 id="guardianship-remove-title" class="text-lg font-semibold text-gray-900">{{ t('profile.guardianship.confirm_title', { name: confirming ? name(confirming.person) : '' }) }}</h3>
                 <p class="mt-2 text-sm text-gray-700">
                     {{ t('profile.guardianship.confirm_body') }}
                 </p>

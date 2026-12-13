@@ -176,7 +176,7 @@ async function getStats() {
                         </div>
                         
                         <div class="text-lg mb-6">{{ t('guest.about.offer.for') }} <span class="bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent font-bold">{{ t('guest.about.offer.individuals.title') }}</span></div>
-                        <div class="text-gray-600 text-base text-justify space-y-4">
+                        <div class="text-gray-600 text-base space-y-4">
                             <p class="leading-relaxed">
                                 {{ t('guest.about.offer.individuals.challenges_start') }} <strong>{{ t('common.app.name') }}</strong> {{ t('guest.about.offer.individuals.challenges_end') }}
                             </p>
@@ -202,7 +202,7 @@ async function getStats() {
                         </div>
                         
                         <div class="text-lg mb-6">{{ t('guest.about.offer.for') }} <span class="bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent font-bold">{{ t('guest.about.offer.professionals.title') }}</span></div>
-                        <div class="text-gray-600 text-base text-justify space-y-4">
+                        <div class="text-gray-600 text-base space-y-4">
                             <p class="leading-relaxed">
                                 <strong>{{ t('guest.about.offer.professionals.share_lead') }}</strong> {{ t('guest.about.offer.professionals.share_body') }}
                             </p>
@@ -258,7 +258,7 @@ async function getStats() {
                         </div>
                     </div>
 
-                    <p class="text-gray-600 text-base mt-8 text-justify">
+                    <p class="text-gray-600 text-base mt-8">
                         {{ t('guest.about.founder.bio') }}
                     </p>
                 </div>
@@ -277,10 +277,10 @@ async function getStats() {
 
                     <div class="text-gray-600 text-lg mt-4 font-medium italic">{{ t('guest.about.story.quote') }}</div>
 
-                    <p class="text-gray-600 text-sm mt-8 text-justify">
+                    <p class="text-gray-600 text-sm mt-8">
                         {{ t('guest.about.story.setback_start') }} <strong>{{ t('guest.about.story.setback_emphasis') }}</strong> {{ t('guest.about.story.setback_end') }}
                     </p>
-                    <p class="text-gray-600 text-sm mt-2 text-justify">
+                    <p class="text-gray-600 text-sm mt-2">
                         {{ t('guest.about.story.idea_start') }} <strong>{{ t('guest.about.story.idea_question') }}</strong>
                     </p>
                 </div>
@@ -300,7 +300,7 @@ async function getStats() {
                         >
                             <div class="text-base"><span class="bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent font-bold">@{{ testimonial.addedby.username }}</span></div>
                             <div class="text-lg text-gray-600">{{ testimonial.addedby.fullName ?? testimonial.addedby.name }} ({{ testimonial.by }})</div>
-                            <div class="text-gray-600 text-sm tracking-wide mt-4 text-justify p-2 bg-gray-200 rounded">
+                            <div class="text-gray-600 text-sm tracking-wide mt-4 p-2 bg-gray-200 rounded">
                                 <p>
                                     {{ testimonial.content }}
                                 </p>
@@ -327,7 +327,7 @@ async function getStats() {
                     <div v-if="features.length" class="mt-8">
                         <!-- <div
                             class="text-lg font-bold w-fit bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent capitalize mb-2 mx-auto">current</div> -->
-                        <!-- <div class="text-sm text-gray-600 text-justify mb-2">These are the features that are currently available.</div> -->
+                        <!-- <div class="text-sm text-gray-600 mb-2">These are the features that are currently available.</div> -->
                         <div
                             class="mt-4 gap-10 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 p-2 pt-6">
                             <FeatureComponent

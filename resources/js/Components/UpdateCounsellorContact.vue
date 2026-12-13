@@ -204,23 +204,18 @@ function thereIsNoData() {
 <template>
     <Modal
         :show="modalData.show"
+        :title="t('counsellors.edit.title')"
         @close="closeThisModal"
     >
         <div class="p-4">
-            <div class="w-full mt-2 mb-4">
-                <div
-                    class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >{{ t('counsellors.edit.title') }}</div>
-                <hr>
-            </div>
 
             <FormLoader class="top-14 mx-auto" :show="loading" :text="t('counsellors.edit.contact.updating')"/>
-            <div class="max-h-[80vh] overflow-hidden p-2 overflow-y-auto">
+            <div class="p-2">
                 <form 
                     @submit.prevent="updateCounsellor"
                 >
                     <div class="w-full mt-4 mx-auto max-w-[700px] bg-gray-200 sm:rounded-lg p-6">
-                        <div class="w-full text-justify capitalize mt-4 mb-1 text-lg font-medium text-gray-900">{{ t('counsellors.edit.contact.title') }}</div>
+                        <div class="w-full capitalize mt-4 mb-1 text-lg font-medium text-gray-900">{{ t('counsellors.edit.contact.title') }}</div>
                         <div class="w-full mt-4 mx-auto max-w-[400px]">
                             <InputLabel for="email" :value="t('counsellors.edit.contact.email')" />
 
@@ -276,7 +271,7 @@ function thereIsNoData() {
 
                     <div class="w-full flex items-center justify-end mt-4">
 
-                        <PrimaryButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="!formDataChanged || loading">
+                        <PrimaryButton class="ms-4" :busy="loading" :disabled="!formDataChanged">
                             {{ t('counsellors.edit.update') }}
                         </PrimaryButton>
                     </div>

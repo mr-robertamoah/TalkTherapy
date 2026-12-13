@@ -7,6 +7,16 @@
 return [
     // The close button's mark on an alert or dialog.
     'close_mark' => 'x',
+    // SCRUM-510: the spoken name of a dialog's or alert's close (X) button.
+    'close' => 'Close',
+    // SCRUM-513: the shared confirmation dialog's own words (callers name the action on the confirm button).
+    'confirm' => [
+        'confirm' => 'confirm',
+        'cancel' => 'cancel',
+        'reason' => 'Reason',
+        'reason_optional' => 'Reason (optional)',
+        'reason_required' => 'Give a reason to continue.',
+    ],
     'guided_tours' => [
         'start' => 'Start Guilded Tour on :page page',
         'title' => 'Guided Tours',

@@ -52,8 +52,7 @@ watch(() => form.deleteAvatar, (value) => {
             input-id="user-avatar"
             :error="form.errors.avatar"
             :disabled="form.processing"
-            dark
         />
-        <p v-if="form.processing" class="text-xs text-white/80">{{ t('profile.avatar.saving') }}</p>
+        <p v-if="form.processing" class="text-xs text-gray-500">{{ t('profile.avatar.saving') }}</p>
     </div>
 </template>

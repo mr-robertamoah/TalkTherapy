@@ -6,6 +6,7 @@ import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import Modal from '@/Components/Modal.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
 import ProfileInformationDisplay from '@/Components/ProfileInformationDisplay.vue';
 import TextBox from '@/Components/TextBox.vue';
 import TextInput from '@/Components/TextInput.vue';
@@ -29,6 +30,8 @@ import UpdateCounsellorPayoutDestination from '@/Components/UpdateCounsellorPayo
 import Item from '@/Components/Item.vue';
 import UpdateCounsellorImages from '@/Components/UpdateCounsellorImages.vue';
 import DangerButton from '@/Components/DangerButton.vue';
+import WarningButton from '@/Components/WarningButton.vue';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import RequirementStatus from '@/Components/RequirementStatus.vue';
 import LicenseAuthoritySection from './LicenseAuthoritySection.vue';
 import RecognitionBadge from '@/Components/RecognitionBadge.vue';
@@ -42,6 +45,7 @@ import CopyLinkField from '@/Components/CopyLinkField.vue';
 import CommissionFreeNotice from '@/Components/CommissionFreeNotice.vue';
 import FeeWaivedBadge from '@/Components/FeeWaivedBadge.vue';
 import { t } from '@/Support/i18n';
+import Card from '@/Components/Card.vue';
 
 const { modalData, showModal } = useModal()
 const { alertData, clearAlertData, setAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
@@ -216,15 +220,29 @@ function payoutStatusLabel(status) {
 
 const payoutForm = useForm({})
 const triggeringPayout = ref(false)
+// SCRUM-513: a payout is confirmed first, showing the amount and where it goes.
+const confirmingPayout = ref(false)
+
+const payoutDestinationLabel = computed(() => {
+    const account = props.payoutOverview?.payoutAccount
+    if (!account) return ''
+
+    const type = account.type === 'MOBILE_MONEY' ? t('counsellors.profile.payouts.mobile_money') : t('counsellors.profile.payouts.bank_account')
+
+    return [type, account.maskedAccountNumber, account.bankName].filter(Boolean).join(' · ') + ` (${account.currency})`
+})
+const payoutAmountLabel = computed(() => formatMoney(props.payoutOverview?.availableAmount, props.payoutOverview?.currency))
 
 function triggerPayout() {
     triggeringPayout.value = true
 
     payoutForm.post(route('payout.trigger'), {
         onSuccess: () => {
+            confirmingPayout.value = false
             setSuccessAlertData({ message: t('counsellors.profile.payouts.requested') })
         },
         onError: (errors) => {
+            confirmingPayout.value = false
             if (errors.alert) {
                 setAlertData({ show: true, type: 'failed', message: errors.alert })
             }
@@ -416,7 +434,7 @@ function closeModal() {
     
     <AuthenticatedLayout>
         <div class="pt-4 pb-12">
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 relative">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 relative">
                 <div v-if="isCounsellor" class="absolute z-[1] top-0 right-2 sm:right-8 flex justify-end items-center p-2">
                     <ProfileEditButton
                         v-if="isCounsellor"
@@ -425,7 +443,7 @@ function closeModal() {
                     />
                     <div :class="`${computedClasses} p-2 cursor-none rounded font-semibold tracking-wide capitalize`">{{ accountStatuses[counsellorCreationStep - 1].name }}</div>
                 </div>
-                <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-b-xl relative pb-20">
+                <div class="bg-white overflow-hidden rounded-b-lg border border-gray-200 shadow-sm relative pb-20">
                     <div class="relative w-full h-[200px] sm:h-[250px] md:h-[300px]">
                         <img 
                             :src="counsellor?.cover ?? ''" 
@@ -446,15 +464,15 @@ function closeModal() {
                 </div>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-24 sm:mt-28 relative">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-24 sm:mt-28 relative">
                 <div v-if="isCounsellor" class="absolute z-[1] top-0 right-2 sm:right-8 flex justify-end items-center p-2">
                     <ProfileEditButton
                         class="mr-2"
                         @click="() => showModal('update main')"
                     />
                 </div>
-                <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl">
-                    <div class="p-8 text-center"
+                <Card :padded="false">
+                    <div class="p-4 sm:p-6 text-center"
                         :class="{'pt-12': isCounsellor}"
                     >
                         <div class="text-2xl sm:text-3xl md:text-4xl font-bold text-gray-900 mb-2">{{ counsellor.name }}</div>
@@ -473,11 +491,11 @@ function closeModal() {
                         >{{ counsellor.profession.name }}</div>
                         <div v-else class="text-gray-500 text-sm">{{ t('counsellors.profile.no_profession') }}</div>
                     </div>
-                </div>
+                </Card>
             </div>
 
             <!-- SCRUM-476: the counsellor's own recognitions and featuring consent. -->
-            <div v-if="isCounsellor && recognitions.length" class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8 relative">
+            <div v-if="isCounsellor && recognitions.length" class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8 relative">
                 <OwnRecognitionsCard
                     :recognitions="recognitions"
                     @done="(message) => setSuccessAlertData({ message })"
@@ -485,455 +503,439 @@ function closeModal() {
                 />
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8 relative">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8 relative">
                 <div v-if="isCounsellor" class="absolute z-[1] top-0 right-2 sm:right-8 flex justify-end items-center p-2">
                     <ProfileEditButton
                         class="mr-2"
                         @click="() => showModal('update main')"
                     />
                 </div>
-                <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl">
-                    <div class="p-8">
-                        <div class="text-xl font-bold text-gray-900 mb-2">{{ t('counsellors.profile.about.title') }}</div>
-                        <div class="w-12 h-1 bg-blue-600 mb-4"></div>
-                        <div class="text-sm text-gray-600 mb-6">
-                            {{ isCounsellor ? t('counsellors.profile.about.intro_own') : t('counsellors.profile.about.intro') }}
-                        </div>
-
-                        <div v-if="counsellor.about" class="bg-gray-50 rounded-lg p-6 border-l-4 border-blue-600">
-                            <p class="text-gray-800 leading-relaxed text-center italic">{{ counsellor.about }}</p>
-                        </div>
-                        <div v-else class="text-center py-8 text-gray-500">
-                            <div class="text-4xl mb-2">📝</div>
-                            <div>{{ t('counsellors.profile.about.empty') }}</div>
-                        </div>
+                <Card>
+                    <div class="text-lg font-medium text-gray-900 mb-4">{{ t('counsellors.profile.about.title') }}</div>
+                    <div class="text-sm text-gray-600 mb-6">
+                        {{ isCounsellor ? t('counsellors.profile.about.intro_own') : t('counsellors.profile.about.intro') }}
                     </div>
-                </div>
+
+                    <div v-if="counsellor.about" class="bg-gray-50 rounded-lg p-6 border-l-4 border-blue-600">
+                        <p class="text-gray-800 leading-relaxed text-center italic">{{ counsellor.about }}</p>
+                    </div>
+                    <div v-else class="text-center py-8 text-gray-500">
+                        <div class="text-4xl mb-2">📝</div>
+                        <div>{{ t('counsellors.profile.about.empty') }}</div>
+                    </div>
+                </Card>
             </div>
                 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8 relative">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8 relative">
                 <div v-if="isCounsellor" class="absolute z-[1] top-0 right-2 sm:right-8 flex justify-end items-center p-2">
                     <ProfileEditButton
                         class="mr-2"
                         @click="() => showModal('update pricing')"
                     />
                 </div>
-                <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl relative">
-                    <div class="p-8">
-                        <div class="text-xl font-bold text-gray-900 mb-2">{{ t('counsellors.profile.pricing.title') }}</div>
-                        <div class="w-12 h-1 bg-blue-600 mb-4"></div>
-                        <div class="text-sm text-gray-600 mb-6">
-                            {{
-                                isCounsellor
-                                    ? t('counsellors.profile.pricing.intro_own')
-                                    : t('counsellors.profile.pricing.intro')
-                            }}
-                        </div>
+                <Card class="relative">
+                    <div class="text-lg font-medium text-gray-900 mb-4">{{ t('counsellors.profile.pricing.title') }}</div>
+                    <div class="text-sm text-gray-600 mb-6">
+                        {{
+                            isCounsellor
+                                ? t('counsellors.profile.pricing.intro_own')
+                                : t('counsellors.profile.pricing.intro')
+                        }}
+                    </div>
 
-                        <div v-if="counsellor.pricings?.length" class="space-y-3">
-                            <div v-if="isFlatPricing" class="bg-gray-50 rounded-lg p-6 text-center">
-                                <div class="text-xs text-gray-500 uppercase tracking-wide mb-1">{{ t('counsellors.profile.pricing.starting_from') }}</div>
-                                <div class="text-2xl font-bold text-gray-900">{{ counsellor.pricings[0].currency }} {{ counsellor.pricings[0].amount }}</div>
-                            </div>
-                            <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div v-for="pricing in counsellor.pricings" :key="pricing.id" class="bg-gray-50 rounded-lg p-4">
-                                    <div class="text-xs text-gray-500 capitalize">{{ formatPricingScope(pricing) }}</div>
-                                    <div class="text-lg font-bold text-gray-900">{{ pricing.currency }} {{ pricing.amount }}</div>
-                                </div>
-                            </div>
+                    <div v-if="counsellor.pricings?.length" class="space-y-3">
+                        <div v-if="isFlatPricing" class="bg-gray-50 rounded-lg p-6 text-center">
+                            <div class="text-xs text-gray-500 uppercase tracking-wide mb-1">{{ t('counsellors.profile.pricing.starting_from') }}</div>
+                            <div class="text-2xl font-bold text-gray-900">{{ counsellor.pricings[0].currency }} {{ counsellor.pricings[0].amount }}</div>
                         </div>
-                        <div v-else class="text-center py-8 text-gray-500">
-                            <div class="text-4xl mb-2">💰</div>
-                            <div>{{ isCounsellor ? t('counsellors.profile.pricing.empty_own') : t('counsellors.profile.pricing.empty') }}</div>
+                        <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div v-for="pricing in counsellor.pricings" :key="pricing.id" class="bg-gray-50 rounded-lg p-4">
+                                <div class="text-xs text-gray-500 capitalize">{{ formatPricingScope(pricing) }}</div>
+                                <div class="text-lg font-bold text-gray-900">{{ pricing.currency }} {{ pricing.amount }}</div>
+                            </div>
                         </div>
                     </div>
-                </div>
+                    <div v-else class="text-center py-8 text-gray-500">
+                        <div class="text-4xl mb-2">💰</div>
+                        <div>{{ isCounsellor ? t('counsellors.profile.pricing.empty_own') : t('counsellors.profile.pricing.empty') }}</div>
+                    </div>
+                </Card>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8 relative">
-                <div class="p-4 sm:p-8 bg-white shadow sm:rounded-lg">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8 relative">
+                <Card>
                     <TestimonialSection
                         class="max-w-xl"
                         :addedby="counsellor"
                         :byId="counsellor?.id"
                         :byType="'Counsellor'"
                     />
-                </div>
+                </Card>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8 relative">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8 relative">
                 <div v-if="isCounsellor" class="absolute z-[1] top-0 right-2 sm:right-8 flex justify-end items-center p-2">
                     <ProfileEditButton
                         class="mr-2"
                         @click="() => showModal('update contact')"
                     />
                 </div>
-                <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl relative">
-                    <div class="p-8">
-                        <div class="text-xl font-bold text-gray-900 mb-2">{{ t('counsellors.profile.contact.title') }}</div>
-                        <div class="w-12 h-1 bg-blue-600 mb-6"></div>
-                        
-                        <div v-if="hasContact" class="space-y-6">
-                            <div v-if="counsellor.phone" class="flex items-center space-x-4 p-4 bg-gray-50 rounded-lg">
-                                <div class="w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center">
-                                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"></path>
-                                    </svg>
-                                </div>
-                                <div>
-                                    <div class="text-sm text-gray-500 font-medium">{{ t('counsellors.profile.contact.phone') }}</div>
-                                    <div class="text-gray-900 font-semibold">{{ counsellor.phone }}</div>
-                                </div>
+                <Card class="relative">
+                    <div class="text-lg font-medium text-gray-900 mb-4">{{ t('counsellors.profile.contact.title') }}</div>
+                    
+                    <div v-if="hasContact" class="space-y-6">
+                        <div v-if="counsellor.phone" class="flex items-center space-x-4 p-4 bg-gray-50 rounded-lg">
+                            <div class="w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center">
+                                <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"></path>
+                                </svg>
                             </div>
-                            
-                            <div v-if="counsellor.email" class="flex items-center space-x-4 p-4 bg-gray-50 rounded-lg">
-                                <div class="w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center">
-                                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 4.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path>
-                                    </svg>
-                                </div>
-                                <div>
-                                    <div class="text-sm text-gray-500 font-medium">{{ t('counsellors.profile.contact.email') }}</div>
-                                    <div class="text-gray-900 font-semibold">{{ counsellor.email }}</div>
-                                </div>
+                            <div>
+                                <div class="text-sm text-gray-500 font-medium">{{ t('counsellors.profile.contact.phone') }}</div>
+                                <div class="text-gray-900 font-semibold">{{ counsellor.phone }}</div>
                             </div>
                         </div>
                         
-                        <div v-else class="text-center py-8 text-gray-500">
-                            <div class="text-4xl mb-2">📞</div>
-                            <div>{{ t('counsellors.profile.contact.empty') }}</div>
-                        </div>
-
-                        <div class="mt-6 flex justify-end" v-if="isCounsellor && !counsellor?.emailVerified">
-                            <PrimaryButton @click="requestEmailVerification" class="bg-blue-600 hover:bg-blue-700">{{ t('counsellors.profile.contact.request_email_verification') }}</PrimaryButton>
+                        <div v-if="counsellor.email" class="flex items-center space-x-4 p-4 bg-gray-50 rounded-lg">
+                            <div class="w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center">
+                                <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 4.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path>
+                                </svg>
+                            </div>
+                            <div>
+                                <div class="text-sm text-gray-500 font-medium">{{ t('counsellors.profile.contact.email') }}</div>
+                                <div class="text-gray-900 font-semibold">{{ counsellor.email }}</div>
+                            </div>
                         </div>
                     </div>
-                </div>
+                    
+                    <div v-else class="text-center py-8 text-gray-500">
+                        <div class="text-4xl mb-2">📞</div>
+                        <div>{{ t('counsellors.profile.contact.empty') }}</div>
+                    </div>
+
+                    <div class="mt-6 flex justify-end" v-if="isCounsellor && !counsellor?.emailVerified">
+                        <PrimaryButton @click="requestEmailVerification">{{ t('counsellors.profile.contact.request_email_verification') }}</PrimaryButton>
+                    </div>
+                </Card>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8 relative">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8 relative">
                 <div v-if="isCounsellor" class="absolute z-[1] top-0 right-2 sm:right-8 flex justify-end items-center p-2">
                     <ProfileEditButton
                         class="mr-2"
                         @click="() => showModal('update preferences')"
                     />
                 </div>
-                <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl relative">
-                    <div class="p-8">
-                        <div class="text-xl font-bold text-gray-900 mb-2">{{ t('counsellors.profile.preferences.title') }}</div>
-                        <div class="w-12 h-1 bg-blue-600 mb-4"></div>
-                        <div class="text-sm text-gray-600 mb-8">
-                            {{ 
-                                isCounsellor
-                                    ? t('counsellors.profile.preferences.intro_own')
-                                    : t('counsellors.profile.preferences.intro')
-                            }}
+                <Card class="relative">
+                    <div class="text-lg font-medium text-gray-900 mb-4">{{ t('counsellors.profile.preferences.title') }}</div>
+                    <div class="text-sm text-gray-600 mb-8">
+                        {{ 
+                            isCounsellor
+                                ? t('counsellors.profile.preferences.intro_own')
+                                : t('counsellors.profile.preferences.intro')
+                        }}
+                    </div>
+                    
+                    <div class="space-y-8">
+                        <div>
+                            <div class="flex items-center space-x-2 mb-4">
+                                <div class="w-6 h-6 bg-green-600 rounded-full flex items-center justify-center">
+                                    <svg class="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
+                                        <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                    </svg>
+                                </div>
+                                <h3 class="font-semibold text-gray-900">{{ t('counsellors.profile.preferences.cases') }}</h3>
+                            </div>
+                            <div v-if="counsellor.cases?.length" class="flex flex-wrap gap-2">
+                                <Item v-for="item in counsellor.cases" :key="item.id" :item="item" class="bg-green-50 border-green-200" />
+                            </div>
+                            <div v-else class="text-gray-500 text-sm bg-gray-50 p-4 rounded-lg text-center">
+                                {{ isCounsellor ? t('counsellors.profile.preferences.cases_empty_own') : t('counsellors.profile.preferences.cases_empty') }}
+                            </div>
                         </div>
                         
-                        <div class="space-y-8">
-                            <div>
-                                <div class="flex items-center space-x-2 mb-4">
-                                    <div class="w-6 h-6 bg-green-600 rounded-full flex items-center justify-center">
-                                        <svg class="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
-                                            <path d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                                        </svg>
-                                    </div>
-                                    <h3 class="font-semibold text-gray-900">{{ t('counsellors.profile.preferences.cases') }}</h3>
+                        <div>
+                            <div class="flex items-center space-x-2 mb-4">
+                                <div class="w-6 h-6 bg-blue-600 rounded-full flex items-center justify-center">
+                                    <svg class="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
+                                        <path d="M7 2a1 1 0 011 1v1h3a1 1 0 110 2H9.578a18.87 18.87 0 01-1.724 4.78c.29.354.596.696.914 1.026a1 1 0 11-1.44 1.389c-.188-.196-.373-.396-.554-.6a19.098 19.098 0 01-3.107 3.567 1 1 0 01-1.334-1.49 17.087 17.087 0 003.13-3.733 18.992 18.992 0 01-1.487-2.494 1 1 0 111.79-.89c.234.47.489.928.764 1.372.417-.934.752-1.913.997-2.927H3a1 1 0 110-2h3V3a1 1 0 011-1zm6 6a1 1 0 01.894.553l2.991 5.982a.869.869 0 01.02.037l.99 1.98a1 1 0 11-1.79.895L15.383 16h-4.764l-.723 1.447a1 1 0 11-1.79-.894l.99-1.98.019-.038 2.99-5.982A1 1 0 0113 8zm-1.382 6h2.764L13 12.236 11.618 14z"></path>
+                                    </svg>
                                 </div>
-                                <div v-if="counsellor.cases?.length" class="flex flex-wrap gap-2">
-                                    <Item v-for="item in counsellor.cases" :key="item.id" :item="item" class="bg-green-50 border-green-200" />
-                                </div>
-                                <div v-else class="text-gray-500 text-sm bg-gray-50 p-4 rounded-lg text-center">
-                                    {{ isCounsellor ? t('counsellors.profile.preferences.cases_empty_own') : t('counsellors.profile.preferences.cases_empty') }}
-                                </div>
+                                <!-- The languages this counsellor speaks: their names are the counsellor's own data, never translated. -->
+                                <h3 class="font-semibold text-gray-900">{{ t('counsellors.profile.preferences.languages_spoken') }}</h3>
                             </div>
-                            
-                            <div>
-                                <div class="flex items-center space-x-2 mb-4">
-                                    <div class="w-6 h-6 bg-blue-600 rounded-full flex items-center justify-center">
-                                        <svg class="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
-                                            <path d="M7 2a1 1 0 011 1v1h3a1 1 0 110 2H9.578a18.87 18.87 0 01-1.724 4.78c.29.354.596.696.914 1.026a1 1 0 11-1.44 1.389c-.188-.196-.373-.396-.554-.6a19.098 19.098 0 01-3.107 3.567 1 1 0 01-1.334-1.49 17.087 17.087 0 003.13-3.733 18.992 18.992 0 01-1.487-2.494 1 1 0 111.79-.89c.234.47.489.928.764 1.372.417-.934.752-1.913.997-2.927H3a1 1 0 110-2h3V3a1 1 0 011-1zm6 6a1 1 0 01.894.553l2.991 5.982a.869.869 0 01.02.037l.99 1.98a1 1 0 11-1.79.895L15.383 16h-4.764l-.723 1.447a1 1 0 11-1.79-.894l.99-1.98.019-.038 2.99-5.982A1 1 0 0113 8zm-1.382 6h2.764L13 12.236 11.618 14z"></path>
-                                        </svg>
-                                    </div>
-                                    <!-- The languages this counsellor speaks: their names are the counsellor's own data, never translated. -->
-                                    <h3 class="font-semibold text-gray-900">{{ t('counsellors.profile.preferences.languages_spoken') }}</h3>
-                                </div>
-                                <div v-if="counsellor.languages?.length" class="flex flex-wrap gap-2">
-                                    <Item v-for="item in counsellor.languages" :key="item.id" :item="item" class="bg-blue-50 border-blue-200" />
-                                </div>
-                                <div v-else class="text-gray-500 text-sm bg-gray-50 p-4 rounded-lg text-center">
-                                    {{ isCounsellor ? t('counsellors.profile.preferences.languages_spoken_empty_own') : t('counsellors.profile.preferences.languages_spoken_empty') }}
-                                </div>
+                            <div v-if="counsellor.languages?.length" class="flex flex-wrap gap-2">
+                                <Item v-for="item in counsellor.languages" :key="item.id" :item="item" class="bg-blue-50 border-blue-200" />
                             </div>
-                            
-                            <div>
-                                <div class="flex items-center space-x-2 mb-4">
-                                    <div class="w-6 h-6 bg-purple-600 rounded-full flex items-center justify-center">
-                                        <svg class="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
-                                            <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"></path>
-                                        </svg>
-                                    </div>
-                                    <h3 class="font-semibold text-gray-900">{{ t('counsellors.profile.preferences.religions') }}</h3>
+                            <div v-else class="text-gray-500 text-sm bg-gray-50 p-4 rounded-lg text-center">
+                                {{ isCounsellor ? t('counsellors.profile.preferences.languages_spoken_empty_own') : t('counsellors.profile.preferences.languages_spoken_empty') }}
+                            </div>
+                        </div>
+                        
+                        <div>
+                            <div class="flex items-center space-x-2 mb-4">
+                                <div class="w-6 h-6 bg-purple-600 rounded-full flex items-center justify-center">
+                                    <svg class="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
+                                        <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"></path>
+                                    </svg>
                                 </div>
-                                <div v-if="counsellor.religions?.length" class="flex flex-wrap gap-2">
-                                    <Item v-for="item in counsellor.religions" :key="item.id" :item="item" class="bg-purple-50 border-purple-200" />
-                                </div>
-                                <div v-else class="text-gray-500 text-sm bg-gray-50 p-4 rounded-lg text-center">
-                                    {{ isCounsellor ? t('counsellors.profile.preferences.religions_empty_own') : t('counsellors.profile.preferences.religions_empty') }}
-                                </div>
+                                <h3 class="font-semibold text-gray-900">{{ t('counsellors.profile.preferences.religions') }}</h3>
+                            </div>
+                            <div v-if="counsellor.religions?.length" class="flex flex-wrap gap-2">
+                                <Item v-for="item in counsellor.religions" :key="item.id" :item="item" class="bg-purple-50 border-purple-200" />
+                            </div>
+                            <div v-else class="text-gray-500 text-sm bg-gray-50 p-4 rounded-lg text-center">
+                                {{ isCounsellor ? t('counsellors.profile.preferences.religions_empty_own') : t('counsellors.profile.preferences.religions_empty') }}
                             </div>
                         </div>
                     </div>
-                </div>
+                </Card>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8">
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                    <div class="p-6">
-                        <div class="capitalize text-lg font-medium text-gray-900">{{ t('counsellors.profile.account_status.title') }}</div>
-                        <div
-                            class="mt-1 text-sm text-gray-600"
-                        >{{
-                            isCounsellor 
-                                ? t('counsellors.profile.account_status.intro_own')
-                                : t('counsellors.profile.account_status.intro')
-                        }}</div>
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8">
+                <Card>
+                    <div class="capitalize text-lg font-medium text-gray-900">{{ t('counsellors.profile.account_status.title') }}</div>
+                    <div
+                        class="mt-1 text-sm text-gray-600"
+                    >{{
+                        isCounsellor 
+                            ? t('counsellors.profile.account_status.intro_own')
+                            : t('counsellors.profile.account_status.intro')
+                    }}</div>
 
-                        <div class="mt-4 mb-2">
-                            <CounsellorCreationSteps
-                                :current-step="counsellorCreationStep"
-                                :steps="isCounsellor ? [] : accountStatuses"
-                            />
-                        </div>
-
-                        <div class="mt-4 mb-2 flex items-end p-2 flex-col space-y-4" v-if="isCounsellor">
-                            <CounsellorVerificationStatusCard
-                                v-if="counsellor.verification"
-                                class="w-full"
-                                :verification="counsellor.verification"
-                                @verify="() => showModal('verify')"
-                            />
-                            <div v-if="counsellorCreationStep == 2" class=" text-sm text-gray-600 w-full text-start">{{ t('counsellors.profile.account_status.verified_start') }} <Link :href="route('home')" class="font-bold mx-1 cursor-pointer p-1 rounded bg-gray-200">{{ t('counsellors.profile.account_status.verified_link') }}</Link> {{ t('counsellors.profile.account_status.verified_end') }}</div>
-                            <div v-if="counsellorCreationStep >= 3" class=" text-sm text-gray-600 w-full text-start">{{ t('counsellors.profile.account_status.certified_start') }} <Link :href="route('therapies')" class="font-bold mx-1 cursor-pointer p-1 rounded bg-gray-200">{{ t('counsellors.profile.account_status.certified_link') }}</Link> {{ t('counsellors.profile.account_status.certified_end') }}</div>      
-                        </div>
+                    <div class="mt-4 mb-2">
+                        <CounsellorCreationSteps
+                            :current-step="counsellorCreationStep"
+                            :steps="isCounsellor ? [] : accountStatuses"
+                        />
                     </div>
-                </div>
+
+                    <div class="mt-4 mb-2 flex items-end p-2 flex-col space-y-4" v-if="isCounsellor">
+                        <CounsellorVerificationStatusCard
+                            v-if="counsellor.verification"
+                            class="w-full"
+                            :verification="counsellor.verification"
+                            @verify="() => showModal('verify')"
+                        />
+                        <div v-if="counsellorCreationStep == 2" class=" text-sm text-gray-600 w-full text-start">{{ t('counsellors.profile.account_status.verified_start') }} <Link :href="route('home')" class="font-bold mx-1 cursor-pointer p-1 rounded bg-gray-200">{{ t('counsellors.profile.account_status.verified_link') }}</Link> {{ t('counsellors.profile.account_status.verified_end') }}</div>
+                        <div v-if="counsellorCreationStep >= 3" class=" text-sm text-gray-600 w-full text-start">{{ t('counsellors.profile.account_status.certified_start') }} <Link :href="route('therapies')" class="font-bold mx-1 cursor-pointer p-1 rounded bg-gray-200">{{ t('counsellors.profile.account_status.certified_link') }}</Link> {{ t('counsellors.profile.account_status.certified_end') }}</div>      
+                    </div>
+                </Card>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8">
-                <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl">
-                    <div class="p-8">
-                        <div class="text-xl font-bold text-gray-900 mb-2">{{ t('counsellors.profile.activities.title') }}</div>
-                        <div class="w-12 h-1 bg-blue-600 mb-4"></div>
-                        <div class="text-sm text-gray-600 mb-8">
-                            {{ 
-                                isCounsellor
-                                    ? t('counsellors.profile.activities.intro_own')
-                                    : t('counsellors.profile.activities.intro')
-                            }}
-                        </div>
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8">
+                <Card>
+                    <div class="text-lg font-medium text-gray-900 mb-4">{{ t('counsellors.profile.activities.title') }}</div>
+                    <div class="text-sm text-gray-600 mb-8">
+                        {{ 
+                            isCounsellor
+                                ? t('counsellors.profile.activities.intro_own')
+                                : t('counsellors.profile.activities.intro')
+                        }}
+                    </div>
 
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                            <div class="bg-blue-50 p-6 rounded-lg border border-blue-200">
-                                <div class="flex items-center space-x-3">
-                                    <div class="w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center">
-                                        <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20">
-                                            <path d="M4 4a2 2 0 00-2 2v4a2 2 0 002 2V6h10a2 2 0 00-2-2H4zm2 6a2 2 0 012-2h8a2 2 0 012 2v4a2 2 0 01-2 2H8a2 2 0 01-2-2v-4zm6 4a2 2 0 100-4 2 2 0 000 4z"></path>
-                                        </svg>
-                                    </div>
-                                    <div>
-                                        <div class="text-2xl font-bold text-blue-900">{{ counsellor.paidTherapiesCount || 0 }}</div>
-                                        <div class="text-sm text-blue-700 font-medium">{{ t('counsellors.profile.activities.paid_therapies') }}</div>
-                                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="bg-blue-50 p-6 rounded-lg border border-blue-200">
+                            <div class="flex items-center space-x-3">
+                                <div class="w-10 h-10 bg-blue-600 rounded-full flex items-center justify-center">
+                                    <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20">
+                                        <path d="M4 4a2 2 0 00-2 2v4a2 2 0 002 2V6h10a2 2 0 00-2-2H4zm2 6a2 2 0 012-2h8a2 2 0 012 2v4a2 2 0 01-2 2H8a2 2 0 01-2-2v-4zm6 4a2 2 0 100-4 2 2 0 000 4z"></path>
+                                    </svg>
+                                </div>
+                                <div>
+                                    <div class="text-2xl font-bold text-blue-900">{{ counsellor.paidTherapiesCount || 0 }}</div>
+                                    <div class="text-sm text-blue-700 font-medium">{{ t('counsellors.profile.activities.paid_therapies') }}</div>
                                 </div>
                             </div>
-                            
-                            <div class="bg-green-50 p-6 rounded-lg border border-green-200">
-                                <div class="flex items-center space-x-3">
-                                    <div class="w-10 h-10 bg-green-600 rounded-full flex items-center justify-center">
-                                        <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20">
-                                            <path d="M3 4a1 1 0 011-1h12a1 1 0 011 1v2a1 1 0 01-1 1H4a1 1 0 01-1-1V4zM3 10a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H4a1 1 0 01-1-1v-6zM14 9a1 1 0 00-1 1v6a1 1 0 001 1h2a1 1 0 001-1v-6a1 1 0 00-1-1h-2z"></path>
-                                        </svg>
-                                    </div>
-                                    <div>
-                                        <div class="text-2xl font-bold text-green-900">{{ counsellor.freeTherapiesCount || 0 }}</div>
-                                        <div class="text-sm text-green-700 font-medium">{{ t('counsellors.profile.activities.free_therapies') }}</div>
-                                    </div>
+                        </div>
+                        
+                        <div class="bg-green-50 p-6 rounded-lg border border-green-200">
+                            <div class="flex items-center space-x-3">
+                                <div class="w-10 h-10 bg-green-600 rounded-full flex items-center justify-center">
+                                    <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20">
+                                        <path d="M3 4a1 1 0 011-1h12a1 1 0 011 1v2a1 1 0 01-1 1H4a1 1 0 01-1-1V4zM3 10a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H4a1 1 0 01-1-1v-6zM14 9a1 1 0 00-1 1v6a1 1 0 001 1h2a1 1 0 001-1v-6a1 1 0 00-1-1h-2z"></path>
+                                    </svg>
+                                </div>
+                                <div>
+                                    <div class="text-2xl font-bold text-green-900">{{ counsellor.freeTherapiesCount || 0 }}</div>
+                                    <div class="text-sm text-green-700 font-medium">{{ t('counsellors.profile.activities.free_therapies') }}</div>
                                 </div>
                             </div>
-                            
-                            <div class="bg-purple-50 p-6 rounded-lg border border-purple-200">
-                                <div class="flex items-center space-x-3">
-                                    <div class="w-10 h-10 bg-purple-600 rounded-full flex items-center justify-center">
-                                        <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20">
-                                            <path d="M2 6a2 2 0 012-2h6a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6zM14.553 7.106A1 1 0 0014 8v4a1 1 0 00.553.894l2 1A1 1 0 0018 13V7a1 1 0 00-1.447-.894l-2 1z"></path>
-                                        </svg>
-                                    </div>
-                                    <div>
-                                        <div class="text-2xl font-bold text-purple-900">{{ counsellor.onlineSessionsHeldCount || 0 }}</div>
-                                        <div class="text-sm text-purple-700 font-medium">{{ t('counsellors.profile.activities.online_sessions') }}</div>
-                                    </div>
+                        </div>
+                        
+                        <div class="bg-purple-50 p-6 rounded-lg border border-purple-200">
+                            <div class="flex items-center space-x-3">
+                                <div class="w-10 h-10 bg-purple-600 rounded-full flex items-center justify-center">
+                                    <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20">
+                                        <path d="M2 6a2 2 0 012-2h6a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V6zM14.553 7.106A1 1 0 0014 8v4a1 1 0 00.553.894l2 1A1 1 0 0018 13V7a1 1 0 00-1.447-.894l-2 1z"></path>
+                                    </svg>
+                                </div>
+                                <div>
+                                    <div class="text-2xl font-bold text-purple-900">{{ counsellor.onlineSessionsHeldCount || 0 }}</div>
+                                    <div class="text-sm text-purple-700 font-medium">{{ t('counsellors.profile.activities.online_sessions') }}</div>
                                 </div>
                             </div>
-                            
-                            <div class="bg-orange-50 p-6 rounded-lg border border-orange-200">
-                                <div class="flex items-center space-x-3">
-                                    <div class="w-10 h-10 bg-orange-600 rounded-full flex items-center justify-center">
-                                        <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20">
-                                            <path d="M13 6a3 3 0 11-6 0 3 3 0 016 0zM18 8a2 2 0 11-4 0 2 2 0 014 0zM14 15a4 4 0 00-8 0v3h8v-3z"></path>
-                                        </svg>
-                                    </div>
-                                    <div>
-                                        <div class="text-2xl font-bold text-orange-900">{{ counsellor.groupTherapiesCount || 0 }}</div>
-                                        <div class="text-sm text-orange-700 font-medium">{{ t('counsellors.profile.activities.group_therapies') }}</div>
-                                    </div>
+                        </div>
+                        
+                        <div class="bg-orange-50 p-6 rounded-lg border border-orange-200">
+                            <div class="flex items-center space-x-3">
+                                <div class="w-10 h-10 bg-orange-600 rounded-full flex items-center justify-center">
+                                    <svg class="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20">
+                                        <path d="M13 6a3 3 0 11-6 0 3 3 0 016 0zM18 8a2 2 0 11-4 0 2 2 0 014 0zM14 15a4 4 0 00-8 0v3h8v-3z"></path>
+                                    </svg>
+                                </div>
+                                <div>
+                                    <div class="text-2xl font-bold text-orange-900">{{ counsellor.groupTherapiesCount || 0 }}</div>
+                                    <div class="text-sm text-orange-700 font-medium">{{ t('counsellors.profile.activities.group_therapies') }}</div>
                                 </div>
                             </div>
                         </div>
                     </div>
-                </div>
+                </Card>
             </div>
 
             <!-- SCRUM-51: share the profile -- its counsellor always sees this (and why not, until they can);
                  visitors only while it's shareable. -->
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8" v-if="isCounsellor || shareable">
-                <section class="bg-white overflow-hidden shadow-sm sm:rounded-lg" aria-labelledby="share-profile-title">
-                    <div class="p-6 text-gray-900">
-                        <h3 id="share-profile-title" class="text-lg font-medium text-gray-900">{{ isCounsellor ? t('counsellors.profile.share.title_own') : t('counsellors.profile.share.title') }}</h3>
-                        <template v-if="shareable">
-                            <p class="mt-1 mb-4 text-sm text-gray-600">
-                                {{ isCounsellor ? t('counsellors.profile.share.intro_own') : t('counsellors.profile.share.intro') }}
-                            </p>
-                            <CopyLinkField
-                                id="profile-share-url"
-                                :url="profileUrl"
-                                :label="t('counsellors.profile.share.link_label')"
-                                :share="{ title: counsellor.name, text: t('counsellors.profile.share.text', { name: counsellor.name }) }"
-                            />
-                        </template>
-                        <p v-else class="mt-1 text-sm text-gray-600">
-                            {{ counsellorUnavailable ? t('counsellors.profile.share.suspended') : t('counsellors.profile.share.unverified') }}
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8" v-if="isCounsellor || shareable">
+                <Card as="section" class="text-gray-900" aria-labelledby="share-profile-title">
+                    <h3 id="share-profile-title" class="text-lg font-medium text-gray-900">{{ isCounsellor ? t('counsellors.profile.share.title_own') : t('counsellors.profile.share.title') }}</h3>
+                    <template v-if="shareable">
+                        <p class="mt-1 mb-4 text-sm text-gray-600">
+                            {{ isCounsellor ? t('counsellors.profile.share.intro_own') : t('counsellors.profile.share.intro') }}
                         </p>
-                    </div>
-                </section>
+                        <CopyLinkField
+                            id="profile-share-url"
+                            :url="profileUrl"
+                            :label="t('counsellors.profile.share.link_label')"
+                            :share="{ title: counsellor.name, text: t('counsellors.profile.share.text', { name: counsellor.name }) }"
+                        />
+                    </template>
+                    <p v-else class="mt-1 text-sm text-gray-600">
+                        {{ counsellorUnavailable ? t('counsellors.profile.share.suspended') : t('counsellors.profile.share.unverified') }}
+                    </p>
+                </Card>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8" v-if="!isCounsellor">
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                    <div class="p-6 text-gray-900">
-                        <div class="capitalize text-lg font-medium text-gray-900">{{ t('counsellors.profile.therapy.title') }}</div>
-                        <div v-if="counsellorUnavailable" class="mt-1 text-sm text-gray-600">
-                            {{ t('counsellors.profile.therapy.unavailable') }}
-                        </div>
-                        <div v-else class="mt-1 text-sm text-gray-600">
-                            {{ t('counsellors.profile.therapy.intro') }}
-                        </div>
-                        <div v-if="!$page.props.auth.user && !counsellorUnavailable" class="mt-1 text-sm text-red-600">
-                            {{ t('counsellors.profile.therapy.login_needed') }}
-                        </div>
-
-                        <div v-if="!counsellorUnavailable" class="flex justify-end mt-6 ">
-
-                            <CreateTherapyButton :counsellor="counsellor" :open-individual-form="startTherapy && !isCounsellor" v-if="$page.props.auth.user"/>
-                            <StyledLink v-else :text="t('counsellors.profile.therapy.login_link')" :href="route('login')"/>
-                        </div>
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8" v-if="!isCounsellor">
+                <Card class="text-gray-900">
+                    <div class="capitalize text-lg font-medium text-gray-900">{{ t('counsellors.profile.therapy.title') }}</div>
+                    <div v-if="counsellorUnavailable" class="mt-1 text-sm text-gray-600">
+                        {{ t('counsellors.profile.therapy.unavailable') }}
                     </div>
-                </div>
+                    <div v-else class="mt-1 text-sm text-gray-600">
+                        {{ t('counsellors.profile.therapy.intro') }}
+                    </div>
+                    <div v-if="!$page.props.auth.user && !counsellorUnavailable" class="mt-1 text-sm text-red-600">
+                        {{ t('counsellors.profile.therapy.login_needed') }}
+                    </div>
+
+                    <div v-if="!counsellorUnavailable" class="flex justify-end mt-6 ">
+
+                        <CreateTherapyButton :counsellor="counsellor" :open-individual-form="startTherapy && !isCounsellor" v-if="$page.props.auth.user"/>
+                        <StyledLink v-else :text="t('counsellors.profile.therapy.login_link')" :href="route('login')"/>
+                    </div>
+                </Card>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8" v-if="isCounsellor">
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                    <div class="p-6 text-gray-900">
-                        <div class="flex justify-between items-center">
-                            <div class="capitalize text-lg font-medium text-gray-900">{{ t('counsellors.profile.payouts.title') }}</div>
-                            <ProfileEditButton @click="() => showModal('update payout destination')" />
-                        </div>
-                        <div class="mt-1 text-sm text-gray-600">
-                            {{ t('counsellors.profile.payouts.intro') }}
-                        </div>
-                        <!-- TT-7.10b/SCRUM-468 -->
-                        <CommissionFreeNotice class="mt-3" :notice="payoutOverview?.commissionFreeNotice" />
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8" v-if="isCounsellor">
+                <Card class="text-gray-900">
+                    <div class="flex justify-between items-center">
+                        <div class="capitalize text-lg font-medium text-gray-900">{{ t('counsellors.profile.payouts.title') }}</div>
+                        <ProfileEditButton @click="() => showModal('update payout destination')" />
+                    </div>
+                    <div class="mt-1 text-sm text-gray-600">
+                        {{ t('counsellors.profile.payouts.intro') }}
+                    </div>
+                    <!-- TT-7.10b/SCRUM-468 -->
+                    <CommissionFreeNotice class="mt-3" :notice="payoutOverview?.commissionFreeNotice" />
 
-                        <div class="mt-4">
-                            <div class="text-sm font-semibold text-gray-700 mb-1">{{ t('counsellors.profile.payouts.destination') }}</div>
-                            <div v-if="hasPayoutDestination" class="text-sm text-gray-600">
-                                {{ payoutOverview.payoutAccount.type === 'MOBILE_MONEY' ? t('counsellors.profile.payouts.mobile_money') : t('counsellors.profile.payouts.bank_account') }}
-                                · {{ payoutOverview.payoutAccount.maskedAccountNumber }}
-                                <span v-if="payoutOverview.payoutAccount.bankName"> · {{ payoutOverview.payoutAccount.bankName }}</span>
-                                ({{ payoutOverview.payoutAccount.currency }})
-                            </div>
-                            <div v-else class="text-sm text-amber-700">
-                                {{ t('counsellors.profile.payouts.no_destination') }}
-                            </div>
+                    <div class="mt-4">
+                        <div class="text-sm font-semibold text-gray-700 mb-1">{{ t('counsellors.profile.payouts.destination') }}</div>
+                        <div v-if="hasPayoutDestination" class="text-sm text-gray-600">
+                            {{ payoutOverview.payoutAccount.type === 'MOBILE_MONEY' ? t('counsellors.profile.payouts.mobile_money') : t('counsellors.profile.payouts.bank_account') }}
+                            · {{ payoutOverview.payoutAccount.maskedAccountNumber }}
+                            <span v-if="payoutOverview.payoutAccount.bankName"> · {{ payoutOverview.payoutAccount.bankName }}</span>
+                            ({{ payoutOverview.payoutAccount.currency }})
                         </div>
+                        <div v-else class="text-sm text-amber-700">
+                            {{ t('counsellors.profile.payouts.no_destination') }}
+                        </div>
+                    </div>
 
-                        <div class="mt-4">
-                            <div class="text-sm font-semibold text-gray-700 mb-1">{{ t('counsellors.profile.payouts.available') }}</div>
-                            <div class="text-lg font-semibold text-gray-900">
-                                {{ formatMoney(payoutOverview?.availableAmount, payoutOverview?.currency) }}
-                            </div>
-
-                            <div v-if="payoutOverview?.pendingEarnings?.length" class="mt-2 bg-gray-100 rounded p-3">
-                                <div
-                                    v-for="earning in payoutOverview.pendingEarnings"
-                                    :key="earning.id"
-                                    class="flex justify-between text-xs text-gray-600 py-1 border-b border-gray-200 last:border-b-0"
-                                >
-                                    <span>
-                                        {{ t('counsellors.profile.payouts.earning', { gross: formatMoney(earning.grossAmount, earning.currency), fee: formatMoney(earning.feeAmount, earning.currency) }) }}
-                                        <FeeWaivedBadge
-                                            v-if="earning.commissionFree"
-                                            class="ml-1"
-                                            :label="t('counsellors.profile.payouts.commission_free')"
-                                            :amount="earning.waivedFeeAmount"
-                                            :currency="earning.currency"
-                                        />
-                                    </span>
-                                    <span class="font-medium">= {{ formatMoney(earning.netAmount, earning.currency) }}</span>
-                                </div>
-                            </div>
+                    <div class="mt-4">
+                        <div class="text-sm font-semibold text-gray-700 mb-1">{{ t('counsellors.profile.payouts.available') }}</div>
+                        <div class="text-lg font-semibold text-gray-900">
+                            {{ formatMoney(payoutOverview?.availableAmount, payoutOverview?.currency) }}
                         </div>
 
-                        <div class="flex justify-between items-center mt-6">
-                            <div class="text-xs text-gray-500 max-w-[60%]" v-if="!canTriggerPayout">{{ payoutDisabledReason }}</div>
-                            <div v-else></div>
-
-                            <div class="relative">
-                                <FormLoader class="mx-auto" :show="triggeringPayout" :text="t('counsellors.profile.payouts.requesting')" />
-                                <PrimaryButton
-                                    :disabled="!canTriggerPayout || triggeringPayout"
-                                    :class="[isRetryablePayout ? 'bg-amber-600 hover:bg-amber-700' : '', { 'opacity-25': !canTriggerPayout || triggeringPayout }]"
-                                    @click="triggerPayout"
-                                >{{ isRetryablePayout ? t('counsellors.profile.payouts.retry') : t('counsellors.profile.payouts.withdraw') }}</PrimaryButton>
-                            </div>
-                        </div>
-
-                        <div class="mt-6" v-if="payoutOverview?.payoutHistory?.length">
-                            <div class="text-sm font-semibold text-gray-700 mb-1">{{ t('counsellors.profile.payouts.history') }}</div>
+                        <div v-if="payoutOverview?.pendingEarnings?.length" class="mt-2 bg-gray-100 rounded p-3">
                             <div
-                                v-for="payout in payoutOverview.payoutHistory"
-                                :key="payout.id"
+                                v-for="earning in payoutOverview.pendingEarnings"
+                                :key="earning.id"
                                 class="flex justify-between text-xs text-gray-600 py-1 border-b border-gray-200 last:border-b-0"
                             >
-                                <span>{{ formatDate(payout.createdAt) }}</span>
-                                <span>{{ formatMoney(payout.amount, payout.currency) }}</span>
-                                <span
-                                    class="font-medium"
-                                    :class="{
-                                        'text-green-700': payout.status === 'SUCCEEDED',
-                                        'text-red-700': payout.status === 'FAILED',
-                                        'text-gray-600': !['SUCCEEDED', 'FAILED'].includes(payout.status),
-                                    }"
-                                >{{ payoutStatusLabel(payout.status) }}</span>
+                                <span>
+                                    {{ t('counsellors.profile.payouts.earning', { gross: formatMoney(earning.grossAmount, earning.currency), fee: formatMoney(earning.feeAmount, earning.currency) }) }}
+                                    <FeeWaivedBadge
+                                        v-if="earning.commissionFree"
+                                        class="ml-1"
+                                        :label="t('counsellors.profile.payouts.commission_free')"
+                                        :amount="earning.waivedFeeAmount"
+                                        :currency="earning.currency"
+                                    />
+                                </span>
+                                <span class="font-medium">= {{ formatMoney(earning.netAmount, earning.currency) }}</span>
                             </div>
                         </div>
                     </div>
-                </div>
+
+                    <div class="flex justify-between items-center mt-6">
+                        <div class="text-xs text-gray-500 max-w-[60%]" v-if="!canTriggerPayout">{{ payoutDisabledReason }}</div>
+                        <div v-else></div>
+
+                        <div class="relative">
+                            <FormLoader class="mx-auto" :show="triggeringPayout" :text="t('counsellors.profile.payouts.requesting')" />
+                            <WarningButton
+                                v-if="isRetryablePayout"
+                                :disabled="!canTriggerPayout"
+                                :busy="triggeringPayout"
+                                @click="confirmingPayout = true"
+                            >{{ t('counsellors.profile.payouts.retry') }}</WarningButton>
+                            <PrimaryButton
+                                v-else
+                                :disabled="!canTriggerPayout"
+                                :busy="triggeringPayout"
+                                @click="confirmingPayout = true"
+                            >{{ t('counsellors.profile.payouts.withdraw') }}</PrimaryButton>
+                        </div>
+                    </div>
+
+                    <div class="mt-6" v-if="payoutOverview?.payoutHistory?.length">
+                        <div class="text-sm font-semibold text-gray-700 mb-1">{{ t('counsellors.profile.payouts.history') }}</div>
+                        <div
+                            v-for="payout in payoutOverview.payoutHistory"
+                            :key="payout.id"
+                            class="flex justify-between text-xs text-gray-600 py-1 border-b border-gray-200 last:border-b-0"
+                        >
+                            <span>{{ formatDate(payout.createdAt) }}</span>
+                            <span>{{ formatMoney(payout.amount, payout.currency) }}</span>
+                            <span
+                                class="font-medium"
+                                :class="{
+                                    'text-green-700': payout.status === 'SUCCEEDED',
+                                    'text-red-700': payout.status === 'FAILED',
+                                    'text-gray-600': !['SUCCEEDED', 'FAILED'].includes(payout.status),
+                                }"
+                            >{{ payoutStatusLabel(payout.status) }}</span>
+                        </div>
+                    </div>
+                </Card>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8" v-if="isCounsellor">
-                <div class="bg-red-300 overflow-hidden shadow-sm sm:rounded-lg">
-                    <div class="p-6 text-gray-900">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8" v-if="isCounsellor">
+                <div class="bg-red-300 overflow-hidden rounded-lg border border-red-400 shadow-sm">
+                    <div class="p-4 sm:p-6 text-gray-900">
                         <div class="capitalize text-lg font-medium text-gray-900">{{ t('counsellors.profile.delete.title') }}</div>
                         <div class="mt-1 text-sm text-red-600">
                             {{ t('counsellors.profile.delete.intro') }}
@@ -941,44 +943,36 @@ function closeModal() {
 
                         <div class="flex justify-end">
 
-                            <PrimaryButton class="mt-6 bg-red-700 hover:bg-red-500" @click="() => showModal('delete')">{{ t('counsellors.profile.delete.button') }}</PrimaryButton>
+                            <DangerButton class="mt-6" @click="() => showModal('delete')">{{ t('counsellors.profile.delete.button') }}</DangerButton>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-12">
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                    <div class="p-6 text-gray-900 text-center text-sm">
-                        {{ 
-                            isCounsellor
-                                ? t('counsellors.profile.farewell_own')
-                                : t('counsellors.profile.farewell', { name: counsellor.name })
-                        }}
-                    </div>
-                </div>
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-12">
+                <Card class="text-gray-900 text-center text-sm">
+                    {{ 
+                        isCounsellor
+                            ? t('counsellors.profile.farewell_own')
+                            : t('counsellors.profile.farewell', { name: counsellor.name })
+                    }}
+                </Card>
             </div>
         </div>
     </AuthenticatedLayout>
 
     <Modal
         :show="modalData.show && ['verify', 'delete'].includes(modalData.type)"
+        :size="modalData.type == 'delete' ? 'sm' : 'lg'"
+        :title="modalData.type == 'delete' ? t('counsellors.profile.delete.dialog_title') : t('counsellors.profile.verify.title')"
         @close="closeModal"
     >
         <div class="p-4 select-none" v-if="modalData.type == 'verify'">
 
-            <div class="w-full mt-2 mb-4">
-                <div
-                    class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >{{ t('counsellors.profile.verify.title') }}</div>
-                <hr>
-            </div>
-
-            <div class="p-2 pb-4 h-[80vh] overflow-hidden overflow-y-auto">
+            <div class="p-2 pb-4">
                 <CounsellorCreationSteps
                     class="mt-8 p-2"
                     :current-step="2"
-                    :light="false"
                 />
 
                 <div class="text-gray-600 font-semibold mt-6">{{ t('counsellors.profile.verify.requirements') }}</div>
@@ -1062,7 +1056,7 @@ function closeModal() {
 
                         <div class="flex items-center justify-end mt-4">
 
-                            <PrimaryButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
+                            <PrimaryButton class="ms-4" :busy="loading">
                                 {{ t('counsellors.profile.verify.send') }}
                             </PrimaryButton>
                         </div>
@@ -1073,13 +1067,6 @@ function closeModal() {
         </div>
         
         <div class="p-4 select-none" v-if="modalData.type == 'delete'">
-
-            <div class="w-full mt-2 mb-4">
-                <div
-                    class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-red-800 to-red-500 bg-clip-text text-transparent mb-2"
-                >{{ t('counsellors.profile.delete.dialog_title') }}</div>
-                <hr>
-            </div>
 
             <div>
                 <FormLoader class="mx-auto" :show="loading" :text="t('counsellors.profile.delete.deleting')"/>
@@ -1103,14 +1090,14 @@ function closeModal() {
 
                     <div class="flex items-center justify-end mt-4">
 
-                        <PrimaryButton @click="() => closeModal()" class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
+                        <SecondaryButton type="button" @click="() => closeModal()" class="ms-4" :disabled="loading">
                             {{ t('counsellors.profile.delete.cancel') }}
-                        </PrimaryButton>
+                        </SecondaryButton>
                         <form
                             @submit.prevent="deleteCounsellor"
                         >
 
-                            <DangerButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
+                            <DangerButton class="ms-4" :busy="loading">
                                 {{ t('counsellors.profile.delete.delete') }}
                             </DangerButton>
                         </form>
@@ -1118,6 +1105,29 @@ function closeModal() {
             </div>
         </div>
     </Modal>
+
+    <ConfirmDialog
+        v-if="isCounsellor"
+        :show="confirmingPayout"
+        :title="isRetryablePayout ? t('counsellors.profile.payouts.confirm.retry_title') : t('counsellors.profile.payouts.confirm.title')"
+        :message="t('counsellors.profile.payouts.confirm.message')"
+        :confirm-label="t('counsellors.profile.payouts.confirm.confirm', { amount: payoutAmountLabel })"
+        variant="primary"
+        :busy="triggeringPayout"
+        @confirm="triggerPayout"
+        @cancel="confirmingPayout = false"
+    >
+        <dl class="mt-4 space-y-2 rounded-md border border-gray-200 bg-gray-50 p-3 text-sm">
+            <div class="flex justify-between gap-4">
+                <dt class="text-gray-600">{{ t('counsellors.profile.payouts.confirm.amount') }}</dt>
+                <dd class="font-semibold text-gray-900">{{ payoutAmountLabel }}</dd>
+            </div>
+            <div class="flex justify-between gap-4">
+                <dt class="text-gray-600">{{ t('counsellors.profile.payouts.confirm.destination') }}</dt>
+                <dd class="text-right text-gray-900 break-words">{{ payoutDestinationLabel }}</dd>
+            </div>
+        </dl>
+    </ConfirmDialog>
 
     <Alert
         :show="alertData.show"

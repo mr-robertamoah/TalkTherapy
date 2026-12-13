@@ -182,3 +182,46 @@ test('closing an account clears the reason they gave for declining, on the reque
     expect($request->fresh()->data)->not->toHaveKey('reason')
         ->and($request->fresh()->data['proposedById'])->toBe($proposer->id);
 });
+
+// SCRUM-513 (security review M1): a rejected request's kept reason goes too -- whichever side the closed person was
+// on, as themselves or their counsellor profile, or when it was about their therapy. A refund's reasons stay.
+function annRejected(string $type, array $from, array $to, ?Therapy $for = null, array $data = ['rejectionReason' => 'Reason that names someone']): Request
+{
+    return Request::query()->forceCreate([
+        'type' => $type, 'status' => RequestStatusEnum::rejected->value, 'data' => $data,
+        'from_type' => $from[0], 'from_id' => $from[1], 'to_type' => $to[0], 'to_id' => $to[1],
+        'for_type' => $for ? Therapy::class : null, 'for_id' => $for?->id,
+    ]);
+}
+
+test('closing an account clears the rejection reasons kept on requests they were part of, and leaves refunds and strangers\' alone', function () {
+    $client = User::factory()->adult()->create();
+    $therapy = Therapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $client->id]);
+    $counsellor = annCounsellor();
+    $stranger = annCounsellor('Dr Other');
+
+    $fromThem = annRejected(RequestTypeEnum::therapy->value, [User::class, $client->id], [Counsellor::class, $counsellor->id], $therapy);
+    $aboutTheirTherapy = annRejected(RequestTypeEnum::therapy->value, [Counsellor::class, $stranger->id], [User::class, User::factory()->create()->id], $therapy);
+    $refund = annRejected(RequestTypeEnum::refund->value, [User::class, $client->id], [User::class, User::factory()->create()->id], null, ['reason' => 'asked', 'rejectionReason' => 'kept', 'approvalReason' => 'kept too']);
+    $unrelated = annRejected(RequestTypeEnum::therapy->value, [User::class, User::factory()->create()->id], [Counsellor::class, $stranger->id]);
+
+    annAnonymise($client);
+
+    expect($fromThem->fresh()->data)->not->toHaveKey('rejectionReason')
+        ->and($aboutTheirTherapy->fresh()->data)->not->toHaveKey('rejectionReason')
+        ->and($refund->fresh()->data)->toBe(['reason' => 'asked', 'rejectionReason' => 'kept', 'approvalReason' => 'kept too'])
+        ->and($unrelated->fresh()->data['rejectionReason'])->toBe('Reason that names someone');
+});
+
+test('closing a counsellor\'s account clears the reasons they gave, through their counsellor profile', function () {
+    $counsellor = annCounsellor();
+    $organizationOwner = User::factory()->adult()->create();
+
+    $theyRejected = annRejected(RequestTypeEnum::therapy->value, [User::class, User::factory()->create()->id], [Counsellor::class, $counsellor->id]);
+    $invite = annRejected(RequestTypeEnum::organizationCounsellorInvite->value, [User::class, $organizationOwner->id], [Counsellor::class, $counsellor->id]);
+
+    annAnonymise($counsellor->user);
+
+    expect($theyRejected->fresh()->data)->not->toHaveKey('rejectionReason')
+        ->and($invite->fresh()->data)->not->toHaveKey('rejectionReason');
+});

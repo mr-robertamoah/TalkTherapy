@@ -227,8 +227,8 @@ const card = 'bg-white overflow-hidden border border-gray-100 shadow-sm sm:round
                 <div class="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 border border-gray-100 bg-white p-4 shadow-sm sm:rounded-lg">
                     <span v-if="changed" class="text-sm text-gray-600">You have unsaved changes.</span>
                     <PrimaryButton
-                        :class="{ 'opacity-25': form.processing }"
-                        :disabled="form.processing || !changed"
+                        :busy="form.processing"
+                        :disabled="!changed"
                         @click="submitPreferences"
                     >
                         set preferences
@@ -238,10 +238,9 @@ const card = 'bg-white overflow-hidden border border-gray-100 shadow-sm sm:round
         </div>
     </AuthenticatedLayout>
 
-    <Modal :show="!!adding.kind" max-width="md" @close="closeAdding">
+    <Modal :show="!!adding.kind" size="sm" :title="adding.kind ? `Add a ${KINDS[adding.kind].singular}` : ''" @close="closeAdding">
         <form v-if="adding.kind" class="p-6" @submit.prevent="saveNew">
-            <h2 class="text-lg font-semibold text-gray-900">Add a {{ KINDS[adding.kind].singular }}</h2>
-            <p class="mt-1 text-sm text-gray-600">It's added to the list for everyone, and chosen for you.</p>
+            <p class="text-sm text-gray-600">It's added to the list for everyone, and chosen for you.</p>
 
             <div class="mt-4">
                 <InputLabel for="preference-new-name" value="Name" />

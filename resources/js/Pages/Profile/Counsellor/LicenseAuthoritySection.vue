@@ -119,8 +119,8 @@ async function getOtherLicensingAuthorities() {
     <div v-bind="$attrs" class="overflow-hidden shadow-sm sm:rounded-lg my-8">
         <div class="p-6 text-gray-900">
             <div>
-                <div class="w-full text-justify capitalize mt-4 mb-1 text-lg font-medium text-gray-900">{{ t('counsellors.profile.verify.authorities.title') }}</div>
-                <div class="text-sm text-justify text-gray-600 mb-4">
+                <div class="w-full capitalize mt-4 mb-1 text-lg font-medium text-gray-900">{{ t('counsellors.profile.verify.authorities.title') }}</div>
+                <div class="text-sm text-gray-600 mb-4">
                     {{ t('counsellors.profile.verify.authorities.intro') }}
                 </div>
                 <div class="text-sm text-center capitalize mb-2 font-bold">{{ t('counsellors.profile.verify.authorities.select') }}</div>
@@ -145,7 +145,7 @@ async function getOtherLicensingAuthorities() {
                             class="mr-3 rounded text-sm p-2 min-w-[100px] w-fit text-gray-700 bg-gray-300 select-none transition duration-75 cursor-pointer hover:bg-gray-600 hover:text-white text-center"
                         >
                             <div>{{ c.name }}</div>
-                            <div class="capitalize w-full text-justify text-xs ">{{ c.about }}</div>
+                            <div class="capitalize w-full text-xs ">{{ c.about }}</div>
                             <div class="w-full text-end text-xs text-gray-500">{{ t('counsellors.profile.verify.authorities.type', { type: c.type }) }}</div>
                             <div class="w-full text-end text-xs text-gray-500">{{ t('counsellors.profile.verify.authorities.licence_type', { type: c.licenseType }) }}</div>
                         </div>

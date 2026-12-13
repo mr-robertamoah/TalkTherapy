@@ -7,6 +7,7 @@ import TextBox from '@/Components/TextBox.vue';
 import FormLoader from '@/Components/FormLoader.vue';
 import { format } from 'date-fns';
 import useLocalDateTime from '@/Composables/useLocalDateTime';
+import PageSection from '@/Components/PageSection.vue';
 
 // SCRUM-208 (TT-2.5c): renders a pending session-schedule proposal's state and the actions
 // available to the current viewer -- a sibling section to the existing assistance-request
@@ -57,14 +58,10 @@ function rejectWithReason() {
 <template>
   <div
     v-if="proposal && computedIsParticipant"
-    class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4"
+    class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6"
   >
-    <div class="p-6 bg-white overflow-hidden shadow-sm sm:rounded-lg relative">
+    <PageSection title="Proposed Session Time" class="relative">
       <FormLoader :show="responding" text="responding" />
-
-      <div class="text-gray-600 font-semibold tracking-wide text-center mb-4">
-        Proposed Session Time
-      </div>
 
       <div class="text-sm text-gray-700 space-y-1 mb-4">
         <div v-if="proposal.proposal?.name" class="font-semibold">{{ proposal.proposal.name }}</div>
@@ -115,6 +112,6 @@ function rejectWithReason() {
           your proposed session time is pending a response.
         </div>
       </template>
-    </div>
+    </PageSection>
   </div>
 </template>

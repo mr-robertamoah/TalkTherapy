@@ -9,9 +9,9 @@
                 v-if="testimonial"
                 class="mt-2 flex flex-col justify-center items-start"
             >
-                <div class="text-base"><span class="bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent font-bold">@{{ testimonial.addedby.username }}</span></div>
+                <div class="text-base"><span class="text-indigo-700 font-bold">@{{ testimonial.addedby.username }}</span></div>
                 <div class="text-lg text-gray-600">{{ testimonial.addedby.fullName ?? testimonial.addedby.name }} ({{ testimonial.by }})</div>
-                <div class="text-gray-600 text-sm tracking-wide mt-4 text-justify p-2 bg-gray-200 rounded">
+                <div class="text-gray-600 text-sm tracking-wide mt-4 p-3 bg-gray-50 border border-gray-200 rounded-md">
                     <p>
                         {{ testimonial.content }}
                     </p>
@@ -48,15 +48,14 @@
 
         <MiniModal
             :show="modalData.type == 'delete' && modalData.show"
+            :title="t('profile.testimonials.delete_title')"
             @close="closeModal"
         >
             <div>
-                <div class="text-red-700 text-center font-bold tracking-wide">{{ t('profile.testimonials.delete_title') }}</div>
-                <hr class="my-2">
                 <FormLoader :danger="true" :show="loading && modalData.type == 'delete'" :text="t('profile.testimonials.deleting')"/>
                 <div class="text-red-700 my-4 w-[90%] mx-auto text-center">{{ t('profile.testimonials.delete_confirm') }}</div>
                 <div class="flex p-4 items-center justify-end mx-auto w-[90%] md:w-[75%]">
-                    <PrimaryButton @click="closeModal">{{ t('profile.testimonials.cancel') }}</PrimaryButton>
+                    <SecondaryButton @click="closeModal">{{ t('profile.testimonials.cancel') }}</SecondaryButton>
                     <DangerButton class="ml-2" @click="deleteTestimonial">{{ t('profile.testimonials.delete') }}</DangerButton>
                 </div>
             </div>
@@ -95,6 +94,7 @@ import MiniModal from './MiniModal.vue';
 import CreateTestimonialModal from './CreateTestimonialModal.vue';
 import { computed } from 'vue';
 import PrimaryButton from './PrimaryButton.vue';
+import SecondaryButton from './SecondaryButton.vue';
 import CardActions from './CardActions.vue';
 import { usePage } from '@inertiajs/vue3';
 import { t } from '@/Support/i18n';

@@ -131,7 +131,7 @@ function remove() {
         </p>
 
         <section v-for="group in grouped" :key="group.code" class="space-y-3" :aria-labelledby="`country-${group.code}`">
-            <h2 :id="`country-${group.code}`" class="text-lg font-semibold text-gray-900">{{ group.name }} <span class="text-sm font-normal text-gray-500">({{ group.code }})</span></h2>
+            <h2 :id="`country-${group.code}`" class="text-lg font-medium text-gray-900">{{ group.name }} <span class="text-sm font-normal text-gray-500">({{ group.code }})</span></h2>
             <AdminTable :columns="columns" :caption="`Emergency numbers for ${group.name}`">
                 <AdminRow v-for="number in group.numbers" :key="number.id">
                     <AdminCell label="Service">
@@ -161,9 +161,8 @@ function remove() {
         </section>
     </div>
 
-    <MiniModal :show="editing !== null" labelledby="number-form-title" @close="editing = null">
+    <MiniModal :show="editing !== null" size="md" :title="editing === 'new' ? 'Add an emergency number' : 'Edit emergency number'" @close="editing = null">
         <form class="space-y-4" @submit.prevent="save">
-            <h2 id="number-form-title" class="text-lg font-semibold text-gray-900">{{ editing === 'new' ? 'Add an emergency number' : 'Edit emergency number' }}</h2>
 
             <div>
                 <InputLabel for="number-country" value="Country" />
@@ -217,9 +216,8 @@ function remove() {
         </form>
     </MiniModal>
 
-    <MiniModal :show="!!removing" labelledby="number-remove-title" @close="removing = null">
+    <MiniModal :show="!!removing" :title="removing ? `Remove ${removing.label} (${removing.number})?` : ''" @close="removing = null">
         <div v-if="removing" class="space-y-4">
-            <h2 id="number-remove-title" class="text-lg font-semibold text-gray-900">Remove {{ removing.label }} ({{ removing.number }})?</h2>
             <p class="text-sm text-gray-600">It stops being shown straight away. Its history is kept.</p>
             <div class="flex justify-end gap-2">
                 <SecondaryButton type="button" :disabled="removeForm.processing" @click="removing = null">Cancel</SecondaryButton>

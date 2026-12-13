@@ -56,10 +56,17 @@ class AdminOrganizationBillingController extends Controller
 
     public function liftSuspension(Request $request)
     {
+        // SCRUM-513: lifting is a recorded decision -- it says why. Outside the try, so a missing reason comes back as
+        // the field's own error (errors.reason), not a generic alert.
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:1000'],
+        ]);
+
         try {
             OrganizationService::new()->liftOrganizationBillingSuspension(
                 $request->user(),
-                Organization::find($request->route('organizationId'))
+                Organization::find($request->route('organizationId')),
+                trim($validated['reason'])
             );
 
             return Redirect::back();

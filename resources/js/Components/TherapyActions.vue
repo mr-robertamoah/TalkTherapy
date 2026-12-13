@@ -1,95 +1,42 @@
 <template>
+  <!-- SCRUM-515: the therapy page's actions, in its header -- the main task as buttons ("Open chat" for participants,
+       then the one thing this person most likely came to do), and everything rarer or destructive in "More". The
+       gates are the old Actions panel's, unchanged; the page asks before anything destructive (its dialogs). -->
+  <!-- The guided tour's anchor (it mounts into its target, so an empty one), there even with no actions. -->
+  <div>
   <div id="therapy-actions-id" class="relative"></div>
-  <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
-    <div class="p-6 bg-white overflow-hidden shadow-sm sm:rounded-lg my-8">
-      <div class="text-gray-600 font-semibold tracking-wide text-center mb-4">
-        Actions
-      </div>
+  <div
+    v-if="primaryActions.length || menuItems.length"
+    class="flex flex-wrap items-center gap-2 sm:justify-end"
+  >
+    <component
+      :is="action.key === 'open_chat' ? PrimaryButton : SecondaryButton"
+      v-for="action in primaryActions"
+      :key="action.key"
+      type="button"
+      @click="run(action.key)"
+    >{{ action.label }}</component>
 
-      <div
-        class="flex space-x-2 justify-start items-center w-full overflow-hidden overflow-x-auto p-2"
-      >
-        <!-- SCRUM-347: every participant may report, the client included (this panel renders for
-             participants, and -- SCRUM-491 -- for an administrator who isn't one, who only gets "delete"). -->
-        <PrimaryButton
-          v-if="!computedIsAdminViewer"
-          @click="$emit('clicked-report')"
-          class="shrink-0"
-          >make a report</PrimaryButton
-        >
-
-        <!-- SCRUM-491: an administrator outside the therapy may delete it, whatever its state; never update it. -->
-        <DangerButton v-if="computedIsAdminViewer" @click="$emit('clicked-delete')" class="shrink-0"
-          >{{ therapyType === 'group' ? t('therapy.delete.admin_group_action') : t('therapy.delete.admin_action') }}</DangerButton
-        >
-
-        <template v-if="therapy.status !== 'ENDED' && !computedIsAdminViewer">
-          <PrimaryButton
-            @click="$emit('clicked-create-session')"
-            class="shrink-0"
-            v-if="
-              computedIsCounsellor &&
-              !computedAccessPaused &&
-              therapy.maxSessions > therapy.sessionsHeld
-            "
-            >create session</PrimaryButton
-          >
-
-          <PrimaryButton
-            @click="$emit('clicked-propose-schedule')"
-            class="shrink-0"
-            v-if="
-              therapyType === 'individual' &&
-              computedIsParticipant &&
-              !computedAccessPaused &&
-              !activeSession &&
-              !pendingSessionScheduleProposal &&
-              therapy.maxSessions > therapy.sessionsHeld
-            "
-            >propose session time</PrimaryButton
-          >
-
-          <PrimaryButton
-            @click="$emit('clicked-create-discussion')"
-            class="shrink-0"
-            v-if="computedIsCounsellor"
-            >create discussion</PrimaryButton
-          >
-          
-          <template v-if="!computedIsInSession">
-            <!-- Only the group's creator may end it (EnsureCanUpdateTherapyAction); its members and
-                 counsellors were shown a button the server refuses. -->
-            <PrimaryButton
-              @click="$emit('clicked-end-therapy')"
-              v-if="
-                (therapyType === 'group' ? computedIsUser : computedIsParticipant) &&
-                therapy.status !== 'ENDED' &&
-                therapy.sessionsHeld
-              "
-              class="shrink-0"
-              >end {{ therapyType === 'group' ? 'group therapy' : 'therapy' }}</PrimaryButton
-            >
-            
-            <template v-if="computedIsUser">
-              <PrimaryButton v-if="!computedAccessPaused" @click="$emit('clicked-update')" class="shrink-0"
-                >update {{ therapyType === 'group' ? 'group therapy' : 'therapy' }}</PrimaryButton
-              >
-              <DangerButton @click="$emit('clicked-delete')" class="shrink-0"
-                >delete {{ therapyType === 'group' ? 'group therapy' : 'therapy' }}</DangerButton
-              >
-            </template>
-          </template>
-        </template>
-      </div>
-    </div>
+    <ActionMenu
+      class="ms-auto sm:ms-0"
+      :items="menuItems"
+      :label="t('therapy.page.actions.more_label')"
+      :text="t('therapy.page.actions.more')"
+      separate-danger
+      @select="run"
+    />
+  </div>
   </div>
 </template>
 
 <script setup>
-import PrimaryButton from '@/Components/PrimaryButton.vue'
-import DangerButton from '@/Components/DangerButton.vue'
 import { computed } from 'vue'
+import { usePage } from '@inertiajs/vue3'
+import PrimaryButton from '@/Components/PrimaryButton.vue'
+import SecondaryButton from '@/Components/SecondaryButton.vue'
+import ActionMenu from '@/Components/ActionMenu.vue'
 import { t } from '@/Support/i18n'
+import { therapyActions } from '@/Support/therapyActions'
 
 const props = defineProps({
   therapy: { default: null },
@@ -102,13 +49,15 @@ const props = defineProps({
   computedIsInSession: { type: Boolean, default: false },
   activeSession: { default: null },
   pendingSessionScheduleProposal: { default: null },
+  // SCRUM-515: for "Request a counsellor", "Offer to help" and "Join group" (the participants section's own conditions).
+  counsellor: { default: null },
+  counsellors: { default: () => [] },
+  pendingRequest: { default: null },
+  pendingMembershipRequest: { default: null },
+  linkInvitation: { default: null },
 })
 
-// SCRUM-288: no new sessions, proposals or settings changes while the therapy is paused for a missing
-// guardian (the viewer's own, or this 1:1's client). Report, end and delete stay available.
-const computedAccessPaused = computed(() => !!(props.therapy?.viewerAccessPaused || props.therapy?.clientAccessPaused))
-
-defineEmits([
+const emit = defineEmits([
   'clicked-report',
   'clicked-create-session',
   'clicked-create-discussion',
@@ -116,5 +65,74 @@ defineEmits([
   'clicked-update',
   'clicked-delete',
   'clicked-propose-schedule',
+  'clicked-go-to-chat',
+  'clicked-assistance-request',
+  'clicked-join-group',
+  'clicked-leave-group',
 ])
+
+const isGroup = computed(() => props.therapyType === 'group')
+
+// The policy is Support/therapyActions.js (tested); this only names and wires its keys.
+const actions = computed(() => {
+  const user = usePage().props.auth.user
+
+  return therapyActions({
+    therapyType: props.therapyType,
+    therapy: props.therapy,
+    isUser: props.computedIsUser,
+    isCounsellor: props.computedIsCounsellor,
+    isParticipant: props.computedIsParticipant,
+    isAdminViewer: props.computedIsAdminViewer,
+    isInSession: props.computedIsInSession,
+    signedIn: !!user,
+    viewerIsCounsellor: !!user?.counsellor,
+    activeSession: props.activeSession,
+    pendingSessionScheduleProposal: props.pendingSessionScheduleProposal,
+    counsellor: props.counsellor,
+    counsellors: props.counsellors,
+    pendingRequest: props.pendingRequest,
+    pendingMembershipRequest: props.pendingMembershipRequest,
+    linkInvitation: props.linkInvitation,
+  })
+})
+
+const LABELS = computed(() => ({
+  open_chat: t('therapy.page.actions.open_chat'),
+  create_session: t('therapy.page.actions.create_session'),
+  propose_time: t('therapy.page.actions.propose_time'),
+  request_counsellor: t('therapy.page.actions.request_counsellor'),
+  offer_help: t('therapy.page.actions.offer_help'),
+  join_group: t('therapy.page.actions.join_group'),
+  create_discussion: t('therapy.page.actions.create_discussion'),
+  update: isGroup.value ? t('therapy.page.actions.update_group') : t('therapy.page.actions.update'),
+  report: t('therapy.page.actions.report'),
+  end: isGroup.value ? t('therapy.page.actions.end_group') : t('therapy.page.actions.end'),
+  leave: t('therapy.page.actions.leave'),
+  // SCRUM-491: an administrator outside the therapy may delete it, whatever its state.
+  delete: props.computedIsAdminViewer
+    ? (isGroup.value ? t('therapy.delete.admin_group_action') : t('therapy.delete.admin_action'))
+    : (isGroup.value ? t('therapy.page.actions.delete_group') : t('therapy.page.actions.delete')),
+}))
+
+const named = (items) => items.map((item) => ({ ...item, label: LABELS.value[item.key] }))
+const primaryActions = computed(() => named(actions.value.primary))
+const menuItems = computed(() => named(actions.value.menu))
+
+function run(key) {
+  ({
+    open_chat: () => emit('clicked-go-to-chat'),
+    create_session: () => emit('clicked-create-session'),
+    propose_time: () => emit('clicked-propose-schedule'),
+    request_counsellor: () => emit('clicked-assistance-request'),
+    offer_help: () => emit('clicked-assistance-request'),
+    join_group: () => emit('clicked-join-group', props.linkInvitation ? { invitation: props.linkInvitation.uuid } : undefined),
+    create_discussion: () => emit('clicked-create-discussion'),
+    update: () => emit('clicked-update'),
+    report: () => emit('clicked-report'),
+    end: () => emit('clicked-end-therapy'),
+    leave: () => emit('clicked-leave-group'),
+    delete: () => emit('clicked-delete'),
+  })[key]?.()
+}
 </script>

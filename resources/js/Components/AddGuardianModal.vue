@@ -245,11 +245,11 @@ function closeModal() {
     <!-- SCRUM-439: a plain heading, a labelled search with results as a list, real buttons, links listed down. -->
     <Modal
         :show="show"
-        labelledby="add-guardian-title"
+        :title="t('profile.add_guardian.title')"
+       
         @close="closeModal"
     >
         <div class="p-6 text-sm text-gray-700">
-            <h2 id="add-guardian-title" class="text-lg font-semibold text-gray-900">{{ t('profile.add_guardian.title') }}</h2>
             <p class="mt-1">
                 {{ t('profile.add_guardian.intro') }}
             </p>
@@ -270,8 +270,8 @@ function closeModal() {
                             <p class="font-medium text-gray-900 [overflow-wrap:anywhere]">{{ person.fullName || person.username }}</p>
                             <p class="text-xs text-gray-500 [overflow-wrap:anywhere]">@{{ person.username }}</p>
                         </div>
-                        <PrimaryButton type="button" class="min-h-[44px]" :disabled="loading" :aria-label="t('profile.add_guardian.send_label', { name: person.fullName || person.username })" @click="sendGuardianshpRequest(person)">{{ t('profile.add_guardian.send') }}</PrimaryButton>
-                        <SecondaryButton type="button" class="min-h-[44px]" :disabled="getting.show" :aria-label="t('profile.add_guardian.link_for_label', { name: person.fullName || person.username })" @click="() => { selectedUser = person; createGuardianLink() }">{{ t('profile.add_guardian.link_for') }}</SecondaryButton>
+                        <PrimaryButton type="button" :disabled="loading" :aria-label="t('profile.add_guardian.send_label', { name: person.fullName || person.username })" @click="sendGuardianshpRequest(person)">{{ t('profile.add_guardian.send') }}</PrimaryButton>
+                        <SecondaryButton type="button" :disabled="getting.show" :aria-label="t('profile.add_guardian.link_for_label', { name: person.fullName || person.username })" @click="() => { selectedUser = person; createGuardianLink() }">{{ t('profile.add_guardian.link_for') }}</SecondaryButton>
                     </li>
                 </ul>
                 <p v-else-if="userSearch && searched && !getting.show" class="mt-3 text-gray-600">{{ t('profile.add_guardian.none_found') }}</p>

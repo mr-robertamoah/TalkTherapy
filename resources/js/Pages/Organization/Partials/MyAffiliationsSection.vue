@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from 'vue';
+import PageSection from '@/Components/PageSection.vue';
 
 const props = defineProps({
     initialAffiliations: {
@@ -61,39 +62,32 @@ defineExpose({ reload })
 </script>
 
 <template>
-    <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl">
-        <div class="p-6 sm:p-8">
-            <div class="mb-4">
-                <div class="text-xl font-bold text-gray-900">My Organizations</div>
-                <div class="w-12 h-1 bg-blue-600 mt-2"></div>
-            </div>
+    <PageSection title="My Organizations">
+        <div v-if="!affiliations.length" class="text-center py-8 text-gray-500">You're not affiliated with any organization yet.</div>
 
-            <div v-if="!affiliations.length" class="text-center py-8 text-gray-500">You're not affiliated with any organization yet.</div>
+        <div v-else class="overflow-x-auto">
+            <table class="min-w-full text-sm text-left">
+                <thead>
+                    <tr class="text-gray-500 uppercase text-xs">
+                        <th class="py-2 pr-4">Organization</th>
+                        <th class="py-2 pr-4">Status</th>
+                        <th class="py-2 pr-4">Compensation</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="affiliation in affiliations" :key="affiliation.id" class="border-t border-gray-100">
+                        <td class="py-3 pr-4">{{ affiliation.organization?.deleted ? 'Deleted organization' : affiliation.organization?.name }}</td>
+                        <td class="py-3 pr-4">{{ statusLabel(affiliation) }}</td>
+                        <td class="py-3 pr-4">{{ compensationSummary(affiliation) }}</td>
+                    </tr>
+                </tbody>
+            </table>
 
-            <div v-else class="overflow-x-auto">
-                <table class="min-w-full text-sm text-left">
-                    <thead>
-                        <tr class="text-gray-500 uppercase text-xs">
-                            <th class="py-2 pr-4">Organization</th>
-                            <th class="py-2 pr-4">Status</th>
-                            <th class="py-2 pr-4">Compensation</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="affiliation in affiliations" :key="affiliation.id" class="border-t border-gray-100">
-                            <td class="py-3 pr-4">{{ affiliation.organization?.deleted ? 'Deleted organization' : affiliation.organization?.name }}</td>
-                            <td class="py-3 pr-4">{{ statusLabel(affiliation) }}</td>
-                            <td class="py-3 pr-4">{{ compensationSummary(affiliation) }}</td>
-                        </tr>
-                    </tbody>
-                </table>
-
-                <div v-if="nextPageUrl" class="text-center mt-4">
-                    <button @click="loadMore" :disabled="loadingMore" class="text-sm text-blue-600 hover:underline">
-                        {{ loadingMore ? 'loading...' : 'load more' }}
-                    </button>
-                </div>
+            <div v-if="nextPageUrl" class="text-center mt-4">
+                <button @click="loadMore" :disabled="loadingMore" class="text-sm text-blue-600 hover:underline">
+                    {{ loadingMore ? 'loading...' : 'load more' }}
+                </button>
             </div>
         </div>
-    </div>
+    </PageSection>
 </template>

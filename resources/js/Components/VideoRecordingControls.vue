@@ -223,14 +223,11 @@ watch(() => state.value.status, (status) => {
          wording, not either button, takes focus first, so neither answer is preselected. -->
     <Modal
       :show="!!prompt"
-      max-width="lg"
-      labelledby="video-recording-consent-title"
+      :title="wording ? wording.title : t('video.recording.consent.v2026_12_04.title')"
+      size="md"
       @close="clickedDecline"
     >
       <div class="p-6" data-testid="video-recording-consent">
-        <h2 id="video-recording-consent-title" class="text-lg font-medium text-gray-900">
-          {{ wording ? wording.title : t('video.recording.consent.v2026_12_04.title') }}
-        </h2>
 
         <div class="mt-3 space-y-2 text-sm text-gray-700 focus:outline-none" tabindex="0" autofocus>
           <template v-if="wording">

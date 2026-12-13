@@ -1,7 +1,7 @@
 <template>
-  <div v-if="therapy.videoConsent" class="bg-white p-6 w-full">
-    <div class="text-gray-600 tracking-wide font-semibold">Video Consent</div>
-    <div class="mt-1 mb-4 text-xs text-gray-500">
+  <!-- SCRUM-515: the "Video consent" section's content (the page's disclosure is its card and heading). -->
+  <div v-if="therapy.videoConsent" class="w-full">
+    <div class="mb-4 text-xs text-gray-500">
       This client is under 18. A guardian must approve video access before they can join a video call for this therapy.
     </div>
 
@@ -69,10 +69,8 @@
       </div>
     </div>
 
-    <MiniModal :show="modalData.type === 'revoke-video-consent' && modalData.show" @close="closeModal">
+    <MiniModal :show="modalData.type === 'revoke-video-consent' && modalData.show" title="Revoke Video Consent" @close="closeModal">
       <div class="select-none">
-        <div class="text-red-700 text-center font-bold tracking-wide">Revoke Video Consent</div>
-        <hr class="my-2">
         <FormLoader :danger="true" :show="revoking" text="revoking consent" />
         <div class="text-red-700 my-4 w-[90%] mx-auto text-center text-sm">
           This will immediately end any video call currently in progress for this
@@ -80,7 +78,7 @@
           joining video again. Are you sure?
         </div>
         <div class="flex p-4 items-center justify-end mx-auto w-[90%] md:w-[75%]">
-          <PrimaryButton @click="closeModal">cancel</PrimaryButton>
+          <SecondaryButton @click="closeModal">cancel</SecondaryButton>
           <DangerButton class="ml-2" :disabled="revoking" @click="onRevoke">revoke</DangerButton>
         </div>
       </div>
@@ -101,6 +99,7 @@ import { computed, ref, watch } from 'vue'
 import axios from 'axios'
 import { router, usePage } from '@inertiajs/vue3'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
+import SecondaryButton from '@/Components/SecondaryButton.vue'
 import DangerButton from '@/Components/DangerButton.vue'
 import FormLoader from '@/Components/FormLoader.vue'
 import MiniModal from '@/Components/MiniModal.vue'

@@ -122,11 +122,18 @@ includes this migration -- `SET PERSIST log_bin_trust_function_creators=1;` as r
 maintenance mode. The Docker `db` service already sets it (recreate the container after pulling:
 `docker compose up -d --force-recreate db`). If a deploy did fail on it: set the flag, run
 `DROP TRIGGER IF EXISTS cma_no_update; DROP TRIGGER IF EXISTS cma_no_delete;` (and the same for the
-later append-only tables' `aca_no_*`, `cve_no_*`, `ene_no_*`, `sfe_*`, `sf_no_delete`, `sfn_*`, `pfwe_no_*` and
+later append-only tables' `aca_no_*`, `cve_no_*`, `ene_no_*`, `sfe_*`, `sf_no_delete`, `sfn_*`, `pfwe_no_*`, `obse_no_*` and
 `cre_no_*` triggers -- `SHOW TRIGGERS` lists
 them), and re-run the deploy.
 **None of these trigger migrations is on `main` yet, so the next promotion to `main` is that first
 deploy: set the flag on the production database before it** (and check it on the promotion checklist).
+
+**Runtime versions (SCRUM-507):** PHP 8.4 and Node 22 LTS -- the dev image (`docker/php/Dockerfile`), the `vite`
+service, the production image (`docker/prod/Dockerfile`) and CI all use them. `composer.json` requires `php: ^8.4`
+(and pins `config.platform.php` to 8.4.0), so `composer install` refuses an older PHP: the EC2 host that
+`scripts/deploy.sh` deploys to on a push to `main` must be on PHP 8.4 or later before the next promotion to `main`. After pulling this change locally, rebuild the PHP image and recreate its containers:
+`docker compose build php queue reverb && docker compose up -d --force-recreate php queue reverb`, and
+`docker compose pull vite && docker compose up -d --force-recreate --renew-anon-volumes vite` for Node 22.
 
 Scheduled jobs (`routes/console.php` -- reminders, invoice settlement, document retention, the group-video
 idle speaking sweep) need Laravel's scheduler running. In Docker, the `queue` container runs it via

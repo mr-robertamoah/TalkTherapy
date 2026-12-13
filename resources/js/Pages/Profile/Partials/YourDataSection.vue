@@ -2,6 +2,7 @@
 // SCRUM-50 (TT-8.2): one category on "What we hold about you" -- what is held (the default slot), why, how long, who
 // can see it, and where to change it.
 import { Link } from '@inertiajs/vue3'
+import Card from '@/Components/Card.vue'
 
 defineProps({
     id: { type: String, required: true },
@@ -11,7 +12,7 @@ defineProps({
 </script>
 
 <template>
-    <section :aria-labelledby="`${id}-title`" class="bg-white shadow-sm border border-gray-200 rounded-lg p-6">
+    <Card as="section" :aria-labelledby="`${id}-title`">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
             <h2 :id="`${id}-title`" class="text-lg font-semibold text-gray-900">{{ title }}</h2>
             <Link v-if="link" :href="link.href" class="text-sm text-indigo-700 underline hover:text-indigo-900">{{ link.label }}</Link>
@@ -35,5 +36,5 @@ defineProps({
                 <dd class="mt-1 text-gray-600"><slot name="who" /></dd>
             </div>
         </dl>
-    </section>
+    </Card>
 </template>

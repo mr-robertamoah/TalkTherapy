@@ -5,6 +5,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
+import Card from '@/Components/Card.vue'
 import InputError from '@/Components/InputError.vue'
 import InputLabel from '@/Components/InputLabel.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
@@ -246,9 +247,9 @@ function plural(n, one, many) {
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">Your journal</h2>
         </template>
 
-        <div class="py-10 bg-gray-50 min-h-screen">
+        <div class="py-10">
             <div class="mx-auto w-full max-w-3xl px-4 space-y-6">
-                <div class="bg-white shadow-sm border border-gray-200 rounded-lg p-6 text-sm text-gray-700 space-y-2">
+                <Card class="text-sm text-gray-700 space-y-2">
                     <p>
                         A private place to write about how you're doing. <strong>Only you can read it</strong> -- not your
                         counsellor, a guardian, an organisation or the TalkTherapy team. It is stored encrypted.
@@ -262,9 +263,9 @@ function plural(n, one, many) {
                         Your journal is counted in <Link :href="route('profile.your-data')" class="underline">what we hold about you</Link>
                         and deleted when you close your account.
                     </p>
-                </div>
+                </Card>
 
-                <section aria-labelledby="journal-form-title" class="bg-white shadow-sm border border-gray-200 rounded-lg p-6">
+                <Card as="section" aria-labelledby="journal-form-title">
                     <h3 id="journal-form-title" ref="formHeading" class="text-lg font-semibold text-gray-900 scroll-mt-4">
                         {{ editing ? 'Edit entry' : 'New entry' }}
                     </h3>
@@ -298,12 +299,12 @@ function plural(n, one, many) {
                         </div>
                         <InputError role="alert" :message="errors.form" />
                         <div class="flex flex-wrap items-center gap-3">
-                            <PrimaryButton :disabled="saving" :class="{ 'opacity-25': saving }">{{ editing ? 'Save changes' : 'Add entry' }}</PrimaryButton>
+                            <PrimaryButton :busy="saving">{{ editing ? 'Save changes' : 'Add entry' }}</PrimaryButton>
                             <SecondaryButton v-if="editing" type="button" :disabled="saving" @click="startNew">Cancel</SecondaryButton>
                             <p role="status" class="text-sm text-green-800">{{ status }}</p>
                         </div>
                     </form>
-                </section>
+                </Card>
 
                 <section aria-labelledby="journal-list-title" class="space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -317,15 +318,15 @@ function plural(n, one, many) {
                             <InputLabel for="journal-search" value="Search your journal" />
                             <TextInput id="journal-search" v-model="searchInput" type="search" class="mt-1 block w-full" minlength="2" maxlength="100" autocomplete="off" />
                         </div>
-                        <PrimaryButton class="disabled:opacity-50 disabled:cursor-not-allowed" :disabled="loadingDays || searchInput.trim().length < 2">Search</PrimaryButton>
+                        <PrimaryButton :disabled="loadingDays || searchInput.trim().length < 2">Search</PrimaryButton>
                         <SecondaryButton v-if="searching" type="button" @click="clearSearch">Clear search</SecondaryButton>
                     </form>
                     <p class="text-sm text-gray-700" role="status">{{ loadingDays && !loaded ? 'Loading your journal…' : resultStatus }}</p>
                     <InputError role="alert" :message="loadError" />
 
-                    <p v-if="loaded && !pageInfo.total && !searching" class="bg-white shadow-sm border border-gray-200 rounded-lg p-6 text-sm text-gray-600">
+                    <Card as="p" v-if="loaded && !pageInfo.total && !searching" class="text-sm text-gray-600">
                         No entries yet. What you write appears here, a note for each day.
-                    </p>
+                    </Card>
 
                     <!-- A note for each day: its newest entry, and how many. -->
                     <ul v-if="days.length" role="list" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -361,10 +362,12 @@ function plural(n, one, many) {
                 </section>
 
                 <!-- One day's entries, newest first. -->
-                <MiniModal :show="!!openDay" max-width="2xl" labelledby="journal-day-title" @close="closeDay">
-                    <div v-if="openDay" class="p-6 text-sm text-gray-700">
-                        <h3 id="journal-day-title" ref="dayHeading" tabindex="-1" class="text-lg font-semibold text-gray-900 focus:outline-none">{{ day(openDay.date) }}</h3>
-                        <p class="mt-1 text-xs text-gray-500" role="status">{{ dayLoading ? 'Loading…' : plural(openDay.entries, 'entry', 'entries') }}</p>
+                <MiniModal :show="!!openDay" size="lg" @close="closeDay">
+                    <template #title>
+                        <span ref="dayHeading" tabindex="-1" class="focus:outline-none">{{ openDay ? day(openDay.date) : '' }}</span>
+                    </template>
+                    <div v-if="openDay" class="text-sm text-gray-700">
+                        <p class="text-xs text-gray-500" role="status">{{ dayLoading ? 'Loading…' : plural(openDay.entries, 'entry', 'entries') }}</p>
                         <InputError role="alert" :message="dayError" />
                         <article
                             v-for="(entry, index) in dayEntries"
@@ -390,10 +393,9 @@ function plural(n, one, many) {
                 </MiniModal>
 
                 <!-- Asks before deleting: nothing deleted can be brought back. The shared dialog keeps focus inside it. -->
-                <MiniModal :show="!!confirming" max-width="md" labelledby="journal-delete-title" @close="closeConfirm">
-                    <div class="p-6">
-                        <h3 id="journal-delete-title" class="text-lg font-semibold text-gray-900">{{ confirming === 'all' ? 'Delete your whole journal?' : 'Delete this entry?' }}</h3>
-                        <p class="mt-2 text-sm text-gray-700">
+                <MiniModal :show="!!confirming" :title="confirming === 'all' ? 'Delete your whole journal?' : 'Delete this entry?'" @close="closeConfirm">
+                    <div>
+                        <p class="text-sm text-gray-700">
                             {{ confirming === 'all' ? 'Every entry is deleted for good.' : 'It is deleted for good.' }} This can't be undone -- not even by the TalkTherapy team.
                         </p>
                         <InputError role="alert" class="mt-2" :message="deleteError" />

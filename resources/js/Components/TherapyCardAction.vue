@@ -96,9 +96,8 @@ async function sendOffer() {
             @done="joined"
         />
 
-        <MiniModal :show="offering" :labelledby="`offer-title-${kind}-${item.id}`" @close="offering = false">
+        <MiniModal :show="offering" :title="`Offer to help with ${item.name}`" @close="offering = false">
             <div class="p-1 text-left">
-                <h2 :id="`offer-title-${kind}-${item.id}`" class="text-base font-semibold text-gray-900">Offer to help with {{ item.name }}</h2>
                 <p class="mt-2 text-sm text-gray-600">
                     {{ kind === 'group' ? 'The group\'s creator' : 'The client' }} is asked to accept your offer.
                     You'll be told when they do.

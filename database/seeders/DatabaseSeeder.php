@@ -297,6 +297,9 @@ class DatabaseSeeder extends Seeder
         // SCRUM-494 (SCRUM-29): "Recording Demo Therapy" (recording_demo_client, recording_demo_counsellor) with one
         // stored fake session recording and a live session to record.
         $this->call(SessionRecordingDemoSeeder::class);
+        // SCRUM-514: a live session in an anonymous 1:1 ("Status Bar Demo Therapy") and in a group with an anonymous
+        // member ("Status Bar Demo Group"), for the session status bar (status_bar_* accounts).
+        $this->call(SessionStatusBarDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:

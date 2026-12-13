@@ -1,17 +1,23 @@
 <script setup>
 import { Head, Link, usePage } from "@inertiajs/vue3";
-import { ref, watch, watchEffect } from "vue";
+import { computed, ref, watch, watchEffect } from "vue";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout.vue";
 import TherapyComponent from "@/Components/TherapyComponent.vue";
 import Alert from "@/Components/Alert.vue";
+import ConfirmDialog from "@/Components/ConfirmDialog.vue";
+import SessionStatusBar from "@/Components/SessionStatusBar.vue";
 import useTherapyState from "@/Composables/useTherapyState";
 import useAlert from "@/Composables/useAlert";
 import useAuth from "@/Composables/useAuth";
-import useUtilities from "@/Composables/useUtilities";
+import useConfirm from "@/Composables/useConfirm";
+import { t } from "@/Support/i18n";
+import { sessionActionGates, sessionBarLayout } from "@/Support/sessionStatus";
+import useNow from "@/Composables/useNow";
 
 const { goToLogin } = useAuth();
-const { getReadableStatus } = useUtilities();
 const { alertData, clearAlertData, setAlertData, setFailedAlertData, setSuccessAlertData } = useAlert();
+// SCRUM-513: abandoning a session is asked first.
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm();
 
 const props = defineProps({
   therapy: { default: null },
@@ -28,6 +34,7 @@ const therapyRef = ref(props.therapy);
 watch(() => props.therapy, (therapy) => { therapyRef.value = therapy; });
 const {
   activeSession,
+  onlineParticipants,
   listening,
   timer,
   computedTherapy,
@@ -35,6 +42,7 @@ const {
   computedIsCounsellor,
   computedIsParticipant,
   computedIsInSession,
+  userId,
   startTimer,
   listenToTherapy,
   updateSessionOrTopic,
@@ -43,6 +51,8 @@ const {
 } = useTherapyState(therapyRef, props.therapyType, { setSuccessAlertData, setAlertData });
 
 const newSession = ref(null);
+// SCRUM-514: the call panel is TherapyComponent's; the status bar's "Join video" opens it.
+const videoActive = ref(false);
 const sessionActionRunning = ref("");
 const currentUpdatedSessionOrTopic = ref(null);
 const currentDeletedSessionOrTopic = ref(null);
@@ -144,10 +154,65 @@ async function clickedEndSession() {
     });
 }
 
+// SCRUM-514: the session status bar's actions -- the same gates as the therapy page's (Support/sessionStatus.js),
+// against the same wall clock the bar reads.
+const now = useNow();
+const sessionGates = computed(() =>
+  sessionActionGates({
+    session: activeSession.value,
+    userId: userId.value,
+    now: now.value,
+    isParticipant: computedIsParticipant.value,
+    accessPaused: !!(computedTherapy.value?.viewerAccessPaused || computedTherapy.value?.clientAccessPaused),
+    therapyType: props.therapyType,
+    needsGuardianVideoConsent: !!computedTherapy.value?.viewerNeedsGuardianVideoConsent,
+  })
+);
+
+// Start or end it when that's due, otherwise "Join video" while the call is open to this person (then in the menu).
+// Nothing for someone reading a public therapy's chat: the actions are participants'.
+const sessionBar = computed(() => {
+  if (!computedIsParticipant.value) return { primary: null, menu: [] };
+
+  return sessionBarLayout(sessionGates.value, {
+    fallback: sessionGates.value.canJoinVideo && !videoActive.value ? { key: "video", label: t("therapy.status_bar.actions.join_video") } : null,
+    labels: {
+      start: t("therapy.status_bar.actions.start"),
+      end: t("therapy.status_bar.actions.end"),
+      abandon: t("therapy.status_bar.actions.abandon"),
+    },
+  });
+});
+
+// Every key named (review N5): anything else does nothing.
 function clickedSessionAction(action) {
-  if (action == "start") return clickedStartSession();
-  if (action == "end") return clickedEndSession();
-  clickedAbandonSession();
+  if (action === "video") {
+    videoActive.value = true;
+    return;
+  }
+  if (action === "start") return clickedStartSession();
+  // Review S1: once the other person has ended it, ending finalises it as held -- billed, and final.
+  if (action === "end") {
+    return ask(
+      {
+        title: t("therapy.status_bar.confirm_end.title"),
+        message: t("therapy.status_bar.confirm_end.message"),
+        confirmLabel: t("therapy.status_bar.confirm_end.confirm"),
+        variant: "warning",
+      },
+      () => clickedEndSession()
+    );
+  }
+  if (action === "abandon") {
+    return ask(
+      {
+        title: "Abandon this session?",
+        message: "The session ends now for everyone in it, and it can't be continued or started again.",
+        confirmLabel: "abandon session",
+      },
+      () => clickedAbandonSession()
+    );
+  }
 }
 </script>
 
@@ -177,15 +242,21 @@ function clickedSessionAction(action) {
     </template>
 
     <div class="max-w-4xl mx-auto sm:px-6 lg:px-8 py-6 relative">
-      <div
+      <!-- SCRUM-514: the same status bar as the therapy page -- "Join video" while a call is open to this person. Someone
+           reading a public therapy's chat sees where the session is, but not who is online and no actions (the presence
+           channel and the actions are participants'). -->
+      <SessionStatusBar
         v-if="activeSession"
-        class="text-center text-sm text-gray-600 mb-2 capitalize"
-      >
-        {{ activeSession.name }}
-        <span class="lowercase font-normal">
-          . {{ getReadableStatus(activeSession.status) }}
-        </span>
-      </div>
+        class="px-4 sm:px-0 mb-2"
+        :item="activeSession"
+        :participants="computedIsParticipant ? onlineParticipants : null"
+        :group="therapyType === 'group'"
+        :primary="sessionBar.primary"
+        :primary-busy="!!sessionActionRunning"
+        :actions="sessionBar.menu"
+        :feedback="sessionActionRunning"
+        @action="clickedSessionAction"
+      />
 
       <TherapyComponent
         :therapy="computedTherapy"
@@ -198,18 +269,17 @@ function clickedSessionAction(action) {
         :is-user="computedIsUser"
         :is-counsellor="computedIsCounsellor"
         :show-sessions="!activeSession"
-        :can-start="!!activeSession && timer.beforeEnd > 0"
-        :can-end="!!activeSession && computedIsInSession && timer.beforeEnd < 0"
-        :can-abandon="!!activeSession && timer.beforeEnd > 0 && computedIsInSession"
+        v-model:video-active="videoActive"
         @update-active-session="(data) => (activeSession = data)"
         @created="addSessionOrTopic"
         @updated="handleSessionTopicUpdate"
         @done-updating="() => (currentUpdatedSessionOrTopic = null)"
         @done-deleting="() => (currentDeletedSessionOrTopic = null)"
         @deleted="handleSessionTopicDelete"
-        @session-action="clickedSessionAction"
       />
     </div>
+
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <Alert
       :show="alertData.show"
