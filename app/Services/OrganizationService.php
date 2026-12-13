@@ -195,8 +195,8 @@ class OrganizationService extends Service
         return RetryOrganizationInvoiceSettlementAction::new()->execute($user, $invoice);
     }
 
-    public function liftOrganizationBillingSuspension(?User $user, ?Organization $organization): Organization
+    public function liftOrganizationBillingSuspension(?User $user, ?Organization $organization, ?string $reason = null): Organization
     {
-        return LiftOrganizationBillingSuspensionAction::new()->execute($user, $organization);
+        return LiftOrganizationBillingSuspensionAction::new()->execute($user, $organization, $reason);
     }
 }

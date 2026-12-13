@@ -17366,3 +17366,38 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Review fixes.**
   - Subjects load `withTrashed`, so a payment for a therapy, session or group deleted since keeps its label.
   - Dates are strict `Y-m-d` within 2000-2100. "tomorrow", "2026-02-30" and "+9000 years" are refused with a 422.
+
+## SCRUM-513 (UI-4) -- one confirmation dialog for every destructive action (2026-12-13)
+
+- **`ConfirmDialog` + `useConfirm`.** One `Modal size="sm"` with a title, a one-sentence message (plus a slot for
+  details), Cancel (Secondary) and Confirm (Danger by default; `variant` warning/primary for actions that lose
+  nothing). `useConfirm()` holds the dialog's state for a component with several confirmations: the action runs with the
+  dialog busy (it can't be closed mid-request), and an error keeps the dialog open so a typed reason isn't lost. The
+  X button is hidden so focus lands on Cancel (or the reason field), never on a destructive button.
+- **Where a reason is required, and where it lives.**
+  - Rejecting an organisation *application* (counsellor or member): required, server-side too
+    (`EnsureRequestResponseReasonIsValidAction`, `Request::REJECTION_REASON_REQUIRED`). Invitations and compensation
+    changes were not made to require one: an invitee declining an invitation isn't "rejecting an application".
+  - Rejecting a therapy request, or an organisation invitation: optional, kept when given.
+  - Both are stored as `requests.data.rejectionReason` (the key refunds already used), never over `data.reason`, which
+    keeps meaning "why it was asked" or "why it was closed". `RequestResource` shows it on a rejected request of those
+    types, so the sender sees why. No migration: `data` is already JSON.
+  - Approving a refund: required (`data.approvalReason`), checked in `RespondToRefundRequestAction` beside the existing
+    reject check. Existing tests that approved without one now pass a reason.
+  - Lifting a billing suspension: required at the endpoint (`$request->validate`, so it returns as `errors.reason`),
+    stored as the organisation's last lift (`billing_suspension_lifted_at`, `_lifted_by_id`, `_lift_reason`) because
+    `resumeBilling()` already clears the suspension's own reason. One additive, reversible migration. The admin id is
+    indexed, not a foreign key: on SQLite, adding a constraint rebuilds `organizations` and drops its inline
+    provider-or-consumer CHECK (the suite's raw-insert test caught it).
+  - A missing `response` counts as a rejection (as every RespondTo*RequestAction reads it), so it can't skip the reason.
+- **No reason** for abandoning a session, deleting notes/messages/sessions/discussions/topics, removing or demoting an
+  admin, retrying a settlement, saving the platform fee, or withdrawing earnings -- nothing on the backend would read it.
+- **Refund rejection reuses the dialog.** `RefundRejectionReasonForm` (an inline form with Danger before Secondary and a
+  client-only 10-character minimum) is replaced by the dialog with a required reason, on the refund page and in the
+  Requests modal, and deleted. The 10-character minimum is gone; the server never had it.
+- **Badge deletes moved onto the dialog over the actions menu.** Session, discussion, topic and message deletes used to
+  swap the "Actions" MiniModal's body for a confirmation (still titled "Actions", with "Are sure you want..."). The
+  actions menu now stays open underneath (titled "Session actions", "Message actions", ...), so its delete button is
+  still there to take focus back on Cancel.
+- **Not changed:** "delete for me" on a message (hides it for the viewer only), "abandon discussion" in
+  `DiscussionModal`, and the therapy delete dialog (already a two-step confirmation) -- not in the ticket's list.

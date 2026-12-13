@@ -109,7 +109,7 @@
                         <div class="whitespace-pre-wrap text-gray-800">{{ note.content }}</div>
                         <div class="flex justify-end space-x-2 mt-1">
                             <button type="button" class="text-gray-500 underline" @click="startEditNote">edit</button>
-                            <button type="button" class="text-red-600 underline" @click="deleteNote">delete</button>
+                            <button type="button" class="text-red-600 underline" @click="askDeleteNote">delete</button>
                         </div>
                     </template>
                     <InputError class="mt-1" :message="noteError" />
@@ -225,8 +225,8 @@
     />
 
     <MiniModal
-        :show="modalData.show && ['actions', 'delete'].includes(modalData.type)"
-        title="Actions"
+        :show="modalData.show && modalData.type == 'actions'"
+        title="Message actions"
         @close="closeModal"
     >
         <div v-if="modalData.type == 'actions'">
@@ -242,34 +242,15 @@
                         emits('selectForUpdate', msg)
                         closeModal()
                     }">update</PrimaryButton>
-                    <DangerButton class="w-fit" @click="() => {
-                        showModal('delete')
-                    }">delete</DangerButton>
+                    <DangerButton class="w-fit" @click="askDeleteMessage">delete</DangerButton>
                 </template>
                 <DangerButton class="w-fit" @click="clickedDeleteForMe">delete for me</DangerButton>
             </div>
         </div>
             
-        <div v-if="modalData.type == 'delete'">
-            <div class="text-gray-600 text-center font-bold tracking-wide">
-                Delete Message
-            </div>
-
-            <hr class="my-2">
-
-            <div class="relative">
-                <div class="my-4 text-xs sm:text-sm text-red-700 text-center w-[90%] mx-auto font-bold tracking-wide">
-                    Are you sure you want to delete this message?
-                </div>
-            </div>
-
-            <div class="flex space-x-2 justify-end items-center w-full p-2">
-                <SecondaryButton @click="() => closeModal()" class="shrink-0">cancel</SecondaryButton>
-                <DangerButton @click="deleteMessage" class="shrink-0">delete</DangerButton>
-            </div>
-        </div>
-
     </MiniModal>
+
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <Alert
         :show="alertData.show"
@@ -297,12 +278,16 @@ import FilePreview from "./FilePreview.vue";
 import FileModal from "./FileModal.vue";
 import TextBox from "./TextBox.vue";
 import InputError from "./InputError.vue";
+import ConfirmDialog from "./ConfirmDialog.vue";
+import useConfirm from "@/Composables/useConfirm";
 import { createAnnouncementQueue } from "@/Composables/announcements";
 
 
 const { goToLogin } = useAuth()
 const { alertData, setFailedAlertData, clearAlertData } = useAlert()
 const { modalData, showModal, closeModal } = useModal()
+// SCRUM-513: deleting a message, or a note on it, is asked first.
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
 const emits = defineEmits(['onSuccess', 'onDelete', 'onUpdate', 'selectAsReply', 'selectForUpdate', 'unsetTopic'])
 
@@ -538,8 +523,19 @@ async function updateMessage() {
         })
 }
 
+// SCRUM-513: confirmed in its own dialog over the actions menu; both close once it's sent.
+function askDeleteMessage() {
+    ask({
+        title: 'Delete this message?',
+        message: "The message is deleted for everyone in this chat. You can't undo this.",
+        confirmLabel: 'delete message',
+    }, async () => {
+        await deleteMessage()
+        closeModal()
+    })
+}
+
 async function deleteMessage() {
-    closeModal()
     loading.value = true
     status.value = 'deleting'
     
@@ -737,23 +733,18 @@ function saveNote() {
         })
 }
 
-function deleteNote() {
+function askDeleteNote() {
     if (noteLoading.value || !note.value.id) return
 
-    noteLoading.value = true
-    noteError.value = ''
-
-    axios
-        .delete(route('api.message.notes.destroy', { noteId: note.value.id }))
-        .then(() => {
-            note.value = { id: null, content: '' }
-            noteExpanded.value = false
-        })
-        .catch((err) => {
-            noteError.value = err.response?.data?.message || 'Could not delete your note.'
-        })
-        .finally(() => {
-            noteLoading.value = false
-        })
+    ask({
+        title: 'Delete this note?',
+        message: "Your private note on this message is deleted for good -- you can't get it back.",
+        confirmLabel: 'delete note',
+    }, async () => {
+        noteError.value = ''
+        await axios.delete(route('api.message.notes.destroy', { noteId: note.value.id }))
+        note.value = { id: null, content: '' }
+        noteExpanded.value = false
+    })
 }
 </script>

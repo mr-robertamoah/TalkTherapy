@@ -14,7 +14,8 @@ use App\Models\User;
 // Organization::verify() itself has no "already verified" guard either).
 class LiftOrganizationBillingSuspensionAction extends Action
 {
-    public function execute(?User $user, ?Organization $organization): Organization
+    // SCRUM-513: $reason is required by the endpoint (AdminOrganizationBillingController) and kept on the organisation.
+    public function execute(?User $user, ?Organization $organization, ?string $reason = null): Organization
     {
         EnsureCanManageOrganizationBillingSuspensionAction::new()->execute($user);
 
@@ -23,7 +24,7 @@ class LiftOrganizationBillingSuspensionAction extends Action
         }
 
         if ($organization->isBillingSuspended()) {
-            $organization->resumeBilling();
+            $organization->resumeBilling($user, $reason);
         }
 
         return $organization->fresh();

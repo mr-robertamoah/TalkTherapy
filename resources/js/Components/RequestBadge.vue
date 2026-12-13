@@ -8,7 +8,8 @@ import Alert from './Alert.vue';
 import FormLoader from './FormLoader.vue';
 import useEnums from '@/Composables/useEnums';
 import SafeguardingExceptionApprovalForm from './SafeguardingExceptionApprovalForm.vue';
-import RefundRejectionReasonForm from './RefundRejectionReasonForm.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
+import useConfirm from '@/Composables/useConfirm';
 import useFormat from '@/Composables/useFormat';
 import { t } from '@/Support/i18n';
 
@@ -308,22 +309,52 @@ function visitTherapy() {
 // and reason (SafeguardingExceptionApprovalForm, prefilled with what the counsellor proposed).
 const approving = ref(false)
 
-// SCRUM-387 (QA): declining a refund request needs a reason for the client
-// (RefundRejectionReasonForm, as on the refund requests page).
-const rejectingRefund = ref(false)
+// SCRUM-513: rejecting (and approving a refund) is asked first. A reason is required where the server requires one
+// (a refund, an organisation application), offered where it keeps one for the sender (a therapy request, an
+// organisation invite), and not asked otherwise.
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
+
+const REJECT_REASON = {
+    [RequestTypeEnum.refund]: 'required',
+    [RequestTypeEnum.organizationCounsellorApplication]: 'required',
+    [RequestTypeEnum.organizationMemberApplication]: 'required',
+    [RequestTypeEnum.therapy]: 'optional',
+    [RequestTypeEnum.organizationCounsellorInvite]: 'optional',
+    [RequestTypeEnum.organizationMemberInvite]: 'optional',
+}
 
 function clickedReject() {
-    if (props.request.type != RequestTypeEnum.refund)
-        return clickedResponse('rejected')
+    const reason = REJECT_REASON[props.request.type] ?? 'none'
+    const refund = props.request.type == RequestTypeEnum.refund
 
-    rejectingRefund.value = true
+    ask({
+        title: t('requests.badge.confirm.reject_title'),
+        message: refund
+            ? t('requests.badge.confirm.reject_refund')
+            : (reason === 'none' ? t('requests.badge.confirm.reject') : t('requests.badge.confirm.reject_with_reason')),
+        confirmLabel: t('requests.badge.reject'),
+        reason,
+        reasonLabel: reason === 'required' ? t('requests.badge.confirm.reason_required') : t('requests.badge.confirm.reason_optional'),
+    }, (text) => clickedResponse('rejected', text ? { reason: text } : {}))
 }
 
 function clickedAccept() {
-    if (props.request.type != RequestTypeEnum.safeguardingException)
+    if (props.request.type == RequestTypeEnum.safeguardingException) {
+        approving.value = true
+        return
+    }
+
+    if (props.request.type != RequestTypeEnum.refund)
         return clickedResponse('accepted')
 
-    approving.value = true
+    ask({
+        title: t('requests.badge.confirm.approve_refund_title'),
+        message: t('requests.badge.confirm.approve_refund'),
+        confirmLabel: t('requests.badge.confirm.approve'),
+        variant: 'warning',
+        reason: 'required',
+        reasonLabel: t('requests.badge.confirm.approve_reason'),
+    }, (text) => clickedResponse('accepted', { reason: text }))
 }
 
 async function clickedResponse(response, extra = {}) {
@@ -334,7 +365,6 @@ async function clickedResponse(response, extra = {}) {
 
             emits('onData', res.data.request)
             approving.value = false
-            rejectingRefund.value = false
             status.value = res.data.request.status
             if (res.data.request?.status !== status.value && status.value == RequestStatusEnum.accepted) {
                 emits('alert', {
@@ -431,6 +461,7 @@ async function clickedResponse(response, extra = {}) {
         </div>
 
         <div v-if="computedStatus" class="text-xs text-gray-500 mt-2">{{ computedStatus }}</div>
+        <div v-if="request.rejectionReason" class="text-xs text-gray-700 mt-1 whitespace-pre-line break-words">{{ t('requests.badge.rejection_reason', { reason: request.rejectionReason }) }}</div>
 
         <SafeguardingExceptionApprovalForm
             v-if="request.status == RequestStatusEnum.pending && request.safeguardingException?.isRespondent && approving"
@@ -441,20 +472,13 @@ async function clickedResponse(response, extra = {}) {
             @submit="(terms) => clickedResponse('accepted', terms)"
         />
 
-        <RefundRejectionReasonForm
-            v-else-if="computedCanRespond && rejectingRefund"
-            class="mt-3 border-t border-gray-200 pt-3"
-            :request-id="request.id"
-            :responding="responding"
-            @cancel="rejectingRefund = false"
-            @submit="(reason) => clickedResponse('rejected', { reason })"
-        />
-
         <div v-else-if="computedCanRespond" class="flex justify-end gap-2 mt-3">
             <PrimaryButton :disabled="responding" @click="clickedAccept">{{ t('requests.badge.accept') }}</PrimaryButton>
             <DangerButton :disabled="responding" @click="clickedReject">{{ t('requests.badge.reject') }}</DangerButton>
         </div>
     </div>
+
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <Alert
         :show="alertData.show"

@@ -170,5 +170,20 @@ return [
         'reject' => 'reject',
         'responded' => 'You have successfully responded to the request.',
         'responded_therapy' => 'Your response was successful, but another counsellor may have already accepted to assist.',
+        // SCRUM-513: a rejected request's reason, as the one who rejected it gave it.
+        'rejection_reason' => 'Reason: :reason',
+        // SCRUM-513: the confirmation before rejecting (or approving a refund).
+        'confirm' => [
+            'reject_title' => 'Reject this request?',
+            'reject' => "The request is rejected and can't be answered again. Whoever sent it is told.",
+            'reject_with_reason' => "The request is rejected and can't be answered again. Whoever sent it is told, with your reason.",
+            'reject_refund' => "The refund is declined -- no money is returned, and it can't be answered again. The client is told, with your reason.",
+            'reason_optional' => 'Reason (optional) -- they will see it',
+            'reason_required' => 'Reason -- they will see it',
+            'approve_refund_title' => 'Approve this refund?',
+            'approve_refund' => "Approving starts a full refund of the payment to the client. This can't be undone.",
+            'approve_reason' => 'Reason for approving (kept on record)',
+            'approve' => 'approve refund',
+        ],
     ],
 ];

@@ -5,8 +5,10 @@ namespace App\Actions\Request;
 use App\Actions\Action;
 use App\Actions\SafeguardingException\EnsureSafeguardingExceptionTermsAction;
 use App\DTOs\RequestResponseDTO;
+use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
 use App\Exceptions\BadRequestException;
+use App\Models\Request;
 
 class EnsureRequestResponseReasonIsValidAction extends Action
 {
@@ -16,6 +18,17 @@ class EnsureRequestResponseReasonIsValidAction extends Action
     // and emailed to another user, so it's validated here rather than left to each consumer.
     public function execute(RequestResponseDTO $requestResponseDTO)
     {
+        // SCRUM-513: rejecting an application to an organisation says why (the applicant is shown it). No response at
+        // all is a rejection too (as every RespondTo*RequestAction reads it).
+        $rejecting = is_null($requestResponseDTO->response) || strtoupper($requestResponseDTO->response) === RequestStatusEnum::rejected->value;
+        if (
+            $rejecting
+            && in_array($requestResponseDTO->request?->type, Request::REJECTION_REASON_REQUIRED, true)
+            && (! is_string($requestResponseDTO->reason) || trim($requestResponseDTO->reason) === '')
+        ) {
+            throw new BadRequestException('A reason is required to reject an application.', 422);
+        }
+
         if (is_null($requestResponseDTO->reason)) {
             return;
         }

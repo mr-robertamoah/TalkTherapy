@@ -6,6 +6,7 @@ use App\Actions\Request\EnsureUserCanRespondToRequestAction;
 use App\Actions\SafeguardingException\EnsureCanManageSafeguardingExceptionAction;
 use App\Actions\User\AnonymiseClosedAccountAction;
 use App\Enums\ConstantsEnum;
+use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
 use App\Models\CounsellorRecognition;
 use App\Models\Discussion;
@@ -77,6 +78,11 @@ class RequestResource extends JsonResource
             // one answer to that), for every type -- RequestBadge.vue reads this rather than working
             // it out from `to`, which for most of the admin queue isn't the viewer at all.
             'isRespondent' => $isRespondent,
+            // SCRUM-513: why it was rejected, as the one who rejected it gave it -- for the types that keep a reason.
+            'rejectionReason' => $this->when(
+                $this->status === RequestStatusEnum::rejected->value && in_array($this->type, RequestModel::REJECTION_REASON_TYPES, true),
+                fn () => $this->data['rejectionReason'] ?? null,
+            ),
             // SCRUM-387: which administrator answered an admin queue request, for administrators
             // only (an admin queue request is only ever answered by one). Name and username only.
             'respondedBy' => $this->when(

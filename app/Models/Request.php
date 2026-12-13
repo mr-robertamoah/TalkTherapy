@@ -103,6 +103,35 @@ class Request extends Model
         return (bool) ($this->data['withdrawn'] ?? false);
     }
 
+    // SCRUM-513: the types whose rejection keeps the rejecter's reason (data.rejectionReason, shown to both parties) --
+    // optional, except for an application to an organisation, which needs one (REJECTION_REASON_REQUIRED). A refund keeps
+    // its own (RespondToRefundRequestAction). data.reason stays what it was: why it was asked, or why it was closed.
+    public const REJECTION_REASON_TYPES = [
+        RequestTypeEnum::therapy->value,
+        RequestTypeEnum::organizationCounsellorInvite->value,
+        RequestTypeEnum::organizationCounsellorApplication->value,
+        RequestTypeEnum::organizationMemberInvite->value,
+        RequestTypeEnum::organizationMemberApplication->value,
+    ];
+
+    public const REJECTION_REASON_REQUIRED = [
+        RequestTypeEnum::organizationCounsellorApplication->value,
+        RequestTypeEnum::organizationMemberApplication->value,
+    ];
+
+    // SCRUM-513: the attributes that record a rejection's reason alongside its status -- none unless it's a rejection
+    // with a reason, of a type that keeps one.
+    public function rejectionReasonAttributes(string $status, ?string $reason): array
+    {
+        $reason = trim((string) $reason);
+
+        if ($status !== RequestStatusEnum::rejected->value || $reason === '' || ! in_array($this->type, self::REJECTION_REASON_TYPES, true)) {
+            return [];
+        }
+
+        return ['data' => array_merge($this->data ?? [], ['rejectionReason' => $reason])];
+    }
+
     // SCRUM-392: the request types that ask a counsellor onto a therapy or a group.
     public const ASSISTANCE_TYPES = [RequestTypeEnum::therapy->value, RequestTypeEnum::groupTherapy->value];
 

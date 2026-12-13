@@ -62,13 +62,21 @@ class RespondToRefundRequestAction extends Action
                 throw new BadRequestException('A reason is required to reject a refund request.', 422);
             }
 
+            // SCRUM-513: approving one (money goes back, for good) is recorded with the administrator's reason too --
+            // data.approvalReason, beside the client's own data.reason.
+            if ($status === RequestStatusEnum::accepted->value && (is_null($requestResponseDTO->reason) || trim($requestResponseDTO->reason) === '')) {
+                throw new BadRequestException('A reason is required to approve a refund request.', 422);
+            }
+
             // Distinct data key from the client's own ask-time `reason` (set by RequestRefundAction)
             // -- this is the admin's rejection note, never overwriting why the client originally asked.
             $request->update([
                 'status' => $status,
-                'data' => $status === RequestStatusEnum::rejected->value
-                    ? array_merge($request->data, ['rejectionReason' => trim($requestResponseDTO->reason)])
-                    : $request->data,
+                'data' => match ($status) {
+                    RequestStatusEnum::rejected->value => array_merge($request->data, ['rejectionReason' => trim($requestResponseDTO->reason)]),
+                    RequestStatusEnum::accepted->value => array_merge($request->data, ['approvalReason' => trim($requestResponseDTO->reason)]),
+                    default => $request->data,
+                },
             ]);
             $request = $request->refresh();
 

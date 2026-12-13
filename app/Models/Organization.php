@@ -36,6 +36,7 @@ class Organization extends Model
         'self_apply_enabled' => 'boolean',
         'verified_at' => 'datetime',
         'billing_suspended_at' => 'datetime',
+        'billing_suspension_lifted_at' => 'datetime',
     ];
 
     public function admins()
@@ -186,10 +187,16 @@ class Organization extends Model
     // dunning/auto-retry existed yet at the time) -- platform-admin-only (mirrors verify()'s own
     // "a trust decision made by staff, not self-service" precedent), invoked once ops has
     // confirmed the org's payment method is fixed and/or its outstanding invoice settled.
-    public function resumeBilling(): void
+    // SCRUM-513: who lifted it and why (required of an administrator) are kept as the last lift.
+    public function resumeBilling(?User $liftedBy = null, ?string $reason = null): void
     {
         $this->billing_suspended_at = null;
         $this->billing_suspension_reason = null;
+        if ($liftedBy) {
+            $this->billing_suspension_lifted_at = now()->utc();
+            $this->billing_suspension_lifted_by_id = $liftedBy->id;
+            $this->billing_suspension_lift_reason = $reason;
+        }
         $this->save();
     }
 }

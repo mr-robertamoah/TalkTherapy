@@ -5,6 +5,7 @@ import AdminRow from '@/Components/Admin/AdminRow.vue'
 import AdminCell from '@/Components/Admin/AdminCell.vue'
 import AdminStatusPill from '@/Components/Admin/AdminStatusPill.vue'
 import Alert from '@/Components/Alert.vue';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import FormLoader from '@/Components/FormLoader.vue';
@@ -14,6 +15,7 @@ import Pagination from '@/Components/Pagination.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import useAlert from '@/Composables/useAlert';
+import useConfirm from '@/Composables/useConfirm';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { formatUtc, waiverStatusPill } from '@/Support/commissionFree.js';
@@ -45,13 +47,26 @@ const amountsForm = useForm({
     amounts: props.settings.minimumPayoutAmounts.map((row) => ({ ...row })),
 })
 
+// SCRUM-513: the fee applies to every counsellor's next earnings, so it's confirmed first. A rejected value shows
+// under the field (the dialog closes); a refusal in the dialog.
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
+
 function saveFee() {
-    feeForm.post(route('admin.settings.platform-fee.update'), {
-        onSuccess: () => setSuccessAlertData({ message: 'Platform fee updated.' }),
-        onError: (errors) => {
-            if (errors.alert) setFailedAlertData({ message: errors.alert })
-        },
-    })
+    ask({
+        title: 'Change the platform fee?',
+        message: `From now on, ${feeForm.percentage}% is taken as the platform fee from every payment counsellors earn from. Earnings already recorded keep the fee they had.`,
+        confirmLabel: 'save platform fee',
+        variant: 'warning',
+    }, () => new Promise((resolve) => {
+        feeForm.post(route('admin.settings.platform-fee.update'), {
+            preserveScroll: true,
+            onSuccess: () => {
+                setSuccessAlertData({ message: 'Platform fee updated.' })
+                resolve()
+            },
+            onError: (errors) => resolve(errors.alert),
+        })
+    }))
 }
 
 function saveMinimumAmounts() {
@@ -491,6 +506,8 @@ function statusTone(status) {
                 </div>
             </section>
         </div>
+
+        <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
         <Alert
             :show="alertData.show"

@@ -9,6 +9,8 @@ import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import FormLoader from '@/Components/FormLoader.vue';
 import SearchSelect from '@/Components/SearchSelect.vue';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import useConfirm from '@/Composables/useConfirm';
 
 const props = defineProps({
     organizationId: {
@@ -40,6 +42,28 @@ const roleInput = ref('ADMIN')
 const inviteError = ref('')
 
 const actingOnId = ref(null)
+
+// SCRUM-513: removing an admin and demoting an owner are confirmed first (promoting isn't -- nothing is lost).
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
+const nameOf = (admin) => admin.fullName ?? admin.username
+
+function changeRole(admin) {
+    if (admin.role !== 'OWNER') return setRole(admin, 'OWNER')
+
+    ask({
+        title: `Demote ${nameOf(admin)}?`,
+        message: `${nameOf(admin)} stays an admin but is no longer an owner, so they can't add, promote, demote or remove admins any more.`,
+        confirmLabel: 'demote',
+    }, () => setRole(admin, 'ADMIN'))
+}
+
+function askRemove(admin) {
+    ask({
+        title: `Remove ${nameOf(admin)}?`,
+        message: `${nameOf(admin)} loses admin access to this organization straight away. You can add them again later.`,
+        confirmLabel: 'remove admin',
+    }, () => remove(admin))
+}
 
 function applyAdmins(newAdmins) {
     admins.value = [...newAdmins]
@@ -131,12 +155,12 @@ async function remove(admin) {
                             <td v-if="isOwner" class="py-3 pr-4">
                                 <div class="flex items-center space-x-2">
                                     <SecondaryButton
-                                        @click="() => setRole(admin, admin.role === 'OWNER' ? 'ADMIN' : 'OWNER')"
+                                        @click="() => changeRole(admin)"
                                         :disabled="actingOnId === admin.id"
                                         class="text-xs"
                                     >{{ admin.role === 'OWNER' ? 'demote' : 'promote' }}</SecondaryButton>
                                     <DangerButton
-                                        @click="() => remove(admin)"
+                                        @click="() => askRemove(admin)"
                                         :disabled="actingOnId === admin.id"
                                         class="text-xs"
                                     >remove</DangerButton>
@@ -148,6 +172,8 @@ async function remove(admin) {
             </div>
         </div>
     </div>
+
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <Modal :show="showInviteModal" size="md" title="Add an Admin" @close="() => { showInviteModal = false; selectedUser = null }">
         <div class="p-6">

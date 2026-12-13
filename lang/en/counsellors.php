@@ -230,6 +230,16 @@ return [
             'in_progress' => 'A payout is already in progress.',
             'below_minimum' => 'You need at least :amount available to withdraw.',
             'nothing_available' => 'No earnings are available to withdraw yet.',
+            // SCRUM-513: the confirmation before a payout. :amount is the whole available balance, :destination the
+            // account it goes to, e.g. "Mobile Money · ****1234 (GHS)".
+            'confirm' => [
+                'title' => 'Withdraw your earnings?',
+                'retry_title' => 'Try this payout again?',
+                'message' => 'Your whole available balance is paid out to your payout destination.',
+                'amount' => 'Amount',
+                'destination' => 'To',
+                'confirm' => 'withdraw :amount',
+            ],
             // A payout's status (CounsellorPayoutStatusEnum).
             'status' => [
                 'pending' => 'pending',

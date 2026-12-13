@@ -45,8 +45,8 @@
         v-if="topic"
     />
     <MiniModal
-        :show="['actions', 'delete'].includes(modalData.type) && modalData.show"
-        title="Actions"
+        :show="modalData.type == 'actions' && modalData.show"
+        title="Topic actions"
         @close="closeModal"
         v-if="topic"
     >
@@ -57,23 +57,12 @@
                     closeModal()
                     showModal('update')
                 }">update</PrimaryButton>
-                <PrimaryButton class="mb-2 text-center" @click="() => {
-                    closeModal()
-                    showModal('delete')
-                }">delete</PrimaryButton>
-            </div>
-        </div>
-        <div v-if="modalData.type == 'delete'" class="relative">
-            <div class="text-red-700 text-center font-bold tracking-wide">Delete Topic</div>
-            <hr class="my-2">
-            <FormLoader :danger="true" :show="loading" :text="'deleting topic'"/>
-            <div class="text-red-700 my-4 w-[90%] mx-auto text-center">Are sure you want to delete this topic.</div>
-            <div class="flex p-4 items-center justify-end mx-auto w-[90%] md:w-[75%]">
-                <SecondaryButton @click="closeModal">cancel</SecondaryButton>
-                <DangerButton class="ml-2" @click="deleteSession">delete</DangerButton>
+                <PrimaryButton class="mb-2 text-center" @click="askDelete">delete</PrimaryButton>
             </div>
         </div>
     </MiniModal>
+
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <Alert
         :show="alertData.show"
@@ -90,16 +79,25 @@ import { usePage } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import TopicModal from './TopicModal.vue';
 import MiniModal from './MiniModal.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
+import useConfirm from '@/Composables/useConfirm';
 import PrimaryButton from './PrimaryButton.vue';
-import SecondaryButton from './SecondaryButton.vue';
 import UpdateTopicFormModal from './UpdateTopicFormModal.vue';
-import FormLoader from './FormLoader.vue';
-import DangerButton from './DangerButton.vue';
 import useAlert from '@/Composables/useAlert';
 import Alert from './Alert.vue';
 import useShowMore from '@/Composables/useShowMore';
 
 const { modalData, closeModal, showModal } = useModal()
+// SCRUM-513: deleting is confirmed in its own dialog, over the actions menu (which closes once it's deleted).
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
+
+function askDelete() {
+    ask({
+        title: 'Delete this topic?',
+        message: "The topic is removed from this therapy for everyone in it. You can't undo this.",
+        confirmLabel: 'delete topic',
+    }, () => deleteSession())
+}
 const { alertData, setAlertData, setFailedAlertData, clearAlertData } = useAlert()
 const showMore = ref(false)
 

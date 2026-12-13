@@ -82,7 +82,7 @@ class RespondToTherapyAssistanceRequestAction extends Action
                 EnsureCounsellorMayTakeOnClientsAction::new()->execute($taking, asTarget: $acceptedByClient);
             }
 
-            $request->update(['status' => $response]);
+            $request->update(['status' => $response, ...$request->rejectionReasonAttributes($response, $requestResponseDTO->reason)]);
 
             if ($response == RequestStatusEnum::accepted->value) {
                 $therapy->update([

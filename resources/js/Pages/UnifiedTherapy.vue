@@ -13,6 +13,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue'
 import WarningButton from '@/Components/WarningButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
 import DangerButton from '@/Components/DangerButton.vue'
+import ConfirmDialog from '@/Components/ConfirmDialog.vue'
 import TextInput from '@/Components/TextInput.vue'
 import TextBox from '@/Components/TextBox.vue'
 import InputLabel from '@/Components/InputLabel.vue'
@@ -41,8 +42,11 @@ import useAuth from '@/Composables/useAuth'
 import useAppLink from '@/Composables/useAppLink'
 import useEnums from '@/Composables/useEnums'
 import usePayment from '@/Composables/usePayment'
+import useConfirm from '@/Composables/useConfirm'
 
 const { modalData, showModal, closeModal } = useModal()
+// SCRUM-513: abandoning the active session is asked first (ending the therapy has its own dialog below).
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 const { RequestTypeEnum, SessionStatusEnum } = useEnums()
 const { goToLogin } = useAuth()
 const { createLink, getlinks } = useAppLink()
@@ -183,7 +187,6 @@ const therapyActionTitle = computed(() => {
   return {
     'request assistance': computedIsUser.value ? 'Find a counsellor' : 'Offer to help',
     delete: `Delete ${group}Therapy`,
-    end: `End ${group}Therapy`,
   }[modalData.value.type] ?? ''
 })
 const computedCanParticipate = computed(() => {
@@ -844,6 +847,17 @@ async function endTherapy() {
 }
 
 // Session actions
+function askAbandonSession() {
+  ask(
+    {
+      title: 'Abandon this session?',
+      message: "The session ends now for everyone in it, and it can't be continued or started again.",
+      confirmLabel: 'abandon session',
+    },
+    () => clickedAbandonSession()
+  )
+}
+
 async function clickedAbandonSession() {
   if (!activeSession.value?.id) return
 
@@ -1046,7 +1060,7 @@ function reportCreated(report) {
     <template #modals>
       <!-- Assistance Request Modal -->
       <MiniModal
-        :show="modalData.show && ['request assistance', 'delete', 'end'].includes(modalData.type)"
+        :show="modalData.show && ['request assistance', 'delete'].includes(modalData.type)"
         :size="modalData.type == 'request assistance' ? 'lg' : 'sm'"
         :title="therapyActionTitle"
         @close="closeModal"
@@ -1182,27 +1196,23 @@ function reportCreated(report) {
               <DangerButton @click="deleteTherapy" class="shrink-0">delete</DangerButton>
             </div>
           </template>
-
-          <template v-if="modalData.type == 'end'">
-            <div class="relative">
-              <FormLoader :text="'ending therapy'" :show="loader.show" />
-
-              <div
-                class="my-4 text-sm text-gray-700 text-center w-[90%] mx-auto font-bold tracking-wide"
-              >
-                Are you sure you want to end this {{ therapyType }} therapy?
-              </div>
-            </div>
-
-            <div class="flex space-x-2 justify-end items-center w-full p-2">
-              <SecondaryButton @click="closeModal" class="shrink-0"
-                >cancel</SecondaryButton
-              >
-              <DangerButton @click="endTherapy" class="shrink-0">end</DangerButton>
-            </div>
-          </template>
         </div>
       </MiniModal>
+
+      <!-- SCRUM-513: ending the therapy -->
+      <ConfirmDialog
+        :show="modalData.show && modalData.type == 'end'"
+        :title="`End this ${therapyType === 'group' ? 'group ' : ''}therapy?`"
+        :message="therapyType === 'group'
+          ? 'Ending closes this group for good: its sessions that haven\'t been held end, and no new sessions can be held. You can\'t undo this.'
+          : 'Ending closes this therapy for good: its sessions that haven\'t been held end, no new sessions can be held, and any open offers to help close. You can\'t undo this.'"
+        confirm-label="end therapy"
+        :busy="loader.show"
+        @confirm="endTherapy"
+        @cancel="closeModal"
+      />
+
+      <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
       <!-- Join Group Therapy Modal (SCRUM-392: the shared one) -->
       <JoinGroupTherapyModal
@@ -1346,7 +1356,7 @@ function reportCreated(report) {
                     timer.beforeEnd > 0 &&
                     computedIsInSession
                   "
-                  @click="clickedAbandonSession"
+                  @click="askAbandonSession"
                   class="shrink-0"
                   >abandon session</PrimaryButton
                 >

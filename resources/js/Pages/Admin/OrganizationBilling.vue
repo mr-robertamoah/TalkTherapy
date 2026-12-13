@@ -8,7 +8,9 @@ import AdminRow from '@/Components/Admin/AdminRow.vue'
 import AdminCell from '@/Components/Admin/AdminCell.vue'
 import AdminStatusPill from '@/Components/Admin/AdminStatusPill.vue'
 import AdminActionButton from '@/Components/Admin/AdminActionButton.vue'
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import useAlert from '@/Composables/useAlert';
+import useConfirm from '@/Composables/useConfirm';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 
@@ -39,7 +41,9 @@ const columns = [
 ]
 
 const retryForm = useForm({})
-const liftForm = useForm({})
+const liftForm = useForm({ reason: '' })
+// SCRUM-513: both actions are confirmed; lifting a suspension needs a reason (kept on the organisation).
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
 function formatMoney(minorUnitsAmount, currency) {
     if (minorUnitsAmount == null || !currency) return '--'
@@ -51,21 +55,43 @@ function formatDate(value) {
     return value ? new Date(value).toLocaleDateString() : '--'
 }
 
-function retrySettlement(invoiceId) {
-    retryForm.post(route('admin.organization_invoices.retry_settlement', { organizationInvoiceId: invoiceId }), {
-        onSuccess: () => setSuccessAlertData({ message: 'Settlement retry started.' }),
-        onError: (errors) => {
-            if (errors.alert) setFailedAlertData({ message: errors.alert })
-        },
+// Resolves with nothing on success, or the message to show in the dialog.
+function submit(form, url, done) {
+    return new Promise((resolve) => {
+        form.post(url, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setSuccessAlertData({ message: done })
+                resolve()
+            },
+            onError: (errors) => resolve(errors.reason ?? errors.alert ?? 'Something went wrong. Please try again.'),
+        })
     })
 }
 
-function liftSuspension(organizationId) {
-    liftForm.post(route('admin.organizations.lift_billing_suspension', { organizationId }), {
-        onSuccess: () => setSuccessAlertData({ message: 'Billing suspension lifted.' }),
-        onError: (errors) => {
-            if (errors.alert) setFailedAlertData({ message: errors.alert })
-        },
+function askRetrySettlement(organization) {
+    const invoice = organization.latestFailedInvoice
+
+    ask({
+        title: 'Retry this settlement?',
+        message: `A new charge of ${formatMoney(invoice.amount, invoice.currency)} is attempted on ${organization.name}'s payment method on file. Retrying doesn't lift a suspension.`,
+        confirmLabel: 'retry settlement',
+        variant: 'warning',
+    }, () => submit(retryForm, route('admin.organization_invoices.retry_settlement', { organizationInvoiceId: invoice.id }), 'Settlement retry started.'))
+}
+
+function askLiftSuspension(organization) {
+    ask({
+        title: 'Lift this billing suspension?',
+        message: `Members covered by ${organization.name}'s plan can use their sessions again straight away, even if its failed invoice is still unpaid.`,
+        confirmLabel: 'lift suspension',
+        variant: 'warning',
+        reason: 'required',
+        reasonLabel: 'Reason for lifting (kept on record)',
+    }, (reason) => {
+        liftForm.reason = reason
+
+        return submit(liftForm, route('admin.organizations.lift_billing_suspension', { organizationId: organization.id }), 'Billing suspension lifted.')
     })
 }
 
@@ -128,13 +154,13 @@ function searchFor(term) {
                                 tone="primary"
                                 :disabled="retryForm.processing"
                                 :aria-label="`Retry the failed settlement for ${organization.name}`"
-                                @click="retrySettlement(organization.latestFailedInvoice.id)"
+                                @click="askRetrySettlement(organization)"
                             >Retry settlement</AdminActionButton>
                             <AdminActionButton
                                 v-if="organization.billingSuspendedAt"
                                 :disabled="liftForm.processing"
                                 :aria-label="`Lift the billing suspension of ${organization.name}`"
-                                @click="liftSuspension(organization.id)"
+                                @click="askLiftSuspension(organization)"
                             >Lift suspension</AdminActionButton>
                         </AdminCell>
                     </AdminRow>
@@ -144,6 +170,8 @@ function searchFor(term) {
             </div>
         </div>
     </div>
+
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <Alert
         :show="alertData.show"

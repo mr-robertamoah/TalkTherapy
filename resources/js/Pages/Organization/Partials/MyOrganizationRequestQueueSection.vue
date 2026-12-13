@@ -5,6 +5,8 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import CompensationCounterOfferModal from '@/Components/CompensationCounterOfferModal.vue';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import useConfirm from '@/Composables/useConfirm';
 import useEnums from '@/Composables/useEnums';
 
 const props = defineProps({
@@ -90,9 +92,29 @@ function removeFromQueue(requestId) {
     requests.value = requests.value.filter((r) => r.id !== requestId)
 }
 
-async function respond(request, response) {
+// SCRUM-513: rejecting is confirmed first. An invitation may carry a reason (the organisation sees it).
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
+const REJECT_REASON = {
+    [RequestTypeEnum.organizationCounsellorInvite]: 'optional',
+}
+
+function askReject(request) {
+    const reason = REJECT_REASON[request.type] ?? 'none'
+
+    ask({
+        title: `Reject this ${(TYPE_LABELS[request.type] ?? 'request').toLowerCase()}?`,
+        message: reason === 'none'
+            ? `${partyLabel(request.from)} is told it was rejected, and it can't be answered again.`
+            : `${partyLabel(request.from)} is told it was rejected, with your reason, and it can't be answered again.`,
+        confirmLabel: 'reject',
+        reason,
+        reasonLabel: reason === 'required' ? 'Reason -- they will see it' : 'Reason (optional) -- they will see it',
+    }, (text) => respond(request, 'rejected', text))
+}
+
+async function respond(request, response, reason = null) {
     respondingId.value = request.id
-    await axios.post(route('requests.respond', { requestId: request.id }), { response })
+    await axios.post(route('requests.respond', { requestId: request.id }), reason ? { response, reason } : { response })
         .then(() => {
             emit('alert', { type: 'success', message: `Request ${response}.` })
             removeFromQueue(request.id)
@@ -151,7 +173,7 @@ function counterOfferSent() {
 
                     <div v-if="isActionable(request)" class="flex items-center justify-end space-x-2 mt-3">
                         <PrimaryButton :disabled="respondingId === request.id" @click="() => respond(request, 'accepted')">accept</PrimaryButton>
-                        <DangerButton :disabled="respondingId === request.id" @click="() => respond(request, 'rejected')">reject</DangerButton>
+                        <DangerButton :disabled="respondingId === request.id" @click="() => askReject(request)">reject</DangerButton>
                         <SecondaryButton v-if="isCompensationChange(request)" @click="() => openCounterOffer(request)">counter-offer</SecondaryButton>
                     </div>
                 </div>
@@ -164,6 +186,8 @@ function counterOfferSent() {
             </div>
         </div>
     </div>
+
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <CompensationCounterOfferModal
         :request="counterOfferRequest"

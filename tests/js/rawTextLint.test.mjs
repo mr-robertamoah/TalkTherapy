@@ -152,6 +152,8 @@ export const ENFORCED = [
     // SCRUM-512: the shared button base and the warning variant (text-free).
     'resources/js/Components/BaseButton.vue',
     'resources/js/Components/WarningButton.vue',
+    // SCRUM-513: the shared confirmation dialog (ui.confirm.*; callers pass the rest).
+    'resources/js/Components/ConfirmDialog.vue',
 ]
 
 export function rawText(vueSource) {

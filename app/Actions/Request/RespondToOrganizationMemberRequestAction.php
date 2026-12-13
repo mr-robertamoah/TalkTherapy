@@ -55,7 +55,7 @@ class RespondToOrganizationMemberRequestAction extends Action
                 }
             }
 
-            $request->update(['status' => $status]);
+            $request->update(['status' => $status, ...$request->rejectionReasonAttributes($status, $requestResponseDTO->reason)]);
 
             $request = $request->refresh();
 
