@@ -181,8 +181,8 @@ function days(iso) {
 </script>
 
 <template>
-    <section aria-labelledby="check-ins-title" class="bg-white shadow-sm border border-gray-200 rounded-lg p-6 text-sm text-gray-700">
-        <h2 id="check-ins-title" ref="heading" tabindex="-1" class="text-lg font-semibold text-gray-900 focus:outline-none">Check-ins</h2>
+    <section aria-labelledby="check-ins-title" class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 sm:p-6 text-sm text-gray-700 min-w-0 break-words">
+        <h2 id="check-ins-title" ref="heading" tabindex="-1" class="text-lg font-medium text-gray-900 focus:outline-none">Check-ins</h2>
         <p class="mt-1 text-gray-600">
             Short, standard questionnaires about the last two weeks. They help track how things change -- they are not a
             diagnosis.
@@ -197,9 +197,9 @@ function days(iso) {
 
             <!-- The counsellor sends one. -->
             <form v-if="isCounsellor && canSend" class="mt-3 flex flex-wrap items-end gap-3" @submit.prevent="send">
-                <div>
+                <div class="min-w-0 max-w-full">
                     <label for="check-in-measure" class="block text-xs font-medium text-gray-700">Questionnaire</label>
-                    <select id="check-in-measure" v-model="sendMeasure" class="mt-1 rounded-md border-gray-300 text-sm">
+                    <select id="check-in-measure" v-model="sendMeasure" class="mt-1 block w-full max-w-full rounded-md border-gray-300 text-sm">
                         <option v-for="m in measures" :key="m.key" :value="m.key">{{ m.title }}</option>
                     </select>
                 </div>
@@ -220,8 +220,8 @@ function days(iso) {
             </div>
 
             <!-- Over time. -->
-            <div v-if="charts.length" class="mt-6 grid gap-6 sm:grid-cols-2">
-                <div v-for="chart in charts" :key="chart.measure.key">
+            <div v-if="charts.length" class="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
+                <div v-for="chart in charts" :key="chart.measure.key" class="min-w-0">
                     <h3 class="font-semibold text-gray-900">{{ chart.measure.title }} over time</h3>
                     <OutcomeScoreChart class="mt-2" :measure="chart.measure" :points="chart.points" />
                 </div>

@@ -1,9 +1,6 @@
 <template>
-  <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
-    <div class="p-6 overflow-hidden shadow-sm sm:rounded-lg my-8 bg-slate-200">
-      <div class="text-gray-600 font-semibold tracking-wide text-center mb-4">
-        Discussions
-      </div>
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+    <PageSection title="Discussions">
       <div
         v-if="loader.show && loader.type == 'discussions'"
         class="text-center text-sm w-full my-4 text-green-600 bg-green-200"
@@ -11,7 +8,7 @@
         getting discussions
       </div>
       <div
-        class="flex space-x-3 justify-start items-center p-2 overflow-hidden overflow-x-auto w-full"
+        class="flex gap-3 items-stretch overflow-x-auto w-full pb-2"
       >
         <template v-if="discussions.data?.length">
           <DiscussionBadge
@@ -22,7 +19,7 @@
             :show-actions="$page.props.auth.user?.id == item.addedby?.userId"
             @onUpdate="(data) => $emit('on-update', data, idx)"
             @onDelete="(data) => $emit('on-delete', data, idx)"
-            class="w-[60%] shrink-0 bg-slate-200 rounded"
+            class="w-[85%] sm:w-[60%] shrink-0 border border-gray-200"
           />
 
           <div
@@ -34,15 +31,16 @@
             ...
           </div>
         </template>
-        <div v-else class="text-sm text-center text-gray-600 my-2">
+        <div v-else class="text-sm text-gray-600">
           no discussions
         </div>
       </div>
-    </div>
+    </PageSection>
   </div>
 </template>
 
 <script setup>
+import PageSection from '@/Components/PageSection.vue'
 import DiscussionBadge from '@/Components/DiscussionBadge.vue'
 
 defineProps({

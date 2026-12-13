@@ -10,7 +10,7 @@ file doesn't affect it.
 
 | File | What it is |
 |---|---|
-| `Dockerfile` | Multi-stage build: `base` (PHP 8.2-fpm, bookworm, with the extensions), `vendor` (composer 2.8.12, `--no-dev`), `assets` (node 20, `npm ci` + `vite build`), `runtime`. |
+| `Dockerfile` | Multi-stage build: `base` (PHP 8.4-fpm, bookworm, with the extensions), `vendor` (composer 2.8.12, `--no-dev`), `assets` (node 22, `npm ci` + `vite build`), `runtime`. |
 | `run` | The entrypoint: role dispatch, the database wait, the `APP_KEY` check, storage checks, `artisan optimize`. |
 | `healthcheck` | The image's `HEALTHCHECK`, one check per role. |
 | `nginx/nginx.conf` | nginx for the web role. It's ported from `docker/nginx/default.conf` and talks to php-fpm on `127.0.0.1:9000`. |
@@ -20,8 +20,7 @@ file doesn't affect it.
 | `supervisor/web.conf`, `supervisor/worker.conf` | The supervisord programs for the web and worker roles. |
 | `supervisor/exit-on-fatal` | The supervisord event listener that stops the container when a program goes FATAL. |
 
-The image runs PHP 8.2, the dev version. 8.2's security support ends on 31 December 2026; upgrading the dev and
-production images together is SCRUM-507.
+The image runs PHP 8.4 and builds its assets with Node 22 LTS, the same versions as the dev stack and CI (SCRUM-507).
 
 ## Build
 
@@ -48,8 +47,8 @@ docker build -f docker/prod/Dockerfile -t talktherapy:$(git rev-parse HEAD) \
   .
 ```
 
-The build fails if a required argument is missing. Base images are pinned by tag: `php:8.2-fpm-bookworm`,
-`composer:2.8.12`, `node:20.19-bookworm-slim`. You can override each one with `--build-arg PHP_IMAGE=...` and so
+The build fails if a required argument is missing. Base images are pinned by tag: `php:8.4-fpm-bookworm`,
+`composer:2.8.12`, `node:22.24-bookworm-slim`. You can override each one with `--build-arg PHP_IMAGE=...` and so
 on, for example to pin a digest in CI.
 
 ## Run each role

@@ -96,8 +96,8 @@ function removeProfessionFromSelected() {
     <div v-bind="$attrs" class="overflow-hidden shadow-sm sm:rounded-lg my-8">
         <div class="p-6 text-gray-900">
             <div>
-                <div class="w-full text-justify capitalize mt-4 mb-1 text-lg font-medium text-gray-900">{{ t('profile.pickers.professions.title') }}</div>
-                <div class="text-sm text-justify text-gray-600 mb-4">
+                <div class="w-full capitalize mt-4 mb-1 text-lg font-medium text-gray-900">{{ t('profile.pickers.professions.title') }}</div>
+                <div class="text-sm text-gray-600 mb-4">
                     {{ t('profile.pickers.professions.intro') }} <em class="font-bold">{{ t('profile.pickers.professions.intro_bold') }}</em>
                 </div>
                 <div class="text-sm text-center capitalize mb-2 font-bold">{{ t('profile.pickers.select') }}</div>

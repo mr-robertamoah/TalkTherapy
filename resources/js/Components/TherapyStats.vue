@@ -1,6 +1,6 @@
 <template>
-  <div class="bg-white p-6 shrink-0 w-full" id="therapy_stats">
-    <div class="text-gray-600 tracking-wide font-semibold">Stats</div>
+  <Card as="section" class="w-full" id="therapy_stats">
+    <h2 class="text-lg font-medium text-gray-900">Stats</h2>
     <div class="my-4">
       <ActivityBadge
         :name="'total sessions'"
@@ -23,11 +23,12 @@
         class="my-2 mt-4"
       />
     </div>
-  </div>
+  </Card>
 </template>
 
 <script setup>
 import ActivityBadge from '@/Components/ActivityBadge.vue'
+import Card from '@/Components/Card.vue'
 
 defineProps({
   therapy: { default: null },

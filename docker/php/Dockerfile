@@ -1,4 +1,4 @@
-FROM php:8.2-fpm
+FROM php:8.4-fpm-bookworm
 
 # Install dependencies
 RUN apt-get update && apt-get install -y \
@@ -11,7 +11,7 @@ RUN apt-get update && apt-get install -y \
     && docker-php-ext-install pdo pdo_mysql mbstring exif pcntl bcmath sockets
 
 # Install Composer
-COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2.8.12 /usr/bin/composer /usr/bin/composer
 
 # The base image has no active php.ini, so memory_limit otherwise falls back to PHP's compiled
 # 128M default -- too low to run the full Pest suite without --parallel.

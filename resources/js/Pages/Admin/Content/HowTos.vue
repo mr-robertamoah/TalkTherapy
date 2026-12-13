@@ -3,6 +3,7 @@
 // keeps its own filters and "get more" paging over the api.how-tos API.
 import { Head } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
+import Card from '@/Components/Card.vue'
 import AdminHowTosComponent from '@/Components/AdminHowTosComponent.vue'
 
 defineOptions({ layout: AdminLayout })
@@ -18,8 +19,8 @@ defineOptions({ layout: AdminLayout })
             <p class="mt-2 text-sm text-gray-600">The guided tours shown on the app's pages. Create, edit or remove them here.</p>
         </div>
 
-        <div class="bg-white shadow-sm border border-gray-200 rounded-lg p-4 sm:p-6">
+        <Card>
             <AdminHowTosComponent :show="true" class="w-full" />
-        </div>
+        </Card>
     </div>
 </template>

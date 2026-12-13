@@ -433,7 +433,7 @@ function closeModal() {
     
     <AuthenticatedLayout>
         <div class="pt-4 pb-12">
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 relative">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 relative">
                 <div v-if="isCounsellor" class="absolute z-[1] top-0 right-2 sm:right-8 flex justify-end items-center p-2">
                     <ProfileEditButton
                         v-if="isCounsellor"
@@ -442,7 +442,7 @@ function closeModal() {
                     />
                     <div :class="`${computedClasses} p-2 cursor-none rounded font-semibold tracking-wide capitalize`">{{ accountStatuses[counsellorCreationStep - 1].name }}</div>
                 </div>
-                <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-b-xl relative pb-20">
+                <div class="bg-white overflow-hidden rounded-b-lg border border-gray-200 shadow-sm relative pb-20">
                     <div class="relative w-full h-[200px] sm:h-[250px] md:h-[300px]">
                         <img 
                             :src="counsellor?.cover ?? ''" 
@@ -463,15 +463,15 @@ function closeModal() {
                 </div>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-24 sm:mt-28 relative">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-24 sm:mt-28 relative">
                 <div v-if="isCounsellor" class="absolute z-[1] top-0 right-2 sm:right-8 flex justify-end items-center p-2">
                     <ProfileEditButton
                         class="mr-2"
                         @click="() => showModal('update main')"
                     />
                 </div>
-                <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl">
-                    <div class="p-8 text-center"
+                <div class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm">
+                    <div class="p-4 sm:p-6 text-center"
                         :class="{'pt-12': isCounsellor}"
                     >
                         <div class="text-2xl sm:text-3xl md:text-4xl font-bold text-gray-900 mb-2">{{ counsellor.name }}</div>
@@ -494,7 +494,7 @@ function closeModal() {
             </div>
 
             <!-- SCRUM-476: the counsellor's own recognitions and featuring consent. -->
-            <div v-if="isCounsellor && recognitions.length" class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8 relative">
+            <div v-if="isCounsellor && recognitions.length" class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8 relative">
                 <OwnRecognitionsCard
                     :recognitions="recognitions"
                     @done="(message) => setSuccessAlertData({ message })"
@@ -502,17 +502,16 @@ function closeModal() {
                 />
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8 relative">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8 relative">
                 <div v-if="isCounsellor" class="absolute z-[1] top-0 right-2 sm:right-8 flex justify-end items-center p-2">
                     <ProfileEditButton
                         class="mr-2"
                         @click="() => showModal('update main')"
                     />
                 </div>
-                <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl">
-                    <div class="p-8">
-                        <div class="text-xl font-bold text-gray-900 mb-2">{{ t('counsellors.profile.about.title') }}</div>
-                        <div class="w-12 h-1 bg-blue-600 mb-4"></div>
+                <div class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm">
+                    <div class="p-4 sm:p-6">
+                        <div class="text-lg font-medium text-gray-900 mb-4">{{ t('counsellors.profile.about.title') }}</div>
                         <div class="text-sm text-gray-600 mb-6">
                             {{ isCounsellor ? t('counsellors.profile.about.intro_own') : t('counsellors.profile.about.intro') }}
                         </div>
@@ -528,17 +527,16 @@ function closeModal() {
                 </div>
             </div>
                 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8 relative">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8 relative">
                 <div v-if="isCounsellor" class="absolute z-[1] top-0 right-2 sm:right-8 flex justify-end items-center p-2">
                     <ProfileEditButton
                         class="mr-2"
                         @click="() => showModal('update pricing')"
                     />
                 </div>
-                <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl relative">
-                    <div class="p-8">
-                        <div class="text-xl font-bold text-gray-900 mb-2">{{ t('counsellors.profile.pricing.title') }}</div>
-                        <div class="w-12 h-1 bg-blue-600 mb-4"></div>
+                <div class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm relative">
+                    <div class="p-4 sm:p-6">
+                        <div class="text-lg font-medium text-gray-900 mb-4">{{ t('counsellors.profile.pricing.title') }}</div>
                         <div class="text-sm text-gray-600 mb-6">
                             {{
                                 isCounsellor
@@ -567,8 +565,8 @@ function closeModal() {
                 </div>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8 relative">
-                <div class="p-4 sm:p-8 bg-white shadow sm:rounded-lg">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8 relative">
+                <div class="p-4 sm:p-6 bg-white rounded-lg border border-gray-200 shadow-sm">
                     <TestimonialSection
                         class="max-w-xl"
                         :addedby="counsellor"
@@ -578,17 +576,16 @@ function closeModal() {
                 </div>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8 relative">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8 relative">
                 <div v-if="isCounsellor" class="absolute z-[1] top-0 right-2 sm:right-8 flex justify-end items-center p-2">
                     <ProfileEditButton
                         class="mr-2"
                         @click="() => showModal('update contact')"
                     />
                 </div>
-                <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl relative">
-                    <div class="p-8">
-                        <div class="text-xl font-bold text-gray-900 mb-2">{{ t('counsellors.profile.contact.title') }}</div>
-                        <div class="w-12 h-1 bg-blue-600 mb-6"></div>
+                <div class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm relative">
+                    <div class="p-4 sm:p-6">
+                        <div class="text-lg font-medium text-gray-900 mb-4">{{ t('counsellors.profile.contact.title') }}</div>
                         
                         <div v-if="hasContact" class="space-y-6">
                             <div v-if="counsellor.phone" class="flex items-center space-x-4 p-4 bg-gray-50 rounded-lg">
@@ -628,17 +625,16 @@ function closeModal() {
                 </div>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8 relative">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8 relative">
                 <div v-if="isCounsellor" class="absolute z-[1] top-0 right-2 sm:right-8 flex justify-end items-center p-2">
                     <ProfileEditButton
                         class="mr-2"
                         @click="() => showModal('update preferences')"
                     />
                 </div>
-                <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl relative">
-                    <div class="p-8">
-                        <div class="text-xl font-bold text-gray-900 mb-2">{{ t('counsellors.profile.preferences.title') }}</div>
-                        <div class="w-12 h-1 bg-blue-600 mb-4"></div>
+                <div class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm relative">
+                    <div class="p-4 sm:p-6">
+                        <div class="text-lg font-medium text-gray-900 mb-4">{{ t('counsellors.profile.preferences.title') }}</div>
                         <div class="text-sm text-gray-600 mb-8">
                             {{ 
                                 isCounsellor
@@ -704,9 +700,9 @@ function closeModal() {
                 </div>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8">
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                    <div class="p-6">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8">
+                <div class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm">
+                    <div class="p-4 sm:p-6">
                         <div class="capitalize text-lg font-medium text-gray-900">{{ t('counsellors.profile.account_status.title') }}</div>
                         <div
                             class="mt-1 text-sm text-gray-600"
@@ -737,11 +733,10 @@ function closeModal() {
                 </div>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8">
-                <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl">
-                    <div class="p-8">
-                        <div class="text-xl font-bold text-gray-900 mb-2">{{ t('counsellors.profile.activities.title') }}</div>
-                        <div class="w-12 h-1 bg-blue-600 mb-4"></div>
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8">
+                <div class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm">
+                    <div class="p-4 sm:p-6">
+                        <div class="text-lg font-medium text-gray-900 mb-4">{{ t('counsellors.profile.activities.title') }}</div>
                         <div class="text-sm text-gray-600 mb-8">
                             {{ 
                                 isCounsellor
@@ -813,9 +808,9 @@ function closeModal() {
 
             <!-- SCRUM-51: share the profile -- its counsellor always sees this (and why not, until they can);
                  visitors only while it's shareable. -->
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8" v-if="isCounsellor || shareable">
-                <section class="bg-white overflow-hidden shadow-sm sm:rounded-lg" aria-labelledby="share-profile-title">
-                    <div class="p-6 text-gray-900">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8" v-if="isCounsellor || shareable">
+                <section class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm" aria-labelledby="share-profile-title">
+                    <div class="p-4 sm:p-6 text-gray-900">
                         <h3 id="share-profile-title" class="text-lg font-medium text-gray-900">{{ isCounsellor ? t('counsellors.profile.share.title_own') : t('counsellors.profile.share.title') }}</h3>
                         <template v-if="shareable">
                             <p class="mt-1 mb-4 text-sm text-gray-600">
@@ -835,9 +830,9 @@ function closeModal() {
                 </section>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8" v-if="!isCounsellor">
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                    <div class="p-6 text-gray-900">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8" v-if="!isCounsellor">
+                <div class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm">
+                    <div class="p-4 sm:p-6 text-gray-900">
                         <div class="capitalize text-lg font-medium text-gray-900">{{ t('counsellors.profile.therapy.title') }}</div>
                         <div v-if="counsellorUnavailable" class="mt-1 text-sm text-gray-600">
                             {{ t('counsellors.profile.therapy.unavailable') }}
@@ -858,9 +853,9 @@ function closeModal() {
                 </div>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8" v-if="isCounsellor">
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                    <div class="p-6 text-gray-900">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8" v-if="isCounsellor">
+                <div class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm">
+                    <div class="p-4 sm:p-6 text-gray-900">
                         <div class="flex justify-between items-center">
                             <div class="capitalize text-lg font-medium text-gray-900">{{ t('counsellors.profile.payouts.title') }}</div>
                             <ProfileEditButton @click="() => showModal('update payout destination')" />
@@ -955,9 +950,9 @@ function closeModal() {
                 </div>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-8" v-if="isCounsellor">
-                <div class="bg-red-300 overflow-hidden shadow-sm sm:rounded-lg">
-                    <div class="p-6 text-gray-900">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8" v-if="isCounsellor">
+                <div class="bg-red-300 overflow-hidden rounded-lg border border-red-400 shadow-sm">
+                    <div class="p-4 sm:p-6 text-gray-900">
                         <div class="capitalize text-lg font-medium text-gray-900">{{ t('counsellors.profile.delete.title') }}</div>
                         <div class="mt-1 text-sm text-red-600">
                             {{ t('counsellors.profile.delete.intro') }}
@@ -971,9 +966,9 @@ function closeModal() {
                 </div>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto sm:px-6 lg:px-8 mt-12">
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                    <div class="p-6 text-gray-900 text-center text-sm">
+            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-12">
+                <div class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm">
+                    <div class="p-4 sm:p-6 text-gray-900 text-center text-sm">
                         {{ 
                             isCounsellor
                                 ? t('counsellors.profile.farewell_own')
@@ -997,7 +992,6 @@ function closeModal() {
                 <CounsellorCreationSteps
                     class="mt-8 p-2"
                     :current-step="2"
-                    :light="false"
                 />
 
                 <div class="text-gray-600 font-semibold mt-6">{{ t('counsellors.profile.verify.requirements') }}</div>

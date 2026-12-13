@@ -153,7 +153,6 @@ function clickedBecome() {
                 <CounsellorCreationSteps
                     class="mt-8"
                     :current-step="1"
-                    :light="false"
                 />
 
                 <div class="relative">

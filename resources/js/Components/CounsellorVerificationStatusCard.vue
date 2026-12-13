@@ -48,7 +48,7 @@ const canRequest = computed(() => props.verification.mayRequest && !props.verifi
 </script>
 
 <template>
-    <div class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+    <div class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm sm:p-6">
         <div class="flex flex-wrap items-center gap-2">
             <div class="text-sm font-semibold text-gray-900">{{ t('counsellors.verification.own.title') }}</div>
             <CounsellorVerificationBadge :verification="verification" />

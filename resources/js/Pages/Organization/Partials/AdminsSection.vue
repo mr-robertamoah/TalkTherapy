@@ -125,12 +125,11 @@ async function remove(admin) {
 </script>
 
 <template>
-    <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl">
-        <div class="p-6 sm:p-8">
-            <div class="flex items-center justify-between mb-4">
+    <div class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm">
+        <div class="p-4 sm:p-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <div>
-                    <div class="text-xl font-bold text-gray-900">Admins</div>
-                    <div class="w-12 h-1 bg-blue-600 mt-2"></div>
+                    <div class="text-lg font-medium text-gray-900">Admins</div>
                 </div>
                 <PrimaryButton v-if="isOwner" @click="() => showInviteModal = true">add admin</PrimaryButton>
             </div>

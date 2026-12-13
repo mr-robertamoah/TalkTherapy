@@ -425,7 +425,7 @@ function closeModal() {
                         class="p-4 rounded bg-gray-200 my-4 shadow-sm min-h-[100px]"
                     >
                         <div
-                            class="w-full text-justify capitalize mt-4 mb-1 text-lg font-medium text-gray-600"
+                            class="w-full capitalize mt-4 mb-1 text-lg font-medium text-gray-600"
                         >
                             Counsellor Search
                         </div>

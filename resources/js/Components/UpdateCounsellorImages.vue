@@ -94,7 +94,7 @@ function resetUpdateData() {
                 >
                     <div class="w-full mx-auto max-w-[700px] bg-gray-200 sm:rounded-lg p-6 space-y-6">
                         <div>
-                            <div class="w-full text-justify capitalize mb-2 text-lg font-medium text-gray-900">{{ t('counsellors.edit.images.cover_title') }}</div>
+                            <div class="w-full capitalize mb-2 text-lg font-medium text-gray-900">{{ t('counsellors.edit.images.cover_title') }}</div>
                             <div class="w-full h-[200px] sm:h-[250px] md:h-[300px]">
                                 <ImageUploadField
                                     v-model="updateForm.cover"
@@ -111,7 +111,7 @@ function resetUpdateData() {
                         </div>
 
                         <div>
-                            <div class="w-full text-justify capitalize mb-2 text-lg font-medium text-gray-900">{{ t('counsellors.edit.images.avatar_title') }}</div>
+                            <div class="w-full capitalize mb-2 text-lg font-medium text-gray-900">{{ t('counsellors.edit.images.avatar_title') }}</div>
                             <ImageUploadField
                                 v-model="updateForm.avatar"
                                 v-model:removed="updateForm.deleteAvatar"

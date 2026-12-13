@@ -36,7 +36,7 @@ async function loadMore() {
 </script>
 
 <template>
-    <section class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm sm:p-5" aria-labelledby="open-to-offers">
+    <section class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm sm:p-6" aria-labelledby="open-to-offers">
         <div class="flex items-baseline justify-between gap-2">
             <h3 id="open-to-offers" class="text-base font-semibold text-gray-900">{{ t('offers.list.title') }}</h3>
             <span v-if="section.total" class="text-sm text-gray-600">{{ tChoice('offers.list.count', section.total, { count: section.total }) }}</span>

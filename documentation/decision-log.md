@@ -17401,3 +17401,77 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   still there to take focus back on Cancel.
 - **Not changed:** "delete for me" on a message (hides it for the viewer only), "abandon discussion" in
   `DiscussionModal`, and the therapy delete dialog (already a two-step confirmation) -- not in the ticket's list.
+
+## SCRUM-510 / SCRUM-512 -- one Modal, button variants, accessible alerts, the Requests badge (2026-12-13)
+
+- **The Requests badge's count is its own JSON route, not an Inertia prop.** `GET /api/requests/pending-count`
+  (`requests.pending_count`) is fetched by `AuthenticatedLayout` once a page is up, and again (debounced) when the
+  list may have changed. This follows the admin badges (SCRUM-387/410): no page waits on a count, and a partial
+  reload never reruns a page's controller for it. It counts only the pending requests waiting on the person's
+  answer, not the whole Pending tab (which also lists the ones they sent).
+- **MiniModal is kept as a thin alias** of `Modal` (padded body, `size="sm"` unless one is given) rather than deleted.
+  Its ~45 call sites stay small; new code should use `<Modal size="sm" padded>`. Modal's legacy `maxWidth`,
+  `labelledby`, `label` and `classes` were dropped once no caller used them; every dialog now passes `title` (or the
+  `#title` slot).
+- **Error alerts stay until dismissed** (role="alert"); success/info alerts are polite statuses that still hide
+  themselves. Alerts share one stack so lingering errors sit one under another, and an Alert's box is marked
+  `data-trap-include` so a keyboard user can reach its close button while a dialog holds focus.
+- **dobChange visibility comes only through live guardianship** (security review). `RequestService::visibleTo()` no
+  longer lists a dobChange through its `to`: a guardian removed after it was sent kept seeing a minor's date of
+  birth. A ward's guardians see it through the live ward branch, administrators through their own queue (no-guardian
+  requests), and the ward through `from`.
+
+## SCRUM-507 -- PHP 8.4 and Node 22 LTS across dev, prod and CI (2026-12-13)
+
+- **Problem.** PHP 8.2's security support ends on 31 December 2026, and Node 20 reached end of life in April 2026.
+  The dev image, the production image (SCRUM-505) and CI all ran 8.2 / Node 20.
+- **Decision: PHP 8.4, not 8.3.** `composer why-not php 8.4.0` inside the new image reports nothing blocking, and
+  `composer check-platform-reqs` passes against the locked vendor set. 8.4 is supported until the end of 2028, a year
+  longer than 8.3. One version everywhere: `docker/php/Dockerfile` and `docker/prod/Dockerfile` (both
+  `php:8.4-fpm-bookworm`; prod needs bookworm for its pinned `libicu72` etc.) and every `setup-php` job in
+  `ci.yml`. `main.yml` (the EC2 deploy) installs nothing itself, so it is unchanged.
+- **Node 22 LTS.** `node:22.24-bookworm-slim` in the prod `assets` stage, `node:22.24` for the dev `vite` service, and
+  `node-version: '22'` in CI.
+- **`composer.json` requires `"php": "^8.4"`, with `config.platform.php` = 8.4.0** (devops review). The lock was
+  re-hashed with `composer update --lock`; no package versions changed. `testing` and `main` have never been promoted
+  from `develop`, and we're moving away from AWS; the EC2 path (`scripts/deploy.sh`, run by `main.yml`) only runs on
+  `main`. **That host must be on PHP 8.4+ before any promotion to `main`**, or `composer install` there fails.
+- **`package.json` `engines.node` is `>=22`**, and the dev `vite` service is pinned to `node:22.24`, the prod minor.
+- **Dev image pinned to bookworm (`php:8.4-fpm-bookworm`), composer pinned to `composer:2.8.12`** (devops review).
+  The unpinned `php:8.4-fpm` resolves to Debian trixie, whose MariaDB 11.8 client enforces TLS verification and can't
+  connect to the dev MySQL's self-signed certificate (the entrypoint's migrate/seed and `mysql -h db` break). Same
+  base and composer as the prod image.
+- **Follow-up:** `composer audit` reports 77 advisories; recommended as a separate ticket (not part of this upgrade).
+- **Verified:** the full Pest suite on the 8.4 dev image (no PHP deprecation output); the prod image builds, runs PHP
+  8.4.28 with the same extension set, `nginx -t`, `route:list`, `view:cache`; `vite build` on Node 22. Pint reports
+  the same pre-existing whole-repo findings on 8.2 and 8.4 (CI lints changed files only; no PHP file changed here).
+- **Rollout.** Existing dev stacks keep the old image until rebuilt:
+  `docker compose build php queue reverb && docker compose up -d --force-recreate php queue reverb`, and
+  `docker compose pull vite && docker compose up -d --force-recreate --renew-anon-volumes vite`.
+
+## SCRUM-511 (UI-2) -- one page background, shared Card and PageSection, phone gutter (2026-12-13)
+
+- **The page background stays `bg-stone-100`**, the one `AuthenticatedLayout` already paints (the ticket allowed
+  "bg-gray-50 or whatever the main layout uses"). Pages that painted their own (`Profile/Show`, `Profile/YourData`,
+  `Profile/Journal`: `bg-gray-50 min-h-screen`) no longer do, so every signed-in page shows the layout's.
+- **One section-title style: `text-lg font-medium text-gray-900`.** It is what the Breeze profile partials (13 of
+  them) already used; the therapy page's centred grey `tracking-wide` titles and the organisation sections'
+  `text-xl font-bold` plus blue accent bar now match it. Page headings (`text-2xl font-bold` with the blue bar on admin
+  and organisation pages) are page titles, not section titles, and were left alone.
+- **Card vs. class-only.** Pages and presentational components now render `Card`/`PageSection`. Components with
+  actions that SCRUM-513 (confirmation dialogs) is editing in parallel -- the organisation section partials,
+  `TherapyActions`, `TherapyLinksPanel`, `TherapyPaymentDetails`, `VideoConsentPanel`, `SessionScheduleProposalSection`,
+  the check-ins, safety-flag, recordings and offers panels -- got the same classes (`bg-white rounded-lg border
+  border-gray-200 shadow-sm p-4 sm:p-6`) on their existing root instead, to keep the two branches from conflicting.
+  Those roots are swapped to `<Card>` in this same PR, once SCRUM-513 has merged into the integration branch.
+  `Profile/Counsellor/Show` is classes-only for the same reason (SCRUM-513 edits its withdraw flow).
+- **Review round.** PageSection gained `level` (the counsellor dashboard's sections are h3 under the page's h2) and
+  `padded`, and only names itself with `aria-labelledby` when it renders a landmark (section/article/aside). The
+  dead `light`/`dark` props (CounsellorCreationSteps, ImageUploadField) went with the dark gradients they served. The
+  sticky therapy tab bar's wrapper is painted `bg-stone-100` (SCRUM-515 replaces those tabs); TherapyInformation now
+  has one root, which replaces BaseTherapyLayout's wrapper and keeps the bar sticking only over the tab content.
+- **`text-justify` is gone app-wide**, not only on the listed pages (AC3 says to grep and remove it).
+- **Gradient exceptions left in place** (none are in a file this ticket touched): the guest `About`/`Welcome` pages'
+  marketing hero and gradient text, `FeatureComponent`, and the counsellor cover-photo placeholder and the dark
+  legibility scrim over cover photos (`CounsellorCard`, `Profile/Counsellor/Show`) -- the frontend-design skill keeps
+  such scrims.

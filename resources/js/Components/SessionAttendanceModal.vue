@@ -1,9 +1,9 @@
 <template>
-    <Modal :show="show" max-width="lg" @close="emits('close')">
+    <Modal :show="show" size="md" @close="emits('close')">
         <template #title>
             <span ref="heading" tabindex="-1" class="focus:outline-none">Attendance</span>
         </template>
-        <!-- QA: Modal's panel has no padding of its own (MiniModal's has p-6). -->
+        <!-- Modal's body is unpadded unless `padded` (MiniModal pads it): this one pads its own. -->
         <div class="relative p-6">
             <p class="text-sm text-gray-600">{{ session?.name }}</p>
 

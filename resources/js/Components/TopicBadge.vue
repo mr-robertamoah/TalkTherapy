@@ -4,7 +4,7 @@
         <div class="capitalize text-gray-600 text-sm sm:text-base text-center font-bold tracking-wide px-2">
             {{ topic.name }}
         </div>
-        <div class="text-gray-600 text-sm my-2 p-2 px-4 text-justify" v-if="topic.description">
+        <div class="text-gray-600 text-sm my-2 p-2 px-4" v-if="topic.description">
             <span>{{ showMore ? topic.description : (topic.description.length > 100 ? topic.description.slice(0, 100) + '...' : topic.description) }}</span>
             <button
                 @click.stop="toggleShowMore"

@@ -81,11 +81,10 @@ defineExpose({ reload })
 </script>
 
 <template>
-    <section class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl" aria-labelledby="pending-applications-title">
-        <div class="p-6 sm:p-8">
+    <section class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm" aria-labelledby="pending-applications-title">
+        <div class="p-4 sm:p-6">
             <div class="mb-4">
-                <h3 id="pending-applications-title" class="text-xl font-bold text-gray-900">Pending applications</h3>
-                <div class="w-12 h-1 bg-blue-600 mt-2"></div>
+                <h3 id="pending-applications-title" class="text-lg font-medium text-gray-900">Pending applications</h3>
                 <p class="text-sm text-gray-600 mt-2">
                     Organizations you've asked to join. You'll be notified when an admin responds.
                 </p>

@@ -192,7 +192,7 @@ function searchFor(term) {
 
             <section aria-labelledby="failed-refunds-heading" class="space-y-4">
                 <div>
-                    <h2 id="failed-refunds-heading" class="text-lg font-semibold text-gray-900">Failed refunds</h2>
+                    <h2 id="failed-refunds-heading" class="text-lg font-medium text-gray-900">Failed refunds</h2>
                     <p class="mt-1 text-sm text-gray-600">
                         Approved refunds the payment provider could not complete. Nothing retries these automatically --
                         follow each one up with the client and the provider.

@@ -42,8 +42,8 @@ async function payNow() {
 </script>
 
 <template>
-  <div v-if="payableId" class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
-    <div class="p-6 bg-blue-50 border border-blue-200 rounded-lg text-center">
+  <div v-if="payableId" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4">
+    <div class="p-4 sm:p-6 bg-blue-50 border border-blue-200 rounded-lg text-center">
       <div class="text-blue-900 font-semibold mb-1">Payment required to continue</div>
       <div class="text-sm text-blue-800 mb-4">{{ message || (payableType === 'group' ? 'This group requires payment before you can continue.' : 'This therapy requires payment before you can continue.') }}</div>
       <PrimaryButton :disabled="initiating" @click="payNow">{{ initiating ? 'redirecting…' : 'pay now' }}</PrimaryButton>

@@ -55,6 +55,9 @@ export const ENFORCED = [
     'resources/js/Components/StyledLink.vue',
     'resources/js/Components/Modal.vue',
     'resources/js/Components/MiniModal.vue',
+    // SCRUM-511: the shared card and titled page section (text-free).
+    'resources/js/Components/Card.vue',
+    'resources/js/Components/PageSection.vue',
     'resources/js/Components/FormLoader.vue',
     'resources/js/Components/PrimaryButton.vue',
     'resources/js/Components/SecondaryButton.vue',
@@ -154,6 +157,7 @@ export const ENFORCED = [
     'resources/js/Components/WarningButton.vue',
     // SCRUM-513: the shared confirmation dialog (ui.confirm.*; callers pass the rest).
     'resources/js/Components/ConfirmDialog.vue',
+    'resources/js/Components/NavCountBadge.vue',
 ]
 
 export function rawText(vueSource) {

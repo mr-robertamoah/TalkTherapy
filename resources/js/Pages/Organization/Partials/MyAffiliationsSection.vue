@@ -61,11 +61,10 @@ defineExpose({ reload })
 </script>
 
 <template>
-    <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl">
-        <div class="p-6 sm:p-8">
+    <div class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm">
+        <div class="p-4 sm:p-6">
             <div class="mb-4">
-                <div class="text-xl font-bold text-gray-900">My Organizations</div>
-                <div class="w-12 h-1 bg-blue-600 mt-2"></div>
+                <div class="text-lg font-medium text-gray-900">My Organizations</div>
             </div>
 
             <div v-if="!affiliations.length" class="text-center py-8 text-gray-500">You're not affiliated with any organization yet.</div>

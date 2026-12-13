@@ -1,5 +1,6 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import Card from '@/Components/Card.vue';
 import Pagination from '@/Components/Pagination.vue';
 import CommissionFreeNotice from '@/Components/CommissionFreeNotice.vue';
 import FeeWaivedBadge from '@/Components/FeeWaivedBadge.vue';
@@ -95,8 +96,8 @@ function invoiceStatusClass(status) {
     <Head title="Billing Reconciliation" />
 
     <AuthenticatedLayout>
-        <div class="my-8 w-full sm:w-[90%] md:w-[75%] mx-auto space-y-8">
-            <div class="flex items-center justify-between">
+        <div class="my-8 w-full sm:w-[90%] md:w-[75%] mx-auto px-4 sm:px-0 space-y-8">
+            <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
                     <div class="text-2xl font-bold text-gray-900">{{ organization.name }} &mdash; Billing Reconciliation</div>
                     <div class="w-16 h-1 bg-blue-600 mt-2"></div>
@@ -115,7 +116,7 @@ function invoiceStatusClass(status) {
             <CommissionFreeNotice :notice="commissionFreeNotice" />
 
             <!-- Pay-Per-Use Financed Transactions -->
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
+            <Card>
                 <div class="text-lg font-medium text-gray-900">Financed Sessions (Pay-Per-Use)</div>
                 <div class="mt-1 text-sm text-gray-600">Every session/therapy this organization has directly charged its payment instrument for.</div>
 
@@ -163,10 +164,10 @@ function invoiceStatusClass(status) {
 
                     <Pagination :meta="transactions.meta" @navigate="goToTransactionsPage" />
                 </div>
-            </div>
+            </Card>
 
             <!-- Retainer Invoices -->
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
+            <Card>
                 <div class="text-lg font-medium text-gray-900">Retainer Invoices</div>
                 <div class="mt-1 text-sm text-gray-600">One row per settlement period. Expand a row to see the sessions it covers.</div>
 
@@ -233,7 +234,7 @@ function invoiceStatusClass(status) {
 
                     <Pagination :meta="invoices.meta" @navigate="goToInvoicesPage" />
                 </div>
-            </div>
+            </Card>
         </div>
     </AuthenticatedLayout>
 </template>

@@ -265,10 +265,10 @@ function closeModal() {
         <div class="select-none relative">
 
             <div class="p-4 w-full mt-2 mb-4">
-                <div v-if="computedMessage" class="mt-3 text-sm text-gray-600 text-justify">{{ computedMessage }}</div>
+                <div v-if="computedMessage" class="mt-3 text-sm text-gray-600">{{ computedMessage }}</div>
                 <div 
                     v-if="(!$page.props.auth.user?.isAdult || !$page.props.auth.user?.dob) && !$page.props.auth.user?.isWard"
-                    class="mt-3 text-sm text-gray-600 text-justify"
+                    class="mt-3 text-sm text-gray-600"
                 >You need to have at least one guardian before you can create a therapy since you are not an adult or have not set your date of birth.</div>
                 <hr>
             </div>

@@ -17,6 +17,7 @@ import TextInput from '@/Components/TextInput.vue';
 import useAlert from '@/Composables/useAlert';
 import useConfirm from '@/Composables/useConfirm';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
+import Card from '@/Components/Card.vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import { formatUtc, waiverStatusPill } from '@/Support/commissionFree.js';
 import { computed, reactive, ref, watch } from 'vue';
@@ -301,7 +302,7 @@ function statusTone(status) {
         <div class="my-8 w-full max-w-7xl mx-auto space-y-8 px-4">
 
             <!-- Platform Settings -->
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
+            <Card>
                 <div class="text-lg font-medium text-gray-900">Platform Settings</div>
                 <div class="mt-1 text-sm text-gray-600">
                     Controls used across every counsellor's earnings/payout calculation.
@@ -347,10 +348,10 @@ function statusTone(status) {
                         </div>
                     </form>
                 </div>
-            </div>
+            </Card>
 
             <!-- Commission-free periods (TT-7.10b/SCRUM-468) -->
-            <section aria-labelledby="fee-waivers-heading" class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
+            <Card as="section" aria-labelledby="fee-waivers-heading">
                 <h2 id="fee-waivers-heading" class="text-lg font-medium text-gray-900">Commission-free periods</h2>
                 <div class="mt-1 text-sm text-gray-600">
                     No platform fee is taken on payments made during a period, across the whole platform. Counsellors and
@@ -417,10 +418,10 @@ function statusTone(status) {
                         </AdminRow>
                     </AdminTable>
                 </div>
-            </section>
+            </Card>
 
             <!-- Trigger Payout -->
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
+            <Card>
                 <div class="text-lg font-medium text-gray-900">Trigger Payout</div>
                 <div class="mt-1 text-sm text-gray-600">
                     Select a counsellor to view their available balance and trigger a payout on their behalf.
@@ -477,7 +478,7 @@ function statusTone(status) {
                         </div>
                     </div>
                 </div>
-            </div>
+            </Card>
 
             <!-- Payout Audit History -->
             <section aria-labelledby="payout-history-heading" class="space-y-4">

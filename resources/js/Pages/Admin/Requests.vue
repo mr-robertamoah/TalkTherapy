@@ -8,6 +8,7 @@ import AdminSearchBox from '@/Components/Admin/AdminSearchBox.vue'
 import { searchPage } from '@/Composables/useAdminSearch'
 import { Head, router } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
+import Card from '@/Components/Card.vue'
 import Alert from '@/Components/Alert.vue'
 import Pagination from '@/Components/Pagination.vue'
 import RequestBadge from '@/Components/RequestBadge.vue'
@@ -102,7 +103,7 @@ function searchFor(term) {
         </div>
         <AdminSearchBox :model-value="search" label="Search by who sent it" :too-many="searchTooMany" @search="searchFor" />
 
-        <div class="bg-white shadow-sm border border-gray-200 rounded-lg p-4 flex flex-col sm:flex-row sm:items-end gap-4">
+        <Card class="flex flex-col sm:flex-row sm:items-end gap-4">
             <div>
                 <label for="request-type-filter" class="block text-sm font-medium text-gray-700">Type</label>
                 <select
@@ -132,7 +133,7 @@ function searchFor(term) {
                     >{{ filter.label }}</button>
                 </div>
             </fieldset>
-        </div>
+        </Card>
 
         <div class="space-y-4">
             <AdminTable :columns="columns" caption="Requests to resolve" :empty="requests.data.length === 0" empty-text="Nothing waiting here.">

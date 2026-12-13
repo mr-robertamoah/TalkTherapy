@@ -17,8 +17,8 @@ TalkTherapy is a Laravel and Vue.js-based platform that connects individuals wit
 
 ### Prerequisites
 
-- PHP 8.1+
-- Node.js 18+
+- PHP 8.4+ (`composer.json` requires `^8.4`; the Docker images and CI use 8.4)
+- Node.js 22 LTS
 - MySQL 8.0+
 - Docker & Docker Compose (recommended)
 
