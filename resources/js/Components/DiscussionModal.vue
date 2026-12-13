@@ -247,7 +247,7 @@
                   </div>
                 </template>
                 <div v-else class="h-10 flex justify-center items-center w-full">
-                  no links for counsellor discussions as at now.
+                  No links for counsellor discussions yet.
                 </div>
               </div>
             </div>
@@ -298,7 +298,6 @@
                 :use-minimal="true"
                 @click="
                   () => {
-                    console.log(counsellor);
                     selectedCounsellor = counsellor;
                   }
                 "
@@ -462,7 +461,7 @@
             </template>
             <div v-else class="w-full shrink">
               <div class="text-gray-600 text-sm p-2 align-middle w-full text-center">
-                <div>no sesssions</div>
+                <div>No sessions yet.</div>
               </div>
             </div>
           </div>
@@ -800,7 +799,6 @@ function listenToMessages() {
       });
     })
     .listen(".discussion.removecounsellor", (data) => {
-        console.log('removed', data)
         if (computedIsAddedby.value) return
 
         const counsellor = discussionCounsellors.value.data.find((c) => c.id == data.counsellorId)
@@ -830,7 +828,6 @@ async function getCounsellors() {
       })
     )
     .then((res) => {
-      console.log(res);
       if (counsellors.value.page == 1) counsellors.value.data = [];
 
       counsellors.value.data = [...counsellors.value.data, ...res.data.data];
@@ -838,7 +835,7 @@ async function getCounsellors() {
       updatePage(res, counsellors);
     })
     .catch((err) => {
-      console.log(err);
+      console.error(err);
     })
     .finally(() => {
       clearGetting();
@@ -850,11 +847,10 @@ async function clickedEndDiscussion() {
   await axios
     .post(route("api.discussions.end", props.discussion.id))
     .then((res) => {
-      console.log(res);
       emits("changeStatus", DiscussionStatusEnum.held);
     })
     .catch((err) => {
-      console.log(err);
+      console.error(err);
       goToLogin(err);
       setFailedAlertData({
         message: `Something unfortunate happened while ${loader.value.type}. Try again shortly.`,
@@ -871,11 +867,10 @@ async function clickedStartSession() {
   await axios
     .post(route("api.discussions.in_session", props.discussion.id))
     .then((res) => {
-      console.log(res);
       emits("changeStatus", DiscussionStatusEnum.inSession);
     })
     .catch((err) => {
-      console.log(err);
+      console.error(err);
       goToLogin(err);
       setFailedAlertData({
         message: `Something unfortunate happened while ${loader.value.type}. Try again shortly.`,
@@ -927,7 +922,6 @@ async function getSessions() {
       })
     )
     .then((res) => {
-      console.log(res);
 
       if (sessions.value.page == 1) sessions.value.data = [];
 
@@ -936,7 +930,7 @@ async function getSessions() {
       updatePage(res, sessions);
     })
     .catch((err) => {
-      console.log(err);
+      console.error(err);
       goToLogin(err);
 
       if (err.response?.data?.message) {
@@ -1021,7 +1015,6 @@ async function sendCounsellorRequest() {
       ...unref(requestData),
     })
     .then((res) => {
-      console.log(res);
 
       setSuccessAlertData({
         message: "The discussion request has been sent successfully.",
@@ -1031,7 +1024,7 @@ async function sendCounsellorRequest() {
       if (selectedCounsellor.value) selectedCounsellor.value = null;
     })
     .catch((err) => {
-      console.log(err);
+      console.error(err);
       goToLogin(err);
 
       if (err.response?.data?.message) {
@@ -1070,7 +1063,6 @@ async function removeCounsellor(c) {
       { counsellorId: deletedCounsellor.value.id }
     )
     .then((res) => {
-      console.log(res);
       
       setSuccessAlertData({
         message: "The counsellor has been removed from the discussion successfully.",
@@ -1086,7 +1078,7 @@ async function removeCounsellor(c) {
       deletedCounsellor.value = null;
     })
     .catch((err) => {
-      console.log(err);
+      console.error(err);
       goToLogin(err);
 
       if (err.response?.data?.message) {
@@ -1148,7 +1140,6 @@ async function getDiscussionCounsellors() {
       })
     )
     .then((res) => {
-      console.log(res);
 
       if (discussionCounsellors.value.page == 1) discussionCounsellors.value.data = [];
 
@@ -1161,7 +1152,7 @@ async function getDiscussionCounsellors() {
       updatePage(res, discussionCounsellors);
     })
     .catch((err) => {
-      console.log(err);
+      console.error(err);
       goToLogin(err);
 
       if (err.response?.data?.message) {
@@ -1202,7 +1193,6 @@ async function getSessionMessages() {
       })
     )
     .then(async (res) => {
-      console.log(res);
 
       if (messages[selectedSession.value?.id].page == 1)
         messages[selectedSession.value?.id].data = [];
@@ -1224,7 +1214,7 @@ async function getSessionMessages() {
       updateMessagesPage(res);
     })
     .catch((err) => {
-      console.log(err);
+      console.error(err);
 
       selectedSession.value = null;
 

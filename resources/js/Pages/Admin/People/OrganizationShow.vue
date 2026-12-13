@@ -15,6 +15,8 @@ import Alert from '@/Components/Alert.vue'
 import useAlert from '@/Composables/useAlert'
 import useConfirm, { failureMessage } from '@/Composables/useConfirm'
 import { refreshAdminBadges } from '@/Composables/useAdminBadges'
+// SCRUM-525: the shared formatting (Support/format.js), English as before -- administration stays English.
+import { formatDate as formatDay, formatMoneyOrDash as formatMoney, NO_VALUE } from '@/Support/format.js'
 
 defineOptions({ layout: AdminLayout })
 
@@ -36,15 +38,7 @@ function statusOf(request) {
     return statusLabels[request.status] ?? { label: (request.status ?? '').toLowerCase(), tone: 'gray' }
 }
 
-function formatDate(value) {
-    return value ? new Date(value).toLocaleDateString() : '--'
-}
-
-function formatMoney(minorUnitsAmount, currency) {
-    if (minorUnitsAmount == null || !currency) return '--'
-
-    return `${currency} ${(minorUnitsAmount / 100).toFixed(2)}`
-}
+const formatDate = (value) => formatDay(value) || NO_VALUE
 
 function personLabel(person) {
     if (!person) return '--'

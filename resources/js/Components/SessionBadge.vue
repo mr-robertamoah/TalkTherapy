@@ -7,7 +7,7 @@
             class="flex justify-start items-center overflow-hidden overflow-x-auto space-x-2"
             :class="{'pb-2': !session.status}"
         >
-            <div v-if="session.status" class="text-xs rounded text-white p-1" :class="getStatusColor(session.status)">{{ getReadableStatus(session.status) }}</div>
+            <div v-if="session.status" class="text-xs rounded text-white p-1" :class="getStatusColor(session.status)">{{ statusLabel(session.status) }}</div>
             <div v-if="session.createdAt" class="text-xs text-nowrap my-2 w-fit ml-auto mr-2 text-gray-600">{{ toDiffForHumans(session.createdAt) }}</div>
         </div>
         <div class="capitalize text-gray-600 text-sm sm:text-base text-center font-bold tracking-wide px-2">
@@ -19,7 +19,7 @@
                 @click.stop="toggleShowMore"
                 v-if="session.about.length > 100"
                 class="ml-2 text-xs bg-blue-100 hover:bg-blue-200 text-blue-700 px-2 py-1 rounded transition-colors duration-200"
-            >{{ showMore ? 'Show Less' : 'Show More' }}</button>
+            >{{ showMore ? t('sessions.badge.show_less') : t('sessions.badge.show_more') }}</button>
         </div>
         <div class="flex justify-end items-center my-2">
             <button
@@ -27,13 +27,13 @@
                 v-if="computedCanPerformActions"
                 @click="() => showModal('actions')"
                 class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
-            >show actions</button>
+            >{{ t('sessions.badge.actions') }}</button>
             <button
                 type="button"
                 v-if="showDetails"
                 @click="() => showModal('details')"
                 class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
-            >show details</button>
+            >{{ t('sessions.badge.details') }}</button>
         </div>
     </div>
 
@@ -58,7 +58,7 @@
     />
     <MiniModal
         :show="modalData.type == 'actions' && modalData.show"
-        title="Session actions"
+        :title="t('sessions.badge.actions_title')"
         @close="closeModal"
         v-if="session"
     >
@@ -68,14 +68,14 @@
                 <template v-if="['FAILED', 'ABANDONED', 'HELD', 'HELD_CONFIRMATION', 'PENDING'].includes(session?.status)">
                     <PrimaryButton 
                         :disabled="session.status !== 'PENDING'"
-                        class="mb-2 text-center" @click="() => showModal('update')">update</PrimaryButton>
+                        class="mb-2 text-center" @click="() => showModal('update')">{{ t('sessions.badge.update') }}</PrimaryButton>
                     <div 
                         v-if="session.status !== 'PENDING'"
                         class="text-sm text-center w-full my-2 text-gray-600"
-                    >you cannot only update a pending session</div>
-                    <PrimaryButton class="mb-2 text-center" @click="askDelete">delete</PrimaryButton>
+                    >{{ t('sessions.badge.pending_only') }}</div>
+                    <PrimaryButton class="mb-2 text-center" @click="askDelete">{{ t('sessions.badge.delete') }}</PrimaryButton>
                 </template>
-                <div v-else class="text-sm text-center w-full my-2 text-gray-600">you cannot perform actions when in session</div>
+                <div v-else class="text-sm text-center w-full my-2 text-gray-600">{{ t('sessions.badge.in_session') }}</div>
             </div>
         </div>
     </MiniModal>
@@ -108,6 +108,7 @@ import useShowMore from '@/Composables/useShowMore';
 import useUtilities from '@/Composables/useUtilities';
 import { createAnnouncementQueue, resolveAnnouncedSession } from '@/Composables/announcements';
 import { acquireChannel } from '@/Composables/sharedChannel';
+import { t } from '@/Support/i18n';
 
 const { modalData, closeModal, showModal } = useModal()
 // SCRUM-513: deleting is confirmed in its own dialog, over the actions menu (which closes once it's deleted).
@@ -115,9 +116,9 @@ const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
 function askDelete() {
     ask({
-        title: 'Delete this session?',
-        message: "The session is removed from this therapy for everyone in it. You can't undo this.",
-        confirmLabel: 'delete session',
+        title: t('sessions.badge.delete_confirm.title'),
+        message: t('sessions.badge.delete_confirm.message'),
+        confirmLabel: t('sessions.badge.delete_confirm.confirm'),
     }, () => deleteSession())
 }
 const { toDiffForHumans } = useLocalDateTime()
@@ -141,6 +142,17 @@ function getStatusColor(status) {
     return colors[status] || 'bg-gray-500'
 }
 const { getReadableStatus } = useUtilities()
+// SCRUM-525: each status's words (literal keys, so the key checks find them); an unknown one as the server sends it.
+const STATUS_LABELS = {
+    PENDING: () => t('sessions.status.pending'),
+    IN_SESSION: () => t('sessions.status.in_session'),
+    IN_SESSION_CONFIRMATION: () => t('sessions.status.in_session_confirmation'),
+    HELD: () => t('sessions.status.held'),
+    HELD_CONFIRMATION: () => t('sessions.status.held_confirmation'),
+    FAILED: () => t('sessions.status.failed'),
+    ABANDONED: () => t('sessions.status.abandoned'),
+}
+const statusLabel = (status) => STATUS_LABELS[status]?.() ?? getReadableStatus(status)
 
 const emits = defineEmits(['onUpdate', 'onDelete', 'onMessageCreated'])
 
@@ -205,7 +217,6 @@ watchEffect(() => {
     sessionChannel = acquireChannel(`sessions.${props.session.id}`)
     sessionChannel
         .listen('.message.created', (data) => {
-            console.log(data, 'message created');
             if (!hasMessageListener || data.message?.fromUserId == user?.id)
                 return
 
@@ -230,10 +241,9 @@ async function deleteSession() {
 
     return await axios.delete(route(`api.sessions.delete`, { sessionId: props.session.id }))
         .then((res) => {
-            console.log(res)
             
             setAlertData({
-                message: 'Your session has been successfully deleted.',
+                message: t('sessions.badge.deleted'),
                 type: 'success',
                 show: true,
             })
@@ -241,9 +251,9 @@ async function deleteSession() {
             closeModal()
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
 
-            return err.response?.data?.message || err.alert || 'Something unfortunate happened. Please try again later.'
+            return err.response?.data?.message || err.alert || t('common.errors.try_later')
         })
         .finally(() => {
             loading.value = false

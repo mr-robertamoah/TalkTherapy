@@ -187,12 +187,11 @@ async function createLicensingAuthory() {
         ...licensingAuthorityData.value
     })
     .then((res) => {
-        console.log(res)
         emits('afterCreating', res.data.licensingAuthority)
         closeModal()
     })
     .catch((err) => {
-        console.log(err)
+        console.error(err)
         if (err.response?.status == 422) {
             setErrorData(licensingAuthorityErrors, err.response.data.errors, ['name', 'description'])
             return

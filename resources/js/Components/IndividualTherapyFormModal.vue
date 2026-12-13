@@ -22,7 +22,18 @@ import CounsellorComponent from './CounsellorComponent.vue';
 import OpenToOffersFields from './OpenToOffers/OpenToOffersFields.vue';
 import { changedOfferFields, offerSwitchesApply, publicLocked } from '@/Support/openToOffers';
 import { lockedAfterFirstSession, therapyFormError } from '@/Support/therapyForm';
-import { sendForm, VALIDATION_ALERT } from '@/Support/formSubmit';
+import { t } from '@/Support/i18n';
+// SCRUM-525: Support/therapyForm.js therapyFormError's code, worded (each key literal, so the key checks find them).
+const PROBLEMS = {
+    name: () => t('therapy_forms.shared.problems.name'),
+    payment_details: () => t('therapy_forms.shared.problems.payment_details'),
+    free_public: () => t('therapy_forms.shared.problems.free_public'),
+    once_per_therapy: () => t('therapy_forms.shared.problems.once_per_therapy'),
+    periodic_max: () => t('therapy_forms.shared.problems.periodic_max'),
+}
+const problemMessage = (code) => PROBLEMS[code]?.() ?? t('therapy_forms.shared.validation')
+
+import { sendForm } from '@/Support/formSubmit';
 import { useForm, usePage } from '@inertiajs/vue3';
 import useEnums from '@/Composables/useEnums';
 
@@ -112,7 +123,11 @@ const showOfferFields = computed(() => editing
     : !props.counsellor && offerSwitchesApply({ isPublic: !!therapyForm.public }))
 const publicIsLocked = computed(() => publicLocked({ isPublic: !!therapyForm.public, blocked: offersBlocked.value }))
 // Review nit 10: a free therapy is public, so "Free" isn't offered while the guardian's block keeps it private.
-const paymentTypeOptions = computed(() => publicIsLocked.value ? [PaymentTypeEnum.paid] : [PaymentTypeEnum.free, PaymentTypeEnum.paid])
+const paymentTypeOptions = computed(() => {
+    const paid = { value: PaymentTypeEnum.paid, name: t('therapy_forms.shared.paid') }
+
+    return publicIsLocked.value ? [paid] : [{ value: PaymentTypeEnum.free, name: t('therapy_forms.shared.free') }, paid]
+})
 // A therapy's stored currency can predate the current supported list -- keep it selectable instead of silently
 // desyncing the Select from the form, which would surface as a confusing "currency" error on an unrelated update.
 const currencyOptions = computed(() => {
@@ -130,11 +145,11 @@ const computedMessage = computed(() => {
 
     if (user.emailVerifiedAt && user.dob) return ''
 
-    if (!user.emailVerifiedAt && user.dob) return 'You must verify your email before you can create a therapy.'
+    if (!user.emailVerifiedAt && user.dob) return t('therapy_forms.individual.needs_email')
 
-    if (user.emailVerifiedAt && !user.dob) return 'You must set your date of birth before you can create a therapy.'
+    if (user.emailVerifiedAt && !user.dob) return t('therapy_forms.individual.needs_dob')
 
-    return 'You must have your email verified and date of birth set before you can create a therapy.'
+    return t('therapy_forms.individual.needs_both')
 })
 
 watchEffect(() => {
@@ -190,7 +205,7 @@ function submit() {
     const validationError = therapyFormError(therapyForm)
     if (validationError) {
         setFailedAlertData({
-            message: validationError,
+            message: problemMessage(validationError),
             time: 10000,
         });
         return
@@ -217,7 +232,7 @@ async function createTherapy() {
 
     if (result.ok) {
         setSuccessAlertData({
-            message: 'Your therapy has been created successfully. Visit home page if you are already not there.',
+            message: t('therapy_forms.individual.created'),
             time: 10000,
         })
 
@@ -229,7 +244,7 @@ async function createTherapy() {
     }
 
     setFailedAlertData({
-        message: result.invalid ? VALIDATION_ALERT : (result.message ?? 'Something unfortunate happened. Please try again later.'),
+        message: result.invalid ? t('therapy_forms.shared.validation') : (result.message ?? t('common.errors.try_later')),
         time: 10000,
     })
 }
@@ -245,13 +260,13 @@ function updateTherapy() {
         // show beside their fields (therapyForm.errors).
         onError: (errors) => {
             setFailedAlertData({
-                message: errors?.alert ?? VALIDATION_ALERT,
+                message: errors?.alert ?? t('therapy_forms.shared.validation'),
                 time: 10000,
             })
         },
         onSuccess: () => {
             setSuccessAlertData({
-                message: 'Your therapy has been successfully updated.',
+                message: t('therapy_forms.shared.updated'),
                 time: 10000,
             })
             emits('saved')
@@ -289,7 +304,7 @@ function closeModal() {
 <template>
     <Modal
         :show="show"
-        :title="editing ? 'Update Individual Therapy' : 'Create Individual Therapy'"
+        :title="editing ? t('therapy_forms.individual.edit_title') : t('therapy_forms.individual.create_title')"
         @close="closeModal"
     >
         <div class="relative">
@@ -298,16 +313,16 @@ function closeModal() {
                 <div
                     v-if="(!$page.props.auth.user?.isAdult || !$page.props.auth.user?.dob) && !$page.props.auth.user?.isWard"
                     class="mt-3 text-sm text-gray-600"
-                >You need to have at least one guardian before you can create a therapy since you are not an adult or have not set your date of birth.</div>
+                >{{ t('therapy_forms.individual.needs_guardian') }}</div>
                 <hr>
             </div>
 
-            <FormLoader class="mx-auto" :show="therapyForm.processing" :text="editing ? 'updating therapy' : 'creating individual therapy'"/>
+            <FormLoader class="mx-auto" :show="therapyForm.processing" :text="editing ? t('therapy_forms.individual.updating') : t('therapy_forms.individual.creating')"/>
             <div class="p-4 relative">
                 <form :id="formId" @submit.prevent="submit">
                     <div v-if="locked.paymentDetails"
                         class="my-4 text-sm text-gray-600 w-full tracking-wide"
-                    ><strong>Note:</strong> You cannot make changes to payment type and amounts since at least a session has been held. The same applies to session types (ONCE, PERIODIC).</div>
+                    ><strong>{{ t('therapy_forms.shared.locked_note') }}</strong> {{ t('therapy_forms.shared.locked') }}</div>
 
                     <div class="sm:px-4 pb-4">
                         <template v-if="!editing && counsellor">
@@ -323,9 +338,9 @@ function closeModal() {
                         </template>
 
                         <div class="p-4 rounded bg-gray-200 shadow-sm">
-                            <div class="text-sm text-gray-600 text-start mb-4 font-semibold">This section can be updated any time.</div>
+                            <div class="text-sm text-gray-600 text-start mb-4 font-semibold">{{ t('therapy_forms.shared.any_time') }}</div>
                             <div class="mt-4 mx-auto max-w-[400px]">
-                                <InputLabel :for="fieldId('name')" value="Name" />
+                                <InputLabel :for="fieldId('name')" :value="t('therapy_forms.shared.name')" />
 
                                 <TextInput
                                     :id="fieldId('name')"
@@ -340,7 +355,7 @@ function closeModal() {
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]">
-                                <InputLabel :for="fieldId('backgroundStory')" value="Background Story" />
+                                <InputLabel :for="fieldId('backgroundStory')" :value="t('therapy_forms.individual.background')" />
 
                                 <TextBox
                                     :id="fieldId('backgroundStory')"
@@ -349,28 +364,28 @@ function closeModal() {
                                     rows="5"
                                 />
 
-                                <div class="mt-2 text-xs text-gray-500">This gives the potential counsellor a background story to start with.</div>
+                                <div class="mt-2 text-xs text-gray-500">{{ t('therapy_forms.individual.background_help') }}</div>
                                 <InputError class="mt-2" :message="therapyForm.errors.backgroundStory" />
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]">
                                 <label class="flex items-center">
                                     <Checkbox name="anonymous" v-model:checked="therapyForm.anonymous" />
-                                    <span class="ms-2 text-sm text-gray-600">Stay anonymous.</span>
+                                    <span class="ms-2 text-sm text-gray-600">{{ t('therapy_forms.shared.anonymous') }}</span>
                                 </label>
 
-                                <div class="mt-2 text-xs text-gray-500">If you check this box, not even your counsellor will know who you are unless you reveal yourself to him/her.</div>
+                                <div class="mt-2 text-xs text-gray-500">{{ t('therapy_forms.individual.anonymous_help') }}</div>
                                 <InputError class="mt-2" :message="therapyForm.errors.anonymous" />
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]">
                                 <label class="flex items-center">
                                     <Checkbox name="allowInPerson" v-model:checked="therapyForm.allowInPerson" :disabled="inPersonLocked" />
-                                    <span class="ms-2 text-sm" :class="inPersonLocked ? 'text-gray-400' : 'text-gray-600'">Allow in person sessions.</span>
+                                    <span class="ms-2 text-sm" :class="inPersonLocked ? 'text-gray-400' : 'text-gray-600'">{{ t('therapy_forms.shared.in_person') }}</span>
                                 </label>
 
-                                <div class="mt-2 text-xs text-gray-500">If you check this box, counsellor can schedule in-person sessions with you.</div>
-                                <p v-if="inPersonLocked" class="mt-2 text-xs text-gray-600">You can't allow in-person sessions: they're for adults (18 and over) only.</p>
+                                <div class="mt-2 text-xs text-gray-500">{{ t('therapy_forms.individual.in_person_help') }}</div>
+                                <p v-if="inPersonLocked" class="mt-2 text-xs text-gray-600">{{ t('therapy_forms.shared.in_person_adults') }}</p>
                                 <InPersonNote :in-person="!!therapyForm.allowInPerson" :anonymous="!!therapyForm.anonymous" :show-adults-only="!inPersonLocked" />
                                 <InputError class="mt-2" :message="therapyForm.errors.allowInPerson" />
                             </div>
@@ -378,8 +393,8 @@ function closeModal() {
                         <hr class="my-4">
 
                         <section class="p-4 rounded bg-gray-200 shadow-sm" :aria-labelledby="fieldId('cases')">
-                            <h3 :id="fieldId('cases')" class="text-base font-semibold text-gray-800">Cases</h3>
-                            <p class="mt-1 mb-3 text-sm text-gray-600">Choose the cases this therapy is about.</p>
+                            <h3 :id="fieldId('cases')" class="text-base font-semibold text-gray-800">{{ t('therapy_forms.shared.cases') }}</h3>
+                            <p class="mt-1 mb-3 text-sm text-gray-600">{{ t('therapy_forms.individual.cases_help') }}</p>
                             <PreferencePicker
                                 v-if="show"
                                 ref="casePicker"
@@ -393,14 +408,14 @@ function closeModal() {
                         <hr class="my-4">
 
                         <div class="p-4 rounded bg-gray-200 shadow-sm">
-                            <div class="text-sm text-gray-600 text-start mb-4 font-semibold">You cannot update payment after the first session.</div>
+                            <div class="text-sm text-gray-600 text-start mb-4 font-semibold">{{ t('therapy_forms.shared.payment_section') }}</div>
                             <div class="mx-auto max-w-[400px]">
                                 <label class="flex items-center">
                                     <Checkbox :disabled="therapyForm.paymentType == PaymentTypeEnum.free || publicIsLocked" name="public" v-model:checked="therapyForm.public" />
-                                    <span class="ms-2 text-sm" :class="publicIsLocked ? 'text-gray-400' : 'text-gray-600'">Share to public.</span>
+                                    <span class="ms-2 text-sm" :class="publicIsLocked ? 'text-gray-400' : 'text-gray-600'">{{ t('therapy_forms.shared.public') }}</span>
                                 </label>
 
-                                <div class="mt-2 text-xs text-gray-500">Free therapies are public. Do not worry about your anonymity. If you check anonymous, you will still stay anonymous even when the therapy is shared to the public.</div>
+                                <div class="mt-2 text-xs text-gray-500">{{ t('therapy_forms.shared.public_help') }}</div>
                                 <InputError class="mt-2" :message="therapyForm.errors.public" />
                             </div>
 
@@ -417,23 +432,23 @@ function closeModal() {
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]" v-if="!locked.sessionType">
-                                <InputLabel :for="fieldId('sessionType')" value="Session Type" />
+                                <InputLabel :for="fieldId('sessionType')" :value="t('therapy_forms.shared.session_type')" />
 
                                 <Select
                                     :id="fieldId('sessionType')"
                                     class="mt-1 block w-full"
                                     v-model="therapyForm.sessionType"
-                                    :options="[SessionTypeEnum.once, SessionTypeEnum.periodic]"
-                                    :default-option="'select sessionType'"
+                                    :options="[{ value: SessionTypeEnum.once, name: t('therapy_forms.shared.once') }, { value: SessionTypeEnum.periodic, name: t('therapy_forms.shared.periodic') }]"
+                                    :default-option="t('therapy_forms.shared.session_type_choose')"
                                     required
                                 />
 
-                                <div class="mt-2 text-xs text-gray-500">For Once, there can be only one session and therapy ends. Otherwise, counsellor can create as many sessions as possible.</div>
+                                <div class="mt-2 text-xs text-gray-500">{{ t('therapy_forms.shared.session_type_help') }}</div>
                                 <InputError class="mt-2" :message="therapyForm.errors.sessionType" />
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]" v-if="therapyForm.sessionType == SessionTypeEnum.periodic && !locked.maxSessions">
-                                <InputLabel :for="fieldId('maxSessions')" value="Maximum Sessions" />
+                                <InputLabel :for="fieldId('maxSessions')" :value="t('therapy_forms.shared.max_sessions')" />
 
                                 <TextInput
                                     :id="fieldId('maxSessions')"
@@ -447,48 +462,48 @@ function closeModal() {
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]">
-                                <InputLabel :for="fieldId('paymentType')" value="Payment Type" />
+                                <InputLabel :for="fieldId('paymentType')" :value="t('therapy_forms.shared.payment_type')" />
 
                                 <Select
                                     :id="fieldId('paymentType')"
                                     class="mt-1 block w-full"
                                     v-model="therapyForm.paymentType"
                                     :options="paymentTypeOptions"
-                                    :default-option="'select payment type'"
+                                    :default-option="t('therapy_forms.shared.payment_type_choose')"
                                     required
                                 />
 
-                                <div class="mt-2 text-xs text-gray-500">If free is selected, your therapy becomes automatically public. The publicity does not affect your anonymity.</div>
+                                <div class="mt-2 text-xs text-gray-500">{{ t('therapy_forms.shared.payment_type_help') }}</div>
                                 <InputError class="mt-2" :message="therapyForm.errors.paymentType" />
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]" v-if="therapyForm.paymentType == PaymentTypeEnum.paid && !locked.paymentDetails">
-                                <InputLabel :for="fieldId('per')" value="Amount Per" />
+                                <InputLabel :for="fieldId('per')" :value="t('therapy_forms.shared.per')" />
                                 <Select
                                     :id="fieldId('per')"
                                     class="mt-1 block w-full"
                                     v-model="therapyForm.per"
-                                    :options="[{name: 'Therapy', value: 'PER_THERAPY'}, {name: 'Session', value: 'PER_SESSION'}]"
-                                    :default-option="'payment per?'"
+                                    :options="[{ name: t('therapy_forms.shared.per_therapy'), value: 'PER_THERAPY' }, { name: t('therapy_forms.shared.per_session'), value: 'PER_SESSION' }]"
+                                    :default-option="t('therapy_forms.shared.per_choose')"
                                     :disabled="therapyForm.paymentType == PaymentTypeEnum.paid && therapyForm.sessionType == SessionTypeEnum.once"
                                 />
-                                <div class="mt-2 text-xs text-gray-500">Payment will automatically be PER THERAPY when session type is ONCE.</div>
+                                <div class="mt-2 text-xs text-gray-500">{{ t('therapy_forms.shared.per_help') }}</div>
                                 <InputError class="mt-2" :message="therapyForm.errors.per" />
 
                                 <div class="mt-4 flex items-start gap-2">
                                     <div class="w-[30%] max-w-[100px] shrink-0">
-                                        <InputLabel :for="fieldId('currency')" value="Currency" />
+                                        <InputLabel :for="fieldId('currency')" :value="t('therapy_forms.shared.currency')" />
                                         <Select
                                             :id="fieldId('currency')"
                                             class="mt-1 block w-full"
                                             v-model="therapyForm.currency"
                                             :options="currencyOptions"
-                                            :default-option="'currency'"
+                                            :default-option="t('therapy_forms.shared.currency_choose')"
                                             required
                                         />
                                     </div>
                                     <div class="flex-1 min-w-0">
-                                        <InputLabel :for="fieldId('amount')" value="Amount" />
+                                        <InputLabel :for="fieldId('amount')" :value="t('therapy_forms.shared.amount')" />
                                         <TextInput
                                             :id="fieldId('amount')"
                                             type="number"
@@ -502,7 +517,7 @@ function closeModal() {
                                 <InputError class="mt-2" :message="therapyForm.errors.amount" />
 
                                 <template v-if="computedShowInPersonAmount">
-                                    <InputLabel class="mt-4" :for="fieldId('inPersonAmount')" value="In-person Amount" />
+                                    <InputLabel class="mt-4" :for="fieldId('inPersonAmount')" :value="t('therapy_forms.shared.in_person_amount')" />
                                     <TextInput
                                         :id="fieldId('inPersonAmount')"
                                         type="number"
@@ -510,7 +525,7 @@ function closeModal() {
                                         v-model="therapyForm.inPersonAmount"
                                         :required="!editing"
                                     />
-                                    <div class="mt-2 text-xs text-gray-500">We recommend that in-person therapies amount should be at least twice that of your online session amount.</div>
+                                    <div class="mt-2 text-xs text-gray-500">{{ t('therapy_forms.shared.in_person_amount_help') }}</div>
                                     <InputError class="mt-2" :message="therapyForm.errors.inPersonAmount" />
                                 </template>
                             </div>
@@ -520,10 +535,10 @@ function closeModal() {
                             <div class="mt-4 mx-auto max-w-[400px]" v-if="!editing && therapyForm.paymentType == PaymentTypeEnum.paid">
                                 <label class="flex items-center">
                                     <Checkbox name="strictPaymentGate" v-model:checked="therapyForm.strictPaymentGate" />
-                                    <span class="ms-2 text-sm text-gray-600">Require payment before you can access this therapy.</span>
+                                    <span class="ms-2 text-sm text-gray-600">{{ t('therapy_forms.individual.strict_gate') }}</span>
                                 </label>
 
-                                <div class="mt-2 text-xs text-gray-500">Once a counsellor is assigned, only they can change this setting.</div>
+                                <div class="mt-2 text-xs text-gray-500">{{ t('therapy_forms.individual.strict_gate_help') }}</div>
                                 <InputError class="mt-2" :message="therapyForm.errors.strictPaymentGate" />
                             </div>
                         </div>
@@ -533,9 +548,9 @@ function closeModal() {
         </div>
 
         <template #footer>
-            <SecondaryButton @click="closeModal">cancel</SecondaryButton>
+            <SecondaryButton @click="closeModal">{{ t('therapy_forms.shared.cancel') }}</SecondaryButton>
             <PrimaryButton type="submit" :form="formId" :busy="therapyForm.processing">
-                {{ editing ? 'update' : 'create' }}
+                {{ editing ? t('therapy_forms.shared.update') : t('therapy_forms.shared.create') }}
             </PrimaryButton>
         </template>
     </Modal>

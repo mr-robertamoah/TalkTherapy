@@ -199,7 +199,7 @@ async function getSessions() {
         else sessions.value.page = 0
     })
     .catch((err) => {
-        console.log(err)
+        console.error(err)
         goToLogin(err)
 
         setFailedAlertData({

@@ -90,7 +90,6 @@ const sections = computed(() => [
 const sectionId = (key) => `profile-section-${key}`
 
 function changeStep(value) {
-    console.log('step value', value)
     step.value = Number(value)
 }
 </script>

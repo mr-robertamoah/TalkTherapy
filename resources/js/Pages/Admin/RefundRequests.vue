@@ -16,6 +16,8 @@ import { refreshAdminBadges } from '@/Composables/useAdminBadges'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import { Head } from '@inertiajs/vue3'
 import { t } from '@/Support/i18n'
+// SCRUM-525: the shared formatting (Support/format.js), English as before -- administration stays English.
+import { formatDateTime, formatMoneyOrDash as formatMoney, NO_VALUE } from '@/Support/format.js'
 
 // SCRUM-387: the admin area's shell (sidebar inside AuthenticatedLayout), kept across admin pages.
 defineOptions({ layout: AdminLayout })
@@ -65,15 +67,7 @@ function clientName(item) {
     return item.from?.fullName ?? item.from?.username ?? '--'
 }
 
-function formatMoney(minorUnitsAmount, currency) {
-    if (minorUnitsAmount == null || !currency) return '--'
-
-    return `${currency} ${(minorUnitsAmount / 100).toFixed(2)}`
-}
-
-function formatDate(value) {
-    return value ? new Date(value).toLocaleString() : '--'
-}
+const formatDate = (value) => formatDateTime(value) || NO_VALUE
 
 // Answered: off this list, and the sidebar's badge drops (the server cleared its cached counts).
 function removeFromQueue(requestId) {

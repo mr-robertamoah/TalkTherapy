@@ -8,12 +8,11 @@ export default function useAppLink() {
     async function createLink(data) {
         return await axios.post(route(`api.links.create`), data)
         .then((res) => {
-            console.log(res)
             
             return res.data.link
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             goToLogin(err)
 
             if (err.response?.data?.message) {
@@ -40,12 +39,11 @@ export default function useAppLink() {
     async function changeLinkStatus({linkId}) {
         return await axios.post(route(`api.links.status`, {linkId}))
         .then((res) => {
-            console.log(res)
             
             return res.data.link
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             goToLogin(err)
 
             if (err.response?.data?.message) {
@@ -79,12 +77,11 @@ export default function useAppLink() {
             forType
         }))
         .then((res) => {
-            console.log(res)
             
             return res
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             goToLogin(err)
 
             if (err.response?.data?.message) {

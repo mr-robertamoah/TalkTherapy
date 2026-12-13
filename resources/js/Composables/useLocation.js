@@ -23,7 +23,7 @@ export default function useLocation() {
                     })
                 },
                 (err) => {
-                    console.log(err)
+                    console.error(err)
                     setFailedAlertData({
                         message: 'Something happened while getting location. Try again later or check your browser settings.',
                     })

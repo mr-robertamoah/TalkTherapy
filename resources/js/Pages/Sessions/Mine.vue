@@ -57,6 +57,8 @@ const openClass = 'inline-flex min-h-[44px] items-center justify-center rounded-
 
                 <Card v-if="!sessions.total">
                     <p class="text-sm text-gray-600">{{ t('my_sessions.empty') }}</p>
+                    <!-- SCRUM-525: an empty list says where sessions come from. -->
+                    <Link :href="route('therapies')" class="mt-3 inline-block text-sm font-medium text-blue-700 underline hover:text-blue-900">{{ t('therapies.go_to_yours') }}</Link>
                 </Card>
 
                 <PageSection v-for="day in days" :key="day.key" :level="3" :title="dayTitle(day)">

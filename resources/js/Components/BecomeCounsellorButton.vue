@@ -71,7 +71,6 @@ async function becomeCounsellor() {
         ...registrationData.value
     })
     .then((res) => {
-        console.log(res)
         
         setAlertData({
             message: t('layout.become_counsellor.created'),
@@ -85,7 +84,7 @@ async function becomeCounsellor() {
         closeModal()
     })
     .catch((err) => {
-        console.log(err)
+        console.error(err)
         if (err.response?.data?.message) {
             setAlertData({
                 message: err.response.data.message,

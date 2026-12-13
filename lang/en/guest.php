@@ -81,7 +81,7 @@ return [
         'closing' => 'Your mental wellness journey starts with a single conversation.',
     ],
     'public_therapies' => [
-        'title' => 'Public Therapies',
+        'title' => 'Public therapies',
         'heading' => 'Discover Available Therapy Sessions',
         'empty' => 'No public therapies available at the moment.',
         'loading' => 'Loading therapies...',
@@ -97,10 +97,10 @@ return [
         'heading' => 'A safe place to talk.',
         'intro' => 'TalkTherapy connects you with verified counsellors. Every counsellor is checked before they can take you on.',
         'sections' => [
-            'public_therapies' => 'Public Therapies',
-            'public_group_therapies' => 'Public Group Therapies',
+            'public_therapies' => 'Public therapies',
+            'public_group_therapies' => 'Public group therapies',
             'posts' => 'Posts',
-            'view_all' => 'View All →',
+            'view_all' => 'View all →',
         ],
     ],
 ];

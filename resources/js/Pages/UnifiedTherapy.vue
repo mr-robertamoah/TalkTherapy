@@ -175,7 +175,14 @@ watch(() => modalData.value.show && modalData.value.type === 'delete', () => del
 
 // Computed properties
 // SCRUM-510: the assistance dialog's heading.
-const therapyActionTitle = computed(() => (computedIsUser.value ? 'Find a counsellor' : 'Offer to help'))
+const therapyActionTitle = computed(() => (computedIsUser.value ? t('therapy.assistance.title_find') : t('therapy.assistance.title_offer')))
+// SCRUM-525: the browser tab's title.
+const headTitle = computed(() => {
+  const name = computedTherapy.value?.name
+  if (props.therapyType === 'group') return name ? t('therapy.head.group_title', { name }) : t('therapy.head.untitled_group')
+
+  return name ? t('therapy.head.title', { name }) : t('therapy.head.untitled')
+})
 const computedCanParticipate = computed(() => {
   const user = usePage().props.auth.user
   // `user?.id &&`: a masked client has a null id (SCRUM-345), and a guest's undefined == null.
@@ -317,7 +324,7 @@ const sessionGates = computed(() => sessionActionGates({
 }))
 
 // The session bar: start or end it when that's due, otherwise "Open chat" for an online session (as its dialog's
-// "show message box"); the menu has its details and the rest. Ending and abandoning are asked first.
+// "Open chat" button); the menu has its details and the rest. Ending and abandoning are asked first.
 const sessionBar = computed(() => sessionBarLayout(sessionGates.value, {
   fallback: activeSession.value?.type === 'ONLINE' ? { key: 'chat', label: t('therapy.status_bar.actions.open_chat') } : null,
   details: { key: 'details', label: t('therapy.status_bar.actions.session_details') },
@@ -384,7 +391,7 @@ async function waitForAlert() {
     .then((res) => {
     })
     .catch((err) => {
-      console.log(err)
+      console.error(err)
     })
 }
 
@@ -420,7 +427,7 @@ async function getDiscussions(therapy) {
       updateRefPage(res, discussions)
     })
     .catch((err) => {
-      console.log(err)
+      console.error(err)
       goToLogin(err)
 
       if (err.response?.data?.message) {
@@ -432,7 +439,7 @@ async function getDiscussions(therapy) {
       }
 
       setFailedAlertData({
-        message: "Something unfortunate happened. Please try again later.",
+        message: t('common.errors.try_later'),
         time: 5000,
       })
     })
@@ -461,7 +468,7 @@ async function getCounsellors() {
       updatePage(res)
     })
     .catch((err) => {
-      console.log(err)
+      console.error(err)
       goToLogin(err)
     })
 
@@ -559,7 +566,7 @@ async function clickedResponse(response) {
           time: 5000,
           message:
             res.data.request.type == RequestTypeEnum.therapy
-              ? "Your response was successful, but another counsellor may have already accepted to assist."
+              ? t('therapy.alerts.another_counsellor')
               : "",
         })
         return
@@ -577,15 +584,15 @@ async function clickedResponse(response) {
 
       setSuccessAlertData({
         time: 5000,
-        message: "You have successfully responded to the request.",
+        message: t('therapy.alerts.responded'),
       })
     })
     .catch((err) => {
-      console.log(err)
+      console.error(err)
 
       setFailedAlertData({
         time: 5000,
-        message: (err.response?.status == 422 && (err.response?.data?.error ?? err.response?.data?.message)) || "Something unfortunate happened. Please try again shortly.",
+        message: (err.response?.status == 422 && (err.response?.data?.error ?? err.response?.data?.message)) || t('common.errors.generic'),
       })
     })
   request.value.responding = false
@@ -603,8 +610,8 @@ function clickedJoinGroup(options = null) {
 function joinedGroup({ joined }) {
   setSuccessAlertData({
     message: joined
-      ? "You have successfully joined this group therapy."
-      : "Your request to join this group therapy has been sent and is pending approval.",
+      ? t('therapy.alerts.joined')
+      : t('therapy.alerts.join_pending'),
     time: 4000,
   })
 
@@ -626,7 +633,7 @@ async function leaveGroupTherapy() {
   await axios
     .post(route("api.group.therapies.leave", { groupTherapyId: computedTherapy.value?.id }))
     .then(() => {
-      setSuccessAlertData({ message: "You have left this group therapy.", time: 4000 })
+      setSuccessAlertData({ message: t('therapy.alerts.left'), time: 4000 })
       closeModal()
       // Off the page and its channel -- once, whether this or the GroupTherapyLeftEvent broadcast
       // gets there first (useTherapyState).
@@ -651,17 +658,17 @@ async function clickedMembershipResponse(response) {
 
       setSuccessAlertData({
         time: 5000,
-        message: "You have successfully responded to the membership request.",
+        message: t('therapy.alerts.membership_responded'),
       })
 
       router.reload({ only: ["therapy", "pendingMembershipRequest"] })
     })
     .catch((err) => {
-      console.log(err)
+      console.error(err)
 
       setFailedAlertData({
         time: 5000,
-        message: "Something unfortunate happened. Please try again shortly.",
+        message: t('common.errors.generic'),
       })
     })
 
@@ -687,19 +694,19 @@ async function clickedScheduleResponse(response, reason) {
         time: 5000,
         message:
           response === "accepted"
-            ? "You have accepted the proposed session time."
-            : "You have responded to the proposal.",
+            ? t('therapy.alerts.proposal_accepted')
+            : t('therapy.alerts.proposal_responded'),
       })
 
       router.reload({ only: ["therapy", "pendingSessionScheduleProposal", "recentSessions"] })
     })
     .catch((err) => {
-      console.log(err)
+      console.error(err)
 
       // requests.respond's failure shape uses an "error" key, not "message" (RequestController::respond()).
       setFailedAlertData({
         time: 5000,
-        message: err.response?.data?.error ?? "Something unfortunate happened. Please try again shortly.",
+        message: err.response?.data?.error ?? t('common.errors.generic'),
       })
     })
 
@@ -780,8 +787,8 @@ async function sendAssistanceRequest() {
     .then(() => {
       setSuccessAlertData({
         message: computedIsUser.value
-          ? "Your request has been sent to the counsellors you chose."
-          : "Your offer to help has been sent.",
+          ? t('therapy.assistance.sent_request')
+          : t('therapy.assistance.sent_offer'),
         time: 4000,
       })
 
@@ -794,8 +801,8 @@ async function sendAssistanceRequest() {
       goToLogin(err)
       setFailedAlertData({
         message: refusalMessage(err, computedIsUser.value
-          ? "Your request for assistance failed, please try again in a short while."
-          : "Your request to assist has failed, please try again in a short while."),
+          ? t('therapy.assistance.failed_request')
+          : t('therapy.assistance.failed_offer')),
         time: 6000,
       })
     })
@@ -838,7 +845,7 @@ async function endTherapy() {
     onSuccess: (res) => {
 
       setAlertData({
-        message: "Your therapy has been successfully ended.",
+        message: t('therapy.end_dialog.ended'),
         type: "success",
         show: true,
         time: 4000,
@@ -852,9 +859,9 @@ async function endTherapy() {
 function askAbandonSession() {
   ask(
     {
-      title: 'Abandon this session?',
-      message: "The session ends now for everyone in it, and it can't be continued or started again.",
-      confirmLabel: 'abandon session',
+      title: t('therapy.session_actions.abandon_confirm.title'),
+      message: t('therapy.session_actions.abandon_confirm.message'),
+      confirmLabel: t('therapy.session_actions.abandon_confirm.confirm'),
     },
     () => clickedAbandonSession()
   )
@@ -863,16 +870,16 @@ function askAbandonSession() {
 async function clickedAbandonSession() {
   if (!activeSession.value?.id) return
 
-  sessionActionRunning.value = 'abandoning session'
+  sessionActionRunning.value = t('therapy.session_actions.abandoning')
   await axios.post(route('api.sessions.abandon', activeSession.value.id))
     .then((res) => {
       updateSessionOrTopic(res.data.session)
     })
     .catch((err) => {
-      console.log(err)
+      console.error(err)
       goToLogin(err)
       setFailedAlertData({
-        message: `Something unfortunate happened while ${sessionActionRunning.value}. Try again shortly.`,
+        message: t('therapy.session_actions.abandon_failed'),
       })
     })
     .finally(() => {
@@ -883,16 +890,16 @@ async function clickedAbandonSession() {
 async function clickedStartSession() {
   if (!activeSession.value?.id) return
 
-  sessionActionRunning.value = 'starting session'
+  sessionActionRunning.value = t('therapy.session_actions.starting')
   await axios.post(route('api.sessions.in_session', activeSession.value.id))
     .then((res) => {
       updateSessionOrTopic(res.data.session)
     })
     .catch((err) => {
-      console.log(err)
+      console.error(err)
       goToLogin(err)
       setFailedAlertData({
-        message: `Something unfortunate happened while ${sessionActionRunning.value}. Try again shortly.`,
+        message: t('therapy.session_actions.start_failed'),
         timer: 4000,
       })
     })
@@ -904,16 +911,16 @@ async function clickedStartSession() {
 async function clickedEndSession() {
   if (!activeSession.value?.id) return
 
-  sessionActionRunning.value = 'ending session'
+  sessionActionRunning.value = t('therapy.session_actions.ending')
   await axios.post(route('api.sessions.end', activeSession.value.id))
     .then((res) => {
       updateSessionOrTopic(res.data.session)
     })
     .catch((err) => {
-      console.log(err)
+      console.error(err)
       goToLogin(err)
       setFailedAlertData({
-        message: `Something unfortunate happened while ${sessionActionRunning.value}. Try again shortly.`,
+        message: t('therapy.session_actions.end_failed'),
         timer: 4000,
       })
     })
@@ -947,7 +954,7 @@ async function clickedRequestSessionRefund() {
   sessionRefundReasonError.value = ''
 
   if (sessionRefundReason.value.trim().length < 10) {
-    sessionRefundReasonError.value = 'Please provide at least 10 characters explaining why you are requesting a refund.'
+    sessionRefundReasonError.value = t('therapy.session_dialog.refund_reason_short')
     return
   }
 
@@ -955,20 +962,18 @@ async function clickedRequestSessionRefund() {
     await requestRefund(activeSession.value.transactionId, sessionRefundReason.value)
     showSessionRefundForm.value = false
     sessionRefundReason.value = ''
-    setSuccessAlertData({ message: 'Your refund request has been submitted for review.', time: 6000 })
+    setSuccessAlertData({ message: t('therapy.session_dialog.refund_submitted'), time: 6000 })
     router.reload({ only: ['therapy'], preserveScroll: true })
   } catch (err) {
     setFailedAlertData({ message: err.message })
   }
 }
 
-function reportCreated(report) {
-  console.log(report)
-}
+function reportCreated() {}
 </script>
 
 <template>
-  <Head :title="`${therapyType === 'group' ? 'Group ' : ''}Therapy${computedTherapy ? ` - ${computedTherapy.name}` : ''}`" />
+  <Head :title="headTitle" />
 
   <BaseTherapyLayout
     :therapy="therapy"
@@ -1088,22 +1093,21 @@ function reportCreated(report) {
                 :text="
                   loader.type == 'assistance'
                     ? computedIsUser
-                      ? 'requesting assistance'
-                      : 'requesting to assist'
-                    : 'getting counsellors'
+                      ? t('therapy.assistance.sending_request')
+                      : t('therapy.assistance.sending_offer')
+                    : t('therapy.assistance.loading_counsellors')
                 "
                 :show="loader.show && ['assistance', 'counsellors'].includes(loader.type)"
               />
 
               <div v-if="computedIsUser">
                 <div class="w-[90%] mx-auto text-sm text-center text-gray-600 my-2">
-                  Search counsellors, select the ones you want and send the request.
-                  You can send it to more than one counsellor.
+                  {{ t('therapy.assistance.help') }}
                 </div>
                 <div class="my-2 mx-auto w-[90%]">
                   <TextInput
                     v-model="counsellorSearch"
-                    placeholder="search for counsellor"
+                    :placeholder="t('therapy.assistance.search')"
                     class="w-full"
                   />
                 </div>
@@ -1122,23 +1126,23 @@ function reportCreated(report) {
                       @select="addToSelected(counsellor)"
                       class="shrink-0"
                     />
-                    <div
+                    <button
                       v-if="page !== 0 && searchedCounsellors.length"
-                      class="p-2 text-gray-500 transition duration-75 cursor-pointer hover:text-gray-700"
+                      type="button"
+                      class="shrink-0 p-2 text-sm text-gray-600 hover:text-gray-900"
                       @click="debouncedGetCounsellors"
-                      title="get more counsellors"
                     >
-                      ...
-                    </div>
+                      {{ t('therapy.assistance.more') }}
+                    </button>
                   </template>
 
                   <div v-else class="my-2 text-center text-sm w-full text-gray-600">
-                    no searched counsellor
+                    {{ t('therapy.assistance.no_results') }}
                   </div>
                 </div>
 
                 <div class="text-sm text-gray-600 font-semibold mb-2 mt-4">
-                  Selected Counsellors
+                  {{ t('therapy.assistance.selected') }}
                 </div>
 
                 <div
@@ -1155,7 +1159,7 @@ function reportCreated(report) {
                     />
                   </template>
                   <div v-else class="my-2 text-center text-sm w-full text-gray-600">
-                    no selected counsellor
+                    {{ t('therapy.assistance.none_selected') }}
                   </div>
                 </div>
               </div>
@@ -1166,7 +1170,7 @@ function reportCreated(report) {
                 <UserComponent :user="computedTherapy.user" v-else />
 
                 <div class="w-[90%] mx-auto text-sm text-center text-gray-600">
-                  {{ therapyType === 'group' ? 'The group\'s creator' : 'The client' }} is asked to accept your offer. You'll be told when they do.
+                  {{ therapyType === 'group' ? t('therapy.assistance.offer_note_group') : t('therapy.assistance.offer_note') }}
                 </div>
               </div>
 
@@ -1177,7 +1181,7 @@ function reportCreated(report) {
                     !$page.props.auth.user?.counsellor
                   "
                   @click="sendAssistanceRequest"
-                  >{{ computedIsUser ? 'send request' : 'send offer' }}</PrimaryButton
+                  >{{ computedIsUser ? t('therapy.assistance.send_request') : t('therapy.assistance.send_offer') }}</PrimaryButton
                 >
               </div>
             </div>
@@ -1212,11 +1216,9 @@ function reportCreated(report) {
       <!-- SCRUM-513: ending the therapy -->
       <ConfirmDialog
         :show="modalData.show && modalData.type == 'end'"
-        :title="`End this ${therapyType === 'group' ? 'group ' : ''}therapy?`"
-        :message="therapyType === 'group'
-          ? 'Ending closes this group for good: its sessions that haven\'t been held end, and no new sessions can be held. You can\'t undo this.'
-          : 'Ending closes this therapy for good: its sessions that haven\'t been held end, no new sessions can be held, and any open offers to help close. You can\'t undo this.'"
-        confirm-label="end therapy"
+        :title="therapyType === 'group' ? t('therapy.end_dialog.group_title') : t('therapy.end_dialog.title')"
+        :message="therapyType === 'group' ? t('therapy.end_dialog.group_message') : t('therapy.end_dialog.message')"
+        :confirm-label="t('therapy.end_dialog.confirm')"
         :busy="loader.show"
         :error="therapyDialogError"
         @confirm="endTherapy"
@@ -1258,7 +1260,7 @@ function reportCreated(report) {
       <!-- Session Actions Modal -->
       <MiniModal
         :show="modalData.show && ['have session'].includes(modalData.type)"
-        title="Session Actions"
+        :title="t('therapy.session_dialog.title')"
         @close="closeModal"
       >
         <div class="select-none">
@@ -1273,7 +1275,9 @@ function reportCreated(report) {
                   class="text-sm text-gray-600 text-center"
                 >
                   <!-- SCRUM-180: the organisation is named only to the client, or on a public, non-anonymous therapy. -->
-                  This session is covered under {{ computedTherapy.orgRetainerCoverage.organizationName ? `${computedTherapy.orgRetainerCoverage.organizationName}'s` : "an organization's" }} plan with TalkTherapy -- no payment needed.
+                  {{ computedTherapy.orgRetainerCoverage.organizationName
+                    ? t('therapy.session_dialog.covered_named', { organization: computedTherapy.orgRetainerCoverage.organizationName })
+                    : t('therapy.session_dialog.covered') }}
                 </div>
                 <component
                   :is="isRetryStatus(viewerScopedPaymentStatus(activeSession)) ? WarningButton : PrimaryButton"
@@ -1281,7 +1285,7 @@ function reportCreated(report) {
                   :busy="payInitiating"
                   @click="clickedPaySession"
                   class="shrink-0"
-                  >{{ isRetryStatus(viewerScopedPaymentStatus(activeSession)) ? 'try payment again' : 'pay now' }}</component
+                  >{{ isRetryStatus(viewerScopedPaymentStatus(activeSession)) ? t('therapy.session_dialog.pay_again') : t('therapy.session_dialog.pay') }}</component
                 >
                 <!-- TT-7.7e/SCRUM-253: mirrors TherapyPaymentDetails.vue's identical "Refunded"
                      override -- activeSession.paymentStatus itself never flips off SUCCESS on
@@ -1289,7 +1293,7 @@ function reportCreated(report) {
                      for a group therapy session instead of activeSession.paymentStatus's "paid by
                      ANY member". -->
                 <div v-else-if="activeSession?.paymentType == 'PAID' && viewerScopedPaymentStatus(activeSession) == 'SUCCESS'" class="text-sm font-semibold" :class="activeSession?.refundStatus === 'SUCCESS' ? 'text-gray-600' : 'text-green-700'">
-                  {{ activeSession?.refundStatus === 'SUCCESS' ? 'refunded' : 'paid' }}
+                  {{ activeSession?.refundStatus === 'SUCCESS' ? t('therapy.session_dialog.refunded') : t('therapy.session_dialog.paid') }}
                 </div>
                 <div
                   v-else-if="therapyType !== 'group' && activeSession?.paymentType == 'PAID' && computedIsCounsellor"
@@ -1307,21 +1311,21 @@ function reportCreated(report) {
                      session too now. -->
                 <div v-if="canRequestRefund(activeSession, computedIsParticipant, computedIsCounsellor) || activeSession?.refundRequestStatus" class="w-full max-w-xs">
                   <div v-if="activeSession?.refundRequestStatus === 'PENDING'" class="text-sm text-amber-700 font-semibold text-center">
-                    Refund requested -- pending admin review.
+                    {{ t('therapy.session_dialog.refund_pending') }}
                   </div>
                   <template v-else>
                     <div v-if="activeSession?.refundRequestStatus === 'REJECTED'" class="text-sm text-gray-500 mb-2 text-center">
-                      Your previous refund request was declined. You may request again below.
+                      {{ t('therapy.session_dialog.refund_declined') }}
                     </div>
-                    <SecondaryButton v-if="!showSessionRefundForm" @click="showSessionRefundForm = true" class="mx-auto">request a refund</SecondaryButton>
+                    <SecondaryButton v-if="!showSessionRefundForm" @click="showSessionRefundForm = true" class="mx-auto">{{ t('therapy.session_dialog.refund_request') }}</SecondaryButton>
                     <div v-else class="relative">
-                      <FormLoader class="mx-auto" :show="requestingRefund" :text="'submitting your refund request'" />
-                      <InputLabel for="session_refund_reason" value="Why are you requesting a refund?" />
+                      <FormLoader class="mx-auto" :show="requestingRefund" :text="t('therapy.session_dialog.refund_submitting')" />
+                      <InputLabel for="session_refund_reason" :value="t('therapy.session_dialog.refund_reason')" />
                       <TextBox id="session_refund_reason" v-model="sessionRefundReason" class="mt-1 block w-full" rows="3" />
                       <InputError :message="sessionRefundReasonError" class="mt-1" />
                       <div class="mt-2 flex gap-2 justify-center">
-                        <PrimaryButton :disabled="requestingRefund" @click="clickedRequestSessionRefund">submit</PrimaryButton>
-                        <SecondaryButton :disabled="requestingRefund" @click="cancelSessionRefundRequest">cancel</SecondaryButton>
+                        <PrimaryButton :disabled="requestingRefund" @click="clickedRequestSessionRefund">{{ t('therapy.session_dialog.refund_submit') }}</PrimaryButton>
+                        <SecondaryButton :disabled="requestingRefund" @click="cancelSessionRefundRequest">{{ t('therapy.session_dialog.refund_cancel') }}</SecondaryButton>
                       </div>
                     </div>
                   </template>
@@ -1330,25 +1334,25 @@ function reportCreated(report) {
                   v-if="sessionGates.canStart"
                   @click="clickedStartSession"
                   class="shrink-0"
-                  >start session for you</PrimaryButton
+                  >{{ t('therapy.status_bar.actions.start') }}</PrimaryButton
                 >
                 <PrimaryButton
                   v-if="activeSession.type == 'ONLINE'"
                   @click="clickedGoToChat"
                   class="shrink-0"
-                  >show message box</PrimaryButton
+                  >{{ t('therapy.status_bar.actions.open_chat') }}</PrimaryButton
                 >
                 <PrimaryButton
                   v-if="sessionGates.canAbandon"
                   @click="askAbandonSession"
                   class="shrink-0"
-                  >abandon session</PrimaryButton
+                  >{{ t('therapy.status_bar.actions.abandon') }}</PrimaryButton
                 >
                 <PrimaryButton
                   v-if="sessionGates.canEnd"
                   @click="askEndSession"
                   class="shrink-0"
-                  >end session for you</PrimaryButton
+                  >{{ t('therapy.status_bar.actions.end') }}</PrimaryButton
                 >
                 <!-- SCRUM-446: an in-person session's attendance -- its counsellor marks it, a client or member sees their own. -->
                 <SessionAttendanceSection
@@ -1359,11 +1363,11 @@ function reportCreated(report) {
                 />
               </template>
               <div v-else class="text-sm text-gray-600 my-2 w-full text-center">
-                performing action...
+                {{ t('therapy.session_dialog.running') }}
               </div>
             </div>
             <div v-else class="text-sm text-gray-600 my-4 text-center">
-              no actions to perform
+              {{ t('therapy.session_dialog.nothing') }}
             </div>
           </div>
         </div>

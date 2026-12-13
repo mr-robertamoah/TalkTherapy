@@ -67,11 +67,10 @@ async function getCounsellorStats() {
         counsellorId: props.counsellor?.id
     }))
     .then((res) => {
-        console.log(res)
         data.value = {...res.data.data}
     })
     .catch((err) => {
-        console.log(err)
+        console.error(err)
     })
 
     loading.value = false

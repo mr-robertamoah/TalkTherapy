@@ -66,7 +66,6 @@ async function createTestimonial() {
 
     await axios.post(route(`api.testimonials.update`, { testimonialId: props.testimonial?.id }), {...unref(testimonialData)})
         .then((res) => {
-            console.log(res)
             
             setSuccessAlertData({
                 message: t('profile.testimonials.updated'),
@@ -78,7 +77,7 @@ async function createTestimonial() {
             closeModal()
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             goToLogin(err)
 
             if (err.response?.data?.message) {

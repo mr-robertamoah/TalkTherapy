@@ -231,7 +231,6 @@ async function createHowTo() {
             headers: {'Content-Type': 'multipart/form-data'},
         })
         .then((res) => {
-            console.log(res)
             setSuccessAlertData({
                 message: `'${howToData.value.name}' how-to has successfully been created.`,
             })
@@ -239,7 +238,7 @@ async function createHowTo() {
             closeHowToModal()
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             if (err.response?.status == 422) {
                 setErrorData(howToErrors, err.response.data.errors, ['name', 'about'])
                 return

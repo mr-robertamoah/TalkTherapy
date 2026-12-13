@@ -48,7 +48,7 @@ async function getStats() {
             stats.therapies = res.data.stats.therapies
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             
         })
 }

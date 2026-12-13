@@ -222,7 +222,7 @@ async function getUsers() {
             users.value.meta = res.data.meta ?? null
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             setFailedAlertData({
                 message: "Something unfortunate happened. Please try again in a short while."
             })

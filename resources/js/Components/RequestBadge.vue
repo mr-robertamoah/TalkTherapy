@@ -373,7 +373,7 @@ async function clickedResponse(response, extra = {}, inDialog = false) {
             message: t('requests.badge.responded')
         })
     } catch (err) {
-        console.log(err)
+        console.error(err)
 
         // SCRUM-387 (QA): a refusal (422) says why, for every type -- requests.respond's failure
         // shape uses an "error" key (RequestController::respond()).

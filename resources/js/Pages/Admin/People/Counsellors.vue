@@ -45,7 +45,7 @@ async function getCounsellors({ reset = false } = {}) {
             counsellors.value = page > 1 ? [...counsellors.value, ...res.data.data] : [...res.data.data]
             nextPage.value = res.data?.links?.next ? page + 1 : 0
         })
-        .catch((err) => console.log(err))
+        .catch((err) => console.error(err))
         .finally(() => {
             if (ticket === latest) loading.value = false
         })

@@ -740,7 +740,6 @@ function listenToMessages() {
     sessionChannel = acquireChannel(`sessions.${props.activeSession.id}`)
     const channel = sessionChannel
         .listen('.message.created', (data) => {
-            console.log(data, 'message created');
             if (data.message?.fromUserId == userId)
                 return
 
@@ -1044,7 +1043,6 @@ async function setCurrentTopicOnBackend() {
             topicId: currentTopic.value.id
         })
         .then(async (res) => {
-            console.log(res)
             setSuccessAlertData({
                 message: `'${currentTopic.value.name}' has successfully been set as current topic.`,
             })
@@ -1052,7 +1050,7 @@ async function setCurrentTopicOnBackend() {
             addCurrentTopicToChat()
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
 
             currentTopic.value = null
             selectedSession.value = null
@@ -1084,7 +1082,6 @@ async function unsetCurrentTopicOnBackend() {
             topicId: currentTopic.value.id
         })
         .then(async (res) => {
-            console.log(res)
             setSuccessAlertData({
                 message: `'${currentTopic.value.name}' has successfully been removed as current topic.`,
             })
@@ -1092,7 +1089,7 @@ async function unsetCurrentTopicOnBackend() {
             removeCurrentTopicFromChat()
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
 
             if (err?.response?.message) {
                 setFailedAlertData({
@@ -1145,7 +1142,6 @@ function addCurrentTopicToChat() {
         messages.sessions[props.activeSession.id]?.page == 1
     ) return
 
-    console.log(3);
     const data = {...currentTopic.value, scroll: true}
 
     if (messages.sessions[props.activeSession.id]?.data)
@@ -1280,7 +1276,6 @@ async function getSessionMessages() {
             page: messages.sessions[selectedSession.value?.id]?.page
         }))
         .then(async (res) => {
-            console.log(res)
 
             if (messages.sessions[selectedSession.value?.id].page == 1)
                 messages.sessions[selectedSession.value?.id].data = []
@@ -1303,7 +1298,7 @@ async function getSessionMessages() {
             addCurrentTopicToChat()
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             if (err?.response?.status == 429) {
                 selectedSession.value = null
                 setFailedAlertData({
@@ -1330,7 +1325,6 @@ async function getTopicMessages() {
             page: messages.topics[selectedTopic.value?.id]?.page
         }))
         .then(async (res) => {
-            console.log(res)
             if (messages.topics[selectedTopic.value?.id].page == 1)
                 messages.topics[selectedTopic.value?.id].data = []
 
@@ -1349,7 +1343,7 @@ async function getTopicMessages() {
             updateMessagesPage(res)
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             if (err?.response?.status == 429) {
                 selectedSession.value = null
                 setFailedAlertData({
@@ -1374,7 +1368,6 @@ async function getSessions() {
             page: pages.value.session
         }))
         .then((res) => {
-            console.log(res)
             if (pages.value.session == 1)
                 sessions.value = []
 
@@ -1383,7 +1376,7 @@ async function getSessions() {
             updatePage(res, 'session')
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             goToLogin(err)
         })
         .finally(() => {
@@ -1412,7 +1405,7 @@ async function getTopics() {
             updatePage(res, 'topic')
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             goToLogin(err)
         })
         .finally(() => {

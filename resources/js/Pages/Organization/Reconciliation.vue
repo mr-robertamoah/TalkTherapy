@@ -39,7 +39,7 @@ const props = defineProps({
     },
 })
 
-const { formatDate: formatDateIn, formatMoney: formatMoneyIn } = useFormat()
+const { formatDate: formatDateIn, formatMoneyOrDash: formatMoney } = useFormat()
 
 const transactions = reactive({ data: [...props.financedTransactions.data], meta: props.financedTransactions.meta })
 const loadingTransactionsPage = ref(false)
@@ -66,12 +66,6 @@ const invoiceColumns = [
     { label: t('organizations.reconciliation.column_status') },
     { label: t('organizations.reconciliation.column_sessions'), srOnly: true, class: 'text-right' },
 ]
-
-function formatMoney(minorUnitsAmount, currency) {
-    if (minorUnitsAmount == null || !currency) return '--'
-
-    return formatMoneyIn(minorUnitsAmount, currency)
-}
 
 function formatDate(value) {
     return value ? formatDateIn(value) : '--'

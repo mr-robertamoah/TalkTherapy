@@ -104,23 +104,23 @@ describe('therapyFormError', () => {
     })
 
     it('needs a name', () => {
-        assert.match(therapyFormError({ ...valid, name: '' }), /Name is required/)
+        assert.equal(therapyFormError({ ...valid, name: '' }), 'name')
     })
 
     it('needs amount, currency and per when paid', () => {
-        assert.match(therapyFormError({ ...valid, paymentType: 'PAID', amount: 10, currency: 'GHS', per: '' }), /Amount, currency and per/)
+        assert.equal(therapyFormError({ ...valid, paymentType: 'PAID', amount: 10, currency: 'GHS', per: '' }), 'payment_details')
     })
 
     it('keeps a free therapy public', () => {
-        assert.match(therapyFormError({ ...valid, public: false }), /FREE payment types/)
+        assert.equal(therapyFormError({ ...valid, public: false }), 'free_public')
     })
 
     it('charges a paid one-session therapy per therapy', () => {
-        assert.match(therapyFormError({ ...valid, paymentType: 'PAID', amount: 10, currency: 'GHS', per: 'PER_SESSION' }), /per THERAPY/)
+        assert.equal(therapyFormError({ ...valid, paymentType: 'PAID', amount: 10, currency: 'GHS', per: 'PER_SESSION' }), 'once_per_therapy')
     })
 
     it('needs at least two sessions for a periodic therapy', () => {
-        assert.match(therapyFormError({ ...valid, sessionType: 'PERIODIC', maxSessions: 1 }), /at least 2/)
+        assert.equal(therapyFormError({ ...valid, sessionType: 'PERIODIC', maxSessions: 1 }), 'periodic_max')
         assert.equal(therapyFormError({ ...valid, sessionType: 'PERIODIC', maxSessions: 2 }), null)
     })
 })

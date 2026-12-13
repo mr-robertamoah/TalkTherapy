@@ -14,6 +14,8 @@ import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import { reactive } from 'vue';
+// SCRUM-525: the shared formatting (Support/format.js), English as before -- administration stays English.
+import { formatDate as formatDay, formatMoneyOrDash as formatMoney, NO_VALUE } from '@/Support/format.js';
 
 // SCRUM-387: the admin area's shell (sidebar inside AuthenticatedLayout), kept across admin pages.
 defineOptions({ layout: AdminLayout });
@@ -48,15 +50,7 @@ const isBusy = (kind, organization) => !!busy[`${kind}-${organization.id}`]
 // SCRUM-513: both actions are confirmed; lifting a suspension needs a reason (kept on the organisation).
 const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
-function formatMoney(minorUnitsAmount, currency) {
-    if (minorUnitsAmount == null || !currency) return '--'
-
-    return `${currency} ${(minorUnitsAmount / 100).toFixed(2)}`
-}
-
-function formatDate(value) {
-    return value ? new Date(value).toLocaleDateString() : '--'
-}
+const formatDate = (value) => formatDay(value) || NO_VALUE
 
 // Resolves with nothing on success, or the message to show in the dialog -- always, even if the visit is cut short.
 function submit(key, url, data, done) {

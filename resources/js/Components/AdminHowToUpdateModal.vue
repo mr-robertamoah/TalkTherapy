@@ -312,7 +312,6 @@ async function updateHowTo() {
         headers: {'Content-Type': 'multipart/form-data'},
     })
     .then((res) => {
-        console.log(res)
         setSuccessAlertData({
             message: `'${props.howTo.name}' how-to has successfully been updated.`,
         })
@@ -320,7 +319,7 @@ async function updateHowTo() {
         closeModal()
     })
     .catch((err) => {
-        console.log(err)
+        console.error(err)
         if (err.response?.status == 422) {
             setErrorData(howToErrors, err.response.data.errors, ['name', 'about'])
             return

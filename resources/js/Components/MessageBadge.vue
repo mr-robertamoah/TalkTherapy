@@ -394,7 +394,6 @@ watchEffect(() => {
             enqueueUpdate(data.message, (message) => emits('onUpdate', message))
         })
         .listen('.message.deleted', (data) => {
-            console.log(data, 'message.deleted');
             if (data.message?.fromUserId == userId)
                 return
             emits('onUpdate', data.message)
@@ -512,13 +511,12 @@ async function updateMessage() {
             headers: {'Content-Type': 'multipart/form-data'},
         })
         .then((res) => {
-            console.log(res)
 
             status.value = 'sent'
             emits('onUpdate', res.data.message)
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             goToLogin(err)
             status.value = 'failed'
 
@@ -555,13 +553,12 @@ async function deleteMessage() {
     return await axios
         .delete(route('api.messages.delete', { messageId: props.msg.id }))
         .then((res) => {
-            console.log(res)
 
             status.value = res.data.message.status
             emits('onUpdate', res.data.message)
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             goToLogin(err)
             status.value = 'sent'
 
@@ -599,7 +596,7 @@ async function deleteForMe() {
             emits('onUpdate', res.data.message)
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             goToLogin(err)
             status.value = 'sent'
 
@@ -648,14 +645,13 @@ async function createMessage() {
             headers: {'Content-Type': 'multipart/form-data'},
         })
         .then((res) => {
-            console.log(res)
 
             status.value = 'sent'
             emits('onSuccess', res.data.message, props.idx)
             scrollToItem()
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             goToLogin(err)
             status.value = 'failed'
 
@@ -693,7 +689,6 @@ async function getMessageReplies() {
             page: replies.value.page
         }))
         .then((res) => {
-            console.log(res)
             if (replies.value.page == 1)
                 replies.value.data = []
             
@@ -705,7 +700,7 @@ async function getMessageReplies() {
             updatePage(res)
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             goToLogin(err)
         })
         .finally(() => {

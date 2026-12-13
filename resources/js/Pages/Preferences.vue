@@ -26,16 +26,16 @@ const MAX_PER_KIND = 20
 
 const KINDS = {
     cases: {
-        title: 'Cases',
-        about: 'The cases you choose help us show you public therapies about them first, and counsellors who handle them.',
+        title: () => t('preferences.kinds.cases.title'),
+        about: () => t('preferences.kinds.cases.about'),
     },
     languages: {
-        title: 'Languages',
-        about: 'The languages you choose help us show you therapies and counsellors you can talk with first.',
+        title: () => t('preferences.kinds.languages.title'),
+        about: () => t('preferences.kinds.languages.about'),
     },
     religions: {
-        title: 'Religions',
-        about: 'Some people find it easier to talk with someone who shares their faith. You can skip this if it doesn\'t matter to you.',
+        title: () => t('preferences.kinds.religions.title'),
+        about: () => t('preferences.kinds.religions.about'),
     },
 }
 
@@ -92,9 +92,9 @@ function submitPreferences() {
             anonymous.value = saved.value.anonymous
             chatEnter.value = saved.value.chatEnter
             selected.value = { cases: [...saved.value.cases], languages: [...saved.value.languages], religions: [...saved.value.religions] }
-            setAlertData({ message: 'Your preferences are saved.', type: 'success', show: true })
+            setAlertData({ message: t('preferences.saved'), type: 'success', show: true })
         },
-        onError: () => setAlertData({ message: 'Your preferences couldn\'t be saved. Please try again.', type: 'failed', show: true }),
+        onError: () => setAlertData({ message: t('preferences.save_failed'), type: 'failed', show: true }),
     })
 }
 
@@ -121,7 +121,7 @@ const card = 'bg-white overflow-hidden border border-gray-100 shadow-sm sm:round
 </script>
 
 <template>
-    <Head title="Preferences" />
+    <Head :title="t('preferences.title')" />
 
     <Alert
         :show="alertData.show"
@@ -132,14 +132,14 @@ const card = 'bg-white overflow-hidden border border-gray-100 shadow-sm sm:round
     />
     <AuthenticatedLayout>
         <template #header>
-            <h2 class="font-semibold text-xl text-gray-800 leading-tight">Preferences</h2>
+            <h2 class="font-semibold text-xl text-gray-800 leading-tight">{{ t('preferences.title') }}</h2>
         </template>
 
         <div class="py-12">
             <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
                 <div class="flex justify-end">
                     <HelpButton
-                        title="get help on Preference Page"
+                        :title="t('preferences.help')"
                         :page="PAGES.preference"
                         :user="$page.props.auth?.user"
                     />
@@ -147,40 +147,34 @@ const card = 'bg-white overflow-hidden border border-gray-100 shadow-sm sm:round
 
                 <!-- SCRUM-415: they opened a link before signing up -- take them back to it. -->
                 <div v-if="page.props.continueUrl" class="bg-white rounded-lg shadow-sm border border-blue-200 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
-                    <p class="text-sm text-gray-700">You opened an invitation link before signing up. Your preferences can wait.</p>
+                    <p class="text-sm text-gray-700">{{ t('preferences.invitation') }}</p>
                     <a
                         :href="page.props.continueUrl"
                         class="inline-flex items-center px-4 py-2 bg-blue-600 rounded-md font-semibold text-xs text-white uppercase tracking-widest hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
-                    >Continue to your invitation</a>
+                    >{{ t('preferences.invitation_continue') }}</a>
                 </div>
 
                 <div :class="card">
                     <div class="flex flex-wrap items-start justify-between gap-3">
                         <div>
-                            <h3 class="text-lg font-medium text-gray-900">Set your preferences</h3>
-                            <p class="mt-1 text-sm text-gray-600">You can set them now or later -- change them any time.</p>
+                            <h3 class="text-lg font-medium text-gray-900">{{ t('preferences.heading') }}</h3>
+                            <p class="mt-1 text-sm text-gray-600">{{ t('preferences.intro') }}</p>
                         </div>
-                        <StyledLink :href="route('profile.show')" title="go to profile" :text="'user profile'" class="shrink-0" />
+                        <StyledLink :href="route('profile.show')" :title="t('preferences.profile_link_title')" :text="t('preferences.profile_link')" class="shrink-0" />
                     </div>
                     <div class="mt-4 flex items-start gap-3 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-900">
                         <PreferenceMatchMark legend class="mt-0.5" />
-                        <p>
-                            Therapies, groups and counsellors that match your preferences are shown first, with this mark.
-                            Only you see it.
-                        </p>
+                        <p>{{ t('preferences.match') }}</p>
                     </div>
                 </div>
 
                 <div id="preference-anon-id" class="relative"></div>
                 <section :class="card" aria-labelledby="preference-anonymity">
-                    <h3 id="preference-anonymity" class="text-lg font-medium text-gray-900">Anonymity</h3>
-                    <p class="mt-1 text-sm text-gray-600">
-                        Most people feel more open when they stay anonymous. With this on, you're anonymous in every
-                        therapy you start, unless you change it here or for that therapy.
-                    </p>
+                    <h3 id="preference-anonymity" class="text-lg font-medium text-gray-900">{{ t('preferences.anonymity.title') }}</h3>
+                    <p class="mt-1 text-sm text-gray-600">{{ t('preferences.anonymity.about') }}</p>
                     <label class="mt-4 flex items-center">
                         <Checkbox name="anonymous" v-model:checked="anonymous" />
-                        <span class="ms-2 text-sm text-gray-700">Automatically stay anonymous</span>
+                        <span class="ms-2 text-sm text-gray-700">{{ t('preferences.anonymity.label') }}</span>
                     </label>
                 </section>
 
@@ -216,8 +210,8 @@ const card = 'bg-white overflow-hidden border border-gray-100 shadow-sm sm:round
                 <template v-for="(kind, key) in KINDS" :key="key">
                     <div :id="`preference-${key}-id`" class="relative"></div>
                     <section :class="card" :aria-labelledby="`preference-${key}`">
-                        <h3 :id="`preference-${key}`" class="text-lg font-medium text-gray-900">{{ kind.title }}</h3>
-                        <p class="mt-1 mb-4 text-sm text-gray-600">{{ kind.about }}</p>
+                        <h3 :id="`preference-${key}`" class="text-lg font-medium text-gray-900">{{ kind.title() }}</h3>
+                        <p class="mt-1 mb-4 text-sm text-gray-600">{{ kind.about() }}</p>
                         <PreferencePicker
                             :ref="(el) => { pickers[key] = el }"
                             v-model="selected[key]"
@@ -231,13 +225,13 @@ const card = 'bg-white overflow-hidden border border-gray-100 shadow-sm sm:round
 
                 <div id="preference-action-id" class="relative"></div>
                 <div class="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 border border-gray-100 bg-white p-4 shadow-sm sm:rounded-lg">
-                    <span v-if="changed" class="text-sm text-gray-600">You have unsaved changes.</span>
+                    <span v-if="changed" class="text-sm text-gray-600">{{ t('preferences.unsaved') }}</span>
                     <PrimaryButton
                         :busy="form.processing"
                         :disabled="!changed"
                         @click="submitPreferences"
                     >
-                        set preferences
+                        {{ t('preferences.save') }}
                     </PrimaryButton>
                 </div>
             </div>
