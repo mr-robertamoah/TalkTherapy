@@ -4,10 +4,8 @@ namespace App\Http\Resources;
 
 use App\Actions\Transaction\ResolveTransactionSubjectAction;
 use App\Models\CounsellorEarning;
-use App\Models\GroupTherapy;
 use App\Models\Therapy;
 use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\JsonResource;
 
 // TT-7.3b-j/SCRUM-241: one row per pay-per-use financed Transaction. Deliberately not the full
 // SessionResource/TherapyResource for the subject -- an org admin's reconciliation view has no
@@ -23,7 +21,10 @@ use Illuminate\Http\Resources\Json\JsonResource;
 // serve `name` to). Showing it verbatim here -- especially for an `anonymous`-flagged therapy --
 // would be exactly the identity/condition-revealing leak TherapyResource's own orgRetainerCoverage()
 // masking (SCRUM-242) exists to prevent, just in the opposite direction.
-class OrganizationFinancedTransactionResource extends JsonResource
+//
+// SCRUM-529: the shared payment-history row (PaymentHistoryRowResource -- subject label, refunds, amount in minor
+// units) plus the org ledger's own columns. The label rules now live in PaymentSubjectLabel.
+class OrganizationFinancedTransactionResource extends PaymentHistoryRowResource
 {
     /**
      * Transform the resource into an array.
@@ -41,10 +42,7 @@ class OrganizationFinancedTransactionResource extends JsonResource
         $breakdownLines = collect($this->breakdown['lines'] ?? [])->filter(fn ($line) => is_array($line));
 
         return [
-            'id' => $this->id,
-            'reference' => $this->reference,
-            'subjectType' => $subject instanceof GroupTherapy ? 'GroupTherapy' : ($subject instanceof Therapy ? 'Therapy' : null),
-            'subjectLabel' => $this->subjectLabel($subject),
+            ...parent::toArray($request),
             // The counsellor's own name is professional/public information (already shown
             // throughout this org's existing dashboard, e.g. CounsellorsSection.vue) -- unlike the
             // client-authored subjectLabel above, this is not a client-anonymity concern. For a group,
@@ -52,9 +50,6 @@ class OrganizationFinancedTransactionResource extends JsonResource
             'counsellorName' => $subject instanceof Therapy
                 ? $subject->counsellor?->name
                 : ($earnings->isNotEmpty() ? $earnings->map(fn (CounsellorEarning $earning) => $earning->counsellor?->name)->filter()->join(', ') : null),
-            'amount' => $this->amount,
-            'currency' => $this->currency,
-            'status' => $this->status,
             'counsellorShare' => $earnings->isNotEmpty() ? $earnings->sum('net_amount') : null,
             'platformFee' => $earnings->isNotEmpty() ? $earnings->sum('fee_amount') : null,
             // TT-7.10b/SCRUM-468: from the charge as made (its breakdown) -- whether the platform fee was waived on any
@@ -63,20 +58,6 @@ class OrganizationFinancedTransactionResource extends JsonResource
             'waivedFeeAmount' => (int) $breakdownLines->sum(fn (array $line) => (int) ($line['waived_fee_amount'] ?? 0)),
             // One status when they all agree; "MIXED" when some counsellors have been paid out and others not.
             'payoutStatus' => $earnings->isEmpty() ? null : ($payoutStatuses->count() === 1 ? $payoutStatuses->first() : 'MIXED'),
-            'createdAt' => $this->created_at,
         ];
-    }
-
-    private function subjectLabel(Therapy|GroupTherapy|null $subject): ?string
-    {
-        if ($subject instanceof GroupTherapy) {
-            return 'Group therapy (started '.$subject->created_at->format('j M Y').')';
-        }
-
-        if ($subject instanceof Therapy) {
-            return $subject->counsellor ? "Therapy with {$subject->counsellor->name}" : 'Therapy';
-        }
-
-        return null;
     }
 }
