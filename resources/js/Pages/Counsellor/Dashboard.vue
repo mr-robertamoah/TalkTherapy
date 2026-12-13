@@ -104,7 +104,11 @@ const more = 'text-sm font-medium text-blue-700 underline'
 
     <AuthenticatedLayout>
         <template #header>
-            <h2 class="text-xl font-semibold leading-tight text-gray-800">My dashboard</h2>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <h2 class="text-xl font-semibold leading-tight text-gray-800">My dashboard</h2>
+                <!-- SCRUM-522: profile and pricing, verification, payouts and the account live on the settings page. -->
+                <Link :href="route('counsellor.settings', { counsellorId })" :class="more">Settings</Link>
+            </div>
         </template>
 
         <div class="mx-auto w-full max-w-6xl space-y-6 px-4 py-8">
@@ -222,14 +226,14 @@ const more = 'text-sm font-medium text-blue-700 underline'
                 <section aria-label="Verification">
                     <CounsellorVerificationStatusCard
                         :verification="dashboard.verification"
-                        @verify="() => router.visit(route('counsellor.show', { counsellorId }) + '?verify=1')"
+                        @verify="() => router.visit(route('counsellor.settings', { counsellorId, verify: 1 }) + '#verification')"
                     />
                 </section>
 
                 <!-- Earnings -->
                 <PageSection :level="3" title="Earnings">
                     <template #actions>
-                        <Link :href="`${route('counsellor.show', { counsellorId })}#payouts`" :class="more">Payouts</Link>
+                        <Link :href="`${route('counsellor.settings', { counsellorId })}#payouts`" :class="more">Payouts</Link>
                     </template>
                     <dl class="mt-3 grid grid-cols-2 gap-3 text-sm">
                         <div>
@@ -248,7 +252,7 @@ const more = 'text-sm font-medium text-blue-700 underline'
                         </div>
                     </dl>
                     <p v-if="dashboard.earnings.onHold" class="mt-3 text-sm text-amber-800">Payouts are on hold while your counsellor role is suspended.</p>
-                    <p v-else-if="!dashboard.earnings.hasPayoutDestination" class="mt-3 text-sm text-gray-600">Add a payout destination on your profile to withdraw.</p>
+                    <p v-else-if="!dashboard.earnings.hasPayoutDestination" class="mt-3 text-sm text-gray-600">Add a payout destination in your settings to withdraw.</p>
                     <!-- TT-7.10b/SCRUM-468 -->
                     <CommissionFreeNotice class="mt-3" :notice="dashboard.earnings.commissionFreeNotice" />
                 </PageSection>

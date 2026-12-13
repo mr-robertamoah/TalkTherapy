@@ -11,7 +11,7 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 // SCRUM-31: to a counsellor, 30 and 7 days (config) before their verification ends -- once each
-// (SendCounsellorVerificationRemindersAction). The link opens their profile's verify form.
+// (SendCounsellorVerificationRemindersAction). The link opens the verify form on their settings page (SCRUM-522).
 class CounsellorVerificationEndingNotification extends Notification implements ShouldQueue, ShownInNotificationCenter
 {
     use Queueable;
@@ -33,7 +33,7 @@ class CounsellorVerificationEndingNotification extends Notification implements S
             ->greeting("Hello {$notifiable->getName()},")
             ->line("Your counsellor verification ends on {$this->expiresAt->toFormattedDateString()}, in {$this->daysLeft} ".($this->daysLeft === 1 ? 'day' : 'days').'.')
             ->line('Re-verify before then to keep taking on new clients. You will need to upload your national ID again.')
-            ->action('Re-verify now', route('counsellor.show', ['counsellorId' => $notifiable->id]).'?verify=1')
+            ->action('Re-verify now', route('counsellor.settings', ['counsellorId' => $notifiable->id, 'verify' => 1]).'#verification')
             ->line('Your current clients carry on either way.');
     }
 

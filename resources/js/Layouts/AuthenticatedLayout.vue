@@ -394,6 +394,13 @@ function goToTherapy(data) {
                       >
                         {{ t('layout.nav.counsellor_profile') }}
                       </DropdownLink>
+                      <!-- SCRUM-522 -->
+                      <DropdownLink
+                        v-if="$page.props.auth.user?.counsellor && !route().current('counsellor.settings')"
+                        :href="route('counsellor.settings', $page.props.auth.user.counsellor.id)"
+                      >
+                        {{ t('layout.nav.counsellor_settings') }}
+                      </DropdownLink>
                       <DropdownLink v-if="showTherapiesLink" :href="route('therapies')">
                         {{ t('layout.nav.therapies') }}
                       </DropdownLink>
@@ -592,6 +599,13 @@ function goToTherapy(data) {
                 :href="route('counsellor.show', $page.props.auth.user?.counsellor.id)"
               >
                 {{ t('layout.nav.counsellor_profile') }}
+              </ResponsiveNavLink>
+              <!-- SCRUM-522 -->
+              <ResponsiveNavLink
+                v-if="$page.props.auth.user?.counsellor && !route().current('counsellor.settings')"
+                :href="route('counsellor.settings', $page.props.auth.user.counsellor.id)"
+              >
+                {{ t('layout.nav.counsellor_settings') }}
               </ResponsiveNavLink>
               <ResponsiveNavLink v-if="showTherapiesLink" :href="route('therapies')">
                 {{ t('layout.nav.therapies') }}

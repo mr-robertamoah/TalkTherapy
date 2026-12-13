@@ -13,7 +13,7 @@
   `hasNationalIdentification` (it ran a query on every view and nothing used it).
 - The counsellor sees **Your verification** on their own profile: until when, "Re-verify now" once
   the renewal window opens (or it has ended or been revoked), "being reviewed" while a request is
-  waiting. `/counsellor/{id}?verify=1` (the reminder emails' link) opens the verify form.
+  waiting. `/counsellor/{id}/settings?verify=1#verification` (the reminder emails' link since SCRUM-522; the old `/counsellor/{id}?verify=1` redirects there) opens the verify form.
 - The admin counsellor pop-up used to say "Verified Counsellor" for everyone. It now shows the real
   state.
 

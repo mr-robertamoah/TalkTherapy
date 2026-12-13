@@ -9,6 +9,7 @@ use App\DTOs\CreateCounsellorDTO;
 use App\DTOs\DeleteCounsellorDTO;
 use App\DTOs\UpdateCounsellorDTO;
 use App\DTOs\VerifyCounsellorDTO;
+use App\Exceptions\CannotUpdateCounsellorException;
 use App\Http\Requests\UpdateCounsellorRequest;
 use App\Http\Requests\VerifyCounsellorRequest;
 use App\Http\Resources\AssistanceRequestCounsellorResource;
@@ -121,6 +122,13 @@ class CounsellorController extends Controller
         try {
             $counsellor = GetCounsellorAccountForProfileViewAction::new()->execute($request->route('counsellorId'));
 
+            // SCRUM-522 (UI-13): verification moved to the settings page. A reminder email sent before then links
+            // here with ?verify=1 -- its counsellor (or, signed out, the sign-in that comes back to it) lands on the
+            // settings page's verification section instead. Anyone else just sees the profile.
+            if ($request->has('verify') && (! $request->user() || $counsellor->user->is($request->user()))) {
+                return Redirect::to(route('counsellor.settings', ['counsellorId' => $counsellor->id, 'verify' => 1]).'#verification');
+            }
+
             $counsellorResource = new CounsellorResource($counsellor);
 
             $counsellorResource->withoutWrapping();
@@ -158,6 +166,24 @@ class CounsellorController extends Controller
 
             return Redirect::route('home')->with('message', $message);
         }
+    }
+
+    // SCRUM-522 (UI-13): the counsellor's own settings -- profile and pricing, verification, payouts, account.
+    public function settings(Request $request)
+    {
+        try {
+            $data = CounsellorService::new()->getCounsellorSettingsData($request->user(), $request->route('counsellorId'));
+        } catch (CannotUpdateCounsellorException $exception) {
+            abort($exception->getCode(), $exception->getMessage());
+        }
+
+        $counsellorResource = new CounsellorResource($data['counsellor']);
+        $counsellorResource->withoutWrapping();
+
+        return Inertia::render('Profile/Counsellor/Settings', [
+            ...$data,
+            'counsellor' => $counsellorResource,
+        ]);
     }
 
     public function updateCounsellor(UpdateCounsellorRequest $request)
@@ -241,7 +267,7 @@ class CounsellorController extends Controller
                 ])
             );
 
-            // SCRUM-380: JSON for a script; the Inertia form (Profile/Counsellor/Show) still gets the redirect.
+            // SCRUM-380: JSON for a script; the Inertia form (Profile/Counsellor/Settings) still gets the redirect.
             return $this->successResponse($request, ['status' => true], Redirect::back());
         } catch (Throwable $th) {
             return $this->failureResponse($request, $th);

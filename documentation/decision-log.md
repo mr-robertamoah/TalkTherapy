@@ -18010,3 +18010,32 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
     the reason and its follow-up ticket here.
   - **Local dev.** Rebuild the images before installing. On an 8.2 container `composer install` succeeds, then every
     request, queue worker and Reverb process fails the platform check.
+
+## SCRUM-522 (UI-13) -- counsellor settings page (2026-12-13)
+
+- **Address: `/counsellor/{counsellorId}/settings` (`counsellor.settings`), not `/counsellor/settings`.** The page
+  could have used the signed-in user's own counsellor with no id in the URL, like the dashboard. With the id, the
+  "only the owner" rule can be tested and enforced as a real 403, and the profile page can link to its own
+  settings. `GetOwnCounsellorForSettingsAction` decides: a missing counsellor is 404; anyone who isn't the owner,
+  including an administrator, is 403; guests are sent to sign in by the `auth` middleware.
+- **Old email links keep working through a redirect.** `GET /counsellor/{id}?verify=1` redirects to
+  `/counsellor/{id}/settings?verify=1#verification` when the visitor is the counsellor, or is signed out. A signed-out
+  visitor goes through sign-in and comes back to the settings page. Any other signed-in person just sees the profile.
+  The three verification emails now link straight to the new address.
+- **`payoutOverview` is no longer sent to the public profile**, even to its owner. Only the settings page gets it.
+  `CounsellorService::getCounsellorData()` now returns only the owner's recognitions.
+- **The "Counsellor of the month" consent card stays on the public profile, for its owner.** It controls how a badge
+  on that page is shown, and the existing tests (`RecognitionShowcaseTest`) read it from the profile's props. The
+  ticket's four sections don't include it.
+- **The profile page's owner extras became one Edit button.** The owner no longer sees the per-card edit buttons,
+  the account-status pill or the verification card on the profile. Those are on the settings page. The owner now
+  sees the account-status card exactly as visitors do. The "your profile" wording (`*_own` strings) is unchanged.
+- **Withdraw uses `useConfirm` + `inertiaAsPromise`.** SCRUM-513 had already wired its own `ConfirmDialog` to the
+  payout button. It now goes through the composable, so a refused payout shows its reason inside the dialog. The
+  rules for when Withdraw is available moved to `Support/counsellorPayouts.js`, which has JS tests.
+- **Nav: one entry, "Counsellor Settings", in the account menu** (desktop dropdown and phone menu). It is hidden on
+  the settings page itself. The dashboard gets a "Settings" link beside its title, and its Payouts and verify links
+  now go to the settings page.
+- **Empty `Edit.vue` deleted.** Nothing referenced it. `Settings.vue` replaces it.
+- **"Request email verification" now needs an email.** It is on the contact row and only shows when an email is set
+  but not verified. Before, the button showed even with no email to send to.

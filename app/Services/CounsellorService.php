@@ -15,6 +15,7 @@ use App\Actions\Counsellor\EnsureDataAdequacyAction;
 use App\Actions\Counsellor\EnsureUrlSignatureIsValidAction;
 use App\Actions\Counsellor\EnsureUserCanBecomeCounsellorAction;
 use App\Actions\Counsellor\EnsureVerificationRequestDataIsValidAction;
+use App\Actions\Counsellor\GetOwnCounsellorForSettingsAction;
 use App\Actions\Counsellor\UpdateCounsellorAction;
 use App\Actions\Counsellor\VerifyEmailAction;
 use App\Actions\CounsellorVerification\EnsureCounsellorCanRequestVerificationAction;
@@ -22,6 +23,7 @@ use App\Actions\EnsureNameStaysRetrievableAction;
 use App\Actions\Payout\GetCounsellorPayoutOverviewAction;
 use App\Actions\Recognition\GetVisibleRecognitionsAction;
 use App\Actions\Suspension\EnsureCanDeleteOwnAccountWhileSuspendedAction;
+use App\Actions\User\GetCounsellorCreationStepOfUserAction;
 use App\DTOs\CheckNameRetrievabilityDTO;
 use App\DTOs\CreateCounsellorDTO;
 use App\DTOs\CreateLicenseDTO;
@@ -122,13 +124,10 @@ class CounsellorService extends Service
             ->orderBy('counsellors.id');
     }
 
+    // The owner's extras on their public profile page (CounsellorController::show() gates it to the owner).
     public function getCounsellorData(Counsellor $counsellor): array
     {
-        $data = [
-            // TT-7.6d/SCRUM-228: only ever merged into the page's props for the counsellor's own
-            // profile view (see CounsellorController::show()'s own gate) -- private financial
-            // data, never exposed on another viewer's request for this same page.
-            'payoutOverview' => GetCounsellorPayoutOverviewAction::new()->execute($counsellor),
+        return [
             // TT-7.11f/SCRUM-476: every approved recognition of theirs, whatever its consent and whether or not it is
             // shown right now, for the consent controls. Nothing says why one isn't shown.
             'recognitions' => OwnCounsellorRecognitionResource::collection($counsellor->recognitions()
@@ -137,8 +136,19 @@ class CounsellorService extends Service
                 ->orderByDesc('month')
                 ->get())->resolve(),
         ];
+    }
 
-        return $data;
+    // SCRUM-522 (UI-13): the counsellor settings page -- its owner only (GetOwnCounsellorForSettingsAction).
+    public function getCounsellorSettingsData(?User $user, string|int|null $counsellorId): array
+    {
+        $counsellor = GetOwnCounsellorForSettingsAction::new()->execute($user, $counsellorId);
+
+        return [
+            'counsellor' => $counsellor,
+            'counsellorCreationStep' => GetCounsellorCreationStepOfUserAction::new()->execute($counsellor->user),
+            // TT-7.6d/SCRUM-228: private financial data -- only ever on the owner's own settings page.
+            'payoutOverview' => GetCounsellorPayoutOverviewAction::new()->execute($counsellor),
+        ];
     }
 
     public function createCounsellor(CreateCounsellorDTO $createCounsellorDTO): Counsellor

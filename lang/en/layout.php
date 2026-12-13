@@ -8,6 +8,8 @@ return [
         'become_counsellor' => 'become counsellor',
         'user_profile' => 'User Profile',
         'counsellor_profile' => 'Counsellor Profile',
+        // SCRUM-522: the account menu's link to a counsellor's own settings page.
+        'counsellor_settings' => 'Counsellor Settings',
         'therapies' => 'Therapies',
         'my_organizations' => 'My Organizations',
         // SCRUM-518: the top-level links (Home, a counsellor's My dashboard and Calendar, then Requests).
