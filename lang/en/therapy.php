@@ -105,6 +105,7 @@ return [
         'status' => [
             'active' => 'Active',
             'paused' => 'Paused',
+            'waiting' => 'Waiting for a counsellor',
             'ended' => 'Ended',
         ],
         'payment' => [
@@ -118,6 +119,7 @@ return [
             'create_session' => 'Create session',
             'propose_time' => 'Propose a time',
             'request_counsellor' => 'Request a counsellor',
+            'offer_help' => 'Offer to help',
             'join_group' => 'Join group',
             'more' => 'More',
             'more_label' => 'More therapy actions',
@@ -159,5 +161,21 @@ return [
             'chat_history' => 'Chat history',
         ],
         'member_leave_hint' => 'To leave, use "More" at the top of the page.',
+        // The confirmations behind "More" (DeleteTherapyAction: unfinished sessions end, recordings are deleted -- one
+        // under an open complaint is kept for a short while -- and the therapy is gone for its people).
+        'delete_dialog' => [
+            'title' => 'Delete this therapy?',
+            'group_title' => 'Delete this group therapy?',
+            'message' => "Its sessions that haven't finished end, its session recordings are deleted (one may be kept for a short while if a complaint needs it), and no one can open it again. You can't undo this.",
+        ],
+        'leave_dialog' => [
+            'title' => 'Leave this group therapy?',
+            'message' => 'You are about to leave :name.',
+            'history' => "Your earlier messages stay in the group's history.",
+            'history_public' => 'You can still read it, as this group is public.',
+            'history_private' => 'You will no longer be able to read it.',
+            'refund' => 'Nothing is refunded automatically. If you paid, you can still request a refund as usual.',
+            'rejoin' => "You can join again later, following the group's usual joining rules.",
+        ],
     ],
 ];

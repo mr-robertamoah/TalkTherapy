@@ -15,6 +15,12 @@ defineProps({
         default: 3,
         validator: (value) => value >= 2 && value <= 6,
     },
+    // Make the panel a region landmark (named by its button). Off by default: a page of many sections shouldn't
+    // flood the landmark list.
+    region: {
+        type: Boolean,
+        default: false,
+    },
 })
 
 const open = defineModel('open', { type: Boolean, default: false })
@@ -48,8 +54,8 @@ const id = useId()
         <!-- The panel's element stays (aria-controls points at it); its content is there only while open. -->
         <div
             :id="`${id}-panel`"
-            role="region"
-            :aria-labelledby="`${id}-button`"
+            :role="region ? 'region' : undefined"
+            :aria-labelledby="region ? `${id}-button` : undefined"
             :hidden="!open"
             class="min-w-0 px-4 pb-4 sm:px-6"
         >

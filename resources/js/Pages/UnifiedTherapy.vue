@@ -135,19 +135,6 @@ const {
   viewerScopedPaymentStatus,
 } = usePayment(therapyRef, props.therapyType)
 
-// Tab items configuration (kept for compatibility)
-const scrollItems = computed(() => {
-  const baseItems = [
-    { id: "therapy_background_story", name: props.therapyType === 'group' ? "about" : "background story" },
-    { id: "therapy_participants", name: "participants" },
-    { id: "therapy_details", name: "details" },
-    { id: "therapy_payment_details", name: "payment details" },
-    { id: "therapy_other_details", name: "other details" },
-    { id: "therapy_stats", name: "stats" },
-  ]
-  return baseItems
-})
-
 // UI state
 const loader = ref({ show: false, type: "" })
 const sessionActionRunning = ref("")
@@ -169,7 +156,6 @@ const therapyLinks = ref({
 const currentUpdatedSessionOrTopic = ref(null)
 const getting = ref({ show: false, type: "" })
 const currentDeletedSessionOrTopic = ref(null)
-const activeItemId = ref('')
 const searchedCounsellors = ref([])
 const selectedCounsellors = ref([])
 const page = ref(1)
@@ -1010,8 +996,6 @@ function reportCreated(report) {
     :computed-can-participate="computedCanParticipate"
     :user-id="userId"
     :loader="loader"
-    :scroll-items="scrollItems"
-    :active-item-id="activeItemId"
     :getting="getting"
     :counsellor="counsellor"
     :counsellors="counsellors"
@@ -1216,9 +1200,9 @@ function reportCreated(report) {
       <!-- SCRUM-515: deleting the therapy (from "More"), on the shared confirmation; the recordings choice stays. -->
       <ConfirmDialog
         :show="modalData.show && modalData.type == 'delete'"
-        :title="`Delete this ${therapyType === 'group' ? 'group ' : ''}therapy?`"
-        :message="`Are you sure you want to delete this ${therapyType} therapy? Its sessions end and it can no longer be opened. You can't undo this.`"
-        confirm-label="delete"
+        :title="therapyType === 'group' ? t('therapy.page.delete_dialog.group_title') : t('therapy.page.delete_dialog.title')"
+        :message="t('therapy.page.delete_dialog.message')"
+        :confirm-label="therapyType === 'group' ? t('therapy.page.actions.delete_group') : t('therapy.page.actions.delete')"
         :busy="loader.show && loader.type == 'delete'"
         @confirm="deleteTherapy"
         @cancel="closeModal"
@@ -1265,17 +1249,17 @@ function reportCreated(report) {
       <ConfirmDialog
         v-if="therapyType === 'group'"
         :show="modalData.show && modalData.type == 'leave group'"
-        title="Leave this group therapy?"
-        :message="`You are about to leave ${computedTherapy.name}.`"
-        confirm-label="leave"
+        :title="t('therapy.page.leave_dialog.title')"
+        :message="t('therapy.page.leave_dialog.message', { name: computedTherapy.name })"
+        :confirm-label="t('therapy.page.actions.leave')"
         :busy="loader.show && loader.type == 'leave group'"
         @confirm="leaveGroupTherapy"
         @cancel="closeModal"
       >
         <div class="mt-2 space-y-2 text-sm text-gray-700">
-          <p>Your earlier messages stay in the group's history. {{ computedTherapy.public ? 'You can still read it, as this group is public.' : 'You will no longer be able to read it.' }}</p>
-          <p>Nothing is refunded automatically. If you paid, you can still request a refund as usual.</p>
-          <p>You can join again later, following the group's usual joining rules.</p>
+          <p>{{ t('therapy.page.leave_dialog.history') }} {{ computedTherapy.public ? t('therapy.page.leave_dialog.history_public') : t('therapy.page.leave_dialog.history_private') }}</p>
+          <p>{{ t('therapy.page.leave_dialog.refund') }}</p>
+          <p>{{ t('therapy.page.leave_dialog.rejoin') }}</p>
         </div>
       </ConfirmDialog>
 

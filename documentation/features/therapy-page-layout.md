@@ -8,7 +8,8 @@ that the main task is on the first screen of a phone and nothing scrolls sideway
 **From top to bottom:**
 
 1. **Header**: the therapy's name and the help "?". Below them:
-   - a status chip: Active, Paused (a missing guardian) or Ended;
+   - a status chip: Active, Paused (a missing guardian), Ended, or Waiting for a counsellor (not started and no
+     counsellor yet);
    - Free or Paid;
    - the Sponsored badge, shown to the client only, as before;
    - "Group therapy" on a group;
@@ -35,7 +36,7 @@ that the main task is on the first screen of a phone and nothing scrolls sideway
    - Video consent (a minor's 1:1 only)
    - Other details
    - Stats
-   - Chat history
+   - Chat history (only for people who aren't participants; participants use the header's "Open chat")
 
    Each one is a heading button with `aria-expanded`/`aria-controls`, and several can be open at once. A section's
    content renders only while it is open, as each tab's did only while active.
@@ -47,11 +48,12 @@ that the main task is on the first screen of a phone and nothing scrolls sideway
 | Who | Buttons | "⋯ More" |
 |---|---|---|
 | Client, 1:1 with a counsellor | Open chat, Propose a time* | Edit therapy*, Make a report, End therapy*, Delete therapy* |
-| Client, 1:1 with no counsellor | Open chat, Request a counsellor | Edit therapy, Make a report, Delete therapy |
+| Client, 1:1 with no counsellor | Open chat, Request a counsellor (never Propose a time: there is no one to propose to) | Edit therapy, Make a report, Delete therapy |
 | Counsellor, 1:1 | Open chat, Create session* | Propose a time*, Create discussion, Make a report, End therapy* |
 | Group creator (user) | Open chat, Request a counsellor (no counsellor yet) | Edit group therapy*, Make a report, End group therapy*, Delete group therapy* |
 | Group counsellor | Open chat, Create session* | Create discussion, Make a report |
 | Group member | Open chat | Make a report, Leave group |
+| Counsellor not on it, who may offer (a 1:1 with no counsellor, or a group whose card offers) | Offer to help | none |
 | Not in the group | Join group (also from an invitation link) | none |
 | Administrator outside the therapy | none | Delete therapy / Delete group therapy |
 
@@ -74,7 +76,9 @@ confirmation.
   Up opens it on the last. Up, Down, Home and End move between items. Escape closes it and returns focus to the button.
   Tab or a click elsewhere closes it. Both this page's "More" and `SessionStatusBar`'s menu use it.
 - `Components/DisclosureSection.vue` (new): one collapsible section; content renders only while open.
-- `TherapyActions.vue` (rewritten): the header's buttons and More menu.
+- `Support/therapyActions.js` (new): the action policy as a pure function, `therapyActions()` → `{ primary, menu }`, and
+  the chip's `therapyState()`. Tested in `tests/js/therapyActions.test.mjs`.
+- `TherapyActions.vue` (rewritten): names and wires the policy's keys: the header's buttons and More menu.
 - `TherapyInformation.vue`: the disclosures.
 - `TherapyRecentSections.vue` and `TherapyDiscussions.vue`: the compact cards.
 
@@ -130,7 +134,8 @@ The live demo sessions last an hour after seeding. Top them up with
 
 ## Tests
 
-- `npm run test:js` runs `rawTextLint.test.mjs`, which enforces `ActionMenu`, `DisclosureSection`, `TherapyActions`,
+- `npm run test:js` runs `therapyActions.test.mjs` (every persona in the table above, plus paused, ended, in session,
+  no sessions left, an administrator and an invitation link). It also runs `rawTextLint.test.mjs`, which enforces `ActionMenu`, `DisclosureSection`, `TherapyActions`,
   `TherapyRecentSections` and `TherapyDiscussions`. It also runs `i18n.test.mjs`, which checks that every
   `therapy.page.*` key exists.
 - The Pest suite is unchanged and passes: no server behaviour, props or routes changed.

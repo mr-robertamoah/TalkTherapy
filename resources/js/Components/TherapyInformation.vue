@@ -2,7 +2,9 @@
   <!-- SCRUM-515: "About this therapy" -- collapsible sections instead of the old tab bar (which scrolled sideways and
        stuck to the top). Each section's content renders only while it's open, as each tab's did only while active. -->
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
-    <Card id="therapy-info-id" as="section" :padded="false" aria-labelledby="therapy-info-title">
+    <!-- The guided tour's empty anchor (it mounts into its target). -->
+    <div id="therapy-info-id" class="relative"></div>
+    <Card as="section" :padded="false" aria-labelledby="therapy-info-title">
       <h2 id="therapy-info-title" class="px-4 pt-4 pb-2 text-lg font-medium text-gray-900 sm:px-6 sm:pt-6">
         {{ therapyType === 'group' ? t('therapy.page.sections.group_title') : t('therapy.page.sections.title') }}
       </h2>
@@ -272,7 +274,8 @@
           <TherapyStats :therapy="therapy" />
         </DisclosureSection>
 
-        <DisclosureSection v-model:open="open.chat_history" :title="t('therapy.page.sections.chat_history')">
+        <!-- Participants open the chat from the header's "Open chat"; this is for everyone else who may read it. -->
+        <DisclosureSection v-if="!computedIsParticipant" v-model:open="open.chat_history" :title="t('therapy.page.sections.chat_history')">
           <slot name="therapy-component" />
         </DisclosureSection>
       </div>
@@ -300,8 +303,6 @@ import VideoConsentPanel from '@/Components/VideoConsentPanel.vue'
 const props = defineProps({
   therapy: { default: null },
   therapyType: { type: String, default: 'individual' },
-  scrollItems: { default: () => [] },
-  activeItemId: { type: String, default: '' },
   counsellor: { default: null },
   counsellors: { default: () => [] },
   pendingRequest: { default: null },

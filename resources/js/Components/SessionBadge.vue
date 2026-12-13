@@ -1,7 +1,7 @@
 <template>
     <div v-bind="$attrs" 
-        class="rounded shadow-sm p-2 select-none cursor-pointer max-w-sm"
-        :class="[isActive ? 'bg-green-300' : 'bg-white']"
+        class="rounded shadow-sm p-2 select-none cursor-pointer"
+        :class="[isActive ? 'bg-green-300' : 'bg-white', fill ? 'w-full' : 'max-w-sm']"
     >
         <div 
             class="flex justify-start items-center overflow-hidden overflow-x-auto space-x-2"
@@ -171,6 +171,11 @@ const props = defineProps({
     },
     loadedTopicsPage: {
         default: 0
+    },
+    // SCRUM-515: fill its column (the therapy page's lists) instead of stopping at max-w-sm.
+    fill: {
+        type: Boolean,
+        default: false,
     },
 })
 

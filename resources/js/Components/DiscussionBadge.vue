@@ -1,5 +1,5 @@
 <template>
-    <div v-bind="$attrs" class="rounded bg-white shadow-sm p-2 select-none cursor-pointer max-w-sm">
+    <div v-bind="$attrs" class="rounded bg-white shadow-sm p-2 select-none cursor-pointer" :class="fill ? 'w-full' : 'max-w-sm'">
         <div class="text-xs my-2 w-fit ml-auto mr-2 text-gray-600">{{ discussion.createdAt }}</div>
         <div class="capitalize text-gray-600 font-bold tracking-wide px-2">
             {{ discussion.name }}
@@ -96,6 +96,11 @@ const { alertData, clearAlertData, setSuccessAlertData } = useAlert()
 const emits = defineEmits(['onUpdate', 'onDelete'])
 
 const props = defineProps({
+    // SCRUM-515: fill its column (the therapy page's lists) instead of stopping at max-w-sm.
+    fill: {
+        type: Boolean,
+        default: false,
+    },
     discussion: {
         default: null
     },

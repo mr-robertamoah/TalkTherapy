@@ -17609,3 +17609,24 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Translations**: the new header, menu, section and card text is in `therapy.page.*`; the five new or rewritten
   components are in the raw-text lint's ENFORCED list. Older English kept in `TherapyInformation`/`BaseTherapyLayout`
   stays (warning-only, as before).
+- **Review round.**
+  - **ActionMenu absorbed the SCRUM-514 menu fixes**: items found in the DOM (`querySelectorAll('[role=menuitem]')`,
+    not template refs), the menu named by its button (`aria-labelledby`), `busy` making items `aria-disabled` and inert,
+    and a `fallbackFocus` callback for when the chosen action removes the menu (the status bar passes its own root).
+    The danger divider is a `role="separator"` item. The "More" button is a `SecondaryButton` (BaseButton's type),
+    which forwards the attributes and is found by id, not by ref.
+  - **The policy is a pure function** (`Support/therapyActions.js`), tested per persona.
+  - **"Propose a time" needs a counsellor** (B2), and "Request a counsellor" is ordered ahead of it.
+  - **"Offer to help"** (S4): a counsellor not on the therapy who may offer gets it as the role action, ahead of
+    "Join group" -- same conditions as the participants section's button (a 1:1 with no counsellor and nothing pending;
+    a group whose server-sent `viewer.action` is "offer"). It opens the same offer dialog.
+  - **"Waiting for a counsellor"** chip (S3, sky blue): PENDING with no counsellor. Not just PENDING, because a group
+    stays PENDING until its first session even with counsellors.
+  - **Guided tour anchors** (B1): the tour mounts into its target and wiped the content, so the four ids are back on
+    empty `<div class="relative">` anchors just before their content; the actions anchor renders even with no actions.
+  - **Chat history** is hidden for participants (they have "Open chat" in the header), so its section never sits empty.
+  - **Delete copy** now says what DeleteTherapyAction does: unfinished sessions end, recordings are deleted (one may be
+    kept for a while for a complaint), no one can open it again; there is no restore. Delete and leave text is in
+    `therapy.page.delete_dialog.*` / `leave_dialog.*`.
+  - `DisclosureSection`'s panel is a region only when asked (`region`), so eight sections don't flood the landmark
+    list. The badges take a `fill` prop instead of fighting their `max-w-sm` with a class override.

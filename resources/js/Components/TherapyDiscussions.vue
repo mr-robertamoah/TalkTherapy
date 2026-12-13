@@ -13,7 +13,8 @@
             :show-actions="$page.props.auth.user?.id == item.addedby?.userId"
             @onUpdate="(data) => $emit('on-update', data, idx)"
             @onDelete="(data) => $emit('on-delete', data, idx)"
-            class="w-full border border-gray-200"
+            fill
+          class="border border-gray-200"
           />
         </li>
       </ul>

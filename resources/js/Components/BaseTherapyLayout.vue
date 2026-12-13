@@ -19,9 +19,9 @@
             <span
               v-if="computedTherapy.status"
               class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold"
-              :class="STATUS_CHIP[therapyState]"
+              :class="STATUS_CHIP[stateKey]"
             >
-              <span class="h-2 w-2 shrink-0 rounded-full" :class="STATUS_DOT[therapyState]" aria-hidden="true"></span>
+              <span class="h-2 w-2 shrink-0 rounded-full" :class="STATUS_DOT[stateKey]" aria-hidden="true"></span>
               {{ therapyStateLabel }}
             </span>
             <span
@@ -36,7 +36,7 @@
 
         <TherapyActions
           v-if="!formerMemberView && !offerPreview"
-          class="sm:shrink-0 sm:justify-end"
+          class="sm:shrink-0"
           :therapy="computedTherapy"
           :therapy-type="therapyType"
           :computed-is-admin-viewer="computedIsAdminViewer"
@@ -153,8 +153,6 @@
       <TherapyInformation
         :therapy="computedTherapy"
         :therapy-type="therapyType"
-        :scroll-items="scrollItems"
-        :active-item-id="activeItemId"
         :counsellor="counsellor"
         :counsellors="counsellors"
         :pending-request="pendingRequest"
@@ -261,6 +259,7 @@ import useGuidedTours from '@/Composables/useGuidedTours'
 import { computed } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 import { t } from '@/Support/i18n'
+import { therapyState } from '@/Support/therapyActions'
 
 const { toDiffForHumans } = useLocalDateTimed()
 const { PAGES } = useGuidedTours()
@@ -287,8 +286,6 @@ const props = defineProps({
   
   // UI state
   loader: { default: () => ({ show: false, type: '' }) },
-  scrollItems: { default: () => [] },
-  activeItemId: { type: String, default: '' },
   getting: { default: () => ({ show: false, type: '' }) },
   
   // Therapy-specific data
@@ -315,27 +312,30 @@ const props = defineProps({
 // "delete" (EnsureCanUpdateTherapyAction lets administrators delete either kind of therapy).
 const computedIsAdminViewer = computed(() => !!usePage().props.auth.user?.isAdmin && !props.computedIsParticipant)
 
-// SCRUM-515: the header's status chip -- ended, paused (a missing guardian: SCRUM-288), or active.
-const therapyState = computed(() => {
-  const therapy = props.computedTherapy
-  if (therapy?.status === 'ENDED') return 'ended'
-  if (therapy?.viewerAccessPaused || therapy?.clientAccessPaused) return 'paused'
-
-  return 'active'
-})
+// SCRUM-515: the header's status chip (Support/therapyActions.js therapyState): ended, paused (a missing guardian:
+// SCRUM-288), waiting for a counsellor, or active.
+const stateKey = computed(() => therapyState({
+  therapyType: props.therapyType,
+  therapy: props.computedTherapy,
+  counsellor: props.counsellor,
+  counsellors: props.counsellors,
+}))
 const therapyStateLabel = computed(() => ({
   ended: t('therapy.page.status.ended'),
   paused: t('therapy.page.status.paused'),
+  waiting: t('therapy.page.status.waiting'),
   active: t('therapy.page.status.active'),
-})[therapyState.value])
+})[stateKey.value])
 const STATUS_CHIP = {
   active: 'bg-green-50 text-green-800',
   paused: 'bg-amber-50 text-amber-900',
+  waiting: 'bg-sky-50 text-sky-800',
   ended: 'bg-gray-100 text-gray-800',
 }
 const STATUS_DOT = {
   active: 'bg-green-600',
   paused: 'bg-amber-500',
+  waiting: 'bg-sky-500',
   ended: 'bg-gray-400',
 }
 
