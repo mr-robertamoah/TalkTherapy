@@ -128,7 +128,7 @@ function searchFor(term) {
                 </div>
             </div>
             <Card as="section" class="space-y-3">
-                <div class="text-lg font-semibold text-gray-900">Paused now</div>
+                <div class="text-lg font-medium text-gray-900">Paused now</div>
                 <div v-if="pausedMinors.data.length === 0" class="text-sm text-gray-500 italic">Nobody with an open therapy is paused for a missing guardian.</div>
 
                 <div v-for="minor in pausedMinors.data" :key="minor.key" class="border border-gray-200 rounded-md p-4 text-sm space-y-3">
@@ -196,7 +196,7 @@ function searchFor(term) {
 
             <Card as="section" v-if="noLongerNeeded.length" class="space-y-3">
                 <div>
-                    <div class="text-lg font-semibold text-gray-900">Requests no longer needed</div>
+                    <div class="text-lg font-medium text-gray-900">Requests no longer needed</div>
                     <div class="mt-1 text-sm text-gray-600">
                         These counsellors' requests are still waiting, but the client isn't paused any more, so they can't be
                         approved.<template v-if="canManage"> Reject them to close them and let the counsellor know.</template>
@@ -225,7 +225,7 @@ function searchFor(term) {
             </Card>
 
             <Card as="section" class="space-y-3">
-                <div class="text-lg font-semibold text-gray-900">Exceptions</div>
+                <div class="text-lg font-medium text-gray-900">Exceptions</div>
                 <AdminSearchBox :model-value="search" label="Search exceptions by the minor's name or username" :too-many="searchTooMany" @search="searchFor" />
                 <div v-if="exceptions.data.length === 0" class="text-sm text-gray-500 italic">{{ search ? 'No exceptions match your search.' : 'No safeguarding exceptions yet.' }}</div>
 

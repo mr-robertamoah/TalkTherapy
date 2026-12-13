@@ -5,6 +5,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
+import Card from '@/Components/Card.vue'
 import InputError from '@/Components/InputError.vue'
 import InputLabel from '@/Components/InputLabel.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
@@ -248,7 +249,7 @@ function plural(n, one, many) {
 
         <div class="py-10">
             <div class="mx-auto w-full max-w-3xl px-4 space-y-6">
-                <div class="bg-white shadow-sm border border-gray-200 rounded-lg p-6 text-sm text-gray-700 space-y-2">
+                <Card class="text-sm text-gray-700 space-y-2">
                     <p>
                         A private place to write about how you're doing. <strong>Only you can read it</strong> -- not your
                         counsellor, a guardian, an organisation or the TalkTherapy team. It is stored encrypted.
@@ -262,9 +263,9 @@ function plural(n, one, many) {
                         Your journal is counted in <Link :href="route('profile.your-data')" class="underline">what we hold about you</Link>
                         and deleted when you close your account.
                     </p>
-                </div>
+                </Card>
 
-                <section aria-labelledby="journal-form-title" class="bg-white shadow-sm border border-gray-200 rounded-lg p-6">
+                <Card as="section" aria-labelledby="journal-form-title">
                     <h3 id="journal-form-title" ref="formHeading" class="text-lg font-semibold text-gray-900 scroll-mt-4">
                         {{ editing ? 'Edit entry' : 'New entry' }}
                     </h3>
@@ -303,7 +304,7 @@ function plural(n, one, many) {
                             <p role="status" class="text-sm text-green-800">{{ status }}</p>
                         </div>
                     </form>
-                </section>
+                </Card>
 
                 <section aria-labelledby="journal-list-title" class="space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -323,9 +324,9 @@ function plural(n, one, many) {
                     <p class="text-sm text-gray-700" role="status">{{ loadingDays && !loaded ? 'Loading your journal…' : resultStatus }}</p>
                     <InputError role="alert" :message="loadError" />
 
-                    <p v-if="loaded && !pageInfo.total && !searching" class="bg-white shadow-sm border border-gray-200 rounded-lg p-6 text-sm text-gray-600">
+                    <Card as="p" v-if="loaded && !pageInfo.total && !searching" class="text-sm text-gray-600">
                         No entries yet. What you write appears here, a note for each day.
-                    </p>
+                    </Card>
 
                     <!-- A note for each day: its newest entry, and how many. -->
                     <ul v-if="days.length" role="list" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

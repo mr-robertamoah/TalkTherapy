@@ -204,7 +204,7 @@ onBeforeUnmount(() => {
 
         <!-- Waiting -->
         <Card as="section" aria-labelledby="help-waiting">
-            <h2 id="help-waiting" class="text-lg font-semibold text-gray-900">Waiting for a counsellor <span class="text-sm font-normal text-gray-600">({{ waiting.length }})</span></h2>
+            <h2 id="help-waiting" class="text-lg font-medium text-gray-900">Waiting for a counsellor <span class="text-sm font-normal text-gray-600">({{ waiting.length }})</span></h2>
             <p v-if="!waiting.length" class="mt-2 text-sm text-gray-600">Nobody is waiting.</p>
             <ul v-else class="mt-3 space-y-3">
                 <li v-for="row in waiting" :key="row.id" class="rounded-md border border-amber-200 bg-amber-50 p-4">
@@ -239,7 +239,7 @@ onBeforeUnmount(() => {
 
         <!-- In a chat -->
         <Card as="section" aria-labelledby="help-connected">
-            <h2 id="help-connected" class="text-lg font-semibold text-gray-900">In a chat <span class="text-sm font-normal text-gray-600">({{ connected.length }})</span></h2>
+            <h2 id="help-connected" class="text-lg font-medium text-gray-900">In a chat <span class="text-sm font-normal text-gray-600">({{ connected.length }})</span></h2>
             <p v-if="!connected.length" class="mt-2 text-sm text-gray-600">No help chats right now.</p>
             <ul v-else class="mt-3 divide-y divide-gray-100">
                 <li v-for="row in connected" :key="row.id" class="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm">
@@ -251,7 +251,7 @@ onBeforeUnmount(() => {
 
         <!-- The last day -->
         <Card as="section" aria-labelledby="help-closed">
-            <h2 id="help-closed" class="text-lg font-semibold text-gray-900">The last day</h2>
+            <h2 id="help-closed" class="text-lg font-medium text-gray-900">The last day</h2>
             <p v-if="!closed.length" class="mt-2 text-sm text-gray-600">Nothing else in the last day.</p>
             <ul v-else class="mt-3 divide-y divide-gray-100">
                 <li v-for="row in closed" :key="row.id" class="py-2 text-sm">

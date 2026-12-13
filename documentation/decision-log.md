@@ -17400,7 +17400,13 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   `TherapyActions`, `TherapyLinksPanel`, `TherapyPaymentDetails`, `VideoConsentPanel`, `SessionScheduleProposalSection`,
   the check-ins, safety-flag, recordings and offers panels -- got the same classes (`bg-white rounded-lg border
   border-gray-200 shadow-sm p-4 sm:p-6`) on their existing root instead, to keep the two branches from conflicting.
-  Swapping those roots to `<Card>` is a mechanical follow-up once both have merged.
+  Those roots are swapped to `<Card>` in this same PR, once SCRUM-513 has merged into the integration branch.
+  `Profile/Counsellor/Show` is classes-only for the same reason (SCRUM-513 edits its withdraw flow).
+- **Review round.** PageSection gained `level` (the counsellor dashboard's sections are h3 under the page's h2) and
+  `padded`, and only names itself with `aria-labelledby` when it renders a landmark (section/article/aside). The
+  dead `light`/`dark` props (CounsellorCreationSteps, ImageUploadField) went with the dark gradients they served. The
+  sticky therapy tab bar's wrapper is painted `bg-stone-100` (SCRUM-515 replaces those tabs); TherapyInformation now
+  has one root, which replaces BaseTherapyLayout's wrapper and keeps the bar sticking only over the tab content.
 - **`text-justify` is gone app-wide**, not only on the listed pages (AC3 says to grep and remove it).
 - **Gradient exceptions left in place** (none are in a file this ticket touched): the guest `About`/`Welcome` pages'
   marketing hero and gradient text, `FeatureComponent`, and the counsellor cover-photo placeholder and the dark

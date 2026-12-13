@@ -7,15 +7,15 @@
         <div class="p-4 sm:p-6">
             <div class="w-full space-y-4">
                 <!-- About Section -->
-                <div v-if="session.about" class="bg-white p-4 sm:p-6 rounded-lg border border-gray-200 shadow-sm">
+                <Card v-if="session.about" as="section">
                     <div class="flex items-center mb-4">
                         <h3 class="text-base font-medium text-gray-900 capitalize">About</h3>
                     </div>
                     <p class="text-gray-700 leading-relaxed">{{ session.about }}</p>
-                </div>
+                </Card>
 
                 <!-- Details Section -->
-                <div class="bg-white p-4 sm:p-6 rounded-lg border border-gray-200 shadow-sm">
+                <Card as="section">
                     <div class="flex items-center mb-4">
                         <h3 class="text-base font-medium text-gray-900 capitalize">Details</h3>
                     </div>
@@ -33,14 +33,14 @@
                             <p class="text-lg font-semibold text-gray-800 capitalize">{{ session.status }}</p>
                         </div>
                     </div>
-                </div>
+                </Card>
 
                 <!-- SCRUM-446: an in-person session's attendance -- the register for its counsellor, the viewer's own mark
                      for a client or member. -->
                 <SessionAttendanceSection v-if="session.type === 'IN_PERSON'" :session="session" @updated="(updated) => emits('updated', updated)" />
 
                 <!-- Cases Section -->
-                <div class="bg-white p-4 sm:p-6 rounded-lg border border-gray-200 shadow-sm">
+                <Card as="section">
                     <div class="flex items-center mb-4">
                         <h3 class="text-base font-medium text-gray-900 capitalize">Cases</h3>
                     </div>
@@ -54,10 +54,10 @@
                         </template>
                         <div v-else class="w-full text-center py-8 text-gray-500">No cases assigned</div>
                     </div>
-                </div>
+                </Card>
 
                 <!-- Topics Section -->
-                <div class="bg-white p-4 sm:p-6 rounded-lg border border-gray-200 shadow-sm">
+                <Card as="section">
                     <div class="flex items-center mb-4">
                         <h3 class="text-base font-medium text-gray-900 capitalize">Topics</h3>
                     </div>
@@ -71,11 +71,11 @@
                         </template>
                         <div v-else class="w-full text-center py-8 text-gray-500">No topics assigned</div>
                     </div>
-                </div>
+                </Card>
 
                 <!-- Location Section -->
                 <!-- SCRUM-447 (review): the landmark stays after the pin is cleared, so the section shows for either. -->
-                <div v-if="(session.lng && session.lat) || session.landmark" class="bg-white p-4 sm:p-6 rounded-lg border border-gray-200 shadow-sm">
+                <Card v-if="(session.lng && session.lat) || session.landmark" as="section">
                     <div class="flex items-center mb-4">
                         <h3 class="text-base font-medium text-gray-900 capitalize">Location</h3>
                     </div>
@@ -89,10 +89,10 @@
                         rel="noopener noreferrer"
                         class="inline-block mt-3 text-sm font-medium text-blue-700 bg-blue-100 hover:bg-blue-700 hover:text-blue-100 py-1 px-2 rounded transition duration-75 focus:outline-none focus:ring-2 focus:ring-blue-500"
                     >Open in Google Maps<span class="sr-only"> (opens in a new tab)</span></a>
-                </div>
+                </Card>
 
                 <!-- Schedule Section -->
-                <div class="bg-white p-4 sm:p-6 rounded-lg border border-gray-200 shadow-sm">
+                <Card as="section">
                     <div class="flex items-center mb-4">
                         <h3 class="text-base font-medium text-gray-900 capitalize">Schedule</h3>
                     </div>
@@ -115,7 +115,7 @@
                     <div v-if="session.createdAt" class="mt-4 pt-4 border-t border-gray-200">
                         <span class="text-sm text-gray-500">Created {{ toDiffForHumans(session.createdAt) }}</span>
                     </div>
-                </div>
+                </Card>
             </div>
         </div>
     </Modal>
@@ -123,6 +123,7 @@
 
 <script setup>
 import { computed } from 'vue';
+import Card from '@/Components/Card.vue';
 import useLocalDateTimed from '@/Composables/useLocalDateTime';
 import useLocation from '@/Composables/useLocation';
 import useMap from '@/Composables/useMap';

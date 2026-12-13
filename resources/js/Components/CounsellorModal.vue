@@ -1,5 +1,6 @@
 <script setup>
 import { ref, watch } from 'vue';
+import Card from '@/Components/Card.vue';
 import Avatar from './Avatar.vue';
 import DangerButton from './DangerButton.vue';
 import PrimaryButton from './PrimaryButton.vue';
@@ -85,7 +86,7 @@ async function getCounsellorStats() {
     >
         <div class="w-full p-4 sm:p-6 select-none">
             <!-- Header Section -->
-            <div class="bg-white p-4 sm:p-6 rounded-lg border border-gray-200 shadow-sm mb-6">
+            <Card class="mb-6">
                 <div class="flex items-center mb-4">
                     <Avatar :avatar-text="'...'" :size="60" :src="counsellor.avatar ?? ''"/>
                     <div class="ml-4">
@@ -96,7 +97,7 @@ async function getCounsellorStats() {
                         </div>
                     </div>
                 </div>
-            </div>
+            </Card>
 
             <div class="space-y-6">
                 <!-- Only with the admin view of it (dates, true state) -- a card built for the public has
@@ -111,7 +112,7 @@ async function getCounsellorStats() {
                 </div>
 
                 <!-- Contact Information -->
-                <div class="bg-white p-4 sm:p-6 rounded-lg border border-gray-200 shadow-sm">
+                <Card as="section">
                     <div class="flex items-center mb-4">
                         <h3 class="text-base font-medium text-gray-900">{{ t('counsellors.directory.details.contact') }}</h3>
                     </div>
@@ -125,10 +126,10 @@ async function getCounsellorStats() {
                             <p class="text-gray-800 font-medium">{{ counsellor.phone }}</p>
                         </div>
                     </div>
-                </div>
+                </Card>
 
                 <!-- Statistics Section -->
-                <div class="bg-white p-4 sm:p-6 rounded-lg border border-gray-200 shadow-sm relative">
+                <Card as="section" class="relative">
                     <div class="flex items-center mb-4">
                         <h3 class="text-base font-medium text-gray-900">{{ t('counsellors.directory.details.statistics') }}</h3>
                     </div>
@@ -167,7 +168,7 @@ async function getCounsellorStats() {
                             {{ t('counsellors.directory.details.load_statistics') }}
                         </PrimaryButton>
                     </div>
-                </div>
+                </Card>
             </div>
 
             <!-- <hr> -->

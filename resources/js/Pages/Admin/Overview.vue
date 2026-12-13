@@ -118,7 +118,7 @@ const asOf = computed(() => props.stats.asOf ? new Date(props.stats.asOf).toLoca
         </div>
 
         <section aria-labelledby="todo-heading" class="space-y-3">
-            <h2 id="todo-heading" class="text-lg font-semibold text-gray-900">Waiting on an administrator</h2>
+            <h2 id="todo-heading" class="text-lg font-medium text-gray-900">Waiting on an administrator</h2>
             <ul class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 <li v-for="item in toDo" :key="item.key">
                     <component
@@ -143,7 +143,7 @@ const asOf = computed(() => props.stats.asOf ? new Date(props.stats.asOf).toLoca
         <section aria-labelledby="stats-heading" class="space-y-4">
             <div class="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                    <h2 id="stats-heading" class="text-lg font-semibold text-gray-900">Platform</h2>
+                    <h2 id="stats-heading" class="text-lg font-medium text-gray-900">Platform</h2>
                     <p v-if="asOf" class="text-xs text-gray-500">As of {{ asOf }} (refreshed every 15 minutes)</p>
                 </div>
                 <div class="flex flex-wrap gap-2" role="group" aria-label="Period">
@@ -244,7 +244,7 @@ const asOf = computed(() => props.stats.asOf ? new Date(props.stats.asOf).toLoca
                 <div v-else class="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                     <div v-for="code in waivedCurrencies" :key="code" class="rounded-md border border-gray-200 p-3">
                         <div class="text-xs font-medium text-gray-500">{{ code }}</div>
-                        <div class="text-lg font-semibold text-gray-900">{{ money(waived('total', code)) }}</div>
+                        <div class="text-lg font-medium text-gray-900">{{ money(waived('total', code)) }}</div>
                         <div v-if="previous" class="text-xs text-gray-600">{{ change(waived('total', code), waived('total', code, previous), money) }}</div>
                         <dl class="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
                             <div>

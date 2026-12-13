@@ -1,7 +1,10 @@
 <template>
+  <!-- One root: it bounds the sticky tab bar to this block (it stops sticking past the tab content). -->
+  <div>
   <!-- Navigation -->
   <div id="therapy-info-id" class="relative"></div>
-  <div class="sticky top-0 z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+  <!-- The page's own background, so content scrolling under the stuck bar doesn't show beside it. -->
+  <div class="sticky top-0 z-10 bg-stone-100 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
   <div
     class="bg-white rounded-lg border border-gray-200 shadow-sm p-2 flex justify-start items-center overflow-x-auto"
   >
@@ -30,9 +33,9 @@
           <div :key="activeTab">
             <!-- Background Story / About -->
             <Card v-if="activeTab === 'therapy_background_story'" class="w-full" id="therapy_background_story">
-            <div class="text-lg font-medium text-gray-900">
+            <h2 class="text-lg font-medium text-gray-900">
               {{ therapyType === 'group' ? 'About' : 'Background Story' }}
-            </div>
+            </h2>
             <div
               class="my-4 min-h-40 max-h-[500px] overflow-hidden overflow-y-auto text-sm"
               :class="[
@@ -49,9 +52,9 @@
           <div v-if="activeTab === 'therapy_participants'" class="w-full space-y-4" id="therapy_participants">
           <!-- Counsellors Section -->
           <Card class="w-full">
-            <div class="text-lg font-medium text-gray-900">
+            <h2 class="text-lg font-medium text-gray-900">
               {{ therapyType === 'group' ? 'Counsellors' : 'Counsellor' }}
-            </div>
+            </h2>
             
             <!-- Individual Therapy Counsellor -->
             <template v-if="therapyType === 'individual'">
@@ -143,9 +146,9 @@
 
           <!-- User/Creator Section -->
           <Card class="w-full">
-            <div class="text-lg font-medium text-gray-900">
+            <h2 class="text-lg font-medium text-gray-900">
               {{ therapyType === 'group' ? (therapy.addedby.isUser ? 'User' : 'Counsellor') : 'User' }}
-            </div>
+            </h2>
             <div class="my-4">
               <UserComponent :user="userToShow" v-if="therapyType === 'individual' || (therapyType === 'group' && userToShow.isUser)" />
               <CounsellorComponent :counsellor="userToShow" v-else-if="therapyType === 'group' && !userToShow.isUser" />
@@ -155,7 +158,7 @@
           <!-- Membership Section (group therapy join flow, SCRUM-72) -->
           <Card v-if="therapyType === 'group'" class="w-full">
             <div class="flex justify-between items-baseline">
-              <div class="text-lg font-medium text-gray-900">Membership</div>
+              <h2 class="text-lg font-medium text-gray-900">Membership</h2>
               <div v-if="therapy.membersCount != null" class="text-sm text-gray-500">
                 {{ therapy.membersCount }} of {{ therapy.maxUsers }} {{ therapy.maxUsers == 1 ? 'member' : 'members' }}
               </div>
@@ -303,13 +306,14 @@
 
             <!-- Chat History -->
             <Card v-if="activeTab === 'chat_history'" class="w-full">
-              <div class="text-lg font-medium text-gray-900 mb-4">Chat History</div>
+              <h2 class="text-lg font-medium text-gray-900 mb-4">Chat History</h2>
               <slot name="therapy-component" />
             </Card>
           </div>
         </transition>
       </div>
     </div>
+  </div>
   </div>
 </template>
 

@@ -1,6 +1,9 @@
 <script setup>
 // SCRUM-511: the one card -- a white panel with a light border and a small shadow, sitting on the layout's page
 // background. Pages use this (or PageSection) instead of hand-styling bg/shadow/rounded on each section.
+// Callers pass layout classes only (width, margins, spacing, position). Never pass a background, border, shadow, radius
+// or padding class: they clash with the card's own and which one wins depends on Tailwind's stylesheet order. For a card
+// whose content brings its own padding, use :padded="false" instead of overriding p-*.
 defineProps({
     // The element to render, e.g. 'section' or 'li'.
     as: {

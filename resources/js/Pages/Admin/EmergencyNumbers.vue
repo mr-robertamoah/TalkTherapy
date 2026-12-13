@@ -131,7 +131,7 @@ function remove() {
         </p>
 
         <section v-for="group in grouped" :key="group.code" class="space-y-3" :aria-labelledby="`country-${group.code}`">
-            <h2 :id="`country-${group.code}`" class="text-lg font-semibold text-gray-900">{{ group.name }} <span class="text-sm font-normal text-gray-500">({{ group.code }})</span></h2>
+            <h2 :id="`country-${group.code}`" class="text-lg font-medium text-gray-900">{{ group.name }} <span class="text-sm font-normal text-gray-500">({{ group.code }})</span></h2>
             <AdminTable :columns="columns" :caption="`Emergency numbers for ${group.name}`">
                 <AdminRow v-for="number in group.numbers" :key="number.id">
                     <AdminCell label="Service">

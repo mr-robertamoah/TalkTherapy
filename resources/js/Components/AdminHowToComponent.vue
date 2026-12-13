@@ -1,5 +1,5 @@
 <template>
-    <div v-bind="$attrs" class="p-4 bg-slate-200 rounded-lg select-none">
+    <div v-bind="$attrs" class="p-4 bg-gray-50 border border-gray-200 rounded-lg select-none">
         <div class="mb-4 text-gray-800 text-center text-sm font-bold tracking-wide">{{ howTo.name }}</div>
         <div class="text-sm text-gray-600 mx-auto w-[90%]">{{ howTo.description }}</div>
         <div class="my-4 p-2 flex justify-start items-center overflow-hidden overflow-x-auto space-x-3">

@@ -2,6 +2,7 @@
 // SCRUM-354: likes and comments on a public therapy or group. Renders only when the resource
 // includes `engagement`, which the server sends for public therapies alone. Likes are a count and
 // the viewer's own state -- the server never says who liked a therapy.
+import Card from '@/Components/Card.vue'
 import { computed, ref, watch } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 import LikeIcon from '@/Icons/LikeIcon.vue'
@@ -69,7 +70,8 @@ async function toggleLike() {
 
 <template>
   <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
-    <div class="bg-white border border-gray-200 shadow-sm rounded-lg px-4 py-2 flex items-center space-x-2">
+    <Card :padded="false">
+    <div class="px-2 py-2 sm:px-4 flex flex-wrap items-center gap-2">
       <button
         type="button"
         class="flex items-center space-x-2 px-3 py-2 rounded-lg transition-colors disabled:cursor-default"
@@ -94,6 +96,7 @@ async function toggleLike() {
         <span class="text-sm text-gray-500">{{ commentsCount === 1 ? 'comment' : 'comments' }}</span>
       </button>
     </div>
+    </Card>
 
     <CommentsModal
       :show="showComments"

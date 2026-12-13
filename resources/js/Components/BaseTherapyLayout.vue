@@ -105,41 +105,39 @@
       />
 
       <!-- Therapy Information -->
-      <div>
-        <TherapyInformation
-          :therapy="computedTherapy"
-          :therapy-type="therapyType"
-          :scroll-items="scrollItems"
-          :active-item-id="activeItemId"
-          :counsellor="counsellor"
-          :counsellors="counsellors"
-          :pending-request="pendingRequest"
-          :request="request"
-          :pending-membership-request="pendingMembershipRequest"
-          :membership-request="membershipRequest"
-          :getting="getting"
-          :counsellor-links="counsellorLinks"
-          :member-links="memberLinks"
-          :link-invitation="linkInvitation"
-          :computed-is-user="computedIsUser"
-          :computed-is-counsellor="computedIsCounsellor"
-          :computed-is-participant="computedIsParticipant"
-          :computed-can-participate="computedCanParticipate"
-          @clicked-response="$emit('clicked-response', $event)"
-          @create-link="$emit('create-link', $event)"
-          @get-links="$emit('get-links', $event)"
-          @link-updated="(kind, idx, link) => $emit('link-updated', kind, idx, link)"
-          @link-deleted="(kind, idx) => $emit('link-deleted', kind, idx)"
-          @clicked-join-group="$emit('clicked-join-group', $event)"
-          @clicked-leave-group="$emit('clicked-leave-group')"
-          @clicked-membership-response="$emit('clicked-membership-response', $event)"
-          @clicked-assistance-request="$emit('clicked-assistance-request')"
-        >
-          <template #therapy-component>
-            <slot name="therapy-component" />
-          </template>
-        </TherapyInformation>
-      </div>
+      <TherapyInformation
+        :therapy="computedTherapy"
+        :therapy-type="therapyType"
+        :scroll-items="scrollItems"
+        :active-item-id="activeItemId"
+        :counsellor="counsellor"
+        :counsellors="counsellors"
+        :pending-request="pendingRequest"
+        :request="request"
+        :pending-membership-request="pendingMembershipRequest"
+        :membership-request="membershipRequest"
+        :getting="getting"
+        :counsellor-links="counsellorLinks"
+        :member-links="memberLinks"
+        :link-invitation="linkInvitation"
+        :computed-is-user="computedIsUser"
+        :computed-is-counsellor="computedIsCounsellor"
+        :computed-is-participant="computedIsParticipant"
+        :computed-can-participate="computedCanParticipate"
+        @clicked-response="$emit('clicked-response', $event)"
+        @create-link="$emit('create-link', $event)"
+        @get-links="$emit('get-links', $event)"
+        @link-updated="(kind, idx, link) => $emit('link-updated', kind, idx, link)"
+        @link-deleted="(kind, idx) => $emit('link-deleted', kind, idx)"
+        @clicked-join-group="$emit('clicked-join-group', $event)"
+        @clicked-leave-group="$emit('clicked-leave-group')"
+        @clicked-membership-response="$emit('clicked-membership-response', $event)"
+        @clicked-assistance-request="$emit('clicked-assistance-request')"
+      >
+        <template #therapy-component>
+          <slot name="therapy-component" />
+        </template>
+      </TherapyInformation>
 
       <!-- SCRUM-288: explain why the actions below are limited, on the overview page too. -->
       <!-- SCRUM-381: and for a group's counsellors, which of its members are paused. -->

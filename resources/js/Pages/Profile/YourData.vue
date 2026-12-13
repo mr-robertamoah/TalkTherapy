@@ -5,6 +5,7 @@
 import { computed, nextTick, ref } from 'vue'
 import { Head, Link } from '@inertiajs/vue3'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
+import Card from '@/Components/Card.vue'
 import InputError from '@/Components/InputError.vue'
 import InputLabel from '@/Components/InputLabel.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
@@ -153,7 +154,7 @@ const counsellor = computed(() => props.data.counsellor)
 
         <div class="py-10">
             <div class="mx-auto w-full max-w-3xl px-4 space-y-6">
-                <div class="bg-white shadow-sm border border-gray-200 rounded-lg p-6 text-sm text-gray-700 space-y-3">
+                <Card class="text-sm text-gray-700 space-y-3">
                     <p>
                         This page lists the information TalkTherapy keeps about you, why we keep it, how long for, and who
                         can see it. It only ever shows your own information.
@@ -165,10 +166,10 @@ const counsellor = computed(() => props.data.counsellor)
                         explains all of this in more detail.
                     </p>
                     <p class="text-xs text-gray-500">This page is awaiting legal review, and its wording may change.</p>
-                </div>
+                </Card>
 
                 <!-- SCRUM-432 -->
-                <section id="download" aria-labelledby="download-title" class="bg-white shadow-sm border border-gray-200 rounded-lg p-6 text-sm text-gray-700">
+                <Card as="section" id="download" aria-labelledby="download-title" class="text-sm text-gray-700">
                     <h2 id="download-title" class="text-lg font-semibold text-gray-900">Download a copy</h2>
                     <p class="mt-2">
                         A file (JSON) with what this page lists, in more detail: your profile, therapies, groups and
@@ -216,7 +217,7 @@ const counsellor = computed(() => props.data.counsellor)
                             </div>
                         </form>
                     </template>
-                </section>
+                </Card>
 
                 <YourDataSection id="account" title="Your account and profile" :link="{ href: profile('profile-info-id'), label: 'Change your profile' }">
                     <ul class="space-y-1">
@@ -495,13 +496,13 @@ const counsellor = computed(() => props.data.counsellor)
                     </template>
                 </YourDataSection>
 
-                <div class="bg-white shadow-sm border border-gray-200 rounded-lg p-6 text-sm text-gray-700">
+                <Card class="text-sm text-gray-700">
                     <h2 class="text-lg font-semibold text-gray-900">Other records</h2>
                     <p class="mt-2">
                         {{ otherRecords }} To ask about any of these,
                         <a :href="contactHref" class="text-indigo-700 underline hover:text-indigo-900">contact us</a>.
                     </p>
-                </div>
+                </Card>
             </div>
         </div>
     </AuthenticatedLayout>
