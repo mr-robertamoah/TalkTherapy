@@ -98,11 +98,10 @@ onMounted(() => {
 </script>
 
 <template>
-    <section class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl" aria-labelledby="self-apply-link-title">
-        <div class="p-6 sm:p-8 space-y-4">
+    <section class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm" aria-labelledby="self-apply-link-title">
+        <div class="p-4 sm:p-6 space-y-4">
             <div>
-                <h3 id="self-apply-link-title" class="text-xl font-bold text-gray-900">Join links</h3>
-                <div class="w-12 h-1 bg-blue-600 mt-2"></div>
+                <h3 id="self-apply-link-title" class="text-lg font-medium text-gray-900">Join links</h3>
             </div>
 
             <p v-if="blockedReason" class="text-sm text-gray-600">{{ blockedReason }}</p>

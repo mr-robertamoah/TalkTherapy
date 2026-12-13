@@ -1,5 +1,6 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import Card from '@/Components/Card.vue';
 import Alert from '@/Components/Alert.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
@@ -98,8 +99,8 @@ async function registerPaymentInstrument() {
     <Head title="Payment Method" />
 
     <AuthenticatedLayout>
-        <div class="my-8 w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto space-y-8">
-            <div class="flex items-center justify-between">
+        <div class="my-8 w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-0 space-y-8">
+            <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
                     <div class="text-2xl font-bold text-gray-900">{{ organization.name }} &mdash; Payment Method</div>
                     <div class="w-16 h-1 bg-blue-600 mt-2"></div>
@@ -116,7 +117,7 @@ async function registerPaymentInstrument() {
                 <button type="button" class="text-xs underline ml-4" @click="statusDismissed = true">dismiss</button>
             </div>
 
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
+            <Card>
                 <div class="text-lg font-medium text-gray-900">Current Payment Method</div>
 
                 <div v-if="paymentInstrument" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm text-gray-700">
@@ -132,9 +133,9 @@ async function registerPaymentInstrument() {
                     </div>
                 </div>
                 <p v-else class="mt-2 text-sm text-gray-500 italic">No payment method on file yet.</p>
-            </div>
+            </Card>
 
-            <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg p-6">
+            <Card>
                 <div class="text-lg font-medium text-gray-900">{{ paymentInstrument ? 'Replace Payment Method' : 'Add Payment Method' }}</div>
                 <div class="mt-1 text-sm text-gray-600">
                     You'll be redirected to a secure Paystack checkout page to enter your card details. A small,
@@ -163,7 +164,7 @@ async function registerPaymentInstrument() {
                         {{ initiating ? 'redirecting to checkout...' : (paymentInstrument ? 'replace payment method' : 'add payment method') }}
                     </PrimaryButton>
                 </form>
-            </div>
+            </Card>
         </div>
     </AuthenticatedLayout>
 

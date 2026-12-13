@@ -9,6 +9,7 @@ import axios from 'axios'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
+import PageSection from '@/Components/PageSection.vue'
 import RequestBadge from '@/Components/RequestBadge.vue'
 import HelpPushSettings from '@/Components/HelpNow/HelpPushSettings.vue'
 import CounsellorVerificationStatusCard from '@/Components/CounsellorVerificationStatusCard.vue'
@@ -70,8 +71,6 @@ async function setAvailable(available) {
         .finally(() => { savingAvailability.value = false })
 }
 
-const card = 'rounded-lg border border-gray-200 bg-white p-4 shadow-sm sm:p-5'
-const heading = 'text-base font-semibold text-gray-900'
 const more = 'text-sm font-medium text-blue-700 underline'
 </script>
 
@@ -86,11 +85,10 @@ const more = 'text-sm font-medium text-blue-700 underline'
         <div class="mx-auto w-full max-w-6xl space-y-6 px-4 py-8">
             <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <!-- Needs your action -->
-                <section :class="card" aria-labelledby="needs-action">
-                    <div class="flex items-baseline justify-between gap-2">
-                        <h3 id="needs-action" :class="heading">Needs your action</h3>
+                <PageSection :level="3" title="Needs your action">
+                    <template #actions>
                         <span class="text-sm text-gray-600">{{ dashboard.needsAction.total }} waiting</span>
-                    </div>
+                    </template>
                     <p v-if="!dashboard.needsAction.total" class="mt-3 text-sm text-gray-600">Nothing is waiting on you.</p>
                     <div v-else class="mt-3 space-y-3">
                         <RequestBadge
@@ -106,14 +104,13 @@ const more = 'text-sm font-medium text-blue-700 underline'
                             And {{ dashboard.needsAction.total - dashboard.needsAction.items.length }} more in your requests.
                         </p>
                     </div>
-                </section>
+                </PageSection>
 
                 <!-- Upcoming sessions -->
-                <section :class="card" aria-labelledby="upcoming-sessions">
-                    <div class="flex items-baseline justify-between gap-2">
-                        <h3 id="upcoming-sessions" :class="heading">Upcoming sessions (next 7 days)</h3>
+                <PageSection :level="3" title="Upcoming sessions (next 7 days)">
+                    <template #actions>
                         <Link :href="route('counsellor.calendar')" :class="more">Calendar</Link>
-                    </div>
+                    </template>
                     <p v-if="!dashboard.upcomingSessions.total" class="mt-3 text-sm text-gray-600">No sessions in the next 7 days.</p>
                     <ul v-else class="mt-3 divide-y divide-gray-100">
                         <li v-for="session in dashboard.upcomingSessions.items" :key="session.id" class="flex flex-wrap items-baseline justify-between gap-2 py-2">
@@ -124,14 +121,13 @@ const more = 'text-sm font-medium text-blue-700 underline'
                             <span class="shrink-0 text-xs text-gray-700">{{ formatWhen(session.startTime) }}</span>
                         </li>
                     </ul>
-                </section>
+                </PageSection>
 
                 <!-- SCRUM-33: available for urgent help -->
-                <section :class="card" aria-labelledby="urgent-help">
-                    <div class="flex items-baseline justify-between gap-2">
-                        <h3 id="urgent-help" :class="heading">Urgent help</h3>
+                <PageSection :level="3" title="Urgent help">
+                    <template #actions>
                         <span v-if="isAvailable" class="rounded-full border border-green-200 bg-green-50 px-2 py-0.5 text-xs font-medium text-green-800">Available</span>
-                    </div>
+                    </template>
                     <p class="mt-2 text-sm text-gray-600">
                         While you're available, you're rung when someone taps "I need help now", and the first counsellor to accept chats
                         with them straight away. It switches off on its own after {{ dashboard.urgentHelp.hours }} hours. Urgent help chats are free and unpaid.
@@ -147,7 +143,7 @@ const more = 'text-sm font-medium text-blue-700 underline'
                     </div>
                     <!-- SCRUM-399: web push on this device, while switched on for the platform. -->
                     <HelpPushSettings />
-                </section>
+                </PageSection>
 
                 <!-- Verification -->
                 <section aria-label="Verification">
@@ -158,11 +154,10 @@ const more = 'text-sm font-medium text-blue-700 underline'
                 </section>
 
                 <!-- Earnings -->
-                <section :class="card" aria-labelledby="earnings">
-                    <div class="flex items-baseline justify-between gap-2">
-                        <h3 id="earnings" :class="heading">Earnings</h3>
+                <PageSection :level="3" title="Earnings">
+                    <template #actions>
                         <Link :href="route('counsellor.show', { counsellorId })" :class="more">Payouts</Link>
-                    </div>
+                    </template>
                     <dl class="mt-3 grid grid-cols-2 gap-3 text-sm">
                         <div>
                             <dt class="text-gray-600">Available to withdraw</dt>
@@ -183,12 +178,11 @@ const more = 'text-sm font-medium text-blue-700 underline'
                     <p v-else-if="!dashboard.earnings.hasPayoutDestination" class="mt-3 text-sm text-gray-600">Add a payout destination on your profile to withdraw.</p>
                     <!-- TT-7.10b/SCRUM-468 -->
                     <CommissionFreeNotice class="mt-3" :notice="dashboard.earnings.commissionFreeNotice" />
-                </section>
+                </PageSection>
             </div>
 
             <!-- Current therapies and groups -->
-            <section :class="card" aria-labelledby="current-work">
-                <h3 id="current-work" :class="heading">Your current therapies and groups</h3>
+            <PageSection :level="3" title="Your current therapies and groups">
                 <div class="mt-3 grid grid-cols-1 gap-6 md:grid-cols-2">
                     <div v-for="kind in [{ key: 'therapies', label: 'Therapies', route: 'therapies.get', param: 'therapyId' }, { key: 'groups', label: 'Groups', route: 'group.therapies.get', param: 'groupTherapyId' }]" :key="kind.key">
                         <div class="flex items-baseline justify-between gap-2">
@@ -206,14 +200,13 @@ const more = 'text-sm font-medium text-blue-700 underline'
                         <Link v-if="dashboard.current[kind.key].total > dashboard.current[kind.key].items.length" :href="route('therapies')" class="mt-2 inline-block text-sm text-blue-700 underline">See all</Link>
                     </div>
                 </div>
-            </section>
+            </PageSection>
 
             <!-- Therapies you could help -->
-            <section v-if="dashboard.couldHelp" :class="card" aria-labelledby="could-help">
-                <div class="flex items-baseline justify-between gap-2">
-                    <h3 id="could-help" :class="heading">Therapies you could help</h3>
+            <PageSection v-if="dashboard.couldHelp" :level="3" title="Therapies you could help">
+                <template #actions>
                     <Link :href="route('public.therapies')" :class="more">See all</Link>
-                </div>
+                </template>
                 <p class="mt-1 text-sm text-gray-600">Public therapies and groups looking for a counsellor, closest to your profile first.</p>
                 <p v-if="!dashboard.couldHelp.total" class="mt-3 text-sm text-gray-600">None looking for a counsellor right now.</p>
                 <div v-else class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -222,7 +215,7 @@ const more = 'text-sm font-medium text-blue-700 underline'
                         <MiniTherapyComponent v-else :therapy="item" />
                     </template>
                 </div>
-            </section>
+            </PageSection>
 
             <!-- SCRUM-501: private therapies open to offers (only while they may take on clients). -->
             <OpenToOffersSection v-if="dashboard.openToOffers" :section="dashboard.openToOffers" />

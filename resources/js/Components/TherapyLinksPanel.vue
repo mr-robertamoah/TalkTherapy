@@ -1,7 +1,7 @@
 <template>
-  <div class="bg-white p-6 shrink-0 mt-4 w-full text-sm text-gray-600">
-    <div class="text-gray-600 tracking-wide font-semibold">{{ title }}</div>
-    <div class="my-2 text-justify w-full">{{ description }}</div>
+  <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 sm:p-6 w-full text-sm text-gray-600">
+    <div class="text-lg font-medium text-gray-900">{{ title }}</div>
+    <div class="my-2 w-full">{{ description }}</div>
 
     <div v-if="busy" class="text-center text-sm w-full my-4 text-green-700 bg-green-100 rounded">
       {{ busyText }}

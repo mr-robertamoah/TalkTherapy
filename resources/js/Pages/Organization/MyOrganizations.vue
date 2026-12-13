@@ -54,20 +54,20 @@ function onChildAlert(alert) {
 
     <AuthenticatedLayout>
         <div class="pt-4 pb-12">
-            <div class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto sm:px-6 lg:px-8">
+            <div class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8">
                 <div class="text-2xl sm:text-3xl font-bold text-gray-900 mb-2">My Organizations</div>
                 <div class="w-16 h-1 bg-blue-600 mb-6"></div>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto sm:px-6 lg:px-8">
+            <div class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8">
                 <MyAdministeredOrganizationsSection :initial-administered-organizations="administeredOrganizations" />
             </div>
 
-            <div v-if="affiliations" class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto sm:px-6 lg:px-8 mt-8">
+            <div v-if="affiliations" class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8 mt-8">
                 <MyAffiliationsSection ref="affiliationsSection" :initial-affiliations="affiliations" @alert="onChildAlert" />
             </div>
 
-            <div v-if="requestQueue" class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto sm:px-6 lg:px-8 mt-8">
+            <div v-if="requestQueue" class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8 mt-8">
                 <MyOrganizationRequestQueueSection
                     ref="requestQueueSection"
                     :initial-requests="requestQueue"
@@ -76,24 +76,24 @@ function onChildAlert(alert) {
                 />
             </div>
 
-            <div v-if="affiliations" class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto sm:px-6 lg:px-8 mt-8">
+            <div v-if="affiliations" class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8 mt-8">
                 <BrowseProviderOrganizationsSection
                     @alert="onChildAlert"
                     @applied="() => $refs.requestQueueSection?.reload()"
                 />
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto sm:px-6 lg:px-8 mt-8">
+            <div class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8 mt-8">
                 <MyMembershipsSection :initial-memberships="memberships" @alert="onChildAlert" />
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto sm:px-6 lg:px-8 mt-8">
+            <div class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8 mt-8">
                 <MyPendingApplicationsSection ref="pendingApplicationsSection" :initial-applications="pendingApplications" />
             </div>
 
             <!-- Always shown (SCRUM-169/TT-6.5c2): any user can self-apply as a plain member,
                  independent of having a Counsellor account, unlike the provider-side section above. -->
-            <div class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto sm:px-6 lg:px-8 mt-8">
+            <div class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8 mt-8">
                 <BrowseConsumerOrganizationsSection @alert="onChildAlert" @applied="() => $refs.pendingApplicationsSection?.reload()" />
             </div>
         </div>

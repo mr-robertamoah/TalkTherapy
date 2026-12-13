@@ -8,6 +8,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import axios from 'axios'
 import { Head, router, usePage } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
+import Card from '@/Components/Card.vue'
 import Alert from '@/Components/Alert.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
@@ -188,10 +189,10 @@ onBeforeUnmount(() => {
             </div>
         </div>
 
-        <p v-if="!rows.length" class="rounded-lg border border-gray-200 bg-white p-4 text-sm text-gray-600 shadow-sm">No safety alerts here.</p>
+        <Card as="p" v-if="!rows.length" class="text-sm text-gray-600">No safety alerts here.</Card>
 
         <ul v-else class="space-y-3">
-            <li v-for="row in rows" :key="row.id" class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
+            <Card as="li" v-for="row in rows" :key="row.id">
                 <div class="flex flex-wrap items-start justify-between gap-3">
                     <div class="min-w-0">
                         <p class="font-semibold text-gray-900">
@@ -337,7 +338,7 @@ onBeforeUnmount(() => {
                     </div>
                     <SecondaryButton type="button" :disabled="!handTo[row.id] || busy === `hand-${row.id}`" @click="reassign(row)">Hand on</SecondaryButton>
                 </div>
-            </li>
+            </Card>
         </ul>
     </div>
 

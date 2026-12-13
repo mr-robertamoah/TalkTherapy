@@ -6,7 +6,7 @@
         @dblclick="() => showHowTo()"
     >
         <div class="mb-3 text-gray-800 text-center text-sm font-bold tracking-wide">{{ howTo.name }}</div>
-        <div class="text-sm text-justify text-gray-700 mx-auto w-[90%]">{{ howTo.description }}</div>
+        <div class="text-sm text-gray-700 mx-auto w-[90%]">{{ howTo.description }}</div>
         <div class="text-xs text-gray-600 mt-2">{{ howTo.howToSteps.length }} steps</div>
     </div>
 

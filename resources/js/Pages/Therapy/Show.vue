@@ -4,6 +4,7 @@ import GroupVideoConsentModal from '@/Components/GroupVideoConsentModal.vue';
 import MiniTherapyComponent from '@/Components/MiniTherapyComponent.vue';
 import useLoader from '@/Composables/useLoader';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import PageSection from '@/Components/PageSection.vue';
 import { Head, usePage } from '@inertiajs/vue3'
 import { computed } from 'vue';
 import { onBeforeMount, provide, ref, watch } from 'vue';
@@ -242,23 +243,22 @@ function updatePage(res, items, type = 'individual') {
     <AuthenticatedLayout>
         <div class="pt-6 pb-12">
                     
-            <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 mb-6" v-if="$page.props.auth.user?.counsellor">
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                    <div class="p-6 text-gray-900 font-bold text-lg text-center">Counsellor Section</div>
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-6" v-if="$page.props.auth.user?.counsellor">
+                <PageSection title="Counsellor Section">
                     <div>
                         <div 
                             v-if="loader.show && loader.type == 'counsellor therapies'" 
                             class="text-center text-sm w-full my-4 text-green-600 bg-green-200"
                         >getting counsellor therapies</div>
-                        <div class="text-gray-900 px-4">Individual Therapies</div>
-                        <div class="m-2 px-3 pb-6 overflow-hidden overflow-x-auto space-x-5 flex justify-start items-center">
+                        <h3 class="text-base font-medium text-gray-900">Individual Therapies</h3>
+                        <div class="mt-2 pb-4 overflow-x-auto flex gap-5 items-stretch">
                             <template v-if="counsellorTherapies.individual.data?.length">
                                 <MiniTherapyComponent
                                     v-for="therapy in counsellorTherapies.individual.data"
                                     :key="therapy.id"
                                     :therapy="therapy"
                                     :show-go-to="true"
-                                    class="w-[320px] shrink-0"
+                                    class="w-[280px] sm:w-[320px] shrink-0"
                                 />
 
                                 <div
@@ -276,15 +276,15 @@ function updatePage(res, items, type = 'individual') {
                             v-if="loader.show && loader.type == 'counsellor group therapies'" 
                             class="text-center text-sm w-full my-4 text-green-600 bg-green-200"
                         >getting counsellor group therapies</div>
-                        <div class="text-gray-900 px-4">Group Therapies</div>
-                        <div class="m-2 px-3 pb-6 overflow-hidden overflow-x-auto space-x-5 flex justify-start items-center">
+                        <h3 class="text-base font-medium text-gray-900">Group Therapies</h3>
+                        <div class="mt-2 pb-4 overflow-x-auto flex gap-5 items-stretch">
                             <template v-if="counsellorTherapies.group.data?.length">
                                 <MiniGroupTherapyComponent
                                     v-for="therapy in counsellorTherapies.group.data"
                                     :key="therapy.id"
                                     :groupTherapy="therapy"
                                     :show-go-to="true"
-                                    class="w-[320px] shrink-0"
+                                    class="w-[280px] sm:w-[320px] shrink-0"
                                 />
 
                                 <div
@@ -297,25 +297,24 @@ function updatePage(res, items, type = 'individual') {
                             <div v-else class="text-center text-sm w-full my-4 text-gray-600">you have no group therapies as a counsellor</div>
                         </div>
                     </div>
-                </div>
+                </PageSection>
             </div>
                     
-            <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 mb-6" v-if="$page.props.auth.user?.isGuardian">
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                    <div class="p-6 text-gray-900 font-bold text-lg text-center">Ward Section</div>
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-6" v-if="$page.props.auth.user?.isGuardian">
+                <PageSection title="Ward Section">
                     <div>
                         <div 
                             v-if="loader.show && loader.type == 'ward therapies'" 
                             class="text-center text-sm w-full my-4 text-green-600 bg-green-200"
                         >getting user therapies</div>
-                        <div class="text-gray-900 px-4">Individual Therapies</div>
-                        <div class="m-2 px-3 pb-6 overflow-hidden overflow-x-auto space-x-5 flex justify-start items-center">
+                        <h3 class="text-base font-medium text-gray-900">Individual Therapies</h3>
+                        <div class="mt-2 pb-4 overflow-x-auto flex gap-5 items-stretch">
                             <template v-if="wardTherapies.individual.data?.length">
                                 <MiniTherapyComponent
                                     v-for="therapy in wardTherapies.individual.data"
                                     :key="therapy.id"
                                     :therapy="therapy"
-                                    class="w-[320px] shrink-0"
+                                    class="w-[280px] sm:w-[320px] shrink-0"
                                 />
 
                                 <div
@@ -333,14 +332,14 @@ function updatePage(res, items, type = 'individual') {
                             v-if="loader.show && loader.type == 'ward therapies'" 
                             class="text-center text-sm w-full my-4 text-green-600 bg-green-200"
                         >getting ward group therapies</div>
-                        <div class="text-gray-900 px-4">Group Therapies</div>
-                        <div class="m-2 px-3 pb-6 overflow-hidden overflow-x-auto space-x-5 flex justify-start items-center">
+                        <h3 class="text-base font-medium text-gray-900">Group Therapies</h3>
+                        <div class="mt-2 pb-4 overflow-x-auto flex gap-5 items-stretch">
                             <template v-if="wardTherapies.group.data?.length">
                                 <!-- SCRUM-313: a guardian answers their ward's group video consent here. -->
                                 <div
                                     v-for="therapy in wardTherapies.group.data"
                                     :key="therapy.id"
-                                    class="w-[320px] shrink-0"
+                                    class="w-[280px] sm:w-[320px] shrink-0"
                                 >
                                     <MiniGroupTherapyComponent :groupTherapy="therapy" />
                                     <div class="mt-2 text-center">
@@ -362,25 +361,24 @@ function updatePage(res, items, type = 'individual') {
                             <div v-else class="text-center text-sm w-full my-4 text-gray-600">you have no group therapies from your wards</div>
                         </div>
                     </div>
-                </div>
+                </PageSection>
             </div>
                     
-            <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
-                <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
-                    <div class="p-6 text-gray-900 font-bold text-lg text-center">User Section</div>
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <PageSection title="User Section">
                     <div>
                         <div 
                             v-if="loader.show && loader.type == 'user therapies'" 
                             class="text-center text-sm w-full my-4 text-green-600 bg-green-200"
                         >getting user therapies</div>
-                        <div class="text-gray-900 px-4">Individual Therapies</div>
-                        <div class="m-2 px-3 pb-6 overflow-hidden overflow-x-auto space-x-5 flex justify-start items-center">
+                        <h3 class="text-base font-medium text-gray-900">Individual Therapies</h3>
+                        <div class="mt-2 pb-4 overflow-x-auto flex gap-5 items-stretch">
                             <template v-if="therapies.individual.data?.length">
                                 <MiniTherapyComponent
                                     v-for="therapy in therapies.individual.data"
                                     :key="therapy.id"
                                     :therapy="therapy"
-                                    class="w-[320px] shrink-0"
+                                    class="w-[280px] sm:w-[320px] shrink-0"
                                 />
 
                                 <div
@@ -398,14 +396,14 @@ function updatePage(res, items, type = 'individual') {
                             v-if="loader.show && loader.type == 'user therapies'" 
                             class="text-center text-sm w-full my-4 text-green-600 bg-green-200"
                         >getting user group therapies</div>
-                        <div class="text-gray-900 px-4">Group Therapies</div>
-                        <div class="m-2 px-3 pb-6 overflow-hidden overflow-x-auto space-x-5 flex justify-start items-center">
+                        <h3 class="text-base font-medium text-gray-900">Group Therapies</h3>
+                        <div class="mt-2 pb-4 overflow-x-auto flex gap-5 items-stretch">
                             <template v-if="therapies.group.data?.length">
                                 <MiniGroupTherapyComponent
                                     v-for="therapy in therapies.group.data"
                                     :key="therapy.id"
                                     :groupTherapy="therapy"
-                                    class="w-[320px] shrink-0"
+                                    class="w-[280px] sm:w-[320px] shrink-0"
                                 />
 
                                 <div
@@ -418,7 +416,7 @@ function updatePage(res, items, type = 'individual') {
                             <div v-else class="text-center text-sm w-full my-4 text-gray-600">you have no group therapies as a user</div>
                         </div>
                     </div>
-                </div>
+                </PageSection>
             </div>
         </div>
         <GroupVideoConsentModal

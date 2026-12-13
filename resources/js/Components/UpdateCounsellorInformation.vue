@@ -146,7 +146,7 @@ function thereIsNoData() {
                     @submit.prevent="updateCounsellor"
                 >
                     <div class="w-full mx-auto max-w-[700px] bg-gray-200 sm:rounded-lg p-6 mt-4">
-                        <div class="w-full text-justify capitalize mt-4 mb-1 text-lg font-medium text-gray-900">{{ t('counsellors.edit.information.title') }}</div>
+                        <div class="w-full capitalize mt-4 mb-1 text-lg font-medium text-gray-900">{{ t('counsellors.edit.information.title') }}</div>
                         <div class="w-full mt-4 mx-auto max-w-[400px]">
                             <InputLabel for="name" :value="t('counsellors.edit.information.name')" />
 

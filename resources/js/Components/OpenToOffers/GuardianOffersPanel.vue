@@ -72,8 +72,8 @@ function allow() {
 </script>
 
 <template>
-    <section aria-labelledby="guardian-offers-title" class="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
-        <h2 id="guardian-offers-title" class="text-lg font-semibold text-gray-900">{{ t('offers.guardian.title') }}</h2>
+    <section aria-labelledby="guardian-offers-title" class="rounded-lg border border-gray-200 bg-white p-4 sm:p-6 shadow-sm">
+        <h2 id="guardian-offers-title" class="text-lg font-medium text-gray-900">{{ t('offers.guardian.title') }}</h2>
         <p class="mt-1 text-sm text-gray-600">{{ t('offers.guardian.intro') }}</p>
 
         <ul class="mt-4 space-y-1 text-sm text-gray-800">

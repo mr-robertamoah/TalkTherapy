@@ -1,8 +1,12 @@
 <template>
+  <!-- One root: it bounds the sticky tab bar to this block (it stops sticking past the tab content). -->
+  <div>
   <!-- Navigation -->
   <div id="therapy-info-id" class="relative"></div>
+  <!-- The page's own background, so content scrolling under the stuck bar doesn't show beside it. -->
+  <div class="sticky top-0 z-10 bg-stone-100 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
   <div
-    class="bg-white shadow-sm sticky top-0 z-10 max-w-7xl mx-auto sm:px-6 lg:px-8 my-4 p-3 flex justify-start items-center border-b overflow-x-auto"
+    class="bg-white rounded-lg border border-gray-200 shadow-sm p-2 flex justify-start items-center overflow-x-auto"
   >
     <button
       v-for="item in allTabItems"
@@ -18,38 +22,39 @@
       {{ item.name }}
     </button>
   </div>
+  </div>
 
   <!-- Tab Content -->
-  <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
-    <div class="overflow-hidden shadow-sm sm:rounded-lg my-8">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="mt-4">
       <div class="relative">
         <!-- Tab content with transitions -->
         <transition name="tab-fade" mode="out-in">
           <div :key="activeTab">
             <!-- Background Story / About -->
-            <div v-if="activeTab === 'therapy_background_story'" class="bg-white p-6 w-full" id="therapy_background_story">
-            <div class="text-gray-600 tracking-wide font-semibold">
+            <Card v-if="activeTab === 'therapy_background_story'" class="w-full" id="therapy_background_story">
+            <h2 class="text-lg font-medium text-gray-900">
               {{ therapyType === 'group' ? 'About' : 'Background Story' }}
-            </div>
+            </h2>
             <div
               class="my-4 min-h-40 max-h-[500px] overflow-hidden overflow-y-auto text-sm"
               :class="[
                 backgroundContent
-                  ? 'text-gray-700 text-justify'
+                  ? 'text-gray-700'
                   : 'flex justify-center items-center text-gray-600',
               ]"
             >
               {{ backgroundContent || (therapyType === 'group' ? 'nothing said about therapy' : 'no background story') }}
             </div>
-          </div>
+          </Card>
 
           <!-- Participants -->
-          <div v-if="activeTab === 'therapy_participants'" class="w-full" id="therapy_participants">
+          <div v-if="activeTab === 'therapy_participants'" class="w-full space-y-4" id="therapy_participants">
           <!-- Counsellors Section -->
-          <div class="bg-white p-6 w-full">
-            <div class="text-gray-600 tracking-wide font-semibold">
+          <Card class="w-full">
+            <h2 class="text-lg font-medium text-gray-900">
               {{ therapyType === 'group' ? 'Counsellors' : 'Counsellor' }}
-            </div>
+            </h2>
             
             <!-- Individual Therapy Counsellor -->
             <template v-if="therapyType === 'individual'">
@@ -58,7 +63,6 @@
                   :counsellor="counsellor"
                   :has-view="false"
                   :visit-page="!computedIsCounsellor"
-                  class="bg-stone-200"
                 />
               </div>
               <div v-else-if="pendingRequest" class="relative">
@@ -119,7 +123,6 @@
                   :counsellor="counsellor"
                   :has-view="false"
                   :visit-page="!computedIsCounsellor"
-                  class="bg-stone-200"
                 />
               </div>
               <div v-else class="mt-2 text-sm p-2 text-gray-600">no counsellors yet</div>
@@ -139,23 +142,23 @@
                 </PrimaryButton>
               </div>
             </template>
-          </div>
+          </Card>
 
           <!-- User/Creator Section -->
-          <div class="bg-white p-6 shrink-0 mt-4 w-full">
-            <div class="text-gray-600 tracking-wide font-semibold">
+          <Card class="w-full">
+            <h2 class="text-lg font-medium text-gray-900">
               {{ therapyType === 'group' ? (therapy.addedby.isUser ? 'User' : 'Counsellor') : 'User' }}
-            </div>
+            </h2>
             <div class="my-4">
               <UserComponent :user="userToShow" v-if="therapyType === 'individual' || (therapyType === 'group' && userToShow.isUser)" />
               <CounsellorComponent :counsellor="userToShow" v-else-if="therapyType === 'group' && !userToShow.isUser" />
             </div>
-          </div>
+          </Card>
 
           <!-- Membership Section (group therapy join flow, SCRUM-72) -->
-          <div v-if="therapyType === 'group'" class="bg-white p-6 shrink-0 mt-4 w-full">
+          <Card v-if="therapyType === 'group'" class="w-full">
             <div class="flex justify-between items-baseline">
-              <div class="text-gray-600 tracking-wide font-semibold">Membership</div>
+              <h2 class="text-lg font-medium text-gray-900">Membership</h2>
               <div v-if="therapy.membersCount != null" class="text-sm text-gray-500">
                 {{ therapy.membersCount }} of {{ therapy.maxUsers }} {{ therapy.maxUsers == 1 ? 'member' : 'members' }}
               </div>
@@ -235,7 +238,7 @@
                 </div>
               </template>
             </div>
-          </div>
+          </Card>
 
           <!-- Invitation links (SCRUM-383): counsellors, and for a group, members -->
           <TherapyLinksPanel
@@ -302,19 +305,21 @@
           </div>
 
             <!-- Chat History -->
-            <div v-if="activeTab === 'chat_history'" class="bg-white p-6 w-full">
-              <div class="text-gray-600 tracking-wide font-semibold mb-4">Chat History</div>
+            <Card v-if="activeTab === 'chat_history'" class="w-full">
+              <h2 class="text-lg font-medium text-gray-900 mb-4">Chat History</h2>
               <slot name="therapy-component" />
-            </div>
+            </Card>
           </div>
         </transition>
       </div>
     </div>
   </div>
+  </div>
 </template>
 
 <script setup>
 import { computed, ref } from 'vue'
+import Card from '@/Components/Card.vue'
 import CounsellorComponent from '@/Components/CounsellorComponent.vue'
 import UserComponent from '@/Components/UserComponent.vue'
 import TherapyLinksPanel from '@/Components/TherapyLinksPanel.vue'

@@ -2,6 +2,7 @@
 import { ref, computed, watch } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
+import Card from '@/Components/Card.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
 import CalendarWeekView from '@/Components/CalendarWeekView.vue'
 import CalendarMonthView from '@/Components/CalendarMonthView.vue'
@@ -108,16 +109,16 @@ function clickedEvent(session) {
       <h2 class="font-semibold text-xl text-gray-800 leading-tight">My Calendar</h2>
     </template>
 
-    <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-6 space-y-4">
-      <div class="bg-white shadow-sm rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-2">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 space-y-4">
+      <Card class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
           <SecondaryButton @click="goToPrevious">&larr;</SecondaryButton>
           <SecondaryButton @click="goToToday">today</SecondaryButton>
           <SecondaryButton @click="goToNext">&rarr;</SecondaryButton>
           <div class="text-gray-700 font-semibold ml-2">{{ rangeLabel }}</div>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <div class="flex rounded-lg overflow-hidden border border-gray-200">
             <button
               v-for="item in viewItems"
@@ -139,14 +140,14 @@ function clickedEvent(session) {
             <option value="past">past</option>
           </select>
         </div>
-      </div>
+      </Card>
 
       <div v-if="loading" class="text-center text-sm text-gray-500 py-8">loading your calendar...</div>
 
       <template v-else>
-        <div v-if="!filteredSessions.length" class="bg-white shadow-sm rounded-lg p-3 text-center text-sm text-gray-500">
+        <Card v-if="!filteredSessions.length" class="text-center text-sm text-gray-500">
           no sessions in this range
-        </div>
+        </Card>
 
         <CalendarWeekView
           v-if="viewMode === 'week'"

@@ -281,7 +281,7 @@ function closeModal() {
                 >
 
                     <div v-if="therapy.sessionsHeld"
-                        class="my-4 text-sm text-gray-600 w-full text-justify tracking-wide"
+                        class="my-4 text-sm text-gray-600 w-full tracking-wide"
                     ><strong>Note:</strong> You cannot make changes to payment type and amounts since at least a session has been held. The same applies to session types (ONCE, PERIODIC).</div>
                 
                     <div class="px-4 pb-4">
@@ -365,7 +365,7 @@ function closeModal() {
                             class="p-4 rounded bg-gray-200 my-4 shadow-sm min-h-[100px]"
                         >
                             <div
-                                class="w-full text-justify capitalize mt-4 mb-1 text-lg font-medium text-gray-600"
+                                class="w-full capitalize mt-4 mb-1 text-lg font-medium text-gray-600"
                             >
                                 Counsellor Search
                             </div>
