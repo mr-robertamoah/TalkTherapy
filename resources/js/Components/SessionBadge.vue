@@ -44,14 +44,15 @@
         @updated="(updated) => { if (updated) emits('onUpdate', updated) }"
         v-if="session"
     />
-    <UpdateSessionFormModal
+    <SessionFormModal
+        mode="edit"
         :session="session"
         :therapy="therapy"
         :loaded-topics="loadedTopics"
         :loaded-topics-page="loadedTopicsPage"
         :show="modalData.type == 'update' && modalData.show"
         @close="closeModal"
-        @on-update="(data) => {
+        @saved="(data) => {
             if (data) emits('onUpdate', data)
         }"
         v-if="session && hasActions"
@@ -100,7 +101,7 @@ import MiniModal from './MiniModal.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
 import useConfirm from '@/Composables/useConfirm';
 import PrimaryButton from './PrimaryButton.vue';
-import UpdateSessionFormModal from './UpdateSessionFormModal.vue';
+import SessionFormModal from './SessionFormModal.vue';
 import useAlert from '@/Composables/useAlert';
 import useLocalDateTime from '@/Composables/useLocalDateTime';
 import Alert from './Alert.vue';

@@ -41,7 +41,7 @@ class ProposeSessionScheduleAction extends Action
                     'name' => $dto->name,
                     'about' => $dto->about,
                     // sessions.type/payment_type are both NOT NULL -- default the same way
-                    // CreateSessionFormModal.vue does for a direct session create (ONLINE unless
+                    // SessionFormModal.vue (create mode) does for a direct session create (ONLINE unless
                     // in-person was actually chosen; FREE for a FREE therapy) so a proposal that
                     // never touches these fields still carries valid values through to accept-time
                     // CreateSessionAction. A PAID therapy has no such default -- CreateSessionScheduleProposalRequest

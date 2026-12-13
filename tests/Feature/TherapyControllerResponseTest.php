@@ -8,7 +8,7 @@ use App\Models\User;
 
 // SCRUM-379: TherapyController's update/strict-gate/end/delete endpoints used to answer every caller
 // with a redirect -- including JSON callers of the api.therapies.* routes. A script now gets JSON; an
-// Inertia form (UpdateIndividualTherapyFormModal, UnifiedTherapy, TherapyPaymentDetails) still gets the
+// Inertia form (IndividualTherapyFormModal in edit mode, UnifiedTherapy, TherapyPaymentDetails) still gets the
 // redirect, and a refusal still arrives as errors.alert.
 
 function therapyResponseOwnedTherapy(): array

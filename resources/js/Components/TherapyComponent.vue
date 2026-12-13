@@ -263,13 +263,14 @@
             </div>
         </MiniModal>
 
-        <CreateTopicFormModal
+        <TopicFormModal
+            mode="create"
             :show="modalData.show && modalData.type == 'topic'"
             :therapy="therapy"
             :loaded-sessions="sessions"
             :loaded-sessions-page="pages.session"
             @close="closeModal"
-            @on-success="(data) => {
+            @saved="(data) => {
                 topics = [data, ...topics]
                 emits('created', data)
             }"
@@ -301,7 +302,7 @@ import TherapyFilterItem from './TherapyFilterItem.vue';
 import ChatComposer from './ChatComposer.vue';
 import useAuth from '@/Composables/useAuth';
 import Checkbox from '@/Components/Checkbox.vue';
-import CreateTopicFormModal from '@/Components/CreateTopicFormModal.vue';
+import TopicFormModal from '@/Components/TopicFormModal.vue';
 import FormLoader from './FormLoader.vue';
 import PrimaryButton from './PrimaryButton.vue';
 import MessageBadge from './MessageBadge.vue';

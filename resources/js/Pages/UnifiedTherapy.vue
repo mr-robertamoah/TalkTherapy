@@ -20,10 +20,10 @@ import InputError from '@/Components/InputError.vue'
 import CounsellorComponent from '@/Components/CounsellorComponent.vue'
 import UserComponent from '@/Components/UserComponent.vue'
 import CreateReportModal from '@/Components/CreateReportModal.vue'
-import UpdateIndividualTherapyFormModal from '@/Components/UpdateIndividualTherapyFormModal.vue'
-import UpdateGroupTherapyFormModal from '@/Components/UpdateGroupTherapyFormModal.vue'
-import CreateSessionFormModal from '@/Components/CreateSessionFormModal.vue'
-import CreateDiscussionFormModal from '@/Components/CreateDiscussionFormModal.vue'
+import IndividualTherapyFormModal from '@/Components/IndividualTherapyFormModal.vue'
+import GroupTherapyFormModal from '@/Components/GroupTherapyFormModal.vue'
+import SessionFormModal from '@/Components/SessionFormModal.vue'
+import DiscussionFormModal from '@/Components/DiscussionFormModal.vue'
 import DiscussionModal from '@/Components/DiscussionModal.vue'
 import ProposeSessionScheduleModal from '@/Components/ProposeSessionScheduleModal.vue'
 import SessionScheduleCounterOfferModal from '@/Components/SessionScheduleCounterOfferModal.vue'
@@ -1378,37 +1378,41 @@ function reportCreated(report) {
       </MiniModal>
 
       <!-- Update Therapy Modal -->
-      <UpdateIndividualTherapyFormModal
+      <IndividualTherapyFormModal
         v-if="therapyType === 'individual'"
+        mode="edit"
         :show="modalData.show && modalData.type == 'update'"
         :therapy="computedTherapy"
         @close-modal="closeModal"
       />
       
-      <UpdateGroupTherapyFormModal
+      <GroupTherapyFormModal
         v-else
+        mode="edit"
         :show="modalData.show && modalData.type == 'update'"
         :therapy="computedTherapy"
         @close-modal="closeModal"
       />
 
       <!-- Create Session Modal -->
-      <CreateSessionFormModal
+      <SessionFormModal
+        mode="create"
         :show="modalData.show && modalData.type == 'create session'"
         :therapy="computedTherapy"
         :therapy-type="therapyType"
-        @close-modal="closeModal"
-        @on-success="(data) => { if (data) newSession = data }"
+        @close="closeModal"
+        @saved="(data) => { if (data) newSession = data }"
       />
 
       <!-- Create Discussion Modal -->
-      <CreateDiscussionFormModal
+      <DiscussionFormModal
+        mode="create"
         :show="modalData.show && modalData.type == 'create discussion'"
         :therapy="computedTherapy"
         :forType="therapyType === 'individual' ? 'Therapy' : 'GroupTherapy'"
         :loadedSessions="recentSessions"
-        @close-modal="closeModal"
-        @on-success="(data) => { if (data) discussions.data = [data, ...discussions.data] }"
+        @close="closeModal"
+        @saved="(data) => { if (data) discussions.data = [data, ...discussions.data] }"
       />
 
       <!-- Create Report Modal -->
