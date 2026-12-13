@@ -3,7 +3,6 @@ import MiniTherapyComponent from '@/Components/MiniTherapyComponent.vue';
 import MiniGroupTherapyComponent from '@/Components/MiniGroupTherapyComponent.vue';
 import PostFormModal from '@/Components/PostFormModal.vue';
 import CounsellorCard from '@/Components/CounsellorCard.vue';
-import RecognisedCounsellorCard from '@/Components/RecognisedCounsellorCard.vue';
 import HelpButton from '@/Components/HelpButton.vue';
 import PostComponent from '@/Components/PostComponent.vue';
 import PostModal from '@/Components/PostModal.vue';
@@ -28,6 +27,10 @@ import { t } from '@/Support/i18n';
 
 const { modalData, showModal, closeModal } = useModal()
 const { alertData, clearAlertData, setFailedAlertData } = useAlert()
+
+// Both counsellor sections: one scrolling row of equal-height cards (items-stretch), the same card width.
+const counsellorRow = 'mx-2 flex items-stretch gap-4 overflow-x-auto px-4 pb-6'
+const counsellorCardWidth = 'w-[240px] shrink-0'
 const { PAGES } = useGuidedTours()
 
 const props = defineProps({
@@ -367,12 +370,13 @@ function showPost() {
                                 <h2>{{ t('counsellors.home.recognised_title') }}</h2>
                                 <p v-if="recognisedMonth" class="text-sm text-gray-600">{{ recognisedMonth }}</p>
                             </div>
-                            <div v-if="recognisedCounsellors?.length" class="m-2 px-4 pb-6 overflow-hidden overflow-x-auto space-x-4 flex justify-start items-stretch">
-                                <RecognisedCounsellorCard
+                            <!-- One card for both counsellor sections (CounsellorCard), in the same scrolling row. -->
+                            <div v-if="recognisedCounsellors?.length" :class="counsellorRow">
+                                <CounsellorCard
                                     v-for="counsellor in recognisedCounsellors"
                                     :key="counsellor.id"
                                     :counsellor="counsellor"
-                                    class="w-[250px] shrink-0"
+                                    :class="counsellorCardWidth"
                                 />
                             </div>
                             <div v-else class="text-center text-sm w-full mb-6 text-gray-600">{{ t('counsellors.home.recognised_empty') }}</div>
@@ -382,15 +386,15 @@ function showPost() {
                     <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
                         <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg">
                             <h2 class="p-6 text-gray-900">{{ t('counsellors.home.list_title') }}</h2>
-                            <div v-if="loading" class="m-2 px-4 pb-6 overflow-hidden overflow-x-auto space-x-4 flex justify-start items-center">
+                            <div v-if="loading" :class="counsellorRow">
                                 <CounsellorCardLoader v-for="i in 3" :key="i" />
                             </div>
-                            <div class="m-2 px-4 pb-6 overflow-hidden overflow-x-auto space-x-4 flex justify-start items-center" v-else-if="randomCounsellors.data?.length">
+                            <div v-else-if="randomCounsellors.data?.length" :class="counsellorRow">
                                 <CounsellorCard
                                     v-for="(counsellor) in randomCounsellors.data"
                                     :key="counsellor.id"
                                     :counsellor="counsellor"
-                                    class="w-[250px] shrink-0"
+                                    :class="counsellorCardWidth"
                                 />
                             </div>
                             <div v-else-if="!getting.show && getting.type !== 'counsellors'" class="text-center text-sm w-full my-4 text-gray-600">{{ t('counsellors.home.list_empty') }}</div>

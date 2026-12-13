@@ -1,5 +1,5 @@
 <template>
-  <div class="w-[250px] shrink-0 bg-white rounded-lg shadow-md border border-gray-200 p-4 animate-pulse">
+  <div class="w-[240px] shrink-0 bg-white rounded-lg shadow-sm border border-gray-200 p-4 animate-pulse">
     <div class="flex items-center space-x-3 mb-3">
       <div class="w-12 h-12 bg-gray-200 rounded-full"></div>
       <div class="flex-1">

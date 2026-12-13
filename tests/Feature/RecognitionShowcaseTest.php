@@ -303,7 +303,7 @@ test('the profile badge lists every month this viewer may see, newest first', fu
 
 // ---- The payload ----
 
-test('a showcase card is exactly the name, photo, profession, up to 3 cases and the month', function () {
+test('a showcase card is exactly the name, photo, cover, profession, up to 3 cases and the month', function () {
     $profession = Profession::forceCreate(['name' => 'clinical psychologist']);
     $counsellor = rscCounsellor(['name' => 'Dr. Ama Mensah', 'profession_id' => $profession->id]);
     $cases = collect(['anxiety', 'grief', 'stress', 'sleep'])->map(fn (string $name) => TherapyCase::forceCreate(['name' => $name]));
@@ -313,11 +313,12 @@ test('a showcase card is exactly the name, photo, profession, up to 3 cases and 
     $cards = rscHomeProps($this)['recognisedCounsellors'];
 
     expect($cards)->toHaveCount(1)
-        ->and(array_keys($cards[0]))->toBe(['id', 'name', 'avatar', 'profession', 'cases', 'month'])
+        ->and(array_keys($cards[0]))->toBe(['id', 'name', 'avatar', 'cover', 'profession', 'cases', 'month'])
         ->and($cards[0])->toMatchArray([
             'id' => $counsellor->id,
             'name' => 'Dr. Ama Mensah',
             'avatar' => null,
+            'cover' => null,
             'profession' => 'clinical psychologist',
             'cases' => ['anxiety', 'grief', 'stress'],
             'month' => 'October 2026',
