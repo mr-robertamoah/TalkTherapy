@@ -264,7 +264,7 @@ watch(() => props.therapy?.paymentData?.allowFreeHistoricalAccess, (value) => {
 // and GroupTherapyService::updateGroupTherapyPaymentGate() respond with Redirect::back() (a 302,
 // not JSON), which a raw axios request isn't set up to follow correctly (it surfaced as
 // ERR_TOO_MANY_REDIRECTS in manual testing during TT-7.5a). Inertia's router handles that response
-// as the partial reload it's meant to be, matching how UpdateIndividualTherapyFormModal.vue already
+// as the partial reload it's meant to be, matching how IndividualTherapyFormModal.vue (edit mode) already
 // submits to this same pattern via useForm().patch() rather than axios.
 function onToggleStrictGate(checked) {
   const previous = strictPaymentGate.value

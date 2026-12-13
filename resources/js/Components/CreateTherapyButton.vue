@@ -39,12 +39,14 @@ function clickedCreate() {
         <PrimaryButton @click="clickedCreate" class="capitalize text-center text-nowrap">{{ t('layout.create_therapy.button') }}</PrimaryButton>
         
         <IndividualTherapyFormModal
+            mode="create"
             :show="modalData.show && modalData.type == 'individual'"
             @close-modal="closeModal"
             :counsellor="counsellor"
         />
         
         <GroupTherapyFormModal
+            mode="create"
             :show="modalData.show && modalData.type == 'group'"
             @close-modal="closeModal"
         />

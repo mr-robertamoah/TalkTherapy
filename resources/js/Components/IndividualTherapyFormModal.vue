@@ -1,50 +1,67 @@
 <script setup>
-import { computed, inject, ref, watch, watchEffect } from 'vue';
+// SCRUM-517: the one individual therapy form, for creating (mode "create": axios to api.therapies.create, the new
+// therapy handed to an injected onCreatedNewTherapy) and editing (mode "edit": an Inertia patch to therapies.update,
+// which reloads the page's props). Replaces IndividualTherapyFormModal (create) + UpdateIndividualTherapyFormModal.
+import { computed, inject, ref, useId, watch, watchEffect } from 'vue';
 import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import TextBox from '@/Components/TextBox.vue';
 import FormLoader from '@/Components/FormLoader.vue';
 import Modal from '@/Components/Modal.vue';
-import useErrorHandler from "@/Composables/useErrorHandler";
 import useAlert from "@/Composables/useAlert";
 import Alert from "./Alert.vue";
 import PrimaryButton from "./PrimaryButton.vue";
+import SecondaryButton from "./SecondaryButton.vue";
 import Checkbox from "./Checkbox.vue";
 import InPersonNote from "./InPersonNote.vue";
 import Select from "./Select.vue";
 import ProfileCaseSection from "@/Pages/Profile/Partials/ProfileCaseSection.vue";
 import CounsellorComponent from './CounsellorComponent.vue';
 import OpenToOffersFields from './OpenToOffers/OpenToOffersFields.vue';
-import { changedOfferFields, offerSwitchesApply } from '@/Support/openToOffers';
-import { usePage } from '@inertiajs/vue3';
+import { changedOfferFields, offerSwitchesApply, publicLocked } from '@/Support/openToOffers';
+import { lockedAfterFirstSession, therapyFormError } from '@/Support/therapyForm';
+import { sendForm, VALIDATION_ALERT } from '@/Support/formSubmit';
+import { useForm, usePage } from '@inertiajs/vue3';
 import useEnums from '@/Composables/useEnums';
 
-const { PaymentTypeEnum, SessionTypeEnum } = useEnums()
-const { setErrorData } = useErrorHandler()
-const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
-// SCRUM-153 (TT-7.2a): sourced from the backend's config('currencies.supported') (shared via
-// Inertia), not hardcoded -- previously defaulted to the Cedi symbol 'GHȻ', a free-text value
-// that would fail the backend's new supported-currency validation unless manually overwritten.
-const supportedCurrencies = usePage().props.supportedCurrencies ?? []
-// SCRUM-443: in-person is for adults only -- someone under 18 can't switch it on (they can still switch off one
-// allowed before the rule; the server refuses turning it on either way).
-const inPersonLocked = computed(() => usePage().props.auth.user?.isAdult === false && !therapyData.value.allowInPerson)
-const defaultCurrency = supportedCurrencies.includes('GHS') ? 'GHS' : (supportedCurrencies[0] ?? '')
-const currencyOptions = computed(() => supportedCurrencies.map(code => ({ name: code, value: code })))
 const props = defineProps({
     show: {
         default: false,
         type: Boolean
     },
+    // 'create' | 'edit'
+    mode: {
+        type: String,
+        default: 'create',
+        validator: (value) => ['create', 'edit'].includes(value),
+    },
+    // create: the counsellor the therapy is being created for, if any.
     counsellor: {
         default: null,
-    }
+    },
+    // edit: the therapy being edited.
+    therapy: {
+        default: null,
+    },
 })
 const emits = defineEmits(['successful', 'closeModal'])
+
+const editing = props.mode === 'edit'
+const { PaymentTypeEnum, SessionTypeEnum } = useEnums()
+const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
 const { updateNewTherapy } = inject('onCreatedNewTherapy', { updateNewTherapy: null })
-const loading = ref(false)
-const therapyData = ref({
+
+// Every field's id (labels point at them); unique per instance, as several forms can be mounted on one page.
+const uid = useId()
+const fieldId = (name) => `${uid}-${name}`
+const formId = fieldId('form')
+
+// SCRUM-153 (TT-7.2a): sourced from the backend's config('currencies.supported') (shared via Inertia), not hardcoded.
+const supportedCurrencies = usePage().props.supportedCurrencies ?? []
+const defaultCurrency = supportedCurrencies.includes('GHS') ? 'GHS' : (supportedCurrencies[0] ?? '')
+
+const therapyForm = useForm({
     'name': '',
     'backgroundStory': '',
     'anonymous': false,
@@ -52,60 +69,50 @@ const therapyData = ref({
     'public': false,
     'sessionType': '',
     'paymentType': '',
-    'counsellorId': '',
     'per': '',
     'amount': 0,
     'inPersonAmount': 0,
     'maxSessions': 0,
     'currency': defaultCurrency,
     'cases': [],
+    // create only (an assigned counsellor changes it afterwards: EnsureCanSetStrictPaymentGateAction).
     'strictPaymentGate': false,
-    // SCRUM-501: sent only when switched on (a new therapy starts closed).
+    // SCRUM-501: sent only when switched on (create) or changed (edit) -- changedOfferFields().
     'openToOffers': false,
     'offersShowStory': false,
 })
-// SCRUM-501: only for a private therapy that isn't being created for a counsellor the client already chose.
-const showOfferFields = computed(() => !props.counsellor && offerSwitchesApply({ isPublic: !!therapyData.value.public }))
-const therapyErrors = ref({
-    'name': '',
-    'backgroundStory': '',
-    'anonymous': '',
-    'allowInPerson': '',
-    'public': '',
-    'sessionType': '',
-    'paymentType': '',
-    'per': '',
-    'amount': '',
-    'currency': '',
-    'maxSessions': '',
-    'cases': '',
-    'strictPaymentGate': '',
-    'openToOffers': '',
-    'offersShowStory': '',
+
+// SCRUM-443: in-person is for adults only -- someone under 18 can't switch it on (they can still switch off one
+// allowed before the rule; the server refuses turning it on either way).
+const inPersonLocked = computed(() => usePage().props.auth.user?.isAdult === false && !therapyForm.allowInPerson)
+const locked = computed(() => lockedAfterFirstSession({ editing, sessionsHeld: props.therapy?.sessionsHeld }))
+
+// SCRUM-501: the offer settings as they were when the form opened, and whether the guardian's block is on (D6/D7).
+const initialOffers = ref({ openToOffers: false, offersShowStory: false })
+const offersBlocked = computed(() => editing && !!props.therapy?.offersClosedByGuardian)
+// Create: a private therapy not being created for a counsellor the client already chose. Edit: only the client sets
+// these (an administrator editing the therapy can't turn them on -- SCRUM-500 M2).
+const showOfferFields = computed(() => editing
+    ? props.therapy?.offersViewer === 'client' && offerSwitchesApply({
+        isPublic: !!therapyForm.public,
+        hasCounsellor: !!props.therapy?.counsellor,
+        ended: props.therapy?.status === 'ENDED',
+    })
+    : !props.counsellor && offerSwitchesApply({ isPublic: !!therapyForm.public }))
+const publicIsLocked = computed(() => publicLocked({ isPublic: !!therapyForm.public, blocked: offersBlocked.value }))
+// Review nit 10: a free therapy is public, so "Free" isn't offered while the guardian's block keeps it private.
+const paymentTypeOptions = computed(() => publicIsLocked.value ? [PaymentTypeEnum.paid] : [PaymentTypeEnum.free, PaymentTypeEnum.paid])
+// A therapy's stored currency can predate the current supported list -- keep it selectable instead of silently
+// desyncing the Select from the form, which would surface as a confusing "currency" error on an unrelated update.
+const currencyOptions = computed(() => {
+    const codes = therapyForm.currency && !supportedCurrencies.includes(therapyForm.currency)
+        ? [therapyForm.currency, ...supportedCurrencies]
+        : supportedCurrencies
+
+    return codes.map(code => ({ name: code, value: code }))
 })
-
-watchEffect(() => {
-    if (therapyData.value.sessionType == SessionTypeEnum.once && therapyData.value.paymentType == PaymentTypeEnum.paid)
-        therapyData.value.per = 'PER_THERAPY'
-
-    if (therapyData.value.sessionType == SessionTypeEnum.once)
-        therapyData.value.maxSessions = '1'
-})
-watch(
-    () => therapyData.value.paymentType,
-    () => {
-        if (therapyData.value.paymentType == PaymentTypeEnum.free) {
-            therapyData.value.public = true
-            therapyData.value.amount = ''
-            therapyData.value.currency = defaultCurrency
-            therapyData.value.per = ''
-            therapyData.value.strictPaymentGate = false
-        }
-    }
-)
-
 const computedShowInPersonAmount = computed(() => {
-    return therapyData.value.allowInPerson && therapyData.value.paymentType == PaymentTypeEnum.paid && therapyData.value.per == 'PER_SESSION'
+    return therapyForm.allowInPerson && therapyForm.paymentType == PaymentTypeEnum.paid && therapyForm.per == 'PER_SESSION'
 })
 const computedMessage = computed(() => {
     const user = usePage().props.auth.user
@@ -118,141 +125,146 @@ const computedMessage = computed(() => {
 
     return 'You must have your email verified and date of birth set before you can create a therapy.'
 })
- 
+
+watchEffect(() => {
+    if (therapyForm.sessionType == SessionTypeEnum.once && therapyForm.paymentType == PaymentTypeEnum.paid)
+        therapyForm.per = 'PER_THERAPY'
+
+    if (therapyForm.sessionType == SessionTypeEnum.once)
+        therapyForm.maxSessions = '1'
+})
+watch(
+    () => therapyForm.paymentType,
+    () => {
+        if (therapyForm.paymentType == PaymentTypeEnum.free) {
+            therapyForm.public = true
+            therapyForm.amount = ''
+            therapyForm.currency = defaultCurrency
+            therapyForm.per = ''
+            therapyForm.strictPaymentGate = false
+        }
+    }
+)
+watch(
+    () => props.show,
+    () => {
+        if (props.show && editing) fillFromTherapy()
+    }
+)
+
+function fillFromTherapy() {
+    const therapy = props.therapy
+
+    therapyForm.name = therapy.name
+    therapyForm.backgroundStory = therapy.backgroundStory
+    therapyForm.paymentType = therapy.paymentType
+    therapyForm.sessionType = therapy.sessionType
+    therapyForm.maxSessions = therapy.maxSessions
+    therapyForm.public = therapy.public
+    therapyForm.allowInPerson = therapy.allowInPerson
+    therapyForm.anonymous = therapy.anonymous
+    if (therapy.paymentData) {
+        therapyForm.inPersonAmount = therapy.paymentData['inPersonAmount']
+        therapyForm.amount = therapy.paymentData['amount']
+        therapyForm.currency = therapy.paymentData['currency']
+        therapyForm.per = therapy.paymentData['per']
+    }
+    therapyForm.cases = [...therapy.cases.map((c) => c.id)]
+    therapyForm.openToOffers = !!therapy.openToOffers
+    therapyForm.offersShowStory = !!therapy.offersShowStory
+    initialOffers.value = { openToOffers: therapyForm.openToOffers, offersShowStory: therapyForm.offersShowStory }
+}
+
+function submit() {
+    const validationError = therapyFormError(therapyForm)
+    if (validationError) {
+        setFailedAlertData({
+            message: validationError,
+            time: 10000,
+        });
+        return
+    }
+
+    if (editing) updateTherapy()
+    else createTherapy()
+}
+
 async function createTherapy() {
-    if (!therapyData.value.name) {
-        setFailedAlertData({
-            message: "Name is required for a therapy.",
-            time: 10000,
-        });
-        return
-    }
+    if (therapyForm.paymentType == PaymentTypeEnum.paid && therapyForm.per == 'PER_SESSION' && !therapyForm.inPersonAmount)
+        therapyForm.inPersonAmount = therapyForm.amount
 
-    if (
-        therapyData.value.paymentType == PaymentTypeEnum.paid &&
-        !(therapyData.value.amount && therapyData.value.currency && therapyData.value.per)
-    ) {
-        setFailedAlertData({
-            message: "Amount, currency and per what? All of these are required since you selected PAID payment type.",
-            time: 10000,
-        });
-        return
-    }
-        
-    if (
-        therapyData.value.paymentType == PaymentTypeEnum.free &&
-        !therapyData.value.public
-    ) {
-        setFailedAlertData({
-            message: "FREE payment types requires that you set public to true.",
-            time: 10000,
-        });
-        return
-    }
+    const { openToOffers, offersShowStory, ...data } = therapyForm.data()
 
-    if (
-        therapyData.value.paymentType == PaymentTypeEnum.paid &&
-        therapyData.value.sessionType == SessionTypeEnum.once &&
-        therapyData.value.per !== 'PER_THERAPY'
-    ) {
-        setFailedAlertData({
-            message: "Since ONCE and PAID have been selected for session and payment types respectively, the per amount should be THERAPY.",
-            time: 10000,
-        });
-        return
-    }
-
-    if (
-        therapyData.value.sessionType == SessionTypeEnum.periodic &&
-        (!therapyData.value.maxSessions || therapyData.value.maxSessions < 2)
-    ) {
-        setFailedAlertData({
-            time: 10000,
-            message: "Since PERIODIC has been selected for the session type, the maximum number of sessions must be at least 2."
-        });
-        return
-    }
-
-    loading.value = true
-
-    if (props.counsellor)
-        therapyData.value.counsellorId = props.counsellor.id
-
-    if (therapyData.value.paymentType == PaymentTypeEnum.paid && therapyData.value.per == 'PER_SESSION' && !therapyData.value.inPersonAmount)
-        therapyData.value.inPersonAmount = therapyData.value.amount
-
-    const { openToOffers, offersShowStory, ...data } = therapyData.value
-
-    await axios
-    .post(route(`api.therapies.create`), {
+    const result = await sendForm(therapyForm, () => axios.post(route(`api.therapies.create`), {
         ...data,
+        counsellorId: props.counsellor?.id ?? '',
         ...(showOfferFields.value ? changedOfferFields(null, { openToOffers, offersShowStory }) : {}),
-        public: therapyData.value.public ? 1 : 0,
-        allowInPerson: therapyData.value.allowInPerson ? 1 : 0,
-        anonymous: therapyData.value.anonymous ? 1 : 0,
-    })
-    .then((res) => {
-        console.log(res)
-        
+        public: therapyForm.public ? 1 : 0,
+        allowInPerson: therapyForm.allowInPerson ? 1 : 0,
+        anonymous: therapyForm.anonymous ? 1 : 0,
+    }))
+
+    if (result.ok) {
         setSuccessAlertData({
             message: 'Your therapy has been created successfully. Visit home page if you are already not there.',
             time: 10000,
         })
-        
+
         if (updateNewTherapy)
-            updateNewTherapy(res.data.therapy)
+            updateNewTherapy(result.response.data.therapy)
         closeModal()
+        return
+    }
+
+    setFailedAlertData({
+        message: result.invalid ? VALIDATION_ALERT : (result.message ?? 'Something unfortunate happened. Please try again later.'),
+        time: 10000,
     })
-    .catch((err) => {
-        console.log(err)
-        // SCRUM-517: a validation 422 carries a message too, so this must come first or the field errors never show.
-        if (err.response?.status == 422 && err.response?.data?.errors) {
-            setErrorData(therapyErrors, err.response.data.errors, [
-                'name', 'backgroundStory', 'anonymous', 'allowInPerson', 'public', 'sessionType',
-                'paymentType', 'per', 'amount', 'currency', 'maxSessions', 'strictPaymentGate',
-                'openToOffers', 'offersShowStory'
-            ])
+}
+
+function updateTherapy() {
+    // SCRUM-500 I2: the offer settings go only when they changed, so an unrelated edit never re-runs their checks;
+    // and only while the switches are shown (review fix 5). strictPaymentGate has its own route once created.
+    therapyForm.transform(({ openToOffers, offersShowStory, strictPaymentGate, ...data }) => ({
+        ...data,
+        ...(showOfferFields.value ? changedOfferFields(initialOffers.value, { openToOffers, offersShowStory }) : {}),
+    })).patch(route(`therapies.update`, { therapyId: props.therapy.id }), {
+        // SCRUM-379: Inertia passes the server's errors object here (a refusal arrives as `alert`); field errors
+        // show beside their fields (therapyForm.errors).
+        onError: (errors) => {
             setFailedAlertData({
-                message: 'There has been a validation error. Please check your form.',
+                message: errors?.alert ?? VALIDATION_ALERT,
                 time: 10000,
             })
-            return
-        }
-
-        if (err.response?.data?.message) {
-            setFailedAlertData({
-                message: err.response.data.message,
+        },
+        onSuccess: () => {
+            setSuccessAlertData({
+                message: 'Your therapy has been successfully updated.',
                 time: 10000,
             })
-            return
+            closeModal()
         }
-
-        setFailedAlertData({
-            message: 'Something unfortunate happened. Please try again later.',
-            time: 10000,
-        })
-    })
-    .finally(() => {
-        loading.value = false
     })
 }
 
 function clearData() {
-    therapyData.value.name = ''
-    therapyData.value.backgroundStory = ''
-    therapyData.value.paymentType = ''
-    therapyData.value.sessionType = ''
-    therapyData.value.maxSessions = ''
-    therapyData.value.public = false
-    therapyData.value.allowInPerson = false
-    therapyData.value.anonymous = false
-    therapyData.value.amount = ''
-    therapyData.value.currency = defaultCurrency
-    therapyData.value.per = ''
-    therapyData.value.cases = []
-    therapyData.value.strictPaymentGate = false
-    therapyData.value.openToOffers = false
-    therapyData.value.offersShowStory = false
+    therapyForm.name = ''
+    therapyForm.backgroundStory = ''
+    therapyForm.paymentType = ''
+    therapyForm.sessionType = ''
+    therapyForm.maxSessions = ''
+    therapyForm.public = false
+    therapyForm.allowInPerson = false
+    therapyForm.anonymous = false
+    therapyForm.amount = ''
+    therapyForm.inPersonAmount = 0
+    therapyForm.currency = defaultCurrency
+    therapyForm.per = ''
+    therapyForm.cases = []
+    therapyForm.strictPaymentGate = false
+    therapyForm.openToOffers = false
+    therapyForm.offersShowStory = false
+    therapyForm.clearErrors()
 }
 
 function closeModal() {
@@ -264,27 +276,28 @@ function closeModal() {
 <template>
     <Modal
         :show="show"
-        title="Create Individual Therapy"
+        :title="editing ? 'Update Individual Therapy' : 'Create Individual Therapy'"
         @close="closeModal"
     >
         <div class="relative">
-
-            <div class="p-4 w-full mt-2 mb-4">
+            <div v-if="!editing" class="p-4 w-full mt-2 mb-4">
                 <div v-if="computedMessage" class="mt-3 text-sm text-gray-600">{{ computedMessage }}</div>
-                <div 
+                <div
                     v-if="(!$page.props.auth.user?.isAdult || !$page.props.auth.user?.dob) && !$page.props.auth.user?.isWard"
                     class="mt-3 text-sm text-gray-600"
                 >You need to have at least one guardian before you can create a therapy since you are not an adult or have not set your date of birth.</div>
                 <hr>
             </div>
 
-            <FormLoader class="mx-auto" :show="loading" :text="`creating individual therapy`"/>
+            <FormLoader class="mx-auto" :show="therapyForm.processing" :text="editing ? 'updating therapy' : 'creating individual therapy'"/>
             <div class="p-4 relative">
-                <form 
-                    @submit.prevent="createTherapy"
-                >
-                    <div class="px-4 pb-4">
-                        <template v-if="counsellor">
+                <form :id="formId" @submit.prevent="submit">
+                    <div v-if="locked.paymentDetails"
+                        class="my-4 text-sm text-gray-600 w-full tracking-wide"
+                    ><strong>Note:</strong> You cannot make changes to payment type and amounts since at least a session has been held. The same applies to session types (ONCE, PERIODIC).</div>
+
+                    <div class="sm:px-4 pb-4">
+                        <template v-if="!editing && counsellor">
                             <div class="p-4 rounded bg-gray-200 shadow-sm">
                                 <CounsellorComponent
                                     :counsellor="counsellor"
@@ -299,217 +312,217 @@ function closeModal() {
                         <div class="p-4 rounded bg-gray-200 shadow-sm">
                             <div class="text-sm text-gray-600 text-start mb-4 font-semibold">This section can be updated any time.</div>
                             <div class="mt-4 mx-auto max-w-[400px]">
-                                <InputLabel for="name" value="Name" />
+                                <InputLabel :for="fieldId('name')" value="Name" />
 
                                 <TextInput
-                                    id="name"
+                                    :id="fieldId('name')"
                                     type="text"
                                     class="mt-1 block w-full"
-                                    v-model="therapyData.name"
+                                    v-model="therapyForm.name"
                                     required
                                     autofocus
                                 />
-                                
-                                <InputError class="mt-2" :message="therapyErrors.name" />
+
+                                <InputError class="mt-2" :message="therapyForm.errors.name" />
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]">
-                                <InputLabel for="backgroundStory" value="Background Story" />
+                                <InputLabel :for="fieldId('backgroundStory')" value="Background Story" />
 
                                 <TextBox
-                                    id="backgroundStory"
+                                    :id="fieldId('backgroundStory')"
                                     class="mt-1 block w-full"
-                                    v-model="therapyData.backgroundStory"
+                                    v-model="therapyForm.backgroundStory"
                                     rows="5"
                                 />
 
                                 <div class="mt-2 text-xs text-gray-500">This gives the potential counsellor a background story to start with.</div>
-                                <InputError class="mt-2" :message="therapyErrors.backgroundStory" />
+                                <InputError class="mt-2" :message="therapyForm.errors.backgroundStory" />
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]">
                                 <label class="flex items-center">
-                                    <Checkbox name="remember" v-model:checked="therapyData.anonymous" />
+                                    <Checkbox name="anonymous" v-model:checked="therapyForm.anonymous" />
                                     <span class="ms-2 text-sm text-gray-600">Stay anonymous.</span>
                                 </label>
 
                                 <div class="mt-2 text-xs text-gray-500">If you check this box, not even your counsellor will know who you are unless you reveal yourself to him/her.</div>
-                                <InputError class="mt-2" :message="therapyErrors.anonymous" />
+                                <InputError class="mt-2" :message="therapyForm.errors.anonymous" />
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]">
                                 <label class="flex items-center">
-                                    <Checkbox name="remember" v-model:checked="therapyData.allowInPerson" :disabled="inPersonLocked" />
+                                    <Checkbox name="allowInPerson" v-model:checked="therapyForm.allowInPerson" :disabled="inPersonLocked" />
                                     <span class="ms-2 text-sm" :class="inPersonLocked ? 'text-gray-400' : 'text-gray-600'">Allow in person sessions.</span>
                                 </label>
 
                                 <div class="mt-2 text-xs text-gray-500">If you check this box, counsellor can schedule in-person sessions with you.</div>
                                 <p v-if="inPersonLocked" class="mt-2 text-xs text-gray-600">You can't allow in-person sessions: they're for adults (18 and over) only.</p>
-                                <InPersonNote :in-person="!!therapyData.allowInPerson" :anonymous="!!therapyData.anonymous" :show-adults-only="!inPersonLocked" />
-                                <InputError class="mt-2" :message="therapyErrors.allowInPerson" />
+                                <InPersonNote :in-person="!!therapyForm.allowInPerson" :anonymous="!!therapyForm.anonymous" :show-adults-only="!inPersonLocked" />
+                                <InputError class="mt-2" :message="therapyForm.errors.allowInPerson" />
                             </div>
                         </div>
+                        <hr class="my-4">
 
                         <ProfileCaseSection
                             :addedby="{
                                 type: 'User',
                                 id: $page.props.auth.user?.id
                             }"
+                            :selectedCases="editing ? (therapy?.cases ?? []) : []"
                             @on-data="(data) => {
-                                therapyData.cases = [...data.map((c) => c.id)]
+                                therapyForm.cases = [...data.map((c) => c.id)]
                             }"
                             class="rounded bg-gray-200 shadow-sm"
                         />
                         <hr class="my-4">
 
                         <div class="p-4 rounded bg-gray-200 shadow-sm">
-                            <div class="text-sm text-gray-600 text-start mb-4 font-semibold">This section cannot be updated after the first session.</div>
+                            <div class="text-sm text-gray-600 text-start mb-4 font-semibold">You cannot update payment after the first session.</div>
                             <div class="mx-auto max-w-[400px]">
-                                <label class="flex items-center" :disabled="therapyData.paymentType == PaymentTypeEnum.free">
-                                    <Checkbox :disabled="therapyData.paymentType == PaymentTypeEnum.free" name="remember" v-model:checked="therapyData.public" />
-                                    <span class="ms-2 text-sm text-gray-600">Share to public.</span>
+                                <label class="flex items-center">
+                                    <Checkbox :disabled="therapyForm.paymentType == PaymentTypeEnum.free || publicIsLocked" name="public" v-model:checked="therapyForm.public" />
+                                    <span class="ms-2 text-sm" :class="publicIsLocked ? 'text-gray-400' : 'text-gray-600'">Share to public.</span>
                                 </label>
 
                                 <div class="mt-2 text-xs text-gray-500">Free therapies are public. Do not worry about your anonymity. If you check anonymous, you will still stay anonymous even when the therapy is shared to the public.</div>
-                                <InputError class="mt-2" :message="therapyErrors.public" />
+                                <InputError class="mt-2" :message="therapyForm.errors.public" />
                             </div>
 
                             <!-- SCRUM-501: open a private therapy to offers from counsellors. -->
                             <div v-if="showOfferFields" class="mt-4 mx-auto max-w-[400px]">
                                 <OpenToOffersFields
-                                    v-model:open="therapyData.openToOffers"
-                                    v-model:story="therapyData.offersShowStory"
+                                    v-model:open="therapyForm.openToOffers"
+                                    v-model:story="therapyForm.offersShowStory"
+                                    :blocked="offersBlocked"
                                     :minor="$page.props.auth.user?.isAdult === false"
-                                    :open-error="therapyErrors.openToOffers"
-                                    :story-error="therapyErrors.offersShowStory"
+                                    :open-error="therapyForm.errors.openToOffers"
+                                    :story-error="therapyForm.errors.offersShowStory"
                                 />
                             </div>
 
-                            <div class="mt-4 mx-auto max-w-[400px]">
-                                <InputLabel for="sessionType" value="Session Type" />
+                            <div class="mt-4 mx-auto max-w-[400px]" v-if="!locked.sessionType">
+                                <InputLabel :for="fieldId('sessionType')" value="Session Type" />
 
                                 <Select
-                                    id="sessionType"
+                                    :id="fieldId('sessionType')"
                                     class="mt-1 block w-full"
-                                    v-model="therapyData.sessionType"
-                                    autocomplete="sessionType"
+                                    v-model="therapyForm.sessionType"
                                     :options="[SessionTypeEnum.once, SessionTypeEnum.periodic]"
                                     :default-option="'select sessionType'"
                                     required
                                 />
 
                                 <div class="mt-2 text-xs text-gray-500">For Once, there can be only one session and therapy ends. Otherwise, counsellor can create as many sessions as possible.</div>
-                                <InputError class="mt-2" :message="therapyErrors.sessionType" />
+                                <InputError class="mt-2" :message="therapyForm.errors.sessionType" />
                             </div>
 
-                            <div class="mt-4 mx-auto max-w-[400px]" v-if="therapyData.sessionType == SessionTypeEnum.periodic">
-                                <InputLabel for="maxSessions" value="Maximum Sessions" />
+                            <div class="mt-4 mx-auto max-w-[400px]" v-if="therapyForm.sessionType == SessionTypeEnum.periodic && !locked.maxSessions">
+                                <InputLabel :for="fieldId('maxSessions')" value="Maximum Sessions" />
 
                                 <TextInput
-                                    id="maxSessions"
+                                    :id="fieldId('maxSessions')"
                                     type="number"
                                     class="mt-1 block w-full"
-                                    v-model="therapyData.maxSessions"
+                                    v-model.number="therapyForm.maxSessions"
+                                    step="1"
                                 />
-                                
-                                <InputError class="mt-2" :message="therapyErrors.maxSessions" />
+
+                                <InputError class="mt-2" :message="therapyForm.errors.maxSessions" />
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]">
-                                <InputLabel for="paymentType" value="Payment Type" />
+                                <InputLabel :for="fieldId('paymentType')" value="Payment Type" />
 
                                 <Select
-                                    id="paymentType"
+                                    :id="fieldId('paymentType')"
                                     class="mt-1 block w-full"
-                                    v-model="therapyData.paymentType"
-                                    autocomplete="paymentType"
-                                    :options="[PaymentTypeEnum.free, PaymentTypeEnum.paid]"
+                                    v-model="therapyForm.paymentType"
+                                    :options="paymentTypeOptions"
                                     :default-option="'select payment type'"
                                     required
                                 />
 
                                 <div class="mt-2 text-xs text-gray-500">If free is selected, your therapy becomes automatically public. The publicity does not affect your anonymity.</div>
-                                <InputError class="mt-2" :message="therapyErrors.paymentType" />
+                                <InputError class="mt-2" :message="therapyForm.errors.paymentType" />
                             </div>
 
-                            <div class="mt-4 mx-auto max-w-[400px]" v-if="therapyData.paymentType == PaymentTypeEnum.paid">
-                                <div>
-                                    <InputLabel for="per" value="Amount Per" />
-                                    <Select
-                                        id="per"
-                                        class="mt-1 block w-full"
-                                        v-model="therapyData.per"
-                                        autocomplete="per"
-                                        :options="[{name: 'Therapy', value: 'PER_THERAPY'}, {name: 'Session', value: 'PER_SESSION'}]"
-                                        :default-option="'payment per?'"
-                                        :disabled="therapyData.paymentType == PaymentTypeEnum.paid && therapyData.sessionType == SessionTypeEnum.once"
-                                    />
+                            <div class="mt-4 mx-auto max-w-[400px]" v-if="therapyForm.paymentType == PaymentTypeEnum.paid && !locked.paymentDetails">
+                                <InputLabel :for="fieldId('per')" value="Amount Per" />
+                                <Select
+                                    :id="fieldId('per')"
+                                    class="mt-1 block w-full"
+                                    v-model="therapyForm.per"
+                                    :options="[{name: 'Therapy', value: 'PER_THERAPY'}, {name: 'Session', value: 'PER_SESSION'}]"
+                                    :default-option="'payment per?'"
+                                    :disabled="therapyForm.paymentType == PaymentTypeEnum.paid && therapyForm.sessionType == SessionTypeEnum.once"
+                                />
+                                <div class="mt-2 text-xs text-gray-500">Payment will automatically be PER THERAPY when session type is ONCE.</div>
+                                <InputError class="mt-2" :message="therapyForm.errors.per" />
 
-                                    <div class="mt-4 flex items-start gap-2">
-                                        <div class="w-[30%] max-w-[100px] shrink-0">
-                                            <InputLabel for="currency" value="Currency" />
-                                            <Select
-                                                id="currency"
-                                                class="mt-1 block w-full"
-                                                v-model="therapyData.currency"
-                                                :options="currencyOptions"
-                                                :default-option="'currency'"
-                                                required
-                                            />
-                                        </div>
-                                        <div class="flex-1 min-w-0">
-                                            <InputLabel for="amount" value="Amount" />
-                                            <TextInput
-                                                id="amount"
-                                                type="number"
-                                                class="mt-1 block w-full"
-                                                v-model="therapyData.amount"
-                                                required
-                                            />
-                                        </div>
-                                    </div>
-                                    
-                                    <template v-if="computedShowInPersonAmount">
-                                        
-                                        <InputLabel class="mt-4" for="inPersonAmount" value="In-person Amount" />
-                                        <TextInput
-                                            id="inPersonAmount"
-                                            type="number"
+                                <div class="mt-4 flex items-start gap-2">
+                                    <div class="w-[30%] max-w-[100px] shrink-0">
+                                        <InputLabel :for="fieldId('currency')" value="Currency" />
+                                        <Select
+                                            :id="fieldId('currency')"
                                             class="mt-1 block w-full"
-                                            v-model="therapyData.inPersonAmount"
+                                            v-model="therapyForm.currency"
+                                            :options="currencyOptions"
+                                            :default-option="'currency'"
                                             required
                                         />
-                                    </template>
+                                    </div>
+                                    <div class="flex-1 min-w-0">
+                                        <InputLabel :for="fieldId('amount')" value="Amount" />
+                                        <TextInput
+                                            :id="fieldId('amount')"
+                                            type="number"
+                                            class="mt-1 block w-full"
+                                            v-model="therapyForm.amount"
+                                            required
+                                        />
+                                    </div>
                                 </div>
+                                <InputError class="mt-2" :message="therapyForm.errors.currency" />
+                                <InputError class="mt-2" :message="therapyForm.errors.amount" />
 
-                                <div class="mt-2 text-xs text-gray-500">Payment will automatically be PER THERAPY when session type is ONCE.</div>
-                                <div class="mt-2 text-xs text-gray-500" v-if="computedShowInPersonAmount">We recommend that in-person therapies amount should be at least twice that of your online session amount.</div>
-                                <InputError class="mt-2" :message="therapyErrors.amount" />
+                                <template v-if="computedShowInPersonAmount">
+                                    <InputLabel class="mt-4" :for="fieldId('inPersonAmount')" value="In-person Amount" />
+                                    <TextInput
+                                        :id="fieldId('inPersonAmount')"
+                                        type="number"
+                                        class="mt-1 block w-full"
+                                        v-model="therapyForm.inPersonAmount"
+                                        :required="!editing"
+                                    />
+                                    <div class="mt-2 text-xs text-gray-500">We recommend that in-person therapies amount should be at least twice that of your online session amount.</div>
+                                    <InputError class="mt-2" :message="therapyForm.errors.inPersonAmount" />
+                                </template>
                             </div>
 
-                            <!-- SCRUM-221/TT-7.5a: initial value only -- once a counsellor is
-                                 assigned, only they (or an admin) can change this (EnsureCanSetStrictPaymentGateAction). -->
-                            <div class="mt-4 mx-auto max-w-[400px]" v-if="therapyData.paymentType == PaymentTypeEnum.paid">
+                            <!-- SCRUM-221/TT-7.5a: initial value only -- once a counsellor is assigned, only they (or an
+                                 admin) can change this (EnsureCanSetStrictPaymentGateAction), from the therapy page. -->
+                            <div class="mt-4 mx-auto max-w-[400px]" v-if="!editing && therapyForm.paymentType == PaymentTypeEnum.paid">
                                 <label class="flex items-center">
-                                    <Checkbox name="strictPaymentGate" v-model:checked="therapyData.strictPaymentGate" />
+                                    <Checkbox name="strictPaymentGate" v-model:checked="therapyForm.strictPaymentGate" />
                                     <span class="ms-2 text-sm text-gray-600">Require payment before you can access this therapy.</span>
                                 </label>
 
                                 <div class="mt-2 text-xs text-gray-500">Once a counsellor is assigned, only they can change this setting.</div>
-                                <InputError class="mt-2" :message="therapyErrors.strictPaymentGate" />
+                                <InputError class="mt-2" :message="therapyForm.errors.strictPaymentGate" />
                             </div>
                         </div>
-                    </div>
-
-                    <div class="flex items-center justify-end mt-4">
-
-                        <PrimaryButton class="ms-4" :busy="loading">
-                            create
-                        </PrimaryButton>
                     </div>
                 </form>
             </div>
         </div>
+
+        <template #footer>
+            <SecondaryButton @click="closeModal">cancel</SecondaryButton>
+            <PrimaryButton type="submit" :form="formId" :busy="therapyForm.processing">
+                {{ editing ? 'update' : 'create' }}
+            </PrimaryButton>
+        </template>
     </Modal>
 
     <Alert

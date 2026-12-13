@@ -116,10 +116,11 @@
         @close="clearAlertData"
     />
 
-    <UpdatePostModal
+    <PostFormModal
+        mode="edit"
         :show="modalData.show && modalData.type == 'update'"
         :post="post"
-        @updated="updatePost"
+        @saved="updatePost"
         @close="() => closeModal()"
     />
 
@@ -196,7 +197,7 @@ import Alert from './Alert.vue';
 import DangerButton from './DangerButton.vue';
 import PrimaryButton from './PrimaryButton.vue';
 import SecondaryButton from './SecondaryButton.vue';
-import UpdatePostModal from './UpdatePostModal.vue';
+import PostFormModal from './PostFormModal.vue';
 import MiniModal from './MiniModal.vue';
 import FileModal from './FileModal.vue';
 import FilePreview from './FilePreview.vue';

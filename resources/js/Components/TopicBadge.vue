@@ -34,14 +34,15 @@
         @close="closeModal"
         v-if="topic"
     />
-    <UpdateTopicFormModal
+    <TopicFormModal
+        mode="edit"
         :topic="topic"
         :therapy="therapy"
         :loaded-sessions="loadedSessions"
         :loaded-sessions-page="loadedSessionsPage"
         :show="modalData.type == 'update' && modalData.show"
         @close="closeModal"
-        @on-update="(data) => {
+        @saved="(data) => {
             if (data) emits('onUpdate', data)
         }"
         v-if="topic"
@@ -84,7 +85,7 @@ import MiniModal from './MiniModal.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
 import useConfirm from '@/Composables/useConfirm';
 import PrimaryButton from './PrimaryButton.vue';
-import UpdateTopicFormModal from './UpdateTopicFormModal.vue';
+import TopicFormModal from './TopicFormModal.vue';
 import useAlert from '@/Composables/useAlert';
 import Alert from './Alert.vue';
 import useShowMore from '@/Composables/useShowMore';

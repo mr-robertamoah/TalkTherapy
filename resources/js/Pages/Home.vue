@@ -1,7 +1,7 @@
 <script setup>
 import MiniTherapyComponent from '@/Components/MiniTherapyComponent.vue';
 import MiniGroupTherapyComponent from '@/Components/MiniGroupTherapyComponent.vue';
-import CreatePostModal from '@/Components/CreatePostModal.vue';
+import PostFormModal from '@/Components/PostFormModal.vue';
 import CounsellorCard from '@/Components/CounsellorCard.vue';
 import RecognisedCounsellorCard from '@/Components/RecognisedCounsellorCard.vue';
 import HelpButton from '@/Components/HelpButton.vue';
@@ -553,9 +553,10 @@ function showPost() {
         @close="clearAlertData"
     />
 
-    <CreatePostModal
+    <PostFormModal
+        mode="create"
         :show="modalData.show && modalData.type == 'create post'"
         @close="closeModal"
-        @created="createPost"
+        @saved="createPost"
     />
 </template>

@@ -17656,3 +17656,57 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
     `therapy.page.delete_dialog.*` / `leave_dialog.*`.
   - `DisclosureSection`'s panel is a region only when asked (`region`), so eight sections don't flood the landmark
     list. The badges take a `fill` prop instead of fighting their `max-w-sm` with a class override.
+
+## SCRUM-517 (UI-8) -- therapy and session forms: field fixes, one form per create/edit pair (2026-12-13)
+
+- **Two commits, as the ticket asked.** The field fixes (Payment Type error key, label/id pairs, currency label,
+  `select-none`) landed first on the old components. The merge came second.
+- **Create forms never showed a field error.** A Laravel 422 has a `message` as well as `errors`, and both create
+  therapy forms checked `message` first. A server error therefore only ever appeared as an alert. The fix checks
+  field errors first, and also went into the first commit, because acceptance item 1 ("shows under Payment Type in
+  create") can't pass without it. Refusals have no `errors` (`FailureResponse`), so they still show their own message.
+- **One component per entity, `mode` prop.** The modes are `create` and `edit`, fixed per instance. Individual and
+  group therapy stay two components: they are two entities with different fields.
+  - Names: the create-side files that had no prefix keep their names (`IndividualTherapyFormModal`,
+    `GroupTherapyFormModal`). The rest are new: `SessionFormModal`, `DiscussionFormModal`, `TopicFormModal`,
+    `PostFormModal`.
+  - Deleted: all eight twins and `Composables/useTherapyFormValidation.js`. Its checks moved to the pure
+    `Support/therapyForm.js`, with Node tests.
+- **`useForm` everywhere, endpoints unchanged.** Several endpoints are JSON (`api.*`), and an Inertia visit can't
+  read a JSON reply. Those forms keep `useForm` for state and errors and submit through axios with
+  `Support/formSubmit.js` `sendForm()`, which mirrors `form.post()`: busy flag, errors cleared, and a 422's errors
+  set on the form. The Inertia endpoints (therapy edit, session create) still use `form.patch`/`form.post`.
+- **Events.** The therapy forms keep `successful`/`closeModal`, because their callers and the injected
+  `onCreatedNewTherapy`/`onCreatedNewGroupTherapy` didn't need to change. The session, discussion, topic and post
+  forms each had two pairs of names (`onSuccess`/`onUpdate`, `created`/`updated`, `close`/`closeModal`), now `saved`
+  and `close`. Every caller was updated, and each does exactly what it did before.
+- **Locks preserved exactly** (`lockedAfterFirstSession`): after a held session, an edit hides the session type,
+  the maximum sessions and the payment details. Payment Type stays visible, as before. The server refuses changing
+  it, and a new Pest test pins that.
+  - The create-only fields are never sent by an edit: `strictPaymentGate`, and for groups also
+    `allowFreeHistoricalAccess`. Their own routes authorize them. The old edit forms didn't send them either.
+- **Small consistency changes made while merging** (each one the safer of the two old behaviours):
+  - **Group in-person rule.** The group edit form now applies the under-18 in-person rule (`inPersonLocked`) the
+    other three forms already had. The server refuses it either way.
+  - **Group in-person amount.** The group form now shows and sends In-person Amount on create as well as edit, and
+    defaults it to the amount the way the individual form does.
+    - Create: `CreateGroupTherapyRequest` requires it for PAID + per session + in-person, and the old create form
+      had no field for it, so that combination always failed.
+    - Edit: the old edit form showed the field but never sent it (`inPersonAmount` wasn't in its `useForm`
+      defaults).
+  - **Earnings sharing.** The group earnings-share fields show on create only. The old edit form wrapped them in a
+    bare `<template>`, so they never rendered.
+  - **Session create error key.** The type error is read from `errors.type` (it read `errors.sessionType`, a key
+    that doesn't exist).
+  - **Discussion edit refusals.** A discussion edit refusal (a 422 with only a message) now shows its message. Before,
+    it showed nothing.
+  - **Message wording.** The topic edit's "Name is required for a session." now says "topic", and the discussion's
+    says "discussion".
+- **Footer submit.** Submit and Cancel moved into the Modal footer (`form="<id>"`, the documented Modal pattern), so
+  they stay on screen at 390px. Field ids come from `useId()`, because several edit forms can be mounted on one page
+  (one per session, discussion or topic badge).
+- **English kept.** These forms were English and don't import the translations. Moving all of their text into
+  `lang/` is a separate slice. The few new words ("Currency", "cancel") follow the forms' own convention.
+- **Not done.** The inputs inside shared sub-components (`ProfileCaseSection`, `OpenToOffersFields`,
+  `InPersonPlacePicker`, `TopicSection`, `SessionSection`) were not audited for label/id pairs. They are separate
+  components used elsewhere too, and out of this ticket's file list.

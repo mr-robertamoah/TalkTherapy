@@ -65,7 +65,9 @@ See "Common commands" in `CLAUDE.md`.
   plus `User::isGuardianOfAUserFor()`) was fixed in SCRUM-14/SCRUM-63. The
   `UpdateIndividualTherapyFormModal.vue`/`UpdateGroupTherapyFormModal.vue` validation-logic
   duplication identified in the same scoping pass was also resolved (SCRUM-67 — extracted into
-  `resources/js/Composables/useTherapyFormValidation.js`). TT-1.1 has no known outstanding pieces.
+  `resources/js/Composables/useTherapyFormValidation.js`; since SCRUM-517 the create/edit twins are one form each
+  with a `mode` prop, and those checks live in `resources/js/Support/therapyForm.js`). TT-1.1 has no known
+  outstanding pieces.
 - Only the php container migrates and seeds (`docker/php/entrypoint.sh`, under a `flock`), and seeds
   once: the marker is `storage/framework/.seeded` on the bind mount (SCRUM-373). It also sets storage
   permissions (`docker/php/storage-permissions.sh`, SCRUM-376/378). That entrypoint is copied into

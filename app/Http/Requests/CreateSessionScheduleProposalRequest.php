@@ -41,7 +41,7 @@ class CreateSessionScheduleProposalRequest extends FormRequest
             // into CreateSessionAction, so it must be valid now, not just well-typed. Both left
             // nullable here (unlike CreateSessionRequest's unconditional 'required') because
             // ProposeSessionScheduleAction defaults them for a FREE/no-in-person therapy the same
-            // way CreateSessionFormModal.vue does client-side for a direct session create.
+            // way SessionFormModal.vue (create mode) does client-side for a direct session create.
             //
             // Deliberately NOT a Rule::requiredIf() keyed on the therapy's own payment_type here
             // (security review, SCRUM-208): that would run a DB lookup on the therapy BEFORE

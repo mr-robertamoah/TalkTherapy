@@ -33,11 +33,12 @@
         @close="closeModal"
         v-if="discussion"
     />
-    <UpdateDiscussionFormModal
+    <DiscussionFormModal
+        mode="edit"
         :discussion="discussion"
         :show="modalData.type == 'update' && modalData.show"
         @close="closeModal"
-        @on-update="(data) => {
+        @saved="(data) => {
             if (data) emits('onUpdate', data)
         }"
         v-if="discussion"
@@ -76,7 +77,7 @@ import MiniModal from './MiniModal.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
 import useConfirm from '@/Composables/useConfirm';
 import PrimaryButton from './PrimaryButton.vue';
-import UpdateDiscussionFormModal from './UpdateDiscussionFormModal.vue';
+import DiscussionFormModal from './DiscussionFormModal.vue';
 import useAlert from '@/Composables/useAlert';
 import Alert from './Alert.vue';
 

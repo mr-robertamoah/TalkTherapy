@@ -1,5 +1,9 @@
 <script setup>
-import { ref, watch } from 'vue';
+// SCRUM-517: the one session form, for creating (mode "create": an Inertia post to sessions.create /
+// group.sessions.create, the new session read from the page props) and editing (mode "edit": axios to
+// api.sessions.update, with the session's topics too). Either way the saved session is emitted as `saved`.
+// Replaces CreateSessionFormModal + UpdateSessionFormModal.
+import { computed, ref, useId, watch } from 'vue';
 import useScheduleTimes from '@/Composables/useScheduleTimes'
 import TextInput from '@/Components/TextInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
@@ -11,31 +15,58 @@ import Modal from '@/Components/Modal.vue';
 import useAlert from "@/Composables/useAlert";
 import Alert from "./Alert.vue";
 import PrimaryButton from "./PrimaryButton.vue";
+import SecondaryButton from "./SecondaryButton.vue";
+import TopicSection from "./TopicSection.vue";
 import Select from "./Select.vue";
-import { useForm } from '@inertiajs/vue3';
 import PreferenceItem from './PreferenceItem.vue';
-
-const { alertData, clearAlertData, setAlertData, setFailedAlertData } = useAlert()
+import { sendForm, VALIDATION_ALERT } from '@/Support/formSubmit';
+import { useForm } from '@inertiajs/vue3';
 
 const props = defineProps({
     show: {
         default: false,
         type: Boolean
     },
+    // 'create' | 'edit'
+    mode: {
+        type: String,
+        default: 'create',
+        validator: (value) => ['create', 'edit'].includes(value),
+    },
     therapy: {
         default: null,
     },
-    // SCRUM-426: a group therapy's sessions go to its own route (this always posted to the individual one, with the
-    // group's id as a therapy id).
+    // create -- SCRUM-426: a group therapy's sessions go to its own route.
     therapyType: { type: String, default: 'individual' },
+    // edit: the session being edited, and the therapy's topics already loaded (for the topic picker).
+    session: {
+        default: null,
+    },
+    loadedTopics: {
+        default: []
+    },
+    loadedTopicsPage: {
+        default: 0
+    },
 })
 
-const emits = defineEmits(['closeModal', 'onSuccess'])
+const emits = defineEmits(['close', 'saved'])
 
-const loading = ref(false)
-// SCRUM-379: shared start/end handling (resources/js/Composables/useScheduleTimes.js).
-const { startTime, endTime, clearTimes, timesError, computedStartTime, computedEndTime, computedNow, computedDuration } = useScheduleTimes({ defaultsWhen: () => props.show })
+const editing = props.mode === 'edit'
+const { alertData, clearAlertData, setAlertData, setFailedAlertData } = useAlert()
+
+// Every field's id (labels point at them); unique per instance, as each session badge mounts its own edit form.
+const uid = useId()
+const fieldId = (name) => `${uid}-${name}`
+const formId = fieldId('form')
+
+// SCRUM-379: shared start/end handling. A new session gets default times each time the form opens; an edit starts
+// from the session's own (setTimes).
+const { startTime, endTime, setTimes, clearTimes, timesError, computedStartTime, computedEndTime, computedNow, computedDuration } = useScheduleTimes(
+    editing ? { isOpen: () => props.show } : { defaultsWhen: () => props.show }
+)
 const selectedCases = ref([])
+const selectedTopics = ref([])
 const sessionForm = useForm({
     'name': '',
     'about': '',
@@ -46,29 +77,51 @@ const sessionForm = useForm({
     'landmark': '',
     'type': '',
     'paymentType': '',
-    'cases': []
+    'cases': [],
+    // edit only
+    'topics': [],
 })
+const busy = computed(() => sessionForm.processing)
 
-watch(() => props.therapy.allowInPerson, () => {
-    if (props.therapy.allowInPerson)
+watch(() => props.show, () => {
+    if (props.show && editing) fillFromSession()
+})
+watch(() => props.therapy?.allowInPerson, () => {
+    if (props.therapy?.allowInPerson)
         sessionForm.type = 'ONLINE'
 })
-watch(() => props.therapy.paymentType, () => {
-    if (props.therapy.paymentType == 'FREE')
+watch(() => props.therapy?.paymentType, () => {
+    if (props.therapy?.paymentType == 'FREE')
         sessionForm.type = 'FREE'
 })
-watch(() => props.therapy.cases?.length, () => {
-    if (props.therapy.cases?.length)
+watch(() => props.therapy?.cases?.length, () => {
+    if (props.therapy?.cases?.length)
         sessionForm.cases = props.therapy.cases.map((c) => c.id)
 })
 
+function fillFromSession() {
+    const session = props.session
 
-async function createSession() {
+    sessionForm.name = session.name
+    sessionForm.about = session.about
+    sessionForm.paymentType = session.paymentType
+    sessionForm.startTime = session.startTime
+    setTimes(session.startTime, session.endTime)
+    sessionForm.endTime = session.endTime
+    sessionForm.type = session.type
+    sessionForm.lng = session.lng
+    sessionForm.lat = session.lat
+    sessionForm.landmark = session.landmark
+    sessionForm.cases = session.cases?.map((c) => c.id)
+    selectedCases.value = session.cases
+    sessionForm.topics = session.topics?.map((c) => c.id)
+    selectedTopics.value = session.topics
+}
+
+function submit() {
     if (!sessionForm.name) {
-        setAlertData({
+        setFailedAlertData({
             message: "Name is required for a session.",
-            show: true,
-            type: 'failed'
         });
         return
     }
@@ -79,11 +132,16 @@ async function createSession() {
         return
     }
 
-    if (selectedCases.value.length)
-        sessionForm.cases = [...selectedCases.value.map((c) => c.id)]
-
     sessionForm.startTime = new Date(startTime.value).toISOString()
     sessionForm.endTime = new Date(endTime.value).toISOString()
+
+    if (editing) updateSession()
+    else createSession()
+}
+
+function createSession() {
+    if (selectedCases.value.length)
+        sessionForm.cases = [...selectedCases.value.map((c) => c.id)]
 
     if (props.therapy.paymentType == 'FREE' && !sessionForm.paymentType)
         sessionForm.paymentType = 'FREE'
@@ -95,25 +153,9 @@ async function createSession() {
         ? route('group.sessions.create', { groupTherapyId: props.therapy.id })
         : route('sessions.create', { therapyId: props.therapy.id })
 
-    sessionForm.post(url, {
-        onStart: () => {
-            loading.value = true
-            sessionForm.clearErrors()
-            console.log(sessionForm.hasErrors)
-        },
-        onFinish: () => {
-            loading.value = false
-        },
+    sessionForm.transform(({ topics, ...data }) => data).post(url, {
+        onStart: () => sessionForm.clearErrors(),
         onError: (err) => {
-            console.log(err)
-            if (sessionForm.hasErrors && !err.alert) {
-                const errKeys = Object.keys(err).join(', ')
-                setFailedAlertData({
-                    message: `You have errors regarding the following: '${errKeys}'. Please check the form again.`,
-                })
-                return
-            }
-
             if (err.alert) {
                 setFailedAlertData({
                     message: err.alert,
@@ -121,29 +163,46 @@ async function createSession() {
                 return
             }
 
-            if (err.response?.data?.message) {
-                setFailedAlertData({
-                    message: err.response.data.message,
-                })
-                return
-            }
-
+            const errKeys = Object.keys(err).join(', ')
             setFailedAlertData({
-                message: 'Something unfortunate happened. Please try again later.',
+                message: `You have errors regarding the following: '${errKeys}'. Please check the form again.`,
             })
         },
-        onSuccess: (res) => {
-            console.log(res)
-            
+        onSuccess: (page) => {
             setAlertData({
                 message: 'Your session has been successfully created.',
                 type: 'success',
                 show: true,
             })
-            if (res.props.session)
-                emits('onSuccess', res.props.session)
+            if (page.props.session)
+                emits('saved', page.props.session)
             closeModal()
         }
+    })
+}
+
+async function updateSession() {
+    sessionForm.topics = [...(selectedTopics.value ?? []).map((c) => c.id)]
+    sessionForm.cases = [...(selectedCases.value ?? []).map((c) => c.id)]
+
+    const result = await sendForm(sessionForm, () => axios.patch(
+        route(`api.sessions.update`, { sessionId: props.session.id }),
+        sessionForm.data(),
+    ))
+
+    if (result.ok) {
+        setAlertData({
+            message: 'Your session has been successfully updated.',
+            type: 'success',
+            show: true,
+        })
+        emits('saved', result.response.data.session)
+        closeModal()
+        return
+    }
+
+    setFailedAlertData({
+        message: result.invalid ? VALIDATION_ALERT : (result.message ?? 'Something unfortunate happened. Please try again later.'),
     })
 }
 
@@ -155,63 +214,63 @@ function clearData() {
     sessionForm.lat = ''
     sessionForm.landmark = ''
     sessionForm.startTime = ''
-    clearTimes()
     sessionForm.endTime = ''
+    clearTimes()
     sessionForm.type = ''
     sessionForm.cases = []
+    sessionForm.topics = []
     selectedCases.value = []
+    selectedTopics.value = []
+    sessionForm.clearErrors()
 }
 
 function closeModal() {
     clearData()
-    emits('closeModal')
+    emits('close')
 }
 
 function addCaseToSelected(newCase) {
-    selectedCases.value = [...selectedCases.value.filter((c) => c.id !== newCase.id), newCase]
+    selectedCases.value = [...(selectedCases.value ?? []).filter((c) => c.id !== newCase.id), newCase]
 }
 
 function removeCaseFromSelected(oldCase) {
-    selectedCases.value = [...selectedCases.value.filter((c) => c.id !== oldCase.id)]
+    selectedCases.value = [...(selectedCases.value ?? []).filter((c) => c.id !== oldCase.id)]
 }
 </script>
 
 <template>
     <Modal
         :show="show"
-        title="Create Session"
+        :title="editing ? 'Update Session' : 'Create Session'"
         @close="closeModal"
+        v-bind="$attrs"
     >
-        <div class="select-none relative">
-
-
-            <FormLoader class="mx-auto" :show="loading" :text="`creating session`"/>
+        <div class="relative">
+            <FormLoader class="mx-auto" :show="busy" :text="editing ? 'updating session' : 'creating session'"/>
             <div class="p-4 relative">
-                <form 
-                    @submit.prevent="createSession"
-                >
-                    <div class="px-4 pb-4">
+                <form :id="formId" @submit.prevent="submit">
+                    <div class="sm:px-4 pb-4">
                         <div class="p-4 rounded bg-gray-200 shadow-sm">
                             <div class="mt-4 mx-auto max-w-[400px]">
-                                <InputLabel for="name" value="Name" />
+                                <InputLabel :for="fieldId('name')" value="Name" />
 
                                 <TextInput
-                                    id="name"
+                                    :id="fieldId('name')"
                                     type="text"
                                     class="mt-1 block w-full"
                                     v-model="sessionForm.name"
                                     required
                                     autofocus
                                 />
-                                
+
                                 <InputError class="mt-2" :message="sessionForm.errors.name" />
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]">
-                                <InputLabel for="about" value="About" />
+                                <InputLabel :for="fieldId('about')" value="About" />
 
                                 <TextBox
-                                    id="about"
+                                    :id="fieldId('about')"
                                     class="mt-1 block w-full"
                                     v-model="sessionForm.about"
                                     rows="5"
@@ -221,30 +280,28 @@ function removeCaseFromSelected(oldCase) {
                                 <InputError class="mt-2" :message="sessionForm.errors.about" />
                             </div>
 
-                            <div class="mt-4 mx-auto max-w-[400px]" v-if="therapy.allowInPerson">
-                                <InputLabel for="type" value="Type" />
+                            <div class="mt-4 mx-auto max-w-[400px]" v-if="therapy?.allowInPerson">
+                                <InputLabel :for="fieldId('type')" value="Type" />
 
                                 <Select
-                                    id="type"
+                                    :id="fieldId('type')"
                                     class="mt-1 block w-full"
                                     v-model="sessionForm.type"
-                                    autocomplete="type"
                                     :options="['ONLINE', {value: 'IN_PERSON', name: 'in person'}]"
                                     :default-option="'select type'"
                                     required
                                 />
 
-                                <InputError class="mt-2" :message="sessionForm.errors.sessionType" />
+                                <InputError class="mt-2" :message="sessionForm.errors.type" />
                             </div>
 
-                            <div class="mt-4 mx-auto max-w-[400px]" v-if="therapy.paymentType == 'PAID'">
-                                <InputLabel for="paymentType" value="Payment Type" />
+                            <div class="mt-4 mx-auto max-w-[400px]" v-if="therapy?.paymentType == 'PAID'">
+                                <InputLabel :for="fieldId('paymentType')" value="Payment Type" />
 
                                 <Select
-                                    id="paymentType"
+                                    :id="fieldId('paymentType')"
                                     class="mt-1 block w-full"
                                     v-model="sessionForm.paymentType"
-                                    autocomplete="paymentType"
                                     :options="['free', 'paid']"
                                     :default-option="'select payment type'"
                                     required
@@ -255,7 +312,7 @@ function removeCaseFromSelected(oldCase) {
                             </div>
                         </div>
 
-                        <div class="p-4 rounded bg-gray-200 shadow-sm my-4" v-if="therapy.cases?.length">
+                        <div class="p-4 rounded bg-gray-200 shadow-sm my-4" v-if="therapy?.cases?.length">
                             <div class="text-sm text-center mb-2 font-bold">Select case(s) pertaining to session</div>
                             <div class="p-2 flex justify-start items-start flex-col overflow-hidden my-2 mb-4">
                                 <div class="w-full p-2 flex justify-start items-center overflow-hidden overflow-x-auto">
@@ -270,90 +327,106 @@ function removeCaseFromSelected(oldCase) {
 
                             <div class="text-sm text-center mb-2 font-bold">Selected cases</div>
                             <div class="p-2 flex justify-start items-center overflow-hidden overflow-x-auto my-2">
-                                
-                                <template v-if="selectedCases.length">
+                                <template v-if="selectedCases?.length">
                                     <div
                                         v-for="c in selectedCases"
                                         :key="c.id"
-                                        class="capitalize mr-3 rounded relative text-sm p-2 w-fit min-w-[100px] text-gray-700 bg-gray-300 select-none cursor-pointer text-center"
+                                        class="capitalize mr-3 rounded relative text-sm p-2 w-fit min-w-[100px] text-gray-700 bg-gray-300 text-center"
                                     >
                                         {{ c.name }}
-                                        <div 
+                                        <button
+                                            type="button"
                                             @click="() => removeCaseFromSelected(c)"
                                             :title="`remove ${c.name}`"
+                                            :aria-label="`remove ${c.name}`"
                                             class="absolute -top-2 -right-2 text-sm flex justify-center items-center transition duration-75 text-center rounded-full
-                                                border-2 border-gray-800 bg-gray-300 text-gray-800 cursor-pointer w-6 h-6 hover:bg-gray-600 hover:text-white"
-                                        >x</div>
+                                                border-2 border-gray-800 bg-gray-300 text-gray-800 w-6 h-6 hover:bg-gray-600 hover:text-white"
+                                        >x</button>
                                     </div>
                                 </template>
                                 <div v-else class="w-full text-center text-sm text-gray-600">no selected cases</div>
                             </div>
+                            <InputError class="mt-2" :message="sessionForm.errors.cases" />
                         </div>
 
-                        <div class="my-4 p-4 bg-gray-200 rounded shadow-sm" v-if="therapy.allowInPerson && sessionForm.type == 'IN_PERSON'">
+                        <div v-if="editing" class="p-4 rounded bg-gray-200 shadow-sm my-4">
+                            <TopicSection
+                                :loaded-topics="loadedTopics"
+                                :loaded-topics-page="loadedTopicsPage"
+                                :selected-topics="session?.topics"
+                                :therapy="therapy"
+                                @on-data="(data) => {
+                                    if (data) selectedTopics = [...data]
+                                }"
+                            />
+
+                            <InputError class="mt-2" :message="sessionForm.errors.topics" />
+                        </div>
+
+                        <div class="my-4 p-4 bg-gray-200 rounded shadow-sm" v-if="therapy?.allowInPerson && sessionForm.type == 'IN_PERSON'">
                             <div class="font-bold text-start text-gray-600 capitalize my-2">location information</div>
                             <InPersonPlacePicker
                                 class="mt-2 mb-4 p-2"
-                                map-id="sessionCreationMap"
+                                :map-id="editing ? 'sessionUpdatingMap' : 'sessionCreationMap'"
                                 v-model:lat="sessionForm.lat"
                                 v-model:lng="sessionForm.lng"
                                 v-model:landmark="sessionForm.landmark"
                                 :errors="sessionForm.errors"
                                 :anonymous="!!therapy?.anonymous"
+                                :initial-place="editing && session?.type === 'IN_PERSON' ? { lat: session.lat, lng: session.lng } : null"
                             />
                         </div>
 
                         <div class="p-4 rounded bg-gray-200 shadow-sm my-4">
                             <div class="text-sm text-center mb-2 font-bold">Start and End Times</div>
-                            
+
                             <div class="mt-4 mx-auto max-w-[400px]">
-                                <InputLabel for="startTime" value="Start Time" />
+                                <InputLabel :for="fieldId('startTime')" value="Start Time" />
 
                                 <TextInput
-                                    id="startTime"
+                                    :id="fieldId('startTime')"
                                     type="datetime-local"
                                     class="mt-1 block w-full"
                                     v-model="startTime"
                                     :min="computedNow"
                                     required
                                 />
-                                
+
                                 <div class="text-xs p-1 text-end text-gray-600">{{ computedStartTime }}</div>
                                 <InputError class="mt-2" :message="sessionForm.errors.startTime" />
                             </div>
-                            
+
                             <div class="mt-4 mx-auto max-w-[400px]">
-                                <InputLabel for="endTime" value="End Time" />
+                                <InputLabel :for="fieldId('endTime')" value="End Time" />
 
                                 <TextInput
-                                    id="endTime"
+                                    :id="fieldId('endTime')"
                                     type="datetime-local"
                                     class="mt-1 block w-full"
                                     v-model="endTime"
                                     :min="computedNow"
                                     required
                                 />
-                                
+
                                 <div class="text-xs p-1 text-end text-gray-600">{{ computedEndTime }}</div>
                                 <InputError class="mt-2" :message="sessionForm.errors.endTime" />
                             </div>
-                            
+
                             <div class="mt-4 mx-auto max-w-[400px]" v-if="computedDuration">
                                 <div class="text-xs p-1 text-end text-gray-600">Duration: {{ computedDuration }} minutes</div>
                             </div>
                         </div>
-
-                    </div>
-
-                    <div class="flex items-center justify-end mt-4">
-
-                        <PrimaryButton class="ms-4" :busy="loading">
-                            create
-                        </PrimaryButton>
                     </div>
                 </form>
             </div>
         </div>
+
+        <template #footer>
+            <SecondaryButton @click="closeModal">cancel</SecondaryButton>
+            <PrimaryButton type="submit" :form="formId" :busy="busy">
+                {{ editing ? 'update' : 'create' }}
+            </PrimaryButton>
+        </template>
     </Modal>
 
     <Alert

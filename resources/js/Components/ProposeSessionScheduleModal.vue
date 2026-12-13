@@ -13,7 +13,7 @@ import useErrorHandler from '@/Composables/useErrorHandler';
 
 // SCRUM-208 (TT-2.5c): either participant (client or counsellor) may propose a session time for
 // an active Therapy -- EnsureCanProposeSessionScheduleAction gates on Therapy::isParticipant(),
-// not a counsellor-only check like CreateSessionFormModal's "create session".
+// not a counsellor-only check like SessionFormModal's "create session".
 const props = defineProps({
     show: { type: Boolean, default: false },
     therapy: { default: null },
@@ -57,7 +57,7 @@ function buildPayload() {
     }
 
     // sessions.type/payment_type are NOT NULL -- always resolve to a concrete value the same way
-    // CreateSessionFormModal.vue does for a direct session create, rather than omitting the field
+    // SessionFormModal.vue (create mode) does for a direct session create, rather than omitting the field
     // whenever its selector isn't shown (the backend also defaults these, but sending a real
     // value here keeps this form's own behavior self-consistent with that one).
     payload.type = props.therapy?.allowInPerson ? (form.value.type || 'ONLINE') : 'ONLINE'
