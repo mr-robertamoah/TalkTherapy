@@ -2,6 +2,9 @@
 import { computed } from 'vue'
 import CalendarEvent from '@/Components/CalendarEvent.vue'
 import useCalendar from '@/Composables/useCalendar'
+import { t } from '@/Support/i18n'
+
+// SCRUM-521 (UI-12): shown from the sm breakpoint up (phones get CalendarAgendaView).
 
 const props = defineProps({
   days: { type: Array, required: true },
@@ -26,7 +29,7 @@ const today = new Date()
     <div
       v-for="column in columns"
       :key="column.day.toISOString()"
-      class="bg-white rounded-lg shadow-sm p-2 min-h-[160px]"
+      class="bg-white rounded-lg shadow-sm p-2 min-h-[160px] min-w-0"
       :class="{ 'ring-2 ring-blue-400': isSameDay(column.day, today) }"
     >
       <div class="text-center mb-2">
@@ -41,7 +44,7 @@ const today = new Date()
           :event="event"
           @click="$emit('clicked-event', event)"
         />
-        <div v-if="!column.events.length" class="text-center text-xs text-gray-400 mt-4">no sessions</div>
+        <div v-if="!column.events.length" class="text-center text-xs text-gray-400 mt-4">{{ t('calendar.no_sessions_day') }}</div>
       </div>
     </div>
   </div>

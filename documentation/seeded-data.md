@@ -960,3 +960,17 @@ To add them to an existing local database (or restore them after ending things):
 `docker compose exec -u www-data php php artisan db:seed --class=OrganizationLifecycleDemoSeeder` -- it adds only what is
 missing; it does not re-open a membership or affiliation you ended (end-then-reseed leaves it ended -- re-invite them
 instead, which re-opens the same row). See `documentation/features/organisation-lifecycle.md`.
+
+## Counsellor calendar (SCRUM-521, `CalendarDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Every account is an adult with a verified email and the password
+`password`.
+
+| Username | Who |
+|---|---|
+| `calendar_demo_counsellor` | Dr. Calendar Counsellor -- counsels **"Calendar Demo Therapy"** and runs **"Calendar Demo Group"**. Their `/counsellor/calendar` has 8 sessions (times relative to when the seeder ran): tomorrow 09:00, 11:00 (group) and 15:00 (a deliberately long name); in two days 10:00; yesterday 10:00 (held); three days ago 16:00 (group, held); in nine days and in twenty days 10:00 (the last one a group session). |
+| `calendar_demo_client` | The client of "Calendar Demo Therapy". |
+| `calendar_demo_member` | The one member of "Calendar Demo Group". |
+
+Re-running `docker compose exec -u www-data php php artisan db:seed --class=CalendarDemoSeeder` moves each session back
+to those times (found by name, never duplicated). See `documentation/features/calendar-agenda-and-accessibility.md`.
