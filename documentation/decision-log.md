@@ -18025,3 +18025,32 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   the counsellor profile (`Profile/Counsellor/Show.vue`), whose -300/-700 pairs were under AA; it now uses -100
   backgrounds with -800 text and `cursor-default`. That one-line change is outside the two files the ticket named but
   is the same bug.
+
+## SCRUM-528 (UI-19) -- public pages, auth headings, leftovers (2026-12-13)
+
+- **Public therapies errors.** A failed fetch now shows a red notice (`role="alert"`) with a Retry button
+  (`SecondaryButton`) that asks for the same page again; the empty message shows only after a successful fetch with
+  no results. Skeletons show only on the first load; "Load more" is a `SecondaryButton` with its busy spinner, and the
+  cards already shown stay put. Loading is announced through a `role="status"` region. The skeleton pulse is
+  `motion-safe:` only.
+- **About motion.** The five endless animations (bounce on the scroll arrow, float/pulse/bounce/spin on the faint
+  background shapes) are removed outright, not just gated. The one-time entrance animations stay, but their keyframes
+  and the "hidden until the delay ends" opacity now live inside `@media (prefers-reduced-motion: no-preference)`, so
+  with reduced motion the content is simply shown (putting only the animation in the query would have left the
+  delayed blocks at opacity 0). The logo's hover zoom and the cards' shadow transition are `motion-safe:`.
+- **Auth headings.** Each of the six pages has its own `<h1>` in the page (same `text-lg font-medium` style the
+  2FA/email-change pages already use), worded from its existing `auth_pages.*.title` key -- no new strings. Not a
+  GuestLayout prop, to match those existing pages.
+- **GuestLayout footer.** Home, About and Privacy links plus the copyright line, reusing the `layout.footer.*` keys.
+  All text is gray-600 on the gray-100 page (gray-500 would miss AA there).
+- **Login actions.** The row is `flex-wrap` with gaps; the two links share a line and the button is full width on
+  phones, auto width from `sm`.
+- **Leftovers.** `Pages/Welcome.vue` and the commented-out `/` route that rendered it are deleted, as is the public
+  `/testing` closure. Nothing else referenced either (searched PHP, Vue, JS and tests). Pest checks `/testing` is a
+  404 signed in and out.
+- **Guest home.** A `Card` above the sections, signed-out only, with `<h1>` "A safe place to talk." and one line from
+  the intro video (`marketing/social/posts/001-intro.yml`): "TalkTherapy connects you with verified counsellors. Every
+  counsellor is checked before they can take you on." The video's longer feature list was left out to keep it to a
+  short line. New keys under `guest.home.*`. The section titles everyone sees (Public Therapies, Public Group
+  Therapies, Posts, and the "View All" links) use `t()`. The signed-in-only sections, the empty/loading lines and the
+  page `<Head>` title were left alone for SCRUM-525 and the logged-in tickets.

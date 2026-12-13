@@ -42,6 +42,9 @@ const submit = () => {
     <GuestLayout>
         <Head :title="t('auth_pages.reset_password.title')" />
 
+        <!-- SCRUM-528: every auth page names itself in a level-one heading. -->
+        <h1 class="mb-4 text-lg font-medium text-gray-900">{{ t('auth_pages.reset_password.title') }}</h1>
+
         <p v-if="otherAccount" role="alert" class="rounded-md border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
             {{ otherAccount }}
         </p>

@@ -52,6 +52,9 @@ const submit = () => {
     <GuestLayout>
         <Head :title="t('auth_pages.login.title')" />
 
+        <!-- SCRUM-528: every auth page names itself in a level-one heading. -->
+        <h1 class="mb-4 text-lg font-medium text-gray-900">{{ t('auth_pages.login.title') }}</h1>
+
         <div v-if="status" class="mb-4 font-medium text-sm text-green-600">
             {{ status }}
         </div>
@@ -130,10 +133,11 @@ const submit = () => {
                 </label>
             </div>
 
-            <div class="flex items-center justify-end mt-4">
+            <!-- SCRUM-528: wraps on phones -- the links share a line, the button gets its own full-width one. -->
+            <div class="mt-4 flex flex-wrap items-center justify-end gap-x-4 gap-y-3">
                 <Link
                     :href="route('register')"
-                    class="underline text-sm mr-2 text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+                    class="underline text-sm text-gray-600 hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
                 >
                     {{ t('auth_pages.login.register_link') }}
                 </Link>
@@ -146,7 +150,7 @@ const submit = () => {
                     {{ t('auth_pages.login.forgot_link') }}
                 </Link>
 
-                <PrimaryButton class="ms-4 text-nowrap" :busy="form.processing">
+                <PrimaryButton class="w-full sm:w-auto text-nowrap" :busy="form.processing">
                     {{ t('auth_pages.login.submit') }}
                 </PrimaryButton>
             </div>

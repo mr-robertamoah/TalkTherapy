@@ -74,22 +74,6 @@ use Inertia\Inertia;
 |
 */
 
-// Route::get('/', function () {
-//     return Inertia::render('Welcome', [
-//         'canLogin' => Route::has('login'),
-//         'canRegister' => Route::has('register'),
-//         'laravelVersion' => Application::VERSION,
-//         'phpVersion' => PHP_VERSION,
-//     ]);
-// });
-
-Route::get('/testing', function () {
-    try {
-        return 'done';
-    } catch (Throwable $th) {
-    }
-});
-
 Route::get('/', [HomeController::class, 'goHome'])
     ->name('home');
 Route::get('/about', AboutController::class)
