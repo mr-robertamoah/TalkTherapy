@@ -17532,14 +17532,14 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Durations round down to whole units and never show 0**: under a minute is "1 min"; 90 minutes is "1 hr". English
   unit words are always English (`en`), not the browser's default locale, since they sit inside English sentences.
 - **One copy of the session action gates** (`Support/sessionStatus.js` `sessionActionGates`). The therapy page's dialog
-  and the chat page's buttons disagreed slightly; the merged rule: start -- PENDING or the other side's
-  IN_SESSION_CONFIRMATION, before the end, not while paused; abandon -- PENDING/IN_SESSION/IN_SESSION_CONFIRMATION
-  before the end while due; end -- after the end, IN_SESSION, or IN_SESSION_CONFIRMATION/HELD_CONFIRMATION set by the
-  other side. So the therapy page now also offers ending an IN_SESSION_CONFIRMATION the other side started (the chat
-  page did), and the chat page no longer offers ending a PENDING session past its end or a HELD_CONFIRMATION the viewer
-  set (the server refused both). The server still decides every one.
-- **"End session for you" is not confirmed** -- it is the normal way a session finishes and the other side confirms it;
-  only "Abandon session" (destructive) goes through ConfirmDialog, as before.
+  and the chat page's buttons disagreed slightly; the merged rule (the review round, below, tightened it): start --
+  PENDING, or an IN_SESSION_CONFIRMATION someone else set, before the end, not while paused; abandon --
+  PENDING/IN_SESSION/IN_SESSION_CONFIRMATION before the end while due; end -- after the end, IN_SESSION, or a
+  HELD_CONFIRMATION someone else set. So the chat page no longer offers ending a PENDING session past its end, or a
+  HELD_CONFIRMATION the viewer set. The server still decides every one -- but it does **not** refuse ending a PENDING
+  session past its end (the first version of this entry said it did; that was wrong, and a follow-up ticket covers the
+  server side). "Someone else" is the session's updatedBy: in a group that is one other person, not "the other side"
+  (also a follow-up ticket).
 - **Chat page**: its start/abandon/end/join-video row in `TherapyComponent` moved into the bar; `TherapyComponent`'s
   `videoActive` became a `v-model:video-active` so the bar's "Join video" opens the call panel it still renders. A group
   minor's video-consent note stays in `TherapyComponent`. The chat bar's menu has no "details" (there is no session
@@ -17554,3 +17554,17 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Seeded live sessions**: `SessionStatusBarDemoSeeder` (an anonymous 1:1 and a group with an anonymous member, each
   with a live online session that a re-run tops up), since the only existing live session (the recording demo) is
   1:1 and not anonymous.
+- **Review round.**
+  - **Ending is confirmed** (review S1, reversing the first cut): ending a session someone else has already ended
+    finalises it as held -- billed, and it can't be undone -- so "End session for you" goes through ConfirmDialog
+    (warning variant) on both pages and in the session dialog. **Starting stays unconfirmed**: it loses nothing and
+    the other person still has to confirm it.
+  - **Never end a half-started session** (security LOW-1): IN_SESSION_CONFIRMATION is no longer endable, even past its
+    end -- nobody confirmed it started, and held is billed.
+  - **The main button follows the session** (S2): "Start session for you" when that's due, else "End session for
+    you", else the page's own ("Open chat" / "Join video"), which then moves into the menu (`sessionBarLayout`).
+  - **Missed sessions** (S3): past its end and never started (PENDING, or a discussion never started) is its own
+    grey, non-sticky phase, "Not started · ended N min ago"; "Running over" is only for started ones.
+  - **One clock** (S4): the bars and the action gates read one shared ticking `now` (`Composables/useNow.js`) through
+    countdown.js's `minutesUntilWindow`; the gates no longer read useTherapyState's minute counter.
+  - **"1 hr 59 min"** under a day (N8), whole days beyond.

@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\Hash;
 //   with "Status Bar Live Group Session": online, in progress.
 // Each live session runs from 10 minutes before seeding to 50 minutes after. Running this again tops them up: a live
 // session that is no longer in progress or is past its end is marked held and a fresh one made. Accounts, the therapy
-// and the group are made once.
+// and the group are found by username/name and made only if missing.
 class SessionStatusBarDemoSeeder extends Seeder
 {
     use RefusesOutsideLocal;
@@ -49,60 +49,57 @@ class SessionStatusBarDemoSeeder extends Seeder
             return;
         }
 
-        $counsellor = User::query()->where('username', self::COUNSELLOR)->first()?->counsellor;
-
-        if ($counsellor) {
-            $therapy = Therapy::query()->where('counsellor_id', $counsellor->id)->where('name', self::THERAPY)->first();
-            $group = GroupTherapy::query()->where('addedby_type', $counsellor->getMorphClass())->where('addedby_id', $counsellor->id)->where('name', self::GROUP)->first();
-
-            // Someone took the demo apart by hand: leave it alone.
-            if (! $therapy || ! $group) {
-                return;
-            }
-        } else {
-            [$counsellor, $therapy, $group] = DB::transaction(fn () => $this->accountsAndTherapies());
-        }
+        [$counsellor, $therapy, $group] = DB::transaction(fn () => $this->accountsAndTherapies());
 
         $this->ensureLiveSession($counsellor, $therapy, self::SESSION);
         $this->ensureLiveSession($counsellor, $group, self::GROUP_SESSION);
     }
 
+    // Each account, the therapy and the group are looked up first and made only if missing (security INFO-2), so a
+    // partly seeded set -- or one QA changed -- never fails on a duplicate username.
     /** @return array{Counsellor, Therapy, GroupTherapy} */
     private function accountsAndTherapies(): array
     {
         $counsellor = $this->counsellor();
         $client = $this->person(self::CLIENT, 'StatusBar', 'Client', 31);
 
-        $therapy = $client->addedTherapies()->create([
-            'name' => self::THERAPY,
-            'background_story' => 'Seeded anonymous 1:1 therapy with a live online session, for trying the session status bar (SCRUM-514).',
-            'counsellor_id' => $counsellor->id,
-            'session_type' => 'ONCE',
-            'payment_type' => 'FREE',
-            'allow_in_person' => false,
-            'anonymous' => true,
-            'public' => false,
-            'client_was_minor_at_creation' => false,
-            'status' => TherapyStatusEnum::in_session->value,
-        ]);
+        $therapy = Therapy::query()->where('counsellor_id', $counsellor->id)->where('name', self::THERAPY)->first()
+            ?? $client->addedTherapies()->create([
+                'name' => self::THERAPY,
+                'background_story' => 'Seeded anonymous 1:1 therapy with a live online session, for trying the session status bar (SCRUM-514).',
+                'counsellor_id' => $counsellor->id,
+                'session_type' => 'ONCE',
+                'payment_type' => 'FREE',
+                'allow_in_person' => false,
+                'anonymous' => true,
+                'public' => false,
+                'client_was_minor_at_creation' => false,
+                'status' => TherapyStatusEnum::in_session->value,
+            ]);
 
-        $group = $counsellor->addedGroupTherapies()->create([
-            'name' => self::GROUP,
-            'about' => 'Seeded adults-only group with a live online session, for trying the session status bar (SCRUM-514).',
-            'session_type' => 'ONCE',
-            'payment_type' => 'FREE',
-            'max_users' => 10,
-            'allow_anyone' => false,
-            'allow_in_person' => false,
-            'anonymous' => false,
-            'public' => false,
-            'status' => TherapyStatusEnum::in_session->value,
-        ]);
-        $group->counsellors()->attach($counsellor->id, ['state' => 'ACTIVE', 'role' => 'NORMAL']);
+        $group = GroupTherapy::query()->where('addedby_type', $counsellor->getMorphClass())->where('addedby_id', $counsellor->id)->where('name', self::GROUP)->first()
+            ?? $counsellor->addedGroupTherapies()->create([
+                'name' => self::GROUP,
+                'about' => 'Seeded adults-only group with a live online session, for trying the session status bar (SCRUM-514).',
+                'session_type' => 'ONCE',
+                'payment_type' => 'FREE',
+                'max_users' => 10,
+                'allow_anyone' => false,
+                'allow_in_person' => false,
+                'anonymous' => false,
+                'public' => false,
+                'status' => TherapyStatusEnum::in_session->value,
+            ]);
+
+        if (! $group->counsellors()->whereKey($counsellor->id)->exists()) {
+            $group->counsellors()->attach($counsellor->id, ['state' => 'ACTIVE', 'role' => 'NORMAL']);
+        }
 
         foreach (self::MEMBERS as $username => [$first, $anonymous]) {
             $member = $this->person($username, $first, 'StatusBar', 29);
-            $group->users()->attach($member->id, ['anonymous' => $anonymous, 'background_story' => 'Seeded member.', 'was_minor_at_join' => false]);
+            if (! $group->users()->whereKey($member->id)->exists()) {
+                $group->users()->attach($member->id, ['anonymous' => $anonymous, 'background_story' => 'Seeded member.', 'was_minor_at_join' => false]);
+            }
         }
 
         return [$counsellor, $therapy, $group];
@@ -110,7 +107,7 @@ class SessionStatusBarDemoSeeder extends Seeder
 
     private function person(string $username, string $first, string $last, int $age): User
     {
-        return User::factory()->create([
+        return User::query()->where('username', $username)->first() ?? User::factory()->create([
             'firstName' => $first, 'lastName' => $last, 'username' => $username,
             'email' => str_replace('_', '.', $username).'@example.com',
             'password' => Hash::make('password'), 'email_verified_at' => now(),
@@ -121,6 +118,10 @@ class SessionStatusBarDemoSeeder extends Seeder
     private function counsellor(): Counsellor
     {
         $user = $this->person(self::COUNSELLOR, 'StatusBar', 'Counsellor', 45);
+
+        if ($user->counsellor) {
+            return $user->counsellor;
+        }
 
         $counsellor = $user->counsellor()->create([
             'name' => 'Dr. Status Bar Counsellor',
