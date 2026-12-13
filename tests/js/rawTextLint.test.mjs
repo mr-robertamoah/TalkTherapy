@@ -187,6 +187,10 @@ export const ENFORCED = [
     // PreferenceItem, which were enforced here.
     'resources/js/Components/PreferencePicker.vue',
     'resources/js/Components/AddPreferenceItemModal.vue',
+    // SCRUM-524: "My sessions", the guardian hub and its wards' therapies list (my_sessions.*, guardian.*).
+    'resources/js/Pages/Sessions/Mine.vue',
+    'resources/js/Pages/Guardian/Wards.vue',
+    'resources/js/Components/WardTherapiesSection.vue',
 ]
 
 export function rawText(vueSource) {
