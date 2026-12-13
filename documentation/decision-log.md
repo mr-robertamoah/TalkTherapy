@@ -17656,3 +17656,39 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
     `therapy.page.delete_dialog.*` / `leave_dialog.*`.
   - `DisclosureSection`'s panel is a region only when asked (`region`), so eight sections don't flood the landmark
     list. The badges take a `fill` prop instead of fighting their `max-w-sm` with a class override.
+
+## SCRUM-537 -- composer.lock refresh clears all 77 advisories; Symfony held on 7.4 LTS; audit gate in CI (2026-12-13)
+
+- **Refresh, not upgrade.** `composer update` in the PHP 8.4 image, inside the existing `composer.json` constraints
+  (no constraint changed). 77 packages moved, all minor or patch except hamcrest 2 to 3, a test-only library pulled in
+  by mockery. `composer audit --locked` went from 77 advisories in 13 packages (several high) to none.
+- **Symfony stays on 7.4.** Left alone, Composer moved six Symfony components (clock, css-selector, event-dispatcher,
+  filesystem, string, translation) to 8.0. 8.1 needs PHP 8.4.1 and the platform is pinned to 8.4.0. 8.0 is no longer
+  maintained, and `symfony/filesystem` 8.0 has an unfixed high advisory (CVE-2026-135803). The refresh was re-run
+  with `--with 'symfony/<pkg>:^7.4'`, so every Symfony package is on 7.4, the long-term-support line, which Laravel 12
+  uses too. That means no major version change in production code, and no upgrade notes to work through. The hold
+  is saved as a `conflict` block (`>=8.0`) for those six packages in `composer.json`, so a later plain
+  `composer update` can't drift back to 8.0. Remove it when the platform moves to Symfony 8.1 or later (PHP 8.4.1+,
+  or Laravel 13).
+- **New transitive packages.** `web-token/jwt-library` 4.3 moved its legacy algorithms into `web-token/jwt-rsa15` and
+  `web-token/jwt-unsecured`, and still requires both, so they arrive through `minishlink/web-push`. The app has no code
+  of its own using them; web-push only signs push tokens with ES256.
+- **CI gate.** A new `audit-php` job runs on every PR and push, whatever files changed, because advisories are
+  published against code that hasn't changed. It lists every advisory, but fails only on high or critical ones, so a
+  medium advisory is visible without blocking unrelated work.
+- **Checked.** Full Pest suite on PHP 8.4 with the new vendor (5,625 passed, 1 skipped). Browser smoke test: login,
+  therapy page, live presence, a chat message delivered live to a second browser over Reverb, and a Paystack API call
+  through the app's client (Paystack's expected 401 with no key, so outbound HTTPS works).
+- **Review follow-ups (devops, security).**
+  - **Weekly audit.** `ci.yml` also runs on a Monday 06:00 UTC schedule and on manual dispatch. On a schedule only
+    `audit-php` runs, because `changes` is skipped and every other job needs it. GitHub runs scheduled workflows from
+    the default branch (`main`), so the weekly run starts once this file reaches `main`. Until then, every PR and
+    push still runs the audit.
+  - **Deploy guard.** Because `config.platform.php` is pinned, `composer install` succeeds on an older PHP. Only the
+    runtime platform check fails, and on the EC2 path that happens after `artisan down`, leaving the site in
+    maintenance mode. `scripts/deploy.sh` now refuses to start on PHP below 8.4, while the site is still up on the old
+    code. The production image already runs `composer check-platform-reqs`, so it needed no change.
+  - **Escape hatch.** If an advisory has no fix yet, add it to `config.audit.ignore` in `composer.json` and record
+    the reason and its follow-up ticket here.
+  - **Local dev.** Rebuild the images before installing. On an 8.2 container `composer install` succeeds, then every
+    request, queue worker and Reverb process fails the platform check.
