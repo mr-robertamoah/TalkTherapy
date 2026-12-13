@@ -526,7 +526,7 @@ const eventColumns = [
                     </div>
                     <div class="mt-4 flex items-center justify-between gap-4">
                         <p class="text-xs text-gray-500">Whole numbers from 0 to {{ capsMax.session }} ({{ capsMax.session_per_client }} for the per-client and per-group limits, likes and comments per client included). 0 stops that source earning stars.</p>
-                        <PrimaryButton :class="{ 'opacity-25': capsForm.processing }" :disabled="capsForm.processing">save limits</PrimaryButton>
+                        <PrimaryButton :busy="capsForm.processing">save limits</PrimaryButton>
                     </div>
                 </form>
 

@@ -142,7 +142,7 @@ function submit() {
                 </div>
 
                 <div class="flex items-center justify-end">
-                    <PrimaryButton :class="{ 'opacity-25': form.processing }" :disabled="form.processing">
+                    <PrimaryButton :busy="form.processing">
                         save
                     </PrimaryButton>
                 </div>

@@ -83,7 +83,7 @@
             <FormLoader :danger="true" :show="loading && modalData.type == 'delete'" :text="'deleting link'"/>
             <div class="text-red-700 my-4 w-[90%] mx-auto text-center">Are you sure you want to delete this link?</div>
             <div class="flex p-4 items-center justify-end mx-auto w-[90%] md:w-[75%]">
-                <PrimaryButton @click="closeModal">cancel</PrimaryButton>
+                <SecondaryButton @click="closeModal">cancel</SecondaryButton>
                 <DangerButton class="ml-2" @click="deleteTheLink">delete</DangerButton>
             </div>
         </div>
@@ -102,6 +102,7 @@
 import { ref } from 'vue';
 import CopyIcon from '../Icons/CopyIcon.vue'
 import PrimaryButton from './PrimaryButton.vue';
+import SecondaryButton from './SecondaryButton.vue';
 import DangerButton from './DangerButton.vue';
 import MiniModal from './MiniModal.vue';
 import useModal from '@/Composables/useModal';

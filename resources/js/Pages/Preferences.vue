@@ -227,8 +227,8 @@ const card = 'bg-white overflow-hidden border border-gray-100 shadow-sm sm:round
                 <div class="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-3 border border-gray-100 bg-white p-4 shadow-sm sm:rounded-lg">
                     <span v-if="changed" class="text-sm text-gray-600">You have unsaved changes.</span>
                     <PrimaryButton
-                        :class="{ 'opacity-25': form.processing }"
-                        :disabled="form.processing || !changed"
+                        :busy="form.processing"
+                        :disabled="!changed"
                         @click="submitPreferences"
                     >
                         set preferences

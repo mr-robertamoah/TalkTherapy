@@ -19,6 +19,15 @@ class RequestController extends Controller
         );
     }
 
+    // SCRUM-512: the nav's Requests badge, fetched by the layout once a page is up (like the admin badges), so no
+    // page waits on it.
+    public function pendingCount(Request $request)
+    {
+        return response()->json([
+            'count' => RequestService::new()->countAwaitingResponse($request->user()),
+        ]);
+    }
+
     // Reads $request->route('requestId') rather than the magic ->requestId property --
     // Illuminate\Http\Request::__get() prefers a same-named parsed-body/query key over the route
     // parameter, so a client could otherwise accept/reject an arbitrary other pending request

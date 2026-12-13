@@ -97,7 +97,7 @@ const submit = () => {
                     {{ t('auth_pages.register.login_link') }}
                 </Link>
 
-                <PrimaryButton class="ms-4 text-nowrap" :class="{ 'opacity-25': form.processing }" :disabled="form.processing">
+                <PrimaryButton class="ms-4 text-nowrap" :busy="form.processing">
                     {{ t('auth_pages.register.submit') }}
                 </PrimaryButton>
             </div>

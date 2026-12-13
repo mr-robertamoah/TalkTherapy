@@ -42,7 +42,7 @@ const submit = () => {
             </div>
 
             <div class="flex justify-end mt-4">
-                <PrimaryButton class="ms-4" :class="{ 'opacity-25': form.processing }" :disabled="form.processing">
+                <PrimaryButton class="ms-4" :busy="form.processing">
                     {{ t('auth_pages.confirm_password.submit') }}
                 </PrimaryButton>
             </div>

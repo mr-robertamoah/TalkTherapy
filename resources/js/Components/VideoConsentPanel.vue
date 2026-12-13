@@ -78,7 +78,7 @@
           joining video again. Are you sure?
         </div>
         <div class="flex p-4 items-center justify-end mx-auto w-[90%] md:w-[75%]">
-          <PrimaryButton @click="closeModal">cancel</PrimaryButton>
+          <SecondaryButton @click="closeModal">cancel</SecondaryButton>
           <DangerButton class="ml-2" :disabled="revoking" @click="onRevoke">revoke</DangerButton>
         </div>
       </div>
@@ -99,6 +99,7 @@ import { computed, ref, watch } from 'vue'
 import axios from 'axios'
 import { router, usePage } from '@inertiajs/vue3'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
+import SecondaryButton from '@/Components/SecondaryButton.vue'
 import DangerButton from '@/Components/DangerButton.vue'
 import FormLoader from '@/Components/FormLoader.vue'
 import MiniModal from '@/Components/MiniModal.vue'

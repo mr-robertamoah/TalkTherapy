@@ -203,7 +203,7 @@ function days(iso) {
                         <option v-for="m in measures" :key="m.key" :value="m.key">{{ m.title }}</option>
                     </select>
                 </div>
-                <PrimaryButton :disabled="sending" :class="{ 'opacity-25': sending }">{{ sending ? 'Sending…' : 'Send to your client' }}</PrimaryButton>
+                <PrimaryButton :busy="sending">{{ sending ? 'Sending…' : 'Send to your client' }}</PrimaryButton>
                 <InputError class="w-full" role="alert" :message="sendError" />
             </form>
 
@@ -296,7 +296,7 @@ function days(iso) {
                         <InputError role="alert" :message="answerError" />
                         <div class="flex justify-end gap-3">
                             <SecondaryButton type="button" :disabled="submitting" @click="closeAnswer">Cancel</SecondaryButton>
-                            <PrimaryButton :disabled="submitting" :class="{ 'opacity-25': submitting }">{{ submitting ? 'Sending…' : 'Send answers' }}</PrimaryButton>
+                            <PrimaryButton :busy="submitting">{{ submitting ? 'Sending…' : 'Send answers' }}</PrimaryButton>
                         </div>
                     </form>
                 </template>

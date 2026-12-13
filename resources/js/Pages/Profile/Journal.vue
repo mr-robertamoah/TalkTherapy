@@ -298,7 +298,7 @@ function plural(n, one, many) {
                         </div>
                         <InputError role="alert" :message="errors.form" />
                         <div class="flex flex-wrap items-center gap-3">
-                            <PrimaryButton :disabled="saving" :class="{ 'opacity-25': saving }">{{ editing ? 'Save changes' : 'Add entry' }}</PrimaryButton>
+                            <PrimaryButton :busy="saving">{{ editing ? 'Save changes' : 'Add entry' }}</PrimaryButton>
                             <SecondaryButton v-if="editing" type="button" :disabled="saving" @click="startNew">Cancel</SecondaryButton>
                             <p role="status" class="text-sm text-green-800">{{ status }}</p>
                         </div>
@@ -317,7 +317,7 @@ function plural(n, one, many) {
                             <InputLabel for="journal-search" value="Search your journal" />
                             <TextInput id="journal-search" v-model="searchInput" type="search" class="mt-1 block w-full" minlength="2" maxlength="100" autocomplete="off" />
                         </div>
-                        <PrimaryButton class="disabled:opacity-50 disabled:cursor-not-allowed" :disabled="loadingDays || searchInput.trim().length < 2">Search</PrimaryButton>
+                        <PrimaryButton :disabled="loadingDays || searchInput.trim().length < 2">Search</PrimaryButton>
                         <SecondaryButton v-if="searching" type="button" @click="clearSearch">Clear search</SecondaryButton>
                     </form>
                     <p class="text-sm text-gray-700" role="status">{{ loadingDays && !loaded ? 'Loading your journal…' : resultStatus }}</p>

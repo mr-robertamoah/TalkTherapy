@@ -35,7 +35,7 @@
             </div>
 
             <div class="flex space-x-2 justify-end items-center w-full p-2">
-                <PrimaryButton @click="() => closeModal()" class="shrink-0">cancel</PrimaryButton>
+                <SecondaryButton @click="() => closeModal()" class="shrink-0">cancel</SecondaryButton>
                 <DangerButton @click="deleteComment" class="shrink-0">delete</DangerButton>
             </div>
         </div>
@@ -58,6 +58,7 @@ import { computed, ref } from 'vue';
 import { usePage } from '@inertiajs/vue3';
 import PrimaryButton from './PrimaryButton.vue';
 import DangerButton from './DangerButton.vue';
+import SecondaryButton from './SecondaryButton.vue';
 import useAuth from '@/Composables/useAuth';
 import useAlert from '@/Composables/useAlert';
 import Alert from './Alert.vue';

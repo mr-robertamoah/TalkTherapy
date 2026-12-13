@@ -104,7 +104,7 @@
 
                     <div class="flex items-center justify-end mt-4">
 
-                        <PrimaryButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
+                        <PrimaryButton class="ms-4" :busy="loading">
                             create
                         </PrimaryButton>
                     </div>

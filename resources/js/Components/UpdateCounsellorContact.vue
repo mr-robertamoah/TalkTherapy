@@ -271,7 +271,7 @@ function thereIsNoData() {
 
                     <div class="w-full flex items-center justify-end mt-4">
 
-                        <PrimaryButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="!formDataChanged || loading">
+                        <PrimaryButton class="ms-4" :busy="loading" :disabled="!formDataChanged">
                             {{ t('counsellors.edit.update') }}
                         </PrimaryButton>
                     </div>

@@ -55,7 +55,7 @@
                 <FormLoader :danger="true" :show="loading && modalData.type == 'delete'" :text="t('profile.testimonials.deleting')"/>
                 <div class="text-red-700 my-4 w-[90%] mx-auto text-center">{{ t('profile.testimonials.delete_confirm') }}</div>
                 <div class="flex p-4 items-center justify-end mx-auto w-[90%] md:w-[75%]">
-                    <PrimaryButton @click="closeModal">{{ t('profile.testimonials.cancel') }}</PrimaryButton>
+                    <SecondaryButton @click="closeModal">{{ t('profile.testimonials.cancel') }}</SecondaryButton>
                     <DangerButton class="ml-2" @click="deleteTestimonial">{{ t('profile.testimonials.delete') }}</DangerButton>
                 </div>
             </div>
@@ -94,6 +94,7 @@ import MiniModal from './MiniModal.vue';
 import CreateTestimonialModal from './CreateTestimonialModal.vue';
 import { computed } from 'vue';
 import PrimaryButton from './PrimaryButton.vue';
+import SecondaryButton from './SecondaryButton.vue';
 import CardActions from './CardActions.vue';
 import { usePage } from '@inertiajs/vue3';
 import { t } from '@/Support/i18n';

@@ -148,7 +148,7 @@ function closeModal() {
 
                     <div class="flex items-center justify-end mt-4">
 
-                        <PrimaryButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
+                        <PrimaryButton class="ms-4" :busy="loading">
                             {{ t('profile.testimonials.update_button') }}
                         </PrimaryButton>
                     </div>

@@ -9,6 +9,7 @@ import InputLabel from "./InputLabel.vue";
 import TextInput from "./TextInput.vue";
 import InputError from "./InputError.vue";
 import PrimaryButton from "./PrimaryButton.vue";
+import SecondaryButton from "./SecondaryButton.vue";
 import DangerButton from "./DangerButton.vue";
 import Modal from "./Modal.vue";
 import MiniModal from "./MiniModal.vue";
@@ -225,16 +226,18 @@ function clearPricing() {
                 >
                     <div class="w-full mt-4 mx-auto max-w-[700px] bg-gray-200 sm:rounded-lg p-6">
                         <div class="flex justify-center gap-2 mb-6">
-                            <PrimaryButton
+                            <component
+                                :is="mode == 'flat' ? PrimaryButton : SecondaryButton"
                                 type="button"
-                                :class="mode == 'flat' ? '' : 'opacity-40'"
+                                :aria-pressed="mode == 'flat'"
                                 @click="() => switchMode('flat')"
-                            >{{ t('counsellors.edit.pricing.flat_rate') }}</PrimaryButton>
-                            <PrimaryButton
+                            >{{ t('counsellors.edit.pricing.flat_rate') }}</component>
+                            <component
+                                :is="mode == 'override' ? PrimaryButton : SecondaryButton"
                                 type="button"
-                                :class="mode == 'override' ? '' : 'opacity-40'"
+                                :aria-pressed="mode == 'override'"
                                 @click="() => switchMode('override')"
-                            >{{ t('counsellors.edit.pricing.per_service') }}</PrimaryButton>
+                            >{{ t('counsellors.edit.pricing.per_service') }}</component>
                         </div>
 
                         <template v-if="mode == 'flat'">
@@ -324,13 +327,12 @@ function clearPricing() {
                         <DangerButton
                             type="button"
                             v-if="hasExistingPricing"
-                            :class="{ 'opacity-25': loading }"
-                            :disabled="loading"
+                            :busy="loading"
                             @click="confirmClearPricing"
                         >{{ t('counsellors.edit.pricing.clear') }}</DangerButton>
                         <div v-else></div>
 
-                        <PrimaryButton :class="{ 'opacity-25': loading }" :disabled="!canSave || loading">
+                        <PrimaryButton :busy="loading" :disabled="!canSave">
                             {{ t('counsellors.edit.pricing.save') }}
                         </PrimaryButton>
                     </div>
@@ -353,7 +355,7 @@ function clearPricing() {
             <PrimaryButton class="ms-4" :disabled="loading" @click="() => confirmingClear = false">
                 {{ t('counsellors.edit.pricing.cancel') }}
             </PrimaryButton>
-            <DangerButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading" @click="clearPricing">
+            <DangerButton class="ms-4" :busy="loading" @click="clearPricing">
                 {{ t('counsellors.edit.pricing.clear') }}
             </DangerButton>
         </div>

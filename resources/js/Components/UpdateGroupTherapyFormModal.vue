@@ -618,7 +618,7 @@ function closeModal() {
 
                     <div class="flex items-center justify-end mt-4">
 
-                        <PrimaryButton class="ms-4" :class="{ 'opacity-25': loader.show }" :disabled="loader.show">
+                        <PrimaryButton class="ms-4" :busy="loader.show">
                             update
                         </PrimaryButton>
                     </div>

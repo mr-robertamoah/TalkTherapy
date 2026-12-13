@@ -64,11 +64,11 @@
       </div>
       <div class="relative" v-else-if="canPay">
         <FormLoader class="mx-auto" :show="initiating" :text="'starting your payment'" />
-        <PrimaryButton
-          :disabled="initiating"
+        <component
+          :is="isRetryStatus(viewerScopedPaymentStatus(therapy)) ? WarningButton : PrimaryButton"
+          :busy="initiating"
           @click="clickedPay"
-          :class="isRetryStatus(viewerScopedPaymentStatus(therapy)) ? 'bg-amber-600 hover:bg-amber-700' : ''"
-          >{{ isRetryStatus(viewerScopedPaymentStatus(therapy)) ? 'try payment again' : 'pay now' }}</PrimaryButton
+          >{{ isRetryStatus(viewerScopedPaymentStatus(therapy)) ? 'try payment again' : 'pay now' }}</component
         >
       </div>
       <div
@@ -114,7 +114,7 @@
         <div v-if="therapy.refundRequestStatus === 'REJECTED'" class="text-sm text-gray-500 mb-2">
           Your previous refund request was declined. You may request again below.
         </div>
-        <PrimaryButton v-if="!showRefundForm" @click="showRefundForm = true" class="bg-gray-600 hover:bg-gray-700">request a refund</PrimaryButton>
+        <SecondaryButton v-if="!showRefundForm" @click="showRefundForm = true">request a refund</SecondaryButton>
         <div v-else class="relative">
           <FormLoader class="mx-auto" :show="requestingRefund" :text="'submitting your refund request'" />
           <InputLabel for="refund_reason" value="Why are you requesting a refund?" />
@@ -174,6 +174,7 @@ import { computed, ref, toRef, watch } from 'vue'
 import { router } from '@inertiajs/vue3'
 import FormLoader from '@/Components/FormLoader.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
+import WarningButton from '@/Components/WarningButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
 import Checkbox from '@/Components/Checkbox.vue'
 import TextBox from '@/Components/TextBox.vue'

@@ -6,6 +6,7 @@ import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import Modal from '@/Components/Modal.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
 import ProfileInformationDisplay from '@/Components/ProfileInformationDisplay.vue';
 import TextBox from '@/Components/TextBox.vue';
 import TextInput from '@/Components/TextInput.vue';
@@ -29,6 +30,7 @@ import UpdateCounsellorPayoutDestination from '@/Components/UpdateCounsellorPayo
 import Item from '@/Components/Item.vue';
 import UpdateCounsellorImages from '@/Components/UpdateCounsellorImages.vue';
 import DangerButton from '@/Components/DangerButton.vue';
+import WarningButton from '@/Components/WarningButton.vue';
 import RequirementStatus from '@/Components/RequirementStatus.vue';
 import LicenseAuthoritySection from './LicenseAuthoritySection.vue';
 import RecognitionBadge from '@/Components/RecognitionBadge.vue';
@@ -605,7 +607,7 @@ function closeModal() {
                         </div>
 
                         <div class="mt-6 flex justify-end" v-if="isCounsellor && !counsellor?.emailVerified">
-                            <PrimaryButton @click="requestEmailVerification" class="bg-blue-600 hover:bg-blue-700">{{ t('counsellors.profile.contact.request_email_verification') }}</PrimaryButton>
+                            <PrimaryButton @click="requestEmailVerification">{{ t('counsellors.profile.contact.request_email_verification') }}</PrimaryButton>
                         </div>
                     </div>
                 </div>
@@ -900,11 +902,18 @@ function closeModal() {
 
                             <div class="relative">
                                 <FormLoader class="mx-auto" :show="triggeringPayout" :text="t('counsellors.profile.payouts.requesting')" />
-                                <PrimaryButton
-                                    :disabled="!canTriggerPayout || triggeringPayout"
-                                    :class="[isRetryablePayout ? 'bg-amber-600 hover:bg-amber-700' : '', { 'opacity-25': !canTriggerPayout || triggeringPayout }]"
+                                <WarningButton
+                                    v-if="isRetryablePayout"
+                                    :disabled="!canTriggerPayout"
+                                    :busy="triggeringPayout"
                                     @click="triggerPayout"
-                                >{{ isRetryablePayout ? t('counsellors.profile.payouts.retry') : t('counsellors.profile.payouts.withdraw') }}</PrimaryButton>
+                                >{{ t('counsellors.profile.payouts.retry') }}</WarningButton>
+                                <PrimaryButton
+                                    v-else
+                                    :disabled="!canTriggerPayout"
+                                    :busy="triggeringPayout"
+                                    @click="triggerPayout"
+                                >{{ t('counsellors.profile.payouts.withdraw') }}</PrimaryButton>
                             </div>
                         </div>
 
@@ -941,7 +950,7 @@ function closeModal() {
 
                         <div class="flex justify-end">
 
-                            <PrimaryButton class="mt-6 bg-red-700 hover:bg-red-500" @click="() => showModal('delete')">{{ t('counsellors.profile.delete.button') }}</PrimaryButton>
+                            <DangerButton class="mt-6" @click="() => showModal('delete')">{{ t('counsellors.profile.delete.button') }}</DangerButton>
                         </div>
                     </div>
                 </div>
@@ -1057,7 +1066,7 @@ function closeModal() {
 
                         <div class="flex items-center justify-end mt-4">
 
-                            <PrimaryButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
+                            <PrimaryButton class="ms-4" :busy="loading">
                                 {{ t('counsellors.profile.verify.send') }}
                             </PrimaryButton>
                         </div>
@@ -1091,14 +1100,14 @@ function closeModal() {
 
                     <div class="flex items-center justify-end mt-4">
 
-                        <PrimaryButton @click="() => closeModal()" class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
+                        <SecondaryButton type="button" @click="() => closeModal()" class="ms-4" :disabled="loading">
                             {{ t('counsellors.profile.delete.cancel') }}
-                        </PrimaryButton>
+                        </SecondaryButton>
                         <form
                             @submit.prevent="deleteCounsellor"
                         >
 
-                            <DangerButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
+                            <DangerButton class="ms-4" :busy="loading">
                                 {{ t('counsellors.profile.delete.delete') }}
                             </DangerButton>
                         </form>

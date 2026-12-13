@@ -37,8 +37,7 @@
       <PrimaryButton
         @click="$emit('create')"
         class="ms-4"
-        :class="{ 'opacity-25': creating }"
-        :disabled="creating"
+        :busy="creating"
       >
         get link
       </PrimaryButton>

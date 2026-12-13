@@ -264,7 +264,7 @@
             </div>
 
             <div class="flex space-x-2 justify-end items-center w-full p-2">
-                <PrimaryButton @click="() => closeModal()" class="shrink-0">cancel</PrimaryButton>
+                <SecondaryButton @click="() => closeModal()" class="shrink-0">cancel</SecondaryButton>
                 <DangerButton @click="deleteMessage" class="shrink-0">delete</DangerButton>
             </div>
         </div>
@@ -291,6 +291,7 @@ import Alert from "./Alert.vue";
 import MiniModal from "./MiniModal.vue";
 import PrimaryButton from "./PrimaryButton.vue";
 import DangerButton from "./DangerButton.vue";
+import SecondaryButton from "./SecondaryButton.vue";
 import { formatDistance } from 'date-fns';
 import FilePreview from "./FilePreview.vue";
 import FileModal from "./FileModal.vue";

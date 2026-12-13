@@ -162,7 +162,7 @@ function saveDestination() {
                     </div>
 
                     <div class="w-full flex items-center justify-end mt-4">
-                        <PrimaryButton :class="{ 'opacity-25': destinationForm.processing }" :disabled="!canSave || destinationForm.processing">
+                        <PrimaryButton :busy="destinationForm.processing" :disabled="!canSave">
                             {{ t('counsellors.edit.payout_destination.save') }}
                         </PrimaryButton>
                     </div>

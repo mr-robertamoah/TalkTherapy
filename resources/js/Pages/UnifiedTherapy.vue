@@ -10,6 +10,7 @@ import { offerToHelp, refusalMessage } from '@/Composables/useOfferToHelp'
 import Alert from '@/Components/Alert.vue'
 import FormLoader from '@/Components/FormLoader.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
+import WarningButton from '@/Components/WarningButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
 import DangerButton from '@/Components/DangerButton.vue'
 import TextInput from '@/Components/TextInput.vue'
@@ -1175,8 +1176,8 @@ function reportCreated(report) {
             </div>
 
             <div class="flex space-x-2 justify-end items-center w-full p-2">
-              <PrimaryButton @click="closeModal" class="shrink-0"
-                >cancel</PrimaryButton
+              <SecondaryButton @click="closeModal" class="shrink-0"
+                >cancel</SecondaryButton
               >
               <DangerButton @click="deleteTherapy" class="shrink-0">delete</DangerButton>
             </div>
@@ -1194,8 +1195,8 @@ function reportCreated(report) {
             </div>
 
             <div class="flex space-x-2 justify-end items-center w-full p-2">
-              <PrimaryButton @click="closeModal" class="shrink-0"
-                >cancel</PrimaryButton
+              <SecondaryButton @click="closeModal" class="shrink-0"
+                >cancel</SecondaryButton
               >
               <DangerButton @click="endTherapy" class="shrink-0">end</DangerButton>
             </div>
@@ -1265,13 +1266,13 @@ function reportCreated(report) {
                   <!-- SCRUM-180: the organisation is named only to the client, or on a public, non-anonymous therapy. -->
                   This session is covered under {{ computedTherapy.orgRetainerCoverage.organizationName ? `${computedTherapy.orgRetainerCoverage.organizationName}'s` : "an organization's" }} plan with TalkTherapy -- no payment needed.
                 </div>
-                <PrimaryButton
+                <component
+                  :is="isRetryStatus(viewerScopedPaymentStatus(activeSession)) ? WarningButton : PrimaryButton"
                   v-else-if="canPayForSession(activeSession, computedIsParticipant, computedIsCounsellor)"
-                  :disabled="payInitiating"
+                  :busy="payInitiating"
                   @click="clickedPaySession"
                   class="shrink-0"
-                  :class="isRetryStatus(viewerScopedPaymentStatus(activeSession)) ? 'bg-amber-600 hover:bg-amber-700' : ''"
-                  >{{ isRetryStatus(viewerScopedPaymentStatus(activeSession)) ? 'try payment again' : 'pay now' }}</PrimaryButton
+                  >{{ isRetryStatus(viewerScopedPaymentStatus(activeSession)) ? 'try payment again' : 'pay now' }}</component
                 >
                 <!-- TT-7.7e/SCRUM-253: mirrors TherapyPaymentDetails.vue's identical "Refunded"
                      override -- activeSession.paymentStatus itself never flips off SUCCESS on
@@ -1303,7 +1304,7 @@ function reportCreated(report) {
                     <div v-if="activeSession?.refundRequestStatus === 'REJECTED'" class="text-sm text-gray-500 mb-2 text-center">
                       Your previous refund request was declined. You may request again below.
                     </div>
-                    <PrimaryButton v-if="!showSessionRefundForm" @click="showSessionRefundForm = true" class="bg-gray-600 hover:bg-gray-700 mx-auto block">request a refund</PrimaryButton>
+                    <SecondaryButton v-if="!showSessionRefundForm" @click="showSessionRefundForm = true" class="mx-auto">request a refund</SecondaryButton>
                     <div v-else class="relative">
                       <FormLoader class="mx-auto" :show="requestingRefund" :text="'submitting your refund request'" />
                       <InputLabel for="session_refund_reason" value="Why are you requesting a refund?" />

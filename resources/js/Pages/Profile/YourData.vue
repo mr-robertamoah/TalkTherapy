@@ -211,7 +211,7 @@ const counsellor = computed(() => props.data.counsellor)
                             </div>
                             <InputError :message="downloadErrors.form" />
                             <div class="flex items-center gap-3">
-                                <PrimaryButton :disabled="downloading" :class="{ 'opacity-25': downloading }">{{ downloading ? 'Preparing…' : 'Download' }}</PrimaryButton>
+                                <PrimaryButton :busy="downloading">{{ downloading ? 'Preparing…' : 'Download' }}</PrimaryButton>
                                 <SecondaryButton type="button" :disabled="downloading" @click="closeDownload">Cancel</SecondaryButton>
                             </div>
                         </form>

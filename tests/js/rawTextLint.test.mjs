@@ -149,6 +149,9 @@ export const ENFORCED = [
     'resources/js/Components/OpenToOffers/TherapyOfferPreview.vue',
     'resources/js/Components/OpenToOffers/GuardianOffersPanel.vue',
     'resources/js/Components/OpenToOffers/OfferToHelpConfirm.vue',
+    // SCRUM-512: the shared button base and the warning variant (text-free).
+    'resources/js/Components/BaseButton.vue',
+    'resources/js/Components/WarningButton.vue',
 ]
 
 export function rawText(vueSource) {

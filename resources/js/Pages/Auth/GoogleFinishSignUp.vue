@@ -69,7 +69,7 @@ const submit = () => {
             </div>
 
             <div class="mt-6 flex justify-end">
-                <PrimaryButton class="text-nowrap" :class="{ 'opacity-25': form.processing }" :disabled="form.processing">
+                <PrimaryButton class="text-nowrap" :busy="form.processing">
                     Create account
                 </PrimaryButton>
             </div>

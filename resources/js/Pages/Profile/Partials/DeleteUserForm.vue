@@ -87,8 +87,7 @@ const closeModal = () => {
 
                     <DangerButton
                         class="ms-3"
-                        :class="{ 'opacity-25': form.processing }"
-                        :disabled="form.processing"
+                        :busy="form.processing"
                         @click="deleteUser"
                     >
                         {{ t('profile.delete.button') }}

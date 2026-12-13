@@ -26,10 +26,34 @@ use App\Models\Organization;
 use App\Models\Request;
 use App\Models\Therapy;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 
 class RequestService extends Service
 {
     public function getRequests(string $status, User $user)
+    {
+        $query = $this->visibleTo($user);
+
+        $query->when($status, fn ($query) => $query->where('status', $status));
+
+        // SCRUM-384: each row's `for`, and a safeguarding request's minor, loaded once for the page.
+        return RequestResource::collection(PreloadRequestListAction::new()->execute($query->latest()->paginate(
+            PaginationEnum::preferencesPagination->value
+        )));
+    }
+
+    // SCRUM-512: the nav's Requests badge -- the pending requests in this person's list that wait on their answer
+    // (sent to them or their counsellor profile, to an organisation they run, a ward's date-of-birth change, an
+    // administrator's own queue), not the ones they sent.
+    public function countAwaitingResponse(User $user): int
+    {
+        return $this->visibleTo($user, awaitingThem: true)
+            ->where('status', RequestStatusEnum::pending->value)
+            ->count();
+    }
+
+    // The requests $user may list; with $awaitingThem, only those addressed to them (never ones they sent).
+    private function visibleTo(User $user, bool $awaitingThem = false): Builder
     {
         $counsellor = $user->counsellor;
         // TT-6.6d (SCRUM-162): org-directed requests (counsellor applications, member
@@ -43,17 +67,27 @@ class RequestService extends Service
         // SCRUM-142: every "may see this request" branch sits inside one group, and the status
         // filter is applied once, outside it -- AND binds tighter than OR, so a status filter
         // added after a bare chain of orWhere()s would only attach to the last branch.
-        $query = Request::query()->where(function ($query) use ($user, $counsellor, $administeredOrganizationIds, $wardIds, $isAdmin) {
-            $query->whereFrom($user)->orWhere(fn ($query) => $query->whereTo($user));
+        return Request::query()->where(function ($query) use ($user, $counsellor, $administeredOrganizationIds, $wardIds, $isAdmin, $awaitingThem) {
+            $query->where(fn ($query) => $query->whereTo($user));
+
+            if (! $awaitingThem) {
+                $query->orWhere(fn ($query) => $query->whereFrom($user));
+            }
 
             if ($counsellor) {
-                $query->orWhere(fn ($query) => $query->whereFrom($counsellor))
-                    ->orWhere(fn ($query) => $query->whereTo($counsellor));
+                $query->orWhere(fn ($query) => $query->whereTo($counsellor));
+
+                if (! $awaitingThem) {
+                    $query->orWhere(fn ($query) => $query->whereFrom($counsellor));
+                }
             }
 
             if ($administeredOrganizationIds->isNotEmpty()) {
-                $query->orWhere(fn ($query) => $query->where('from_type', Organization::class)->whereIn('from_id', $administeredOrganizationIds))
-                    ->orWhere(fn ($query) => $query->where('to_type', Organization::class)->whereIn('to_id', $administeredOrganizationIds));
+                $query->orWhere(fn ($query) => $query->where('to_type', Organization::class)->whereIn('to_id', $administeredOrganizationIds));
+
+                if (! $awaitingThem) {
+                    $query->orWhere(fn ($query) => $query->where('from_type', Organization::class)->whereIn('from_id', $administeredOrganizationIds));
+                }
             }
 
             if ($wardIds->isNotEmpty()) {
@@ -72,13 +106,6 @@ class RequestService extends Service
                 $query->orWhere(fn ($query) => $query->awaitingAdmin($user, Request::ADMIN_PERSONAL_LIST_TYPES));
             }
         });
-
-        $query->when($status, fn ($query) => $query->where('status', $status));
-
-        // SCRUM-384: each row's `for`, and a safeguarding request's minor, loaded once for the page.
-        return RequestResource::collection(PreloadRequestListAction::new()->execute($query->latest()->paginate(
-            PaginationEnum::preferencesPagination->value
-        )));
     }
 
     public function getVerificationRequestsForCounsellors(GetVerificationRequestsDTO $getVerificationRequestsDTO, ?string $search = null)

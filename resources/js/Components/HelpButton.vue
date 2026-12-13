@@ -1,10 +1,13 @@
 <template>
-    <div
+    <!-- SCRUM-512: a real button, named for screen readers; white on blue-700 (at least 4.5:1). -->
+    <button
         v-bind="$attrs"
+        type="button"
         :title="t('ui.guided_tours.start', { page })"
+        :aria-label="t('ui.guided_tours.start', { page })"
         @click="() => clickedHelp()"
-        class="w-8 h-8 rounded-full bg-blue-600 text-blue-200 justify-center items-center flex cursor-pointer p-2"
-    >?</div>
+        class="inline-flex w-8 h-8 shrink-0 items-center justify-center rounded-full bg-blue-700 text-sm font-bold text-white hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+    ><span aria-hidden="true">?</span></button>
 
     <GuidedTour
         :start="startHowToTour"

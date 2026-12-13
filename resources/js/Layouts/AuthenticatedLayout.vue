@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch, computed, watchEffect, onBeforeUnmount } from "vue";
+import { ref, watch, computed, watchEffect, onBeforeUnmount, onMounted } from "vue";
 import ApplicationLogo from "@/Components/ApplicationLogo.vue";
 import Dropdown from "@/Components/Dropdown.vue";
 import DropdownLink from "@/Components/DropdownLink.vue";
@@ -22,6 +22,7 @@ import TwoFactorRequirementNotice from '@/Components/TwoFactorRequirementNotice.
 import LocaleOfferBar from '@/Components/LocaleOfferBar.vue';
 import { notificationsChanged } from '@/Composables/useNotifications';
 import { t } from '@/Support/i18n';
+import axios from 'axios';
 
 const { modalData, showModal, closeModal } = useModal()
 
@@ -122,7 +123,10 @@ watchEffect(() => {
       // Requests list picks it up; the group's own page refetches itself (useTherapyState).
       .listen(".group-therapy.membership-requested", () => requestsRefreshKey.value++)
       // SCRUM-39: a notification was stored or marked read (nothing in it) -- the bell refetches.
-      .listen(".notifications.changed", () => notificationsChanged())
+      .listen(".notifications.changed", () => {
+        notificationsChanged();
+        refreshPendingRequests();
+      })
       .notification(
       (notification) => {
 
@@ -210,6 +214,23 @@ watchEffect(() => {
 
 const showRequest = ref(false);
 const requestsRefreshKey = ref(0);
+
+// SCRUM-512: the Requests badge -- pending requests waiting on this person's answer. Its own small JSON route, fetched
+// once the page is up and whenever the list may have changed (like the admin badges), so no page waits on it.
+const pendingRequests = ref(0);
+const pendingRequestsLabel = computed(() => (pendingRequests.value > 99 ? "99+" : String(pendingRequests.value)));
+function refreshPendingRequests() {
+  if (!usePage().props.auth.user) return;
+  axios
+    .get(route("requests.pending_count"))
+    .then((res) => {
+      pendingRequests.value = Number(res.data?.count) || 0;
+    })
+    // A badge is a hint: a failed fetch keeps the last count.
+    .catch(() => {});
+}
+onMounted(refreshPendingRequests);
+watch(requestsRefreshKey, refreshPendingRequests);
 const showingNavigationDropdown = ref(false);
 const showBecomeCounsellorButton = computed(() => {
   return !(
@@ -305,6 +326,8 @@ function goToTherapy(data) {
                           class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-gray-500 bg-white hover:text-gray-700 focus:outline-none transition ease-in-out duration-150"
                         >
                           {{ $page.props.auth.user.username }}
+                          <span v-if="pendingRequests" class="ms-2 h-2 w-2 rounded-full bg-red-600" aria-hidden="true"></span>
+                          <span v-if="pendingRequests" class="sr-only">{{ t('layout.nav.requests_pending', { count: pendingRequestsLabel }) }}</span>
 
                           <svg
                             class="ms-2 -me-0.5 h-4 w-4"
@@ -349,17 +372,22 @@ function goToTherapy(data) {
                       <DropdownLink v-if="showCalendarLink" :href="route('counsellor.calendar')">
                         {{ t('layout.nav.my_calendar') }}
                       </DropdownLink>
-                      <div
+                      <button
                         v-if="showRequestLink"
+                        type="button"
                         @click="
                           () => {
                             showRequest = true;
                           }
                         "
-                        class="cursor-pointer block w-full px-4 py-2 text-start text-sm leading-5 text-gray-700 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 transition duration-150 ease-in-out"
+                        class="flex w-full items-center justify-between px-4 py-2 text-start text-sm leading-5 text-gray-700 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 transition duration-150 ease-in-out"
                       >
                         {{ t('layout.nav.requests') }}
-                      </div>
+                        <template v-if="pendingRequests">
+                          <span class="ms-2 inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-semibold leading-none text-white" aria-hidden="true">{{ pendingRequestsLabel }}</span>
+                          <span class="sr-only">{{ t('layout.nav.requests_pending', { count: pendingRequestsLabel }) }}</span>
+                        </template>
+                      </button>
                       <DropdownLink
                         v-if="showAdministratorLink"
                         :href="route('administrator')"
@@ -382,9 +410,9 @@ function goToTherapy(data) {
 
               <!-- Hamburger -->
               <div class="-me-2 flex items-center sm:hidden">
-                <button
+                <button type="button"
                   @click="showingNavigationDropdown = !showingNavigationDropdown"
-                  class="inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 focus:text-gray-500 transition duration-150 ease-in-out"
+                  class="relative inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 focus:text-gray-500 transition duration-150 ease-in-out"
                 >
                   <svg
                     class="h-6 w-6"
@@ -413,6 +441,7 @@ function goToTherapy(data) {
                       d="M6 18L18 6M6 6l12 12"
                     />
                   </svg>
+                  <span v-if="pendingRequests && !showingNavigationDropdown" class="absolute top-1 end-1 h-2 w-2 rounded-full bg-red-600" aria-hidden="true"></span>
                 </button>
               </div>
             </div>
@@ -537,22 +566,27 @@ function goToTherapy(data) {
               <ResponsiveNavLink v-if="showCalendarLink" :href="route('counsellor.calendar')">
                 {{ t('layout.nav.my_calendar') }}
               </ResponsiveNavLink>
-              <div
+              <button
                 v-if="showRequestLink"
+                type="button"
                 @click="
                   () => {
                     showRequest = true;
                   }
                 "
-                class="cursor-pointer"
+                class="flex items-center justify-between"
                 :class="[
                   showRequest
-                    ? 'block w-full ps-3 pe-4 py-2 border-l-4 border-indigo-400 text-start text-sm font-medium text-indigo-700 bg-indigo-50 focus:outline-none focus:text-indigo-800 focus:bg-indigo-100 focus:border-indigo-700 transition duration-150 ease-in-out'
-                    : 'block w-full ps-3 pe-4 py-2 border-l-4 border-transparent text-start text-sm font-medium text-gray-600 hover:text-gray-800 hover:bg-gray-50 hover:border-gray-300 focus:outline-none focus:text-gray-800 focus:bg-gray-50 focus:border-gray-300 transition duration-150 ease-in-out',
+                    ? 'w-full ps-3 pe-4 py-2 border-l-4 border-indigo-400 text-start text-sm font-medium text-indigo-700 bg-indigo-50 focus:outline-none focus:text-indigo-800 focus:bg-indigo-100 focus:border-indigo-700 transition duration-150 ease-in-out'
+                    : 'w-full ps-3 pe-4 py-2 border-l-4 border-transparent text-start text-sm font-medium text-gray-600 hover:text-gray-800 hover:bg-gray-50 hover:border-gray-300 focus:outline-none focus:text-gray-800 focus:bg-gray-50 focus:border-gray-300 transition duration-150 ease-in-out',
                 ]"
               >
                 {{ t('layout.nav.requests') }}
-              </div>
+                <template v-if="pendingRequests">
+                  <span class="ms-2 inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-semibold leading-none text-white" aria-hidden="true">{{ pendingRequestsLabel }}</span>
+                  <span class="sr-only">{{ t('layout.nav.requests_pending', { count: pendingRequestsLabel }) }}</span>
+                </template>
+              </button>
               <ResponsiveNavLink
                 v-if="showAdministratorLink"
                 :href="route('administrator')"
@@ -632,6 +666,7 @@ function goToTherapy(data) {
     @close-modal="
       () => {
         showRequest = false;
+        refreshPendingRequests();
       }
     "
   />

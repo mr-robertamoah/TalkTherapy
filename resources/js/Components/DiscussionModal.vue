@@ -261,8 +261,7 @@
                   }
                 "
                 class="ms-4"
-                :class="{ 'opacity-25': getting.show && getting.type == 'create link' }"
-                :disabled="getting.show && getting.type == 'create link'"
+                :busy="getting.show && getting.type == 'create link'"
               >
                 get general link
               </PrimaryButton>
