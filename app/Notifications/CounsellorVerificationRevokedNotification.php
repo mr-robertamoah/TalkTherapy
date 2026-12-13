@@ -34,7 +34,7 @@ class CounsellorVerificationRevokedNotification extends Notification implements 
             ->line('An administrator has revoked your counsellor verification. The reason given:')
             ->line(MailText::inline($this->reason))
             ->line('Your current clients and sessions carry on. Until you are verified again, you can\'t take on new clients, join groups as a counsellor, post, or link to an organisation.')
-            ->action('Request verification', route('counsellor.show', ['counsellorId' => $notifiable->id]).'?verify=1');
+            ->action('Request verification', route('counsellor.settings', ['counsellorId' => $notifiable->id, 'verify' => 1]).'#verification');
     }
 
     public function toArray(object $notifiable): array

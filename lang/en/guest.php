@@ -81,11 +81,26 @@ return [
         'closing' => 'Your mental wellness journey starts with a single conversation.',
     ],
     'public_therapies' => [
-        'title' => 'Public Therapies',
+        'title' => 'Public therapies',
         'heading' => 'Discover Available Therapy Sessions',
         'empty' => 'No public therapies available at the moment.',
         'loading' => 'Loading therapies...',
         'load_more' => 'Load More',
         'no_more' => 'No more therapies to load',
+        // SCRUM-528: when the list couldn't be fetched.
+        'failed' => "We couldn't load therapies. Check your connection and try again.",
+        'retry' => 'Retry',
+    ],
+    // SCRUM-528: the home page (Pages/Home.vue) -- what a signed-out visitor is told first (the intro video's words,
+    // marketing/social/posts/001-intro.yml), and the titles of the sections everyone sees.
+    'home' => [
+        'heading' => 'A safe place to talk.',
+        'intro' => 'TalkTherapy connects you with verified counsellors. Every counsellor is checked before they can take you on.',
+        'sections' => [
+            'public_therapies' => 'Public therapies',
+            'public_group_therapies' => 'Public group therapies',
+            'posts' => 'Posts',
+            'view_all' => 'View all →',
+        ],
     ],
 ];

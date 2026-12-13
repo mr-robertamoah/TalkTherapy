@@ -18010,3 +18010,235 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
     the reason and its follow-up ticket here.
   - **Local dev.** Rebuild the images before installing. On an 8.2 container `composer install` succeeds, then every
     request, queue worker and Reverb process fails the platform check.
+
+## SCRUM-521 (UI-12) -- calendar agenda view and accessible controls (2026-12-13)
+
+- **Session deep link reuses what exists.** No session page or session route exists; a session's details are the
+  `SessionModal` on the therapy page, and only its five most recent sessions are in the page's props. Rather than add
+  a route or prop, the calendar links to the therapy (or group) page with `?session=<id>`, and the page fetches that
+  session from the existing, already authorised `GET /api/sessions/{id}` (`api.sessions.show`,
+  `EnsureUserCanAccessTherapyContentAction`) and opens `SessionModal`. The client also checks the fetched session's
+  `for`/`forType` match the page, so a hand-edited link pointing at another therapy's session opens nothing (the
+  server already refuses anyone without access). Refused or mismatched: an alert, no dialog. Not done for a preview.
+  The URL keeps `?session=` after the dialog closes (a reload reopens it); left alone rather than rewriting Inertia's
+  history state.
+- **Agenda by CSS, not JS.** The agenda renders `sm:hidden` and the grids `hidden sm:block`, so there is no
+  `matchMedia` listener and no flash on load; the hidden copy is `display:none`, so it is out of the tab order and the
+  accessibility tree.
+- **Agenda lists only days with sessions**, and in the month view only the month's own days (the grid's padding days
+  belong to the next/previous month's agenda). Its own empty message replaces the page's "no sessions" card on phones.
+- **Month cells grow** instead of the 110px scroll box, so no event button hides in a nested scroll area.
+- **Filter "past" now reads the end time as UTC** (`toLocalDate`), like the rest of the calendar; it was
+  `new Date("Y-m-d H:i:s")`, which browsers read as local time. Moved to `Support/calendarAgenda.js`
+  (`filterCalendarSessions`) with the grouping and link logic, so SCRUM-524's client page can reuse them.
+- **Strings** in a new `lang/en/calendar.php` group (rather than appending to a shared file); status labels translated
+  through a static map (the key check forbids dynamic keys). Weekday/month names still come from date-fns in English,
+  as before.
+- **Seed data**: a dedicated `CalendarDemoSeeder` (`calendar_demo_*` accounts) instead of adding sessions to the Chat
+  Demo therapies, whose active-session and Today behaviour other docs rely on.
+
+## SCRUM-516 follow-up -- Enter key setting for the chat box (2026-12-13)
+
+- **Product owner's decision.** What Enter does in the chat message box is a per-user setting: "Enter sends,
+  Shift+Enter adds a new line" (the default -- unchanged behaviour for everyone who never chooses) or "Enter adds a
+  new line" (then the Send button or Ctrl/Cmd+Enter sends). It lives on the Preferences page (a "Chat" section, saved
+  with the other preferences); there is deliberately no toggle in the composer itself.
+- **Storage.** `users.settings.chat_enter` (`send` | `newline`), stored the same way as `anonymous`
+  (`SetPreferenceDTO` -> `GetPreferenceDataAction` -> `UserService::updateSettings`, which merges, so nothing else in
+  `settings` is clobbered). Validated as `nullable|string|enum` (`App\Enums\ChatEnterKeyEnum`); case-sensitive, so
+  `NEWLINE` is rejected. A missing or unknown stored value reads as `send` (`ChatEnterKeyEnum::forSettings` on the
+  server, `enterSendsFor` in JS).
+- **Ctrl/Cmd+Enter sends in both modes** (in "Enter sends" mode it already did, since only Shift/Alt were excluded).
+- **An empty box swallows Enter in both modes**, including "Enter adds a new line" -- keeps the "no stray blank line"
+  rule from SCRUM-516 rather than letting the box start with empty lines.
+- **The hint** is now visible (small grey text under the box) from `sm` up, and screen-reader only on phones, where a
+  hardware keyboard is rare and the space is tight. It names Cmd on Apple platforms (`navigator.userAgentData.platform`
+  / `navigator.platform`), Ctrl elsewhere. The existing `therapy.composer.keyboard_hint` wording was shortened to
+  "Enter to send · Shift+Enter for a new line" to match.
+- **i18n.** The new Preferences strings use `t()` (`profile.chat_preferences.*`), so Preferences.vue now imports the
+  i18n helper; its older, untranslated strings show as rawTextLint warnings (warning-only, the file isn't ENFORCED) --
+  moving the rest of that page is left to its own i18n slice.
+
+## SCRUM-522 (UI-13) -- counsellor settings page (2026-12-13)
+
+- **Address: `/counsellor/{counsellorId}/settings` (`counsellor.settings`), not `/counsellor/settings`.** The page
+  could have used the signed-in user's own counsellor with no id in the URL, like the dashboard. With the id, the
+  "only the owner" rule can be tested and enforced as a real 403, and the profile page can link to its own
+  settings. `GetOwnCounsellorForSettingsAction` decides: a missing counsellor is 404; anyone who isn't the owner,
+  including an administrator, is 403; guests are sent to sign in by the `auth` middleware.
+- **Old email links keep working through a redirect.** `GET /counsellor/{id}?verify=1` redirects to
+  `/counsellor/{id}/settings?verify=1#verification` when the visitor is the counsellor, or is signed out. A signed-out
+  visitor goes through sign-in and comes back to the settings page. Any other signed-in person just sees the profile.
+  The three verification emails now link straight to the new address.
+- **`payoutOverview` is no longer sent to the public profile**, even to its owner. Only the settings page gets it.
+  `CounsellorService::getCounsellorData()` now returns only the owner's recognitions.
+- **The "Counsellor of the month" consent card stays on the public profile, for its owner.** It controls how a badge
+  on that page is shown, and the existing tests (`RecognitionShowcaseTest`) read it from the profile's props. The
+  ticket's four sections don't include it.
+- **The profile page's owner extras became one Edit button.** The owner no longer sees the per-card edit buttons,
+  the account-status pill or the verification card on the profile. Those are on the settings page. The owner now
+  sees the account-status card exactly as visitors do. The "your profile" wording (`*_own` strings) is unchanged.
+- **Withdraw uses `useConfirm` + `inertiaAsPromise`.** SCRUM-513 had already wired its own `ConfirmDialog` to the
+  payout button. It now goes through the composable, so a refused payout shows its reason inside the dialog. The
+  rules for when Withdraw is available moved to `Support/counsellorPayouts.js`, which has JS tests.
+- **Nav: one entry, "Counsellor Settings", in the account menu** (desktop dropdown and phone menu). It is hidden on
+  the settings page itself. The dashboard gets a "Settings" link beside its title, and its Payouts and verify links
+  now go to the settings page.
+- **Empty `Edit.vue` deleted.** Nothing referenced it. `Settings.vue` replaces it.
+- **"Request email verification" now needs an email.** It is on the contact row and only shows when an email is set
+  but not verified. Before, the button showed even with no email to send to.
+
+## SCRUM-524 (UI-15) -- my sessions, account menu, guardian hub (2026-12-13)
+
+- **My sessions has its own lean query, not the calendar's.** The calendar's data source
+  (`GetCounsellorCalendarSessionsAction`) is counsellor-only and renders the full `SessionResource`. A client's list is
+  `GetClientUpcomingSessionsAction` (client of a therapy via `Therapy::whereUser`, creator or current member of a group
+  via `GroupTherapy::whereUser`) with `ClientSessionResource`: times, status, type, and the therapy's id and name --
+  no person at all, so anonymous masking can't change. `useCalendar` was not touched (SCRUM-521 owns it). Join/Open
+  reuses the dashboard's `todaySessions.js`.
+- **What "upcoming" means.** Not finished (held/abandoned/failed) and its end still ahead, so a running session is
+  listed; ended therapies and help chats are not. A ward's sessions are not on the guardian's My sessions (they are
+  on the hub); a therapy the person counsels is not (that is the calendar). Capped at 50 with the total shown.
+- **A session "links to its session" = its therapy or group page**, or its chat when due -- sessions have no page of
+  their own; the same targets as the counsellor dashboard.
+- **Where My sessions sits.** In the top bar for anyone without a counsellor profile (a counsellor's bar already has
+  dashboard and calendar), and in the account menu for everyone (a counsellor can be a client too). Account-menu
+  shortcuts are one `accountShortcuts` list rendered in both the desktop dropdown and the phone menu; My wards only for
+  `auth.user.isGuardian`.
+- **Hub access.** Adults only (SCRUM-441: only adults can be guardians): a minor is redirected home with an alert,
+  like the counsellor dashboard does for non-counsellors. An adult with no wards gets the page, empty -- they may have
+  a pending "be my guardian" request to answer, which the hub lists.
+- **Pending approvals = guardianship requests to them + their wards' date-of-birth changes,** from
+  `RequestService::visibleTo(awaitingThem)` -- the Requests badge's own query -- narrowed by type, so nothing a guardian
+  couldn't list before. Answered in place with `RequestBadge`. A group's guardian video consent stays the per-group
+  button (it is not a request).
+- **Ward therapies on the hub come from the existing ward endpoints** (`api.therapies.ward`,
+  `api.group.therapies.ward`) via a new `WardTherapiesSection.vue`. The Therapies page's own ward section was left as
+  it is (not switched to the component) to keep this ticket's diff off a page other work may touch -- a follow-up can
+  replace it with `WardTherapiesSection`.
+- **Guardianship settings on the hub are the existing `GuardianshipSection` card** (wards, payments link from SCRUM-534,
+  remove), unchanged; the profile keeps it too and links to the hub for guardians. `Payments/Ward.vue`'s back link still
+  goes to the profile.
+- **Profile anchors.** A "Jump to" nav of pills, one per card actually shown, each card `id="profile-section-<key>"`
+  with `scroll-mt-4`. The guided tour's own anchor divs were left alone.
+
+## SCRUM-526 (UI-17) -- admin organisation page and rejection reasons (2026-12-13)
+
+- **Who may see and decide.** Every platform administrator (normal or super), the same rule the queue already uses for
+  organisation verification. Checked by the `admin` route middleware, the controller, and inside the actions
+  (`EnsureCanReviewOrganizationsAction`) -- this codebase has no Policies, so authorization stays in actions.
+- **Verification decided on the page, through the existing endpoint.** Approve/Reject on the organisation's page post to
+  `requests.respond`, so `EnsureUserCanRespondToRequestAction`, the reason check and the lock-and-recheck all apply
+  unchanged; no second decision route. On the organisation-verification request card, an administrator now gets
+  **Review organisation** (a link) instead of accept/reject, so nobody decides without seeing the legal details.
+- **Reasons are the SCRUM-513 mechanism.** The two verification types joined `Request::REJECTION_REASON_REQUIRED`, so
+  the reason is required, validated (string, trimmed, max 1000), stored as `data.rejectionReason`, shown through the
+  resources' existing `rejectionReason`, and cleared on account anonymisation -- no new column, no migration. The
+  per-type actions also re-check it under their lock (like the refund action), since they can be called on their own.
+  `OrganizationRequestResource` gained the same `rejectionReason` field `RequestResource` has (it lacked it, so an
+  organisation member/counsellor application's reason wasn't in that resource either).
+- **Who is told.** The counsellor (their counsellor profile is the notifiable, like the revoke notice); for an
+  organisation, every owner and admin (any of them may act on it). Two new always-sent notifications (verification
+  notices are never switchable), in-app and by email with `MailText::inline` on the reason; the administrator's name is
+  never in them. Sent best-effort, after commit.
+- **Badge.** The People > Organisations sidebar item reuses the cached `organizationVerifications` admin count through
+  the existing `/administrator/badges` route (`useAdminBadges`), so no `AuthenticatedLayout` change was needed.
+- **The page shows the people who run it narrowly** (name, username, role -- `NarrowUserProjection`), and the
+  organisation's own contact email/phone (an organisation's details, which the admin needs to verify it).
+- **Left out:** asking again after a rejection (no path existed before either; the email says to contact the team);
+  notifying on approval (unchanged behaviour).
+
+## SCRUM-527 (UI-18) -- admin consistency (2026-12-13)
+
+- **One `<h1>` per admin page**, kept by a Pest test that scans `resources/js/Pages/Admin/**/*.vue` (so a new admin page
+  without one fails CI). The existing visual heading style was kept; only the element changed (a `div` -> `h1`).
+  Payouts got a heading and intro, "Trigger a payout" and "Payout history" became sentence case `h2`s.
+- **Spelling and case: user-facing admin text only.** "Organization" -> "Organisation" in the admin pages' visible
+  text, captions and titles ("Organisation billing", "Refund requests"); route names, props, component and file names
+  keep their identifiers. Server-side refusal messages that say "organization" were left (they're shared outside admin).
+- **Platform settings page** (`/administrator/platform-settings`, Money > Platform settings): the fee and minimum
+  payouts **moved** there (not copied); Payouts no longer receives `settings`. Saved through the same two routes and
+  `UpdateSettingAction`'s super-admin check; the page shows them read-only (disabled inputs, a note) to a normal
+  administrator rather than offering a save that is refused. Every input has its own label (`Minimum payout (GHS)`...)
+  and the fee a hint via `aria-describedby`. Commission-free periods stayed on Payouts (out of the ticket's scope; they
+  are a list with their own actions, not a setting).
+- **Pagination.** `<nav aria-label>` with a list, `aria-current="page"`, 44px targets, and no `v-html`: the paginator's
+  links go through `Support/pagination.js`, which tells "previous"/"next" apart by position (Laravel always puts them
+  first/last) and names them in the reader's language (`ui.pagination.*`), and decodes any other label as text. An
+  optional `label` names the landmark where a page has more than one list.
+- **Users and How-tos.** Users keeps its JSON list (its rows are edited in place by several dialogs) but pages with
+  `Pagination` (one page at a time, the page number read from the link and fetched with the page's own search) instead
+  of "get more". How-tos became server-paged and searched like Therapies (`GetHowTosForAdminAction`, `?search=` on
+  name or page, `?page=`), a table with edit/delete in each row (`AdminHowToRow`); the legacy checkbox filters and the
+  card components (`AdminHowTosComponent`, `AdminHowToComponent`, used only there) were removed. The public
+  `api.how-tos` endpoint the help dialog uses is unchanged.
+- **Organisation billing busy state** is per row (`retry-<id>` / `lift-<id>`), through the router instead of two forms
+  shared by every row.
+
+## SCRUM-523 (UI-14) -- become-a-counsellor steps and chips (2026-12-13)
+
+- **Always visible, not a disclosure.** Each step's explanation is one short sentence, so `CounsellorCreationSteps`
+  shows it under the step name all the time instead of behind a toggle. That works on phones and by keyboard with no
+  extra control. The steps are now an `<ol>`; the current step has `aria-current="step"`, and steps already reached
+  carry a screen-reader-only "(reached)" (`counsellors.steps.reached`) so the green colour isn't the only signal. The
+  old double-click hint line (`counsellors.steps.hint`) is gone.
+- **Colours.** Step labels use `text-green-800` (reached) and `text-gray-700` (not yet), both AA on white; the dots and
+  the connecting line are decorative (`aria-hidden`).
+- **Chips.** `BecomeCounsellorButton`'s Verified/Certified chips keep the pointer (`cursor-default`) and use white text
+  on the -700 background (the old -200 text was borderline). The same `cursor-none` was on the account-status chip of
+  the counsellor profile (`Profile/Counsellor/Show.vue`), whose -300/-700 pairs were under AA; it now uses -100
+  backgrounds with -800 text and `cursor-default`. That one-line change is outside the two files the ticket named but
+  is the same bug.
+
+## SCRUM-528 (UI-19) -- public pages, auth headings, leftovers (2026-12-13)
+
+- **Public therapies errors.** A failed fetch now shows a red notice (`role="alert"`) with a Retry button
+  (`SecondaryButton`) that asks for the same page again; the empty message shows only after a successful fetch with
+  no results. Skeletons show only on the first load; "Load more" is a `SecondaryButton` with its busy spinner, and the
+  cards already shown stay put. Loading is announced through a `role="status"` region. The skeleton pulse is
+  `motion-safe:` only.
+- **About motion.** The five endless animations (bounce on the scroll arrow, float/pulse/bounce/spin on the faint
+  background shapes) are removed outright, not just gated. The one-time entrance animations stay, but their keyframes
+  and the "hidden until the delay ends" opacity now live inside `@media (prefers-reduced-motion: no-preference)`, so
+  with reduced motion the content is simply shown (putting only the animation in the query would have left the
+  delayed blocks at opacity 0). The logo's hover zoom and the cards' shadow transition are `motion-safe:`.
+- **Auth headings.** Each of the six pages has its own `<h1>` in the page (same `text-lg font-medium` style the
+  2FA/email-change pages already use), worded from its existing `auth_pages.*.title` key -- no new strings. Not a
+  GuestLayout prop, to match those existing pages.
+- **GuestLayout footer.** Home, About and Privacy links plus the copyright line, reusing the `layout.footer.*` keys.
+  All text is gray-600 on the gray-100 page (gray-500 would miss AA there).
+- **Login actions.** The row is `flex-wrap` with gaps; the two links share a line and the button is full width on
+  phones, auto width from `sm`.
+- **Leftovers.** `Pages/Welcome.vue` and the commented-out `/` route that rendered it are deleted, as is the public
+  `/testing` closure. Nothing else referenced either (searched PHP, Vue, JS and tests). Pest checks `/testing` is a
+  404 signed in and out.
+- **Guest home.** A `Card` above the sections, signed-out only, with `<h1>` "A safe place to talk." and one line from
+  the intro video (`marketing/social/posts/001-intro.yml`): "TalkTherapy connects you with verified counsellors. Every
+  counsellor is checked before they can take you on." The video's longer feature list was left out to keep it to a
+  short line. New keys under `guest.home.*`. The section titles everyone sees (Public Therapies, Public Group
+  Therapies, Posts, and the "View All" links) use `t()`. The signed-in-only sections, the empty/loading lines and the
+  page `<Head>` title were left alone for SCRUM-525 and the logged-in tickets.
+
+## SCRUM-508 wave 3 -- review fixes on the integration branch (2026-12-13)
+- **"Verify counsellor account" (become-counsellor step 1)** pointed at the public profile, which since SCRUM-522 has no verify form (a merge of 522 and 523). It now opens `counsellor.settings?verify=1#verification`, like the dashboard.
+- **My sessions and the strict payment gate** (security review): a therapy or group whose page the strict gate keeps closed to the client keeps its sessions' names closed too. The row stays (its time, and "Open" leads to the page that asks for payment), but the name reads "Session (payment needed to see the details)" and the row carries `paymentLocked`. Same check as the page load (`EnsureStrictPaymentGateSatisfiedAction`, the whole-therapy case).
+- **Counsellor rejection email** links to the settings page's verify form (like the other three verification emails) and says "counsellor settings".
+- **Rejecting a counsellor's verification** now waits for the server: a refusal (reason too long, answered in another tab) keeps the dialog open with the typed reason and the error, and the accept/reject buttons usable. `VerificationRequestModal` takes a `respondWith` function instead of emitting.
+- **The contact-email verification link** returns to the settings page (`#profile`), where those controls now are; the page shows an error flashed on arrival.
+- Smaller: one `localDayKey` (`Support/days.js`) for the calendar agenda and My sessions; the settings page loads the counsellor's pricings, cases, languages, religions and profession in one go; `counsellor.settings` is throttled like its neighbours.
+- **Left for later** (follow-ups, not bugs): one shared admin check for the three admin controllers that each have their own; a "My wards" menu entry for someone who isn't a guardian yet but has a request waiting (the hub already shows it; the menu doesn't offer it); one jump-menu component for the settings and profile pages; `calendarEventTarget` folded into `todaySessionTarget`. The format copies and the account-menu casing go into SCRUM-525.
+
+## SCRUM-525 (UI-16) -- wording and translation pass (2026-12-13)
+
+- **Empty-state next steps match today's permissions.** On the therapy page the empty Sessions, Topics and Discussions cards offer only what the header already offers the viewer (`emptyListActions` reads `therapyActions`). Topics have no create form outside the chat, so their next step is *Open chat*. The Home and Therapies "start" buttons reuse `CreateTherapyButton`, which gained optional `kind` and `label` props to open one form directly. The button shows for any signed-in person, as the nav's does. Counsellors are pointed at public therapies (where they offer help), guardians at `/guardian/wards`, and guests at registration.
+- **New lang groups instead of growing `therapy.php` further.** The new groups are `home`, `therapies`, `discussions`, `sessions`, `therapy_forms`, `preferences` and `journal`. `therapy.php` got one appended block (head/links/assistance/session_dialog/session_actions/end_dialog/alerts). The urgent help chat went into `safety.chat.*`, because safety wording has to live there for the review gate. The "My sessions" next-step key is `therapies.go_to_yours`, not in `my_sessions.php`, because the lead was editing that file in parallel.
+- **`therapyFormError` returns a code.** The two forms turn the code into words, so the Support stays free of English and of Vue. Its node tests now assert the codes. The rewording also fixes the old wording's "FREE payment types requires…".
+- **Session status chips are worded from a literal map** (`sessions.status.*`). An unknown status falls back to the old lower-cased enum text. `IN_SESSION_CONFIRMATION` / `HELD_CONFIRMATION` read "Waiting to start" / "Waiting to end".
+- **Sentence case.** Changed in the files touched here, plus the shared `layout.php` (nav, footer, Contact us, email notice; the coordinator asked for the account menu) and `ui.php` labels. The `become_counsellor` block was left alone because the lead is changing it. Buttons still render uppercase through `BaseButton`'s style; the source text is sentence case for screen readers and translators. "Start session for you" became "Start session" in `therapy.status_bar.*` too, so the bar and the dialog agree.
+- **Money and dates.** The new `formatMoneyOrDash` keeps the replaced pages' `--` for a missing amount or currency, and every replaced caller passes minor units. A pricing's major-unit `amount` (counsellor profile) is not routed through it; a node test shows why (`formatMoney(50)` would read `GHS 0.50`). Admin pages import the pure helpers with no language, so they stay English. Signed-in pages use `useFormat()`. `Admin/Overview.vue`'s currency-less `money()` was left alone (different output, admin only).
+- **console.log.** Each `console.log(err)` became `console.error(err)`; every other `console.log` (responses, debug values) was deleted. In `BecomeCounsellorButton.vue` this is two lines far from the verify link the lead is changing.
+- **Not translated here:** `useScheduleTimes`' time errors, `usePayment`'s status labels, `Support/formSubmit`'s shared `VALIDATION_ALERT` (the touched forms use their own key now), and components outside the ticket's list (DiscussionModal, TherapyComponent, MessageBadge, TherapyInformation's other text…). Their typos were fixed in English only.
+
+## SCRUM-508 wave 3 -- browser QA findings (2026-12-13)
+- **The home page now says why someone was sent there.** Several pages send a person home with a reason (`withErrors(['alert' => ...])`): "Only adults can be guardians" (SCRUM-524), not a counsellor (dashboard), a help chat that's gone, organisation pages. Home never showed it, so the person just landed there. Home now shows that reason as an alert. This was already the case before wave 3; the guardian hub made it visible.
+- **Left as found:** the calendar's status colours (white text on yellow) are unchanged and low-contrast; the therapy chat's side panel ("create topic", "no topics", "session notes", "show") is still lowercase English (TherapyChat's sub-components weren't in SCRUM-525's list); `/public-therapies` has no `<h1>`. Follow-ups, not blockers.

@@ -11,9 +11,9 @@ import { computed, ref } from 'vue'
 
 const props = defineProps({
     request: { type: Object, required: true },
+    // Passed through to VerificationRequestModal: resolves with nothing on success, or the failure's message.
+    respondWith: { type: Function, required: true },
 })
-
-const emits = defineEmits(['onResponse'])
 
 const view = ref(false)
 const who = computed(() => props.request.counsellor.username ? `@${props.request.counsellor.username}` : props.request.counsellor.name)
@@ -52,6 +52,6 @@ const status = computed(() => ({
         :show="view"
         :request="request"
         @close="() => view = false"
-        @on-response="(response) => emits('onResponse', response)"
+        :respond-with="respondWith"
     />
 </template>

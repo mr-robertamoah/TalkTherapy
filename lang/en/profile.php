@@ -121,6 +121,15 @@ return [
             'close_account' => 'close your account',
         ],
     ],
+    // SCRUM-516 follow-up: the Preferences page's "Chat" section -- what Enter does in the chat message box.
+    'chat_preferences' => [
+        'title' => 'Chat',
+        'about' => 'Choose what the Enter key does when you write a message.',
+        'legend' => 'When I press Enter in the message box',
+        'send' => 'Enter sends, Shift+Enter adds a new line',
+        'newline' => 'Enter adds a new line',
+        'newline_help' => 'Send with the Send button, or Ctrl+Enter (Cmd+Enter on a Mac).',
+    ],
     // The page itself (Profile/Show.vue) and its small link cards.
     'page' => [
         'title' => 'Profile',
@@ -140,6 +149,28 @@ return [
             'title' => 'What we hold about you',
             'intro' => 'See the information TalkTherapy keeps about you, why, for how long, and who can see it.',
             'link' => 'What we hold about you',
+        ],
+        // SCRUM-524: the guardianship card's link to the guardian hub.
+        'guardian_hub' => 'Open My wards',
+        // SCRUM-524: the jump-to-section menu, one short name per card.
+        'sections' => [
+            'label' => 'Profile sections',
+            'title' => 'Jump to',
+            'therapies' => 'Therapies',
+            'guardianship' => 'Guardianship',
+            'testimonial' => 'Testimonial',
+            'info' => 'Profile information',
+            'age' => 'Age verification',
+            'language' => 'Language',
+            'preferences' => 'Preferences',
+            'password' => 'Password',
+            'google' => 'Google sign-in',
+            'two_factor' => 'Two-factor sign-in',
+            'notifications' => 'Notifications',
+            'counsellor' => 'Counsellor',
+            'journal' => 'Journal',
+            'your_data' => 'Your data',
+            'account' => 'Delete account',
         ],
     ],
     'avatar' => [

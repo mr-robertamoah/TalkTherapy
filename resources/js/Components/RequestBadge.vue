@@ -1,5 +1,5 @@
 <script setup>
-import { usePage, router } from '@inertiajs/vue3';
+import { Link, usePage, router } from '@inertiajs/vue3';
 import { computed, ref, watchEffect } from 'vue';
 import PrimaryButton from './PrimaryButton.vue';
 import DangerButton from './DangerButton.vue';
@@ -373,7 +373,7 @@ async function clickedResponse(response, extra = {}, inDialog = false) {
             message: t('requests.badge.responded')
         })
     } catch (err) {
-        console.log(err)
+        console.error(err)
 
         // SCRUM-387 (QA): a refusal (422) says why, for every type -- requests.respond's failure
         // shape uses an "error" key (RequestController::respond()).
@@ -462,6 +462,14 @@ async function clickedResponse(response, extra = {}, inDialog = false) {
             @cancel="approving = false"
             @submit="(terms) => clickedResponse('accepted', terms)"
         />
+
+        <!-- SCRUM-526: an organisation's verification is decided on its own admin page (legal name, registration number). -->
+        <div v-else-if="computedCanRespond && request.type == RequestTypeEnum.organization && request.from?.id" class="flex justify-end mt-3">
+            <Link
+                :href="route('administrator.organizations.show', { organization: request.from.id })"
+                class="inline-flex items-center min-h-[44px] px-4 rounded-md bg-gray-800 text-white text-xs font-semibold uppercase tracking-widest hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+            >{{ t('requests.badge.review_organization') }}</Link>
+        </div>
 
         <div v-else-if="computedCanRespond" class="flex justify-end gap-2 mt-3">
             <PrimaryButton :disabled="responding" @click="clickedAccept">{{ t('requests.badge.accept') }}</PrimaryButton>

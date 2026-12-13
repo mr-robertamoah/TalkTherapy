@@ -25,12 +25,12 @@ const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = u
 const { bindConnectionStatus, unbindConnectionStatus } = useConnectionStatus({
   onDisconnected: () =>
     setFailedAlertData({
-      message: "Connection lost. Trying to reconnect...",
+      message: t("discussions.chat.connection_lost"),
       time: 6000,
     }),
   onReconnected: () =>
     setSuccessAlertData({
-      message: "Connection restored.",
+      message: t("discussions.chat.connection_restored"),
       time: 3000,
     }),
 });
@@ -151,7 +151,6 @@ function listenToMessages() {
 
   discussionChannel = acquireChannel(`discussions.${props.discussion.id}`, { presence: true });
   discussionChannel.listen(".message.created", (data) => {
-    console.log(data, "message created");
     if (data.message?.fromUserId == userId) return;
 
     enqueueMessage(data.message, addNewMessage);
@@ -172,7 +171,6 @@ async function getDiscussionMessages() {
       })
     )
     .then((res) => {
-      console.log(res);
 
       if (discussionMessages.value.page == 1) discussionMessages.value.data = [];
 
@@ -189,7 +187,7 @@ async function getDiscussionMessages() {
       updateDiscussionMessagesPage(res);
     })
     .catch((err) => {
-      console.log(err);
+      console.error(err);
 
       if (err?.response?.message) {
         setFailedAlertData({
@@ -200,7 +198,7 @@ async function getDiscussionMessages() {
       }
 
       setFailedAlertData({
-        message: `Failed to get messages for the discussion. Please try again shortly.`,
+        message: t("discussions.chat.load_failed"),
         time: 5000,
       });
 
@@ -222,7 +220,6 @@ async function getDiscussionCounsellors() {
       })
     )
     .then((res) => {
-      console.log(res);
 
       if (discussionCounsellors.value.page == 1) discussionCounsellors.value.data = [];
 
@@ -234,7 +231,7 @@ async function getDiscussionCounsellors() {
       updatePage(res, discussionCounsellors);
     })
     .catch((err) => {
-      console.log(err);
+      console.error(err);
       goToLogin(err);
     });
 }
@@ -285,17 +282,17 @@ function addNewMessage(newMessage) {
 </script>
 
 <template>
-  <Head :title="`${discussion?.name ?? 'Discussion'} - Chat`" />
+  <Head :title="discussion?.name ? t('discussions.chat.head', { name: discussion.name }) : t('discussions.chat.untitled')" />
 
   <!-- SCRUM-516: the screen's height -- header, status bar, the messages (the one thing that scrolls), the message box. -->
   <AuthenticatedLayout fill>
     <template #header>
       <div class="flex justify-between items-center gap-3 w-full">
-        <h2 class="min-w-0 truncate font-semibold text-lg sm:text-xl text-gray-800 leading-tight capitalize">
-          {{ discussion?.name }} chat
+        <h2 class="min-w-0 truncate font-semibold text-lg sm:text-xl text-gray-800 leading-tight">
+          {{ t('discussions.chat.heading', { name: discussion?.name ?? '' }) }}
         </h2>
         <Link :href="computedBackHref" class="shrink-0 text-sm text-gray-600 hover:underline">
-          back to therapy
+          {{ t('discussions.chat.back') }}
         </Link>
       </div>
     </template>
@@ -316,7 +313,7 @@ function addNewMessage(newMessage) {
             "
             class="absolute top-1 left-1/2 -translate-x-1/2 z-10 text-sm text-gray-600"
           >
-            no more messages
+            {{ t('discussions.chat.no_more') }}
           </div>
           <div v-if="!getting.show && discussionMessages.page > 1" class="w-full">
             <button
@@ -349,7 +346,7 @@ function addNewMessage(newMessage) {
             v-else
             class="text-gray-600 text-sm font-bold w-full flex-1 py-8 flex justify-center items-center my-auto"
           >
-            no discussion messages
+            {{ computedCanSendMessage ? t('discussions.chat.empty') : t('discussions.chat.empty_read_only') }}
           </div>
         </div>
       </div>

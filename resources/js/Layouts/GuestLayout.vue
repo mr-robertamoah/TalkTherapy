@@ -2,6 +2,9 @@
 import ApplicationLogo from '@/Components/ApplicationLogo.vue';
 import { Link } from '@inertiajs/vue3';
 import LocaleOfferBar from '@/Components/LocaleOfferBar.vue';
+import { t } from '@/Support/i18n';
+
+const year = new Date().getFullYear();
 </script>
 
 <template>
@@ -23,5 +26,16 @@ import LocaleOfferBar from '@/Components/LocaleOfferBar.vue';
                 <slot />
             </div>
         </main>
+        <!-- SCRUM-528: a small footer so the Privacy page is reachable before signing in or up. -->
+        <footer class="px-4 py-6 text-center text-sm text-gray-600">
+            <nav :aria-label="t('layout.footer.quick_links')">
+                <ul class="flex flex-wrap justify-center gap-x-6 gap-y-2">
+                    <li><Link href="/" class="underline hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500">{{ t('layout.footer.home') }}</Link></li>
+                    <li><Link :href="route('about')" class="underline hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500">{{ t('layout.footer.about') }}</Link></li>
+                    <li><Link :href="route('privacy')" class="underline hover:text-gray-900 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500">{{ t('layout.footer.privacy') }}</Link></li>
+                </ul>
+            </nav>
+            <p class="mt-3 text-xs">{{ t('layout.footer.copyright', { year }) }}</p>
+        </footer>
     </div>
 </template>

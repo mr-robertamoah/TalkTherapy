@@ -36,13 +36,13 @@ function icfSuspendAsCounsellor(User $user): void
 
 // --- CounsellorController --------------------------------------------------------------------
 
-test('verifyEmail redirects to the profile with the failure under the alert error key', function () {
+test('verifyEmail redirects to the settings page with the failure under the alert error key', function () {
     $url = URL::temporarySignedRoute('counsellor.verification.verify', now()->addMinutes(10), [
         'counsellorId' => 999999, 'hash' => sha1('nobody@example.com'),
     ]);
 
     $this->get($url)
-        ->assertRedirect(route('counsellor.show', ['counsellorId' => 999999]))
+        ->assertRedirect(route('counsellor.settings', ['counsellorId' => 999999]).'#profile')
         ->assertSessionHasErrors(['alert' => 'No counsellor was found.']);
 });
 

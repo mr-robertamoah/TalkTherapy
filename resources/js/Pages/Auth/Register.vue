@@ -35,6 +35,9 @@ const submit = () => {
     <GuestLayout>
         <Head :title="t('auth_pages.register.title')" />
 
+        <!-- SCRUM-528: every auth page names itself in a level-one heading. -->
+        <h1 class="mb-4 text-lg font-medium text-gray-900">{{ t('auth_pages.register.title') }}</h1>
+
         <template v-if="googleSignIn">
             <GoogleSignInButton :href="route('auth.google.redirect')" />
             <OrDivider />

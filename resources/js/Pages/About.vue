@@ -48,7 +48,7 @@ async function getStats() {
             stats.therapies = res.data.stats.therapies
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             
         })
 }
@@ -91,7 +91,7 @@ async function getStats() {
                     </div>
                     
                     <div class="animate-bounce-in animation-delay-600">
-                        <svg class="w-8 h-8 mx-auto text-gray-400 animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg class="w-8 h-8 mx-auto text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path>
                         </svg>
                         <p class="text-sm text-gray-500 mt-2">{{ t('guest.about.hero.scroll') }}</p>
@@ -103,7 +103,7 @@ async function getStats() {
         <div class="py-16 bg-white">
             <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
                 <div class="animate-fade-in">
-                    <ApplicationLogo class="w-32 h-32 md:w-48 md:h-48 mx-auto mb-8 transform hover:scale-105 transition-transform duration-300"/>
+                    <ApplicationLogo class="w-32 h-32 md:w-48 md:h-48 mx-auto mb-8 motion-safe:transition-transform motion-safe:duration-300 motion-safe:hover:scale-105"/>
                     <div class="w-16 h-1 bg-gray-300 mx-auto"></div>
                 </div>
             </div>
@@ -114,7 +114,7 @@ async function getStats() {
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-16">
                     <!-- Mission -->
                     <div class="animate-fade-in-left">
-                        <div class="bg-white p-8 rounded-2xl shadow-lg hover:shadow-xl transition-shadow duration-300">
+                        <div class="bg-white p-8 rounded-2xl shadow-lg hover:shadow-xl motion-safe:transition-shadow motion-safe:duration-300">
                             <div class="flex items-center mb-6">
                                 <div class="w-3 h-12 bg-gray-600 rounded-full mr-4"></div>
                                 <h3 class="text-3xl font-bold text-gray-800">{{ t('guest.about.mission.title') }}</h3>
@@ -135,7 +135,7 @@ async function getStats() {
                     
                     <!-- Vision -->
                     <div class="animate-fade-in-right">
-                        <div class="bg-white p-8 rounded-2xl shadow-lg hover:shadow-xl transition-shadow duration-300">
+                        <div class="bg-white p-8 rounded-2xl shadow-lg hover:shadow-xl motion-safe:transition-shadow motion-safe:duration-300">
                             <div class="flex items-center mb-6">
                                 <div class="w-3 h-12 bg-gray-600 rounded-full mr-4"></div>
                                 <h3 class="text-3xl font-bold text-gray-800">{{ t('guest.about.vision.title') }}</h3>
@@ -169,7 +169,7 @@ async function getStats() {
 
                     <div class="mt-10 mb-5 flex flex-col justify-center items-start w-[90%] sm:w-[80%] mx-auto relative">
                         <!-- Floating SVG Shape -->
-                        <div class="absolute -top-8 -right-8 opacity-10 animate-float">
+                        <div class="absolute -top-8 -right-8 opacity-10">
                             <svg width="80" height="80" viewBox="0 0 100 100" class="text-blue-300">
                                 <circle cx="50" cy="50" r="40" fill="currentColor" />
                             </svg>
@@ -195,7 +195,7 @@ async function getStats() {
 
                     <div class="mt-10 mb-5 flex flex-col justify-center items-start w-[90%] sm:w-[80%] mx-auto relative">
                         <!-- Floating SVG Shape -->
-                        <div class="absolute -top-6 -left-6 opacity-10 animate-pulse">
+                        <div class="absolute -top-6 -left-6 opacity-10">
                             <svg width="60" height="60" viewBox="0 0 100 100" class="text-violet-300">
                                 <polygon points="50,10 90,90 10,90" fill="currentColor" />
                             </svg>
@@ -220,7 +220,7 @@ async function getStats() {
             <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
                 <div class="overflow-hidden min-h-[20vh] p-4 flex flex-col justify-center items-start mx-auto w-[90%] sm:w-[80%] relative">
                     <!-- Floating SVG Shape -->
-                    <div class="absolute -top-4 -right-4 opacity-10 animate-bounce">
+                    <div class="absolute -top-4 -right-4 opacity-10">
                         <svg width="50" height="50" viewBox="0 0 100 100" class="text-gray-300">
                             <rect x="25" y="25" width="50" height="50" fill="currentColor" transform="rotate(45 50 50)" />
                         </svg>
@@ -267,7 +267,7 @@ async function getStats() {
             <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
                 <div class="overflow-hidden min-h-[20vh] p-4 flex flex-col justify-center items-start mx-auto w-[90%] sm:w-[80%] relative">
                     <!-- Floating SVG Shape -->
-                    <div class="absolute -bottom-4 -left-4 opacity-10 animate-spin-slow">
+                    <div class="absolute -bottom-4 -left-4 opacity-10">
                         <svg width="60" height="60" viewBox="0 0 100 100" class="text-blue-200">
                             <path d="M50,10 L90,50 L50,90 L10,50 Z" fill="currentColor" />
                         </svg>
@@ -401,132 +401,50 @@ async function getStats() {
     </AuthenticatedLayout>
 </template>
 <style scoped>
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(30px);
+/* SCRUM-528: only the one-time entrance animations are left (the endless bounce, pulse, float and spin are gone), and
+   they run only for people who haven't asked their system for reduced motion -- everyone else sees the page still. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(30px); }
+    to { opacity: 1; transform: translateY(0); }
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
 
-@keyframes fadeInLeft {
-  from {
-    opacity: 0;
-    transform: translateX(-30px);
+  @keyframes fadeInLeft {
+    from { opacity: 0; transform: translateX(-30px); }
+    to { opacity: 1; transform: translateX(0); }
   }
-  to {
-    opacity: 1;
-    transform: translateX(0);
+
+  @keyframes fadeInRight {
+    from { opacity: 0; transform: translateX(30px); }
+    to { opacity: 1; transform: translateX(0); }
   }
-}
 
-@keyframes fadeInRight {
-  from {
-    opacity: 0;
-    transform: translateX(30px);
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
   }
-  to {
-    opacity: 1;
-    transform: translateX(0);
+
+  @keyframes scaleIn {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
   }
-}
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
+  @keyframes bounceIn {
+    0% { opacity: 0; transform: scale(0.3); }
+    50% { opacity: 1; transform: scale(1.05); }
+    70% { transform: scale(0.9); }
+    100% { opacity: 1; transform: scale(1); }
   }
-  to {
-    opacity: 1;
-  }
-}
 
-@keyframes scaleIn {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
+  .animate-fade-in-up { animation: fadeInUp 0.8s ease-out forwards; }
+  .animate-fade-in-left { animation: fadeInLeft 0.8s ease-out forwards; }
+  .animate-fade-in-right { animation: fadeInRight 0.8s ease-out forwards; }
+  .animate-fade-in { animation: fadeIn 0.8s ease-out forwards; }
+  .animate-scale-in { animation: scaleIn 0.8s ease-out forwards; }
+  .animate-bounce-in { animation: bounceIn 1s ease-out forwards; }
 
-@keyframes bounceIn {
-  0% {
-    opacity: 0;
-    transform: scale(0.3);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.05);
-  }
-  70% {
-    transform: scale(0.9);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-.animate-fade-in-up {
-  animation: fadeInUp 0.8s ease-out forwards;
-}
-
-.animate-fade-in-left {
-  animation: fadeInLeft 0.8s ease-out forwards;
-}
-
-.animate-fade-in-right {
-  animation: fadeInRight 0.8s ease-out forwards;
-}
-
-.animate-fade-in {
-  animation: fadeIn 0.8s ease-out forwards;
-}
-
-.animate-scale-in {
-  animation: scaleIn 0.8s ease-out forwards;
-}
-
-.animate-bounce-in {
-  animation: bounceIn 1s ease-out forwards;
-}
-
-.animation-delay-300 {
-  animation-delay: 0.3s;
-  opacity: 0;
-}
-
-.animation-delay-600 {
-  animation-delay: 0.6s;
-  opacity: 0;
-}
-
-@keyframes float {
-  0%, 100% {
-    transform: translateY(0px);
-  }
-  50% {
-    transform: translateY(-10px);
-  }
-}
-
-@keyframes spin-slow {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.animate-float {
-  animation: float 3s ease-in-out infinite;
-}
-
-.animate-spin-slow {
-  animation: spin-slow 8s linear infinite;
+  /* Hidden until their delayed animation starts -- inside the query, so with reduced motion they're simply shown. */
+  .animation-delay-300 { animation-delay: 0.3s; opacity: 0; }
+  .animation-delay-600 { animation-delay: 0.6s; opacity: 0; }
 }
 </style>

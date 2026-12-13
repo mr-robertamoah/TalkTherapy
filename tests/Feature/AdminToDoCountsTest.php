@@ -257,7 +257,7 @@ test('the counts are cached for a minute, and answering a request clears them', 
     expect(GetAdminToDoCountsAction::new()->counts($admin)['reports'])->toBe(3);
 
     expect(GetAdminToDoCountsAction::new()->counts($admin)['organizationVerifications'])->toBe(1);
-    $this->actingAs($admin)->postJson(route('requests.respond', ['requestId' => $rows['organization']->id]), ['response' => 'rejected'])->assertSuccessful();
+    $this->actingAs($admin)->postJson(route('requests.respond', ['requestId' => $rows['organization']->id]), ['response' => 'rejected', 'reason' => 'Not found in the registry.'])->assertSuccessful();
     expect(GetAdminToDoCountsAction::new()->counts($admin)['organizationVerifications'])->toBe(0);
 
     // The super admin's own cached split goes too.
@@ -277,8 +277,9 @@ test('the overview lists the to-do items with links, and the badges are the chea
             $items = collect($items)->keyBy('key');
 
             return $items['organizationVerifications']['count'] === 1
-                && $items['organizationVerifications']['route'] === 'administrator.requests'
-                && $items['organizationVerifications']['params'] === ['type' => RequestTypeEnum::organization->value]
+                // SCRUM-526: decided on the organisation pages.
+                && $items['organizationVerifications']['route'] === 'administrator.organizations'
+                && $items['organizationVerifications']['params'] === []
                 && $items['reports']['count'] === 2
                 && $items->has('pausedMinors')
                 && ! $items->has('failedJobs')
@@ -354,7 +355,7 @@ test('a cache failure while clearing the counts doesn\'t fail the answer', funct
 
     Cache::partialMock()->shouldReceive('forever')->andThrow(new RuntimeException('cache down'));
 
-    $this->actingAs($admin)->postJson(route('requests.respond', ['requestId' => $rows['organization']->id]), ['response' => 'rejected'])->assertSuccessful();
+    $this->actingAs($admin)->postJson(route('requests.respond', ['requestId' => $rows['organization']->id]), ['response' => 'rejected', 'reason' => 'Not found in the registry.'])->assertSuccessful();
 
     expect($rows['organization']->refresh()->status)->toBe(RequestStatusEnum::rejected->value);
 });
@@ -367,7 +368,7 @@ test('the paused-minors count is kept apart from the generation an answer moves 
     GetAdminToDoCountsAction::new()->counts($admin, overview: true);
     expect(Cache::has('admin-todo:paused-minors'))->toBeTrue();
 
-    $this->actingAs($admin)->postJson(route('requests.respond', ['requestId' => $rows['organization']->id]), ['response' => 'rejected'])->assertSuccessful();
+    $this->actingAs($admin)->postJson(route('requests.respond', ['requestId' => $rows['organization']->id]), ['response' => 'rejected', 'reason' => 'Not found in the registry.'])->assertSuccessful();
 
     expect(Cache::has('admin-todo:paused-minors'))->toBeTrue();
 });

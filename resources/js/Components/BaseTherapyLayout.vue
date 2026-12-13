@@ -133,8 +133,12 @@
           :recent-topics="recentTopics"
           :therapy="therapy"
           :therapy-type="therapyType"
+          :empty-actions="emptyActions"
           @on-update="$emit('handle-session-topic-update', $event)"
           @on-delete="$emit('handle-session-topic-delete', $event)"
+          @clicked-create-session="$emit('clicked-create-session')"
+          @clicked-propose-schedule="$emit('clicked-propose-schedule')"
+          @clicked-go-to-chat="$emit('clicked-go-to-chat')"
         />
 
         <!-- Discussions (for counsellors) -->
@@ -144,7 +148,9 @@
           :discussions="discussions"
           :loader="loader"
           :computed-therapy="computedTherapy"
+          :can-create="emptyActions.discussion === 'create_discussion'"
           @get-discussions="$emit('get-discussions', $event)"
+          @clicked-create-discussion="$emit('clicked-create-discussion')"
           @on-update="$emit('handle-discussion-update', $event)"
           @on-delete="$emit('handle-discussion-delete', $event)"
         />
@@ -260,7 +266,7 @@ import useGuidedTours from '@/Composables/useGuidedTours'
 import { computed } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 import { t } from '@/Support/i18n'
-import { therapyState } from '@/Support/therapyActions'
+import { emptyListActions, therapyActions, therapyState } from '@/Support/therapyActions'
 
 const { toDiffForHumans } = useLocalDateTimed()
 const { PAGES } = useGuidedTours()
@@ -312,6 +318,27 @@ const props = defineProps({
 // SCRUM-491 (the user's decision): an administrator who isn't in the therapy gets its actions panel with only
 // "delete" (EnsureCanUpdateTherapyAction lets administrators delete either kind of therapy).
 const computedIsAdminViewer = computed(() => !!usePage().props.auth.user?.isAdmin && !props.computedIsParticipant)
+
+// SCRUM-525: the empty sessions/topics/discussions cards' next step -- the header's own actions (the same gates as
+// TherapyActions.vue), so a card only offers what the header does.
+const emptyActions = computed(() => emptyListActions(therapyActions({
+  therapyType: props.therapyType,
+  therapy: props.computedTherapy,
+  isUser: props.computedIsUser,
+  isCounsellor: props.computedIsCounsellor,
+  isParticipant: props.computedIsParticipant,
+  isAdminViewer: computedIsAdminViewer.value,
+  isInSession: props.computedIsInSession,
+  signedIn: !!usePage().props.auth.user,
+  viewerIsCounsellor: !!usePage().props.auth.user?.counsellor,
+  activeSession: props.activeSession,
+  pendingSessionScheduleProposal: props.pendingSessionScheduleProposal,
+  counsellor: props.counsellor,
+  counsellors: props.counsellors,
+  pendingRequest: props.pendingRequest,
+  pendingMembershipRequest: props.pendingMembershipRequest,
+  linkInvitation: props.linkInvitation,
+})))
 
 // SCRUM-515: the header's status chip (Support/therapyActions.js therapyState): ended, paused (a missing guardian:
 // SCRUM-288), waiting for a counsellor, or active.

@@ -93,3 +93,18 @@ export function therapyState({ therapyType = 'individual', therapy = {}, counsel
 
     return 'active'
 }
+
+// SCRUM-525: what an empty sessions, topics or discussions card offers as its next step -- only what the header already
+// offers this viewer (therapyActions' keys), so an empty list never shows a button its viewer can't use:
+//   session: 'create_session' | 'propose_time' | null, topic: 'open_chat' | null (topics are added in the chat),
+//   discussion: 'create_discussion' | null.
+export function emptyListActions({ primary = [], menu = [] } = {}) {
+    const keys = new Set([...primary, ...menu].map((item) => item.key))
+    const first = (...candidates) => candidates.find((key) => keys.has(key)) ?? null
+
+    return {
+        session: first('create_session', 'propose_time'),
+        topic: first('open_chat'),
+        discussion: first('create_discussion'),
+    }
+}

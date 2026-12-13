@@ -6,6 +6,8 @@ import PrimaryButton from './PrimaryButton.vue';
 import LicenseComponent from './LicenseComponent.vue';
 import Modal from './Modal.vue';
 import FormLoader from './FormLoader.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
+import useConfirm from '@/Composables/useConfirm';
 
 
 const props = defineProps({
@@ -15,10 +17,15 @@ const props = defineProps({
     show: {
         default: false,
         type: Boolean,
-    }
+    },
+    // (response, reason) => Promise resolving with nothing on success, or the failure's message.
+    respondWith: {
+        type: Function,
+        required: true,
+    },
 })
 
-const emits = defineEmits(['close', 'onResponse'])
+const emits = defineEmits(['close'])
 
 const responding = ref(false)
 
@@ -41,9 +48,26 @@ function closeModal() {
     emits('close')
 }
 
-function clickedResponse(response) {
+// Waits for the server, so a refused answer leaves the buttons usable (and the reject dialog open, with the reason).
+async function clickedResponse(response, reason = null) {
     responding.value = true
-    emits('onResponse', response)
+    const problem = await props.respondWith(response, reason)
+    if (problem) responding.value = false
+
+    return problem
+}
+
+// SCRUM-526: a rejection needs a reason -- the counsellor is told it, in the app and by email.
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
+
+function clickedReject() {
+    ask({
+        title: 'Reject this verification request?',
+        message: 'The counsellor stays unverified and is told, in the app and by email, with your reason.',
+        confirmLabel: 'reject',
+        reason: 'required',
+        reasonLabel: 'Reason -- the counsellor will see it',
+    }, (reason) => clickedResponse('rejected', reason))
 }
 </script>
 
@@ -102,9 +126,12 @@ function clickedResponse(response) {
             <div class="mt-5 text-gray-600 text-center">Actions</div>
             <div class="mt-2 flex justify-end items-center" v-if="request.status == 'PENDING'">
                 <PrimaryButton :disabled="responding" @click="() => clickedResponse('accepted')">accept</PrimaryButton>
-                <DangerButton :disabled="responding" @click="() => clickedResponse('rejected')" class="ml-2">reject</DangerButton>
+                <DangerButton :disabled="responding" @click="clickedReject" class="ml-2">reject</DangerButton>
             </div>
             <div v-else class="mt-2 text-center text-sm text-gray-600 lowercase">request was {{ request.status }}</div>
+            <div v-if="request.rejectionReason" class="mt-2 text-center text-sm text-gray-700 whitespace-pre-line break-words">Reason: {{ request.rejectionReason }}</div>
         </div>
     </Modal>
+
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 </template>

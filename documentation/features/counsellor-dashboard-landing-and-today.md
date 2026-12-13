@@ -31,7 +31,7 @@
   - **Compensation offers**: an organisation's pending compensation-change proposal or counter-offer addressed to
     them (`Request::scopeAwaitingCounsellor()` now includes that type). It shows as the usual request badge.
   The block's `total` is both; `requestsTotal` and `attendance.total` are the parts.
-- **Earnings "Payouts" link** goes to `/counsellor/{id}#payouts`; the profile's payouts card has `id="payouts"`.
+- **Earnings "Payouts" link** goes to `/counsellor/{id}/settings#payouts` (the counsellor settings page since SCRUM-522; see `counsellor-settings-page.md`).
 
 ## Test data
 

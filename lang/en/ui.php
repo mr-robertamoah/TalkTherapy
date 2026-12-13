@@ -9,10 +9,17 @@ return [
     'close_mark' => 'x',
     // SCRUM-510: the spoken name of a dialog's or alert's close (X) button.
     'close' => 'Close',
+    // SCRUM-527: the shared page links under a long list.
+    'pagination' => [
+        'label' => 'Pages',
+        'previous' => 'Previous',
+        'next' => 'Next',
+        'page' => 'Page :page',
+    ],
     // SCRUM-513: the shared confirmation dialog's own words (callers name the action on the confirm button).
     'confirm' => [
-        'confirm' => 'confirm',
-        'cancel' => 'cancel',
+        'confirm' => 'Confirm',
+        'cancel' => 'Cancel',
         'reason' => 'Reason',
         'reason_optional' => 'Reason (optional)',
         'reason_required' => 'Give a reason to continue.',
@@ -23,39 +30,39 @@ return [
         'delete_comment' => [
             'title' => 'Delete this comment?',
             'message' => "Your comment is removed from the post for everyone. You can't undo this.",
-            'confirm' => 'delete comment',
+            'confirm' => 'Delete comment',
         ],
         'delete_post' => [
             'title' => 'Delete this post?',
             'message' => "The post, and any pictures or files in it, is removed for everyone. You can't undo this.",
-            'confirm' => 'delete post',
+            'confirm' => 'Delete post',
         ],
         'delete_link' => [
             'title' => 'Delete this link?',
             'message' => "The link stops working at once, so no one can use it any more. You can't undo this.",
-            'confirm' => 'delete link',
+            'confirm' => 'Delete link',
         ],
         'delete_message_for_me' => [
             'title' => 'Delete this message for you?',
             'message' => "The message disappears from this chat for you only -- everyone else still sees it. You can't undo this.",
-            'confirm' => 'delete for me',
+            'confirm' => 'Delete for me',
         ],
     ],
     'guided_tours' => [
-        'start' => 'Start Guilded Tour on :page page',
-        'title' => 'Guided Tours',
-        'loading' => 'getting help',
-        'hint' => 'double click/tap a Guided Tour to view steps',
-        'empty' => 'no guided tours',
+        'start' => 'Start the guided tour of the :page page',
+        'title' => 'Guided tours',
+        'loading' => 'Loading help…',
+        'hint' => 'Double-click or double-tap a guided tour to see its steps.',
+        'empty' => 'No guided tours yet.',
         'load_failed' => 'Something unfortunate happened. Please try again in a short while.',
     ],
     // Shown in place of a picture that hasn't been added.
     'avatar_placeholder' => 'avatar',
-    'edit' => 'edit',
+    'edit' => 'Edit',
     'copy_link' => [
-        'copy' => 'copy',
-        'copied' => 'copied',
-        'share' => 'share',
+        'copy' => 'Copy',
+        'copied' => 'Copied',
+        'share' => 'Share',
         'copied_status' => 'Link copied.',
         'copy_failed' => "Couldn't copy -- select the link and copy it yourself.",
     ],
@@ -69,11 +76,11 @@ return [
     // SCRUM-485: the shared image picker (avatars, covers, logos); :label is the caller's name for the image
     // ("avatar", "cover image", "logo"), :size the limit ("5MB").
     'image_upload' => [
-        'add' => 'add :label',
-        'change' => 'change :label',
-        'remove' => 'remove :label',
-        'restore' => 'restore :label',
-        'none' => 'no :label',
+        'add' => 'Add :label',
+        'change' => 'Change :label',
+        'remove' => 'Remove :label',
+        'restore' => 'Restore :label',
+        'none' => 'No :label',
         'wrong_type' => ':label must be a jpg, png, or webp image.',
         'too_big' => ':label must be smaller than :size.',
     ],

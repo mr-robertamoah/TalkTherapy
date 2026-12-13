@@ -60,7 +60,6 @@ let props = defineProps({
 
 function startTour(howTo) {
     if (!howTo) return
-        console.log('here');
         howToTour.value = howTo
     startHowToTour.value = true
 }

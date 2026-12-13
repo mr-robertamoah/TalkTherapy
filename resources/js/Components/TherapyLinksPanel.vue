@@ -4,7 +4,7 @@
     <h4 class="mb-2 text-sm font-semibold text-gray-900">{{ title }}</h4>
     <div class="mb-2 w-full">{{ description }}</div>
 
-    <div v-if="busy" class="text-center text-sm w-full my-4 text-green-700 bg-green-100 rounded">
+    <div v-if="busy" class="text-center text-sm w-full my-4 text-gray-600" role="status">
       {{ busyText }}
     </div>
 
@@ -22,16 +22,15 @@
 
         <button
           type="button"
-          :title="`get more ${emptyLabel}`"
           @click="$emit('more')"
           v-if="links.page"
-          class="cursor-pointer self-start p-2 text-gray-600 font-bold"
+          class="self-start p-2 text-gray-600 hover:text-gray-900"
         >
-          ...
+          {{ t('therapy.links.more') }}
         </button>
       </template>
       <div v-else class="h-10 flex justify-center items-center w-full">
-        no {{ emptyLabel }} as at now.
+        {{ emptyText ?? t('therapy.links.empty') }}
       </div>
     </div>
 
@@ -41,7 +40,7 @@
         class="ms-4"
         :busy="creating"
       >
-        get link
+        {{ t('therapy.links.get') }}
       </PrimaryButton>
     </div>
   </div>
@@ -50,6 +49,7 @@
 <script setup>
 import LinkComponent from '@/Components/LinkComponent.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
+import { t } from '@/Support/i18n'
 
 // SCRUM-383: one invitation-link panel (counsellor links, and a group's member links) -- the list,
 // "more", and "get link". The owner keeps the list (links: { page, data }), fetches and creates, and
@@ -57,7 +57,8 @@ import PrimaryButton from '@/Components/PrimaryButton.vue'
 defineProps({
   title: { type: String, required: true },
   description: { type: String, required: true },
-  emptyLabel: { type: String, default: 'links' },
+  // SCRUM-525: the whole empty-list sentence (the caller's, translated); "No links yet." without it.
+  emptyText: { type: String, default: null },
   links: { default: () => ({ page: 1, data: [] }) },
   busy: { type: Boolean, default: false },
   busyText: { type: String, default: '' },

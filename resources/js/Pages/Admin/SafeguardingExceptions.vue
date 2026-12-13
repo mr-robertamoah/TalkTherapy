@@ -118,7 +118,7 @@ function searchFor(term) {
     <div>
         <div class="my-8 w-full max-w-6xl mx-auto space-y-8 px-4">
             <div>
-                <div class="text-2xl font-bold text-gray-900">Safeguarding exceptions</div>
+                <h1 class="text-2xl font-bold text-gray-900">Safeguarding exceptions</h1>
                 <div class="w-16 h-1 bg-blue-600 mt-2"></div>
                 <div class="mt-2 text-sm text-gray-600">
                     A minor whose account has no guardian has their therapy paused. An exception lets them carry on for up

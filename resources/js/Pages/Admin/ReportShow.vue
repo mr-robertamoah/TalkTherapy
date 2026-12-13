@@ -196,7 +196,7 @@ const visibleConfidentialCount = computed(() =>
             <div>
                 <Link :href="route('administrator.reports')" class="text-sm text-gray-600 hover:underline">&larr; all reports</Link>
                 <div class="mt-2 flex flex-wrap items-center gap-3">
-                    <div class="text-2xl font-bold text-gray-900">Report #{{ report.id }}</div>
+                    <h1 class="text-2xl font-bold text-gray-900">Report #{{ report.id }}</h1>
                     <ReportStatusBadge :status="report.status" />
                 </div>
                 <div class="w-16 h-1 bg-blue-600 mt-2"></div>

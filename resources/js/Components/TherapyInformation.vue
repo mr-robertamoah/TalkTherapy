@@ -215,14 +215,12 @@
             <!-- Invitation links (SCRUM-383): counsellors, and for a group, members -->
             <TherapyLinksPanel
               v-if="shouldShowCounsellorLinks"
-              title="Counsellor links"
-              :description="therapyType === 'group'
-                ? 'Give a link to a counsellor. Once they use it they join this group as one of its counsellors. Each link works once.'
-                : 'A link can be given to any counsellor and once they use the link they will be automatically assigned to this therapy.'"
-              empty-label="counsellor links"
+              :title="t('therapy.links.counsellor_title')"
+              :description="therapyType === 'group' ? t('therapy.links.counsellor_help_group') : t('therapy.links.counsellor_help')"
+              :empty-text="t('therapy.links.counsellor_empty')"
               :links="counsellorLinks"
               :busy="getting.show && ['links counsellor', 'create link counsellor'].includes(getting.type)"
-              :busy-text="getting.type == 'create link counsellor' ? 'creating link' : 'getting counsellor links'"
+              :busy-text="getting.type == 'create link counsellor' ? t('therapy.links.creating') : t('therapy.links.loading')"
               :creating="getting.show && getting.type == 'create link counsellor'"
               @create="$emit('create-link', 'counsellor')"
               @more="$emit('get-links', 'counsellor')"
@@ -232,12 +230,12 @@
 
             <TherapyLinksPanel
               v-if="shouldShowMemberLinks"
-              title="Member links"
-              description="Give a link to someone you want in this group. They join without waiting for your approval once they confirm on the group's page, choosing whether to be anonymous. Each link works once."
-              empty-label="member links"
+              :title="t('therapy.links.member_title')"
+              :description="t('therapy.links.member_help')"
+              :empty-text="t('therapy.links.member_empty')"
               :links="memberLinks"
               :busy="getting.show && ['links member', 'create link member'].includes(getting.type)"
-              :busy-text="getting.type == 'create link member' ? 'creating link' : 'getting member links'"
+              :busy-text="getting.type == 'create link member' ? t('therapy.links.creating') : t('therapy.links.loading')"
               :creating="getting.show && getting.type == 'create link member'"
               @create="$emit('create-link', 'member')"
               @more="$emit('get-links', 'member')"

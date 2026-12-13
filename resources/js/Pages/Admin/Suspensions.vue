@@ -61,7 +61,7 @@ function searchFor(term) {
     <div>
         <div class="my-8 w-full max-w-7xl mx-auto space-y-8 px-4">
             <div>
-                <div class="text-2xl font-bold text-gray-900">Suspensions</div>
+                <h1 class="text-2xl font-bold text-gray-900">Suspensions</h1>
                 <div class="w-16 h-1 bg-blue-600 mt-2"></div>
                 <div class="mt-2 text-sm text-gray-600">
                     People suspended after a report. Appeals waiting for a decision are listed first.

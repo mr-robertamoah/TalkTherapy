@@ -14,8 +14,8 @@ use App\Services\SettingsService;
 
 // TT-7.6d/SCRUM-228: read-only aggregation for the counsellor's own payout screen -- deliberately
 // not itself an Ensure*/authorization action, since it's only ever called for the counsellor's
-// own profile view (gated the same way CounsellorService::getCounsellorData()'s other private
-// data already is, at the controller level).
+// own settings page (CounsellorService::getCounsellorSettingsData(), owner-only since SCRUM-522) and
+// their own dashboard.
 class GetCounsellorPayoutOverviewAction extends Action
 {
     public function execute(Counsellor $counsellor): array

@@ -22,7 +22,11 @@
         <SecondaryButton @click="$emit('get-discussions', computedTherapy)">{{ t('therapy.page.discussions.more') }}</SecondaryButton>
       </div>
     </template>
-    <p v-else class="text-sm text-gray-600">{{ t('therapy.page.discussions.empty') }}</p>
+    <div v-else class="space-y-3 text-sm text-gray-600">
+      <p>{{ t('therapy.page.discussions.empty') }}</p>
+      <!-- SCRUM-525: the next step, when the header offers it to this viewer. -->
+      <SecondaryButton v-if="canCreate" @click="$emit('clicked-create-discussion')">{{ t('therapy.page.actions.create_discussion') }}</SecondaryButton>
+    </div>
   </PageSection>
 </template>
 
@@ -36,7 +40,8 @@ defineProps({
   discussions: { default: () => ({ page: 1, data: [] }) },
   loader: { default: () => ({ show: false, type: '' }) },
   computedTherapy: { default: null },
+  canCreate: { type: Boolean, default: false },
 })
 
-defineEmits(['get-discussions', 'on-update', 'on-delete'])
+defineEmits(['get-discussions', 'on-update', 'on-delete', 'clicked-create-discussion'])
 </script>

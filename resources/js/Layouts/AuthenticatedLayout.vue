@@ -278,6 +278,11 @@ const primaryLinks = computed(() => {
   if (!user) return [];
 
   const links = [{ key: "home", route: "home", label: t("layout.nav.home") }];
+  // SCRUM-524: a client's upcoming sessions -- in the bar for anyone without a counsellor's dashboard and calendar
+  // (everyone has it in the account menu).
+  if (!user.counsellor) {
+    links.push({ key: "my_sessions", route: "sessions.mine", label: t("layout.nav.my_sessions") });
+  }
   if (user.counsellor) {
     links.push(
       { key: "dashboard", route: "counsellor.dashboard", label: t("layout.nav.my_dashboard") },
@@ -286,6 +291,21 @@ const primaryLinks = computed(() => {
   }
 
   return links.map((link) => ({ ...link, href: route(link.route), active: route().current(link.route) }));
+});
+// SCRUM-524: account-menu shortcuts, the same in the desktop dropdown and the phone menu -- My sessions, a guardian's
+// hub (anyone with a ward), the journal and "What we hold about you" (all of them the person's own; the pages check).
+const accountShortcuts = computed(() => {
+  const user = page.props.auth.user;
+  if (!user) return [];
+
+  return [
+    { key: "my_sessions", route: "sessions.mine", label: t("layout.nav.my_sessions") },
+    user.isGuardian ? { key: "my_wards", route: "guardian.wards", label: t("layout.nav.my_wards") } : null,
+    { key: "journal", route: "profile.journal", label: t("layout.nav.journal") },
+    { key: "your_data", route: "profile.your-data", label: t("layout.nav.your_data") },
+  ]
+    .filter((link) => link && !route().current(link.route))
+    .map((link) => ({ ...link, href: route(link.route) }));
 });
 const requestsNavClass = computed(() => [
   "inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium leading-5 focus:outline-none transition duration-150 ease-in-out",
@@ -394,8 +414,18 @@ function goToTherapy(data) {
                       >
                         {{ t('layout.nav.counsellor_profile') }}
                       </DropdownLink>
+                      <!-- SCRUM-522 -->
+                      <DropdownLink
+                        v-if="$page.props.auth.user?.counsellor && !route().current('counsellor.settings')"
+                        :href="route('counsellor.settings', $page.props.auth.user.counsellor.id)"
+                      >
+                        {{ t('layout.nav.counsellor_settings') }}
+                      </DropdownLink>
                       <DropdownLink v-if="showTherapiesLink" :href="route('therapies')">
                         {{ t('layout.nav.therapies') }}
+                      </DropdownLink>
+                      <DropdownLink v-for="link in accountShortcuts" :key="link.key" :href="link.href">
+                        {{ link.label }}
                       </DropdownLink>
                       <DropdownLink v-if="!route().current('payments')" :href="route('payments')">
                         {{ t('layout.nav.payments') }}
@@ -593,8 +623,18 @@ function goToTherapy(data) {
               >
                 {{ t('layout.nav.counsellor_profile') }}
               </ResponsiveNavLink>
+              <!-- SCRUM-522 -->
+              <ResponsiveNavLink
+                v-if="$page.props.auth.user?.counsellor && !route().current('counsellor.settings')"
+                :href="route('counsellor.settings', $page.props.auth.user.counsellor.id)"
+              >
+                {{ t('layout.nav.counsellor_settings') }}
+              </ResponsiveNavLink>
               <ResponsiveNavLink v-if="showTherapiesLink" :href="route('therapies')">
                 {{ t('layout.nav.therapies') }}
+              </ResponsiveNavLink>
+              <ResponsiveNavLink v-for="link in accountShortcuts" :key="link.key" :href="link.href">
+                {{ link.label }}
               </ResponsiveNavLink>
               <ResponsiveNavLink v-if="!route().current('payments')" :href="route('payments')">
                 {{ t('layout.nav.payments') }}

@@ -1,0 +1,185 @@
+<script setup>
+// SCRUM-522 (UI-13): the counsellor settings page's Payouts section (#payouts -- the dashboard's "Payouts" link lands
+// here): the destination, the available balance and what makes it up, Withdraw, and the payout history. Withdraw asks
+// first (useConfirm), showing the amount and where it goes. What may be withdrawn is Support/counsellorPayouts.js.
+import { computed } from 'vue';
+import { useForm } from '@inertiajs/vue3';
+import PageSection from '@/Components/PageSection.vue';
+import PrimaryButton from '@/Components/PrimaryButton.vue';
+import WarningButton from '@/Components/WarningButton.vue';
+import ProfileEditButton from '@/Components/ProfileEditButton.vue';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import CommissionFreeNotice from '@/Components/CommissionFreeNotice.vue';
+import FeeWaivedBadge from '@/Components/FeeWaivedBadge.vue';
+import UpdateCounsellorPayoutDestination from '@/Components/UpdateCounsellorPayoutDestination.vue';
+import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm';
+import useFormat from '@/Composables/useFormat';
+import useModal from '@/Composables/useModal';
+import { payoutAvailability, payoutDestinationLabel } from '@/Support/counsellorPayouts';
+import { t } from '@/Support/i18n';
+
+const props = defineProps({
+    // GetCounsellorPayoutOverviewAction -- money in minor units.
+    payoutOverview: {
+        type: Object,
+        default: null,
+    },
+});
+
+const emit = defineEmits(['alert']);
+
+const { modalData, showModal, closeModal } = useModal();
+const { dialog, ask, confirm, cancel } = useConfirm();
+const { formatDate, formatMoneyOrDash: formatMoney } = useFormat();
+
+const availability = computed(() => payoutAvailability(props.payoutOverview));
+const accountTypeLabel = (type) => (type === 'MOBILE_MONEY' ? t('counsellors.profile.payouts.mobile_money') : t('counsellors.profile.payouts.bank_account'));
+const destinationLabel = computed(() => payoutDestinationLabel(props.payoutOverview?.payoutAccount, accountTypeLabel));
+const amountLabel = computed(() => formatMoney(props.payoutOverview?.availableAmount, props.payoutOverview?.currency));
+
+// Why Withdraw is unavailable, worded (each key literal, so the key checks find them).
+const REASONS = {
+    on_hold: () => t('counsellors.profile.payouts.on_hold'),
+    on_hold_until: ({ until }) => t('counsellors.profile.payouts.on_hold_until', { date: formatDate(until) }),
+    no_destination_reason: () => t('counsellors.profile.payouts.no_destination_reason'),
+    in_progress: () => t('counsellors.profile.payouts.in_progress'),
+    below_minimum: ({ minimum }) => t('counsellors.profile.payouts.below_minimum', { amount: formatMoney(minimum, props.payoutOverview?.currency) }),
+    nothing_available: () => t('counsellors.profile.payouts.nothing_available'),
+};
+const disabledReason = computed(() => {
+    const { reason, params } = availability.value;
+
+    return reason ? REASONS[reason](params) : '';
+});
+
+// A payout's status, worded; anything unknown as the server sends it, lower-cased.
+function payoutStatusLabel(status) {
+    return {
+        PENDING: () => t('counsellors.profile.payouts.status.pending'),
+        PROCESSING: () => t('counsellors.profile.payouts.status.processing'),
+        SUCCEEDED: () => t('counsellors.profile.payouts.status.succeeded'),
+        FAILED: () => t('counsellors.profile.payouts.status.failed'),
+    }[status]?.() ?? status.toLowerCase();
+}
+
+const payoutForm = useForm({});
+
+// SCRUM-513/522: confirmed first, with the amount and the destination; a refusal stays in the dialog.
+function askToWithdraw() {
+    ask({
+        title: availability.value.retry ? t('counsellors.profile.payouts.confirm.retry_title') : t('counsellors.profile.payouts.confirm.title'),
+        message: t('counsellors.profile.payouts.confirm.message'),
+        confirmLabel: t('counsellors.profile.payouts.confirm.confirm', { amount: amountLabel.value }),
+        variant: 'primary',
+    }, () => inertiaAsPromise(payoutForm, route('payout.trigger'), {
+        preserveScroll: true,
+        onSuccess: () => emit('alert', { type: 'success', message: t('counsellors.profile.payouts.requested') }),
+    }));
+}
+</script>
+
+<template>
+    <PageSection id="payouts" class="scroll-mt-4" :title="t('counsellors.profile.payouts.title')">
+        <template #actions>
+            <ProfileEditButton
+                :aria-label="t('counsellors.settings.payouts.edit_destination')"
+                @click="showModal('update payout destination')"
+            />
+        </template>
+        <p class="text-sm text-gray-600">{{ t('counsellors.profile.payouts.intro') }}</p>
+        <!-- TT-7.10b/SCRUM-468 -->
+        <CommissionFreeNotice class="mt-3" :notice="payoutOverview?.commissionFreeNotice" />
+
+        <div class="mt-4">
+            <h3 class="mb-1 text-sm font-semibold text-gray-700">{{ t('counsellors.profile.payouts.destination') }}</h3>
+            <p v-if="availability.hasDestination" class="break-words text-sm text-gray-600">{{ destinationLabel }}</p>
+            <p v-else class="text-sm text-amber-700">{{ t('counsellors.profile.payouts.no_destination') }}</p>
+        </div>
+
+        <div class="mt-4">
+            <h3 class="mb-1 text-sm font-semibold text-gray-700">{{ t('counsellors.profile.payouts.available') }}</h3>
+            <p class="text-lg font-semibold text-gray-900">{{ amountLabel }}</p>
+
+            <ul v-if="payoutOverview?.pendingEarnings?.length" class="mt-2 rounded bg-gray-100 p-3">
+                <li
+                    v-for="earning in payoutOverview.pendingEarnings"
+                    :key="earning.id"
+                    class="flex justify-between gap-2 border-b border-gray-200 py-1 text-xs text-gray-600 last:border-b-0"
+                >
+                    <span>
+                        {{ t('counsellors.profile.payouts.earning', { gross: formatMoney(earning.grossAmount, earning.currency), fee: formatMoney(earning.feeAmount, earning.currency) }) }}
+                        <FeeWaivedBadge
+                            v-if="earning.commissionFree"
+                            class="ml-1"
+                            :label="t('counsellors.profile.payouts.commission_free')"
+                            :amount="earning.waivedFeeAmount"
+                            :currency="earning.currency"
+                        />
+                    </span>
+                    <span class="font-medium">= {{ formatMoney(earning.netAmount, earning.currency) }}</span>
+                </li>
+            </ul>
+        </div>
+
+        <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
+            <p v-if="!availability.canWithdraw" id="payout-disabled-reason" class="max-w-md text-xs text-gray-600">{{ disabledReason }}</p>
+            <span v-else></span>
+
+            <WarningButton
+                v-if="availability.retry"
+                :disabled="!availability.canWithdraw"
+                :busy="dialog.busy"
+                :aria-describedby="availability.canWithdraw ? undefined : 'payout-disabled-reason'"
+                @click="askToWithdraw"
+            >{{ t('counsellors.profile.payouts.retry') }}</WarningButton>
+            <PrimaryButton
+                v-else
+                :disabled="!availability.canWithdraw"
+                :busy="dialog.busy"
+                :aria-describedby="availability.canWithdraw ? undefined : 'payout-disabled-reason'"
+                @click="askToWithdraw"
+            >{{ t('counsellors.profile.payouts.withdraw') }}</PrimaryButton>
+        </div>
+
+        <div v-if="payoutOverview?.payoutHistory?.length" class="mt-6">
+            <h3 class="mb-1 text-sm font-semibold text-gray-700">{{ t('counsellors.profile.payouts.history') }}</h3>
+            <ul>
+                <li
+                    v-for="payout in payoutOverview.payoutHistory"
+                    :key="payout.id"
+                    class="flex justify-between gap-2 border-b border-gray-200 py-1 text-xs text-gray-600 last:border-b-0"
+                >
+                    <span>{{ formatDate(payout.createdAt) }}</span>
+                    <span>{{ formatMoney(payout.amount, payout.currency) }}</span>
+                    <span
+                        class="font-medium"
+                        :class="{
+                            'text-green-700': payout.status === 'SUCCEEDED',
+                            'text-red-700': payout.status === 'FAILED',
+                            'text-gray-600': !['SUCCEEDED', 'FAILED'].includes(payout.status),
+                        }"
+                    >{{ payoutStatusLabel(payout.status) }}</span>
+                </li>
+            </ul>
+        </div>
+    </PageSection>
+
+    <ConfirmDialog v-bind="dialog" @confirm="confirm" @cancel="cancel">
+        <dl class="mt-4 space-y-2 rounded-md border border-gray-200 bg-gray-50 p-3 text-sm">
+            <div class="flex justify-between gap-4">
+                <dt class="text-gray-600">{{ t('counsellors.profile.payouts.confirm.amount') }}</dt>
+                <dd class="font-semibold text-gray-900">{{ amountLabel }}</dd>
+            </div>
+            <div class="flex justify-between gap-4">
+                <dt class="text-gray-600">{{ t('counsellors.profile.payouts.confirm.destination') }}</dt>
+                <dd class="break-words text-right text-gray-900">{{ destinationLabel }}</dd>
+            </div>
+        </dl>
+    </ConfirmDialog>
+
+    <UpdateCounsellorPayoutDestination
+        :payout-account="payoutOverview?.payoutAccount"
+        :show="modalData.show && modalData.type == 'update payout destination'"
+        @close-modal="closeModal"
+    />
+</template>

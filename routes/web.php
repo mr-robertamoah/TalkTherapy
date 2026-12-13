@@ -8,8 +8,10 @@ use App\Http\Controllers\AdminEmergencyNumberController;
 use App\Http\Controllers\AdminHelpRequestController;
 use App\Http\Controllers\AdministratorController;
 use App\Http\Controllers\AdminOrganizationBillingController;
+use App\Http\Controllers\AdminOrganizationController;
 use App\Http\Controllers\AdminPayoutController;
 use App\Http\Controllers\AdminPlatformFeeWaiverController;
+use App\Http\Controllers\AdminPlatformSettingsController;
 use App\Http\Controllers\AdminRefundRequestController;
 use App\Http\Controllers\AdminReportController;
 use App\Http\Controllers\AdminRequestController;
@@ -24,6 +26,7 @@ use App\Http\Controllers\CounsellorRecognitionConsentController;
 use App\Http\Controllers\DiscussionController;
 use App\Http\Controllers\GroupTherapyController;
 use App\Http\Controllers\GroupVideoConsentController;
+use App\Http\Controllers\GuardianHubController;
 use App\Http\Controllers\HelpController;
 use App\Http\Controllers\HelpRequestController;
 use App\Http\Controllers\HomeController;
@@ -31,6 +34,7 @@ use App\Http\Controllers\JournalController;
 use App\Http\Controllers\JournalExportController;
 use App\Http\Controllers\LinkController;
 use App\Http\Controllers\LocaleController;
+use App\Http\Controllers\MySessionsController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrganizationAdminController;
 use App\Http\Controllers\OrganizationController;
@@ -74,22 +78,6 @@ use Inertia\Inertia;
 |
 */
 
-// Route::get('/', function () {
-//     return Inertia::render('Welcome', [
-//         'canLogin' => Route::has('login'),
-//         'canRegister' => Route::has('register'),
-//         'laravelVersion' => Application::VERSION,
-//         'phpVersion' => PHP_VERSION,
-//     ]);
-// });
-
-Route::get('/testing', function () {
-    try {
-        return 'done';
-    } catch (Throwable $th) {
-    }
-});
-
 Route::get('/', [HomeController::class, 'goHome'])
     ->name('home');
 Route::get('/about', AboutController::class)
@@ -115,6 +103,8 @@ Route::middleware('auth')->get('/counsellor/dashboard', CounsellorDashboardContr
 // SCRUM-501: private therapies open to offers, for a counsellor who may take on clients (JSON, paged).
 Route::middleware(['auth', 'throttle:60,1,counsellor.open_to_offers'])->get('/counsellor/open-to-offers', CounsellorOpenToOffersController::class)->name('counsellor.open_to_offers');
 Route::get('/counsellor/{counsellorId}', [CounsellorController::class, 'show'])->name('counsellor.show');
+// SCRUM-522 (UI-13): a counsellor's own settings page (profile and pricing, verification, payouts, account) -- the owner only.
+Route::middleware('auth')->get('/counsellor/{counsellorId}/settings', [CounsellorController::class, 'settings'])->name('counsellor.settings')->whereNumber('counsellorId')->middleware('throttle:60,1,counsellor.settings');
 
 Route::get('/posts/{postId}', [PostController::class, 'getPost'])->name('posts.get');
 
@@ -193,6 +183,9 @@ Route::middleware('auth')->group(function () {
         // SCRUM-491: every therapy, to delete one from here (the delete itself is therapies.delete / group.therapies.delete).
         Route::get('/administrator/therapies', [AdministratorController::class, 'therapies'])->name('administrator.therapies');
         Route::get('/administrator/counsellor-verification', [AdministratorController::class, 'counsellorVerification'])->name('administrator.counsellor_verification');
+        // SCRUM-526: every organisation, and one organisation's page (where its verification is decided).
+        Route::get('/administrator/organizations', [AdminOrganizationController::class, 'index'])->name('administrator.organizations');
+        Route::get('/administrator/organizations/{organization}', [AdminOrganizationController::class, 'show'])->name('administrator.organizations.show')->whereNumber('organization');
         Route::get('/administrator/testimonials', [AdministratorController::class, 'testimonials'])->name('administrator.testimonials');
         Route::get('/administrator/how-tos', [AdministratorController::class, 'howTos'])->name('administrator.how_tos');
         // SCRUM-33 (TT-4.4b): the urgent help queue.
@@ -232,6 +225,8 @@ Route::middleware('auth')->group(function () {
     // (Inertia's native response shape), so they live here rather than routes/api.php, matching
     // payout.trigger/payout.destination.store's own precedent (SCRUM-228).
     Route::get('/administrator/payouts', [AdminPayoutController::class, 'index'])->name('administrator.payouts')->middleware('admin');
+    // SCRUM-527: the platform fee and minimum payouts, on their own page (saved through the two routes below).
+    Route::get('/administrator/platform-settings', [AdminPlatformSettingsController::class, 'index'])->name('administrator.platform_settings')->middleware('admin');
     Route::post('/administrator/settings/platform-fee', [AdminPayoutController::class, 'updatePlatformFee'])->name('admin.settings.platform-fee.update')->middleware(['admin', 'throttle:10,1,admin.settings.platform-fee.update']);
     Route::post('/administrator/settings/minimum-payout', [AdminPayoutController::class, 'updateMinimumPayoutAmounts'])->name('admin.settings.minimum-payout.update')->middleware(['admin', 'throttle:10,1,admin.settings.minimum-payout.update']);
     // TT-7.10b/SCRUM-468: platform-wide commission-free periods (a super administrator changes them; no edit route).
@@ -526,6 +521,10 @@ Route::middleware('auth')->group(function () {
     // SCRUM-534: a guardian's read-only view of a minor ward's payments (GetUserTransactionHistoryAction decides; any
     // refusal is a 404).
     Route::get('/guardian/wards/{ward}/payments', [PaymentHistoryController::class, 'ward'])->name('guardian.wards.payments')->whereNumber('ward')->middleware('throttle:60,1,guardian.wards.payments');
+    // SCRUM-524: the guardian hub (approvals, wards' therapies, guardianships) and a client's own upcoming sessions --
+    // the signed-in person's own only, so no user in either route.
+    Route::get('/guardian/wards', GuardianHubController::class)->name('guardian.wards')->middleware('throttle:60,1,guardian.wards');
+    Route::get('/my-sessions', MySessionsController::class)->name('sessions.mine')->middleware('throttle:60,1,sessions.mine');
     // SCRUM-36: the private journal -- the signed-in person's own only (no user in any route).
     Route::get('/profile/journal', [JournalController::class, 'index'])->name('profile.journal')->middleware('throttle:60,1,profile.journal');
     Route::get('/profile/journal/entries', [JournalController::class, 'entries'])->name('profile.journal.entries')->middleware('throttle:60,1,profile.journal.entries');

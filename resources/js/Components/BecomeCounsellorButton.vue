@@ -71,7 +71,6 @@ async function becomeCounsellor() {
         ...registrationData.value
     })
     .then((res) => {
-        console.log(res)
         
         setAlertData({
             message: t('layout.become_counsellor.created'),
@@ -85,7 +84,7 @@ async function becomeCounsellor() {
         closeModal()
     })
     .catch((err) => {
-        console.log(err)
+        console.error(err)
         if (err.response?.data?.message) {
             setAlertData({
                 message: err.response.data.message,
@@ -129,15 +128,15 @@ function clickedBecome() {
         <PrimaryButton v-if="step < 1" @click="clickedBecome" class="capitalize text-center text-nowrap">{{ buttonText }}</PrimaryButton>
         <StyledLink
             v-else-if="step == 1"
-            :href="route('counsellor.show', counsellorId)"
+            :href="route('counsellor.settings', { counsellorId, verify: 1 }) + '#verification'"
             :text="t('layout.become_counsellor.verify_link')"
             class="text-center"
         />
         <div
-            class="p-2 bg-green-700 text-green-200 rounded select-none cursor-none w-fit"
+            class="p-2 bg-green-700 text-white rounded select-none cursor-default w-fit"
             v-else-if="step == 4">{{ t('layout.become_counsellor.certified') }}</div>
         <div
-            class="p-2 bg-blue-700 text-blue-200 rounded select-none cursor-none w-fit"
+            class="p-2 bg-blue-700 text-white rounded select-none cursor-default w-fit"
             v-else-if="step > 1">{{ t('layout.become_counsellor.verified') }}</div>
         <Modal
             :show="modalData.show"

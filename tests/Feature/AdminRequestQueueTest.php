@@ -145,7 +145,7 @@ test('the queue lists every queue type for a super admin, and all but safeguardi
         // Each type's label and own page come from the registry (AdminRequestQueue).
         ->and(arqQueueType($response, RequestTypeEnum::counsellor->value)['page']['route'])->toBe('administrator.counsellor_verification')
         ->and(arqQueueType($response, RequestTypeEnum::refund->value)['page']['route'])->toBe('administrator.refund_requests')
-        ->and(arqQueueType($response, RequestTypeEnum::organization->value)['page'])->toBeNull()
+        ->and(arqQueueType($response, RequestTypeEnum::organization->value)['page']['route'])->toBe('administrator.organizations')
         ->and(arqQueueType($response, RequestTypeEnum::dobChange->value)['label'])->toBe('Date-of-birth change (no guardian)');
 });
 

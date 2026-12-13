@@ -2,6 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
 import MiniTherapyComponent from '@/Components/MiniTherapyComponent.vue'
 import MiniGroupTherapyComponent from '@/Components/MiniGroupTherapyComponent.vue'
+import SecondaryButton from '@/Components/SecondaryButton.vue'
 import { Head } from '@inertiajs/vue3'
 import { onBeforeMount, ref } from 'vue'
 import { t } from '@/Support/i18n'
@@ -14,6 +15,8 @@ const therapies = ref({ data: [], page: 1 })
 // SCRUM-113: one seed for this visit, so the ranked list keeps its order while paging.
 const visitSeed = Math.floor(Math.random() * 2147483646) + 1
 const loading = ref(false)
+// SCRUM-528: a failed fetch shows an error with Retry, instead of looking like "no therapies".
+const failed = ref(false)
 
 onBeforeMount(() => {
   if (props.therapies?.data?.length) {
@@ -33,6 +36,7 @@ async function getTherapies() {
   if (!therapies.value.page) return
   
   loading.value = true
+  failed.value = false
   await axios.get(route('api.therapies.public', { page: therapies.value.page, seed: visitSeed }))
     .then((res) => {
       if (therapies.value.page === 1) therapies.value.data = []
@@ -44,8 +48,8 @@ async function getTherapies() {
       
       updatePage(res.data)
     })
-    .catch((err) => {
-      console.log(err)
+    .catch(() => {
+      failed.value = true
     })
     .finally(() => {
       loading.value = false
@@ -78,10 +82,11 @@ function joinedGroup(group, { joined, membersCount }) {
               {{ t('guest.public_therapies.heading') }}
             </div>
             
-            <div v-if="loading" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
-              <div v-for="i in 6" :key="i" class="w-full h-64 bg-gray-200 rounded-lg animate-pulse"></div>
+            <!-- SCRUM-528: skeletons only on the first load; "Load more" keeps the cards already shown. -->
+            <div v-if="loading && !therapies.data.length" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8" aria-hidden="true">
+              <div v-for="i in 6" :key="i" class="w-full h-64 bg-gray-200 rounded-lg motion-safe:animate-pulse"></div>
             </div>
-            <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+            <div v-if="therapies.data.length" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
               <template v-for="therapy in therapies.data" :key="`${therapy.type || 'individual'}-${therapy.id}`">
                 <MiniTherapyComponent
                   v-if="therapy.type === 'individual' || !therapy.type"
@@ -97,21 +102,27 @@ function joinedGroup(group, { joined, membersCount }) {
               </template>
             </div>
 
-            <div v-if="!therapies.data.length && !loading" class="text-center text-gray-600 py-12">
+            <div role="status" :class="loading ? 'text-center text-gray-600 py-8' : 'sr-only'">
+              {{ loading ? t('guest.public_therapies.loading') : '' }}
+            </div>
+
+            <div
+              v-if="failed && !loading"
+              role="alert"
+              class="mt-8 flex flex-col items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-center text-sm text-red-800"
+            >
+              <p>{{ t('guest.public_therapies.failed') }}</p>
+              <SecondaryButton type="button" @click="getTherapies">{{ t('guest.public_therapies.retry') }}</SecondaryButton>
+            </div>
+
+            <div v-else-if="!therapies.data.length && !loading" class="text-center text-gray-600 py-12">
               {{ t('guest.public_therapies.empty') }}
             </div>
 
-            <div v-if="loading" class="text-center text-blue-600 py-8">
-              {{ t('guest.public_therapies.loading') }}
-            </div>
-
-            <div v-if="therapies.page > 0 && !loading" class="text-center mt-8">
-              <button
-                @click="getTherapies"
-                class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-              >
+            <div v-if="therapies.page > 0 && therapies.data.length && !failed" class="text-center mt-8">
+              <SecondaryButton type="button" :busy="loading" @click="getTherapies">
                 {{ t('guest.public_therapies.load_more') }}
-              </button>
+              </SecondaryButton>
             </div>
 
             <div v-if="therapies.page === 0 && therapies.data.length" class="text-center text-gray-500 mt-8">

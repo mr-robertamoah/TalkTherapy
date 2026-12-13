@@ -18,7 +18,8 @@ import PrimaryButton from "./PrimaryButton.vue";
 import SecondaryButton from "./SecondaryButton.vue";
 import PreferencePicker from "./PreferencePicker.vue";
 import Select from "./Select.vue";
-import { sendForm, VALIDATION_ALERT } from '@/Support/formSubmit';
+import { sendForm } from '@/Support/formSubmit';
+import { t } from '@/Support/i18n';
 import { useForm } from '@inertiajs/vue3';
 
 const props = defineProps({
@@ -118,7 +119,7 @@ function fillFromSession() {
 function submit() {
     if (!sessionForm.name) {
         setFailedAlertData({
-            message: "Name is required for a session.",
+            message: t('sessions.form.name_required'),
         });
         return
     }
@@ -162,12 +163,12 @@ function createSession() {
 
             const errKeys = Object.keys(err).join(', ')
             setFailedAlertData({
-                message: `You have errors regarding the following: '${errKeys}'. Please check the form again.`,
+                message: t('sessions.form.field_errors', { fields: errKeys }),
             })
         },
         onSuccess: (page) => {
             setAlertData({
-                message: 'Your session has been successfully created.',
+                message: t('sessions.form.created'),
                 type: 'success',
                 show: true,
             })
@@ -189,7 +190,7 @@ async function updateSession() {
 
     if (result.ok) {
         setAlertData({
-            message: 'Your session has been successfully updated.',
+            message: t('sessions.form.updated'),
             type: 'success',
             show: true,
         })
@@ -199,7 +200,7 @@ async function updateSession() {
     }
 
     setFailedAlertData({
-        message: result.invalid ? VALIDATION_ALERT : (result.message ?? 'Something unfortunate happened. Please try again later.'),
+        message: result.invalid ? t('sessions.form.validation') : (result.message ?? t('common.errors.try_later')),
     })
 }
 
@@ -230,18 +231,18 @@ function closeModal() {
 <template>
     <Modal
         :show="show"
-        :title="editing ? 'Update Session' : 'Create Session'"
+        :title="editing ? t('sessions.form.edit_title') : t('sessions.form.create_title')"
         @close="closeModal"
         v-bind="$attrs"
     >
         <div class="relative">
-            <FormLoader class="mx-auto" :show="busy" :text="editing ? 'updating session' : 'creating session'"/>
+            <FormLoader class="mx-auto" :show="busy" :text="editing ? t('sessions.form.updating') : t('sessions.form.creating')"/>
             <div class="p-4 relative">
                 <form :id="formId" @submit.prevent="submit">
                     <div class="sm:px-4 pb-4">
                         <div class="p-4 rounded bg-gray-200 shadow-sm">
                             <div class="mt-4 mx-auto max-w-[400px]">
-                                <InputLabel :for="fieldId('name')" value="Name" />
+                                <InputLabel :for="fieldId('name')" :value="t('sessions.form.name')" />
 
                                 <TextInput
                                     :id="fieldId('name')"
@@ -256,7 +257,7 @@ function closeModal() {
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]">
-                                <InputLabel :for="fieldId('about')" value="About" />
+                                <InputLabel :for="fieldId('about')" :value="t('sessions.form.about')" />
 
                                 <TextBox
                                     :id="fieldId('about')"
@@ -265,19 +266,19 @@ function closeModal() {
                                     rows="5"
                                 />
 
-                                <div class="mt-2 text-xs text-gray-500">This gives the user an idea about what this session will be.</div>
+                                <div class="mt-2 text-xs text-gray-500">{{ t('sessions.form.about_help') }}</div>
                                 <InputError class="mt-2" :message="sessionForm.errors.about" />
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]" v-if="therapy?.allowInPerson">
-                                <InputLabel :for="fieldId('type')" value="Type" />
+                                <InputLabel :for="fieldId('type')" :value="t('sessions.form.type')" />
 
                                 <Select
                                     :id="fieldId('type')"
                                     class="mt-1 block w-full"
                                     v-model="sessionForm.type"
-                                    :options="['ONLINE', {value: 'IN_PERSON', name: 'in person'}]"
-                                    :default-option="'select type'"
+                                    :options="[{ value: 'ONLINE', name: t('sessions.form.online') }, { value: 'IN_PERSON', name: t('sessions.form.in_person') }]"
+                                    :default-option="t('sessions.form.type_choose')"
                                     required
                                 />
 
@@ -285,33 +286,33 @@ function closeModal() {
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]" v-if="therapy?.paymentType == 'PAID'">
-                                <InputLabel :for="fieldId('paymentType')" value="Payment Type" />
+                                <InputLabel :for="fieldId('paymentType')" :value="t('sessions.form.payment_type')" />
 
                                 <Select
                                     :id="fieldId('paymentType')"
                                     class="mt-1 block w-full"
                                     v-model="sessionForm.paymentType"
-                                    :options="['free', 'paid']"
-                                    :default-option="'select payment type'"
+                                    :options="[{ value: 'free', name: t('sessions.form.free') }, { value: 'paid', name: t('sessions.form.paid') }]"
+                                    :default-option="t('sessions.form.payment_choose')"
                                     required
                                 />
 
-                                <div class="mt-2 text-xs text-gray-500">If paid is selected, payment will be made before session is activated.</div>
+                                <div class="mt-2 text-xs text-gray-500">{{ t('sessions.form.payment_help') }}</div>
                                 <InputError class="mt-2" :message="sessionForm.errors.paymentType" />
                             </div>
                         </div>
 
                         <!-- SCRUM-508: the session's cases, from its therapy's; and (when editing) its topics. -->
                         <section v-if="therapy?.cases?.length" class="p-4 rounded bg-gray-200 shadow-sm my-4" :aria-labelledby="fieldId('cases')">
-                            <h3 :id="fieldId('cases')" class="text-base font-semibold text-gray-800">Cases</h3>
-                            <p class="mt-1 mb-3 text-sm text-gray-600">Choose the therapy's cases this session is about.</p>
+                            <h3 :id="fieldId('cases')" class="text-base font-semibold text-gray-800">{{ t('sessions.form.cases') }}</h3>
+                            <p class="mt-1 mb-3 text-sm text-gray-600">{{ t('sessions.form.cases_help') }}</p>
                             <PreferencePicker v-if="show" v-model="selectedCases" kind="cases" :options="therapy.cases" />
                             <InputError class="mt-2" :message="sessionForm.errors.cases" />
                         </section>
 
                         <section v-if="editing && !forGroup" class="p-4 rounded bg-gray-200 shadow-sm my-4" :aria-labelledby="fieldId('topics')">
-                            <h3 :id="fieldId('topics')" class="text-base font-semibold text-gray-800">Topics</h3>
-                            <p class="mt-1 mb-3 text-sm text-gray-600">Choose the therapy's topics this session covers.</p>
+                            <h3 :id="fieldId('topics')" class="text-base font-semibold text-gray-800">{{ t('sessions.form.topics') }}</h3>
+                            <p class="mt-1 mb-3 text-sm text-gray-600">{{ t('sessions.form.topics_help') }}</p>
                             <PreferencePicker
                                 v-if="show"
                                 v-model="selectedTopics"
@@ -322,7 +323,7 @@ function closeModal() {
                         </section>
 
                         <div class="my-4 p-4 bg-gray-200 rounded shadow-sm" v-if="therapy?.allowInPerson && sessionForm.type == 'IN_PERSON'">
-                            <div class="font-bold text-start text-gray-600 capitalize my-2">location information</div>
+                            <div class="font-bold text-start text-gray-600 my-2">{{ t('sessions.form.location') }}</div>
                             <InPersonPlacePicker
                                 class="mt-2 mb-4 p-2"
                                 :map-id="editing ? 'sessionUpdatingMap' : 'sessionCreationMap'"
@@ -336,10 +337,10 @@ function closeModal() {
                         </div>
 
                         <div class="p-4 rounded bg-gray-200 shadow-sm my-4">
-                            <div class="text-sm text-center mb-2 font-bold">Start and End Times</div>
+                            <div class="text-sm text-center mb-2 font-bold">{{ t('sessions.form.times') }}</div>
 
                             <div class="mt-4 mx-auto max-w-[400px]">
-                                <InputLabel :for="fieldId('startTime')" value="Start Time" />
+                                <InputLabel :for="fieldId('startTime')" :value="t('sessions.form.start_time')" />
 
                                 <TextInput
                                     :id="fieldId('startTime')"
@@ -355,7 +356,7 @@ function closeModal() {
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]">
-                                <InputLabel :for="fieldId('endTime')" value="End Time" />
+                                <InputLabel :for="fieldId('endTime')" :value="t('sessions.form.end_time')" />
 
                                 <TextInput
                                     :id="fieldId('endTime')"
@@ -371,7 +372,7 @@ function closeModal() {
                             </div>
 
                             <div class="mt-4 mx-auto max-w-[400px]" v-if="computedDuration">
-                                <div class="text-xs p-1 text-end text-gray-600">Duration: {{ computedDuration }} minutes</div>
+                                <div class="text-xs p-1 text-end text-gray-600">{{ t('sessions.form.duration', { minutes: computedDuration }) }}</div>
                             </div>
                         </div>
                     </div>
@@ -380,9 +381,9 @@ function closeModal() {
         </div>
 
         <template #footer>
-            <SecondaryButton @click="closeModal">cancel</SecondaryButton>
+            <SecondaryButton @click="closeModal">{{ t('sessions.form.cancel') }}</SecondaryButton>
             <PrimaryButton type="submit" :form="formId" :busy="busy">
-                {{ editing ? 'update' : 'create' }}
+                {{ editing ? t('sessions.form.update') : t('sessions.form.create') }}
             </PrimaryButton>
         </template>
     </Modal>

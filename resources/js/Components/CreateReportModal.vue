@@ -169,7 +169,6 @@ async function createReport() {
             headers: {'Content-Type': 'multipart/form-data'},
         })
         .then((res) => {
-            console.log(res)
             
             setSuccessAlertData({
                 message: 'Your report has been successfully made.',
@@ -181,7 +180,7 @@ async function createReport() {
             closeModal()
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             goToLogin(err)
 
             if (err.response?.data?.message) {
@@ -247,7 +246,6 @@ async function getSessions() {
             page: sessions.value.page
         }))
         .then((res) => {
-            console.log(res)
             if (sessions.value.page == 1)
                 sessions.value.data = []
 
@@ -256,7 +254,7 @@ async function getSessions() {
             updatePage(res)
         })
         .catch((err) => {
-            console.log(err)
+            console.error(err)
             if (err.response?.data?.message) {
                 setFailedAlertData({
                     message: err.response.data.message,

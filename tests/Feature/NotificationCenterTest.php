@@ -28,6 +28,7 @@ use App\Notifications\CounsellorUnavailableNotification;
 use App\Notifications\CounsellorVerificationEndedNotification;
 use App\Notifications\CounsellorVerificationEndingAdminNotification;
 use App\Notifications\CounsellorVerificationEndingNotification;
+use App\Notifications\CounsellorVerificationRequestRejectedNotification;
 use App\Notifications\CounsellorVerificationRevokedNotification;
 use App\Notifications\DiscussionDeletedNotification;
 use App\Notifications\DiscussionDueNotification;
@@ -62,6 +63,7 @@ use App\Notifications\OrganizationCounsellorCompensationChangeRejectedNotificati
 use App\Notifications\OrganizationFinancedTransactionRefundedNotification;
 use App\Notifications\OrganizationMemberJoinedGuardianNotification;
 use App\Notifications\OrganizationMembershipEndedNotification;
+use App\Notifications\OrganizationVerificationRequestRejectedNotification;
 use App\Notifications\RefundFailedNotification;
 use App\Notifications\RefundRequestRejectedNotification;
 use App\Notifications\RefundSucceededNotification;
@@ -164,6 +166,9 @@ dataset('ncent worded notifications', function () {
         'verification ending (admin)' => [fn () => new CounsellorVerificationEndingAdminNotification($counsellor(), now()->addDays(3), 3), fn () => route('administrator.counsellor_verification', ['view' => 'renewals']), 'ends soon'],
         'verification ended' => [fn () => new CounsellorVerificationEndedNotification(now()->subDay()), fn () => route('counsellor.dashboard'), 'ended'],
         'verification revoked' => [fn () => new CounsellorVerificationRevokedNotification('Licence lapsed'), fn () => route('counsellor.dashboard'), 'Licence lapsed'],
+        // SCRUM-526: a rejected verification request, with the administrator's reason.
+        'verification request rejected' => [fn () => new CounsellorVerificationRequestRejectedNotification('Licence unreadable'), fn () => route('counsellor.dashboard'), 'Licence unreadable'],
+        'organisation verification rejected' => [fn () => new OrganizationVerificationRequestRejectedNotification($organization(), 'Registration number not found'), $orgs, 'Registration number not found'],
         'ward left group' => [fn () => new GroupTherapyMemberLeftGuardianNotification($group()), null, 'left'],
         'member left' => [fn () => new GroupTherapyMemberLeftNotification($group(), 'Ama', $ward()), fn () => route('group.therapies.get', ['groupTherapyId' => 4244]), 'Ama'],
         'access paused' => [fn () => new GuardianAccessPausedNotification, null, 'paused'],

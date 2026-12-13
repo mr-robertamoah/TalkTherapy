@@ -173,7 +173,6 @@ function setUpdateData() {
 
 function constructPhoneNumberForFrontEnd(phone) {
     if (!phone?.length) return {code: '', phone: ''}
-    console.log(phone)
     if (phone.length == 10)
         return {code: '', phone}
     

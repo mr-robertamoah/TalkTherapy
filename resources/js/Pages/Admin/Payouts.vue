@@ -17,8 +17,10 @@ import useAlert from '@/Composables/useAlert';
 import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import Card from '@/Components/Card.vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { formatUtc, waiverStatusPill } from '@/Support/commissionFree.js';
+// SCRUM-525: the shared formatting (Support/format.js), English as before -- administration stays English.
+import { formatDate, formatMoneyOrDash as formatMoney } from '@/Support/format.js';
 import { computed, reactive, ref, watch } from 'vue';
 import { default as _ } from 'lodash';
 
@@ -32,7 +34,6 @@ defineOptions({ layout: AdminLayout });
 const { alertData, clearAlertData, setAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
 
 const props = defineProps({
-    settings: { type: Object, required: true },
     payoutHistory: { type: Object, required: true },
     // TT-7.10b/SCRUM-468: platform-wide commission-free periods; only a super admin changes them.
     feeWaivers: { type: Array, default: () => [] },
@@ -40,38 +41,10 @@ const props = defineProps({
     feeWaiverReasonMax: { type: Number, default: 500 },
 })
 
-// ---- Platform settings ----
+// SCRUM-527: the platform fee and the minimum payouts are on their own page now (Admin/PlatformSettings.vue).
 
-const feeForm = useForm({ percentage: props.settings.platformFeePercentage })
-const amountsForm = useForm({
-    amounts: props.settings.minimumPayoutAmounts.map((row) => ({ ...row })),
-})
-
-// SCRUM-513: the fee applies to every counsellor's next earnings, so it's confirmed first. A rejected value or a
-// refusal shows in the dialog (and a rejected value under the field too).
+// SCRUM-513/538: ending or deleting a commission-free period is confirmed first.
 const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
-
-function saveFee() {
-    ask({
-        title: 'Change the platform fee?',
-        message: `From now on, ${feeForm.percentage}% is taken as the platform fee from every payment counsellors earn from. Earnings already recorded keep the fee they had.`,
-        confirmLabel: 'save platform fee',
-        variant: 'warning',
-    }, () => inertiaAsPromise(feeForm, route('admin.settings.platform-fee.update'), {
-        preserveScroll: true,
-        errorKeys: ['percentage', 'alert'],
-        onSuccess: () => setSuccessAlertData({ message: 'Platform fee updated.' }),
-    }))
-}
-
-function saveMinimumAmounts() {
-    amountsForm.post(route('admin.settings.minimum-payout.update'), {
-        onSuccess: () => setSuccessAlertData({ message: 'Minimum payout thresholds updated.' }),
-        onError: (errors) => {
-            if (errors.alert) setFailedAlertData({ message: errors.alert })
-        },
-    })
-}
 
 // ---- Commission-free periods (TT-7.10b/SCRUM-468) ----
 
@@ -191,12 +164,6 @@ async function selectCounsellor(counsellor) {
         })
 }
 
-function formatMoney(minorUnitsAmount, currency) {
-    if (minorUnitsAmount == null || !currency) return '--'
-
-    return `${currency} ${(minorUnitsAmount / 100).toFixed(2)}`
-}
-
 const hasPayoutDestination = computed(() => !!counsellorOverview.value?.payoutAccount)
 const belowMinimumPayout = computed(() => {
     const { availableAmount, minimumPayoutAmount } = counsellorOverview.value ?? {}
@@ -303,59 +270,19 @@ function statusTone(status) {
 </script>
 
 <template>
-    <Head title="Admin Payouts" />
+    <Head title="Payouts" />
 
     <div>
         <div class="my-8 w-full max-w-7xl mx-auto space-y-8 px-4">
-
-            <!-- Platform Settings -->
-            <Card>
-                <div class="text-lg font-medium text-gray-900">Platform Settings</div>
-                <div class="mt-1 text-sm text-gray-600">
-                    Controls used across every counsellor's earnings/payout calculation.
-                </div>
-
-                <div class="mt-6 grid sm:grid-cols-2 gap-8">
-                    <form @submit.prevent="saveFee">
-                        <InputLabel for="feePercentage" value="Platform Fee (%)" />
-                        <div class="flex items-center gap-2 mt-1">
-                            <TextInput
-                                id="feePercentage"
-                                type="number"
-                                min="0"
-                                max="100"
-                                step="0.01"
-                                class="block w-full"
-                                v-model="feeForm.percentage"
-                            />
-                            <PrimaryButton :busy="feeForm.processing">save</PrimaryButton>
-                        </div>
-                        <InputError class="mt-2" :message="feeForm.errors.percentage" />
-                    </form>
-
-                    <form @submit.prevent="saveMinimumAmounts">
-                        <InputLabel value="Minimum Payout Amount" />
-                        <div
-                            v-for="(row, index) in amountsForm.amounts"
-                            :key="row.currency"
-                            class="flex items-center gap-2 mt-1"
-                        >
-                            <span class="text-sm text-gray-600 w-12">{{ row.currency }}</span>
-                            <TextInput
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                class="block w-full"
-                                v-model="amountsForm.amounts[index].amount"
-                            />
-                        </div>
-                        <InputError class="mt-2" :message="amountsForm.errors.amounts" />
-                        <div class="flex justify-end mt-2">
-                            <PrimaryButton :busy="amountsForm.processing">save</PrimaryButton>
-                        </div>
-                    </form>
-                </div>
-            </Card>
+            <div>
+                <h1 class="text-2xl font-bold text-gray-900">Payouts</h1>
+                <div class="w-16 h-1 bg-blue-600 mt-2"></div>
+                <p class="mt-2 text-sm text-gray-600">
+                    Commission-free periods, paying a counsellor out on their behalf, and every payout made. The platform
+                    fee and the minimum payouts are on
+                    <Link :href="route('administrator.platform_settings')" class="text-blue-700 underline underline-offset-2 hover:text-blue-900">Platform settings</Link>.
+                </p>
+            </div>
 
             <!-- Commission-free periods (TT-7.10b/SCRUM-468) -->
             <Card as="section" aria-labelledby="fee-waivers-heading">
@@ -417,16 +344,18 @@ function statusTone(status) {
 
             <!-- Trigger Payout -->
             <Card>
-                <div class="text-lg font-medium text-gray-900">Trigger Payout</div>
+                <h2 class="text-lg font-medium text-gray-900">Trigger a payout</h2>
                 <div class="mt-1 text-sm text-gray-600">
                     Select a counsellor to view their available balance and trigger a payout on their behalf.
                 </div>
 
                 <div class="mt-4 relative">
+                    <InputLabel for="payoutCounsellorSearch" value="Counsellor" />
                     <TextInput
+                        id="payoutCounsellorSearch"
                         v-model="counsellorSearch"
                         placeholder="search counsellor by name/username"
-                        class="w-full"
+                        class="mt-1 w-full"
                     />
                     <div v-if="counsellorResults.length" class="border border-gray-200 rounded mt-1 max-h-60 overflow-y-auto bg-white shadow">
                         <div
@@ -478,7 +407,7 @@ function statusTone(status) {
             <!-- Payout Audit History -->
             <section aria-labelledby="payout-history-heading" class="space-y-4">
                 <div>
-                    <h2 id="payout-history-heading" class="text-lg font-medium text-gray-900">Payout History</h2>
+                    <h2 id="payout-history-heading" class="text-lg font-medium text-gray-900">Payout history</h2>
                     <AdminSearchBox class="mt-3" label="Search payouts by the counsellor's name or username, or the reference" @search="searchHistory" />
                     <div class="mt-1 text-sm text-gray-600">All payouts across every counsellor.</div>
                 </div>
@@ -494,7 +423,7 @@ function statusTone(status) {
                             <AdminCell label="Initiated by" half>{{ payout.initiatedBy }}</AdminCell>
                             <AdminCell label="Reference"><span class="break-all">{{ payout.reference }}</span></AdminCell>
                             <AdminCell :label="payout.failureMessage ? 'Failure reason' : ''"><span class="text-red-700">{{ payout.failureMessage }}</span></AdminCell>
-                            <AdminCell label="Date" half><span class="whitespace-nowrap">{{ new Date(payout.createdAt).toLocaleDateString() }}</span></AdminCell>
+                            <AdminCell label="Date" half><span class="whitespace-nowrap">{{ formatDate(payout.createdAt) }}</span></AdminCell>
                         </AdminRow>
                     </AdminTable>
 

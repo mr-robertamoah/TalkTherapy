@@ -45,7 +45,7 @@ async function getCounsellors({ reset = false } = {}) {
             counsellors.value = page > 1 ? [...counsellors.value, ...res.data.data] : [...res.data.data]
             nextPage.value = res.data?.links?.next ? page + 1 : 0
         })
-        .catch((err) => console.log(err))
+        .catch((err) => console.error(err))
         .finally(() => {
             if (ticket === latest) loading.value = false
         })
@@ -143,7 +143,7 @@ function askDelete(counsellor) {
     <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel">
         <p class="mt-2 text-sm text-gray-600">
             This is the same eligibility-gated deletion the counsellor themselves would trigger -- it fails if they have
-            pending sessions, an in-session therapy, an active group therapy or organization affiliation, or pending
+            pending sessions, an in-session therapy, an active group therapy or organisation affiliation, or pending
             requests awaiting their decision.
         </p>
     </ConfirmDialog>

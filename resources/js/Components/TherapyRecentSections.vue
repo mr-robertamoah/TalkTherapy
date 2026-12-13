@@ -19,7 +19,12 @@
         />
       </li>
     </ul>
-    <p v-else class="text-sm text-gray-600">{{ t('therapy.page.sessions.empty') }}</p>
+    <div v-else class="space-y-3 text-sm text-gray-600">
+      <p>{{ t('therapy.page.sessions.empty') }}</p>
+      <!-- SCRUM-525: the next step the header offers this viewer, if any. -->
+      <SecondaryButton v-if="emptyActions.session === 'create_session'" @click="$emit('clicked-create-session')">{{ t('therapy.page.actions.create_session') }}</SecondaryButton>
+      <SecondaryButton v-else-if="emptyActions.session === 'propose_time'" @click="$emit('clicked-propose-schedule')">{{ t('therapy.page.actions.propose_time') }}</SecondaryButton>
+    </div>
   </PageSection>
   </div>
 
@@ -38,7 +43,13 @@
         />
       </li>
     </ul>
-    <p v-else class="text-sm text-gray-600">{{ t('therapy.page.topics.empty') }}</p>
+    <div v-else class="space-y-3 text-sm text-gray-600">
+      <p>{{ t('therapy.page.topics.empty') }}</p>
+      <template v-if="emptyActions.topic === 'open_chat'">
+        <p>{{ t('therapy.page.topics.empty_hint') }}</p>
+        <SecondaryButton @click="$emit('clicked-go-to-chat')">{{ t('therapy.page.actions.open_chat') }}</SecondaryButton>
+      </template>
+    </div>
   </PageSection>
   </div>
 </template>
@@ -47,6 +58,7 @@
 import PageSection from '@/Components/PageSection.vue'
 import SessionBadge from '@/Components/SessionBadge.vue'
 import TopicBadge from '@/Components/TopicBadge.vue'
+import SecondaryButton from '@/Components/SecondaryButton.vue'
 import { t } from '@/Support/i18n'
 
 defineProps({
@@ -54,7 +66,9 @@ defineProps({
   recentTopics: { default: () => [] },
   therapy: { default: null },
   therapyType: { type: String, default: 'individual' },
+  // SCRUM-525: Support/therapyActions.js emptyListActions -- what an empty card offers.
+  emptyActions: { default: () => ({ session: null, topic: null, discussion: null }) },
 })
 
-defineEmits(['on-update', 'on-delete'])
+defineEmits(['on-update', 'on-delete', 'clicked-create-session', 'clicked-propose-schedule', 'clicked-go-to-chat'])
 </script>

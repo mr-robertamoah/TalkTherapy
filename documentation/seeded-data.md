@@ -125,7 +125,7 @@ foreach (\App\Models\Therapy::with('addedby','counsellor')->get() as \$t) {
 
 | Username | Password | Purpose |
 |---|---|---|
-| `unverified_counsellor` | `password` | Dr. Unverified Counsellor — not yet verified, with a verified email, a phone and an adult date of birth. Their counsellor profile shows "request verification", which needs a licensing authority, the licence number, a copy of the licence, and a national ID number or scan. |
+| `unverified_counsellor` | `password` | Dr. Unverified Counsellor — not yet verified, with a verified email, a phone and an adult date of birth. Their counsellor settings page (`/counsellor/{id}/settings`, Verification section -- SCRUM-522) shows "request verification", which needs a licensing authority, the licence number, a copy of the licence, and a national ID number or scan. |
 
 ## Counsellor account deletion (SCRUM-134)
 
@@ -134,7 +134,7 @@ woven into therapies/group therapies/discussions/chat demo data used by many oth
 
 | Username | Password | Purpose |
 |---|---|---|
-| `deletable_counsellor` | `password` | Dr. Deletable Counsellor — no pending sessions, therapies, or affiliations. Log in and visit their counsellor profile page to delete the account; it should succeed. |
+| `deletable_counsellor` | `password` | Dr. Deletable Counsellor — no pending sessions, therapies, or affiliations. Log in and open Counsellor Settings (`/counsellor/{id}/settings`, Account section -- SCRUM-522) to delete the account; it should succeed. |
 | `blocked_counsellor` | `password` | Dr. Blocked Counsellor — has an in-session therapy (`Counsellor Deletion Demo Therapy`, client: `blocked_counsellor_client`). Deletion should be rejected by `EnsureCanDeleteCounsellorAction`'s eligibility gate. |
 
 Log in as `mr_robertamoah` (the super admin) and visit `/administrator` → counsellors to test
@@ -212,13 +212,13 @@ its own.
 ## Counsellor payout (SCRUM-228)
 
 A dedicated counsellor with pending earnings but no payout destination yet, for testing the
-onboarding-then-withdraw golden path on the counsellor profile's "Payouts" section, since none of
+onboarding-then-withdraw golden path on the counsellor settings page's "Payouts" section, since none of
 the demo data above deterministically produces a `CounsellorEarning` row to withdraw:
 
 | Username | Password | Purpose |
 |---|---|---|
 | `payout_demo_client` | `password` | Owns the two seeded therapies whose transactions back the earnings below. |
-| `payout_demo_counsellor` | `password` | Dr. Payout DemoCounsellor — has two pending `CounsellorEarning` rows in GHS (net GHS 81.00 + GHS 54.00 = GHS 135.00 total), above the seeded GHS minimum payout threshold, but no `CounsellorPayoutAccount` yet. Log in and visit their own counsellor profile (`/counsellor/{id}`) to see the Payouts section, onboard a bank/mobile-money destination, and (once a real `PAYSTACK_SECRET_KEY` is configured in `.env.docker` — see `documentation/features/scrum-110-paystack-payments.md`) trigger a withdrawal. |
+| `payout_demo_counsellor` | `password` | Dr. Payout DemoCounsellor — has two pending `CounsellorEarning` rows in GHS (net GHS 81.00 + GHS 54.00 = GHS 135.00 total), above the seeded GHS minimum payout threshold, but no `CounsellorPayoutAccount` yet. Log in and open Counsellor Settings (`/counsellor/{id}/settings#payouts`, SCRUM-522) to see the Payouts section, onboard a bank/mobile-money destination, and (once a real `PAYSTACK_SECRET_KEY` is configured in `.env.docker` — see `documentation/features/scrum-110-paystack-payments.md`) trigger a withdrawal. |
 
 ## Organization admin dashboard (SCRUM-165)
 
@@ -960,3 +960,49 @@ To add them to an existing local database (or restore them after ending things):
 `docker compose exec -u www-data php php artisan db:seed --class=OrganizationLifecycleDemoSeeder` -- it adds only what is
 missing; it does not re-open a membership or affiliation you ended (end-then-reseed leaves it ended -- re-invite them
 instead, which re-opens the same row). See `documentation/features/organisation-lifecycle.md`.
+
+## Counsellor calendar (SCRUM-521, `CalendarDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Every account is an adult with a verified email and the password
+`password`.
+
+| Username | Who |
+|---|---|
+| `calendar_demo_counsellor` | Dr. Calendar Counsellor -- counsels **"Calendar Demo Therapy"** and runs **"Calendar Demo Group"**. Their `/counsellor/calendar` has 8 sessions (times relative to when the seeder ran): tomorrow 09:00, 11:00 (group) and 15:00 (a deliberately long name); in two days 10:00; yesterday 10:00 (held); three days ago 16:00 (group, held); in nine days and in twenty days 10:00 (the last one a group session). |
+| `calendar_demo_client` | The client of "Calendar Demo Therapy". |
+| `calendar_demo_member` | The one member of "Calendar Demo Group". |
+
+Re-running `docker compose exec -u www-data php php artisan db:seed --class=CalendarDemoSeeder` moves each session back
+to those times (found by name, never duplicated). See `documentation/features/calendar-agenda-and-accessibility.md`.
+
+## My sessions and the guardian hub (SCRUM-524, `MySessionsAndGuardianHubDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Every account has a verified email and the password `password`.
+Session times are relative to seeding.
+
+| Username | Who |
+|---|---|
+| `my_sessions_demo_client` | MySessions Client (30). Client of "My Sessions Demo Therapy" (sessions later today, tomorrow, in two weeks, and a held one yesterday that My sessions doesn't list) and "My Sessions Demo Anonymous Therapy" (in person, in 3 days); member of "My Sessions Demo Group" (in a week). `/my-sessions`. |
+| `guardian_hub_demo_guardian` | GuardianHub Guardian (42), guardian of the ward below, with two requests to answer: the ward's date-of-birth change and the asking minor's guardianship request. `/guardian/wards`. |
+| `guardian_hub_demo_ward` | GuardianHub Ward (15): client of "Guardian Hub Demo Ward Therapy", member of "Guardian Hub Demo Ward Group". |
+| `guardian_hub_demo_asking_minor` | GuardianHub AskingMinor (14), asking `guardian_hub_demo_guardian` to be their guardian. |
+| `my_sessions_demo_counsellor` | Dr. My Sessions Counsellor (45), verified; the counsellor of every therapy and group above. |
+
+To add them to an existing local database:
+`docker compose exec -u www-data php php artisan db:seed --class=MySessionsAndGuardianHubDemoSeeder` (skipped once
+`my_sessions_demo_client` exists). See `documentation/features/my-sessions-and-guardian-hub.md`.
+
+## Admin organisation page and rejection reasons (SCRUM-526, `AdminOrganizationDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Every account is an adult with a verified email and the password
+`password`. Review them as the super admin (`mr_robertamoah`) at `/administrator/organizations`.
+
+| Username | Who |
+|---|---|
+| `org_review_owner` | Owner of **"Reject Demo Organisation"** (unverified, provider) with a **PENDING** verification request (legal name "Reject Demo Organisation Ltd", REG-REJECT-526). Reject it with a reason, then sign in as this account: the bell, their Requests list and Mailpit show the reason. |
+| `org_review_admin` | A plain admin of the same organisation -- told about a rejection too. |
+| `org_review_rejected_owner` | Owner of **"Rejected Demo Organisation"** (unverified, consumer), whose request was already **REJECTED** by the super admin with a reason ("The registration number REG-REJECTED-526 is not in the companies registry..."). |
+
+The admin area demo's "Verify Demo Organisation" (owner `admin_area_org_owner`) is waiting too: approve that one. To add
+them to an existing local database: `docker compose exec -u www-data php php artisan db:seed --class=AdminOrganizationDemoSeeder`
+(adds only what is missing). See `documentation/features/admin-organisation-page.md`.

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Admin\GetAdminToDoCountsAction;
+use App\Actions\Admin\GetHowTosForAdminAction;
 use App\Actions\Admin\GetPlatformStatsAction;
 use App\Actions\Admin\GetTherapiesForAdminAction;
 use App\DTOs\DeleteCounsellorDTO;
@@ -16,6 +17,7 @@ use App\Http\Requests\AdminUpdateUserRequest;
 use App\Http\Resources\AdminCounsellorResource;
 use App\Http\Resources\AdministratorResource;
 use App\Http\Resources\AdminUserResource;
+use App\Http\Resources\HowToResource;
 use App\Models\Counsellor;
 use App\Models\User;
 use App\Services\CounsellorService;
@@ -108,9 +110,19 @@ class AdministratorController extends Controller
         return $this->refuseNonAdmin($request) ?? Inertia::render('Admin/Content/Testimonials');
     }
 
+    // SCRUM-527: server-paged and searched, like the other admin lists (GetHowTosForAdminAction).
     public function howTos(Request $request)
     {
-        return $this->refuseNonAdmin($request) ?? Inertia::render('Admin/Content/HowTos');
+        if ($redirect = $this->refuseNonAdmin($request)) {
+            return $redirect;
+        }
+
+        $search = AdminSearch::term($request);
+
+        return Inertia::render('Admin/Content/HowTos', [
+            'howTos' => HowToResource::collection(GetHowTosForAdminAction::new()->execute($request->user(), $search))->response()->getData(true),
+            'search' => $search ?? '',
+        ]);
     }
 
     // SCRUM-387: the sidebar's badges, as JSON (admin.badges) -- only the counts, never a page's own

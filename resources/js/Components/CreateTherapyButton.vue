@@ -18,6 +18,16 @@ const props = defineProps({
     openIndividualForm: {
         type: Boolean,
         default: false
+    },
+    // SCRUM-525: an empty list's "next step" opens the form it is about straight away ('individual' | 'group'), with
+    // its own words; without it, the button asks which kind first.
+    kind: {
+        type: String,
+        default: null
+    },
+    label: {
+        type: String,
+        default: null
     }
 })
 
@@ -29,14 +39,13 @@ const emits = defineEmits(['successful'])
 
 
 function clickedCreate() {
-    // showModal('individual')
-    showModal('mini')
+    showModal(props.kind ?? 'mini')
 }
 </script>
 
 <template>
     <div>
-        <PrimaryButton @click="clickedCreate" class="capitalize text-center text-nowrap">{{ t('layout.create_therapy.button') }}</PrimaryButton>
+        <PrimaryButton @click="clickedCreate" class="text-center text-nowrap">{{ label ?? t('layout.create_therapy.button') }}</PrimaryButton>
         
         <IndividualTherapyFormModal
             mode="create"
