@@ -20,7 +20,7 @@ import { langFor, t } from '@/Support/i18n'
 
 const page = usePage()
 const user = computed(() => page.props.auth?.user ?? null)
-const { open, request, starting, error, show, resume, start, cancel, startAgain, forget } = useHelpNow()
+const { open, inlineButtons, request, starting, error, show, resume, start, cancel, startAgain, forget } = useHelpNow()
 
 const anonymous = ref(false)
 const note = ref('')
@@ -33,6 +33,8 @@ const status = computed(() => request.value?.status ?? null)
 // The help chat has its own "Emergency numbers" button, and on a phone this one would sit over the
 // message box (QA) -- so it isn't shown there (the dialog itself still is).
 const onHelpChat = computed(() => page.component === 'Help/Chat')
+// SCRUM-516: nor while a page shows its own (HelpNowInlineButton, in the chat pages' message bar).
+const showFloating = computed(() => !onHelpChat.value && inlineButtons.value === 0)
 const waitedFor = computed(() => {
     if (!request.value?.createdAt) return ''
     const seconds = Math.max(0, Math.floor((now.value - new Date(request.value.createdAt).getTime()) / 1000))
@@ -76,7 +78,7 @@ function submit() {
              message boxes (QA); from sm up, the full pill in the bottom right corner, clear of the
              admin sidebar. -->
         <button
-            v-if="!onHelpChat"
+            v-if="showFloating"
             type="button"
             class="fixed bottom-24 left-3 z-40 inline-flex h-12 w-12 items-center justify-center gap-2 rounded-full bg-red-700 text-sm font-semibold text-white shadow-lg hover:bg-red-800 focus:outline-none focus-visible:ring-4 focus-visible:ring-red-300 sm:bottom-4 sm:left-auto sm:right-4 sm:h-auto sm:min-h-[44px] sm:w-auto sm:px-4"
             :aria-label="status === 'WAITING' ? t('safety.help_now.button_waiting') : t('safety.help_now.button')"

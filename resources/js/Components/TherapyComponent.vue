@@ -43,7 +43,9 @@
     />
     <div class="my-2 w-full h-1 rounded bg-stone-400"  v-if="showSessions"></div>
     <TherapyPausedBanner v-if="(computedAccessPaused || therapy?.pausedMembers?.length) && isParticipant" :viewer-paused="computedViewerPaused" :therapy="therapy" :therapy-type="therapyType" class="mb-2" />
-    <div v-bind="$attrs" class="min-h-[500px] relative flex flex-col items-center justify-center">
+    <!-- SCRUM-516: chatting (the active session, on the chat page) this fills the height it's given: the messages are the
+         one thing that scrolls, the message box (ChatComposer) stays at the bottom. -->
+    <div v-bind="$attrs" class="relative flex flex-col items-center" :class="computedChatMode ? 'min-h-0' : 'min-h-[500px] justify-center'">
         <div v-if="therapy.status == 'PENDING' && !isParticipant"
             class="flex absolute top-0 left-0 w-full h-full bg-gray-500 justify-center items-center text-white text-sm bg-opacity-75 rounded z-[1]">
             <div class="bg-white p-4 rounded-lg shadow-lg text-gray-700 text-center">
@@ -52,7 +54,7 @@
             </div>
         </div>
         <div 
-            class="rounded-lg bg-stone-100 w-full min-h-[50px] p-2 space-x-3 flex justify-start items-center overflow-hidden overflow-x-auto mb-2 transition duration-200"
+            class="rounded-lg bg-stone-100 w-full min-h-[50px] p-2 space-x-3 flex shrink-0 justify-start items-center overflow-hidden overflow-x-auto mb-2 transition duration-200"
             :class="[computedFiltered ? 'opacity-100 translate-y-0' : 'opacity-20 -translate-y-5']"
             v-if="computedFiltered"
         >
@@ -77,13 +79,13 @@
                     @on-delete="(data) => onDeleteItem(data)"
                 />
             </template>
-            <div v-if="computedFilteredItems.length && computedPages && !loading">
-                <div
-                    title="get more"
+            <div v-if="computedFilteredItems.length && computedPages && !loading" class="shrink-0">
+                <button
+                    type="button"
+                    :title="t('therapy.chat.more_items')"
+                    :aria-label="t('therapy.chat.more_items')"
                     @click="clickedGetMore"
-                    class="text-gray-600 text-lg cursor-pointer p-2 align-middle hover:border-gray-600 border rounded-sm border-transparent w-fit h-[30px] flex justify-center items-center">
-                    <div>...</div>
-                </div>
+                    class="text-gray-600 text-lg p-2 hover:border-gray-600 border rounded-sm border-transparent min-w-[44px] min-h-[44px] flex justify-center items-center focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"><span aria-hidden="true">...</span></button>
             </div>
             <div v-if="!computedFilteredItems.length && !computedPages" class="w-full shrink">
                 <div
@@ -92,12 +94,20 @@
                 </div>
             </div>
         </div>
-        <div class="rounded-lg min-h-[400px] bg-stone-200 h-full w-full shrink mb-2">
+        <SessionNotesPanel
+            v-if="isCounsellor && selectedSession?.id"
+            class="w-full shrink-0 mb-2"
+            :session="selectedSession"
+        />
+        <div
+            class="rounded-lg bg-stone-200 w-full mb-2 flex flex-col"
+            :class="computedChatMode ? 'flex-1 min-h-[10rem]' : 'min-h-[400px] h-full shrink'"
+        >
             <div 
                 :title="`double click to deselect.`"
                 @click.self="deselectItem"
                 @dblclick="deselectItem"
-                class="text-sm text-gray-600 mb-2 capitalize select-none cursor-pointer w-[90%] mx-auto rounded-b p-2 text-center font-bold tracking-wide bg-white"
+                class="text-sm text-gray-600 mb-2 capitalize select-none cursor-pointer w-[90%] mx-auto rounded-b p-2 text-center font-bold tracking-wide bg-white shrink-0"
                 v-if="!currentTopic && computedSelectedItem"
             >
                 <div v-if="getting" class="my-1 text-green-600 text-sm lowercase text-center w-full relative">getting messages...</div>
@@ -113,15 +123,20 @@
                     >{{ c.name }}</div>
                 </div>
             </div>
-            <div class="h-[350px] relative p-2 overflow-hidden overflow-y-auto space-y-2 flex items-center flex-col"
-                :class="{'justify-end': chatMessages?.length <= 3}"
+            <div class="relative p-2 overflow-hidden overflow-y-auto space-y-2 flex items-center flex-col"
+                :class="[computedChatMode ? 'flex-1 min-h-0' : 'h-[350px]', {'justify-end': chatMessages?.length <= 3}]"
                 id="message_area"
                 ref="messageArea"
             >
                 <div v-if="setting.show" class="text-sm p-2 text-green-300 bg-green-600 rounded my-2 w-full text-center sticky top-1">{{setting.type + ' current topic...'}}</div>
                 <div v-if="!getting && !computedMessagesPage && chatMessages.length" class="absolute top-1 left-1/2 -translate-x-1/2 z-10 text-sm text-gray-600">no more messages</div>
                 <div v-if="!getting && computedMessagesPage > 1" class="w-full">
-                    <div @click="getSessionMessages" class="w-fit mx-auto p-4 text-lg text-gray-600 cursor-pointer">...</div>
+                    <button
+                        type="button"
+                        :aria-label="t('therapy.chat.load_older')"
+                        :title="t('therapy.chat.load_older')"
+                        @click="getSessionMessages"
+                        class="block mx-auto min-w-[44px] min-h-[44px] p-2 text-lg text-gray-600 rounded-md hover:bg-stone-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"><span aria-hidden="true">...</span></button>
                 </div>
                 <template v-if="chatMessages.length">
                     <MessageBadge
@@ -146,142 +161,77 @@
                 </template>
                 <div
                     v-else
-                    class="text-gray-600 text-sm font-bold w-full h-[300px] flex justify-center items-center my-auto"
+                    class="text-gray-600 text-sm font-bold w-full flex justify-center items-center my-auto"
+                    :class="computedChatMode ? 'flex-1 py-8' : 'h-[300px]'"
                 >{{computedSelectedItem?.isSession && computedSelectedItem?.type == 'IN_PERSON' ? 'it is an in-person session' : 'no messages'}}</div>
                 
-                <div 
+                <button
                     v-if="receivedMessages"
+                    type="button"
+                    :aria-label="t('therapy.chat.new_messages')"
                     @click="() => {
                         scrollToBottom()
                         receivedMessages = 0
                     }"
-                    class="cursor-pointer w-fit sticky ml-auto bottom-0 right-1 flex bg-gray-600 text-gray-300 rounded-full p-2 text-center">
-                    <div class="text-base text-center text-white w-4 h-4 flex justify-center items-center">▼</div>
-                    <div class="absolute -top-2 -right-1 text-xs rounded-full bg-gray-300 text-gray-600 w-4 h-4 flex justify-center items-center">{{ receivedMessages }}</div>
-                </div>
+                    class="w-fit sticky ml-auto bottom-0 right-1 flex bg-gray-600 text-gray-300 rounded-full p-2 text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+                    <span aria-hidden="true" class="text-base text-center text-white w-4 h-4 flex justify-center items-center">▼</span>
+                    <span aria-hidden="true" class="absolute -top-2 -right-1 text-xs rounded-full bg-gray-300 text-gray-600 w-4 h-4 flex justify-center items-center">{{ receivedMessages }}</span>
+                </button>
             </div>
         </div>
         
-        <div class="rounded-lg bg-stone-100 w-full p-2" v-if="computedCanSendMessage && !getting">
-            <div v-if="computedSubItem?.id" class="text-center text-xs text-gray-600 my-1">
-                filtered by: <span class="font-bold">{{ computedSubItem.name }}</span>
-            </div>
-            <div v-if="message.replying" class="relative">
-                <MessageBadge
-                    :msg="message.replying"
-                    :allow-actions="false"
-                    :allow-details="false"
-                    :reply="true"
-                />
-                <div 
-                    @click="removeReply"
-                    class="-top-2 absolute bg-blue-600 cursor-pointer flex h-5 items-center justify-center p-2 rounded-full text-blue-200 text-xs w-5 z-[1]">
-                    <div>X</div>
+        <ChatComposer
+            v-if="computedChatMode"
+            v-model="message.content"
+            :replying="message.replying"
+            :editing="!!message.id"
+            :files="files"
+            :can-send="computedHasMessage"
+            :read-only="!computedCanSendMessage"
+            :loading="getting && !chatMessages.length"
+            @send="sendComposedMessage"
+            @cancel-reply="removeReply"
+            @cancel-edit="resetMessage"
+            @remove-file="removeUploadFile"
+            @attach="clickedIcon"
+        >
+            <template #status>
+                <div v-if="computedSubItem?.id" class="text-center text-xs text-gray-600 my-1">
+                    filtered by: <span class="font-bold">{{ computedSubItem.name }}</span>
                 </div>
-            </div>
-            <div
-                v-if="message.id"
-                class="flex justify-between items-center"
-            >
                 <div
-                    class="text-gray-300 bg-gray-800 rounded-full p-2 cursor-pointer w-4 flex justify-center items-center text-xs h-4"
-                    @click="resetMessage"
-                >x</div>
-                <div class="text-xs text-gray-600 my-2 text-center">updating message</div>
-            </div>
-            <div
-                v-if="therapyType === 'individual' && otherPartyTyping"
-                class="text-xs text-gray-500 italic mb-1"
-            >typing&hellip;</div>
-            <!-- SCRUM-68: who else is typing in this session's chat (names from the group's presence list). -->
-            <div
-                v-if="therapyType === 'group'"
-                class="text-xs text-gray-500 italic mb-1 min-h-4"
-                role="status"
-                aria-live="polite"
-            >{{ groupTypingLabel }}</div>
-            <div class="w-[90%] mx-auto min-h-10 flex justify-center items-start space-x-2">
-                <TextBox
-                    rows="3"
-                    class="w-full shrink"
-                    v-model="message.content"
-                />
-                <div class="flex justify-end space-x-2 items-start">
-                    <PaperplaneIcon 
-                        v-if="computedHasMessage" 
-                        @click="() => sendMessage({
-                            item: selectedSession, topic: currentTopic,
-                            addNewMessage, to: getMessageTo(), from: getMessageFrom(), action: replaceOldMessage
-                        })" 
-                        class="w-8 cursor-pointer p-1 h-8 rotate-45" />
-                    <PaperclipIcon class="w-8 cursor-pointer p-1 h-8"
-                        @click="() => showAttachmentIcons = true"
-                    />
-                </div>
-            </div>
+                    v-if="therapyType === 'individual' && otherPartyTyping"
+                    class="text-xs text-gray-500 italic mb-1"
+                >typing&hellip;</div>
+                <!-- SCRUM-68: who else is typing in this session's chat (names from the group's presence list). -->
+                <div
+                    v-if="therapyType === 'group'"
+                    class="text-xs text-gray-500 italic mb-1 min-h-4"
+                    role="status"
+                    aria-live="polite"
+                >{{ groupTypingLabel }}</div>
+            </template>
             <!-- SCRUM-361: confidential is only offered when the message has one recipient -- with
                  none, only the sender could ever read it (the server refuses that too). -->
-            <div v-if="computedCanMarkConfidential" class="w-[90%] mx-auto mt-2">
-                <label class="inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
-                    <input
-                        v-model="message.confidential"
-                        type="checkbox"
-                        class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
-                    />
-                    Confidential
-                </label>
-                <p v-if="message.confidential" class="mt-1 text-xs text-gray-600">
-                    Only you and the person you're writing to can read this. If this conversation is reported, an
-                    administrator may read it; every read is recorded, and when the review closes the person who reported
-                    and the person it's about are told whether confidential messages were read.
-                    <a :href="route('privacy') + '#confidential-messages'" target="_blank" class="underline text-gray-700 hover:text-gray-900">Learn more</a>
-                </p>
-            </div>
-            <div class="w-full max-h-[100px] p-2 flex justify-start overflow-hidden overflow-x-auto items-center space-x-2" v-if="files?.length">
-                <FilePreview
-                    v-for="(file, idx) in files"
-                    :key="idx"
-                    :file="file"
-                    class="h-[90px] w-[90px]"
-                    @remove-file="() => removeUploadFile(file, idx)"
-                />
-            </div>
-        </div>
-        <SessionNotesPanel
-            v-if="isCounsellor && selectedSession?.id"
-            :session="selectedSession"
-        />
-        <div
-            @click.self="() => showAttachmentIcons = false"
-            :class="[showAttachmentIcons ? 'opacity-100 visible z-[1]' : 'opacity-0 invisible -z-[1]']"
-            class="w-full top-0 absolute transition-all duration-100 right-0 h-full bg-gray-900/50 flex justify-center items-center">
-            <div class="relative w-[85%] max-w-sm bg-white shadow-2xl rounded-2xl p-6 flex justify-center items-start gap-6">
-                <button
-                    type="button"
-                    title="close"
-                    @click="() => showAttachmentIcons = false"
-                    class="absolute top-2 right-2 w-6 h-6 flex items-center justify-center rounded-full text-gray-400 hover:text-gray-600 hover:bg-gray-100"
-                >&times;</button>
-                <div class="flex flex-col items-center gap-2 cursor-pointer group" @click="() => clickedIcon('camera')">
-                    <div class="w-12 h-12 rounded-full bg-gray-100 group-hover:bg-gray-200 flex items-center justify-center transition-colors">
-                        <CameraIcon title="take a picture" class="w-6 h-6" />
-                    </div>
-                    <span class="text-xs text-gray-500">Camera</span>
+            <template #options>
+                <div v-if="computedCanMarkConfidential" class="mb-2">
+                    <label class="inline-flex items-center gap-2 text-sm text-gray-700 cursor-pointer select-none">
+                        <input
+                            v-model="message.confidential"
+                            type="checkbox"
+                            class="rounded border-gray-300 text-indigo-600 shadow-sm focus:ring-indigo-500"
+                        />
+                        Confidential
+                    </label>
+                    <p v-if="message.confidential" class="mt-1 text-xs text-gray-600">
+                        Only you and the person you're writing to can read this. If this conversation is reported, an
+                        administrator may read it; every read is recorded, and when the review closes the person who reported
+                        and the person it's about are told whether confidential messages were read.
+                        <a :href="route('privacy') + '#confidential-messages'" target="_blank" class="underline text-gray-700 hover:text-gray-900">Learn more</a>
+                    </p>
                 </div>
-                <div class="flex flex-col items-center gap-2 cursor-pointer group" @click="() => clickedIcon('microphone')">
-                    <div class="w-12 h-12 rounded-full bg-gray-100 group-hover:bg-gray-200 flex items-center justify-center transition-colors">
-                        <MicrophoneIcon title="record your voice note" class="w-6 h-6" />
-                    </div>
-                    <span class="text-xs text-gray-500">Voice</span>
-                </div>
-                <div class="flex flex-col items-center gap-2 cursor-pointer group" @click="() => clickedIcon('file')">
-                    <div class="w-12 h-12 rounded-full bg-gray-100 group-hover:bg-gray-200 flex items-center justify-center transition-colors">
-                        <FileIcon title="upload an image or pdf file" class="w-6 h-6" />
-                    </div>
-                    <span class="text-xs text-gray-500">File</span>
-                </div>
-            </div>
-        </div>
+            </template>
+        </ChatComposer>
 
         <input 
             type="file"
@@ -347,13 +297,8 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, unref, watch, watchEffect } from 'vue';
 import { default as _ } from 'lodash';
-import TextBox from './TextBox.vue';
-import PaperplaneIcon from '@/Icons/PaperplaneIcon.vue';
-import PaperclipIcon from '@/Icons/PaperclipIcon.vue';
 import TherapyFilterItem from './TherapyFilterItem.vue';
-import CameraIcon from '@/Icons/CameraIcon.vue';
-import FileIcon from '@/Icons/FileIcon.vue';
-import MicrophoneIcon from '@/Icons/MicrophoneIcon.vue';
+import ChatComposer from './ChatComposer.vue';
 import useAuth from '@/Composables/useAuth';
 import Checkbox from '@/Components/Checkbox.vue';
 import CreateTopicFormModal from '@/Components/CreateTopicFormModal.vue';
@@ -364,7 +309,6 @@ import useModal from '@/Composables/useModal';
 import useMessage from '@/Composables/useMessage';
 import Alert from './Alert.vue';
 import useAlert from '@/Composables/useAlert';
-import FilePreview from './FilePreview.vue';
 import MediaCapture from './MediaCapture.vue';
 import { router, usePage } from '@inertiajs/vue3';
 import MiniModal from './MiniModal.vue';
@@ -376,13 +320,12 @@ import { createAnnouncementQueue } from '@/Composables/announcements';
 import { acquireChannel } from '@/Composables/sharedChannel';
 import useTypingIndicator from '@/Composables/useTypingIndicator';
 import { sessionActionGates } from '@/Support/sessionStatus';
+import { t } from '@/Support/i18n';
 
 const { goToLogin } = useAuth()
 const {
-    message, files, deletedFiles, computedHasMessage, replyingMessage,
-    showAttachmentIcons, messageFilesInput, messageArea,changeFile,
-    resetMessage, updateMessage, clickedIcon, mediaCaptureData,
-    closeMediaCapture, removeUploadFile, scrollToMessageId, scrollToBottom,
+    message, files, computedHasMessage, messageFilesInput, messageArea, changeFile,
+    resetMessage, clickedIcon, mediaCaptureData, closeMediaCapture, removeUploadFile, scrollToBottom,
     selectForUpdate, selectAsReply, removeReply, sendMessage
 } = useMessage()
 const { alertData, setFailedAlertData, clearAlertData, setSuccessAlertData } = useAlert()
@@ -640,6 +583,20 @@ onBeforeUnmount(() => {
     unbindConnectionStatus()
 })
 
+
+// SCRUM-516: the chat page with its session going -- full height, the message box at the bottom (ChatComposer).
+// Otherwise (no session going) it's the sessions-and-topics browser.
+const computedChatMode = computed(() => !props.showSessions)
+
+function sendComposedMessage() {
+    const editing = !!message.value.id
+    sendMessage({
+        item: selectedSession.value, topic: currentTopic.value,
+        addNewMessage, to: getMessageTo(), from: getMessageFrom(), action: replaceOldMessage
+    })
+    // A new message lands at the bottom; an edit stays where it is.
+    if (!editing) scrollToBottom()
+}
 
 // SCRUM-361
 const computedCanMarkConfidential = computed(() => !!getMessageTo().id)

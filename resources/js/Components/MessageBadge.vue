@@ -66,6 +66,16 @@
                 </div>
             </div>
             <div class="flex justify-end items-center space-x-2" v-if="!reply">
+                <!-- SCRUM-516: the keyboard's (and anyone's) way to a message's actions -- double-clicking it still works. -->
+                <button
+                    v-if="allowActions && msg.id && !status?.includes('deleted for')"
+                    type="button"
+                    class="me-auto inline-flex h-8 w-8 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    :aria-label="t('therapy.composer.message_options')"
+                    :title="t('therapy.composer.message_options')"
+                    aria-haspopup="dialog"
+                    @click="clickedActions"
+                ><svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M4 10a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm7.5 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0ZM19 10a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z" /></svg></button>
                 <!-- SCRUM-361: only the sender and the recipient ever see a confidential message. -->
                 <div
                     v-if="msg.confidential"
@@ -266,6 +276,7 @@ import useAlert from "@/Composables/useAlert";
 import useAuth from "@/Composables/useAuth"
 import useModal from "@/Composables/useModal"
 import { usePage } from "@inertiajs/vue3";
+import { t } from "@/Support/i18n";
 import { computed, onBeforeUnmount, ref, watchEffect, nextTick, watch } from "vue"
 import Modal from "./Modal.vue";
 import Alert from "./Alert.vue";
