@@ -56,7 +56,11 @@ class EnsureRequestResponseReasonIsValidAction extends Action
         $refund = $request->type === RequestTypeEnum::refund->value;
 
         if ($status === RequestStatusEnum::rejected->value && $request->rejectionReasonPolicy() === Request::REASON_REQUIRED) {
-            throw new BadRequestException($refund ? 'A reason is required to reject a refund request.' : 'A reason is required to reject an application.', 422);
+            throw new BadRequestException(match (true) {
+                $refund => 'A reason is required to reject a refund request.',
+                in_array($request->type, Request::VERIFICATION_TYPES, true) => 'A reason is required to reject a verification request.',
+                default => 'A reason is required to reject an application.',
+            }, 422);
         }
 
         if ($status === RequestStatusEnum::accepted->value && $request->approvalReasonRequired()) {

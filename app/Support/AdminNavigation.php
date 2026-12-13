@@ -31,6 +31,9 @@ class AdminNavigation
                 // SCRUM-491: every therapy, to delete one.
                 self::item('therapies', 'Therapies', 'administrator.therapies'),
                 self::item('counsellor-verification', 'Counsellor verification', 'administrator.counsellor_verification', AdminRequestQueue::countKey(RequestTypeEnum::counsellor->value)),
+                // SCRUM-526: every organisation, and its page (where its verification is decided); the badge is the
+                // organisations waiting to be verified. An organisation's page counts as Organisations.
+                self::item('organizations', 'Organisations', 'administrator.organizations', AdminRequestQueue::countKey(RequestTypeEnum::organization->value), 'administrator.organizations*'),
             ]],
             ['key' => 'requests', 'label' => 'Requests to resolve', 'items' => [
                 self::item('requests', 'Requests to resolve', 'administrator.requests', 'requests'),
@@ -50,6 +53,8 @@ class AdminNavigation
             ]))],
             ['key' => 'money', 'label' => 'Money', 'items' => [
                 self::item('payouts', 'Payouts', 'administrator.payouts', 'failedPayouts'),
+                // SCRUM-527: the platform fee and minimum payouts (they were at the top of Payouts).
+                self::item('platform-settings', 'Platform settings', 'administrator.platform_settings'),
                 // TT-7.11d2/SCRUM-474: next to Payouts -- a recognition is where SCRUM-475's per-counsellor fee waiver
                 // is given.
                 self::item('recognition', 'Counsellor recognition', 'administrator.recognition'),

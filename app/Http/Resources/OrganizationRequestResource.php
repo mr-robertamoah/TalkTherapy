@@ -2,9 +2,11 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
 use App\Http\Resources\Concerns\ResolvesOrganizationOrCounsellorParty;
 use App\Models\OrganizationCounsellor;
+use App\Models\Request as RequestModel;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -31,6 +33,12 @@ class OrganizationRequestResource extends JsonResource
             // SCRUM-513: whether rejecting it needs a reason ('required'), may carry one ('optional') or keeps none (null)
             // -- Request::rejectionReasonPolicy(), so the confirmation dialog asks for exactly what the server wants.
             'rejectReason' => $this->resource->rejectionReasonPolicy(),
+            // SCRUM-526: why it was rejected, as the one who rejected it gave it (RequestResource's own rule) -- e.g. an
+            // organisation's verification, shown to its admins.
+            'rejectionReason' => $this->when(
+                $this->status === RequestStatusEnum::rejected->value && in_array($this->type, RequestModel::REJECTION_REASON_TYPES, true),
+                fn () => $this->data['rejectionReason'] ?? null,
+            ),
             'from' => $this->partyResource($this->from_type, $this->from),
             // SCRUM-387 security re-check: an organisation verification is addressed to the first
             // super administrator, but any admin answers it -- never send that person's profile.

@@ -12,6 +12,8 @@ use App\Exceptions\InvalidVerificationRequestData;
 use App\Models\Counsellor;
 use App\Models\License;
 use App\Models\Request;
+use App\Notifications\CounsellorVerificationRequestRejectedNotification;
+use App\Support\BestEffort;
 use Illuminate\Support\Facades\DB;
 
 class RespondToCounsellorVerificationRequestAction extends Action
@@ -54,7 +56,11 @@ class RespondToCounsellorVerificationRequestAction extends Action
                 }
             }
 
-            $request->update(['status' => $status]);
+            // SCRUM-526: a rejection needs a reason (checked again here, under the lock -- this action can be called on
+            // its own), kept as data.rejectionReason and sent to the counsellor.
+            EnsureRequestResponseReasonIsValidAction::ensureGiven($request, $status, $requestResponseDTO->reason);
+
+            $request->update(['status' => $status, ...$request->rejectionReasonAttributes($status, $requestResponseDTO->reason)]);
 
             $request = $request->refresh();
 
@@ -65,6 +71,11 @@ class RespondToCounsellorVerificationRequestAction extends Action
                     ApplyCounsellorVerificationAction::new()->execute($request->from, $request, $requestResponseDTO->user);
                 } elseif ($request->status == RequestStatusEnum::rejected->value) {
                     RecordCounsellorVerificationEventAction::new()->execute($request->from, CounsellorVerificationEventEnum::rejected, $requestResponseDTO->user, $request);
+
+                    $counsellor = $request->from;
+                    $reason = (string) ($request->data['rejectionReason'] ?? '');
+                    // Queued after the commit (the notification's afterCommit); never undoes the decision.
+                    BestEffort::attempt(fn () => $counsellor->notify(new CounsellorVerificationRequestRejectedNotification($reason)), 'counsellor-verification-rejected', ['counsellor' => $counsellor->id]);
                 }
             }
 

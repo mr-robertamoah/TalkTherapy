@@ -37,7 +37,7 @@ class AdminPayoutController extends Controller
         );
 
         return Inertia::render('Admin/Payouts', [
-            'settings' => SettingsService::new()->getSettingsForAdmin(),
+            // SCRUM-527: the platform fee and minimum payouts are on their own page (AdminPlatformSettingsController).
             'payoutHistory' => $this->paginatedResource($payouts),
             'search' => $search ?? '',
             // TT-7.10b/SCRUM-468: platform-wide commission-free periods -- every admin sees them, a super admin changes

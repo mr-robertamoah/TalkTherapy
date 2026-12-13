@@ -18121,3 +18121,56 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   goes to the profile.
 - **Profile anchors.** A "Jump to" nav of pills, one per card actually shown, each card `id="profile-section-<key>"`
   with `scroll-mt-4`. The guided tour's own anchor divs were left alone.
+
+## SCRUM-526 (UI-17) -- admin organisation page and rejection reasons (2026-12-13)
+
+- **Who may see and decide.** Every platform administrator (normal or super), the same rule the queue already uses for
+  organisation verification. Checked by the `admin` route middleware, the controller, and inside the actions
+  (`EnsureCanReviewOrganizationsAction`) -- this codebase has no Policies, so authorization stays in actions.
+- **Verification decided on the page, through the existing endpoint.** Approve/Reject on the organisation's page post to
+  `requests.respond`, so `EnsureUserCanRespondToRequestAction`, the reason check and the lock-and-recheck all apply
+  unchanged; no second decision route. On the organisation-verification request card, an administrator now gets
+  **Review organisation** (a link) instead of accept/reject, so nobody decides without seeing the legal details.
+- **Reasons are the SCRUM-513 mechanism.** The two verification types joined `Request::REJECTION_REASON_REQUIRED`, so
+  the reason is required, validated (string, trimmed, max 1000), stored as `data.rejectionReason`, shown through the
+  resources' existing `rejectionReason`, and cleared on account anonymisation -- no new column, no migration. The
+  per-type actions also re-check it under their lock (like the refund action), since they can be called on their own.
+  `OrganizationRequestResource` gained the same `rejectionReason` field `RequestResource` has (it lacked it, so an
+  organisation member/counsellor application's reason wasn't in that resource either).
+- **Who is told.** The counsellor (their counsellor profile is the notifiable, like the revoke notice); for an
+  organisation, every owner and admin (any of them may act on it). Two new always-sent notifications (verification
+  notices are never switchable), in-app and by email with `MailText::inline` on the reason; the administrator's name is
+  never in them. Sent best-effort, after commit.
+- **Badge.** The People > Organisations sidebar item reuses the cached `organizationVerifications` admin count through
+  the existing `/administrator/badges` route (`useAdminBadges`), so no `AuthenticatedLayout` change was needed.
+- **The page shows the people who run it narrowly** (name, username, role -- `NarrowUserProjection`), and the
+  organisation's own contact email/phone (an organisation's details, which the admin needs to verify it).
+- **Left out:** asking again after a rejection (no path existed before either; the email says to contact the team);
+  notifying on approval (unchanged behaviour).
+
+## SCRUM-527 (UI-18) -- admin consistency (2026-12-13)
+
+- **One `<h1>` per admin page**, kept by a Pest test that scans `resources/js/Pages/Admin/**/*.vue` (so a new admin page
+  without one fails CI). The existing visual heading style was kept; only the element changed (a `div` -> `h1`).
+  Payouts got a heading and intro, "Trigger a payout" and "Payout history" became sentence case `h2`s.
+- **Spelling and case: user-facing admin text only.** "Organization" -> "Organisation" in the admin pages' visible
+  text, captions and titles ("Organisation billing", "Refund requests"); route names, props, component and file names
+  keep their identifiers. Server-side refusal messages that say "organization" were left (they're shared outside admin).
+- **Platform settings page** (`/administrator/platform-settings`, Money > Platform settings): the fee and minimum
+  payouts **moved** there (not copied); Payouts no longer receives `settings`. Saved through the same two routes and
+  `UpdateSettingAction`'s super-admin check; the page shows them read-only (disabled inputs, a note) to a normal
+  administrator rather than offering a save that is refused. Every input has its own label (`Minimum payout (GHS)`...)
+  and the fee a hint via `aria-describedby`. Commission-free periods stayed on Payouts (out of the ticket's scope; they
+  are a list with their own actions, not a setting).
+- **Pagination.** `<nav aria-label>` with a list, `aria-current="page"`, 44px targets, and no `v-html`: the paginator's
+  links go through `Support/pagination.js`, which tells "previous"/"next" apart by position (Laravel always puts them
+  first/last) and names them in the reader's language (`ui.pagination.*`), and decodes any other label as text. An
+  optional `label` names the landmark where a page has more than one list.
+- **Users and How-tos.** Users keeps its JSON list (its rows are edited in place by several dialogs) but pages with
+  `Pagination` (one page at a time, the page number read from the link and fetched with the page's own search) instead
+  of "get more". How-tos became server-paged and searched like Therapies (`GetHowTosForAdminAction`, `?search=` on
+  name or page, `?page=`), a table with edit/delete in each row (`AdminHowToRow`); the legacy checkbox filters and the
+  card components (`AdminHowTosComponent`, `AdminHowToComponent`, used only there) were removed. The public
+  `api.how-tos` endpoint the help dialog uses is unchanged.
+- **Organisation billing busy state** is per row (`retry-<id>` / `lift-<id>`), through the router instead of two forms
+  shared by every row.

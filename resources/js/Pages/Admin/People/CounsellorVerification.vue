@@ -109,8 +109,9 @@ async function getRenewals() {
         .finally(() => { if (ticket === latestRenewals) renewalsLoading.value = false })
 }
 
-function respond(requestId, response) {
-    axios.post(route('requests.respond', { requestId }), { response: response.toUpperCase() })
+// SCRUM-526: a rejection carries the administrator's reason (required; the counsellor is told it).
+function respond(requestId, response, reason = null) {
+    axios.post(route('requests.respond', { requestId }), { response: response.toUpperCase(), ...(reason ? { reason } : {}) })
         .then((res) => {
             if (res.data.error) {
                 setFailedAlertData({ message: res.data.error })
@@ -257,7 +258,7 @@ watch(() => props.search, () => {
                     v-for="request in requests"
                     :key="request.id"
                     :request="request"
-                    @on-response="(response) => respond(request.id, response)"
+                    @on-response="(response, reason) => respond(request.id, response, reason)"
                 />
             </AdminTable>
 

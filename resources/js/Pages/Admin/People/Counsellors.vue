@@ -143,7 +143,7 @@ function askDelete(counsellor) {
     <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel">
         <p class="mt-2 text-sm text-gray-600">
             This is the same eligibility-gated deletion the counsellor themselves would trigger -- it fails if they have
-            pending sessions, an in-session therapy, an active group therapy or organization affiliation, or pending
+            pending sessions, an in-session therapy, an active group therapy or organisation affiliation, or pending
             requests awaiting their decision.
         </p>
     </ConfirmDialog>

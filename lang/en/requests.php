@@ -172,6 +172,8 @@ return [
         'responded_therapy' => 'Your response was successful, but another counsellor may have already accepted to assist.',
         // SCRUM-513: a rejected request's reason, as the one who rejected it gave it.
         'rejection_reason' => 'Reason: :reason',
+        // SCRUM-526: an organisation's verification is decided on its admin page.
+        'review_organization' => 'Review organisation',
         // SCRUM-513: the confirmation before rejecting (or approving a refund).
         'confirm' => [
             'reject_title' => 'Reject this request?',
