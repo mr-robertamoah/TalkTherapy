@@ -7,13 +7,26 @@
   It replaces the two copy-pasted composers. It only presents: the message, its files and the upload pipeline stay in
   each page's `useMessage()` (unchanged), and the composer talks to it through props and events (`send`,
   `cancel-reply`, `cancel-edit`, `remove-file`, `attach`). The hidden file input and `MediaCapture` stay in the pages.
-  - A labelled textarea (visually hidden label "Message", placeholder "Write a message", a hidden hint "Enter sends.
-    Shift and Enter starts a new line." tied with `aria-describedby`). It grows with its text up to about five lines
+  - A labelled textarea (visually hidden label "Message", placeholder "Write a message", and a short hint under the box
+    tied with `aria-describedby`: "Enter to send · Shift+Enter for a new line", or for the other setting "Enter for a
+    new line · Ctrl+Enter to send" (Cmd on Apple devices). The hint shows in small grey text from `sm` (640px) up; on
+    phones it is for screen readers only). It grows with its text up to about five lines
     (where the browser supports `field-sizing`).
   - **Enter sends, Shift+Enter (or Alt+Enter) starts a new line**, never while an input method is composing
     (`isComposing`, or Safari's `keyCode 229`). Enter in an empty box does nothing. **Escape** cancels an edit or a reply.
-    The decision is the pure `resources/js/Support/chatComposer.js` (`composerKeyAction`, `shouldSendOnKeydown`), with
-    Node tests in `tests/js/chatComposer.test.mjs`.
+    Ctrl+Enter / Cmd+Enter sends too. The decision is the pure `resources/js/Support/chatComposer.js`
+    (`composerKeyAction`, with its `enterSends` option; `shouldSendOnKeydown`; `enterSendsFor`), with Node tests in
+    `tests/js/chatComposer.test.mjs`.
+  - **The Enter key is a per-user setting** (follow-up, product owner's decision): Preferences (`/preferences`) has a
+    **Chat** section with two radio options -- "Enter sends, Shift+Enter adds a new line" (the default, and what
+    everyone who never chose gets) and "Enter adds a new line" (then the Send button, or Ctrl/Cmd+Enter, sends). It is
+    saved with the other preferences (same button, same "You have unsaved changes." note) into
+    `users.settings.chat_enter` (`send` | `newline`; `POST /preferences` field `chatEnter`, validated against
+    `App\Enums\ChatEnterKeyEnum`, anything else is a 422-style validation error). Saving it never touches the other
+    settings (anonymous, cases, languages, religions). The composer reads it from the shared
+    `auth.user.settings.chat_enter`; the Preferences page from its `chatEnter` prop (`send` when missing or unknown).
+    In either mode, an empty box ignores Enter, and Enter never sends while an input method is composing. There is no
+    toggle in the composer itself.
   - **Send** ("Send message") and **Attach** ("Attach a photo, picture or voice note") are real `<button>`s. Send is
     always there, disabled while there is nothing to send. Attach opens a small dialog (the shared `Modal`) with three
     buttons: "Take a photo", "Record a voice note", "Choose a picture" -- the same camera / microphone / file paths as
@@ -68,4 +81,9 @@ Everything uses password `password`. Seeded data: see `documentation/seeded-data
    still shows as the masked anonymous name.
 7. Repeat 1--5 in the group chat (`status_bar_ama` and `status_bar_kofi`) and the discussion chat (`sarah_johnson` and
    `michael_chen`).
-8. Click the red help button: the "I need help now" dialog opens. Open any other page: the floating button is back.
+8. Enter setting: open `/preferences` as `status_bar_counsellor`, choose **Enter adds a new line** in the Chat section
+   ("You have unsaved changes." appears), click **set preferences**. Back in the chat, the hint under the box (1280px)
+   reads "Enter for a new line · Ctrl+Enter to send" (Cmd on a Mac); **Enter** now adds a new line, **Ctrl+Enter** (or
+   the Send button) sends. Switch back to the first option and Enter sends again. The Anonymity checkbox and the
+   chosen cases/languages/religions are unchanged by either save.
+9. Click the red help button: the "I need help now" dialog opens. Open any other page: the floating button is back.

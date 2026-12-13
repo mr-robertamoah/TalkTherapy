@@ -6,6 +6,7 @@ use App\Actions\Preference\GetPreferenceDataAction;
 use App\Actions\Preference\ThereAreNoPreferencesToSetAction;
 use App\DTOs\SetPreferenceDTO;
 use App\DTOs\UpdateUserDTO;
+use App\Enums\ChatEnterKeyEnum;
 use App\Http\Resources\LanguageResource;
 use App\Http\Resources\ReligionResource;
 use App\Http\Resources\TherapyCaseResource;
@@ -22,9 +23,13 @@ class PreferenceService extends Service
             'loadedCases' => TherapyCaseService::new()->getCases(),
             'loadedLanguages' => LanguageService::new()->getLanguages(),
             'loadedReligions' => ReligionService::new()->getReligions(),
+            // SCRUM-516 follow-up: what Enter does in the chat box -- "send" for anyone who never chose.
+            'chatEnter' => ChatEnterKeyEnum::forSettings($user->settings)->value,
         ];
 
-        if (!$user->settings || !count($user->settings)) return $data;
+        if (! $user->settings || ! count($user->settings)) {
+            return $data;
+        }
 
         if (array_key_exists('cases', $user->settings)) {
             $data['cases'] = TherapyCaseResource::collection(
@@ -49,14 +54,16 @@ class PreferenceService extends Service
 
     public function setPreferences(SetPreferenceDTO $setPreferenceDTO)
     {
-        if (ThereAreNoPreferencesToSetAction::new()->execute($setPreferenceDTO)) return;
-        
+        if (ThereAreNoPreferencesToSetAction::new()->execute($setPreferenceDTO)) {
+            return;
+        }
+
         $data = GetPreferenceDataAction::new()->execute($setPreferenceDTO);
 
         return UserService::new()->updateSettings(
             UpdateUserDTO::fromArray([
                 'settings' => $data,
-                'user' => $setPreferenceDTO->user
+                'user' => $setPreferenceDTO->user,
             ])
         );
     }

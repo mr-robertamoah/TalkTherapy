@@ -12,6 +12,8 @@ import PreferencePicker from '@/Components/PreferencePicker.vue';
 import AddPreferenceItemModal from '@/Components/AddPreferenceItemModal.vue';
 import PreferenceMatchMark from '@/Components/PreferenceMatchMark.vue';
 import useGuidedTours from '@/Composables/useGuidedTours';
+import { CHAT_ENTER } from '@/Support/chatComposer';
+import { t } from '@/Support/i18n';
 
 // SCRUM-113 (QA): the saved preferences arrive as plain lists (resources aren't wrapped, see
 // HandleInertiaRequestsV2), so reading `.data` found nothing -- the page showed none saved, and saving
@@ -46,17 +48,25 @@ const form = useForm({
     selectedLanguages: [],
     selectedReligions: [],
     anonymous: false,
+    chatEnter: CHAT_ENTER.SEND,
 })
 
 // What's saved, from the page props (which a save refreshes).
 const saved = computed(() => ({
     anonymous: page.props.auth?.user?.settings?.anonymous === true,
+    // SCRUM-516 follow-up: what Enter does in the chat box ('send' when never chosen, see PreferenceService).
+    chatEnter: page.props.chatEnter === CHAT_ENTER.NEWLINE ? CHAT_ENTER.NEWLINE : CHAT_ENTER.SEND,
     cases: asList(page.props.cases),
     languages: asList(page.props.languages),
     religions: asList(page.props.religions),
 }))
 
 const anonymous = ref(saved.value.anonymous)
+const chatEnter = ref(saved.value.chatEnter)
+const chatEnterOptions = computed(() => [
+    { value: CHAT_ENTER.SEND, label: t('profile.chat_preferences.send') },
+    { value: CHAT_ENTER.NEWLINE, label: t('profile.chat_preferences.newline'), help: t('profile.chat_preferences.newline_help') },
+])
 const selected = ref({
     cases: [...saved.value.cases],
     languages: [...saved.value.languages],
@@ -65,10 +75,12 @@ const selected = ref({
 
 const sameIds = (a, b) => a.length === b.length && a.every((item) => b.some((other) => other.id === item.id))
 const changed = computed(() => anonymous.value !== saved.value.anonymous
+    || chatEnter.value !== saved.value.chatEnter
     || Object.keys(KINDS).some((kind) => !sameIds(selected.value[kind], saved.value[kind])))
 
 function submitPreferences() {
     form.anonymous = anonymous.value
+    form.chatEnter = chatEnter.value
     form.selectedCases = selected.value.cases.map((c) => c.id)
     form.selectedLanguages = selected.value.languages.map((l) => l.id)
     form.selectedReligions = selected.value.religions.map((r) => r.id)
@@ -78,6 +90,7 @@ function submitPreferences() {
         onSuccess: () => {
             // Take what the server saved as the new starting point.
             anonymous.value = saved.value.anonymous
+            chatEnter.value = saved.value.chatEnter
             selected.value = { cases: [...saved.value.cases], languages: [...saved.value.languages], religions: [...saved.value.religions] }
             setAlertData({ message: 'Your preferences are saved.', type: 'success', show: true })
         },
@@ -169,6 +182,35 @@ const card = 'bg-white overflow-hidden border border-gray-100 shadow-sm sm:round
                         <Checkbox name="anonymous" v-model:checked="anonymous" />
                         <span class="ms-2 text-sm text-gray-700">Automatically stay anonymous</span>
                     </label>
+                </section>
+
+                <div id="preference-chat-id" class="relative"></div>
+                <section :class="card" aria-labelledby="preference-chat">
+                    <h3 id="preference-chat" class="text-lg font-medium text-gray-900">{{ t('profile.chat_preferences.title') }}</h3>
+                    <p class="mt-1 text-sm text-gray-600">{{ t('profile.chat_preferences.about') }}</p>
+                    <fieldset class="mt-4">
+                        <legend class="sr-only">{{ t('profile.chat_preferences.legend') }}</legend>
+                        <div class="space-y-2">
+                            <label
+                                v-for="option in chatEnterOptions"
+                                :key="option.value"
+                                class="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-md border p-3"
+                                :class="chatEnter === option.value ? 'border-blue-600 bg-blue-50' : 'border-gray-200 bg-white hover:bg-gray-50'"
+                            >
+                                <input
+                                    v-model="chatEnter"
+                                    type="radio"
+                                    name="chatEnter"
+                                    :value="option.value"
+                                    class="mt-0.5 h-4 w-4 border-gray-300 text-blue-600 focus:ring-blue-500"
+                                />
+                                <span class="text-sm">
+                                    <span class="block text-gray-900">{{ option.label }}</span>
+                                    <span v-if="option.help" class="block text-gray-600">{{ option.help }}</span>
+                                </span>
+                            </label>
+                        </div>
+                    </fieldset>
                 </section>
 
                 <template v-for="(kind, key) in KINDS" :key="key">

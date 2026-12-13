@@ -18036,3 +18036,25 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   as before.
 - **Seed data**: a dedicated `CalendarDemoSeeder` (`calendar_demo_*` accounts) instead of adding sessions to the Chat
   Demo therapies, whose active-session and Today behaviour other docs rely on.
+
+## SCRUM-516 follow-up -- Enter key setting for the chat box (2026-12-13)
+
+- **Product owner's decision.** What Enter does in the chat message box is a per-user setting: "Enter sends,
+  Shift+Enter adds a new line" (the default -- unchanged behaviour for everyone who never chooses) or "Enter adds a
+  new line" (then the Send button or Ctrl/Cmd+Enter sends). It lives on the Preferences page (a "Chat" section, saved
+  with the other preferences); there is deliberately no toggle in the composer itself.
+- **Storage.** `users.settings.chat_enter` (`send` | `newline`), stored the same way as `anonymous`
+  (`SetPreferenceDTO` -> `GetPreferenceDataAction` -> `UserService::updateSettings`, which merges, so nothing else in
+  `settings` is clobbered). Validated as `nullable|string|enum` (`App\Enums\ChatEnterKeyEnum`); case-sensitive, so
+  `NEWLINE` is rejected. A missing or unknown stored value reads as `send` (`ChatEnterKeyEnum::forSettings` on the
+  server, `enterSendsFor` in JS).
+- **Ctrl/Cmd+Enter sends in both modes** (in "Enter sends" mode it already did, since only Shift/Alt were excluded).
+- **An empty box swallows Enter in both modes**, including "Enter adds a new line" -- keeps the "no stray blank line"
+  rule from SCRUM-516 rather than letting the box start with empty lines.
+- **The hint** is now visible (small grey text under the box) from `sm` up, and screen-reader only on phones, where a
+  hardware keyboard is rare and the space is tight. It names Cmd on Apple platforms (`navigator.userAgentData.platform`
+  / `navigator.platform`), Ctrl elsewhere. The existing `therapy.composer.keyboard_hint` wording was shortened to
+  "Enter to send · Shift+Enter for a new line" to match.
+- **i18n.** The new Preferences strings use `t()` (`profile.chat_preferences.*`), so Preferences.vue now imports the
+  i18n helper; its older, untranslated strings show as rawTextLint warnings (warning-only, the file isn't ENFORCED) --
+  moving the rest of that page is left to its own i18n slice.
