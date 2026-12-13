@@ -17,7 +17,8 @@ use Illuminate\Pagination\LengthAwarePaginator;
 // any refund of it. Rows for PaymentHistoryRowResource.
 //
 // Who may look: the person themselves, or an active guardian of theirs (Guardianship::scopeActive(), the same
-// guardianships that count everywhere else) -- the guardian view (P6/SCRUM-509) passes the ward as `subject`.
+// guardianships that count everywhere else) while they are a minor -- the guardian view (P6/SCRUM-534) passes the
+// ward as `subject`.
 //
 // Not here, deliberately: payments an organisation made for this person (organization_id set -- they're the
 // organisation's money and on its ledger, GetOrganizationFinancedTransactionsAction), an organisation's retainer
@@ -35,7 +36,11 @@ class GetUserTransactionHistoryAction extends Action
             throw new PaymentHistoryException('You must be signed in to see payment history.', 401);
         }
 
-        if (! $dto->user->is($subject) && ! $dto->user->isActiveGuardianOf($subject)) {
+        // A guardian only while the ward is a minor: a guardianship can outlive the minority, and an adult's spending is
+        // their own. Fails closed until P6 (SCRUM-534) decides otherwise.
+        $isGuardian = ! $subject->isAdult() && $dto->user->isActiveGuardianOf($subject);
+
+        if (! $dto->user->is($subject) && ! $isGuardian) {
             throw new PaymentHistoryException('You are not allowed to see these payments.', 403);
         }
 

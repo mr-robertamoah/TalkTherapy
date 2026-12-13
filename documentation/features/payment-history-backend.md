@@ -7,11 +7,11 @@ screens on top of it: P2 client page, P4 counsellor, P5 organisation, P6 guardia
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| `GetUserTransactionHistoryAction` | `app/Actions/PaymentHistory/` | A client's own personal payments (`transactions` for a Therapy, Session or GroupTherapy, `organization_id` null), each with its refunds. The viewer must be the subject, or an **active** guardian of theirs (`User::isActiveGuardianOf`), which is what P6 uses. |
+| `GetUserTransactionHistoryAction` | `app/Actions/PaymentHistory/` | A client's own personal payments (`transactions` for a Therapy, Session or GroupTherapy, `organization_id` null), each with its refunds. The viewer must be the subject, or an **active** guardian of theirs (`User::isActiveGuardianOf`) while the subject is a minor. P6 uses this; a guardian of an adult ward is refused. |
 | `GetCounsellorEarningHistoryAction` | `app/Actions/PaymentHistory/` | A counsellor's own `earnings` (default) or `payouts` (`kind`). Earnings come with the refunds of the payment they came from, and their reversal if they were reversed. Only the counsellor themselves. Verification doesn't matter, so a lapsed counsellor can still see what they were paid. |
-| `GetOrganizationFinancedTransactionsAction` (extended) | `app/Actions/Organization/` | The org ledger. It now takes the same filters (an optional second `PaymentHistoryDTO`), attaches refunds, and checks inside the action that the viewer is this organisation's admin. |
-| `ApplyPaymentHistoryFiltersAction` | `app/Actions/PaymentHistory/` | The filters and paging all three share: `from`/`to` (inclusive days on `created_at`), `status` (must be a status that list can have), `currency` (3 letters, case-insensitive), `perPage` (default 10, max 50), `page`. Newest first, then by id. A filter that can't match anything real is refused with a 422 `PaymentHistoryException`, not ignored. |
-| `LoadTransactionSubjectsAction` | `app/Actions/Transaction/` | Eager-loads a page's subjects (Session -> Therapy/GroupTherapy -> counsellor) in a fixed number of queries. |
+| `GetOrganizationFinancedTransactionsAction` (extended) | `app/Actions/Organization/` | The org ledger. It now takes the same filters (an optional second `PaymentHistoryDTO`), attaches refunds, and checks inside the action that the viewer is this organisation's admin. That is the only place the check happens. |
+| `ApplyPaymentHistoryFiltersAction` | `app/Actions/PaymentHistory/` | The filters and paging all three share: `from`/`to` (inclusive days on `created_at`, strictly `Y-m-d` between 2000 and 2100), `status` (must be a status that list can have), `currency` (3 letters, case-insensitive), `perPage` (default 10, max 50), `page`. Newest first, then by id. A filter that can't match anything real is refused with a 422 `PaymentHistoryException`, not ignored. |
+| `LoadTransactionSubjectsAction` | `app/Actions/Transaction/` | Eager-loads a page's subjects (Session -> Therapy/GroupTherapy -> counsellor) in a fixed number of queries. Subjects load `withTrashed`, so a payment for something deleted since keeps its label. |
 | `PaymentHistoryRowResource` | `app/Http/Resources/` | The one row shape: `id`, `kind` (`payment`/`earning`/`payout`), `reference`, `amount` (minor units), `currency`, `status`, `subjectType`, `subjectLabel`, `refunds[]`, `reversal`, `createdAt`. Earnings also carry `grossAmount`, `feeAmount`, `commissionFree`. `OrganizationFinancedTransactionResource` now extends it and adds the org-only columns. |
 | `PaymentSubjectLabel` | `app/Support/` | The `subjectLabel` rules lifted out of the org resources: "Therapy with {counsellor}", "Group therapy (started {date})", "Session on {date}". Never a therapy's or session's `name`, and never the client. |
 | `PaymentHistoryDTO`, `PaymentHistoryException` | `app/DTOs/`, `app/Exceptions/` | Input and refusals (401 not signed in, 403 not yours, 422 bad filter). |
@@ -96,11 +96,15 @@ These are existing seeded accounts. See `documentation/seeded-data.md`; all pass
 - Leak tests, all of which must be refused:
   - a client reading another client's rows;
   - a guardian reading another ward's rows;
-  - a guardianship that doesn't count;
+  - a guardian who isn't an adult, whose account is suspended or deleted, whose guardianship was removed, or whose
+    ward is now an adult;
   - a ward reading their guardian's rows;
   - a counsellor reading another counsellor's earnings or payouts;
   - a non-counsellor reading earnings;
   - an admin of another organisation reading this one's ledger;
   - a member reading the ledger.
-- Query-count tests for client, counsellor and organisation. A page of 50 rows takes exactly as many queries as a page
+- Leak tests assert the 403 code itself. A missing viewer gets 401, and an unknown `kind` gets 422.
+- On a charge shared by two counsellors, counsellor A's row contains neither B's amounts nor the full charge.
+- The org ledger row has no `breakdown` key.
+- Query-count tests for client, counsellor and organisation, with lazy loading prevented while they count. A page of 50 rows takes exactly as many queries as a page
   of 5, and at most 10, 14 and 12 respectively.

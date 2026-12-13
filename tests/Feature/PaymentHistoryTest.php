@@ -23,10 +23,13 @@ use App\Models\Organization;
 use App\Models\OrganizationInvoice;
 use App\Models\OrganizationInvoiceLine;
 use App\Models\Refund;
+use App\Models\Report;
 use App\Models\Session;
+use App\Models\Suspension;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 
@@ -92,15 +95,49 @@ function phist_guardianOf(User $ward): User
     return $guardian;
 }
 
+// Lazy loading is refused while counting, so a relation the row reads but the action didn't load fails loudly.
 function phist_countQueries(callable $run): int
 {
+    Model::preventLazyLoading();
     DB::flushQueryLog();
     DB::enableQueryLog();
-    $run();
-    $count = count(DB::getQueryLog());
-    DB::disableQueryLog();
 
-    return $count;
+    try {
+        $run();
+
+        return count(DB::getQueryLog());
+    } finally {
+        DB::disableQueryLog();
+        Model::preventLazyLoading(false);
+    }
+}
+
+// Refused with exactly this exception and HTTP code -- not just any failure.
+function phist_expectRefused(callable $run, string $exception, int $code): void
+{
+    try {
+        $run();
+    } catch (Throwable $thrown) {
+        expect($thrown)->toBeInstanceOf($exception);
+        expect($thrown->getCode())->toBe($code);
+
+        return;
+    }
+
+    expect(false)->toBeTrue("Expected {$exception} ({$code}), nothing was thrown.");
+}
+
+// Every integer anywhere in a row, so a test can say an amount appears nowhere in it.
+function phist_integersIn(array $row): array
+{
+    $integers = [];
+    array_walk_recursive($row, function ($value) use (&$integers) {
+        if (is_int($value)) {
+            $integers[] = $value;
+        }
+    });
+
+    return $integers;
 }
 
 // --- client ----------------------------------------------------------------------------------------------------------
@@ -205,14 +242,60 @@ test('the history filters by date range, status and currency and pages', functio
 test('a filter that cannot match anything real is refused, not ignored', function (array $filters) {
     $client = User::factory()->create();
 
-    expect(fn () => GetUserTransactionHistoryAction::new()->execute(phist_dto(['user' => $client, ...$filters])))
-        ->toThrow(PaymentHistoryException::class);
+    phist_expectRefused(
+        fn () => GetUserTransactionHistoryAction::new()->execute(phist_dto(['user' => $client, ...$filters])),
+        PaymentHistoryException::class,
+        422,
+    );
 })->with([
     'unknown status' => [['status' => 'REFUNDED']],
     'bad currency' => [['currency' => 'cedis']],
     'from after to' => [['from' => '2026-03-01', 'to' => '2026-02-01']],
     'not a date' => [['from' => 'yesterday-ish']],
+    'a relative date' => [['from' => 'tomorrow']],
+    'a day that does not exist' => [['to' => '2026-02-30']],
+    'a relative offset' => [['to' => '+9000 years']],
+    'a date with a time' => [['from' => '2026-01-31 10:00:00']],
+    'before 2000' => [['from' => '1999-12-31']],
+    'after 2100' => [['to' => '2101-01-01']],
 ]);
+
+test('a bad date is refused with a message saying what a date looks like', function () {
+    $client = User::factory()->create();
+
+    expect(fn () => GetUserTransactionHistoryAction::new()->execute(phist_dto(['user' => $client, 'from' => 'tomorrow'])))
+        ->toThrow(PaymentHistoryException::class, 'The start date must look like 2026-01-31.');
+    expect(fn () => GetUserTransactionHistoryAction::new()->execute(phist_dto(['user' => $client, 'to' => '2026-02-30'])))
+        ->toThrow(PaymentHistoryException::class, 'The end date must look like 2026-01-31.');
+});
+
+test('no signed-in viewer is refused with 401', function (callable $run) {
+    phist_expectRefused($run, PaymentHistoryException::class, 401);
+})->with([
+    'client history' => [fn () => GetUserTransactionHistoryAction::new()->execute(phist_dto(['subject' => User::factory()->create()]))],
+    'counsellor history' => [fn () => GetCounsellorEarningHistoryAction::new()->execute(phist_dto(['counsellor' => phist_counsellor()]))],
+]);
+
+test('a payment for a therapy, session or group deleted since keeps its label', function () {
+    $client = User::factory()->create();
+    $therapy = phist_therapy($client, phist_counsellor());
+    $sessionTherapy = phist_therapy($client, phist_counsellor('Session Counsellor'));
+    $session = Session::factory()->create(['for_type' => Therapy::class, 'for_id' => $sessionTherapy->id]);
+    $group = GroupTherapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $client->id]);
+    $therapyPayment = phist_payment($client, $therapy);
+    $sessionPayment = phist_payment($client, $session);
+    $groupPayment = phist_payment($client, $group);
+    $therapy->delete();
+    $session->delete();
+    $sessionTherapy->delete();
+    $group->delete();
+
+    $rows = collect(phist_rows(GetUserTransactionHistoryAction::new()->execute(phist_dto(['user' => $client]))))->keyBy('id');
+
+    expect($rows[$therapyPayment->id]['subjectLabel'])->toBe('Therapy with Jane Counsellor');
+    expect($rows[$sessionPayment->id]['subjectLabel'])->toBe('Therapy with Session Counsellor');
+    expect($rows[$groupPayment->id]['subjectLabel'])->toStartWith('Group therapy (started ');
+});
 
 // --- guardian --------------------------------------------------------------------------------------------------------
 
@@ -233,8 +316,11 @@ test('a client cannot read another client\'s payments', function () {
     $other = User::factory()->create();
     phist_payment($other, phist_therapy($other, phist_counsellor()));
 
-    expect(fn () => GetUserTransactionHistoryAction::new()->execute(phist_dto(['user' => $client, 'subject' => $other])))
-        ->toThrow(PaymentHistoryException::class, 'You are not allowed to see these payments.');
+    phist_expectRefused(
+        fn () => GetUserTransactionHistoryAction::new()->execute(phist_dto(['user' => $client, 'subject' => $other])),
+        PaymentHistoryException::class,
+        403,
+    );
 });
 
 test('a guardian cannot read the payments of someone else\'s ward', function () {
@@ -244,8 +330,11 @@ test('a guardian cannot read the payments of someone else\'s ward', function () 
     phist_guardianOf($otherWard);
     phist_payment($otherWard, phist_therapy($otherWard, phist_counsellor()));
 
-    expect(fn () => GetUserTransactionHistoryAction::new()->execute(phist_dto(['user' => $guardian, 'subject' => $otherWard])))
-        ->toThrow(PaymentHistoryException::class);
+    phist_expectRefused(
+        fn () => GetUserTransactionHistoryAction::new()->execute(phist_dto(['user' => $guardian, 'subject' => $otherWard])),
+        PaymentHistoryException::class,
+        403,
+    );
 });
 
 test('a guardianship that does not count (a guardian who is not an adult) gives no access', function () {
@@ -253,16 +342,47 @@ test('a guardianship that does not count (a guardian who is not an adult) gives 
     $guardian = User::factory()->create(['dob' => now()->subYears(15)->toDateString()]);
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $ward->id]);
 
-    expect(fn () => GetUserTransactionHistoryAction::new()->execute(phist_dto(['user' => $guardian, 'subject' => $ward])))
-        ->toThrow(PaymentHistoryException::class);
+    phist_expectRefused(
+        fn () => GetUserTransactionHistoryAction::new()->execute(phist_dto(['user' => $guardian, 'subject' => $ward])),
+        PaymentHistoryException::class,
+        403,
+    );
 });
+
+test('a guardian is refused when the guardianship no longer gives access', function (Closure $breakIt) {
+    $ward = User::factory()->create();
+    $guardian = phist_guardianOf($ward);
+    phist_payment($ward, phist_therapy($ward, phist_counsellor()));
+
+    $breakIt($guardian, $ward);
+
+    phist_expectRefused(
+        fn () => GetUserTransactionHistoryAction::new()->execute(phist_dto(['user' => $guardian, 'subject' => $ward->fresh()])),
+        PaymentHistoryException::class,
+        403,
+    );
+})->with([
+    // SCRUM-529 review: an adult's spending is their own, even with a guardianship left over from their minority.
+    'the ward is an adult' => [fn (User $guardian, User $ward) => $ward->update(['dob' => now()->subYears(19)->toDateString()])],
+    'the guardian\'s account is suspended' => [function (User $guardian) {
+        $report = new Report(['description' => 'x', 'data' => []]);
+        $report->addedby()->associate(User::factory()->create());
+        $report->save();
+        Suspension::query()->create(['user_id' => $guardian->id, 'report_id' => $report->id, 'scope' => 'account', 'starts_at' => now()->subMinute(), 'public_reason' => 'For the test.']);
+    }],
+    'the guardian\'s account is deleted' => [fn (User $guardian) => $guardian->delete()],
+    'the guardianship was removed' => [fn (User $guardian, User $ward) => Guardianship::query()->where('guardian_id', $guardian->id)->where('ward_id', $ward->id)->delete()],
+]);
 
 test('a ward cannot read their guardian\'s payments', function () {
     $ward = User::factory()->create();
     $guardian = phist_guardianOf($ward);
 
-    expect(fn () => GetUserTransactionHistoryAction::new()->execute(phist_dto(['user' => $ward, 'subject' => $guardian])))
-        ->toThrow(PaymentHistoryException::class);
+    phist_expectRefused(
+        fn () => GetUserTransactionHistoryAction::new()->execute(phist_dto(['user' => $ward, 'subject' => $guardian])),
+        PaymentHistoryException::class,
+        403,
+    );
 });
 
 // --- counsellor ------------------------------------------------------------------------------------------------------
@@ -360,16 +480,60 @@ test('a counsellor cannot read another counsellor\'s earnings or payouts', funct
     CounsellorEarning::factory()->create(['transaction_id' => phist_payment($client, phist_therapy($client, $other))->id, 'counsellor_id' => $other->id]);
     CounsellorPayout::factory()->create(['counsellor_id' => $other->id]);
 
-    expect(fn () => GetCounsellorEarningHistoryAction::new()->execute(phist_dto([
-        'user' => $counsellor->user, 'counsellor' => $other, 'kind' => $kind,
-    ])))->toThrow(PaymentHistoryException::class, 'You are not allowed to see these earnings.');
+    phist_expectRefused(
+        fn () => GetCounsellorEarningHistoryAction::new()->execute(phist_dto([
+            'user' => $counsellor->user, 'counsellor' => $other, 'kind' => $kind,
+        ])),
+        PaymentHistoryException::class,
+        403,
+    );
 })->with(['earnings', 'payouts']);
 
 test('someone who is not a counsellor has no earning history to read', function () {
     $client = User::factory()->create();
 
-    expect(fn () => GetCounsellorEarningHistoryAction::new()->execute(phist_dto(['user' => $client])))
-        ->toThrow(PaymentHistoryException::class);
+    phist_expectRefused(
+        fn () => GetCounsellorEarningHistoryAction::new()->execute(phist_dto(['user' => $client])),
+        PaymentHistoryException::class,
+        403,
+    );
+});
+
+test('a counsellor history kind other than earnings or payouts is refused', function () {
+    $counsellor = phist_counsellor();
+
+    phist_expectRefused(
+        fn () => GetCounsellorEarningHistoryAction::new()->execute(phist_dto(['user' => $counsellor->user, 'kind' => 'refunds'])),
+        PaymentHistoryException::class,
+        422,
+    );
+});
+
+test('a counsellor\'s earning from a shared charge shows only their own share, never the other counsellor\'s or the whole charge', function () {
+    [$organization] = phist_orgAdmin();
+    $counsellorA = phist_counsellor('Counsellor A');
+    $counsellorB = phist_counsellor('Counsellor B');
+    $member = User::factory()->create();
+    $group = GroupTherapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $member->id]);
+    $charge = phist_payment($member, $group, ['organization_id' => $organization->id, 'amount' => 98765]);
+    Refund::factory()->create(['transaction_id' => $charge->id, 'requested_by_id' => $member->id, 'amount' => 98765]);
+    $mine = CounsellorEarning::factory()->create([
+        'transaction_id' => $charge->id, 'counsellor_id' => $counsellorA->id,
+        'gross_amount' => 31111, 'fee_amount' => 3111, 'net_amount' => 28000,
+    ]);
+    CounsellorEarning::factory()->create([
+        'transaction_id' => $charge->id, 'counsellor_id' => $counsellorB->id,
+        'gross_amount' => 67654, 'fee_amount' => 6765, 'net_amount' => 60889,
+    ]);
+
+    $rows = phist_rows(GetCounsellorEarningHistoryAction::new()->execute(phist_dto(['user' => $counsellorA->user])));
+
+    expect($rows)->toHaveCount(1);
+    expect($rows[0]['id'])->toBe($mine->id);
+    expect($rows[0]['amount'])->toBe(28000);
+    expect(phist_integersIn($rows[0]))->not->toContain(98765)
+        ->not->toContain(67654)->not->toContain(6765)->not->toContain(60889);
+    expect(json_encode($rows))->not->toContain('Counsellor B');
 });
 
 // --- organisation ----------------------------------------------------------------------------------------------------
@@ -392,6 +556,22 @@ test('the org ledger takes the shared filters and attaches refunds to their row'
     expect($rows[0])->toMatchArray(['id' => $refunded->id, 'kind' => 'payment', 'subjectLabel' => 'Therapy with Jane Counsellor']);
     expect($rows[0]['refunds'][0]['amount'])->toBe(5000);
     expect(json_encode($rows))->not->toContain('secret reason')->not->toContain(PHIST_THERAPY_NAME);
+    // SCRUM-420: an organisation charge's split between counsellors never leaves the server.
+    expect($rows[0])->not->toHaveKey('breakdown');
+});
+
+test('an admin listing their own organisation\'s ledger never gets another organisation\'s rows', function () {
+    [$organizationA] = phist_orgAdmin();
+    [$organizationB, $adminB] = phist_orgAdmin();
+    $member = User::factory()->create();
+    phist_payment($member, phist_therapy($member, phist_counsellor()), ['organization_id' => $organizationA->id]);
+    phist_payment($member, phist_therapy($member, phist_counsellor()), ['organization_id' => $organizationA->id]);
+
+    $paginator = GetOrganizationFinancedTransactionsAction::new()->execute(
+        OrganizationDTO::new()->fromArray(['user' => $adminB, 'organization' => $organizationB]),
+    );
+
+    expect($paginator->total())->toBe(0);
 });
 
 test('an admin of another organisation cannot read this organisation\'s ledger', function () {
@@ -399,9 +579,13 @@ test('an admin of another organisation cannot read this organisation\'s ledger',
     [, $otherAdmin] = phist_orgAdmin();
     phist_payment(User::factory()->create(), phist_therapy(User::factory()->create(), phist_counsellor()), ['organization_id' => $organization->id]);
 
-    expect(fn () => GetOrganizationFinancedTransactionsAction::new()->execute(
-        OrganizationDTO::new()->fromArray(['user' => $otherAdmin, 'organization' => $organization]),
-    ))->toThrow(OrganizationException::class);
+    phist_expectRefused(
+        fn () => GetOrganizationFinancedTransactionsAction::new()->execute(
+            OrganizationDTO::new()->fromArray(['user' => $otherAdmin, 'organization' => $organization]),
+        ),
+        OrganizationException::class,
+        403,
+    );
 });
 
 test('a member of an organisation cannot read its ledger', function () {
@@ -409,9 +593,13 @@ test('a member of an organisation cannot read its ledger', function () {
     $member = User::factory()->create();
     phist_payment($member, phist_therapy($member, phist_counsellor()), ['organization_id' => $organization->id]);
 
-    expect(fn () => GetOrganizationFinancedTransactionsAction::new()->execute(
-        OrganizationDTO::new()->fromArray(['user' => $member, 'organization' => $organization]),
-    ))->toThrow(OrganizationException::class);
+    phist_expectRefused(
+        fn () => GetOrganizationFinancedTransactionsAction::new()->execute(
+            OrganizationDTO::new()->fromArray(['user' => $member, 'organization' => $organization]),
+        ),
+        OrganizationException::class,
+        403,
+    );
 });
 
 // --- no N+1 ----------------------------------------------------------------------------------------------------------

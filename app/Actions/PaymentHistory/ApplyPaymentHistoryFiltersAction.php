@@ -19,14 +19,18 @@ class ApplyPaymentHistoryFiltersAction extends Action
 {
     public const MAX_PER_PAGE = 50;
 
+    public const MIN_YEAR = 2000;
+
+    public const MAX_YEAR = 2100;
+
     /**
      * @param  array<int, string>  $statuses  the statuses this list's rows can have -- anything else is refused
      */
     public function execute(Builder $query, ?PaymentHistoryDTO $dto, array $statuses): LengthAwarePaginator
     {
         $table = $query->getModel()->getTable();
-        $from = $this->date($dto?->from, 'from')?->startOfDay();
-        $to = $this->date($dto?->to, 'to')?->endOfDay();
+        $from = $this->date($dto?->from, 'start')?->startOfDay();
+        $to = $this->date($dto?->to, 'end')?->endOfDay();
 
         if ($from && $to && $from->gt($to)) {
             throw new PaymentHistoryException('The start date must be on or before the end date.', 422);
@@ -54,20 +58,31 @@ class ApplyPaymentHistoryFiltersAction extends Action
             ->paginate($perPage, ['*'], 'page', $dto?->page);
     }
 
+    // Strict: a calendar day as Y-m-d and nothing else -- no "tomorrow", no "+9000 years", no 30 February rolled over
+    // into March -- within 2000-2100, so a typo can't turn into an unbounded or surprising range.
     private function date(CarbonInterface|string|null $value, string $name): ?CarbonInterface
     {
         if (is_null($value) || $value === '') {
             return null;
         }
 
+        $date = null;
+
         if ($value instanceof CarbonInterface) {
-            return $value->copy();
+            $date = $value->copy();
+        } else {
+            try {
+                $parsed = Carbon::createFromFormat('!Y-m-d', $value);
+                $date = $parsed && $parsed->format('Y-m-d') === $value ? $parsed : null;
+            } catch (Throwable) {
+                $date = null;
+            }
         }
 
-        try {
-            return Carbon::parse($value);
-        } catch (Throwable) {
-            throw new PaymentHistoryException("The {$name} date is not a date.", 422);
+        if (is_null($date) || $date->year < self::MIN_YEAR || $date->year > self::MAX_YEAR) {
+            throw new PaymentHistoryException("The {$name} date must look like 2026-01-31.", 422);
         }
+
+        return $date;
     }
 }

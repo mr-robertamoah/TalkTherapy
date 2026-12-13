@@ -114,7 +114,7 @@ class PaymentHistoryRowResource extends JsonResource
 
     // Only a therapy, session or group place is a subject a row can name -- anything else (an organisation's
     // retainer settlement or payment-method check) has none.
-    private function subjectOf(Transaction $transaction): Therapy|GroupTherapy|null
+    protected function subjectOf(Transaction $transaction): Therapy|GroupTherapy|null
     {
         $for = $transaction->for;
 

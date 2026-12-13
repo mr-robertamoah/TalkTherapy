@@ -2,7 +2,6 @@
 
 namespace App\Http\Resources;
 
-use App\Actions\Transaction\ResolveTransactionSubjectAction;
 use App\Models\CounsellorEarning;
 use App\Models\Therapy;
 use Illuminate\Http\Request;
@@ -33,7 +32,7 @@ class OrganizationFinancedTransactionResource extends PaymentHistoryRowResource
      */
     public function toArray(Request $request): array
     {
-        $subject = ResolveTransactionSubjectAction::new()->execute($this->for);
+        $subject = $this->subjectOf($this->resource);
         // SCRUM-420: a group charge has one earning per counsellor running it (a settlement Transaction, which fans
         // out per invoice line, is excluded from this list by GetOrganizationFinancedTransactionsAction), so the row
         // shows their totals and every counsellor's name; a therapy has one.
