@@ -60,4 +60,33 @@ return [
         'deleted' => '":name" was deleted.',
         'delete_failed' => 'The therapy could not be deleted. Please try again.',
     ],
+    // SCRUM-514: the session status bar under a therapy's title and at the top of its chat (Components/SessionStatusBar.vue).
+    // :time is a length of time in the interface language ("12 min", "3 hr", "2 days").
+    'status_bar' => [
+        'session_region' => 'Current session',
+        'discussion_region' => 'Current discussion',
+        'session' => 'Session',
+        'discussion' => 'Discussion',
+        'starts_in' => 'Starts in :time',
+        'ready' => 'Ready to start · :time left',
+        'live' => 'Live · :time left',
+        'over' => 'Running :time over',
+        // Who else is on the therapy's page or chat right now. :name is as the server sends it -- an anonymous
+        // person's is already the masked label.
+        'online_one' => ':name is online',
+        'online_count' => ':count online|:count online',
+        'online_more' => '+:count',
+        'nobody_online' => 'No one else is online yet',
+        'menu_session' => 'More session actions',
+        'menu_discussion' => 'More discussion actions',
+        'actions' => [
+            'open_chat' => 'Open chat',
+            'join_video' => 'Join video',
+            'session_details' => 'Session details',
+            'discussion_details' => 'Discussion details',
+            'start' => 'Start session for you',
+            'end' => 'End session for you',
+            'abandon' => 'Abandon session',
+        ],
+    ],
 ];

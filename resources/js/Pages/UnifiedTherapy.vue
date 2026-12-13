@@ -33,7 +33,9 @@ import SessionRecordingsCard from '@/Components/SessionRecordingsCard.vue'
 import TherapyOfferPreview from '@/Components/OpenToOffers/TherapyOfferPreview.vue'
 import GuardianOffersPanel from '@/Components/OpenToOffers/GuardianOffersPanel.vue'
 import Checkbox from '@/Components/Checkbox.vue'
+import SessionStatusBar from '@/Components/SessionStatusBar.vue'
 import { t } from '@/Support/i18n'
+import { sessionActionGates } from '@/Support/sessionStatus'
 
 import useTherapyState from '@/Composables/useTherapyState'
 import useModal from '@/Composables/useModal'
@@ -47,7 +49,7 @@ import useConfirm from '@/Composables/useConfirm'
 const { modalData, showModal, closeModal } = useModal()
 // SCRUM-513: abandoning the active session is asked first (ending the therapy has its own dialog below).
 const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
-const { RequestTypeEnum, SessionStatusEnum } = useEnums()
+const { RequestTypeEnum } = useEnums()
 const { goToLogin } = useAuth()
 const { createLink, getlinks } = useAppLink()
 const {
@@ -307,21 +309,35 @@ function shouldGetCounsellorLinks() {
   }
 }
 
-// Event handlers
-function clickedShowAll() {
-  // Implementation for showing all session/discussion info
+// SCRUM-514: the active session's actions -- one set of gates for its status bar's menu and its details dialog.
+const sessionGates = computed(() => sessionActionGates({
+  session: activeSession.value,
+  userId: userId.value,
+  minutesToEnd: timer.value.beforeEnd,
+  isInSession: computedIsInSession.value,
+  isParticipant: computedIsParticipant.value,
+  accessPaused: !!(computedTherapy.value?.viewerAccessPaused || computedTherapy.value?.clientAccessPaused),
+  therapyType: props.therapyType,
+}))
+
+// The session bar: "Open chat" for an online session (as its dialog's "show message box"); the menu has its details
+// and whatever of start / end / abandon this viewer may do now. Abandoning is asked first (askAbandonSession).
+const sessionBarActions = computed(() => [
+  { key: 'details', label: t('therapy.status_bar.actions.session_details') },
+  sessionGates.value.canStart && { key: 'start', label: t('therapy.status_bar.actions.start') },
+  sessionGates.value.canEnd && { key: 'end', label: t('therapy.status_bar.actions.end') },
+  sessionGates.value.canAbandon && { key: 'abandon', label: t('therapy.status_bar.actions.abandon'), danger: true },
+].filter(Boolean))
+
+function sessionBarAction(key) {
+  if (key === 'details') return showModal('have session')
+  if (key === 'start') return clickedStartSession()
+  if (key === 'end') return clickedEndSession()
+  if (key === 'abandon') return askAbandonSession()
 }
 
-function clickedActiveSession() {
-  if (activeSession.value) {
-    showModal("have session")
-    return
-  }
-  showModal("have discussion")
-}
-
-function clickedActiveDiscussion() {
-  if (activeDiscussion.value) showModal("have discussion")
+function clickedGoToDiscussionChat() {
+  router.get(route('discussions.chat', { discussionId: activeDiscussion.value.id }))
 }
 
 function clickedGoToChat() {
@@ -960,12 +976,6 @@ async function clickedRequestSessionRefund() {
   }
 }
 
-function clickedSessionAction(action) {
-  if (action == "start") return clickedStartSession()
-  if (action == "end") return clickedEndSession()
-  clickedAbandonSession()
-}
-
 function reportCreated(report) {
   console.log(report)
 }
@@ -978,11 +988,9 @@ function reportCreated(report) {
     :therapy="therapy"
     :therapy-type="therapyType"
     :active-session="activeSession"
-    :active-discussion="activeDiscussion"
     :recent-sessions="recentSessions"
     :recent-topics="recentTopics"
     :discussions="discussions"
-    :timer="timer"
     :computed-therapy="computedTherapy"
     :computed-is-user="computedIsUser"
     :computed-is-counsellor="computedIsCounsellor"
@@ -991,7 +999,6 @@ function reportCreated(report) {
     :computed-can-participate="computedCanParticipate"
     :user-id="userId"
     :loader="loader"
-    :session-action-running="sessionActionRunning"
     :scroll-items="scrollItems"
     :active-item-id="activeItemId"
     :getting="getting"
@@ -1009,10 +1016,7 @@ function reportCreated(report) {
     :offer-preview="therapyType === 'individual' && preview === 'offer'"
     :pending-session-schedule-proposal="pendingSessionScheduleProposal"
     :schedule-proposal-request="scheduleProposalRequest"
-    @clicked-show-all="clickedShowAll"
     @clicked-assistance-request="() => showModal('request assistance')"
-    @clicked-active-session="clickedActiveSession"
-    @clicked-active-discussion="clickedActiveDiscussion"
     @handle-session-topic-update="handleSessionTopicUpdate"
     @handle-session-topic-delete="handleSessionTopicDelete"
     @get-discussions="getDiscussions"
@@ -1035,6 +1039,34 @@ function reportCreated(report) {
     @clicked-schedule-response="clickedScheduleResponse"
     @clicked-schedule-counter-offer="clickedScheduleCounterOffer"
   >
+    <!-- SCRUM-514: the active session's bar (participants only, as its presence channel), then a counsellor's active
+         discussion's -- each its own clock and menu. -->
+    <template #status>
+      <SessionStatusBar
+        v-if="activeSession && computedIsParticipant"
+        class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-2"
+        :item="activeSession"
+        :participants="onlineParticipants"
+        :group="therapyType === 'group'"
+        :primary-label="activeSession.type === 'ONLINE' ? t('therapy.status_bar.actions.open_chat') : ''"
+        :actions="sessionBarActions"
+        :feedback="sessionActionRunning"
+        @primary="clickedGoToChat"
+        @action="sessionBarAction"
+      />
+      <SessionStatusBar
+        v-if="activeDiscussion"
+        kind="discussion"
+        class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"
+        :item="activeDiscussion"
+        :sticky="false"
+        :primary-label="t('therapy.status_bar.actions.open_chat')"
+        :actions="[{ key: 'details', label: t('therapy.status_bar.actions.discussion_details') }]"
+        @primary="clickedGoToDiscussionChat"
+        @action="() => showModal('have discussion')"
+      />
+    </template>
+
     <template #therapy-component>
       <div class="flex justify-center p-4">
         <PrimaryButton @click="clickedGoToChat">go to chat</PrimaryButton>
@@ -1328,14 +1360,7 @@ function reportCreated(report) {
                   </template>
                 </div>
                 <PrimaryButton
-                  v-if="
-                    [SessionStatusEnum.pending, SessionStatusEnum.inSessionConfirmation].includes(
-                      activeSession?.status
-                    ) &&
-                    userId !== activeSession?.updatedById &&
-                    activeSession?.status !== SessionStatusEnum.inSession &&
-                    timer.beforeEnd > 0
-                  "
+                  v-if="sessionGates.canStart"
                   @click="clickedStartSession"
                   class="shrink-0"
                   >start session for you</PrimaryButton
@@ -1347,27 +1372,13 @@ function reportCreated(report) {
                   >show message box</PrimaryButton
                 >
                 <PrimaryButton
-                  v-if="
-                    [
-                      SessionStatusEnum.pending,
-                      SessionStatusEnum.inSession,
-                      SessionStatusEnum.inSessionConfirmation,
-                    ].includes(activeSession?.status) &&
-                    timer.beforeEnd > 0 &&
-                    computedIsInSession
-                  "
+                  v-if="sessionGates.canAbandon"
                   @click="askAbandonSession"
                   class="shrink-0"
                   >abandon session</PrimaryButton
                 >
                 <PrimaryButton
-                  v-if="
-                    computedIsInSession &&
-                    timer.beforeEnd < 0 &&
-                    ((userId !== activeSession?.updatedById &&
-                      SessionStatusEnum.heldConfirmation == activeSession?.status) ||
-                      activeSession?.status == SessionStatusEnum.inSession)
-                  "
+                  v-if="sessionGates.canEnd"
                   @click="clickedEndSession"
                   class="shrink-0"
                   >end session for you</PrimaryButton

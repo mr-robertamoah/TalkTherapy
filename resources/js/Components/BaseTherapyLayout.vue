@@ -11,6 +11,10 @@
       </div>
     </template>
 
+    <!-- SCRUM-514: the active session's and discussion's status bars, straight under the title (the page renders
+         them -- SessionStatusBar). A direct child of the page content, so a running session's bar can stick on a phone. -->
+    <slot v-if="!formerMemberView && !offerPreview" name="status" />
+
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 flex justify-end">
       <HelpButton
         :title="`get help on ${therapyType} Page`"
@@ -53,18 +57,6 @@
     </div>
 
     <template v-if="!formerMemberView && !offerPreview">
-    <!-- Active Session/Discussion Sticky Header -->
-    <TherapyActiveHeader
-      :active-session="activeSession"
-      :active-discussion="activeDiscussion"
-      :timer="timer"
-      :is-participant="computedIsParticipant"
-      :session-action-running="sessionActionRunning"
-      @clicked-show-all="$emit('clicked-show-all')"
-      @clicked-active-session="$emit('clicked-active-session')"
-      @clicked-active-discussion="$emit('clicked-active-discussion')"
-    />
-
     <!-- Pending Session Schedule Proposal (SCRUM-208/TT-2.5c, individual therapy only) -->
     <SessionScheduleProposalSection
       v-if="therapyType === 'individual'"
@@ -225,7 +217,6 @@ import TherapyPausedBanner from '@/Components/TherapyPausedBanner.vue'
 import SafetyFlagPanel from '@/Components/Safety/SafetyFlagPanel.vue'
 import OutcomeCheckInsPanel from '@/Components/CheckIns/OutcomeCheckInsPanel.vue'
 import ConfirmedPdfExport from '@/Components/ConfirmedPdfExport.vue'
-import TherapyActiveHeader from '@/Components/TherapyActiveHeader.vue'
 import TherapyRecentSections from '@/Components/TherapyRecentSections.vue'
 import TherapyDiscussions from '@/Components/TherapyDiscussions.vue'
 import TherapyInformation from '@/Components/TherapyInformation.vue'
@@ -247,11 +238,9 @@ const props = defineProps({
   
   // State from composable
   activeSession: { default: null },
-  activeDiscussion: { default: null },
   recentSessions: { default: () => [] },
   recentTopics: { default: () => [] },
   discussions: { default: () => ({ page: 1, data: [] }) },
-  timer: { default: () => ({ beforeStart: 0, beforeEnd: 0, set: false }) },
   
   // Computed values
   computedTherapy: { default: null },
@@ -264,7 +253,6 @@ const props = defineProps({
   
   // UI state
   loader: { default: () => ({ show: false, type: '' }) },
-  sessionActionRunning: { type: String, default: '' },
   scrollItems: { default: () => [] },
   activeItemId: { type: String, default: '' },
   getting: { default: () => ({ show: false, type: '' }) },
@@ -294,9 +282,6 @@ const props = defineProps({
 const computedIsAdminViewer = computed(() => !!usePage().props.auth.user?.isAdmin && !props.computedIsParticipant)
 
 defineEmits([
-  'clicked-show-all',
-  'clicked-active-session',
-  'clicked-active-discussion',
   'handle-session-topic-update',
   'handle-session-topic-delete',
   'get-discussions',
