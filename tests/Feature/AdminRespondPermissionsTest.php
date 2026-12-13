@@ -146,7 +146,7 @@ test('answering an organisation verification never returns the super admin\'s pr
     $organization = Organization::factory()->create();
     $request = arpRequest(RequestTypeEnum::organization->value, $organization, $super, $organization);
 
-    $response = $this->actingAs($admin)->postJson(route('requests.respond', ['requestId' => $request->id]), ['response' => 'rejected'])->assertSuccessful();
+    $response = $this->actingAs($admin)->postJson(route('requests.respond', ['requestId' => $request->id]), ['response' => 'rejected', 'reason' => 'Not found in the registry.'])->assertSuccessful();
 
     expect(json_encode($response->json()))->not->toContain('"gender"')->not->toContain('"dob"')->not->toContain('Ghana');
 });
@@ -157,7 +157,7 @@ test('who answered is recorded and shown to administrators in the queue, by name
     $organization = Organization::factory()->create();
     $request = arpRequest(RequestTypeEnum::organization->value, $organization, $super, $organization);
 
-    $this->actingAs($admin)->postJson(route('requests.respond', ['requestId' => $request->id]), ['response' => 'rejected'])->assertSuccessful();
+    $this->actingAs($admin)->postJson(route('requests.respond', ['requestId' => $request->id]), ['response' => 'rejected', 'reason' => 'Not found in the registry.'])->assertSuccessful();
 
     expect($request->fresh()->responded_by_id)->toBe($admin->id);
 
@@ -213,7 +213,7 @@ test('respondedBy is for administrators only, and never on a row the viewer is i
     $super = arpAdmin(AdministratorTypeEnum::super->value);
     $request = arpRequest(RequestTypeEnum::counsellor->value, $counsellor, $super, $counsellor);
 
-    $this->actingAs(arpAdmin())->postJson(route('requests.respond', ['requestId' => $request->id]), ['response' => 'rejected'])->assertSuccessful();
+    $this->actingAs(arpAdmin())->postJson(route('requests.respond', ['requestId' => $request->id]), ['response' => 'rejected', 'reason' => 'Not found in the registry.'])->assertSuccessful();
 
     // The counsellor who asked sees their answered request, but not which administrator decided.
     $own = collect($this->actingAs($counsellorUser)->getJson(route('requests.get', ['status' => 'REJECTED']))->json('data'))->firstWhere('id', $request->id);

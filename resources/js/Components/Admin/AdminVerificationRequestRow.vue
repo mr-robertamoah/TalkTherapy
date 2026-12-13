@@ -52,6 +52,6 @@ const status = computed(() => ({
         :show="view"
         :request="request"
         @close="() => view = false"
-        @on-response="(response) => emits('onResponse', response)"
+        @on-response="(response, reason) => emits('onResponse', response, reason)"
     />
 </template>

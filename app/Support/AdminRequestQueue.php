@@ -34,7 +34,8 @@ final class AdminRequestQueue
             'label' => 'Organisation verification',
             'countKey' => 'organizationVerifications',
             'countLabel' => 'Organisation verifications',
-            'page' => null,
+            // SCRUM-526: decided on the organisation's own admin page (legal name, registration number, admins).
+            'page' => ['route' => 'administrator.organizations', 'label' => 'Open organisations'],
             'superOnly' => false,
             'unaddressedOnly' => false,
         ],

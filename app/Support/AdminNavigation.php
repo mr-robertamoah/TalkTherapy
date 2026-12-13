@@ -31,6 +31,9 @@ class AdminNavigation
                 // SCRUM-491: every therapy, to delete one.
                 self::item('therapies', 'Therapies', 'administrator.therapies'),
                 self::item('counsellor-verification', 'Counsellor verification', 'administrator.counsellor_verification', AdminRequestQueue::countKey(RequestTypeEnum::counsellor->value)),
+                // SCRUM-526: every organisation, and its page (where its verification is decided); the badge is the
+                // organisations waiting to be verified. An organisation's page counts as Organisations.
+                self::item('organizations', 'Organisations', 'administrator.organizations', AdminRequestQueue::countKey(RequestTypeEnum::organization->value), 'administrator.organizations*'),
             ]],
             ['key' => 'requests', 'label' => 'Requests to resolve', 'items' => [
                 self::item('requests', 'Requests to resolve', 'administrator.requests', 'requests'),

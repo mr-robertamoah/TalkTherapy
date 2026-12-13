@@ -18010,3 +18010,29 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
     the reason and its follow-up ticket here.
   - **Local dev.** Rebuild the images before installing. On an 8.2 container `composer install` succeeds, then every
     request, queue worker and Reverb process fails the platform check.
+
+## SCRUM-526 (UI-17) -- admin organisation page and rejection reasons (2026-12-13)
+
+- **Who may see and decide.** Every platform administrator (normal or super), the same rule the queue already uses for
+  organisation verification. Checked by the `admin` route middleware, the controller, and inside the actions
+  (`EnsureCanReviewOrganizationsAction`) -- this codebase has no Policies, so authorization stays in actions.
+- **Verification decided on the page, through the existing endpoint.** Approve/Reject on the organisation's page post to
+  `requests.respond`, so `EnsureUserCanRespondToRequestAction`, the reason check and the lock-and-recheck all apply
+  unchanged; no second decision route. On the organisation-verification request card, an administrator now gets
+  **Review organisation** (a link) instead of accept/reject, so nobody decides without seeing the legal details.
+- **Reasons are the SCRUM-513 mechanism.** The two verification types joined `Request::REJECTION_REASON_REQUIRED`, so
+  the reason is required, validated (string, trimmed, max 1000), stored as `data.rejectionReason`, shown through the
+  resources' existing `rejectionReason`, and cleared on account anonymisation -- no new column, no migration. The
+  per-type actions also re-check it under their lock (like the refund action), since they can be called on their own.
+  `OrganizationRequestResource` gained the same `rejectionReason` field `RequestResource` has (it lacked it, so an
+  organisation member/counsellor application's reason wasn't in that resource either).
+- **Who is told.** The counsellor (their counsellor profile is the notifiable, like the revoke notice); for an
+  organisation, every owner and admin (any of them may act on it). Two new always-sent notifications (verification
+  notices are never switchable), in-app and by email with `MailText::inline` on the reason; the administrator's name is
+  never in them. Sent best-effort, after commit.
+- **Badge.** The People > Organisations sidebar item reuses the cached `organizationVerifications` admin count through
+  the existing `/administrator/badges` route (`useAdminBadges`), so no `AuthenticatedLayout` change was needed.
+- **The page shows the people who run it narrowly** (name, username, role -- `NarrowUserProjection`), and the
+  organisation's own contact email/phone (an organisation's details, which the admin needs to verify it).
+- **Left out:** asking again after a rejection (no path existed before either; the email says to contact the team);
+  notifying on approval (unchanged behaviour).

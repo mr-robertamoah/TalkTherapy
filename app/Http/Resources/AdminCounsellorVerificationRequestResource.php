@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\RequestStatusEnum;
 use App\Models\Counsellor;
 use App\Models\License;
 use App\Support\CounsellorVerification;
@@ -47,6 +48,8 @@ class AdminCounsellorVerificationRequestResource extends JsonResource
             'status' => $this->status,
             // SCRUM-430 (QA): the admin list's "Sent" column.
             'createdAt' => $this->created_at?->diffForHumans(),
+            // SCRUM-526: why it was rejected, as the administrator gave it (the counsellor is told it too).
+            'rejectionReason' => $this->status === RequestStatusEnum::rejected->value ? ($this->data['rejectionReason'] ?? null) : null,
             'nationalIdLicense' => new LicenseResource(License::find($this->data['nationalIdLicense'] ?? null)),
             'otherLicense' => new LicenseResource(License::find($this->data['otherLicense'] ?? null)),
         ];

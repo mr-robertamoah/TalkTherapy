@@ -12,7 +12,7 @@ import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import useAlert from '@/Composables/useAlert';
 import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
-import { Head, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router, useForm } from '@inertiajs/vue3';
 
 // SCRUM-387: the admin area's shell (sidebar inside AuthenticatedLayout), kept across admin pages.
 defineOptions({ layout: AdminLayout });
@@ -122,7 +122,10 @@ function searchFor(term) {
             <div class="space-y-4">
                 <AdminTable :columns="columns" caption="Organizations with a billing problem" :empty="organizations.data.length === 0" empty-text="No organizations are billing-suspended or have a failed invoice.">
                     <AdminRow v-for="organization in organizations.data" :key="organization.id">
-                        <AdminCell label="Organization"><span class="font-medium text-gray-900">{{ organization.name }}</span></AdminCell>
+                        <AdminCell label="Organization">
+                            <!-- SCRUM-526: the organisation's own admin page. -->
+                            <Link :href="route('administrator.organizations.show', { organization: organization.id })" class="font-medium text-gray-900 underline underline-offset-2 decoration-gray-300 hover:decoration-gray-700">{{ organization.name }}</Link>
+                        </AdminCell>
                         <AdminCell label="Suspended since" half>
                             <template v-if="organization.billingSuspendedAt">{{ formatDate(organization.billingSuspendedAt) }}</template>
                             <span v-else class="text-gray-500">not suspended</span>

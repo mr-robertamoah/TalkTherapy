@@ -80,6 +80,8 @@ function retentionRespond(Request $request, ?string $response): Request
     return RespondToCounsellorVerificationRequestAction::new()->execute(RequestResponseDTO::new()->fromArray([
         'response' => $response,
         'request' => $request,
+        // SCRUM-526: a rejection (or no response) needs a reason.
+        'reason' => $response === 'accepted' ? null : 'Licence unreadable.',
     ]));
 }
 

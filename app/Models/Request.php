@@ -110,6 +110,15 @@ class Request extends Model
     public const REJECTION_REASON_REQUIRED = [
         RequestTypeEnum::organizationCounsellorApplication->value,
         RequestTypeEnum::organizationMemberApplication->value,
+        // SCRUM-526: a counsellor's or an organisation's verification -- they're told why, in the app and by email.
+        RequestTypeEnum::counsellor->value,
+        RequestTypeEnum::organization->value,
+    ];
+
+    // SCRUM-526: the two verification types, kept as one list for the messages that name them.
+    public const VERIFICATION_TYPES = [
+        RequestTypeEnum::counsellor->value,
+        RequestTypeEnum::organization->value,
     ];
 
     public const REJECTION_REASON_OPTIONAL = [

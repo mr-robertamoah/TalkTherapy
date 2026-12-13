@@ -107,7 +107,8 @@ function cvrEarlierRequest(string $type, $from, $to, $for): Request
 
 function cvrRespond($test, User $admin, Request $request, string $response)
 {
-    return $test->actingAs($admin)->postJson(route('requests.respond', ['requestId' => $request->id]), ['response' => $response]);
+    // SCRUM-526: a rejection needs a reason.
+    return $test->actingAs($admin)->postJson(route('requests.respond', ['requestId' => $request->id]), ['response' => $response, ...($response === 'rejected' ? ['reason' => 'Licence unreadable.'] : [])]);
 }
 
 function cvrEvents(Counsellor $counsellor, ?CounsellorVerificationEventEnum $event = null)

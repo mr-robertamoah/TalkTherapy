@@ -8,6 +8,7 @@ use App\Http\Controllers\AdminEmergencyNumberController;
 use App\Http\Controllers\AdminHelpRequestController;
 use App\Http\Controllers\AdministratorController;
 use App\Http\Controllers\AdminOrganizationBillingController;
+use App\Http\Controllers\AdminOrganizationController;
 use App\Http\Controllers\AdminPayoutController;
 use App\Http\Controllers\AdminPlatformFeeWaiverController;
 use App\Http\Controllers\AdminRefundRequestController;
@@ -193,6 +194,9 @@ Route::middleware('auth')->group(function () {
         // SCRUM-491: every therapy, to delete one from here (the delete itself is therapies.delete / group.therapies.delete).
         Route::get('/administrator/therapies', [AdministratorController::class, 'therapies'])->name('administrator.therapies');
         Route::get('/administrator/counsellor-verification', [AdministratorController::class, 'counsellorVerification'])->name('administrator.counsellor_verification');
+        // SCRUM-526: every organisation, and one organisation's page (where its verification is decided).
+        Route::get('/administrator/organizations', [AdminOrganizationController::class, 'index'])->name('administrator.organizations');
+        Route::get('/administrator/organizations/{organization}', [AdminOrganizationController::class, 'show'])->name('administrator.organizations.show')->whereNumber('organization');
         Route::get('/administrator/testimonials', [AdministratorController::class, 'testimonials'])->name('administrator.testimonials');
         Route::get('/administrator/how-tos', [AdministratorController::class, 'howTos'])->name('administrator.how_tos');
         // SCRUM-33 (TT-4.4b): the urgent help queue.

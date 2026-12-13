@@ -960,3 +960,18 @@ To add them to an existing local database (or restore them after ending things):
 `docker compose exec -u www-data php php artisan db:seed --class=OrganizationLifecycleDemoSeeder` -- it adds only what is
 missing; it does not re-open a membership or affiliation you ended (end-then-reseed leaves it ended -- re-invite them
 instead, which re-opens the same row). See `documentation/features/organisation-lifecycle.md`.
+
+## Admin organisation page and rejection reasons (SCRUM-526, `AdminOrganizationDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Every account is an adult with a verified email and the password
+`password`. Review them as the super admin (`mr_robertamoah`) at `/administrator/organizations`.
+
+| Username | Who |
+|---|---|
+| `org_review_owner` | Owner of **"Reject Demo Organisation"** (unverified, provider) with a **PENDING** verification request (legal name "Reject Demo Organisation Ltd", REG-REJECT-526). Reject it with a reason, then sign in as this account: the bell, their Requests list and Mailpit show the reason. |
+| `org_review_admin` | A plain admin of the same organisation -- told about a rejection too. |
+| `org_review_rejected_owner` | Owner of **"Rejected Demo Organisation"** (unverified, consumer), whose request was already **REJECTED** by the super admin with a reason ("The registration number REG-REJECTED-526 is not in the companies registry..."). |
+
+The admin area demo's "Verify Demo Organisation" (owner `admin_area_org_owner`) is waiting too: approve that one. To add
+them to an existing local database: `docker compose exec -u www-data php php artisan db:seed --class=AdminOrganizationDemoSeeder`
+(adds only what is missing). See `documentation/features/admin-organisation-page.md`.

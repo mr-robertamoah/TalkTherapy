@@ -135,10 +135,13 @@ class GetAdminToDoCountsAction extends Action
 
         $counts = $this->counts($viewer);
         $counsellorVerifications = AdminRequestQueue::countKey(RequestTypeEnum::counsellor->value);
+        $organizationVerifications = AdminRequestQueue::countKey(RequestTypeEnum::organization->value);
 
         return [
             'requests' => array_sum(array_intersect_key($counts, AdminRequestQueue::countKeys(AdminRequestQueue::typesFor($viewer)))),
             $counsellorVerifications => $counts[$counsellorVerifications],
+            // SCRUM-526: the Organisations item's badge.
+            $organizationVerifications => $counts[$organizationVerifications],
             'refunds' => $counts['refundRequests'] + $counts['failedRefunds'],
             'reports' => $counts['reports'],
             'suspensionAppeals' => $counts['suspensionAppeals'],

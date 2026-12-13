@@ -307,6 +307,10 @@ class DatabaseSeeder extends Seeder
         // SCRUM-519: "Lifecycle Demo Collective" (org_lifecycle_* accounts) -- propose a counsellor's terms, end a
         // membership or an affiliation; org_lifecycle_outsider creates an organisation.
         $this->call(OrganizationLifecycleDemoSeeder::class);
+
+        // SCRUM-526: "Reject Demo Organisation" waiting to be verified (org_review_owner / org_review_admin) and
+        // "Rejected Demo Organisation" already rejected with a reason (org_review_rejected_owner).
+        $this->call(AdminOrganizationDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:
