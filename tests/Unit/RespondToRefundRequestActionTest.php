@@ -61,7 +61,7 @@ test('accepting creates a pending Refund row snapshotting the transaction amount
     [$request, $transaction, $client] = aPendingRefundRequest();
 
     $result = RespondToRefundRequestAction::new()->execute(
-        RequestResponseDTO::new()->fromArray(['response' => 'accepted', 'request' => $request])
+        RequestResponseDTO::new()->fromArray(['response' => 'accepted', 'reason' => 'Checked with the payment provider.', 'request' => $request])
     );
 
     expect($result->status)->toBe(RequestStatusEnum::accepted->value);
@@ -84,7 +84,7 @@ test('accepting dispatches ProcessRefundJob for the new Refund, after the transa
     [$request] = aPendingRefundRequest();
 
     RespondToRefundRequestAction::new()->execute(
-        RequestResponseDTO::new()->fromArray(['response' => 'accepted', 'request' => $request])
+        RequestResponseDTO::new()->fromArray(['response' => 'accepted', 'reason' => 'Checked with the payment provider.', 'request' => $request])
     );
 
     Bus::assertDispatched(ProcessRefundJob::class);
@@ -105,10 +105,10 @@ test('responding to an already-accepted request a second time does not dispatch 
     [$request] = aPendingRefundRequest();
 
     RespondToRefundRequestAction::new()->execute(
-        RequestResponseDTO::new()->fromArray(['response' => 'accepted', 'request' => $request])
+        RequestResponseDTO::new()->fromArray(['response' => 'accepted', 'reason' => 'Checked with the payment provider.', 'request' => $request])
     );
     RespondToRefundRequestAction::new()->execute(
-        RequestResponseDTO::new()->fromArray(['response' => 'accepted', 'request' => $request->fresh()])
+        RequestResponseDTO::new()->fromArray(['response' => 'accepted', 'reason' => 'Checked with the payment provider.', 'request' => $request->fresh()])
     );
 
     Bus::assertDispatchedTimes(ProcessRefundJob::class, 1);
@@ -174,11 +174,11 @@ test('responding to an already-accepted request a second time is a no-op, not a 
     [$request] = aPendingRefundRequest();
 
     RespondToRefundRequestAction::new()->execute(
-        RequestResponseDTO::new()->fromArray(['response' => 'accepted', 'request' => $request])
+        RequestResponseDTO::new()->fromArray(['response' => 'accepted', 'reason' => 'Checked with the payment provider.', 'request' => $request])
     );
 
     $second = RespondToRefundRequestAction::new()->execute(
-        RequestResponseDTO::new()->fromArray(['response' => 'accepted', 'request' => $request->fresh()])
+        RequestResponseDTO::new()->fromArray(['response' => 'accepted', 'reason' => 'Checked with the payment provider.', 'request' => $request->fresh()])
     );
 
     expect($second->status)->toBe(RequestStatusEnum::accepted->value);
@@ -192,7 +192,7 @@ test('accepting a request whose transaction has since become ineligible rolls ba
     Refund::factory()->create(['transaction_id' => $transaction->id, 'status' => RefundStatusEnum::success->value]);
 
     expect(fn () => RespondToRefundRequestAction::new()->execute(
-        RequestResponseDTO::new()->fromArray(['response' => 'accepted', 'request' => $request])
+        RequestResponseDTO::new()->fromArray(['response' => 'accepted', 'reason' => 'Checked with the payment provider.', 'request' => $request])
     ))->toThrow(TransactionException::class);
 
     expect($request->fresh()->status)->toBe(RequestStatusEnum::pending->value);
@@ -211,7 +211,7 @@ test('accepting a second refund request for a transaction that has already been 
     [$firstRequest, $transaction, $client] = aPendingRefundRequest();
 
     RespondToRefundRequestAction::new()->execute(
-        RequestResponseDTO::new()->fromArray(['response' => 'accepted', 'request' => $firstRequest])
+        RequestResponseDTO::new()->fromArray(['response' => 'accepted', 'reason' => 'Checked with the payment provider.', 'request' => $firstRequest])
     );
 
     // Created AFTER the first accept -- bypassing any ask-time guard (CreateRequestAction has no
@@ -228,7 +228,7 @@ test('accepting a second refund request for a transaction that has already been 
     );
 
     expect(fn () => RespondToRefundRequestAction::new()->execute(
-        RequestResponseDTO::new()->fromArray(['response' => 'accepted', 'request' => $secondRequest])
+        RequestResponseDTO::new()->fromArray(['response' => 'accepted', 'reason' => 'Checked with the payment provider.', 'request' => $secondRequest])
     ))->toThrow(TransactionException::class);
 
     expect(Refund::count())->toBe(1);
@@ -243,7 +243,7 @@ test('a non-admin cannot respond to a refund request', function () {
     $nonAdmin = User::factory()->create();
 
     expect(fn () => EnsureUserCanRespondToRequestAction::new()->execute(
-        RequestResponseDTO::new()->fromArray(['user' => $nonAdmin, 'response' => 'accepted', 'request' => $request])
+        RequestResponseDTO::new()->fromArray(['user' => $nonAdmin, 'response' => 'accepted', 'reason' => 'Checked with the payment provider.', 'request' => $request])
     ))->toThrow(CannotRespondToRequestException::class);
 });
 
@@ -263,7 +263,7 @@ test('never reads or writes payment_access_grants', function () {
     ]);
 
     RespondToRefundRequestAction::new()->execute(
-        RequestResponseDTO::new()->fromArray(['response' => 'accepted', 'request' => $request])
+        RequestResponseDTO::new()->fromArray(['response' => 'accepted', 'reason' => 'Checked with the payment provider.', 'request' => $request])
     );
 
     $this->assertDatabaseCount('payment_access_grants', 1);

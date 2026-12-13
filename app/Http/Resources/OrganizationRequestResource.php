@@ -28,6 +28,9 @@ class OrganizationRequestResource extends JsonResource
             'id' => $this->id,
             'type' => $this->type,
             'status' => $this->status,
+            // SCRUM-513: whether rejecting it needs a reason ('required'), may carry one ('optional') or keeps none (null)
+            // -- Request::rejectionReasonPolicy(), so the confirmation dialog asks for exactly what the server wants.
+            'rejectReason' => $this->resource->rejectionReasonPolicy(),
             'from' => $this->partyResource($this->from_type, $this->from),
             // SCRUM-387 security re-check: an organisation verification is addressed to the first
             // super administrator, but any admin answers it -- never send that person's profile.

@@ -4,14 +4,18 @@ import { ref, watch, watchEffect } from "vue";
 import AuthenticatedLayout from "@/Layouts/AuthenticatedLayout.vue";
 import TherapyComponent from "@/Components/TherapyComponent.vue";
 import Alert from "@/Components/Alert.vue";
+import ConfirmDialog from "@/Components/ConfirmDialog.vue";
 import useTherapyState from "@/Composables/useTherapyState";
 import useAlert from "@/Composables/useAlert";
 import useAuth from "@/Composables/useAuth";
 import useUtilities from "@/Composables/useUtilities";
+import useConfirm from "@/Composables/useConfirm";
 
 const { goToLogin } = useAuth();
 const { getReadableStatus } = useUtilities();
 const { alertData, clearAlertData, setAlertData, setFailedAlertData, setSuccessAlertData } = useAlert();
+// SCRUM-513: abandoning a session is asked first.
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm();
 
 const props = defineProps({
   therapy: { default: null },
@@ -147,7 +151,14 @@ async function clickedEndSession() {
 function clickedSessionAction(action) {
   if (action == "start") return clickedStartSession();
   if (action == "end") return clickedEndSession();
-  clickedAbandonSession();
+  ask(
+    {
+      title: "Abandon this session?",
+      message: "The session ends now for everyone in it, and it can't be continued or started again.",
+      confirmLabel: "abandon session",
+    },
+    () => clickedAbandonSession()
+  );
 }
 </script>
 
@@ -210,6 +221,8 @@ function clickedSessionAction(action) {
         @session-action="clickedSessionAction"
       />
     </div>
+
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <Alert
       :show="alertData.show"

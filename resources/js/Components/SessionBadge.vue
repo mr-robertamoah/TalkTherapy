@@ -55,8 +55,8 @@
         v-if="session && hasActions"
     />
     <MiniModal
-        :show="['actions', 'delete'].includes(modalData.type) && modalData.show"
-        title="Actions"
+        :show="modalData.type == 'actions' && modalData.show"
+        title="Session actions"
         @close="closeModal"
         v-if="session"
     >
@@ -71,22 +71,14 @@
                         v-if="session.status !== 'PENDING'"
                         class="text-sm text-center w-full my-2 text-gray-600"
                     >you cannot only update a pending session</div>
-                    <PrimaryButton class="mb-2 text-center" @click="() => showModal('delete')">delete</PrimaryButton>
+                    <PrimaryButton class="mb-2 text-center" @click="askDelete">delete</PrimaryButton>
                 </template>
                 <div v-else class="text-sm text-center w-full my-2 text-gray-600">you cannot perform actions when in session</div>
             </div>
         </div>
-        <div v-if="modalData.type == 'delete'" class="relative">
-            <div class="text-red-700 text-center font-bold tracking-wide">Delete Session</div>
-            <hr class="my-2">
-            <FormLoader :danger="true" :show="loading" :text="'deleting session'"/>
-            <div class="text-red-700 my-4 w-[90%] mx-auto text-center">Are sure you want to delete this session.</div>
-            <div class="flex p-4 items-center justify-end mx-auto w-[90%] md:w-[75%]">
-                <SecondaryButton @click="closeModal">cancel</SecondaryButton>
-                <DangerButton class="ml-2" @click="deleteSession">delete</DangerButton>
-            </div>
-        </div>
     </MiniModal>
+
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <Alert
         :show="alertData.show"
@@ -103,11 +95,10 @@ import { usePage } from '@inertiajs/vue3';
 import { computed, getCurrentInstance, onBeforeUnmount, ref, watch, watchEffect } from 'vue';
 import SessionModal from './SessionModal.vue';
 import MiniModal from './MiniModal.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
+import useConfirm from '@/Composables/useConfirm';
 import PrimaryButton from './PrimaryButton.vue';
-import SecondaryButton from './SecondaryButton.vue';
 import UpdateSessionFormModal from './UpdateSessionFormModal.vue';
-import FormLoader from './FormLoader.vue';
-import DangerButton from './DangerButton.vue';
 import useAlert from '@/Composables/useAlert';
 import useLocalDateTime from '@/Composables/useLocalDateTime';
 import Alert from './Alert.vue';
@@ -117,8 +108,18 @@ import { createAnnouncementQueue, resolveAnnouncedSession } from '@/Composables/
 import { acquireChannel } from '@/Composables/sharedChannel';
 
 const { modalData, closeModal, showModal } = useModal()
+// SCRUM-513: deleting is confirmed in its own dialog, over the actions menu (which closes once it's deleted).
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
+
+function askDelete() {
+    ask({
+        title: 'Delete this session?',
+        message: "The session is removed from this therapy for everyone in it. You can't undo this.",
+        confirmLabel: 'delete session',
+    }, () => deleteSession())
+}
 const { toDiffForHumans } = useLocalDateTime()
-const { alertData, setAlertData, setFailedAlertData, clearAlertData } = useAlert()
+const { alertData, setAlertData, clearAlertData } = useAlert()
 const showMore = ref(false)
 
 function toggleShowMore() {
@@ -217,10 +218,11 @@ const computedCanPerformActions = computed(() => {
     return props.hasActions && !!user && props.session?.userId == user.id
 })
 
+// SCRUM-513: only ever from the delete dialog -- a failure is returned for it to show (it stays open).
 async function deleteSession() {
     loading.value = true    
 
-    await axios.delete(route(`api.sessions.delete`, { sessionId: props.session.id }))
+    return await axios.delete(route(`api.sessions.delete`, { sessionId: props.session.id }))
         .then((res) => {
             console.log(res)
             
@@ -234,23 +236,8 @@ async function deleteSession() {
         })
         .catch((err) => {
             console.log(err)
-            if (err.response?.data?.message) {
-                setFailedAlertData({
-                    message: err.response.data.message,
-                })
-                return
-            }
 
-            if (err.alert) {
-                setFailedAlertData({
-                    message: err.alert,
-                })
-                return
-            }
-
-            setFailedAlertData({
-                message: 'Something unfortunate happened. Please try again later.',
-            })
+            return err.response?.data?.message || err.alert || 'Something unfortunate happened. Please try again later.'
         })
         .finally(() => {
             loading.value = false

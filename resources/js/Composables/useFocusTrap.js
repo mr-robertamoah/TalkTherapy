@@ -5,6 +5,7 @@
 // persistent error Alert is, so a keyboard user can reach its close button with a dialog open. A nested Modal/MiniModal
 // is fine (it has its own trap). The first focus skips [data-initial-focus-skip] (the header's X, SCRUM-510).
 import { nextTick, onUnmounted, watch } from 'vue'
+import { focusTargetAfterClose } from '@/Support/focusReturn'
 
 const FOCUSABLE = ['a[href]', 'button:not([disabled])', 'input:not([disabled]):not([type="hidden"])', 'select:not([disabled])', 'textarea:not([disabled])', '[tabindex]']
     .map((selector) => `${selector}:not([tabindex="-1"])`).join(', ')
@@ -26,8 +27,9 @@ function inCycle(container, el) {
 }
 
 export default function useFocusTrap(containerRef, show) {
-    let opener = null
-    const entry = {}
+    // SCRUM-513: the opener and the trap beneath live on the entry, so a dialog closing over this one can fall back to
+    // them (Support/focusReturn.js).
+    const entry = { opener: null, beneath: null, container: () => containerRef.value }
     const isTop = () => stack[stack.length - 1] === entry
 
     function onKeydown(event) {
@@ -65,12 +67,16 @@ export default function useFocusTrap(containerRef, show) {
     }
 
     function open() {
-        opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        if (stack.includes(entry)) return
+        entry.opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        entry.beneath = stack[stack.length - 1] ?? null
         stack.push(entry)
         document.addEventListener('keydown', onKeydown)
         nextTick(() => {
             const container = containerRef.value
-            if (!container || container.contains(document.activeElement)) return
+            // Already on one of its items -- the dialog itself focused (SCRUM-513: a dialog closing in the same tick may
+            // have put it there) still moves on to the first item.
+            if (!container || (container.contains(document.activeElement) && document.activeElement !== container)) return
             // An autofocus field first, else the first focusable, else the dialog itself.
             const items = focusables(container)
             const target = items.find((el) => el.hasAttribute('autofocus'))
@@ -86,9 +92,9 @@ export default function useFocusTrap(containerRef, show) {
         if (at === -1) return
         stack.splice(at, 1)
         document.removeEventListener('keydown', onKeydown)
-        // Back to the opener, if it's still on the page.
-        if (opener && document.body.contains(opener)) opener.focus()
-        opener = null
+        // SCRUM-513: a tick later, once the page has settled (a delete has removed its row, the dialog beneath has
+        // closed too): back to the opener, or failing that the nearest one still on the page (Support/focusReturn.js).
+        nextTick(() => focusTargetAfterClose(entry, stack, document.activeElement)?.focus?.())
     }
 
     watch(show, (isOpen) => (isOpen ? open() : close()), { immediate: true })

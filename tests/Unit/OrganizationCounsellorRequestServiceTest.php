@@ -201,6 +201,7 @@ test('an org admin cannot respond to a counsellor application that was already a
             'user' => $owner,
             'request' => $applicationRequest,
             'response' => 'rejected',
+            'reason' => 'Not taking on counsellors right now.',
         ])
     ))->toThrow(BadRequestException::class);
 
@@ -419,6 +420,7 @@ test('rejecting a stale counsellor application still works even if the organizat
             'user' => $owner,
             'request' => $applicationRequest,
             'response' => 'rejected',
+            'reason' => 'Not taking on counsellors right now.',
         ])
     );
 

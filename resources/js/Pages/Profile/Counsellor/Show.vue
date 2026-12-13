@@ -31,6 +31,7 @@ import Item from '@/Components/Item.vue';
 import UpdateCounsellorImages from '@/Components/UpdateCounsellorImages.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import WarningButton from '@/Components/WarningButton.vue';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import RequirementStatus from '@/Components/RequirementStatus.vue';
 import LicenseAuthoritySection from './LicenseAuthoritySection.vue';
 import RecognitionBadge from '@/Components/RecognitionBadge.vue';
@@ -218,15 +219,29 @@ function payoutStatusLabel(status) {
 
 const payoutForm = useForm({})
 const triggeringPayout = ref(false)
+// SCRUM-513: a payout is confirmed first, showing the amount and where it goes.
+const confirmingPayout = ref(false)
+
+const payoutDestinationLabel = computed(() => {
+    const account = props.payoutOverview?.payoutAccount
+    if (!account) return ''
+
+    const type = account.type === 'MOBILE_MONEY' ? t('counsellors.profile.payouts.mobile_money') : t('counsellors.profile.payouts.bank_account')
+
+    return [type, account.maskedAccountNumber, account.bankName].filter(Boolean).join(' · ') + ` (${account.currency})`
+})
+const payoutAmountLabel = computed(() => formatMoney(props.payoutOverview?.availableAmount, props.payoutOverview?.currency))
 
 function triggerPayout() {
     triggeringPayout.value = true
 
     payoutForm.post(route('payout.trigger'), {
         onSuccess: () => {
+            confirmingPayout.value = false
             setSuccessAlertData({ message: t('counsellors.profile.payouts.requested') })
         },
         onError: (errors) => {
+            confirmingPayout.value = false
             if (errors.alert) {
                 setAlertData({ show: true, type: 'failed', message: errors.alert })
             }
@@ -901,13 +916,13 @@ function closeModal() {
                                     v-if="isRetryablePayout"
                                     :disabled="!canTriggerPayout"
                                     :busy="triggeringPayout"
-                                    @click="triggerPayout"
+                                    @click="confirmingPayout = true"
                                 >{{ t('counsellors.profile.payouts.retry') }}</WarningButton>
                                 <PrimaryButton
                                     v-else
                                     :disabled="!canTriggerPayout"
                                     :busy="triggeringPayout"
-                                    @click="triggerPayout"
+                                    @click="confirmingPayout = true"
                                 >{{ t('counsellors.profile.payouts.withdraw') }}</PrimaryButton>
                             </div>
                         </div>
@@ -1109,6 +1124,29 @@ function closeModal() {
             </div>
         </div>
     </Modal>
+
+    <ConfirmDialog
+        v-if="isCounsellor"
+        :show="confirmingPayout"
+        :title="isRetryablePayout ? t('counsellors.profile.payouts.confirm.retry_title') : t('counsellors.profile.payouts.confirm.title')"
+        :message="t('counsellors.profile.payouts.confirm.message')"
+        :confirm-label="t('counsellors.profile.payouts.confirm.confirm', { amount: payoutAmountLabel })"
+        variant="primary"
+        :busy="triggeringPayout"
+        @confirm="triggerPayout"
+        @cancel="confirmingPayout = false"
+    >
+        <dl class="mt-4 space-y-2 rounded-md border border-gray-200 bg-gray-50 p-3 text-sm">
+            <div class="flex justify-between gap-4">
+                <dt class="text-gray-600">{{ t('counsellors.profile.payouts.confirm.amount') }}</dt>
+                <dd class="font-semibold text-gray-900">{{ payoutAmountLabel }}</dd>
+            </div>
+            <div class="flex justify-between gap-4">
+                <dt class="text-gray-600">{{ t('counsellors.profile.payouts.confirm.destination') }}</dt>
+                <dd class="text-right text-gray-900 break-words">{{ payoutDestinationLabel }}</dd>
+            </div>
+        </dl>
+    </ConfirmDialog>
 
     <Alert
         :show="alertData.show"

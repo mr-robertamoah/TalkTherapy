@@ -8,8 +8,6 @@ use App\DTOs\RequestResponseDTO;
 use App\Enums\RefundStatusEnum;
 use App\Enums\RefundStatusSourceEnum;
 use App\Enums\RequestStatusEnum;
-use App\Exceptions\BadRequestException;
-use App\Exceptions\TransactionException;
 use App\Jobs\ProcessRefundJob;
 use App\Models\Refund;
 use App\Models\Request;
@@ -50,25 +48,22 @@ class RespondToRefundRequestAction extends Action
                 ? RequestStatusEnum::rejected->value
                 : strtoupper($requestResponseDTO->response);
 
-            // TT-7.7c/SCRUM-251: unlike every other RespondTo*RequestAction's `reason` (generic,
-            // optional -- EnsureRequestResponseReasonIsValidAction only checks type/length, never
-            // requires it), a refund decline is required to explain why to the client, since there
-            // is no further "outcome" step coming later the way accept has (TT-7.7d/e) -- reject
-            // is this request's own final word. Checked before any write, so a missing reason
-            // fails closed without ever touching the Request row. BadRequestException (not
-            // TransactionException) to match EnsureRequestResponseReasonIsValidAction's own
-            // exception type for this same "bad reason input" class of error.
-            if ($status === RequestStatusEnum::rejected->value && (is_null($requestResponseDTO->reason) || trim($requestResponseDTO->reason) === '')) {
-                throw new BadRequestException('A reason is required to reject a refund request.', 422);
-            }
+            // TT-7.7c/SCRUM-251, SCRUM-513: a refund decline must explain why to the client (reject is this request's
+            // final word), and an approval (money goes back, for good) records the administrator's reason too --
+            // Request::rejectionReasonPolicy() / approvalReasonRequired(), the same rule
+            // EnsureRequestResponseReasonIsValidAction checked before the lock; again here, since this action can be
+            // called on its own. Checked before any write, so a missing reason never touches the Request row.
+            EnsureRequestResponseReasonIsValidAction::ensureGiven($request, $status, $requestResponseDTO->reason);
 
-            // Distinct data key from the client's own ask-time `reason` (set by RequestRefundAction)
-            // -- this is the admin's rejection note, never overwriting why the client originally asked.
+            // Distinct data keys from the client's own ask-time `reason` (set by RequestRefundAction) -- the
+            // admin's rejection or approval note, never overwriting why the client originally asked.
             $request->update([
                 'status' => $status,
-                'data' => $status === RequestStatusEnum::rejected->value
-                    ? array_merge($request->data, ['rejectionReason' => trim($requestResponseDTO->reason)])
-                    : $request->data,
+                'data' => match ($status) {
+                    RequestStatusEnum::rejected->value => array_merge($request->data, ['rejectionReason' => trim($requestResponseDTO->reason)]),
+                    RequestStatusEnum::accepted->value => array_merge($request->data, ['approvalReason' => trim($requestResponseDTO->reason)]),
+                    default => $request->data,
+                },
             ]);
             $request = $request->refresh();
 

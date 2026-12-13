@@ -120,7 +120,7 @@ test('an admin can approve a pending refund request via the shared respond endpo
 
     $this->actingAs($admin);
 
-    $response = $this->postJson(route('requests.respond', ['requestId' => $request->id]), ['response' => 'accepted']);
+    $response = $this->postJson(route('requests.respond', ['requestId' => $request->id]), ['response' => 'accepted', 'reason' => 'Checked with the payment provider.']);
 
     $response->assertStatus(201);
     expect($request->fresh()->status)->toBe('ACCEPTED');

@@ -4,6 +4,8 @@ import PrimaryButton from '@/Components/PrimaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import CompensationCounterOfferModal from '@/Components/CompensationCounterOfferModal.vue';
+import ConfirmDialog from '@/Components/ConfirmDialog.vue';
+import useConfirm from '@/Composables/useConfirm';
 import Pagination from '@/Components/Pagination.vue';
 import useEnums from '@/Composables/useEnums';
 
@@ -85,20 +87,41 @@ function removeFromQueue(requestId) {
     requests.value = requests.value.filter((r) => r.id !== requestId)
 }
 
-async function respond(request, response) {
+// SCRUM-513: rejecting is confirmed first. Whether a reason is required, optional or not asked is the server's own
+// rule, sent with the request (rejectReason -- Request::rejectionReasonPolicy()); the sender sees it in their requests.
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
+
+function askReject(request) {
+    const reason = request.rejectReason ?? 'none'
+
+    ask({
+        title: `Reject this ${(TYPE_LABELS[request.type] ?? 'request').toLowerCase()}?`,
+        message: reason === 'none'
+            ? `${partyLabel(request.from)} will see the rejection in their requests, and it can't be answered again.`
+            : `${partyLabel(request.from)} will see the rejection and your reason in their requests, and it can't be answered again.`,
+        confirmLabel: 'reject',
+        reason,
+        reasonLabel: reason === 'required' ? 'Reason -- they will see it' : 'Reason (optional) -- they will see it',
+    }, (text) => respond(request, 'rejected', text, true))
+}
+
+// From the reject dialog (`inDialog`), a failure is returned for the dialog to show, with the reason still typed;
+// otherwise it's an alert.
+async function respond(request, response, reason = null, inDialog = false) {
     respondingId.value = request.id
-    await axios.post(route('requests.respond', { requestId: request.id }), { response })
-        .then(() => {
-            emit('alert', { type: 'success', message: `Request ${response}.` })
-            removeFromQueue(request.id)
-        })
-        .catch((err) => {
-            // requests.respond's failure shape uses an "error" key, not "message" (see
-            // RequestController::respond()) -- unlike compensation_counter_offer below, which
-            // does use "message".
-            emit('alert', { type: 'failed', message: err.response?.data?.error ?? 'Could not respond to the request.' })
-        })
-    respondingId.value = null
+
+    try {
+        await axios.post(route('requests.respond', { requestId: request.id }), reason ? { response, reason } : { response })
+        emit('alert', { type: 'success', message: `Request ${response}.` })
+        removeFromQueue(request.id)
+    } catch (err) {
+        // requests.respond's failure shape uses an "error" key, not "message" (see RequestController::respond()).
+        const message = err.response?.data?.error ?? 'Could not respond to the request.'
+        if (inDialog) return message
+        emit('alert', { type: 'failed', message })
+    } finally {
+        respondingId.value = null
+    }
 }
 
 function openCounterOffer(request) {
@@ -135,7 +158,7 @@ function counterOfferSent() {
 
                     <div v-if="isActionable(request)" class="flex items-center justify-end space-x-2 mt-3">
                         <PrimaryButton :disabled="respondingId === request.id" @click="() => respond(request, 'accepted')">accept</PrimaryButton>
-                        <DangerButton :disabled="respondingId === request.id" @click="() => respond(request, 'rejected')">reject</DangerButton>
+                        <DangerButton :disabled="respondingId === request.id" @click="() => askReject(request)">reject</DangerButton>
                         <SecondaryButton v-if="isCompensationChange(request)" @click="() => openCounterOffer(request)">counter-offer</SecondaryButton>
                     </div>
                 </div>
@@ -145,6 +168,8 @@ function counterOfferSent() {
             </div>
         </div>
     </div>
+
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <CompensationCounterOfferModal
         :request="counterOfferRequest"

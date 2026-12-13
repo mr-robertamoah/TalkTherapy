@@ -9,6 +9,8 @@ import { ref, watch } from 'vue';
 import PrimaryButton from './PrimaryButton.vue';
 import TextBox from './TextBox.vue';
 import InputError from './InputError.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
+import useConfirm from '@/Composables/useConfirm';
 
 const props = defineProps({
     session: {
@@ -23,6 +25,8 @@ const notes = ref([])
 const newContent = ref('')
 const editingId = ref(null)
 const editingContent = ref('')
+// SCRUM-513: deleting a note is asked first.
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
 function fetchNotes() {
     if (!props.session?.id) return
@@ -92,17 +96,18 @@ function saveEdit(note) {
         .finally(() => loading.value = false)
 }
 
-function deleteNote(note) {
+function askDeleteNote(note) {
     if (loading.value) return
 
-    loading.value = true
-    error.value = ''
-
-    axios
-        .delete(route('api.session.notes.destroy', { noteId: note.id }))
-        .then(() => notes.value = notes.value.filter((n) => n.id !== note.id))
-        .catch((err) => error.value = err.response?.data?.message || 'Could not delete your note.')
-        .finally(() => loading.value = false)
+    ask({
+        title: 'Delete this note?',
+        message: "Your private note is deleted for good -- you can't get it back.",
+        confirmLabel: 'delete note',
+    }, async () => {
+        error.value = ''
+        await axios.delete(route('api.session.notes.destroy', { noteId: note.id }))
+        notes.value = notes.value.filter((n) => n.id !== note.id)
+    })
 }
 </script>
 
@@ -136,7 +141,7 @@ function deleteNote(note) {
                         <div class="text-xs text-gray-400">{{ new Date(note.createdAt).toLocaleString() }}</div>
                         <div v-if="note.isEditable" class="flex space-x-2">
                             <button type="button" class="text-xs text-gray-500 underline" @click="() => startEdit(note)">edit</button>
-                            <button type="button" class="text-xs text-red-600 underline" @click="() => deleteNote(note)">delete</button>
+                            <button type="button" class="text-xs text-red-600 underline" @click="() => askDeleteNote(note)">delete</button>
                         </div>
                         <div v-else class="text-xs text-gray-400 italic">locked</div>
                     </div>
@@ -158,4 +163,6 @@ function deleteNote(note) {
             <InputError class="mt-1" :message="error" />
         </div>
     </div>
+
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 </template>
