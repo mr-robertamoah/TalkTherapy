@@ -69,6 +69,15 @@ export const ENFORCED = [
     // (ui.*), and the text-free ones they render.
     'resources/js/Pages/Profile/Counsellor/Show.vue',
     'resources/js/Pages/Profile/Counsellor/LicenseAuthoritySection.vue',
+    // SCRUM-522 (UI-13): the counsellor settings page, its sections and the profile's split-out cards.
+    'resources/js/Pages/Profile/Counsellor/Settings.vue',
+    'resources/js/Pages/Profile/Counsellor/Partials/CounsellorProfileSettingsSection.vue',
+    'resources/js/Pages/Profile/Counsellor/Partials/CounsellorVerificationSection.vue',
+    'resources/js/Pages/Profile/Counsellor/Partials/CounsellorVerifyModal.vue',
+    'resources/js/Pages/Profile/Counsellor/Partials/CounsellorPayoutsSection.vue',
+    'resources/js/Pages/Profile/Counsellor/Partials/CounsellorDeleteSection.vue',
+    'resources/js/Pages/Profile/Counsellor/Partials/CounsellorPreferencesCard.vue',
+    'resources/js/Pages/Profile/Counsellor/Partials/CounsellorActivitiesCard.vue',
     'resources/js/Components/CounsellorCard.vue',
     'resources/js/Components/RecognisedCounsellorCard.vue',
     'resources/js/Components/RecognitionBadge.vue',

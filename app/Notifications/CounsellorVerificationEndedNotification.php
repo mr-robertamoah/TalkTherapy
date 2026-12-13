@@ -32,7 +32,7 @@ class CounsellorVerificationEndedNotification extends Notification implements Sh
             ->greeting("Hello {$notifiable->getName()},")
             ->line("Your counsellor verification ended on {$this->expiresAt->toFormattedDateString()}.")
             ->line('Your current clients and sessions carry on. Until you re-verify, you can\'t take on new clients, join groups as a counsellor, post, or link to an organisation.')
-            ->action('Re-verify now', route('counsellor.show', ['counsellorId' => $notifiable->id]).'?verify=1');
+            ->action('Re-verify now', route('counsellor.settings', ['counsellorId' => $notifiable->id, 'verify' => 1]).'#verification');
     }
 
     public function toArray(object $notifiable): array

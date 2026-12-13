@@ -446,4 +446,44 @@ return [
             'type_other' => 'Please provide the type licensing authority since you selected OTHER.',
         ],
     ],
+    // SCRUM-522 (UI-13): the counsellor's own settings page (resources/js/Pages/Profile/Counsellor/Settings.vue) and the
+    // profile page's link to it. Its payouts, verify form and delete wording stay under `profile.*` (moved with them).
+    'settings' => [
+        'title' => 'Counsellor settings',
+        'intro' => 'Your counsellor profile, verification, payouts and account. Only you see this page.',
+        'view_profile' => 'View public profile',
+        'edit_profile' => 'Edit',
+        // The spoken name of the list of links to this page's sections.
+        'sections' => 'Settings sections',
+        'profile' => [
+            'title' => 'Profile and pricing',
+            'intro' => 'What people see on your public profile.',
+            // :item is one of the row names below.
+            'edit' => 'Edit :item',
+            'photos' => 'Photos',
+            'photos_set' => 'Profile photo and cover',
+            'photos_empty' => 'No photos yet',
+            'about' => 'Name, about and profession',
+            'pricing' => 'Pricing',
+            'pricing_empty' => 'No prices set',
+            'pricing_count' => 'Prices set: :count',
+            'contact' => 'Contact',
+            'contact_visible' => 'shown to visitors',
+            'contact_hidden' => 'hidden from visitors',
+            'email_verified' => 'Email verified',
+            'email_unverified' => 'Email not verified',
+            'email_verification_sent' => 'Verification email sent -- check your inbox.',
+            'preferences' => 'Preferences',
+            'preferences_summary' => 'Cases: :cases · Languages: :languages · Religions: :religions',
+        ],
+        'verification' => [
+            'title' => 'Verification',
+        ],
+        'payouts' => [
+            'edit_destination' => 'Edit payout destination',
+        ],
+        'account' => [
+            'title' => 'Account',
+        ],
+    ],
 ];

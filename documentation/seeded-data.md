@@ -125,7 +125,7 @@ foreach (\App\Models\Therapy::with('addedby','counsellor')->get() as \$t) {
 
 | Username | Password | Purpose |
 |---|---|---|
-| `unverified_counsellor` | `password` | Dr. Unverified Counsellor — not yet verified, with a verified email, a phone and an adult date of birth. Their counsellor profile shows "request verification", which needs a licensing authority, the licence number, a copy of the licence, and a national ID number or scan. |
+| `unverified_counsellor` | `password` | Dr. Unverified Counsellor — not yet verified, with a verified email, a phone and an adult date of birth. Their counsellor settings page (`/counsellor/{id}/settings`, Verification section -- SCRUM-522) shows "request verification", which needs a licensing authority, the licence number, a copy of the licence, and a national ID number or scan. |
 
 ## Counsellor account deletion (SCRUM-134)
 
@@ -134,7 +134,7 @@ woven into therapies/group therapies/discussions/chat demo data used by many oth
 
 | Username | Password | Purpose |
 |---|---|---|
-| `deletable_counsellor` | `password` | Dr. Deletable Counsellor — no pending sessions, therapies, or affiliations. Log in and visit their counsellor profile page to delete the account; it should succeed. |
+| `deletable_counsellor` | `password` | Dr. Deletable Counsellor — no pending sessions, therapies, or affiliations. Log in and open Counsellor Settings (`/counsellor/{id}/settings`, Account section -- SCRUM-522) to delete the account; it should succeed. |
 | `blocked_counsellor` | `password` | Dr. Blocked Counsellor — has an in-session therapy (`Counsellor Deletion Demo Therapy`, client: `blocked_counsellor_client`). Deletion should be rejected by `EnsureCanDeleteCounsellorAction`'s eligibility gate. |
 
 Log in as `mr_robertamoah` (the super admin) and visit `/administrator` → counsellors to test
@@ -212,13 +212,13 @@ its own.
 ## Counsellor payout (SCRUM-228)
 
 A dedicated counsellor with pending earnings but no payout destination yet, for testing the
-onboarding-then-withdraw golden path on the counsellor profile's "Payouts" section, since none of
+onboarding-then-withdraw golden path on the counsellor settings page's "Payouts" section, since none of
 the demo data above deterministically produces a `CounsellorEarning` row to withdraw:
 
 | Username | Password | Purpose |
 |---|---|---|
 | `payout_demo_client` | `password` | Owns the two seeded therapies whose transactions back the earnings below. |
-| `payout_demo_counsellor` | `password` | Dr. Payout DemoCounsellor — has two pending `CounsellorEarning` rows in GHS (net GHS 81.00 + GHS 54.00 = GHS 135.00 total), above the seeded GHS minimum payout threshold, but no `CounsellorPayoutAccount` yet. Log in and visit their own counsellor profile (`/counsellor/{id}`) to see the Payouts section, onboard a bank/mobile-money destination, and (once a real `PAYSTACK_SECRET_KEY` is configured in `.env.docker` — see `documentation/features/scrum-110-paystack-payments.md`) trigger a withdrawal. |
+| `payout_demo_counsellor` | `password` | Dr. Payout DemoCounsellor — has two pending `CounsellorEarning` rows in GHS (net GHS 81.00 + GHS 54.00 = GHS 135.00 total), above the seeded GHS minimum payout threshold, but no `CounsellorPayoutAccount` yet. Log in and open Counsellor Settings (`/counsellor/{id}/settings#payouts`, SCRUM-522) to see the Payouts section, onboard a bank/mobile-money destination, and (once a real `PAYSTACK_SECRET_KEY` is configured in `.env.docker` — see `documentation/features/scrum-110-paystack-payments.md`) trigger a withdrawal. |
 
 ## Organization admin dashboard (SCRUM-165)
 
