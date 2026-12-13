@@ -16,6 +16,8 @@ import useModal from '@/Composables/useModal';
 import ContactUsModal from '@/Components/ContactUsModal.vue';
 import { acquireCounsellorChannel, acquireUserChannel } from '@/Composables/sharedChannel';
 import { checkSession } from '@/Support/sessionEnded';
+import NavCountBadge from '@/Components/NavCountBadge.vue';
+import { debounce } from 'lodash';
 import NotificationBell from '@/Components/Notifications/NotificationBell.vue';
 import EmailVerificationNotice from '@/Components/EmailVerificationNotice.vue';
 import TwoFactorRequirementNotice from '@/Components/TwoFactorRequirementNotice.vue';
@@ -219,7 +221,10 @@ const requestsRefreshKey = ref(0);
 // once the page is up and whenever the list may have changed (like the admin badges), so no page waits on it.
 const pendingRequests = ref(0);
 const pendingRequestsLabel = computed(() => (pendingRequests.value > 99 ? "99+" : String(pendingRequests.value)));
-function refreshPendingRequests() {
+const pendingRequestsText = computed(() => t("layout.nav.requests_pending", { count: pendingRequestsLabel.value }));
+// Debounced: a closing dialog, a notification and a list refresh often come together.
+const refreshPendingRequests = debounce(fetchPendingRequests, 500);
+function fetchPendingRequests() {
   if (!usePage().props.auth.user) return;
   axios
     .get(route("requests.pending_count"))
@@ -229,7 +234,8 @@ function refreshPendingRequests() {
     // A badge is a hint: a failed fetch keeps the last count.
     .catch(() => {});
 }
-onMounted(refreshPendingRequests);
+onMounted(fetchPendingRequests);
+onBeforeUnmount(() => refreshPendingRequests.cancel());
 watch(requestsRefreshKey, refreshPendingRequests);
 const showingNavigationDropdown = ref(false);
 const showBecomeCounsellorButton = computed(() => {
@@ -327,7 +333,7 @@ function goToTherapy(data) {
                         >
                           {{ $page.props.auth.user.username }}
                           <span v-if="pendingRequests" class="ms-2 h-2 w-2 rounded-full bg-red-600" aria-hidden="true"></span>
-                          <span v-if="pendingRequests" class="sr-only">{{ t('layout.nav.requests_pending', { count: pendingRequestsLabel }) }}</span>
+                          <span v-if="pendingRequests" class="sr-only">{{ pendingRequestsText }}</span>
 
                           <svg
                             class="ms-2 -me-0.5 h-4 w-4"
@@ -383,10 +389,7 @@ function goToTherapy(data) {
                         class="flex w-full items-center justify-between px-4 py-2 text-start text-sm leading-5 text-gray-700 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 transition duration-150 ease-in-out"
                       >
                         {{ t('layout.nav.requests') }}
-                        <template v-if="pendingRequests">
-                          <span class="ms-2 inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-semibold leading-none text-white" aria-hidden="true">{{ pendingRequestsLabel }}</span>
-                          <span class="sr-only">{{ t('layout.nav.requests_pending', { count: pendingRequestsLabel }) }}</span>
-                        </template>
+                        <NavCountBadge v-if="pendingRequests" :count="pendingRequestsLabel" :label="pendingRequestsText" />
                       </button>
                       <DropdownLink
                         v-if="showAdministratorLink"
@@ -411,6 +414,8 @@ function goToTherapy(data) {
               <!-- Hamburger -->
               <div class="-me-2 flex items-center sm:hidden">
                 <button type="button"
+                  :aria-label="pendingRequests ? `${t('layout.nav.menu')} (${pendingRequestsText})` : t('layout.nav.menu')"
+                  :aria-expanded="showingNavigationDropdown ? 'true' : 'false'"
                   @click="showingNavigationDropdown = !showingNavigationDropdown"
                   class="relative inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 focus:text-gray-500 transition duration-150 ease-in-out"
                 >
@@ -582,10 +587,7 @@ function goToTherapy(data) {
                 ]"
               >
                 {{ t('layout.nav.requests') }}
-                <template v-if="pendingRequests">
-                  <span class="ms-2 inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-red-600 px-1.5 py-0.5 text-xs font-semibold leading-none text-white" aria-hidden="true">{{ pendingRequestsLabel }}</span>
-                  <span class="sr-only">{{ t('layout.nav.requests_pending', { count: pendingRequestsLabel }) }}</span>
-                </template>
+                <NavCountBadge v-if="pendingRequests" :count="pendingRequestsLabel" :label="pendingRequestsText" />
               </button>
               <ResponsiveNavLink
                 v-if="showAdministratorLink"

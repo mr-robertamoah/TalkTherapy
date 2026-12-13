@@ -30,18 +30,30 @@ const props = defineProps({
 
 const isBusy = computed(() => props.busy || props.processing);
 
+// Each variant's own colours, and its "unavailable" look -- the latter only for a plain disabled button: a busy one is
+// working, not unavailable, so it keeps its colours (review).
 const VARIANTS = {
-    primary: 'border-transparent bg-gray-800 text-white hover:bg-gray-700 focus:bg-gray-700 active:bg-gray-900 focus:ring-indigo-500 disabled:bg-gray-300 disabled:text-gray-600',
-    secondary: 'border-gray-300 bg-white text-gray-700 shadow-sm hover:bg-gray-50 focus:ring-indigo-500 disabled:bg-gray-100 disabled:text-gray-500',
-    danger: 'border-transparent bg-red-600 text-white hover:bg-red-500 active:bg-red-700 focus:ring-red-500 disabled:bg-red-200 disabled:text-red-900',
-    warning: 'border-transparent bg-amber-700 text-white hover:bg-amber-800 active:bg-amber-900 focus:ring-amber-500 disabled:bg-amber-200 disabled:text-amber-900',
+    primary: 'border-transparent bg-gray-800 text-white hover:bg-gray-700 focus:bg-gray-700 active:bg-gray-900 focus:ring-indigo-500',
+    secondary: 'border-gray-300 bg-white text-gray-700 shadow-sm hover:bg-gray-50 focus:ring-indigo-500',
+    danger: 'border-transparent bg-red-600 text-white hover:bg-red-500 active:bg-red-700 focus:ring-red-500',
+    warning: 'border-transparent bg-amber-700 text-white hover:bg-amber-800 active:bg-amber-900 focus:ring-amber-500',
 };
 
-// Busy keeps its colour (it's working, not unavailable); only a plain disabled button greys out.
-const classes = computed(() => [
-    VARIANTS[props.variant] ?? VARIANTS.primary,
-    isBusy.value ? 'cursor-wait disabled:cursor-wait' : 'disabled:cursor-not-allowed disabled:shadow-none',
-]);
+const DISABLED_LOOK = {
+    primary: 'disabled:bg-gray-300 disabled:text-gray-600',
+    secondary: 'disabled:bg-gray-100 disabled:text-gray-500',
+    danger: 'disabled:bg-red-200 disabled:text-red-900',
+    warning: 'disabled:bg-amber-200 disabled:text-amber-900',
+};
+
+const classes = computed(() => {
+    const variant = VARIANTS[props.variant] ? props.variant : 'primary';
+
+    return [
+        VARIANTS[variant],
+        isBusy.value ? 'cursor-wait' : `${DISABLED_LOOK[variant]} disabled:cursor-not-allowed disabled:shadow-none`,
+    ];
+});
 </script>
 
 <template>

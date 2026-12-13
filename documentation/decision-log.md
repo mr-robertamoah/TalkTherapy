@@ -17332,3 +17332,22 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Effect.** Posts 003 and 004 grow from about 28 s to about 52 s. Rather than speed the text up again, future posts
   should cut words if they run long. 001 (already posted) is unchanged on TikTok; its file isn't edited.
 - **Calendar.** 003 wasn't posted on Tue 8 Dec; it moves to Thu 10 Dec so 004 keeps Fri 11 Dec and nothing later shifts.
+
+## SCRUM-510 / SCRUM-512 -- one Modal, button variants, accessible alerts, the Requests badge (2026-12-13)
+
+- **The Requests badge's count is its own JSON route, not an Inertia prop.** `GET /api/requests/pending-count`
+  (`requests.pending_count`) is fetched by `AuthenticatedLayout` once a page is up, and again (debounced) when the
+  list may have changed. This follows the admin badges (SCRUM-387/410): no page waits on a count, and a partial
+  reload never reruns a page's controller for it. It counts only the pending requests waiting on the person's
+  answer, not the whole Pending tab (which also lists the ones they sent).
+- **MiniModal is kept as a thin alias** of `Modal` (padded body, `size="sm"` unless one is given) rather than deleted.
+  Its ~45 call sites stay small; new code should use `<Modal size="sm" padded>`. Modal's legacy `maxWidth`,
+  `labelledby`, `label` and `classes` were dropped once no caller used them; every dialog now passes `title` (or the
+  `#title` slot).
+- **Error alerts stay until dismissed** (role="alert"); success/info alerts are polite statuses that still hide
+  themselves. Alerts share one stack so lingering errors sit one under another, and an Alert's box is marked
+  `data-trap-include` so a keyboard user can reach its close button while a dialog holds focus.
+- **dobChange visibility comes only through live guardianship** (security review). `RequestService::visibleTo()` no
+  longer lists a dobChange through its `to`: a guardian removed after it was sent kept seeing a minor's date of
+  birth. A ward's guardians see it through the live ward branch, administrators through their own queue (no-guardian
+  requests), and the ward through `from`.
