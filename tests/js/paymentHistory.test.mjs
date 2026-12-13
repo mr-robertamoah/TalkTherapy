@@ -1,0 +1,84 @@
+// SCRUM-530 / SCRUM-534: resources/js/Support/paymentHistory.js -- run with `npm run test:js`.
+import { describe, it } from 'node:test'
+import assert from 'node:assert/strict'
+import { filtersQuery, hasFilters, paymentRowView, paymentStatus, refundStatus, statusTone } from '../../resources/js/Support/paymentHistory.js'
+
+const paid = {
+    id: 1,
+    reference: 'ref_123',
+    amount: 15000,
+    currency: 'GHS',
+    status: 'SUCCESS',
+    paidByOrganization: false,
+    subjectLabel: 'Therapy with Dr. Ama',
+    refunds: [{ id: 9, amount: 15000, currency: 'GHS', status: 'SUCCESS', createdAt: '2026-12-01T10:00:00Z' }],
+    createdAt: '2026-11-30T10:00:00Z',
+}
+
+describe('paymentRowView', () => {
+    it('shows a personal payment\'s amount, status and its refunds with their amounts', () => {
+        const view = paymentRowView(paid)
+
+        assert.equal(view.paidByOrganization, false)
+        assert.equal(view.organization, null)
+        assert.deepEqual(view.amount, { minor: 15000, currency: 'GHS' })
+        assert.equal(view.status, 'SUCCESS')
+        assert.equal(view.subjectLabel, 'Therapy with Dr. Ama')
+        assert.equal(view.reference, 'ref_123')
+        assert.deepEqual(view.refunds, [{ id: 9, status: 'SUCCESS', tone: statusTone('SUCCESS'), amount: { minor: 15000, currency: 'GHS' }, createdAt: '2026-12-01T10:00:00Z' }])
+    })
+
+    it('never shows an amount for a payment an organisation made -- nor its refund\'s, even if one were sent', () => {
+        const view = paymentRowView({ ...paid, paidByOrganization: true, amount: 15000, currency: 'GHS' })
+
+        assert.equal(view.amount, null)
+        assert.equal(view.organization, 'your')
+        assert.equal(view.refunds[0].amount, null)
+        assert.equal(view.refunds[0].status, 'SUCCESS')
+    })
+
+    it('says "their organisation" on a guardian\'s view', () => {
+        assert.equal(paymentRowView({ ...paid, paidByOrganization: true, amount: null }, 'ward').organization, 'their')
+    })
+
+    it('copes with a row missing what it was for, a refund, or a known status', () => {
+        const view = paymentRowView({ id: 2, status: 'WHATEVER', amount: null, currency: null })
+
+        assert.equal(view.subjectLabel, null)
+        assert.equal(view.amount, null)
+        assert.deepEqual(view.refunds, [])
+        assert.equal(view.status, 'unknown')
+        assert.equal(view.tone, statusTone(undefined))
+    })
+})
+
+describe('statuses', () => {
+    it('keeps every known payment and refund status, anything else is "unknown"', () => {
+        for (const status of ['SUCCESS', 'PENDING', 'FAILED', 'ABANDONED']) assert.equal(paymentStatus(status), status)
+        for (const status of ['PENDING', 'PROCESSING', 'SUCCESS', 'FAILED']) assert.equal(refundStatus(status), status)
+        assert.equal(paymentStatus('PROCESSING'), 'unknown')
+        assert.equal(paymentStatus('constructor'), 'unknown')
+        assert.equal(refundStatus(undefined), 'unknown')
+        assert.equal(statusTone('constructor'), statusTone(undefined))
+    })
+
+    it('colours a failure red and a success green', () => {
+        assert.match(statusTone('FAILED'), /red/)
+        assert.match(statusTone('SUCCESS'), /green/)
+    })
+})
+
+describe('filtersQuery', () => {
+    it('keeps only the filters that are set, trimmed', () => {
+        assert.deepEqual(filtersQuery({ from: '2026-01-01', to: '', status: ' FAILED ', page: '3', extra: 'x' }), { from: '2026-01-01', status: 'FAILED' })
+        assert.deepEqual(filtersQuery({}), {})
+        assert.deepEqual(filtersQuery(undefined), {})
+        assert.deepEqual(filtersQuery({ from: null, to: 5 }), {})
+    })
+
+    it('knows whether any filter is on', () => {
+        assert.equal(hasFilters({ status: 'SUCCESS' }), true)
+        assert.equal(hasFilters({ from: '  ' }), false)
+        assert.equal(hasFilters([]), false)
+    })
+})

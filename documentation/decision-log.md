@@ -17656,3 +17656,40 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
     `therapy.page.delete_dialog.*` / `leave_dialog.*`.
   - `DisclosureSection`'s panel is a region only when asked (`region`), so eight sections don't flood the landmark
     list. The badges take a `fill` prop instead of fighting their `max-w-sm` with a class override.
+
+## SCRUM-530 / SCRUM-534 (P2 / P6) -- "Your payments" and a guardian's read-only view of a ward's payments (2026-12-13)
+
+- **Organisation-paid rows are listed, without amounts** (the user's decision recorded in SCRUM-529's log).
+  `GetUserTransactionHistoryAction` no longer drops `organization_id` rows. `PaymentHistoryRowResource` gives them
+  `paidByOrganization: true`, `amount`/`currency` null, and refunds without amounts, because a refund's amount would
+  reveal the charge. The resource fails closed: only `OrganizationFinancedTransactionResource` overrides
+  `showsOrganizationAmounts()`.
+- **The organisation rule is the data export's, `organization_id` set, as asked.** Known edge (SCRUM-420): a group's
+  "my organisation pays" checkout charges the member's own card but also carries `organization_id`. The member sees
+  that row as "Paid by your organisation" with no amount, exactly as in their export. This is conservative: nothing
+  leaks, the row is just less informative. Revisit with a reference-prefix test (as `ResolveTherapySponsorAction` does)
+  if members ask.
+- **SCRUM-368 loosened for payment history only (the user's decision, 2026-12-12).** An active guardian
+  (`Guardianship::scopeActive()`) of a ward under 18 sees the ward's payments: date, amount, status, refund status and
+  amount, safe label, reference. They never see therapy, session or group names, messages, the story, notes or a
+  refund's reason. The view is read-only, and the routes answer GET only.
+- **Every guardian refusal is the same 404**, so an id can't be probed: not your ward, an adult now, guardianship ended
+  or not counting, the viewer's own id, a deleted or missing account. The controller turns the action's 403 into a 404;
+  route-model binding already gives a 404 for a missing or soft-deleted user. Authorization stays in the action.
+- **The ward's name is shown on the guardian page.** The guardian already sees it in their guardianship list.
+- **Guardian hub link.** "Payments" sits on each ward's row in Profile, Guardianship (`GuardianshipSection`), the only
+  place guardians see their wards today. `GuardianshipResource` sends `paymentsVisible` (ward exists and is under 18)
+  as a hint for showing the link. It doesn't reflect a paused guardianship: SCRUM-439 keeps a guardian's suspension
+  unrevealed, and the page itself refuses.
+- **Account menu: one entry, "Your Payments", in both renderings of the menu.** That is the desktop dropdown and the
+  phone menu (`ResponsiveNavLink`). Without the second, phones couldn't reach it. Shown to every signed-in user;
+  counsellors are clients too.
+- **Therapy page link.** "See all your payments" under the payment section, for the therapy's client or a group member
+  (`computedIsParticipant && !computedIsCounsellor`), not the counsellor.
+- **Cards at every width**, with a short grid inside from `sm` up, rather than a separate desktop table. The ticket
+  allowed either, and one markup keeps a single source.
+- **Filters are server visits** (`?from&to&status&page`). Bad ones redirect to the page without filters, with field
+  errors, rather than "back" to the same bad URL (`ShowPaymentHistoryRequest::getRedirectUrl`). The DTO is built from
+  validated input only; `user` and `subject` are set server-side.
+- **Seed data.** `PaymentHistoryDemoSeeder` (new accounts `payment_history_demo_*`) rather than extending
+  `refund_demo_client`, which has no failed, abandoned or organisation-paid rows and is used by other QA docs.

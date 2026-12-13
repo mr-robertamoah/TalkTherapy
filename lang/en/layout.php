@@ -12,6 +12,8 @@ return [
         'my_organizations' => 'My Organizations',
         'my_dashboard' => 'My Dashboard',
         'my_calendar' => 'My Calendar',
+        // SCRUM-530: the account menu's link to the person's own payments.
+        'payments' => 'Your Payments',
         'requests' => 'Requests',
         // SCRUM-512: read out with the Requests badge -- :count is the number (or "99+").
         'requests_pending' => ':count waiting for your answer',

@@ -41,6 +41,7 @@ use App\Http\Controllers\OrganizationMemberBillingConfigController;
 use App\Http\Controllers\OrganizationMemberController;
 use App\Http\Controllers\OrganizationPaymentInstrumentController;
 use App\Http\Controllers\OrganizationReconciliationController;
+use App\Http\Controllers\PaymentHistoryController;
 use App\Http\Controllers\PayoutController;
 use App\Http\Controllers\PostController;
 use App\Http\Controllers\PreferenceController;
@@ -517,6 +518,11 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile/your-data', YourDataController::class)->name('profile.your-data')->middleware('throttle:30,1,profile.your-data');
     // SCRUM-432: a copy of it -- password (and two-factor code) each time; 3 an hour.
     Route::post('/profile/your-data/download', YourDataDownloadController::class)->name('profile.your-data.download')->middleware('throttle:3,60,profile.your-data.download');
+    // SCRUM-530: "Your payments" -- the signed-in person's own only, so no user in the route.
+    Route::get('/payments', [PaymentHistoryController::class, 'index'])->name('payments')->middleware('throttle:60,1,payments');
+    // SCRUM-534: a guardian's read-only view of a minor ward's payments (GetUserTransactionHistoryAction decides; any
+    // refusal is a 404).
+    Route::get('/guardian/wards/{ward}/payments', [PaymentHistoryController::class, 'ward'])->name('guardian.wards.payments')->whereNumber('ward')->middleware('throttle:60,1,guardian.wards.payments');
     // SCRUM-36: the private journal -- the signed-in person's own only (no user in any route).
     Route::get('/profile/journal', [JournalController::class, 'index'])->name('profile.journal')->middleware('throttle:60,1,profile.journal');
     Route::get('/profile/journal/entries', [JournalController::class, 'entries'])->name('profile.journal.entries')->middleware('throttle:60,1,profile.journal.entries');

@@ -1,0 +1,67 @@
+// SCRUM-530 / SCRUM-534: what one payment-history row shows (PaymentHistoryList.vue) -- pure, so it runs in Node tests.
+// Returns codes and numbers, never words: the component translates (with literal keys) and formats them. The server
+// already left out what a viewer may not see (an organisation's amounts -- PaymentHistoryRowResource); this follows it.
+
+export const PAYMENT_STATUSES = ['SUCCESS', 'PENDING', 'FAILED', 'ABANDONED']
+export const REFUND_STATUSES = ['PENDING', 'PROCESSING', 'SUCCESS', 'FAILED']
+
+// A status pill's colours (solid, readable on white).
+const TONES = {
+    SUCCESS: 'bg-green-100 text-green-800',
+    PENDING: 'bg-amber-100 text-amber-900',
+    PROCESSING: 'bg-amber-100 text-amber-900',
+    FAILED: 'bg-red-100 text-red-800',
+    ABANDONED: 'bg-gray-100 text-gray-700',
+}
+const NEUTRAL = 'bg-gray-100 text-gray-700'
+
+// A known payment status, or 'unknown'.
+export function paymentStatus(status) {
+    return PAYMENT_STATUSES.includes(status) ? status : 'unknown'
+}
+
+// A known refund status, or 'unknown'.
+export function refundStatus(status) {
+    return REFUND_STATUSES.includes(status) ? status : 'unknown'
+}
+
+export function statusTone(status) {
+    return Object.hasOwn(TONES, status ?? '') ? TONES[status] : NEUTRAL
+}
+
+// `mode` is 'own' (the person's own page) or 'ward' (a guardian's view): only the organisation line's wording differs
+// -- `organization` is 'your' or 'their' for a payment an organisation made, else null.
+export function paymentRowView(row, mode = 'own') {
+    const paidByOrganization = !!row?.paidByOrganization
+    const hasAmount = !paidByOrganization && row?.amount != null && !!row?.currency
+
+    return {
+        paidByOrganization,
+        organization: paidByOrganization ? (mode === 'ward' ? 'their' : 'your') : null,
+        amount: hasAmount ? { minor: row.amount, currency: row.currency } : null,
+        subjectLabel: row?.subjectLabel || null,
+        status: paymentStatus(row?.status),
+        tone: statusTone(row?.status),
+        reference: row?.reference || null,
+        createdAt: row?.createdAt ?? null,
+        refunds: (row?.refunds ?? []).map((refund) => ({
+            id: refund.id,
+            status: refundStatus(refund.status),
+            tone: statusTone(refund.status),
+            // An organisation's refund amount is its payment's amount: never shown where the payment's isn't.
+            amount: !paidByOrganization && refund.amount != null && refund.currency ? { minor: refund.amount, currency: refund.currency } : null,
+            createdAt: refund.createdAt ?? null,
+        })),
+    }
+}
+
+// The filters as a query: only the ones set, trimmed -- so "Clear" and an empty field leave no `?from=` behind.
+export function filtersQuery(filters = {}) {
+    return Object.fromEntries(['from', 'to', 'status']
+        .map((key) => [key, typeof filters?.[key] === 'string' ? filters[key].trim() : ''])
+        .filter(([, value]) => value !== ''))
+}
+
+export function hasFilters(filters = {}) {
+    return Object.keys(filtersQuery(filters)).length > 0
+}

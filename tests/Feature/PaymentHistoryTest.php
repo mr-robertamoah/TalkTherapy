@@ -142,14 +142,13 @@ function phist_integersIn(array $row): array
 
 // --- client ----------------------------------------------------------------------------------------------------------
 
-test('a client sees only their own personal payments, in minor units with currency', function () {
+test('a client sees only their own payments, in minor units with currency', function () {
     $client = User::factory()->create();
     $counsellor = phist_counsellor();
     $therapy = phist_therapy($client, $counsellor);
-    $mine = phist_payment($client, $therapy, ['amount' => 12345, 'currency' => 'NGN']);
+    $mine = phist_payment($client, $therapy, ['amount' => 12345, 'currency' => 'NGN', 'created_at' => now()->subDay()]);
 
     [$organization] = phist_orgAdmin();
-    phist_payment($client, $therapy, ['organization_id' => $organization->id]); // the organisation's money
     phist_payment(User::factory()->create(), $therapy); // someone else's
     Transaction::factory()->create(['user_id' => $client->id, 'for_type' => Organization::class, 'for_id' => $organization->id]);
 
@@ -162,10 +161,35 @@ test('a client sees only their own personal payments, in minor units with curren
         'amount' => 12345,
         'currency' => 'NGN',
         'status' => TransactionStatusEnum::success->value,
+        'paidByOrganization' => false,
         'subjectType' => 'Therapy',
         'subjectLabel' => 'Therapy with Jane Counsellor',
         'refunds' => [],
     ]);
+});
+
+// SCRUM-530 (the user's decision in SCRUM-529's log): listed as "paid by your organisation", without the amount -- the
+// data export's rule. Its refund's amount would be the same amount, so it goes too.
+test('a payment an organisation made for the client is listed without its amount or its refund\'s', function () {
+    $client = User::factory()->create();
+    $therapy = phist_therapy($client, phist_counsellor());
+    [$organization] = phist_orgAdmin();
+    $sponsored = phist_payment($client, $therapy, ['organization_id' => $organization->id, 'amount' => 98765, 'currency' => 'GHS']);
+    Refund::factory()->create(['transaction_id' => $sponsored->id, 'requested_by_id' => $client->id, 'amount' => 98765, 'status' => RefundStatusEnum::success->value]);
+
+    $rows = phist_rows(GetUserTransactionHistoryAction::new()->execute(phist_dto(['user' => $client])));
+
+    expect($rows)->toHaveCount(1);
+    expect($rows[0])->toMatchArray([
+        'id' => $sponsored->id,
+        'paidByOrganization' => true,
+        'amount' => null,
+        'currency' => null,
+        'reference' => $sponsored->reference,
+        'subjectLabel' => 'Therapy with Jane Counsellor',
+    ]);
+    expect($rows[0]['refunds'][0])->toMatchArray(['amount' => null, 'status' => RefundStatusEnum::success->value]);
+    expect(phist_integersIn($rows[0]))->not->toContain(98765);
 });
 
 test('subject labels never carry a therapy, session or group name the client typed', function () {

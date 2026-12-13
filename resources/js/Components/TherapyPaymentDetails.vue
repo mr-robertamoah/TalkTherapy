@@ -79,6 +79,11 @@
       </div>
     </div>
 
+    <!-- SCRUM-530: the client's whole payment history (every therapy, session and group), from here. -->
+    <p v-if="computedIsParticipant && !computedIsCounsellor" class="mt-2 text-sm">
+      <Link :href="route('payments')" class="text-indigo-700 underline hover:text-indigo-900">{{ t('payments.links.all_payments') }}</Link>
+    </p>
+
     <!-- TT-7.4d-d/SCRUM-261: counsellor-only, PER_THERAPY group roster -- `therapy.paymentRoster`
          is only ever present in the response at all for this group's own counsellor (see
          GroupTherapyResource's own guard), so the `computedIsCounsellor` check here is a display
@@ -170,7 +175,7 @@
 
 <script setup>
 import { computed, ref, toRef, watch } from 'vue'
-import { router } from '@inertiajs/vue3'
+import { Link, router } from '@inertiajs/vue3'
 import FormLoader from '@/Components/FormLoader.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import WarningButton from '@/Components/WarningButton.vue'
@@ -182,6 +187,7 @@ import InputError from '@/Components/InputError.vue'
 import Alert from '@/Components/Alert.vue'
 import useAlert from '@/Composables/useAlert'
 import usePayment from '@/Composables/usePayment'
+import { t } from '@/Support/i18n'
 
 const props = defineProps({
   therapy: { default: null },

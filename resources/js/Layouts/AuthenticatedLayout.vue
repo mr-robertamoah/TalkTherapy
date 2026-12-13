@@ -369,6 +369,9 @@ function goToTherapy(data) {
                       <DropdownLink v-if="showTherapiesLink" :href="route('therapies')">
                         {{ t('layout.nav.therapies') }}
                       </DropdownLink>
+                      <DropdownLink v-if="!route().current('payments')" :href="route('payments')">
+                        {{ t('layout.nav.payments') }}
+                      </DropdownLink>
                       <DropdownLink v-if="showMyOrganizationsLink" :href="route('organizations.mine.dashboard')">
                         {{ t('layout.nav.my_organizations') }}
                       </DropdownLink>
@@ -561,6 +564,9 @@ function goToTherapy(data) {
               </ResponsiveNavLink>
               <ResponsiveNavLink v-if="showTherapiesLink" :href="route('therapies')">
                 {{ t('layout.nav.therapies') }}
+              </ResponsiveNavLink>
+              <ResponsiveNavLink v-if="!route().current('payments')" :href="route('payments')">
+                {{ t('layout.nav.payments') }}
               </ResponsiveNavLink>
               <ResponsiveNavLink v-if="showMyOrganizationsLink" :href="route('organizations.mine.dashboard')">
                 {{ t('layout.nav.my_organizations') }}
