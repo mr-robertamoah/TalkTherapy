@@ -17507,3 +17507,41 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   marketing hero and gradient text, `FeatureComponent`, and the counsellor cover-photo placeholder and the dark
   legibility scrim over cover photos (`CounsellorCard`, `Profile/Counsellor/Show`) -- the frontend-design skill keeps
   such scrims.
+
+## SCRUM-514 (UI-5) -- always-visible session status bar on therapy, chat and discussion pages (2026-12-13)
+
+- **No toggle at all** (AC5 allowed either): `SessionStatusBar` is always shown while there is an active session (to
+  participants) or discussion; `TherapyActiveHeader.vue` is deleted and with it the shared `showAll` switch, the
+  double-click handler and the dead red "abandoned" branch. BaseTherapyLayout lost the props/events only the header
+  used (`activeDiscussion`, `timer`, `sessionActionRunning`, `clicked-show-all`, `clicked-active-session`,
+  `clicked-active-discussion`) and gained a `#status` slot the page fills.
+- **A fourth pill state, "Ready to start · N min left"** (indigo), for a session inside its window that nobody has
+  started (PENDING). The ticket listed three states; calling an unstarted session "Live" would be wrong.
+- **The bar keeps its own clock** (recomputed from start/end times every 15 s) instead of reading useTherapyState's
+  shared minute counter, which timed whichever of session/discussion was active -- that is what makes the session and
+  discussion bars independent. The counter still drives the action gates, as before.
+- **Durations round down to whole units and never show 0**: under a minute is "1 min"; 90 minutes is "1 hr". English
+  unit words are always English (`en`), not the browser's default locale, since they sit inside English sentences.
+- **One copy of the session action gates** (`Support/sessionStatus.js` `sessionActionGates`). The therapy page's dialog
+  and the chat page's buttons disagreed slightly; the merged rule: start -- PENDING or the other side's
+  IN_SESSION_CONFIRMATION, before the end, not while paused; abandon -- PENDING/IN_SESSION/IN_SESSION_CONFIRMATION
+  before the end while due; end -- after the end, IN_SESSION, or IN_SESSION_CONFIRMATION/HELD_CONFIRMATION set by the
+  other side. So the therapy page now also offers ending an IN_SESSION_CONFIRMATION the other side started (the chat
+  page did), and the chat page no longer offers ending a PENDING session past its end or a HELD_CONFIRMATION the viewer
+  set (the server refused both). The server still decides every one.
+- **"End session for you" is not confirmed** -- it is the normal way a session finishes and the other side confirms it;
+  only "Abandon session" (destructive) goes through ConfirmDialog, as before.
+- **Chat page**: its start/abandon/end/join-video row in `TherapyComponent` moved into the bar; `TherapyComponent`'s
+  `videoActive` became a `v-model:video-active` so the bar's "Join video" opens the call panel it still renders. A group
+  minor's video-consent note stays in `TherapyComponent`. The chat bar's menu has no "details" (there is no session
+  dialog on that page; "back to therapy" is in the header). Someone reading a public therapy's chat still sees where
+  the session is, but no presence and no actions (both are participants').
+- **Presence is shown exactly as the presence channel names people** (`routes/channels.php`): an anonymous member's
+  name is already the masked label there, so nothing new was added to the payload. Group avatars are a generic
+  person icon, never initials. The count and names are of the others online, not the viewer.
+- **Discussions**: the therapy page's discussion bar has "Open chat" (the discussion chat) and "Discussion details"
+  (the discussion dialog, which keeps the discussion's own start/end/abandon); it never sticks, so it can't cover the
+  session's. `Discussion/Chat` shows the bar with no actions or presence.
+- **Seeded live sessions**: `SessionStatusBarDemoSeeder` (an anonymous 1:1 and a group with an anonymous member, each
+  with a live online session that a re-run tops up), since the only existing live session (the recording demo) is
+  1:1 and not anonymous.

@@ -158,6 +158,8 @@ export const ENFORCED = [
     // SCRUM-513: the shared confirmation dialog (ui.confirm.*; callers pass the rest).
     'resources/js/Components/ConfirmDialog.vue',
     'resources/js/Components/NavCountBadge.vue',
+    // SCRUM-514: the session status bar (therapy.status_bar.*), written translated.
+    'resources/js/Components/SessionStatusBar.vue',
 ]
 
 export function rawText(vueSource) {

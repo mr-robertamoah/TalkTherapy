@@ -891,3 +891,29 @@ withdrawn in, has used up its asks or is no longer in progress is replaced by a 
 Otherwise a re-run changes nothing.
 
 See `documentation/features/scrum-29-session-recording.md` for the step-by-step QA.
+
+## Session status bar (SCRUM-514, `SessionStatusBarDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Every account is an adult with a verified email and the password
+`password`.
+
+| Username | Email | Who |
+|---|---|---|
+| `status_bar_counsellor` | status.bar.counsellor@example.com | Dr. Status Bar Counsellor (45), verified; counsellor of "Status Bar Demo Therapy", creator and counsellor of "Status Bar Demo Group". |
+| `status_bar_client` | status.bar.client@example.com | StatusBar Client (31), the client of "Status Bar Demo Therapy", which is **anonymous**. |
+| `status_bar_ama` | status.bar.ama@example.com | Ama StatusBar (29), a member of "Status Bar Demo Group". |
+| `status_bar_kofi` | status.bar.kofi@example.com | Kofi StatusBar (29), a member of "Status Bar Demo Group". |
+| `status_bar_anon` | status.bar.anon@example.com | Esi StatusBar (29), a member of "Status Bar Demo Group", **anonymous by her own membership**. |
+
+- **"Status Bar Demo Therapy"**: a 1:1, anonymous, private therapy with **"Status Bar Live Session"** -- online, in
+  progress, from 10 minutes before seeding to 50 minutes after.
+- **"Status Bar Demo Group"**: a private, non-anonymous group (allow anyone off) with **"Status Bar Live Group Session"**
+  -- online, in progress, the same window.
+
+To add them to an existing local database, or to **top the live sessions up** after QA (or once their hour is over),
+run `docker compose exec -u www-data php php artisan db:seed --class=SessionStatusBarDemoSeeder`. A live session that is
+no longer in progress or is past its end is marked held (if it isn't already finished) and a fresh one made; otherwise a
+re-run changes nothing. It never adds a second set of accounts.
+
+See `documentation/features/session-status-bar.md` for the QA steps, including how to show the "starts in" and
+"running over" states.
