@@ -97,6 +97,11 @@ watch(() => newGroupTherapy.value, () => {
 watch(() => usePage().props.auth.user?.id, () => {
     loadContent()
 })
+// Pages that send someone home with a reason (Redirect::route('home')->withErrors(['alert' => ...]): not a
+// counsellor, not an adult guardian, a help chat that's gone...) -- the reason is said here, not swallowed.
+watch(() => usePage().props.errors?.alert, (message) => {
+    if (message) setFailedAlertData({ message })
+}, { immediate: true })
 watchEffect(() => {
     if (props.post?.id || props.post?.data?.id)
         showPost()
