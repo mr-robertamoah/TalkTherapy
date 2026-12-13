@@ -838,7 +838,8 @@ function closeModal() {
                 </Card>
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8" v-if="isCounsellor">
+            <!-- SCRUM-518: #payouts -- the counsellor dashboard's "Payouts" link lands here. -->
+            <div id="payouts" class="w-full sm:w-[90%] md:w-[75%] lg:w-[60%] mx-auto px-4 sm:px-6 lg:px-8 mt-8 scroll-mt-4" v-if="isCounsellor">
                 <Card class="text-gray-900">
                     <div class="flex justify-between items-center">
                         <div class="capitalize text-lg font-medium text-gray-900">{{ t('counsellors.profile.payouts.title') }}</div>

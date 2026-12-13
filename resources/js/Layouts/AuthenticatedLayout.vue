@@ -4,6 +4,7 @@ import ApplicationLogo from "@/Components/ApplicationLogo.vue";
 import Dropdown from "@/Components/Dropdown.vue";
 import DropdownLink from "@/Components/DropdownLink.vue";
 import ResponsiveNavLink from "@/Components/ResponsiveNavLink.vue";
+import NavLink from "@/Components/NavLink.vue";
 import { Link, router, usePage } from "@inertiajs/vue3";
 import BecomeCounsellorButton from "@/Components/BecomeCounsellorButton.vue";
 import StyledLink from "@/Components/StyledLink.vue";
@@ -250,9 +251,6 @@ const showCounsellorLink = computed(() => {
     !(route().params?.counsellorId == usePage().props.auth.user?.counsellor?.id)
   );
 });
-const showRequestLink = computed(() => {
-  return !!usePage().props.auth.user;
-});
 const showAdministratorLink = computed(() => {
   return usePage().props.auth.user?.isAdmin && route().current() != "administrator";
 });
@@ -267,19 +265,29 @@ const showMyOrganizationsLink = computed(() => {
     route().current() != "organizations.mine.dashboard"
   );
 });
-// SCRUM-213/TT-2.6b: counsellor-only, unlike My Organizations above -- a calendar has no meaning
-// at all for a non-counsellor, so this is gated the same way showCounsellorLink is.
-const showCalendarLink = computed(() => {
-  return (
-    usePage().props.auth.user?.counsellor &&
-    route().current() != "counsellor.calendar"
-  );
-});
+// SCRUM-518: the top-level links, the same list for the desktop bar and the phone menu (Requests, a dialog, follows
+// them in both). Home for everyone; a counsellor's own dashboard and calendar (SCRUM-391, SCRUM-213) only for
+// counsellors -- neither means anything to anyone else.
+const primaryLinks = computed(() => {
+  const user = page.props.auth.user;
+  if (!user) return [];
 
-// SCRUM-391: counsellors only, like the calendar.
-const showDashboardLink = computed(() => {
-  return usePage().props.auth.user?.counsellor && route().current() != "counsellor.dashboard";
+  const links = [{ key: "home", route: "home", label: t("layout.nav.home") }];
+  if (user.counsellor) {
+    links.push(
+      { key: "dashboard", route: "counsellor.dashboard", label: t("layout.nav.my_dashboard") },
+      { key: "calendar", route: "counsellor.calendar", label: t("layout.nav.calendar") },
+    );
+  }
+
+  return links.map((link) => ({ ...link, href: route(link.route), active: route().current(link.route) }));
 });
+const requestsNavClass = computed(() => [
+  "inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium leading-5 focus:outline-none transition duration-150 ease-in-out",
+  showRequest.value
+    ? "border-indigo-400 text-gray-900 focus:border-indigo-700"
+    : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 focus:text-gray-700 focus:border-gray-300",
+]);
 
 function goToTherapy(data) {
   router.get(route(`therapies.get`, { therapyId: data.therapyId }));
@@ -292,7 +300,7 @@ function goToTherapy(data) {
       <nav class="bg-white border-b border-gray-100">
         <!-- Primary Navigation Menu -->
         <div class="mx-auto px-4 sm:px-6 lg:px-8">
-          <div class="flex justify-between min-h-16 space-x-4">
+          <div class="flex flex-wrap justify-between min-h-16 gap-x-4">
             <div class="flex">
               <!-- Logo -->
               <div class="shrink-0 flex items-center">
@@ -306,9 +314,6 @@ function goToTherapy(data) {
                 v-if="$page.props.auth.user"
                 class="hidden space-x-12 sm:-my-px sm:ms-10 sm:flex"
               >
-                <!-- <NavLink :href="route('dashboard')" :active="route().current('dashboard')">
-                                    Dashboard
-                                </NavLink> -->
                 <CreateTherapyButton class="flex items-center" />
                 <BecomeCounsellorButton
                   v-if="showBecomeCounsellorButton"
@@ -316,6 +321,26 @@ function goToTherapy(data) {
                   :text="t('layout.nav.become_counsellor')"
                 />
               </div>
+            </div>
+
+            <!-- SCRUM-518: the top-level links -- beside the logo from lg, their own row under the bar from sm to lg. -->
+            <div
+              v-if="$page.props.auth.user"
+              class="hidden sm:flex order-last w-full h-12 gap-6 border-t border-gray-100 lg:order-none lg:w-auto lg:h-auto lg:flex-1 lg:border-t-0 lg:ms-6"
+            >
+              <NavLink
+                v-for="link in primaryLinks"
+                :key="link.key"
+                :href="link.href"
+                :active="link.active"
+                :aria-current="link.active ? 'page' : undefined"
+              >
+                {{ link.label }}
+              </NavLink>
+              <button type="button" :class="requestsNavClass" @click="showRequest = true">
+                {{ t('layout.nav.requests') }}
+                <NavCountBadge v-if="pendingRequests" :count="pendingRequestsLabel" :label="pendingRequestsText" />
+              </button>
             </div>
 
             <div v-if="$page.props.auth.user" class="flex items-center">
@@ -332,8 +357,6 @@ function goToTherapy(data) {
                           class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-gray-500 bg-white hover:text-gray-700 focus:outline-none transition ease-in-out duration-150"
                         >
                           {{ $page.props.auth.user.username }}
-                          <span v-if="pendingRequests" class="ms-2 h-2 w-2 rounded-full bg-red-600" aria-hidden="true"></span>
-                          <span v-if="pendingRequests" class="sr-only">{{ pendingRequestsText }}</span>
 
                           <svg
                             class="ms-2 -me-0.5 h-4 w-4"
@@ -372,25 +395,6 @@ function goToTherapy(data) {
                       <DropdownLink v-if="showMyOrganizationsLink" :href="route('organizations.mine.dashboard')">
                         {{ t('layout.nav.my_organizations') }}
                       </DropdownLink>
-                      <DropdownLink v-if="showDashboardLink" :href="route('counsellor.dashboard')">
-                        {{ t('layout.nav.my_dashboard') }}
-                      </DropdownLink>
-                      <DropdownLink v-if="showCalendarLink" :href="route('counsellor.calendar')">
-                        {{ t('layout.nav.my_calendar') }}
-                      </DropdownLink>
-                      <button
-                        v-if="showRequestLink"
-                        type="button"
-                        @click="
-                          () => {
-                            showRequest = true;
-                          }
-                        "
-                        class="flex w-full items-center justify-between px-4 py-2 text-start text-sm leading-5 text-gray-700 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 transition duration-150 ease-in-out"
-                      >
-                        {{ t('layout.nav.requests') }}
-                        <NavCountBadge v-if="pendingRequests" :count="pendingRequestsLabel" :label="pendingRequestsText" />
-                      </button>
                       <DropdownLink
                         v-if="showAdministratorLink"
                         :href="route('administrator')"
@@ -523,10 +527,32 @@ function goToTherapy(data) {
           }"
           class="sm:hidden"
         >
+          <!-- SCRUM-518: the same top-level links as the desktop bar, in the same order. -->
+          <div v-if="$page.props.auth.user" class="pt-2 space-y-1">
+            <ResponsiveNavLink
+              v-for="link in primaryLinks"
+              :key="link.key"
+              :href="link.href"
+              :active="link.active"
+              :aria-current="link.active ? 'page' : undefined"
+            >
+              {{ link.label }}
+            </ResponsiveNavLink>
+            <button
+              type="button"
+              @click="showRequest = true"
+              class="flex items-center justify-between"
+              :class="[
+                showRequest
+                  ? 'w-full ps-3 pe-4 py-2 border-l-4 border-indigo-400 text-start text-sm font-medium text-indigo-700 bg-indigo-50 focus:outline-none focus:text-indigo-800 focus:bg-indigo-100 focus:border-indigo-700 transition duration-150 ease-in-out'
+                  : 'w-full ps-3 pe-4 py-2 border-l-4 border-transparent text-start text-sm font-medium text-gray-600 hover:text-gray-800 hover:bg-gray-50 hover:border-gray-300 focus:outline-none focus:text-gray-800 focus:bg-gray-50 focus:border-gray-300 transition duration-150 ease-in-out',
+              ]"
+            >
+              {{ t('layout.nav.requests') }}
+              <NavCountBadge v-if="pendingRequests" :count="pendingRequestsLabel" :label="pendingRequestsText" />
+            </button>
+          </div>
           <div class="pt-2 pb-3 space-y-1">
-            <!-- <ResponsiveNavLink :href="route('dashboard')" :active="route().current('dashboard')">
-                            Dashboard
-                        </ResponsiveNavLink> -->
             <BecomeCounsellorButton
               v-if="showBecomeCounsellorButton"
               :text="t('layout.nav.become_counsellor')"
@@ -565,30 +591,6 @@ function goToTherapy(data) {
               <ResponsiveNavLink v-if="showMyOrganizationsLink" :href="route('organizations.mine.dashboard')">
                 {{ t('layout.nav.my_organizations') }}
               </ResponsiveNavLink>
-              <ResponsiveNavLink v-if="showDashboardLink" :href="route('counsellor.dashboard')">
-                {{ t('layout.nav.my_dashboard') }}
-              </ResponsiveNavLink>
-              <ResponsiveNavLink v-if="showCalendarLink" :href="route('counsellor.calendar')">
-                {{ t('layout.nav.my_calendar') }}
-              </ResponsiveNavLink>
-              <button
-                v-if="showRequestLink"
-                type="button"
-                @click="
-                  () => {
-                    showRequest = true;
-                  }
-                "
-                class="flex items-center justify-between"
-                :class="[
-                  showRequest
-                    ? 'w-full ps-3 pe-4 py-2 border-l-4 border-indigo-400 text-start text-sm font-medium text-indigo-700 bg-indigo-50 focus:outline-none focus:text-indigo-800 focus:bg-indigo-100 focus:border-indigo-700 transition duration-150 ease-in-out'
-                    : 'w-full ps-3 pe-4 py-2 border-l-4 border-transparent text-start text-sm font-medium text-gray-600 hover:text-gray-800 hover:bg-gray-50 hover:border-gray-300 focus:outline-none focus:text-gray-800 focus:bg-gray-50 focus:border-gray-300 transition duration-150 ease-in-out',
-                ]"
-              >
-                {{ t('layout.nav.requests') }}
-                <NavCountBadge v-if="pendingRequests" :count="pendingRequestsLabel" :label="pendingRequestsText" />
-              </button>
               <ResponsiveNavLink
                 v-if="showAdministratorLink"
                 :href="route('administrator')"

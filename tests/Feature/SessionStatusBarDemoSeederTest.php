@@ -105,3 +105,22 @@ test('a partly existing set of accounts is completed, not duplicated', function 
         ->and(ssbdUser(SessionStatusBarDemoSeeder::COUNSELLOR)->counsellor)->not->toBeNull()
         ->and(Session::query()->where('name', SessionStatusBarDemoSeeder::GROUP_SESSION)->where('status', SessionStatusEnum::in_session->value)->count())->toBe(1);
 });
+
+// SCRUM-518: the counsellor's dashboard has something to Join and something to Open today.
+test('seeds a later session today for the dashboard\'s Today block, moved forward on a re-run once it has started', function () {
+    $this->travelTo(now()->setTime(12, 0));
+    $this->seed(SessionStatusBarDemoSeeder::class);
+
+    $later = Session::query()->where('name', SessionStatusBarDemoSeeder::LATER_SESSION)->sole();
+    expect($later->status)->toBe(SessionStatusEnum::pending->value)
+        ->and($later->start_time->isFuture())->toBeTrue();
+
+    $this->actingAs(ssbdUser(SessionStatusBarDemoSeeder::COUNSELLOR))->get(route('counsellor.dashboard'))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('dashboard.today.items', fn ($items) => collect($items)->pluck('name')->sort()->values()->all()
+            === collect([SessionStatusBarDemoSeeder::SESSION, SessionStatusBarDemoSeeder::GROUP_SESSION, SessionStatusBarDemoSeeder::LATER_SESSION])->sort()->values()->all()));
+
+    $this->travel(3)->hours();
+    $this->seed(SessionStatusBarDemoSeeder::class);
+
+    expect(Session::query()->where('name', SessionStatusBarDemoSeeder::LATER_SESSION)->sole()->start_time->isFuture())->toBeTrue();
+});

@@ -25,6 +25,9 @@ use Illuminate\Support\Facades\Hash;
 // Each live session runs from 10 minutes before seeding to 50 minutes after. Running this again tops them up: a live
 // session that is no longer in progress or is past its end is marked held and a fresh one made. Accounts, the therapy
 // and the group are found by username/name and made only if missing.
+// SCRUM-518: "Status Bar Later Session" in the therapy -- online, pending, two hours after seeding -- so the counsellor
+// dashboard's Today block shows an "Open" next to the live sessions' "Join" (under "Later this week" when seeded after
+// 22:00). Running this again moves it back to two hours from then if it has started.
 class SessionStatusBarDemoSeeder extends Seeder
 {
     use RefusesOutsideLocal;
@@ -43,6 +46,8 @@ class SessionStatusBarDemoSeeder extends Seeder
 
     public const GROUP_SESSION = 'Status Bar Live Group Session';
 
+    public const LATER_SESSION = 'Status Bar Later Session';
+
     public function run(): void
     {
         if ($this->refusedHere()) {
@@ -53,6 +58,7 @@ class SessionStatusBarDemoSeeder extends Seeder
 
         $this->ensureLiveSession($counsellor, $therapy, self::SESSION);
         $this->ensureLiveSession($counsellor, $group, self::GROUP_SESSION);
+        $this->ensureLaterSession($counsellor, $therapy);
     }
 
     // Each account, the therapy and the group are looked up first and made only if missing (security INFO-2), so a
@@ -165,5 +171,30 @@ class SessionStatusBarDemoSeeder extends Seeder
             $session->for()->associate($for);
             $session->save();
         });
+    }
+
+    // SCRUM-518: a session later today that isn't due yet -- found by name and moved, never a second one.
+    private function ensureLaterSession(Counsellor $counsellor, Therapy $therapy): void
+    {
+        $later = Session::query()->whereMorphedTo('for', $therapy)->where('name', self::LATER_SESSION)->latest('id')->first();
+
+        if ($later && $later->status === SessionStatusEnum::pending->value && $later->start_time->isFuture()) {
+            return;
+        }
+
+        $later ??= $counsellor->addedSessions()->make([
+            'name' => self::LATER_SESSION,
+            'about' => 'Seeded online session later today, for trying the counsellor dashboard\'s Today block (SCRUM-518).',
+            'type' => SessionTypeEnum::online->value,
+            'payment_type' => 'FREE',
+        ]);
+        $later->forceFill([
+            'status' => SessionStatusEnum::pending->value,
+            'ended_at' => null,
+            'start_time' => now()->addHours(2)->utc(),
+            'end_time' => now()->addHours(3)->utc(),
+        ]);
+        $later->for()->associate($therapy);
+        $later->save();
     }
 }

@@ -10,8 +10,10 @@ return [
         'counsellor_profile' => 'Counsellor Profile',
         'therapies' => 'Therapies',
         'my_organizations' => 'My Organizations',
-        'my_dashboard' => 'My Dashboard',
-        'my_calendar' => 'My Calendar',
+        // SCRUM-518: the top-level links (Home, a counsellor's My dashboard and Calendar, then Requests).
+        'home' => 'Home',
+        'my_dashboard' => 'My dashboard',
+        'calendar' => 'Calendar',
         'requests' => 'Requests',
         // SCRUM-512: read out with the Requests badge -- :count is the number (or "99+").
         'requests_pending' => ':count waiting for your answer',
