@@ -11,7 +11,8 @@ import useAlert from "@/Composables/useAlert";
 import useAuth from "@/Composables/useAuth";
 import useConfirm from "@/Composables/useConfirm";
 import { t } from "@/Support/i18n";
-import { sessionActionGates } from "@/Support/sessionStatus";
+import { sessionActionGates, sessionBarLayout } from "@/Support/sessionStatus";
+import useNow from "@/Composables/useNow";
 
 const { goToLogin } = useAuth();
 const { alertData, clearAlertData, setAlertData, setFailedAlertData, setSuccessAlertData } = useAlert();
@@ -153,13 +154,14 @@ async function clickedEndSession() {
     });
 }
 
-// SCRUM-514: the session status bar's actions -- the same gates as the therapy page's (Support/sessionStatus.js).
+// SCRUM-514: the session status bar's actions -- the same gates as the therapy page's (Support/sessionStatus.js),
+// against the same wall clock the bar reads.
+const now = useNow();
 const sessionGates = computed(() =>
   sessionActionGates({
     session: activeSession.value,
     userId: userId.value,
-    minutesToEnd: timer.value.beforeEnd,
-    isInSession: computedIsInSession.value,
+    now: now.value,
     isParticipant: computedIsParticipant.value,
     accessPaused: !!(computedTherapy.value?.viewerAccessPaused || computedTherapy.value?.clientAccessPaused),
     therapyType: props.therapyType,
@@ -167,25 +169,50 @@ const sessionGates = computed(() =>
   })
 );
 
-const sessionBarActions = computed(() =>
-  !computedIsParticipant.value ? [] : [
-    sessionGates.value.canStart && { key: "start", label: t("therapy.status_bar.actions.start") },
-    sessionGates.value.canEnd && { key: "end", label: t("therapy.status_bar.actions.end") },
-    sessionGates.value.canAbandon && { key: "abandon", label: t("therapy.status_bar.actions.abandon"), danger: true },
-  ].filter(Boolean)
-);
+// Start or end it when that's due, otherwise "Join video" while the call is open to this person (then in the menu).
+// Nothing for someone reading a public therapy's chat: the actions are participants'.
+const sessionBar = computed(() => {
+  if (!computedIsParticipant.value) return { primary: null, menu: [] };
 
-function clickedSessionAction(action) {
-  if (action == "start") return clickedStartSession();
-  if (action == "end") return clickedEndSession();
-  ask(
-    {
-      title: "Abandon this session?",
-      message: "The session ends now for everyone in it, and it can't be continued or started again.",
-      confirmLabel: "abandon session",
+  return sessionBarLayout(sessionGates.value, {
+    fallback: sessionGates.value.canJoinVideo && !videoActive.value ? { key: "video", label: t("therapy.status_bar.actions.join_video") } : null,
+    labels: {
+      start: t("therapy.status_bar.actions.start"),
+      end: t("therapy.status_bar.actions.end"),
+      abandon: t("therapy.status_bar.actions.abandon"),
     },
-    () => clickedAbandonSession()
-  );
+  });
+});
+
+// Every key named (review N5): anything else does nothing.
+function clickedSessionAction(action) {
+  if (action === "video") {
+    videoActive.value = true;
+    return;
+  }
+  if (action === "start") return clickedStartSession();
+  // Review S1: once the other person has ended it, ending finalises it as held -- billed, and final.
+  if (action === "end") {
+    return ask(
+      {
+        title: t("therapy.status_bar.confirm_end.title"),
+        message: t("therapy.status_bar.confirm_end.message"),
+        confirmLabel: t("therapy.status_bar.confirm_end.confirm"),
+        variant: "warning",
+      },
+      () => clickedEndSession()
+    );
+  }
+  if (action === "abandon") {
+    return ask(
+      {
+        title: "Abandon this session?",
+        message: "The session ends now for everyone in it, and it can't be continued or started again.",
+        confirmLabel: "abandon session",
+      },
+      () => clickedAbandonSession()
+    );
+  }
 }
 </script>
 
@@ -224,10 +251,10 @@ function clickedSessionAction(action) {
         :item="activeSession"
         :participants="computedIsParticipant ? onlineParticipants : null"
         :group="therapyType === 'group'"
-        :primary-label="sessionGates.canJoinVideo && !videoActive ? t('therapy.status_bar.actions.join_video') : ''"
-        :actions="sessionBarActions"
+        :primary="sessionBar.primary"
+        :primary-busy="!!sessionActionRunning"
+        :actions="sessionBar.menu"
         :feedback="sessionActionRunning"
-        @primary="videoActive = true"
         @action="clickedSessionAction"
       />
 

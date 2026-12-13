@@ -1,66 +1,102 @@
 // SCRUM-514: what the session status bar (Components/SessionStatusBar.vue) shows, and which session actions a viewer
 // gets -- pure functions, so they run in Node tests (tests/js/sessionStatus.test.mjs) without Vue or Inertia.
-import { parseISO } from 'date-fns'
+//
+// Everything here is worked out from the session's own start and end times against one wall clock (`now` -- the
+// pages pass Composables/useNow.js's shared one), through countdown.js's minutesUntilWindow, the one copy of that
+// maths: the pill and the action gates can never disagree about where the session is.
+// (Relative import: this file also runs in Node, which has no `@` alias.)
+import { minutesUntilWindow } from '../Composables/countdown.js'
 
 // A session or discussion that is over: no bar.
 const FINISHED = ['HELD', 'ABANDONED', 'FAILED']
-// Someone has started it (a session's confirmations count: one side has, the other is asked to).
+// Someone has started it (a session's confirmations count: one person has, the others are asked to).
 const STARTED = ['IN_SESSION', 'IN_SESSION_CONFIRMATION', 'HELD_CONFIRMATION']
 
-const toTime = (value) => (typeof value === 'string' ? parseISO(value) : new Date(value ?? NaN)).getTime()
+// minutesUntilWindow for an item, or null without (valid) times.
+function windowOf({ startTime, endTime } = {}, now = Date.now()) {
+    if (!startTime || !endTime) return null
+    const minutes = minutesUntilWindow(startTime, endTime, new Date(now))
+
+    return Number.isNaN(minutes.beforeStart) || Number.isNaN(minutes.beforeEnd) ? null : minutes
+}
 
 // Where a session (or discussion) is in its window, and the minutes the bar counts:
 //   upcoming -- before its start (minutes until it starts, rounded up: a minute is never claimed early)
 //   ready    -- in its window, nobody has started it yet (minutes left, rounded down)
 //   live     -- in its window, started (minutes left, rounded down)
-//   over     -- past its end, not yet held (minutes past the end, rounded down)
+//   over     -- past its end, started but not yet held (minutes past the end)
+//   missed   -- past its end and never started (minutes since it ended) -- the scheduler fails it later
 //   finished -- held, abandoned or failed, or its times are missing: nothing to show
 // minutes is never negative.
-export function sessionPhase({ status, startTime, endTime } = {}, now = Date.now()) {
-    const start = toTime(startTime)
-    const end = toTime(endTime)
-    if (FINISHED.includes(status) || Number.isNaN(start) || Number.isNaN(end)) return { phase: 'finished', minutes: 0 }
+export function sessionPhase(item = {}, now = Date.now()) {
+    const window = windowOf(item ?? {}, now)
+    if (!window || FINISHED.includes(item?.status)) return { phase: 'finished', minutes: 0 }
 
-    const current = new Date(now).getTime()
-    if (current < start) return { phase: 'upcoming', minutes: Math.ceil((start - current) / 60000) }
-    if (current <= end) return { phase: STARTED.includes(status) ? 'live' : 'ready', minutes: Math.floor((end - current) / 60000) }
+    const started = STARTED.includes(item.status)
+    if (window.beforeStart > 0) return { phase: 'upcoming', minutes: window.beforeStart }
+    if (window.beforeEnd >= 0) return { phase: started ? 'live' : 'ready', minutes: window.beforeEnd }
 
-    return { phase: 'over', minutes: Math.floor((current - end) / 60000) }
+    return { phase: started ? 'over' : 'missed', minutes: -window.beforeEnd }
 }
 
 // Running now (live or over its time) -- the bar sticks to the top of a phone's screen only then.
 export const isRunning = (phase) => phase === 'live' || phase === 'over'
 
 // Which of the active session's actions this viewer gets -- the one copy of the gates the therapy page's session
-// dialog and the chat page each had (the server re-checks every one). minutesToEnd is useTherapyState's
-// timer.beforeEnd; isInSession its computedIsInSession.
-//   start   -- not yet started by them (pending, or the other side started it), before its end
-//   abandon -- not yet held, before its end
-//   end     -- after its end: running, or the other side has started or ended it
+// dialog and the chat page each had. Display only: the server re-checks every one.
+//   start   -- not yet started by this viewer (pending, or someone else started it and they are asked to confirm),
+//              before its end, not while paused
+//   abandon -- due (started, or starting within 5 minutes), not yet held, before its end
+//   end     -- after its end: running, or someone else ended it and this viewer is asked to confirm. Never one that
+//              was only half started (IN_SESSION_CONFIRMATION): ending finalises it as held, and held is billed.
 //   video   -- an online session someone has started (a minor in a group needs a guardian's video consent first:
-//              videoNeedsConsent, and no joinVideo)
+//              videoNeedsConsent, and no canJoinVideo)
+// "Someone else": the session's updatedBy -- in a group, one other person, not every other participant.
 export function sessionActionGates({
     session = null,
     userId = null,
-    minutesToEnd = 0,
-    isInSession = false,
+    now = Date.now(),
     isParticipant = false,
     accessPaused = false,
     therapyType = 'individual',
     needsGuardianVideoConsent = false,
 } = {}) {
     const status = session?.status
-    const theirs = !(userId != null && userId == session?.updatedById)
+    const window = session ? windowOf(session, now) : null
+    const notMine = !(userId != null && userId == session?.updatedById)
+    // useTherapyState's computedIsInSession, from the same clock: started, or pending and starting within 5 minutes.
+    const isDue = !!window && (STARTED.includes(status) || (status === 'PENDING' && window.beforeStart < 5))
+    const beforeEnd = !!window && window.beforeEnd > 0
+    const afterEnd = !!window && window.beforeEnd < 0
 
-    const canStart = !!session && !accessPaused && ['PENDING', 'IN_SESSION_CONFIRMATION'].includes(status) && theirs && minutesToEnd > 0
-    const canAbandon = !!session && isInSession && ['PENDING', 'IN_SESSION', 'IN_SESSION_CONFIRMATION'].includes(status) && minutesToEnd > 0
-    const canEnd = !!session && isInSession && minutesToEnd < 0 &&
-        (status === 'IN_SESSION' || (['IN_SESSION_CONFIRMATION', 'HELD_CONFIRMATION'].includes(status) && theirs))
+    const canStart = !accessPaused && ['PENDING', 'IN_SESSION_CONFIRMATION'].includes(status) && notMine && beforeEnd
+    const canAbandon = isDue && ['PENDING', 'IN_SESSION', 'IN_SESSION_CONFIRMATION'].includes(status) && beforeEnd
+    const canEnd = isDue && afterEnd && (status === 'IN_SESSION' || (status === 'HELD_CONFIRMATION' && notMine))
 
     const videoLive = !!session && !accessPaused && isParticipant && session.type === 'ONLINE' && ['IN_SESSION', 'IN_SESSION_CONFIRMATION'].includes(status)
     const videoNeedsConsent = videoLive && therapyType === 'group' && !!needsGuardianVideoConsent
 
     return { canStart, canAbandon, canEnd, canJoinVideo: videoLive && !videoNeedsConsent, videoNeedsConsent }
+}
+
+// The bar's main button and "⋯" menu from the gates: the main button is what the session needs next -- start it, or
+// end it -- and otherwise the page's own (`fallback`: "Open chat", "Join video"), which then moves into the menu.
+// `details` (if any) leads the menu; abandoning is always in the menu (it is confirmed, and never the main action).
+// labels: { start, end, abandon }. Returns { primary: { key, label } | null, menu: [{ key, label, danger? }] }.
+export function sessionBarLayout(gates, { fallback = null, details = null, labels = {} } = {}) {
+    const start = { key: 'start', label: labels.start }
+    const end = { key: 'end', label: labels.end }
+    const primary = gates?.canStart ? start : gates?.canEnd ? end : fallback
+
+    const menu = [
+        details,
+        primary !== fallback ? fallback : null,
+        gates?.canStart && primary !== start ? start : null,
+        gates?.canEnd && primary !== end ? end : null,
+        gates?.canAbandon ? { key: 'abandon', label: labels.abandon, danger: true } : null,
+    ].filter(Boolean)
+
+    return { primary: primary ?? null, menu }
 }
 
 // The people the bar names as online: everyone on the therapy's presence channel but this browser's own user, in the

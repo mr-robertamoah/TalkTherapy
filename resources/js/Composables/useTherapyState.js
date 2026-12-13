@@ -196,10 +196,9 @@ export default function useTherapyState(therapy, therapyType = 'individual', ale
                     })
                 })
                 .leaving((user) => {
-                    onlineParticipants.value.splice(
-                        onlineParticipants.value.findIndex((u) => u.id == user.id),
-                        1
-                    )
+                    // SCRUM-514 (review N10): splice(-1, 1) would drop the last person listed instead.
+                    const index = onlineParticipants.value.findIndex((u) => u.id == user.id)
+                    if (index !== -1) onlineParticipants.value.splice(index, 1)
                     setSuccessAlertData({
                         message: `${user.name} just went offline.`,
                         time: 4000,

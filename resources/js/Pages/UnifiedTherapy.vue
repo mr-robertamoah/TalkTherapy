@@ -34,7 +34,8 @@ import GuardianOffersPanel from '@/Components/OpenToOffers/GuardianOffersPanel.v
 import Checkbox from '@/Components/Checkbox.vue'
 import SessionStatusBar from '@/Components/SessionStatusBar.vue'
 import { t } from '@/Support/i18n'
-import { sessionActionGates } from '@/Support/sessionStatus'
+import { sessionActionGates, sessionBarLayout } from '@/Support/sessionStatus'
+import useNow from '@/Composables/useNow'
 
 import useTherapyState from '@/Composables/useTherapyState'
 import useModal from '@/Composables/useModal'
@@ -301,31 +302,49 @@ function shouldGetCounsellorLinks() {
   }
 }
 
-// SCRUM-514: the active session's actions -- one set of gates for its status bar's menu and its details dialog.
+// SCRUM-514: the active session's actions -- one set of gates for its status bar and its details dialog, against the
+// page's one wall clock (the bar reads the same).
+const now = useNow()
 const sessionGates = computed(() => sessionActionGates({
   session: activeSession.value,
   userId: userId.value,
-  minutesToEnd: timer.value.beforeEnd,
-  isInSession: computedIsInSession.value,
+  now: now.value,
   isParticipant: computedIsParticipant.value,
   accessPaused: !!(computedTherapy.value?.viewerAccessPaused || computedTherapy.value?.clientAccessPaused),
   therapyType: props.therapyType,
 }))
 
-// The session bar: "Open chat" for an online session (as its dialog's "show message box"); the menu has its details
-// and whatever of start / end / abandon this viewer may do now. Abandoning is asked first (askAbandonSession).
-const sessionBarActions = computed(() => [
-  { key: 'details', label: t('therapy.status_bar.actions.session_details') },
-  sessionGates.value.canStart && { key: 'start', label: t('therapy.status_bar.actions.start') },
-  sessionGates.value.canEnd && { key: 'end', label: t('therapy.status_bar.actions.end') },
-  sessionGates.value.canAbandon && { key: 'abandon', label: t('therapy.status_bar.actions.abandon'), danger: true },
-].filter(Boolean))
+// The session bar: start or end it when that's due, otherwise "Open chat" for an online session (as its dialog's
+// "show message box"); the menu has its details and the rest. Ending and abandoning are asked first.
+const sessionBar = computed(() => sessionBarLayout(sessionGates.value, {
+  fallback: activeSession.value?.type === 'ONLINE' ? { key: 'chat', label: t('therapy.status_bar.actions.open_chat') } : null,
+  details: { key: 'details', label: t('therapy.status_bar.actions.session_details') },
+  labels: {
+    start: t('therapy.status_bar.actions.start'),
+    end: t('therapy.status_bar.actions.end'),
+    abandon: t('therapy.status_bar.actions.abandon'),
+  },
+}))
 
 function sessionBarAction(key) {
   if (key === 'details') return showModal('have session')
+  if (key === 'chat') return clickedGoToChat()
   if (key === 'start') return clickedStartSession()
-  if (key === 'end') return clickedEndSession()
+  if (key === 'end') return askEndSession()
   if (key === 'abandon') return askAbandonSession()
+}
+
+// Review S1: once the other person has ended it, ending finalises it as held -- billed, and final.
+function askEndSession() {
+  ask(
+    {
+      title: t('therapy.status_bar.confirm_end.title'),
+      message: t('therapy.status_bar.confirm_end.message'),
+      confirmLabel: t('therapy.status_bar.confirm_end.confirm'),
+      variant: 'warning',
+    },
+    () => clickedEndSession()
+  )
 }
 
 function clickedGoToDiscussionChat() {
@@ -1041,10 +1060,10 @@ function reportCreated(report) {
         :item="activeSession"
         :participants="onlineParticipants"
         :group="therapyType === 'group'"
-        :primary-label="activeSession.type === 'ONLINE' ? t('therapy.status_bar.actions.open_chat') : ''"
-        :actions="sessionBarActions"
+        :primary="sessionBar.primary"
+        :primary-busy="!!sessionActionRunning"
+        :actions="sessionBar.menu"
         :feedback="sessionActionRunning"
-        @primary="clickedGoToChat"
         @action="sessionBarAction"
       />
       <SessionStatusBar
@@ -1053,10 +1072,9 @@ function reportCreated(report) {
         class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"
         :item="activeDiscussion"
         :sticky="false"
-        :primary-label="t('therapy.status_bar.actions.open_chat')"
+        :primary="{ key: 'chat', label: t('therapy.status_bar.actions.open_chat') }"
         :actions="[{ key: 'details', label: t('therapy.status_bar.actions.discussion_details') }]"
-        @primary="clickedGoToDiscussionChat"
-        @action="() => showModal('have discussion')"
+        @action="(key) => (key === 'chat' ? clickedGoToDiscussionChat() : showModal('have discussion'))"
       />
     </template>
 
@@ -1352,7 +1370,7 @@ function reportCreated(report) {
                 >
                 <PrimaryButton
                   v-if="sessionGates.canEnd"
-                  @click="clickedEndSession"
+                  @click="askEndSession"
                   class="shrink-0"
                   >end session for you</PrimaryButton
                 >

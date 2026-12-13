@@ -91,3 +91,17 @@ test('running it again changes nothing while the sessions are live, and replaces
             ->and($sessions->last()->end_time->isFuture())->toBeTrue();
     }
 });
+
+// Security INFO-2: accounts are found by username first, so a partly seeded set doesn't fail on a duplicate.
+test('a partly existing set of accounts is completed, not duplicated', function () {
+    $ama = User::factory()->adult()->create(['username' => 'status_bar_ama']);
+    User::factory()->adult()->create(['username' => SessionStatusBarDemoSeeder::COUNSELLOR]);
+
+    $this->seed(SessionStatusBarDemoSeeder::class);
+
+    $group = GroupTherapy::query()->where('name', SessionStatusBarDemoSeeder::GROUP)->sole();
+    expect(User::query()->where('username', 'status_bar_ama')->count())->toBe(1)
+        ->and($group->users()->whereKey($ama->id)->exists())->toBeTrue()
+        ->and(ssbdUser(SessionStatusBarDemoSeeder::COUNSELLOR)->counsellor)->not->toBeNull()
+        ->and(Session::query()->where('name', SessionStatusBarDemoSeeder::GROUP_SESSION)->where('status', SessionStatusEnum::in_session->value)->count())->toBe(1);
+});

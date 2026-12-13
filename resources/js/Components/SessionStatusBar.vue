@@ -1,20 +1,26 @@
 <script setup>
 // SCRUM-514: the always-visible bar for a therapy's active session (or a counsellor's active discussion) -- under the
 // therapy's title and at the top of its chat. A white card with a coloured left edge: where the session is in its
-// time ("Starts in 12 min", "Live · 18 min left", "Running 5 min over"), its name, who else is online, one main action
-// and a "⋯" menu for the rest. It holds no session state of its own: the page passes the session and its handlers
-// (useTherapyState, the page's start/end/abandon functions) and answers the `primary` and `action` events.
+// time ("Starts in 12 min", "Live · 18 min left", "Running 5 min over", "Not started · ended 5 min ago"), its name, who
+// else is online, one main action and a "⋯" menu for the rest. It holds no session state of its own: the page passes
+// the session, its main action and menu (Support/sessionStatus.js sessionBarLayout) and answers the `action` event
+// with its own handlers.
 //
-// Phase and minutes come from Support/sessionStatus.js, the time words from Support/format.js (formatDuration); each
-// bar keeps its own clock, so a session's and a discussion's bars count independently.
+// Phase and minutes come from Support/sessionStatus.js, the time words from Support/format.js (formatDuration), against
+// the page's one wall clock (Composables/useNow.js) -- the same one the page's action gates read.
 //
 // On a phone it sticks to the top of the screen while the session is running (live or over its time) -- only when
 // `sticky`, and only as a direct child of a tall container (the page's own content), which is where the pages put it.
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+//
+// Not a <Card> (review N9): the bar needs a coloured left edge and tighter padding at 390px, and Card's own border and
+// padding classes can't reliably be overridden through `class` (which utility wins depends on Tailwind's stylesheet
+// order -- the frontend-design skill's StyledLink gotcha). Same look otherwise: white, gray-200 border, shadow-sm.
+import { computed, ref } from 'vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import ActionMenu from '@/Components/ActionMenu.vue'
 import { t, tChoice } from '@/Support/i18n'
 import useFormat from '@/Composables/useFormat'
+import useNow from '@/Composables/useNow'
 import { isRunning, othersOnline, sessionPhase } from '@/Support/sessionStatus'
 
 const props = defineProps({
@@ -40,11 +46,12 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
-    // The main action's label (empty: none); clicking it emits `primary`.
-    primaryLabel: {
-        type: String,
-        default: '',
+    // The main action, { key, label } (null: none); clicking it emits `action` with its key.
+    primary: {
+        type: Object,
+        default: null,
     },
+    // An action is running: the main button shows busy and the menu's items do nothing.
     primaryBusy: {
         type: Boolean,
         default: false,
@@ -66,16 +73,10 @@ const props = defineProps({
     },
 })
 
-const emit = defineEmits(['primary', 'action'])
+const emit = defineEmits(['action'])
 
 const { formatDuration } = useFormat()
-
-// Each bar's own clock -- the minutes are worked out from the session's times on each tick, never counted down.
-const now = ref(Date.now())
-let clock = null
-onMounted(() => {
-    clock = setInterval(() => { now.value = Date.now() }, 15000)
-})
+const now = useNow()
 
 const phase = computed(() => sessionPhase(props.item ?? {}, now.value))
 const running = computed(() => isRunning(phase.value.phase))
@@ -88,6 +89,7 @@ const pillText = computed(() => {
         ready: t('therapy.status_bar.ready', { time }),
         live: t('therapy.status_bar.live', { time }),
         over: t('therapy.status_bar.over', { time }),
+        missed: t('therapy.status_bar.missed', { time }),
     }[phase.value.phase] ?? ''
 })
 
@@ -96,18 +98,21 @@ const EDGE = {
     ready: 'border-l-indigo-500',
     live: 'border-l-green-600',
     over: 'border-l-amber-500',
+    missed: 'border-l-gray-400',
 }
 const PILL = {
     upcoming: 'bg-gray-100 text-gray-800',
     ready: 'bg-indigo-50 text-indigo-800',
     live: 'bg-green-50 text-green-800',
     over: 'bg-amber-50 text-amber-900',
+    missed: 'bg-gray-100 text-gray-700',
 }
 const DOT = {
     upcoming: 'bg-gray-400',
     ready: 'bg-indigo-500',
     live: 'bg-green-600',
     over: 'bg-amber-500',
+    missed: 'bg-gray-400',
 }
 
 const kindLabel = computed(() => (props.kind === 'discussion' ? t('therapy.status_bar.discussion') : t('therapy.status_bar.session')))
@@ -128,18 +133,18 @@ const groupNames = computed(() => (props.group ? others.value.map((person) => pe
 
 const hasDetails = computed(() => props.actions.some((action) => action.key === 'details'))
 
-// The "⋯" menu is ActionMenu (SCRUM-515: shared with the therapy page's "More").
-
-onBeforeUnmount(() => {
-    clearInterval(clock)
-})
+// The "⋯" menu is ActionMenu (SCRUM-515: shared with the therapy page's "More"). When the chosen action takes the menu
+// away, focus falls back to the bar itself (review N4).
+const root = ref(null)
 </script>
 
 <template>
     <div
         v-if="phase.phase !== 'finished'"
+        ref="root"
+        tabindex="-1"
         :class="sticky && running ? 'sticky top-0 z-20 bg-stone-100 sm:static sm:bg-transparent' : ''"
-        class="py-2"
+        class="py-2 focus:outline-none"
     >
         <section
             :aria-label="regionLabel"
@@ -191,9 +196,15 @@ onBeforeUnmount(() => {
                 </div>
 
                 <div class="flex shrink-0 items-center gap-1">
-                    <PrimaryButton v-if="primaryLabel" type="button" :busy="primaryBusy" @click="emit('primary')">{{ primaryLabel }}</PrimaryButton>
+                    <PrimaryButton v-if="primary" type="button" :busy="primaryBusy" @click="emit('action', primary.key)">{{ primary.label }}</PrimaryButton>
 
-                    <ActionMenu :items="actions" :label="menuLabel" @select="(key) => emit('action', key)" />
+                    <ActionMenu
+                        :items="actions"
+                        :label="menuLabel"
+                        :busy="primaryBusy"
+                        :fallback-focus="() => root"
+                        @select="(key) => emit('action', key)"
+                    />
                 </div>
             </div>
 

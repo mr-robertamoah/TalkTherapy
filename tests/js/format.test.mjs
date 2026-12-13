@@ -196,30 +196,32 @@ describe('formatRelative', () => {
 
 // SCRUM-514: the session status bar's timer -- it showed "-40906 minutes beyond end time".
 describe('durationParts', () => {
-    it('counts minutes under an hour, hours under a day, then days -- whole units, rounded down', () => {
-        assert.deepEqual(durationParts(12), { value: 12, unit: 'minute' })
-        assert.deepEqual(durationParts(59), { value: 59, unit: 'minute' })
-        assert.deepEqual(durationParts(60), { value: 1, unit: 'hour' })
-        assert.deepEqual(durationParts(119), { value: 1, unit: 'hour' })
-        assert.deepEqual(durationParts(23 * 60 + 59), { value: 23, unit: 'hour' })
-        assert.deepEqual(durationParts(24 * 60), { value: 1, unit: 'day' })
-        assert.deepEqual(durationParts(3000), { value: 2, unit: 'day' })
+    it('counts minutes under an hour, hours and their minutes under a day, then whole days', () => {
+        assert.deepEqual(durationParts(12), [{ value: 12, unit: 'minute' }])
+        assert.deepEqual(durationParts(59), [{ value: 59, unit: 'minute' }])
+        assert.deepEqual(durationParts(60), [{ value: 1, unit: 'hour' }])
+        assert.deepEqual(durationParts(119), [{ value: 1, unit: 'hour' }, { value: 59, unit: 'minute' }])
+        assert.deepEqual(durationParts(23 * 60 + 59), [{ value: 23, unit: 'hour' }, { value: 59, unit: 'minute' }])
+        assert.deepEqual(durationParts(24 * 60), [{ value: 1, unit: 'day' }])
+        assert.deepEqual(durationParts(3000), [{ value: 2, unit: 'day' }])
     })
 
     it('is never negative, and never zero', () => {
-        assert.deepEqual(durationParts(-5), { value: 5, unit: 'minute' })
-        assert.deepEqual(durationParts(-40906), { value: 28, unit: 'day' })
-        assert.deepEqual(durationParts(0), { value: 1, unit: 'minute' })
-        assert.deepEqual(durationParts(0.4), { value: 1, unit: 'minute' })
-        assert.deepEqual(durationParts(NaN), { value: 1, unit: 'minute' })
-        assert.deepEqual(durationParts(undefined), { value: 1, unit: 'minute' })
+        assert.deepEqual(durationParts(-5), [{ value: 5, unit: 'minute' }])
+        assert.deepEqual(durationParts(-40906), [{ value: 28, unit: 'day' }])
+        assert.deepEqual(durationParts(0), [{ value: 1, unit: 'minute' }])
+        assert.deepEqual(durationParts(0.4), [{ value: 1, unit: 'minute' }])
+        assert.deepEqual(durationParts(NaN), [{ value: 1, unit: 'minute' }])
+        assert.deepEqual(durationParts(undefined), [{ value: 1, unit: 'minute' }])
     })
 })
 
 describe('formatDuration', () => {
     it('reads as short English units in English, whatever the browser', () => {
         assert.equal(formatDuration(12, en), '12 min')
-        assert.equal(formatDuration(90), '1 hr')
+        assert.equal(formatDuration(90), '1 hr 30 min')
+        assert.equal(formatDuration(119, en), '1 hr 59 min')
+        assert.equal(formatDuration(120, en), '2 hr')
         assert.equal(formatDuration(3 * 24 * 60, en), '3 days')
         assert.equal(formatDuration(24 * 60, en), '1 day')
         assert.equal(formatDuration(-40906, en), '28 days')
@@ -228,7 +230,7 @@ describe('formatDuration', () => {
     it("uses another language's own units", () => {
         const unit = (value, name) => new Intl.NumberFormat('fr', { style: 'unit', unit: name, unitDisplay: 'short' }).format(value)
         assert.equal(formatDuration(12, fr), unit(12, 'minute'))
-        assert.equal(formatDuration(150, fr), unit(2, 'hour'))
+        assert.equal(formatDuration(150, fr), `${unit(2, 'hour')} ${unit(30, 'minute')}`)
         assert.equal(formatDuration(3000, fr), unit(2, 'day'))
     })
 
