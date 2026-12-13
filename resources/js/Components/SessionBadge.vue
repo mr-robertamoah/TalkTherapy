@@ -48,8 +48,6 @@
         mode="edit"
         :session="session"
         :therapy="therapy"
-        :loaded-topics="loadedTopics"
-        :loaded-topics-page="loadedTopicsPage"
         :show="modalData.type == 'update' && modalData.show"
         @close="closeModal"
         @saved="(data) => {
@@ -166,12 +164,6 @@ const props = defineProps({
     },
     listen: {
         default: true
-    },
-    loadedTopics: {
-        default: []
-    },
-    loadedTopicsPage: {
-        default: 0
     },
     // SCRUM-515: fill its column (the therapy page's lists) instead of stopping at max-w-sm.
     fill: {

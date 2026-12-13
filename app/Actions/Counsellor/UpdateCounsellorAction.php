@@ -86,13 +86,15 @@ class UpdateCounsellorAction extends Action
             $data['profession_id'] = $updateCounsellorDTO->professionId;
         }
 
-        if ($updateCounsellorDTO->selectedCases) {
+        // SCRUM-508: a list that's sent is the whole list -- an empty one clears that kind (the preferences dialog sends
+        // all three as they stand); one that isn't sent (the other edit dialogs) leaves it alone.
+        if (! is_null($updateCounsellorDTO->selectedCases)) {
             $updateCounsellorDTO->counsellor->cases()->sync($updateCounsellorDTO->selectedCases);
         }
-        if ($updateCounsellorDTO->selectedLanguages) {
+        if (! is_null($updateCounsellorDTO->selectedLanguages)) {
             $updateCounsellorDTO->counsellor->languages()->sync($updateCounsellorDTO->selectedLanguages);
         }
-        if ($updateCounsellorDTO->selectedReligions) {
+        if (! is_null($updateCounsellorDTO->selectedReligions)) {
             $updateCounsellorDTO->counsellor->religions()->sync($updateCounsellorDTO->selectedReligions);
         }
 

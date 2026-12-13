@@ -16,9 +16,8 @@ import useAlert from "@/Composables/useAlert";
 import Alert from "./Alert.vue";
 import PrimaryButton from "./PrimaryButton.vue";
 import SecondaryButton from "./SecondaryButton.vue";
-import TopicSection from "./TopicSection.vue";
+import PreferencePicker from "./PreferencePicker.vue";
 import Select from "./Select.vue";
-import PreferenceItem from './PreferenceItem.vue';
 import { sendForm, VALIDATION_ALERT } from '@/Support/formSubmit';
 import { useForm } from '@inertiajs/vue3';
 
@@ -38,15 +37,9 @@ const props = defineProps({
     },
     // create -- SCRUM-426: a group therapy's sessions go to its own route.
     therapyType: { type: String, default: 'individual' },
-    // edit: the session being edited, and the therapy's topics already loaded (for the topic picker).
+    // edit: the session being edited.
     session: {
         default: null,
-    },
-    loadedTopics: {
-        default: []
-    },
-    loadedTopicsPage: {
-        default: 0
     },
 })
 
@@ -82,6 +75,9 @@ const sessionForm = useForm({
     'topics': [],
 })
 const busy = computed(() => sessionForm.processing)
+// SCRUM-508: topics belong to 1:1 therapies only (SCRUM-379: api.topics.get resolves a Therapy by id), so a group
+// session's form has no topic picker. An edit isn't told the therapy type: a group's resource is the one with maxUsers.
+const forGroup = computed(() => props.therapyType === 'group' || props.session?.forType === 'group' || props.therapy?.maxUsers !== undefined)
 
 watch(() => props.show, () => {
     if (props.show && editing) fillFromSession()
@@ -112,10 +108,10 @@ function fillFromSession() {
     sessionForm.lng = session.lng
     sessionForm.lat = session.lat
     sessionForm.landmark = session.landmark
-    sessionForm.cases = session.cases?.map((c) => c.id)
-    selectedCases.value = session.cases
-    sessionForm.topics = session.topics?.map((c) => c.id)
-    selectedTopics.value = session.topics
+    sessionForm.cases = session.cases?.map((c) => c.id) ?? []
+    selectedCases.value = [...(session.cases ?? [])]
+    sessionForm.topics = session.topics?.map((c) => c.id) ?? []
+    selectedTopics.value = [...(session.topics ?? [])]
 }
 
 function submit() {
@@ -228,14 +224,6 @@ function closeModal() {
     clearData()
     emits('close')
 }
-
-function addCaseToSelected(newCase) {
-    selectedCases.value = [...(selectedCases.value ?? []).filter((c) => c.id !== newCase.id), newCase]
-}
-
-function removeCaseFromSelected(oldCase) {
-    selectedCases.value = [...(selectedCases.value ?? []).filter((c) => c.id !== oldCase.id)]
-}
 </script>
 
 <template>
@@ -312,56 +300,25 @@ function removeCaseFromSelected(oldCase) {
                             </div>
                         </div>
 
-                        <div class="p-4 rounded bg-gray-200 shadow-sm my-4" v-if="therapy?.cases?.length">
-                            <div class="text-sm text-center mb-2 font-bold">Select case(s) pertaining to session</div>
-                            <div class="p-2 flex justify-start items-start flex-col overflow-hidden my-2 mb-4">
-                                <div class="w-full p-2 flex justify-start items-center overflow-hidden overflow-x-auto">
-                                    <PreferenceItem
-                                        v-for="c in therapy.cases"
-                                        :key="c.id"
-                                        :item="c"
-                                        @select-item="(data) => addCaseToSelected(data)"
-                                    />
-                                </div>
-                            </div>
-
-                            <div class="text-sm text-center mb-2 font-bold">Selected cases</div>
-                            <div class="p-2 flex justify-start items-center overflow-hidden overflow-x-auto my-2">
-                                <template v-if="selectedCases?.length">
-                                    <div
-                                        v-for="c in selectedCases"
-                                        :key="c.id"
-                                        class="capitalize mr-3 rounded relative text-sm p-2 w-fit min-w-[100px] text-gray-700 bg-gray-300 text-center"
-                                    >
-                                        {{ c.name }}
-                                        <button
-                                            type="button"
-                                            @click="() => removeCaseFromSelected(c)"
-                                            :title="`remove ${c.name}`"
-                                            :aria-label="`remove ${c.name}`"
-                                            class="absolute -top-2 -right-2 text-sm flex justify-center items-center transition duration-75 text-center rounded-full
-                                                border-2 border-gray-800 bg-gray-300 text-gray-800 w-6 h-6 hover:bg-gray-600 hover:text-white"
-                                        >x</button>
-                                    </div>
-                                </template>
-                                <div v-else class="w-full text-center text-sm text-gray-600">no selected cases</div>
-                            </div>
+                        <!-- SCRUM-508: the session's cases, from its therapy's; and (when editing) its topics. -->
+                        <section v-if="therapy?.cases?.length" class="p-4 rounded bg-gray-200 shadow-sm my-4" :aria-labelledby="fieldId('cases')">
+                            <h3 :id="fieldId('cases')" class="text-base font-semibold text-gray-800">Cases</h3>
+                            <p class="mt-1 mb-3 text-sm text-gray-600">Choose the therapy's cases this session is about.</p>
+                            <PreferencePicker v-if="show" v-model="selectedCases" kind="cases" :options="therapy.cases" />
                             <InputError class="mt-2" :message="sessionForm.errors.cases" />
-                        </div>
+                        </section>
 
-                        <div v-if="editing" class="p-4 rounded bg-gray-200 shadow-sm my-4">
-                            <TopicSection
-                                :loaded-topics="loadedTopics"
-                                :loaded-topics-page="loadedTopicsPage"
-                                :selected-topics="session?.topics"
-                                :therapy="therapy"
-                                @on-data="(data) => {
-                                    if (data) selectedTopics = [...data]
-                                }"
+                        <section v-if="editing && !forGroup" class="p-4 rounded bg-gray-200 shadow-sm my-4" :aria-labelledby="fieldId('topics')">
+                            <h3 :id="fieldId('topics')" class="text-base font-semibold text-gray-800">Topics</h3>
+                            <p class="mt-1 mb-3 text-sm text-gray-600">Choose the therapy's topics this session covers.</p>
+                            <PreferencePicker
+                                v-if="show"
+                                v-model="selectedTopics"
+                                kind="topics"
+                                :lookup-params="{ therapyId: therapy?.id }"
                             />
-
                             <InputError class="mt-2" :message="sessionForm.errors.topics" />
-                        </div>
+                        </section>
 
                         <div class="my-4 p-4 bg-gray-200 rounded shadow-sm" v-if="therapy?.allowInPerson && sessionForm.type == 'IN_PERSON'">
                             <div class="font-bold text-start text-gray-600 capitalize my-2">location information</div>

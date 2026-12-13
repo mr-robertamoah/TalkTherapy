@@ -67,10 +67,6 @@
                     :item="item"
                     :therapy="therapy"
                     :type="computedCurrentFilter"
-                    :loaded-sessions="sessions"
-                    :loaded-sessions-page="pages.session"
-                    :loaded-topics="topics"
-                    :loaded-topics-page="pages.topic"
                     :has-actions="false"
                     :listen="false"
                     class="w-full sm:w-[60%] shrink-0"
@@ -267,8 +263,6 @@
             mode="create"
             :show="modalData.show && modalData.type == 'topic'"
             :therapy="therapy"
-            :loaded-sessions="sessions"
-            :loaded-sessions-page="pages.session"
             @close="closeModal"
             @saved="(data) => {
                 topics = [data, ...topics]

@@ -101,10 +101,6 @@ export const ENFORCED = [
     'resources/js/Pages/Profile/Partials/GoogleSignInSection.vue',
     'resources/js/Pages/Profile/Partials/NotificationChannelsForm.vue',
     'resources/js/Pages/Profile/Partials/NotificationRetentionForm.vue',
-    'resources/js/Pages/Profile/Partials/ProfileCaseSection.vue',
-    'resources/js/Pages/Profile/Partials/ProfileLanguageSection.vue',
-    'resources/js/Pages/Profile/Partials/ProfileProfessionSection.vue',
-    'resources/js/Pages/Profile/Partials/ProfileReligionSection.vue',
     'resources/js/Pages/Profile/Partials/TherapiesSection.vue',
     'resources/js/Pages/Profile/Partials/TwoFactorSection.vue',
     'resources/js/Pages/Profile/Partials/UpdateAvatarForm.vue',
@@ -125,11 +121,6 @@ export const ENFORCED = [
     'resources/js/Components/UpdateCounsellorPricing.vue',
     'resources/js/Components/UpdateCounsellorPayoutDestination.vue',
     'resources/js/Components/CreateLicensingAuthorityModal.vue',
-    'resources/js/Components/CreateCaseModal.vue',
-    'resources/js/Components/CreateLanguageModal.vue',
-    'resources/js/Components/CreateReligionModal.vue',
-    'resources/js/Components/CreateProfessionModal.vue',
-    'resources/js/Components/PreferenceItem.vue',
     'resources/js/Components/ImageUploadField.vue',
     'resources/js/Components/LocaleOfferBar.vue',
     'resources/js/Components/FooterLocaleSwitcher.vue',
@@ -182,6 +173,11 @@ export const ENFORCED = [
     'resources/js/Pages/Organization/Reconciliation.vue',
     'resources/js/Pages/Organization/Show.vue',
     'resources/js/Pages/Organization/MyOrganizations.vue',
+    // SCRUM-508: the one picker for attaching cases, languages, religions, professions, topics and sessions, and its
+    // "add one" dialog (ui.picker.*) -- they replace the four Profile*Section pickers, their create dialogs and
+    // PreferenceItem, which were enforced here.
+    'resources/js/Components/PreferencePicker.vue',
+    'resources/js/Components/AddPreferenceItemModal.vue',
 ]
 
 export function rawText(vueSource) {

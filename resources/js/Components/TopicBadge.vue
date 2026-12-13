@@ -38,8 +38,6 @@
         mode="edit"
         :topic="topic"
         :therapy="therapy"
-        :loaded-sessions="loadedSessions"
-        :loaded-sessions-page="loadedSessionsPage"
         :show="modalData.type == 'update' && modalData.show"
         @close="closeModal"
         @saved="(data) => {
@@ -127,12 +125,6 @@ const props = defineProps({
     },
     therapy: {
         default: null
-    },
-    loadedSessions: {
-        default: []
-    },
-    loadedSessionsPage: {
-        default: 0
     },
 })
 

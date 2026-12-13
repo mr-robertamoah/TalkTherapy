@@ -16,7 +16,8 @@ import SecondaryButton from "./SecondaryButton.vue";
 import Checkbox from "./Checkbox.vue";
 import InPersonNote from "./InPersonNote.vue";
 import Select from "./Select.vue";
-import ProfileCaseSection from "@/Pages/Profile/Partials/ProfileCaseSection.vue";
+import PreferencePicker from "./PreferencePicker.vue";
+import AddPreferenceItemModal from "./AddPreferenceItemModal.vue";
 import CounsellorComponent from './CounsellorComponent.vue';
 import OpenToOffersFields from './OpenToOffers/OpenToOffersFields.vue';
 import { changedOfferFields, offerSwitchesApply, publicLocked } from '@/Support/openToOffers';
@@ -81,6 +82,16 @@ const therapyForm = useForm({
     'openToOffers': false,
     'offersShowStory': false,
 })
+// SCRUM-508: the cases, as items for the picker; therapyForm.cases keeps their ids.
+const chosenCases = ref([])
+const casePicker = ref(null)
+const addingCase = ref({ open: false, name: '' })
+watch(chosenCases, (cases) => { therapyForm.cases = cases.map((c) => c.id) })
+
+function addedCase(item) {
+    casePicker.value?.added(item)
+    addingCase.value.open = false
+}
 
 // SCRUM-443: in-person is for adults only -- someone under 18 can't switch it on (they can still switch off one
 // allowed before the rule; the server refuses turning it on either way).
@@ -169,7 +180,7 @@ function fillFromTherapy() {
         therapyForm.currency = therapy.paymentData['currency']
         therapyForm.per = therapy.paymentData['per']
     }
-    therapyForm.cases = [...therapy.cases.map((c) => c.id)]
+    chosenCases.value = [...(therapy.cases ?? [])]
     therapyForm.openToOffers = !!therapy.openToOffers
     therapyForm.offersShowStory = !!therapy.offersShowStory
     initialOffers.value = { openToOffers: therapyForm.openToOffers, offersShowStory: therapyForm.offersShowStory }
@@ -262,7 +273,7 @@ function clearData() {
     therapyForm.inPersonAmount = 0
     therapyForm.currency = defaultCurrency
     therapyForm.per = ''
-    therapyForm.cases = []
+    chosenCases.value = []
     therapyForm.strictPaymentGate = false
     therapyForm.openToOffers = false
     therapyForm.offersShowStory = false
@@ -366,17 +377,19 @@ function closeModal() {
                         </div>
                         <hr class="my-4">
 
-                        <ProfileCaseSection
-                            :addedby="{
-                                type: 'User',
-                                id: $page.props.auth.user?.id
-                            }"
-                            :selectedCases="editing ? (therapy?.cases ?? []) : []"
-                            @on-data="(data) => {
-                                therapyForm.cases = [...data.map((c) => c.id)]
-                            }"
-                            class="rounded bg-gray-200 shadow-sm"
-                        />
+                        <section class="p-4 rounded bg-gray-200 shadow-sm" :aria-labelledby="fieldId('cases')">
+                            <h3 :id="fieldId('cases')" class="text-base font-semibold text-gray-800">Cases</h3>
+                            <p class="mt-1 mb-3 text-sm text-gray-600">Choose the cases this therapy is about.</p>
+                            <PreferencePicker
+                                v-if="show"
+                                ref="casePicker"
+                                v-model="chosenCases"
+                                kind="cases"
+                                can-add
+                                @add="(name) => addingCase = { open: true, name }"
+                            />
+                            <InputError class="mt-2" :message="therapyForm.errors.cases" />
+                        </section>
                         <hr class="my-4">
 
                         <div class="p-4 rounded bg-gray-200 shadow-sm">
@@ -526,6 +539,14 @@ function closeModal() {
             </PrimaryButton>
         </template>
     </Modal>
+
+    <AddPreferenceItemModal
+        :show="addingCase.open"
+        kind="cases"
+        :initial-name="addingCase.name"
+        @close="addingCase.open = false"
+        @added="addedCase"
+    />
 
     <Alert
         :show="alertData.show"

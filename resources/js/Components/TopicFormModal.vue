@@ -13,7 +13,7 @@ import useAlert from "@/Composables/useAlert";
 import Alert from "./Alert.vue";
 import PrimaryButton from "./PrimaryButton.vue";
 import SecondaryButton from "./SecondaryButton.vue";
-import SessionSection from "./SessionSection.vue";
+import PreferencePicker from "./PreferencePicker.vue";
 import { sendForm, VALIDATION_ALERT } from '@/Support/formSubmit';
 import { useForm } from '@inertiajs/vue3';
 
@@ -34,12 +34,6 @@ const props = defineProps({
     // edit: the topic being edited.
     topic: {
         default: null,
-    },
-    loadedSessions: {
-        default: []
-    },
-    loadedSessionsPage: {
-        default: 0
     },
 })
 
@@ -67,8 +61,8 @@ watch(() => props.show, () => {
 function fillFromTopic() {
     topicForm.name = props.topic.name
     topicForm.description = props.topic.description
-    topicForm.sessions = props.topic.sessions?.map((c) => c.id)
-    selectedSessions.value = props.topic.sessions
+    topicForm.sessions = props.topic.sessions?.map((c) => c.id) ?? []
+    selectedSessions.value = [...(props.topic.sessions ?? [])]
 }
 
 async function submit() {
@@ -157,19 +151,18 @@ function closeModal() {
                             </div>
                         </div>
 
-                        <div class="p-4 rounded bg-gray-200 shadow-sm my-4">
-                            <SessionSection
-                                :loaded-sessions="loadedSessions"
-                                :loaded-sessions-page="loadedSessionsPage"
-                                :selected-sessions="editing ? topic?.sessions : undefined"
-                                :therapy="therapy"
-                                @on-data="(data) => {
-                                    if (data) selectedSessions = [...data]
-                                }"
+                        <!-- SCRUM-508: the therapy's sessions this topic is about. -->
+                        <section class="p-4 rounded bg-gray-200 shadow-sm my-4" :aria-labelledby="fieldId('sessions')">
+                            <h3 :id="fieldId('sessions')" class="text-base font-semibold text-gray-800">Sessions</h3>
+                            <p class="mt-1 mb-3 text-sm text-gray-600">Choose the therapy's sessions this topic is about.</p>
+                            <PreferencePicker
+                                v-if="show"
+                                v-model="selectedSessions"
+                                kind="sessions"
+                                :lookup-params="{ therapyId: therapy?.id }"
                             />
-
                             <InputError class="mt-2" :message="topicForm.errors.sessions" />
-                        </div>
+                        </section>
                     </div>
                 </form>
             </div>

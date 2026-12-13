@@ -1751,6 +1751,17 @@ class DatabaseSeeder extends Seeder
             'status' => 'in_session',
         ]);
 
+        // SCRUM-508: two cases and two topics, so the session form's case picker (it picks from the therapy's cases)
+        // and its topic picker, and the topic form's session picker, have something to show.
+        $therapy->cases()->attach(TherapyCase::query()->orderBy('id')->limit(2)->pluck('id'));
+        foreach (['Chat Demo Topic: Sleep', 'Chat Demo Topic: Work stress'] as $topicName) {
+            $therapy->topics()->create([
+                'name' => $topicName,
+                'description' => 'Seeded topic for trying the session and topic forms\' pickers.',
+                'counsellor_id' => $counsellor->id,
+            ]);
+        }
+
         // Group therapy with a live "in session" session, for testing the group therapy chat
         // page (log in as maria_garcia or sarah_johnson and visit /group-therapies/{id}/chat).
         $groupTherapy = $client->addedGroupTherapies()->create([

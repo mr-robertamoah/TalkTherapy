@@ -1,21 +1,15 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import TextInput from '@/Components/TextInput.vue';
-import Modal from '@/Components/Modal.vue';
 import { Head, useForm, usePage } from '@inertiajs/vue3';
-import { computed, ref, watch } from 'vue';
-import InputError from '@/Components/InputError.vue';
-import InputLabel from '@/Components/InputLabel.vue';
+import { computed, ref } from 'vue';
 import Alert from '@/Components/Alert.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
-import SecondaryButton from '@/Components/SecondaryButton.vue';
-import TextBox from '@/Components/TextBox.vue';
 import useAlert from '@/Composables/useAlert';
-import useErrorHandler from '@/Composables/useErrorHandler';
 import Checkbox from '@/Components/Checkbox.vue';
 import StyledLink from '@/Components/StyledLink.vue';
 import HelpButton from '@/Components/HelpButton.vue';
 import PreferencePicker from '@/Components/PreferencePicker.vue';
+import AddPreferenceItemModal from '@/Components/AddPreferenceItemModal.vue';
 import PreferenceMatchMark from '@/Components/PreferenceMatchMark.vue';
 import useGuidedTours from '@/Composables/useGuidedTours';
 
@@ -30,17 +24,14 @@ const MAX_PER_KIND = 20
 
 const KINDS = {
     cases: {
-        singular: 'case', route: 'cases.get', createRoute: 'therapy-cases.create', response: 'case', detail: 'description',
         title: 'Cases',
         about: 'The cases you choose help us show you public therapies about them first, and counsellors who handle them.',
     },
     languages: {
-        singular: 'language', route: 'languages.get', createRoute: 'languages.create', response: 'language', detail: 'about',
         title: 'Languages',
         about: 'The languages you choose help us show you therapies and counsellors you can talk with first.',
     },
     religions: {
-        singular: 'religion', route: 'religions.get', createRoute: 'religions.create', response: 'religion', detail: 'about',
         title: 'Religions',
         about: 'Some people find it easier to talk with someone who shares their faith. You can skip this if it doesn\'t matter to you.',
     },
@@ -49,7 +40,6 @@ const KINDS = {
 const { PAGES } = useGuidedTours()
 const page = usePage()
 const { alertData, clearAlertData, setAlertData } = useAlert()
-const { setErrorData, clearError } = useErrorHandler()
 
 const form = useForm({
     selectedCases: [],
@@ -95,48 +85,23 @@ function submitPreferences() {
     })
 }
 
-// Adding a case, language or religion that isn't listed.
+// Adding a case, language or religion that isn't listed (SCRUM-508: the shared AddPreferenceItemModal).
 // Function refs: a ref object inside v-for would be filled with an array.
 const pickers = {}
-const adding = ref({ kind: '', name: '', detail: '', saving: false })
-const addErrors = ref({ name: '', detail: '' })
-
-watch(() => adding.value.name, () => {
-    if (adding.value.name?.length && addErrors.value.name?.length) clearError(addErrors, 'name')
-})
+// The kind stays put on close, so the dialog's title doesn't change while it fades out.
+const adding = ref({ open: false, kind: 'cases', name: '' })
 
 function startAdding(kind, name) {
-    addErrors.value = { name: '', detail: '' }
-    adding.value = { kind, name, detail: '', saving: false }
+    adding.value = { open: true, kind, name }
 }
 
 function closeAdding() {
-    adding.value = { kind: '', name: '', detail: '', saving: false }
+    adding.value.open = false
 }
 
-async function saveNew() {
-    const kind = KINDS[adding.value.kind]
-    adding.value.saving = true
-
-    await axios.post(route(kind.createRoute), { name: adding.value.name, [kind.detail]: adding.value.detail })
-        .then((res) => {
-            pickers[adding.value.kind]?.added(res.data[kind.response])
-            closeAdding()
-        })
-        .catch((err) => {
-            if (err.response?.status == 422) {
-                const errors = err.response.data.errors
-                if (errors) {
-                    setErrorData(addErrors, { name: errors.name, detail: errors[kind.detail] }, ['name', 'detail'])
-                    return
-                }
-                // A refusal (e.g. not allowed to add one) comes with only a message.
-                setAlertData({ message: err.response.data.message ?? 'That couldn\'t be added.', type: 'failed', show: true })
-                return
-            }
-            setAlertData({ message: 'Something unfortunate happened. Please try again later.', type: 'failed', show: true })
-        })
-        .finally(() => { adding.value.saving = false })
+function addedNew(item) {
+    pickers[adding.value.kind]?.added(item)
+    closeAdding()
 }
 
 const card = 'bg-white overflow-hidden border border-gray-100 shadow-sm sm:rounded-lg p-6 text-gray-900'
@@ -214,10 +179,9 @@ const card = 'bg-white overflow-hidden border border-gray-100 shadow-sm sm:round
                         <PreferencePicker
                             :ref="(el) => { pickers[key] = el }"
                             v-model="selected[key]"
-                            :lookup-route="kind.route"
-                            :singular="kind.singular"
-                            :plural="key"
+                            :kind="key"
                             :max="MAX_PER_KIND"
+                            can-add
                             @add="(name) => startAdding(key, name)"
                         />
                     </section>
@@ -238,26 +202,11 @@ const card = 'bg-white overflow-hidden border border-gray-100 shadow-sm sm:round
         </div>
     </AuthenticatedLayout>
 
-    <Modal :show="!!adding.kind" size="sm" :title="adding.kind ? `Add a ${KINDS[adding.kind].singular}` : ''" @close="closeAdding">
-        <form v-if="adding.kind" class="p-6" @submit.prevent="saveNew">
-            <p class="text-sm text-gray-600">It's added to the list for everyone, and chosen for you.</p>
-
-            <div class="mt-4">
-                <InputLabel for="preference-new-name" value="Name" />
-                <TextInput id="preference-new-name" v-model="adding.name" type="text" class="mt-1 block w-full" required autofocus />
-                <InputError class="mt-2" :message="addErrors.name" />
-            </div>
-
-            <div class="mt-4">
-                <InputLabel for="preference-new-detail" :value="KINDS[adding.kind].detail === 'description' ? 'Description (optional)' : 'About (optional)'" />
-                <TextBox id="preference-new-detail" v-model="adding.detail" class="mt-1 block w-full" />
-                <InputError class="mt-2" :message="addErrors.detail" />
-            </div>
-
-            <div class="mt-6 flex justify-end gap-2">
-                <SecondaryButton type="button" :disabled="adding.saving" @click="closeAdding">Cancel</SecondaryButton>
-                <PrimaryButton :disabled="adding.saving">{{ adding.saving ? 'Adding…' : 'Add' }}</PrimaryButton>
-            </div>
-        </form>
-    </Modal>
+    <AddPreferenceItemModal
+        :show="adding.open"
+        :kind="adding.kind"
+        :initial-name="adding.name"
+        @close="closeAdding"
+        @added="addedNew"
+    />
 </template>

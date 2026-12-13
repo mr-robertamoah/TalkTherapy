@@ -58,6 +58,8 @@ const props = defineProps({
     counsellorCreationStep: {
         type: Number,
     },
+    // Still sent by the server (CounsellorService), no longer read: since SCRUM-508 the edit dialogs' pickers fetch
+    // their own first page. Declared so they don't fall through as attributes.
     loadedCases: {
         default: []
     },
@@ -1138,7 +1140,6 @@ function closeModal() {
     <UpdateCounsellorInformation
         :counsellor="counsellor"
         :show="modalData.show && modalData.type == 'update main'"
-        :professions="loadedProfessions?.data ?? []"
         @close-modal="() => {
             closeModal()
         }"
@@ -1147,9 +1148,6 @@ function closeModal() {
     <UpdateCounsellorPreferences
         :counsellor="counsellor"
         :show="modalData.show && modalData.type == 'update preferences'"
-        :cases="loadedCases?.data ?? []"
-        :languages="loadedLanguages?.data ?? []"
-        :religions="loadedReligions?.data ?? []"
         @close-modal="() => {
             closeModal()
         }"

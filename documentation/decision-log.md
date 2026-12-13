@@ -17913,3 +17913,49 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Translations**: the fully worded organisation files are added to the raw-text lint's ENFORCED list. Older files
   only touched lightly (UpdateOrganizationForm, AdminsSection, MyAffiliationsSection) stay English, unimported, as
   before.
+
+## SCRUM-508 -- one picker for attaching cases, languages, religions, professions, topics and sessions (2026-12-13)
+
+- **One component, configured by `kind`.** `PreferencePicker` takes `kind` (cases | languages | religions |
+  professions | topics | sessions). The kind picks the words (`ui.picker.kinds.*`, with literal `t()` keys because
+  the key check forbids dynamic ones) and the default lookup route (`Support/preferencePicker.js`). Two more props
+  cover the other uses: `lookupParams` (a therapy's topics and sessions need `{ therapyId }`, the same endpoints and
+  params as the old TopicSection/SessionSection), and `options` (a fixed list searched locally, for a session's cases,
+  which come from its therapy's).
+- **Max follows the server.** It stays 20 on the Preferences page (`PreferenceRanking::MAX_PER_KIND`). Therapy cases,
+  counsellor cases/languages/religions, session cases/topics and topic sessions have no server limit, so the picker
+  has none there and shows "N chosen". The profession is a single `professionId`, so its max is 1, and choosing
+  another replaces it rather than being blocked.
+- **"Add a ..." is one dialog** (`AddPreferenceItemModal`), replacing the four Create*Modal copies. It posts the kind's
+  detail field (`description` for cases and professions, `about` for languages and religions). `addedbyType`/`addedbyId`
+  are sent only from the counsellor's dialogs (as that Counsellor, as before). The therapy forms used to send
+  `User` + the signed-in user's id, which is exactly the server's default, so they now send nothing. A refusal shows
+  inside the dialog. `canAdd` now defaults to false, so a picker offers adding only where its caller asks for it
+  (never for topics or sessions).
+- **Backend change, kept small: an empty list clears a counsellor's preferences.** `UpdateCounsellorAction` ignored an
+  empty `selectedCases`/`selectedLanguages`/`selectedReligions`, so the new "Remove" on a counsellor's last language
+  saved nothing. It now syncs any list that's sent (`! is_null`). The preferences dialog always sends all three. The
+  other counsellor dialogs never send these keys, so they're unaffected. Pest:
+  `CounsellorPreferencesUpdateTest`, including someone else trying it.
+- **Not changed: clearing a profession.** `professionId` null still means "unchanged". The contact, images and pricing
+  dialogs post to the same route without it, so it can't mean "clear". Removing your profession and saving keeps the
+  saved one. That's said in a code comment, and the button stays disabled for that change alone.
+- **Counsellor dialogs' "changed" logic was inverted** (it enabled Update when the lists were the same). It now
+  compares ids with `sameIds`. The "nothing to update" alert is replaced by the disabled button. A server refusal
+  (`errors.alert`) now shows in the dialog. Before, nothing showed it.
+- **Pickers load only when their dialog opens** (`v-if="show"`). Each session/topic badge mounts its own edit form, so
+  loading on mount would have fired one lookup per badge. The `loadedTopics`/`loadedSessions` preload props, which
+  were threaded TherapyComponent → TherapyFilterItem → badges → forms, were removed because nothing reads them. The
+  counsellor page's `loadedCases`/`loadedLanguages`/`loadedReligions`/`loadedProfessions` are still sent by
+  `CounsellorService` and still declared on the page, but no longer passed down. Dropping them server-side is a small
+  follow-up, left out to keep backend changes to the one above.
+- **No topic picker on a group session's form.** Topics are 1:1-only (SCRUM-379). An edit isn't told the therapy type,
+  so `SessionFormModal` treats a therapy with `maxUsers` (only the group resources have it), a `forType` of group, or
+  `therapyType` 'group' as a group.
+- **Read-only views** (`TopicModal`, `SessionModal`) already showed attached items as plain cards. They only lost a
+  dead `PreferenceItem` import and were otherwise left alone.
+- **Out of scope, noted:** `DiscussionFormModal`'s single-session choice (SessionBadge cards in a sideways-scrolling
+  row) is a different control (one session, not a set) and wasn't part of this request. It's a candidate for the
+  same treatment later.
+- **Seed:** "Chat Demo Individual Therapy" gets two cases and two topics, so the session and topic forms' pickers can be
+  tried without setup.

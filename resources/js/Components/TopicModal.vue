@@ -43,7 +43,6 @@
 import Modal from './Modal.vue';
 import Card from './Card.vue';
 import NameAndValue from './NameAndValue.vue';
-import PreferenceItem from './PreferenceItem.vue';
 
 const emits = defineEmits(['close'])
 
