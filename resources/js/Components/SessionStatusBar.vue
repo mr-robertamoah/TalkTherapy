@@ -151,7 +151,7 @@ const root = ref(null)
             class="rounded-lg border border-gray-200 border-l-4 bg-white p-3 shadow-sm sm:p-4"
             :class="EDGE[phase.phase]"
         >
-            <div class="flex items-start gap-3">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-start">
                 <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-2">
                         <span
@@ -195,7 +195,7 @@ const root = ref(null)
                     </div>
                 </div>
 
-                <div class="flex shrink-0 items-center gap-1">
+                <div class="flex items-center justify-end gap-1 sm:shrink-0">
                     <PrimaryButton v-if="primary" type="button" :busy="primaryBusy" @click="emit('action', primary.key)">{{ primary.label }}</PrimaryButton>
 
                     <ActionMenu
