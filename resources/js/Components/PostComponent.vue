@@ -153,7 +153,7 @@
 
     <MiniModal
         :show="modalData.show && ['delete', 'share'].includes(modalData.type)"
-        title="Delete Post"
+        :title="modalData.type == 'share' ? 'Copy link' : 'Delete post'"
         @close="closeModal"
     >
         <div v-if="modalData.type == 'delete'">
@@ -170,12 +170,6 @@
             </div>
         </div>
         <div v-if="modalData.type == 'share'">
-            <div class="text-gray-600 text-center font-bold tracking-wide">
-                Copy Link
-            </div>
-
-            <hr class="my-2">
-
             <div class="relative">
                 <div class="flex justify-end my-2">
                     <CopyIcon

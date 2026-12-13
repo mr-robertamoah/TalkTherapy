@@ -17367,6 +17367,25 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   - Subjects load `withTrashed`, so a payment for a therapy, session or group deleted since keeps its label.
   - Dates are strict `Y-m-d` within 2000-2100. "tomorrow", "2026-02-30" and "+9000 years" are refused with a 422.
 
+## SCRUM-510 / SCRUM-512 -- one Modal, button variants, accessible alerts, the Requests badge (2026-12-13)
+
+- **The Requests badge's count is its own JSON route, not an Inertia prop.** `GET /api/requests/pending-count`
+  (`requests.pending_count`) is fetched by `AuthenticatedLayout` once a page is up, and again (debounced) when the
+  list may have changed. This follows the admin badges (SCRUM-387/410): no page waits on a count, and a partial
+  reload never reruns a page's controller for it. It counts only the pending requests waiting on the person's
+  answer, not the whole Pending tab (which also lists the ones they sent).
+- **MiniModal is kept as a thin alias** of `Modal` (padded body, `size="sm"` unless one is given) rather than deleted.
+  Its ~45 call sites stay small; new code should use `<Modal size="sm" padded>`. Modal's legacy `maxWidth`,
+  `labelledby`, `label` and `classes` were dropped once no caller used them; every dialog now passes `title` (or the
+  `#title` slot).
+- **Error alerts stay until dismissed** (role="alert"); success/info alerts are polite statuses that still hide
+  themselves. Alerts share one stack so lingering errors sit one under another, and an Alert's box is marked
+  `data-trap-include` so a keyboard user can reach its close button while a dialog holds focus.
+- **dobChange visibility comes only through live guardianship** (security review). `RequestService::visibleTo()` no
+  longer lists a dobChange through its `to`: a guardian removed after it was sent kept seeing a minor's date of
+  birth. A ward's guardians see it through the live ward branch, administrators through their own queue (no-guardian
+  requests), and the ward through `from`.
+
 ## SCRUM-511 (UI-2) -- one page background, shared Card and PageSection, phone gutter (2026-12-13)
 
 - **The page background stays `bg-stone-100`**, the one `AuthenticatedLayout` already paints (the ticket allowed

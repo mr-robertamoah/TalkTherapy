@@ -1,3 +1,17 @@
+<script>
+// SCRUM-512 (review): every Alert on the page shares one stack, so errors left up until dismissed sit one under another
+// instead of on top of each other. Made once, when this module first loads.
+const STACK_ID = 'alert-stack'
+
+if (typeof document !== 'undefined' && !document.getElementById(STACK_ID)) {
+    const stack = document.createElement('div')
+    stack.id = STACK_ID
+    // SCRUM-201: it only positions the messages; clicks go through to the navbar under it.
+    stack.className = 'fixed inset-x-0 top-0 mt-12 z-[1000] flex flex-col items-center p-4 pointer-events-none'
+    document.body.appendChild(stack)
+}
+</script>
+
 <script setup>
 import { computed, onBeforeUnmount, watch } from 'vue';
 import { t } from '@/Support/i18n';
@@ -55,10 +69,9 @@ function clickedClose() {
 </script>
 
 <template>
-    <Teleport to="body">
-        <!-- SCRUM-201: the full-width wrapper only positions the message; it lets clicks through to
-             the navbar under it. Only the message box itself takes clicks. -->
-        <div class="w-full mt-12 fixed top-0 z-[1000] flex flex-col items-center p-4 pointer-events-none">
+    <Teleport to="#alert-stack">
+        <!-- Only the message box itself takes clicks. -->
+        <div class="w-full flex flex-col items-center">
             <div
                 v-for="region in REGIONS"
                 :key="region.role"
@@ -75,7 +88,8 @@ function clickedClose() {
                 >
                     <div
                         v-if="show && isError === region.error"
-                        class="pointer-events-auto relative flex items-center w-full max-w-[calc(100vw-2rem)] sm:w-[80%] md:w-[60%] min-h-[50px] rounded-lg py-2 ps-4 pe-12 text-sm text-white shadow-lg"
+                        data-trap-include
+                        class="mb-2 pointer-events-auto relative flex items-center w-full max-w-[calc(100vw-2rem)] sm:w-[80%] md:w-[60%] min-h-[50px] rounded-lg py-2 ps-4 pe-12 text-sm text-white shadow-lg"
                         :class="boxClasses"
                     >
                         <div class="flex-1 text-center break-words" @click.self="() => emits('clicked', clickedData)">{{ message }}</div>

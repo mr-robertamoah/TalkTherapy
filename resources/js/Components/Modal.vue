@@ -12,15 +12,10 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
-    // sm (confirmations) | md | lg | xl. Wins over maxWidth.
+    // sm (confirmations: a card on phones) | md | lg | xl (the screen on phones).
     size: {
         type: String,
-        default: '',
-    },
-    // Legacy width (sm | md | lg | xl | 2xl), used when no size is given.
-    maxWidth: {
-        type: String,
-        default: '2xl',
+        default: 'lg',
     },
     closeable: {
         type: Boolean,
@@ -40,20 +35,6 @@ const props = defineProps({
     padded: {
         type: Boolean,
         default: false,
-    },
-    // SCRUM-392: an accessible name without the header -- the id of a heading inside, or a label. Prefer title.
-    labelledby: {
-        type: String,
-        default: '',
-    },
-    label: {
-        type: String,
-        default: '',
-    },
-    // Panel surface.
-    classes: {
-        type: String,
-        default: 'shadow-xl bg-white',
     },
 });
 
@@ -90,23 +71,20 @@ onUnmounted(() => {
 
 if (import.meta.env.DEV) {
     watch(() => props.show, (open) => {
-        if (open && !hasHeader.value && !props.labelledby && !props.label) {
-            console.warn('[Modal] A dialog opened with no accessible name -- pass a title (or labelledby/label).');
+        if (open && !hasHeader.value) {
+            console.warn('[Modal] A dialog opened with no accessible name -- pass a title (or use the #title slot).');
         }
     }, { immediate: true });
 }
-
-const LEGACY_SIZES = { sm: 'sm', md: 'sm', lg: 'md', xl: 'lg', '2xl': 'lg' };
-const resolvedSize = computed(() => props.size || LEGACY_SIZES[props.maxWidth] || 'lg');
 
 const widthClass = computed(() => ({
     sm: 'sm:max-w-md',
     md: 'sm:max-w-lg',
     lg: 'sm:max-w-2xl',
     xl: 'sm:max-w-4xl',
-}[resolvedSize.value] ?? 'sm:max-w-2xl'));
+}[props.size] ?? 'sm:max-w-2xl'));
 
-const card = computed(() => resolvedSize.value === 'sm');
+const card = computed(() => props.size === 'sm');
 </script>
 
 <template>
@@ -140,14 +118,13 @@ const card = computed(() => resolvedSize.value === 'sm');
                 >
                     <div
                         v-show="show"
-                        class="relative flex flex-col w-full min-w-0 overflow-hidden transform transition-all focus:outline-none sm:h-auto sm:max-h-[calc(100dvh-3rem)] sm:rounded-lg"
-                        :class="[widthClass, classes, card ? 'max-h-full rounded-lg' : 'h-full']"
+                        class="relative flex flex-col w-full min-w-0 overflow-hidden bg-white shadow-xl transform transition-all focus:outline-none sm:h-auto sm:max-h-[calc(100dvh-3rem)] sm:rounded-lg"
+                        :class="[widthClass, card ? 'max-h-full rounded-lg' : 'h-full']"
                         ref="dialog"
                         tabindex="-1"
                         role="dialog"
                         aria-modal="true"
-                        :aria-labelledby="labelledby || (hasHeader ? titleId : undefined)"
-                        :aria-label="labelledby || hasHeader ? undefined : (label || undefined)"
+                        :aria-labelledby="hasHeader ? titleId : undefined"
                     >
                         <template v-if="show">
                             <div
@@ -160,6 +137,7 @@ const card = computed(() => resolvedSize.value === 'sm');
                                 <button
                                     v-if="closeable && closeButton"
                                     type="button"
+                                    data-initial-focus-skip
                                     class="-me-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                                     :aria-label="t('ui.close')"
                                     @click="close"

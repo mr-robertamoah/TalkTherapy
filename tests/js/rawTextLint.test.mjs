@@ -155,6 +155,7 @@ export const ENFORCED = [
     // SCRUM-512: the shared button base and the warning variant (text-free).
     'resources/js/Components/BaseButton.vue',
     'resources/js/Components/WarningButton.vue',
+    'resources/js/Components/NavCountBadge.vue',
 ]
 
 export function rawText(vueSource) {

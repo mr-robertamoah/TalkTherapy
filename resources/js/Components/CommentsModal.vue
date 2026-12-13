@@ -158,7 +158,7 @@ function updatePage(res) {
                         <TextBox
                             id="name"
                             type="text"
-                            rows="3"
+                            rows="2"
                             class="mt-1 block w-full"
                             v-model="content"
                             placeholder="add your comment"
