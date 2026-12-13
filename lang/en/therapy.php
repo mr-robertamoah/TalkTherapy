@@ -71,6 +71,8 @@ return [
         'ready' => 'Ready to start · :time left',
         'live' => 'Live · :time left',
         'over' => 'Running :time over',
+        // Past its end and nobody ever started it (the scheduler fails it later).
+        'missed' => 'Not started · ended :time ago',
         // Who else is on the therapy's page or chat right now. :name is as the server sends it -- an anonymous
         // person's is already the masked label.
         'online_one' => ':name is online',
@@ -87,6 +89,12 @@ return [
             'start' => 'Start session for you',
             'end' => 'End session for you',
             'abandon' => 'Abandon session',
+        ],
+        // Ending is asked first (review S1): once the other person has ended it too, it is held -- billed, and final.
+        'confirm_end' => [
+            'title' => 'End this session for you?',
+            'message' => "If the other person has already ended it, this finalises the session as held: it's billed and can't be undone. Otherwise they're asked to confirm.",
+            'confirm' => 'end session for you',
         ],
     ],
 ];

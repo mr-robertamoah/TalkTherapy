@@ -1,19 +1,25 @@
 <script setup>
 // SCRUM-514: the always-visible bar for a therapy's active session (or a counsellor's active discussion) -- under the
 // therapy's title and at the top of its chat. A white card with a coloured left edge: where the session is in its
-// time ("Starts in 12 min", "Live · 18 min left", "Running 5 min over"), its name, who else is online, one main action
-// and a "⋯" menu for the rest. It holds no session state of its own: the page passes the session and its handlers
-// (useTherapyState, the page's start/end/abandon functions) and answers the `primary` and `action` events.
+// time ("Starts in 12 min", "Live · 18 min left", "Running 5 min over", "Not started · ended 5 min ago"), its name, who
+// else is online, one main action and a "⋯" menu for the rest. It holds no session state of its own: the page passes
+// the session, its main action and menu (Support/sessionStatus.js sessionBarLayout) and answers the `action` event
+// with its own handlers.
 //
-// Phase and minutes come from Support/sessionStatus.js, the time words from Support/format.js (formatDuration); each
-// bar keeps its own clock, so a session's and a discussion's bars count independently.
+// Phase and minutes come from Support/sessionStatus.js, the time words from Support/format.js (formatDuration), against
+// the page's one wall clock (Composables/useNow.js) -- the same one the page's action gates read.
 //
 // On a phone it sticks to the top of the screen while the session is running (live or over its time) -- only when
 // `sticky`, and only as a direct child of a tall container (the page's own content), which is where the pages put it.
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+//
+// Not a <Card> (review N9): the bar needs a coloured left edge and tighter padding at 390px, and Card's own border and
+// padding classes can't reliably be overridden through `class` (which utility wins depends on Tailwind's stylesheet
+// order -- the frontend-design skill's StyledLink gotcha). Same look otherwise: white, gray-200 border, shadow-sm.
+import { computed, nextTick, onBeforeUnmount, onBeforeUpdate, ref, useId, watch } from 'vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import { t, tChoice } from '@/Support/i18n'
 import useFormat from '@/Composables/useFormat'
+import useNow from '@/Composables/useNow'
 import { isRunning, othersOnline, sessionPhase } from '@/Support/sessionStatus'
 
 const props = defineProps({
@@ -39,11 +45,12 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
-    // The main action's label (empty: none); clicking it emits `primary`.
-    primaryLabel: {
-        type: String,
-        default: '',
+    // The main action, { key, label } (null: none); clicking it emits `action` with its key.
+    primary: {
+        type: Object,
+        default: null,
     },
+    // An action is running: the main button shows busy and the menu's items do nothing.
     primaryBusy: {
         type: Boolean,
         default: false,
@@ -65,16 +72,10 @@ const props = defineProps({
     },
 })
 
-const emit = defineEmits(['primary', 'action'])
+const emit = defineEmits(['action'])
 
 const { formatDuration } = useFormat()
-
-// Each bar's own clock -- the minutes are worked out from the session's times on each tick, never counted down.
-const now = ref(Date.now())
-let clock = null
-onMounted(() => {
-    clock = setInterval(() => { now.value = Date.now() }, 15000)
-})
+const now = useNow()
 
 const phase = computed(() => sessionPhase(props.item ?? {}, now.value))
 const running = computed(() => isRunning(phase.value.phase))
@@ -87,6 +88,7 @@ const pillText = computed(() => {
         ready: t('therapy.status_bar.ready', { time }),
         live: t('therapy.status_bar.live', { time }),
         over: t('therapy.status_bar.over', { time }),
+        missed: t('therapy.status_bar.missed', { time }),
     }[phase.value.phase] ?? ''
 })
 
@@ -95,18 +97,21 @@ const EDGE = {
     ready: 'border-l-indigo-500',
     live: 'border-l-green-600',
     over: 'border-l-amber-500',
+    missed: 'border-l-gray-400',
 }
 const PILL = {
     upcoming: 'bg-gray-100 text-gray-800',
     ready: 'bg-indigo-50 text-indigo-800',
     live: 'bg-green-50 text-green-800',
     over: 'bg-amber-50 text-amber-900',
+    missed: 'bg-gray-100 text-gray-700',
 }
 const DOT = {
     upcoming: 'bg-gray-400',
     ready: 'bg-indigo-500',
     live: 'bg-green-600',
     over: 'bg-amber-500',
+    missed: 'bg-gray-400',
 }
 
 const kindLabel = computed(() => (props.kind === 'discussion' ? t('therapy.status_bar.discussion') : t('therapy.status_bar.session')))
@@ -130,15 +135,27 @@ const hasDetails = computed(() => props.actions.some((action) => action.key === 
 // The "⋯" menu (the WAI-ARIA menu button pattern): Enter, Space or Down opens it on its first item, Up on its last;
 // Up/Down/Home/End move; Escape closes it back onto the button; Tab or a click elsewhere just closes it.
 const menuId = useId()
+const buttonId = useId()
 const menuOpen = ref(false)
 const root = ref(null)
 const menuButton = ref(null)
-const menuItems = ref([])
+// Function refs (review N1), in the menu's order.
+let menuItems = []
+const setMenuItem = (index) => (el) => { if (el) menuItems[index] = el }
+onBeforeUpdate(() => { menuItems = [] })
 
 function focusItem(index) {
-    const items = menuItems.value
+    const items = menuItems.filter(Boolean)
     if (!items.length) return
     items[(index + items.length) % items.length]?.focus()
+}
+
+// The button, or -- when it went with the action chosen (review N4) -- the bar itself, so focus isn't lost.
+function focusMenuButton() {
+    nextTick(() => {
+        const target = menuButton.value?.isConnected ? menuButton.value : root.value
+        target?.focus()
+    })
 }
 
 function openMenu(at = 0) {
@@ -149,7 +166,7 @@ function openMenu(at = 0) {
 function closeMenu(returnFocus = true) {
     if (!menuOpen.value) return
     menuOpen.value = false
-    if (returnFocus) menuButton.value?.focus()
+    if (returnFocus) focusMenuButton()
 }
 
 function toggleMenu() {
@@ -168,12 +185,13 @@ function onButtonKeydown(event) {
 }
 
 function onMenuKeydown(event) {
-    const current = menuItems.value.indexOf(document.activeElement)
+    const items = menuItems.filter(Boolean)
+    const current = items.indexOf(document.activeElement)
     const moves = {
         ArrowDown: current + 1,
         ArrowUp: current - 1,
         Home: 0,
-        End: menuItems.value.length - 1,
+        End: items.length - 1,
     }
 
     if (event.key in moves) {
@@ -187,7 +205,9 @@ function onMenuKeydown(event) {
     }
 }
 
+// While an action runs, the items stay focusable but do nothing (review N3).
 function choose(action) {
+    if (props.primaryBusy) return
     closeMenu()
     emit('action', action.key)
 }
@@ -207,7 +227,6 @@ watch(() => props.actions.length, (length) => {
 })
 
 onBeforeUnmount(() => {
-    clearInterval(clock)
     document.removeEventListener('pointerdown', onPointerDown)
 })
 </script>
@@ -216,8 +235,9 @@ onBeforeUnmount(() => {
     <div
         v-if="phase.phase !== 'finished'"
         ref="root"
+        tabindex="-1"
         :class="sticky && running ? 'sticky top-0 z-20 bg-stone-100 sm:static sm:bg-transparent' : ''"
-        class="py-2"
+        class="py-2 focus:outline-none"
     >
         <section
             :aria-label="regionLabel"
@@ -269,10 +289,11 @@ onBeforeUnmount(() => {
                 </div>
 
                 <div class="flex shrink-0 items-center gap-1">
-                    <PrimaryButton v-if="primaryLabel" type="button" :busy="primaryBusy" @click="emit('primary')">{{ primaryLabel }}</PrimaryButton>
+                    <PrimaryButton v-if="primary" type="button" :busy="primaryBusy" @click="emit('action', primary.key)">{{ primary.label }}</PrimaryButton>
 
                     <div v-if="actions.length" class="relative">
                         <button
+                            :id="buttonId"
                             ref="menuButton"
                             type="button"
                             class="inline-flex h-11 w-11 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -292,17 +313,18 @@ onBeforeUnmount(() => {
                             v-if="menuOpen"
                             :id="menuId"
                             role="menu"
-                            :aria-label="menuLabel"
+                            :aria-labelledby="buttonId"
                             class="absolute right-0 top-full z-30 mt-1 min-w-[13rem] rounded-md border border-gray-200 bg-white py-1 shadow-lg"
                             @keydown="onMenuKeydown"
                         >
-                            <li v-for="action in actions" :key="action.key" role="none">
+                            <li v-for="(action, index) in actions" :key="action.key" role="none">
                                 <button
-                                    ref="menuItems"
+                                    :ref="setMenuItem(index)"
                                     type="button"
                                     role="menuitem"
                                     tabindex="-1"
-                                    class="block w-full px-4 py-3 text-left text-sm hover:bg-gray-50 focus:bg-gray-100 focus:outline-none"
+                                    :aria-disabled="primaryBusy ? 'true' : undefined"
+                                    class="block w-full px-4 py-3 text-left text-sm hover:bg-gray-50 focus:bg-gray-100 focus:outline-none aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
                                     :class="action.danger ? 'text-red-700' : 'text-gray-800'"
                                     @click="choose(action)"
                                 >{{ action.label }}</button>
