@@ -17,7 +17,7 @@ class GetOrganizationCounsellorsAction extends Action
             // counsellor.avatarFile: CounsellorMiniResource reads $counsellor->avatar, and unlike
             // the old nullable avatar_id belongsTo (which skipped the query entirely when null),
             // the tagged fileables MorphToMany always queries unless eager-loaded (SCRUM-182/TT-10.2).
-            ->with(['counsellor.user', 'counsellor.avatarFile', 'latestCompensation'])
+            ->with(['counsellor.user', 'counsellor.avatarFile', 'latestCompensation', 'pendingCompensationRequest'])
             ->latest()
             ->paginate(PaginationEnum::preferencesPagination->value);
     }

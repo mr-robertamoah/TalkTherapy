@@ -303,6 +303,10 @@ class DatabaseSeeder extends Seeder
         // SCRUM-530/534: the payment history pages -- payment_history_demo_client (paid, failed, refunded,
         // organisation-paid, ...) and payment_history_demo_guardian with a minor ward's payments.
         $this->call(PaymentHistoryDemoSeeder::class);
+
+        // SCRUM-519: "Lifecycle Demo Collective" (org_lifecycle_* accounts) -- propose a counsellor's terms, end a
+        // membership or an affiliation; org_lifecycle_outsider creates an organisation.
+        $this->call(OrganizationLifecycleDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:

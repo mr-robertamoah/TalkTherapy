@@ -66,6 +66,12 @@ function askRemove(admin) {
     }, () => remove(admin))
 }
 
+function closeInvite() {
+    if (inviting.value) return
+    showInviteModal.value = false
+    selectedUser.value = null
+}
+
 function applyAdmins(newAdmins) {
     admins.value = [...newAdmins]
 }
@@ -172,11 +178,11 @@ async function remove(admin) {
 
     <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
-    <Modal :show="showInviteModal" size="md" title="Add an Admin" @close="() => { showInviteModal = false; selectedUser = null }">
+    <Modal :show="showInviteModal" size="md" title="Add an Admin" :closeable="!inviting" @close="closeInvite">
         <div class="p-6">
             <FormLoader :show="inviting" text="adding admin" />
 
-            <form @submit.prevent="invite">
+            <form id="add-admin-form" @submit.prevent="invite">
                 <InputLabel for="user" value="User" />
                 <SearchSelect
                     id="user"
@@ -194,11 +200,13 @@ async function remove(admin) {
                         <option value="OWNER">Owner</option>
                     </select>
                 </div>
-
-                <div class="flex items-center justify-end mt-4">
-                    <PrimaryButton :disabled="inviting || !selectedUser">add admin</PrimaryButton>
-                </div>
             </form>
         </div>
+
+        <!-- SCRUM-520: Cancel beside the action. -->
+        <template #footer>
+            <SecondaryButton :disabled="inviting" @click="closeInvite">cancel</SecondaryButton>
+            <PrimaryButton form="add-admin-form" :busy="inviting" :disabled="!selectedUser">add admin</PrimaryButton>
+        </template>
     </Modal>
 </template>

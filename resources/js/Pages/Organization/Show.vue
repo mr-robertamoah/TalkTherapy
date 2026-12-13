@@ -13,6 +13,7 @@ import MembersSection from './Partials/MembersSection.vue';
 import RequestQueueSection from './Partials/RequestQueueSection.vue';
 import AdminsSection from './Partials/AdminsSection.vue';
 import SelfApplyLinkPanel from './Partials/SelfApplyLinkPanel.vue';
+import { t } from '@/Support/i18n';
 
 const props = defineProps({
     organization: {
@@ -46,7 +47,7 @@ const organization = computed(() => props.organization)
 const showEditModal = ref(false)
 
 function onOrganizationUpdated() {
-    setSuccessAlertData({ message: 'Organization profile updated.' })
+    setSuccessAlertData({ message: t('organizations.dashboard.updated') })
 }
 
 // The three section Partials each own an independent useAlert() instance (it's deliberately
@@ -59,7 +60,7 @@ function onChildAlert(alert) {
 </script>
 
 <template>
-    <Head title="Organization Dashboard" />
+    <Head :title="t('organizations.dashboard.title')" />
 
     <AuthenticatedLayout>
         <div class="pt-4 pb-12">
@@ -67,28 +68,33 @@ function onChildAlert(alert) {
                 <Card>
                     <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
                         <div class="flex items-center gap-4 min-w-0">
-                            <Avatar :size="64" :src="organization.logo ?? ''" :avatar-text="'logo'" :alt="`${organization.name} logo`" />
-                            <div class="text-2xl sm:text-3xl font-bold text-gray-900 min-w-0 break-words">{{ organization.name }}</div>
+                            <Avatar :size="64" :src="organization.logo ?? ''" :avatar-text="t('organizations.dashboard.logo')" :alt="t('organizations.dashboard.logo_of', { name: organization.name })" />
+                            <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 min-w-0 break-words">{{ organization.name }}</h1>
                         </div>
-                        <PrimaryButton @click="() => showEditModal = true">edit profile</PrimaryButton>
+                        <PrimaryButton class="shrink-0" @click="() => showEditModal = true">{{ t('organizations.dashboard.edit_profile') }}</PrimaryButton>
                     </div>
 
                     <div class="flex flex-wrap gap-2 mb-4">
                         <span class="text-xs font-semibold px-2 py-1 rounded-full" :class="organization.isVerified ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'">
-                            {{ organization.isVerified ? 'Verified' : 'Verification pending' }}
+                            {{ organization.isVerified ? t('organizations.verification.verified') : t('organizations.verification.pending') }}
                         </span>
-                        <span v-if="organization.isProvider" class="text-xs font-semibold px-2 py-1 rounded-full bg-blue-100 text-blue-700">Provider</span>
-                        <span v-if="organization.isConsumer" class="text-xs font-semibold px-2 py-1 rounded-full bg-purple-100 text-purple-700">Consumer</span>
+                        <span v-if="organization.isProvider" class="text-xs font-semibold px-2 py-1 rounded-full bg-blue-100 text-blue-700">{{ t('organizations.dashboard.provider') }}</span>
+                        <span v-if="organization.isConsumer" class="text-xs font-semibold px-2 py-1 rounded-full bg-purple-100 text-purple-700">{{ t('organizations.dashboard.consumer') }}</span>
                     </div>
 
+                    <!-- SCRUM-519: what "Verification pending" means -- what waits on it, and that the team does it. -->
+                    <p v-if="!organization.isVerified" class="mb-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                        {{ t('organizations.verification.pending_explained') }}
+                    </p>
+
                     <p v-if="organization.description" class="text-gray-700">{{ organization.description }}</p>
-                    <p v-else class="text-gray-500 italic">No description added yet.</p>
+                    <p v-else class="text-gray-500 italic">{{ t('organizations.dashboard.no_description') }}</p>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-6 text-sm text-gray-600">
-                        <div v-if="organization.legalName"><span class="font-semibold">Legal name:</span> {{ organization.legalName }}</div>
-                        <div v-if="organization.registrationNumber"><span class="font-semibold">Registration #:</span> {{ organization.registrationNumber }}</div>
-                        <div v-if="organization.email"><span class="font-semibold">Email:</span> {{ organization.email }}</div>
-                        <div v-if="organization.phone"><span class="font-semibold">Phone:</span> {{ organization.phone }}</div>
+                        <div v-if="organization.legalName"><span class="font-semibold">{{ t('organizations.dashboard.legal_name') }}</span> {{ organization.legalName }}</div>
+                        <div v-if="organization.registrationNumber"><span class="font-semibold">{{ t('organizations.dashboard.registration_number') }}</span> {{ organization.registrationNumber }}</div>
+                        <div v-if="organization.email"><span class="font-semibold">{{ t('organizations.dashboard.email') }}</span> {{ organization.email }}</div>
+                        <div v-if="organization.phone"><span class="font-semibold">{{ t('organizations.dashboard.phone') }}</span> {{ organization.phone }}</div>
                     </div>
                 </Card>
             </div>
@@ -99,6 +105,7 @@ function onChildAlert(alert) {
                     :initial-counsellors="counsellors"
                     @alert="onChildAlert"
                     @invited="() => $refs.requestQueueSection?.reload()"
+                    @proposed="() => $refs.requestQueueSection?.reload()"
                 />
             </div>
 
@@ -110,14 +117,14 @@ function onChildAlert(alert) {
                     :href="route('organizations.payment_instrument', { organizationId: organization.id })"
                     class="text-sm font-semibold text-blue-600 hover:underline"
                 >
-                    payment method
+                    {{ t('organizations.dashboard.payment_method') }}
                 </Link>
                 <Link
                     :href="route('organizations.reconciliation', { organizationId: organization.id })"
                     class="text-sm font-semibold text-blue-600 hover:underline"
                 >
-                    billing reconciliation
-                    <span v-if="organization.isBillingSuspended" class="ml-1 text-xs font-semibold px-2 py-1 rounded-full bg-red-100 text-red-700">suspended</span>
+                    {{ t('organizations.dashboard.reconciliation') }}
+                    <span v-if="organization.isBillingSuspended" class="ml-1 text-xs font-semibold px-2 py-1 rounded-full bg-red-100 text-red-700">{{ t('organizations.dashboard.suspended') }}</span>
                 </Link>
             </div>
 

@@ -170,6 +170,18 @@ export const ENFORCED = [
     // SCRUM-516: the one chat message box (therapy.composer.*) and the in-page "I need help now" (safety.help_now.*).
     'resources/js/Components/ChatComposer.vue',
     'resources/js/Components/HelpNow/HelpNowInlineButton.vue',
+
+    // SCRUM-519/520: the organisation pages' create form, counsellor and member lists, terms dialog, browse lists,
+    // dashboard header and reconciliation page (organizations.*), written translated.
+    'resources/js/Pages/Organization/Partials/CreateOrganizationForm.vue',
+    'resources/js/Pages/Organization/Partials/CounsellorsSection.vue',
+    'resources/js/Pages/Organization/Partials/MembersSection.vue',
+    'resources/js/Pages/Organization/Partials/BrowseOrganizationsSection.vue',
+    'resources/js/Pages/Organization/Partials/MyAdministeredOrganizationsSection.vue',
+    'resources/js/Components/CompensationCounterOfferModal.vue',
+    'resources/js/Pages/Organization/Reconciliation.vue',
+    'resources/js/Pages/Organization/Show.vue',
+    'resources/js/Pages/Organization/MyOrganizations.vue',
 ]
 
 export function rawText(vueSource) {

@@ -14,6 +14,7 @@ use App\Actions\Request\EnsureUserCanRespondToRequestAction;
 use App\DTOs\OrganizationCounsellorCompensationDTO;
 use App\DTOs\RequestResponseDTO;
 use App\Enums\RequestTypeEnum;
+use App\Exceptions\OrganizationException;
 use App\Exceptions\RequestNotFoundException;
 use App\Models\OrganizationCounsellor;
 use App\Models\Request;
@@ -30,6 +31,11 @@ class OrganizationCounsellorCompensationService extends Service
         EnsureOrganizationCounsellorExistsAction::new()->execute($dto);
 
         EnsureUserCanSetOrganizationCounsellorCompensationAction::new()->execute($dto);
+
+        // SCRUM-519: terms are proposed on a pending or active affiliation only -- an ended one could never accept them.
+        if ($dto->organizationCounsellor->isEnded()) {
+            throw new OrganizationException('This affiliation has ended. Invite the counsellor again to agree new terms.', 422);
+        }
 
         EnsureOrganizationCounsellorCompensationDataIsValidAction::new()->execute($dto);
 

@@ -3,8 +3,11 @@
 namespace App\Services;
 
 use App\Actions\Organization\CreateOrganizationAction;
+use App\Actions\Organization\EndOrganizationCounsellorAffiliationAction;
+use App\Actions\Organization\EndOrganizationMembershipAction;
 use App\Actions\Organization\EnsureCanRegisterOrganizationPaymentInstrumentAction;
 use App\Actions\Organization\EnsureOrganizationDataIsValidAction;
+use App\Actions\Organization\EnsureUserCanEndOrganizationAffiliationAction;
 use App\Actions\Organization\EnsureUserIsOrganizationAdminAction;
 use App\Actions\Organization\GetBillingSuspendedOrganizationsForAdminAction;
 use App\Actions\Organization\GetMyAdministeredOrganizationsAction;
@@ -24,13 +27,16 @@ use App\Actions\Organization\LiftOrganizationBillingSuspensionAction;
 use App\Actions\Organization\RetryOrganizationInvoiceSettlementAction;
 use App\Actions\Organization\RevokeOrganizationJoinLinkAction;
 use App\Actions\Organization\UpdateOrganizationAction;
+use App\DTOs\EndOrganizationAffiliationDTO;
 use App\DTOs\GetOrganizationDirectoryDTO;
 use App\DTOs\OrganizationDTO;
 use App\DTOs\OrganizationPaymentInstrumentDTO;
 use App\DTOs\PaymentHistoryDTO;
 use App\Models\Link;
 use App\Models\Organization;
+use App\Models\OrganizationCounsellor;
 use App\Models\OrganizationInvoice;
+use App\Models\OrganizationMember;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -198,5 +204,21 @@ class OrganizationService extends Service
     public function liftOrganizationBillingSuspension(?User $user, ?Organization $organization, ?string $reason = null): Organization
     {
         return LiftOrganizationBillingSuspensionAction::new()->execute($user, $organization, $reason);
+    }
+
+    // SCRUM-519: an owner or admin ends a membership / a counsellor's affiliation. The authorization reads the
+    // organisation from the row itself, never from the request.
+    public function endMembership(EndOrganizationAffiliationDTO $dto): OrganizationMember
+    {
+        EnsureUserCanEndOrganizationAffiliationAction::new()->execute($dto->user, $dto->organizationMember?->organization);
+
+        return EndOrganizationMembershipAction::new()->execute($dto);
+    }
+
+    public function endCounsellorAffiliation(EndOrganizationAffiliationDTO $dto): OrganizationCounsellor
+    {
+        EnsureUserCanEndOrganizationAffiliationAction::new()->execute($dto->user, $dto->organizationCounsellor?->organization);
+
+        return EndOrganizationCounsellorAffiliationAction::new()->execute($dto);
     }
 }

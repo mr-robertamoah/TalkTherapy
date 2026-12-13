@@ -17844,3 +17844,64 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   heading) stays.
 - `useAppLink().deleteLink` (toast on failure) was removed: LinkComponent was its only caller and now makes the request
   itself so the failure can stay in the dialog.
+
+## SCRUM-519 (UI-10) -- organisation dead ends: create, propose terms, end a membership or affiliation (2026-12-13)
+
+- **No Laravel Policy class**: the app has no `app/Policies`; authorization is Ensure* actions called from the service
+  (as every other organisation write). New `EnsureUserCanEndOrganizationAffiliationAction` (owners and admins -- the
+  ticket's "only org owners and admins"; plain admins included, like billing and terms). A missing id gets the same 403
+  as a forbidden one (SCRUM-170's no-enumeration rule), unlike the older billing-config route's 404.
+- **Nothing blocks ending** except it having already ended (422). Checked the side effects instead: every coverage
+  path (retainer cover, sponsored badge, org card charge) reads an ACTIVE membership/affiliation, so ending stops
+  future cover by itself; past charges, earnings and retainer invoice lines stay (the organisation used them). Ending
+  mid-therapy is the organisation's call; the person is told their therapies carry on and paid sessions become theirs.
+  A pending compensation negotiation is closed as inconsequential (as DeleteCounsellorAction does), since accepting it
+  would fail anyway. Proposing terms on an ended affiliation is now refused (422).
+- **Ending is recorded on the row** (`ended_at`, `ended_by_id`, `end_reason`; no FK on the admin id, as the SCRUM-513
+  lift columns), so the list can say when, and the reason survives in the notification center.
+- **Re-joining re-opens the same row** (the unique pair forbids a second): `CreateOrganizationMemberAction` makes an
+  ended membership active again (last billing still applies; guardians of a minor are told again, as on joining);
+  `CreateOrganizationCounsellorAffiliationAction` puts an ended affiliation back to PENDING, so new terms are agreed
+  first. Its old comment had left exactly this to "whichever ticket introduces the ended transition".
+- **Notifications are always sent** (not in a switchable category): they change who pays for someone's care. Database
+  + mail (with a verified email), as the other organisation notifications; no broadcast (none of them broadcast).
+- **The terms dialog is the existing CompensationCounterOfferModal**, taught to propose (`affiliation` prop) as well as
+  counter (`request`). It gained the negotiated-rate amount field: the server has always required it for a
+  NEGOTIATED_RATE basis, so that option could never be submitted before. Row state "awaiting the organisation" (a
+  counsellor's counter) points to Requests rather than offering a second proposal (one negotiation at a time).
+- **Create form scope**: the ticket's fields (name, provider/consumer, legal name, registration number); description,
+  email and phone stay in "edit profile". A page form now redirects to the new dashboard with a `successAlert`; a JSON
+  caller still gets the JSON.
+- **Counsellors and Members tables** moved to the AdminTable/AdminRow/AdminCell layout (stacked on phones) because the
+  new action buttons would otherwise overflow at 390px; their dialogs got Cancel. Strings of the files touched moved to
+  a new `lang/en/organizations.php` group.
+- **Seed**: a self-contained "Lifecycle Demo Collective" (`OrganizationLifecycleDemoSeeder`) rather than more rows on
+  "Org Demo Wellness Collective", so ending things in QA can't break the older organisation demos' documented states.
+
+## SCRUM-520 (UI-11) -- organisation pages on phones, a way out of billing suspension, readable statuses (2026-12-13)
+
+- **Gutters and the "edit profile" button were already fixed** by SCRUM-511 (every organisation page has `px-4`
+  below 640px; the button is in the header's flex row, not absolutely positioned). Checked at the cited lines and
+  kept; the button only gained `shrink-0`, and the organisation's name became the page's `h1`.
+- **No "Retry now" for organisations.** The only retry of a failed retainer invoice and the suspension lift are
+  platform-admin actions (SCRUM-245 / SCRUM-513), and the ticket says not to expose those. The banner instead links to
+  Payment Method and says the team retries and lifts once told (Contact Us). Nothing tells admins automatically when a
+  suspended organisation replaces its card -- worth a follow-up ticket (notify admins from
+  CaptureOrganizationPaymentInstrumentAction when the organisation is suspended), not built here.
+- **Statuses**: mapped in `Support/organizationStatus.js` to codes the pages word with literal `t()` calls (the i18n
+  key check forbids dynamic keys); an unexpected value reads "Unknown", never a raw enum. Payout `null` (no earning, or no payout
+  of it yet) reads "Not paid out yet", which holds either way. Billing modes are explained in the members list and, for the chosen mode, in the billing dialog.
+- **Reflow**: both Reconciliation tables reuse the admin area's AdminTable/AdminRow/AdminCell (the pattern the ticket
+  names) rather than a copy; an invoice's sessions are a full-width row under it, a list (not a nested table) so it
+  reads on a phone. The expand control is a `<button aria-expanded aria-controls>` with "show sessions (N)".
+- **Browse lists**: merged into one `BrowseOrganizationsSection` (`as="counsellor" | "member"`) -- they were near
+  copies, which is how both ended up titled "Browse Organizations". Search is server-side (`?search=` on
+  `organizations.index`, name only, `whereContains`, max 100) because the lists are paginated; typed with a 300ms delay,
+  only the latest answer shown. The member list still drops organisations with self-apply off client-side, as before.
+- **Titles**: "Organizations I Counsel With" (was a second "My Organizations"); "Find an Organization to Counsel With" /
+  "Find an Organization to Join as a Member".
+- **Dialogs**: Edit profile and Add an Admin got a footer with Cancel beside the action (the rest came with SCRUM-519);
+  none closes while saving.
+- **Translations**: the fully worded organisation files are added to the raw-text lint's ENFORCED list. Older files
+  only touched lightly (UpdateOrganizationForm, AdminsSection, MyAffiliationsSection) stay English, unimported, as
+  before.

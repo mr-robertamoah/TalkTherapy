@@ -71,3 +71,19 @@ test('a guest cannot browse the organization directory', function () {
 
     $response->assertUnauthorized();
 });
+
+// SCRUM-520: the browse lists' search.
+test('the directory can be searched by name, wildcards matched literally, with the role filters still applied', function () {
+    Organization::factory()->create(['name' => 'Harbour Wellbeing', 'is_provider' => true, 'is_consumer' => false, 'verified_at' => now()]);
+    Organization::factory()->create(['name' => 'Harbour Care', 'is_provider' => false, 'is_consumer' => true, 'verified_at' => now()]);
+    Organization::factory()->create(['name' => 'Mountain Minds', 'is_provider' => true, 'is_consumer' => false, 'verified_at' => now()]);
+    Organization::factory()->create(['name' => 'Harbour Hidden', 'is_provider' => true, 'verified_at' => null]);
+    $this->actingAs(User::factory()->create());
+
+    expect($this->getJson('/organizations?search=harbour')->assertOk()->json('data.*.name'))->toEqualCanonicalizing(['Harbour Wellbeing', 'Harbour Care'])
+        ->and($this->getJson('/organizations?isProvider=1&search=Harbour')->json('data.*.name'))->toBe(['Harbour Wellbeing'])
+        ->and($this->getJson('/organizations?search=%25')->json('data'))->toBe([])
+        ->and($this->getJson('/organizations?search=%20%20')->json('data'))->toHaveCount(3);
+
+    $this->getJson('/organizations?search='.str_repeat('a', 101))->assertStatus(422)->assertJsonValidationErrors('search');
+});
