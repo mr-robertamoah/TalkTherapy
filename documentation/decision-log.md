@@ -17332,3 +17332,37 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Effect.** Posts 003 and 004 grow from about 28 s to about 52 s. Rather than speed the text up again, future posts
   should cut words if they run long. 001 (already posted) is unchanged on TikTok; its file isn't edited.
 - **Calendar.** 003 wasn't posted on Tue 8 Dec; it moves to Thu 10 Dec so 004 keeps Fri 11 Dec and nothing later shifts.
+
+## SCRUM-529 -- payment history read layer, one view per role (2026-12-13)
+
+- **Backend only, no routes.** The ticket made a JSON endpoint optional. P2/P4/P5/P6 will each add the route their
+  page needs, so none are added now. That adds no unused authenticated surface.
+- **Client history is personal spending only.** It covers transactions for a Therapy, Session or GroupTherapy with
+  `organization_id` null. These are left out:
+  - payments an organisation made for the client, which are on the organisation's ledger;
+  - an org admin's retainer settlements and payment-method checks, which are also stored with the admin's `user_id`.
+
+  P2 may want a "paid by your organisation" line later. That needs its own decision on what the member sees, because
+  the amount reflects the organisation's terms.
+- **Guardians are included now, for minor wards only.** The viewer must be the subject, or an *active* guardian of
+  theirs (`User::isActiveGuardianOf`, the same rule as video consent) while the ward is a minor. A guardian of an
+  **adult** ward (the guardianship outlived the minority) is refused: this fails closed, after review. P6 (SCRUM-534)
+  can open it deliberately.
+- **Refunds on earning rows carry no amount.** A group or organisation charge pays several counsellors. Its refund
+  amount is the whole charge, which would reveal the other counsellors' shares. The earning's own `reversal` (its net
+  amount, plus when it was reversed) says what this counsellor lost. Payment and ledger rows show the refund amount.
+- **Refund `reason` is never exposed** on any row. It's client free text.
+- **Retainer earnings** are labelled by their invoice line's session date (the existing `sessionLabel` rule), not the
+  settlement transaction. The label rules moved to `App\Support\PaymentSubjectLabel`, and both org resources use it.
+- **Org ledger checks admin inside the action.** This is AC4. The action is now the only place the check happens; the
+  duplicate in `OrganizationService` was removed after review. The ledger's sort now adds `id desc` as a tie-break so paging is stable.
+  `OrganizationFinancedTransactionResource` extends the shared row, so its JSON gains `kind`, `refunds` and
+  `reversal`. Existing keys are unchanged.
+- **Filters refuse nonsense.** An unknown status, a bad currency, an unparseable date or `from` after `to` returns 422
+  instead of being silently ignored. `perPage` is capped at 50.
+- **`LoadTransactionSubjectsAction` loads the morphTo itself first.** `loadMorph()` only loads relations of an
+  already-loaded morphTo; the old org action got away with it through `with('for')`. The first cut of the shared
+  loader didn't, and the query-count tests caught it querying per row. They now pin this.
+- **Review fixes.**
+  - Subjects load `withTrashed`, so a payment for a therapy, session or group deleted since keeps its label.
+  - Dates are strict `Y-m-d` within 2000-2100. "tomorrow", "2026-02-30" and "+9000 years" are refused with a 422.
