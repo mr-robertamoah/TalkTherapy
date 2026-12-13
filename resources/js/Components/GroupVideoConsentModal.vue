@@ -8,7 +8,8 @@ import axios from 'axios'
 import MiniModal from '@/Components/MiniModal.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
-import DangerButton from '@/Components/DangerButton.vue'
+import ConfirmDialog from '@/Components/ConfirmDialog.vue'
+import useConfirm from '@/Composables/useConfirm'
 
 const props = defineProps({
     show: { type: Boolean, default: false },
@@ -20,14 +21,14 @@ const state = ref(null)
 const loading = ref(false)
 const busy = ref(false)
 const error = ref('')
-const confirmingWithdraw = ref(null)
+// SCRUM-538: withdrawing is asked on the shared confirmation (it was a second click); a refusal stays in it.
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 // Per ward: the level a new approval gives (watch and listen unless the guardian chooses otherwise).
 const levelFor = ref({})
 
 watch(() => props.show, (show) => {
     if (!show) return
     state.value = null
-    confirmingWithdraw.value = null
     levelFor.value = {}
     load()
 })
@@ -50,7 +51,7 @@ function act(request) {
     busy.value = true
     error.value = ''
     request
-        .then((res) => { state.value = res.data.data; confirmingWithdraw.value = null })
+        .then((res) => { state.value = res.data.data })
         .catch((err) => { error.value = err.response?.data?.message || 'That did not work. Please try again.' })
         .finally(() => { busy.value = false })
 }
@@ -58,7 +59,27 @@ function act(request) {
 const grant = (ward, scope) => act(axios.post(route('group.therapies.video_consent.grant', { groupTherapyId: props.groupTherapy.id }), { wardId: ward.id, scope, level: levelFor.value[ward.id] }))
 const changeLevel = (consent, level) => act(axios.patch(route('group.therapies.video_consent.level', { groupTherapyId: props.groupTherapy.id, consentId: consent.id }), { level }))
 const levelLabel = (consent) => consent.level === 'SPEAK' ? 'can speak when given the floor' : 'watch and listen only'
-const withdraw = (consent) => act(axios.delete(route('group.therapies.video_consent.revoke', { groupTherapyId: props.groupTherapy.id, consentId: consent.id })))
+
+function askWithdraw(ward, consent, scope) {
+    ask({
+        title: `Withdraw ${ward.name}'s video consent?`,
+        message: scope === 'group'
+            ? "From now on they can't join this group's video calls (unless a session has its own consent) until you approve again; it applies straight away."
+            : "From now on they can't join this session's video call until you approve again; it applies straight away.",
+        confirmLabel: 'withdraw consent',
+    }, async () => {
+        busy.value = true
+        error.value = ''
+        try {
+            const res = await axios.delete(route('group.therapies.video_consent.revoke', { groupTherapyId: props.groupTherapy.id, consentId: consent.id }))
+            state.value = res.data.data
+        } catch (err) {
+            return err.response?.data?.message || 'That did not work. Please try again.'
+        } finally {
+            busy.value = false
+        }
+    })
+}
 
 function formatDate(value) {
     return value ? new Date(value).toLocaleString() : ''
@@ -109,8 +130,7 @@ function formatDate(value) {
                             <SecondaryButton :disabled="busy" @click="changeLevel(ward.groupConsent, ward.groupConsent.level === 'SPEAK' ? 'WATCH' : 'SPEAK')">
                                 {{ ward.groupConsent.level === 'SPEAK' ? 'watch only' : 'allow speaking' }}
                             </SecondaryButton>
-                            <DangerButton v-if="confirmingWithdraw === ward.groupConsent.id" :disabled="busy" @click="withdraw(ward.groupConsent)">confirm withdraw</DangerButton>
-                            <SecondaryButton v-else :disabled="busy" @click="confirmingWithdraw = ward.groupConsent.id">withdraw</SecondaryButton>
+                            <SecondaryButton :disabled="busy" @click="askWithdraw(ward, ward.groupConsent, 'group')">withdraw</SecondaryButton>
                         </div>
                     </div>
 
@@ -128,8 +148,7 @@ function formatDate(value) {
                             <SecondaryButton :disabled="busy" @click="changeLevel(ward.sessionConsent, ward.sessionConsent.level === 'SPEAK' ? 'WATCH' : 'SPEAK')">
                                 {{ ward.sessionConsent.level === 'SPEAK' ? 'watch only' : 'allow speaking' }}
                             </SecondaryButton>
-                            <DangerButton v-if="confirmingWithdraw === ward.sessionConsent.id" :disabled="busy" @click="withdraw(ward.sessionConsent)">confirm withdraw</DangerButton>
-                            <SecondaryButton v-else :disabled="busy" @click="confirmingWithdraw = ward.sessionConsent.id">withdraw</SecondaryButton>
+                            <SecondaryButton :disabled="busy" @click="askWithdraw(ward, ward.sessionConsent, 'session')">withdraw</SecondaryButton>
                         </div>
                     </div>
                 </div>
@@ -142,4 +161,6 @@ function formatDate(value) {
             </div>
         </div>
     </MiniModal>
+
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 </template>

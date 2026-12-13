@@ -17,6 +17,25 @@ return [
         'reason_optional' => 'Reason (optional)',
         'reason_required' => 'Give a reason to continue.',
     ],
+    // SCRUM-538: the confirmations of the shared pieces that delete something -- a title, one sentence saying what is
+    // lost, and the confirm button's words.
+    'confirm_actions' => [
+        'delete_comment' => [
+            'title' => 'Delete this comment?',
+            'message' => "Your comment is removed from the post for everyone. You can't undo this.",
+            'confirm' => 'delete comment',
+        ],
+        'delete_post' => [
+            'title' => 'Delete this post?',
+            'message' => "The post, and any pictures or files in it, is removed for everyone. You can't undo this.",
+            'confirm' => 'delete post',
+        ],
+        'delete_link' => [
+            'title' => 'Delete this link?',
+            'message' => "The link stops working at once, so no one can use it any more. You can't undo this.",
+            'confirm' => 'delete link',
+        ],
+    ],
     'guided_tours' => [
         'start' => 'Start Guilded Tour on :page page',
         'title' => 'Guided Tours',

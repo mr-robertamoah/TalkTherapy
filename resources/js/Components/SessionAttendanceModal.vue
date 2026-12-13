@@ -73,32 +73,22 @@
                 <!-- SCRUM-445: the server checks the rest (nobody on the client side asked to start it). -->
                 <div v-if="canOfferNoShow" class="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-3">
                     <p class="text-sm text-gray-700">Everyone is marked absent. If nobody came, you can close this session as a no-show.</p>
-                    <DangerButton type="button" class="mt-2" :disabled="closing" @click="confirmingNoShow = true">close as a no-show</DangerButton>
+                    <DangerButton type="button" class="mt-2" :disabled="closing" @click="askNoShow">close as a no-show</DangerButton>
                 </div>
             </template>
         </div>
 
-        <MiniModal :show="confirmingNoShow" title="Close as a no-show?" @close="confirmingNoShow = false">
-            <div class="relative">
-                <FormLoader class="mx-auto" :danger="true" :show="closing" text="closing the session" />
-                <p class="mb-3 text-sm text-gray-700">
-                    This marks "{{ session?.name }}" as failed: it did not take place, and nobody is charged for it.
-                    You can't undo this, and its attendance can't be changed afterwards.
-                </p>
-                <div class="flex justify-end gap-2">
-                    <SecondaryButton type="button" :disabled="closing" @click="confirmingNoShow = false">cancel</SecondaryButton>
-                    <DangerButton type="button" :disabled="closing" @click="closeAsNoShow">close as a no-show</DangerButton>
-                </div>
-            </div>
-        </MiniModal>
+        <!-- SCRUM-538: on the shared confirmation; a refusal stays in it. -->
+        <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
     </Modal>
 </template>
 
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue';
 import Modal from './Modal.vue';
-import MiniModal from './MiniModal.vue';
 import FormLoader from './FormLoader.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
+import useConfirm from '@/Composables/useConfirm';
 import PrimaryButton from './PrimaryButton.vue';
 import SecondaryButton from './SecondaryButton.vue';
 import DangerButton from './DangerButton.vue';
@@ -131,7 +121,7 @@ const marks = ref({})
 const loading = ref(false)
 const saving = ref(false)
 const closing = ref(false)
-const confirmingNoShow = ref(false)
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 const error = ref('')
 const success = ref('')
 // The status after a no-show close here, before the parent's copy of the session catches up.
@@ -146,7 +136,7 @@ watch([() => props.show, () => props.session?.id], ([show]) => {
     error.value = ''
     success.value = ''
     closedStatus.value = null
-    confirmingNoShow.value = false
+    cancel()
     load()
 }, { immediate: true })
 
@@ -208,27 +198,35 @@ async function save() {
         .finally(() => { saving.value = false })
 }
 
+function askNoShow() {
+    ask({
+        title: 'Close as a no-show?',
+        message: `This marks "${props.session?.name}" as failed: it did not take place, and nobody is charged for it. You can't undo this, and its attendance can't be changed afterwards.`,
+        confirmLabel: 'close as a no-show',
+    }, closeAsNoShow)
+}
+
+// From its dialog: a refusal is returned for the dialog to show.
 async function closeAsNoShow() {
-    if (closing.value) return
     closing.value = true
     error.value = ''
     success.value = ''
 
-    await axios.post(route('api.session.attendance.close_no_show', { sessionId: props.session.id }))
-        .then((res) => {
-            closedStatus.value = res.data.session?.status ?? 'FAILED'
-            success.value = 'The session was closed as a no-show. Nobody is charged for it.'
-            emits('updated', res.data.session)
-            return load()
-        })
-        // QA: the button that was clicked is gone (the register is read-only now) -- focus goes to the heading, with
-        // the status message right under it.
-        .then(() => nextTick(() => heading.value?.focus()))
-        .catch((err) => { error.value = messageOf(err, 'The session could not be closed. Please try again.') })
-        .finally(() => {
-            closing.value = false
-            confirmingNoShow.value = false
-        })
+    try {
+        const res = await axios.post(route('api.session.attendance.close_no_show', { sessionId: props.session.id }))
+        closedStatus.value = res.data.session?.status ?? 'FAILED'
+        success.value = 'The session was closed as a no-show. Nobody is charged for it.'
+        emits('updated', res.data.session)
+    } catch (err) {
+        return messageOf(err, 'The session could not be closed. Please try again.')
+    } finally {
+        closing.value = false
+    }
+
+    await load()
+    // QA: the button that was clicked is gone (the register is read-only now) -- focus goes to the heading, with the
+    // status message right under it.
+    nextTick(() => heading.value?.focus())
 }
 
 function messageOf(err, fallback) {

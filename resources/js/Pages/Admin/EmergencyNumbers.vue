@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { Head, useForm } from '@inertiajs/vue3'
+import { Head, router, useForm } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import Alert from '@/Components/Alert.vue'
 import CountrySelect from '@/Components/CountrySelect.vue'
@@ -9,7 +9,8 @@ import InputLabel from '@/Components/InputLabel.vue'
 import TextInput from '@/Components/TextInput.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
-import DangerButton from '@/Components/DangerButton.vue'
+import ConfirmDialog from '@/Components/ConfirmDialog.vue'
+import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm'
 import MiniModal from '@/Components/MiniModal.vue'
 import useAlert from '@/Composables/useAlert'
 import AdminTable from '@/Components/Admin/AdminTable.vue'
@@ -34,11 +35,10 @@ const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = u
 
 const filter = ref('')
 const editing = ref(null) // null | 'new' | a number's id
-const removing = ref(null)
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
 const blank = { countryCode: 'GH', label: '', number: '', notes: '', sourceUrl: '', verifiedBy: '', verifiedAt: '', position: 0 }
 const form = useForm({ ...blank })
-const removeForm = useForm({})
 
 // SCRUM-430: each country's numbers as the shared admin table; actions only for those who can change them.
 const columns = computed(() => [
@@ -91,15 +91,16 @@ function save() {
     else form.post(route('admin.emergency_numbers.update', { number: editing.value }), options)
 }
 
-function remove() {
-    removeForm.post(route('admin.emergency_numbers.delete', { number: removing.value.id }), {
+function askRemove(number) {
+    ask({
+        title: `Remove ${number.label} (${number.number})?`,
+        message: "It stops being shown in the \"I need help now\" dialog straight away; its history is kept.",
+        confirmLabel: 'Remove',
+    }, () => inertiaAsPromise(router, route('admin.emergency_numbers.delete', { number: number.id }), {
         preserveScroll: true,
-        onSuccess: () => {
-            setSuccessAlertData({ message: 'Emergency number removed.' })
-            removing.value = null
-        },
-        onError: (errors) => setFailedAlertData({ message: errors.alert ?? 'It couldn\'t be removed.' }),
-    })
+        errorKeys: ['alert'],
+        onSuccess: () => setSuccessAlertData({ message: 'Emergency number removed.' }),
+    }))
 }
 </script>
 
@@ -154,7 +155,7 @@ function remove() {
                     </AdminCell>
                     <AdminCell v-if="canManage" actions>
                         <AdminActionButton :aria-label="`Edit ${group.name} ${number.label} (${number.number})`" @click="startEdit(number)">Edit</AdminActionButton>
-                        <AdminActionButton tone="danger" :aria-label="`Remove ${group.name} ${number.label} (${number.number})`" @click="removing = number">Remove</AdminActionButton>
+                        <AdminActionButton tone="danger" :aria-label="`Remove ${group.name} ${number.label} (${number.number})`" @click="askRemove(number)">Remove</AdminActionButton>
                     </AdminCell>
                 </AdminRow>
             </AdminTable>
@@ -216,15 +217,8 @@ function remove() {
         </form>
     </MiniModal>
 
-    <MiniModal :show="!!removing" :title="removing ? `Remove ${removing.label} (${removing.number})?` : ''" @close="removing = null">
-        <div v-if="removing" class="space-y-4">
-            <p class="text-sm text-gray-600">It stops being shown straight away. Its history is kept.</p>
-            <div class="flex justify-end gap-2">
-                <SecondaryButton type="button" :disabled="removeForm.processing" @click="removing = null">Cancel</SecondaryButton>
-                <DangerButton type="button" :disabled="removeForm.processing" @click="remove">Remove</DangerButton>
-            </div>
-        </div>
-    </MiniModal>
+    <!-- SCRUM-538: on the shared confirmation; a refusal stays in it. -->
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <Alert :show="alertData.show" :type="alertData.type" :message="alertData.message" :time="alertData.time" @close="clearAlertData" />
 </template>

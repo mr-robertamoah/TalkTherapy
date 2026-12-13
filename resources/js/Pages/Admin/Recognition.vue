@@ -11,6 +11,8 @@ import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
 import TextInput from '@/Components/TextInput.vue'
 import useAlert from '@/Composables/useAlert'
+import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm'
+import ConfirmDialog from '@/Components/ConfirmDialog.vue'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import Card from '@/Components/Card.vue'
 import { formatUtc } from '@/Support/commissionFree.js'
@@ -184,35 +186,36 @@ function decide(name, counsellorId, label, { onSuccess, refusedHeading = 'Approv
 // ---- The fee waiver column: end now / delete (super admin) ----
 
 const waiverByRecognition = computed(() => new Map(props.feeWaivers.map((waiver) => [waiver.recognitionId, waiver])))
-// The waiver waiting for its second click: { id, kind }.
-const confirmingWaiver = ref(null)
+// SCRUM-538: ending or deleting one is asked on the shared confirmation (it was a second click in the row); a refusal
+// stays in the dialog.
+const { dialog: confirmDialog, ask: askConfirm, confirm, cancel } = useConfirm()
 const waiverBusyId = ref(null)
 
 function waiverFor(row) {
     return row.recognitionId ? (waiverByRecognition.value.get(row.recognitionId) ?? null) : null
 }
 
-function waiverConfirmingFor(row) {
-    const waiver = waiverFor(row)
-
-    return waiver && confirmingWaiver.value?.id === waiver.id ? confirmingWaiver.value.kind : null
-}
-
-function actOnWaiver(row, kind) {
+function askWaiverAction(row, kind) {
     const waiver = waiverFor(row)
     if (!waiver) return
-    const name = kind === 'end' ? 'admin.counsellors.fee-waivers.end' : 'admin.counsellors.fee-waivers.delete'
     const who = row.name ?? 'the counsellor'
-    waiverBusyId.value = waiver.id
+    const ending = kind === 'end'
 
-    router.post(route(name, { counsellor: waiver.counsellorId, waiver: waiver.id }), {}, {
-        preserveScroll: true,
-        onSuccess: () => setSuccessAlertData({ message: kind === 'end' ? `The fee waiver for ${who} ended now.` : `The fee waiver for ${who} deleted.` }),
-        onError: (errors) => setFailedAlertData({ message: errors.waiver ?? errors.alert ?? 'Could not change this fee waiver.' }),
-        onFinish: () => {
-            waiverBusyId.value = null
-            confirmingWaiver.value = null
-        },
+    askConfirm({
+        title: ending ? `End ${who}'s fee waiver now?` : `Delete ${who}'s fee waiver?`,
+        message: ending
+            ? "From now on, the platform fee is taken again from what they earn; earnings already recorded keep the fee they had."
+            : "The waiver is removed before it starts, so none of their earnings will be fee-free under it. You can't undo this.",
+        confirmLabel: ending ? 'end waiver now' : 'delete waiver',
+    }, () => {
+        waiverBusyId.value = waiver.id
+
+        return inertiaAsPromise(router, route(ending ? 'admin.counsellors.fee-waivers.end' : 'admin.counsellors.fee-waivers.delete', { counsellor: waiver.counsellorId, waiver: waiver.id }), {
+            preserveScroll: true,
+            errorKeys: ['waiver', 'alert'],
+            onSuccess: () => setSuccessAlertData({ message: ending ? `The fee waiver for ${who} ended now.` : `The fee waiver for ${who} deleted.` }),
+            onFinish: () => { waiverBusyId.value = null },
+        })
     })
 }
 
@@ -402,15 +405,12 @@ const eventColumns = [
                         :busy="busyId === row.counsellorId || waiverSaving !== null"
                         :confirm-disabled="waiverInvalid"
                         :waiver="waiverFor(row)"
-                        :waiver-confirming="waiverConfirmingFor(row)"
                         :waiver-busy="waiverBusyId !== null && waiverBusyId === waiverFor(row)?.id"
                         :column-count="rowColumns.length"
                         @ask="(action) => ask(row, action)"
                         @confirm="(action) => confirmAction(row, action, true)"
                         @cancel="confirming = null"
-                        @waiver-ask="(kind) => confirmingWaiver = { id: waiverFor(row).id, kind }"
-                        @waiver-confirm="(kind) => actOnWaiver(row, kind)"
-                        @waiver-cancel="confirmingWaiver = null"
+                        @waiver-ask="(kind) => askWaiverAction(row, kind)"
                     >
                         <template v-if="canManage && !waiverFor(row)" #approve-options>
                             <AdminRecognitionWaiverOption v-model="waiverOption" :id-prefix="`waiver-suggestions-${row.counsellorId}`" :disabled="busyId === row.counsellorId" :errors="waiverErrors" :reason-max="waiverReasonMax" />
@@ -436,15 +436,12 @@ const eventColumns = [
                         :busy="busyId === row.counsellorId || waiverSaving !== null"
                         :confirm-disabled="waiverInvalid"
                         :waiver="waiverFor(row)"
-                        :waiver-confirming="waiverConfirmingFor(row)"
                         :waiver-busy="waiverBusyId !== null && waiverBusyId === waiverFor(row)?.id"
                         :column-count="rowColumns.length"
                         @ask="(action) => ask(row, action)"
                         @confirm="(action) => confirmAction(row, action, false)"
                         @cancel="confirming = null"
-                        @waiver-ask="(kind) => confirmingWaiver = { id: waiverFor(row).id, kind }"
-                        @waiver-confirm="(kind) => actOnWaiver(row, kind)"
-                        @waiver-cancel="confirmingWaiver = null"
+                        @waiver-ask="(kind) => askWaiverAction(row, kind)"
                     >
                         <template v-if="canManage && !waiverFor(row)" #approve-options>
                             <AdminRecognitionWaiverOption v-model="waiverOption" :id-prefix="`waiver-others-${row.counsellorId}`" :disabled="busyId === row.counsellorId" :errors="waiverErrors" :reason-max="waiverReasonMax" />
@@ -548,5 +545,7 @@ const eventColumns = [
             :time="alertData.time"
             @close="clearAlertData"
         />
+
+        <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
     </div>
 </template>

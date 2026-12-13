@@ -51,43 +51,36 @@
             </div>
             <div class="underline text-xs text-blue-600 text-ellipsis">{{ linkUrl }}</div>
         </div>
-        <div class="flex flex-wrap justify-end space-x-2 items-center" v-if="!loading">
-            <div 
+        <div class="flex flex-wrap justify-end space-x-2 items-center" v-show="!loading">
+            <button
                 v-if="link.to || link.forType"
+                type="button"
                 @click="() => displayDetails= !displayDetails"
                 class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600"
-            >{{ displayDetails ? 'hide' : 'show' }} details</div>
-            <div 
+            >{{ displayDetails ? 'hide' : 'show' }} details</button>
+            <button
                 v-if="link.state == 'IN_ACTIVE' && link.canReactivate !== false"
+                type="button"
                 @click="changeStatus"
                 class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600"
-            >activate</div>
-            <div 
+            >activate</button>
+            <button
                 v-if="link.state == 'ACTIVE'"
+                type="button"
                 @click="changeStatus"
                 class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-red-600"
-            >deactivate</div>
-            <div
-                @click="() => showModal('delete')"
+            >deactivate</button>
+            <!-- A real button, so focus can return to it when the dialog closes (SCRUM-538). -->
+            <button
+                type="button"
+                @click="askDelete"
                 class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-red-600"
-            >delete</div>
+            >delete</button>
         </div>
     </div>
 
-    <MiniModal
-        :show="modalData.type == 'delete' && modalData.show"
-        title="Remove Link"
-        @close="closeModal"
-    >
-        <div>
-            <FormLoader :danger="true" :show="loading && modalData.type == 'delete'" :text="'deleting link'"/>
-            <div class="text-red-700 my-4 w-[90%] mx-auto text-center">Are you sure you want to delete this link?</div>
-            <div class="flex p-4 items-center justify-end mx-auto w-[90%] md:w-[75%]">
-                <SecondaryButton @click="closeModal">cancel</SecondaryButton>
-                <DangerButton class="ml-2" @click="deleteTheLink">delete</DangerButton>
-            </div>
-        </div>
-    </MiniModal>
+    <!-- SCRUM-538: deleting the link, on the shared confirmation. -->
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <Alert
         :show="alertData.show"
@@ -101,21 +94,20 @@
 <script setup>
 import { ref } from 'vue';
 import CopyIcon from '../Icons/CopyIcon.vue'
-import PrimaryButton from './PrimaryButton.vue';
-import SecondaryButton from './SecondaryButton.vue';
-import DangerButton from './DangerButton.vue';
-import MiniModal from './MiniModal.vue';
-import useModal from '@/Composables/useModal';
-import FormLoader from './FormLoader.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
+import useConfirm from '@/Composables/useConfirm';
+import useAuth from '@/Composables/useAuth';
+import { t } from '@/Support/i18n';
 import Alert from './Alert.vue';
 import useAlert from '@/Composables/useAlert';
 import useAppLink from '@/Composables/useAppLink';
 import { computed } from 'vue';
 
 
-const { modalData, closeModal, showModal } = useModal()
-const { alertData, clearAlertData, setFailedAlertData } = useAlert()
-const { deleteLink, changeLinkStatus } = useAppLink()
+const { alertData, clearAlertData } = useAlert()
+const { changeLinkStatus } = useAppLink()
+const { goToLogin } = useAuth()
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
 const emits = defineEmits(['updated', 'deleted'])
 
@@ -145,18 +137,30 @@ function hideDetails() {
     displayDetails.value = false
 }
 
+// SCRUM-538: asks first; a failure keeps the dialog open with the reason (so the request is made here, not through
+// useAppLink's deleteLink, which turns a failure into a toast).
+function askDelete() {
+    ask({
+        title: t('ui.confirm_actions.delete_link.title'),
+        message: t('ui.confirm_actions.delete_link.message'),
+        confirmLabel: t('ui.confirm_actions.delete_link.confirm'),
+    }, deleteTheLink)
+}
+
 async function deleteTheLink() {
     loading.value = true
     status.value = 'deleting'
-    
-    const link = await deleteLink({linkId: props.link.id})
 
-    loading.value = false
-    status.value = ''
-
-    if (!link) return
-
-    emits('deleted', link)
+    try {
+        const res = await axios.post(route('api.links.delete', { linkId: props.link.id }))
+        emits('deleted', res.data.link)
+    } catch (err) {
+        goToLogin(err)
+        throw err
+    } finally {
+        loading.value = false
+        status.value = ''
+    }
 }
 
 function copyLink() {

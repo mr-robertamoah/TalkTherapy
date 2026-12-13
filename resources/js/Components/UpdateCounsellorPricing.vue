@@ -12,7 +12,7 @@ import PrimaryButton from "./PrimaryButton.vue";
 import SecondaryButton from "./SecondaryButton.vue";
 import DangerButton from "./DangerButton.vue";
 import Modal from "./Modal.vue";
-import MiniModal from "./MiniModal.vue";
+import ConfirmDialog from "./ConfirmDialog.vue";
 import Select from "./Select.vue";
 import { t } from "@/Support/i18n";
 
@@ -182,20 +182,25 @@ function savePricing() {
     })
 }
 
+// SCRUM-538: why clearing failed, shown in its dialog (which stays open).
+const clearError = ref('')
+
 function confirmClearPricing() {
+    clearError.value = ''
     confirmingClear.value = true
 }
 
 function clearPricing() {
+    if (pricingForm.processing) return
+    clearError.value = ''
+
     pricingForm.delete(route('counsellor.pricings.destroy', { counsellorId: props.counsellor?.id }), {
         onSuccess: () => {
             confirmingClear.value = false
             closeThisModal()
         },
         onError: (errors) => {
-            if (errors.alert) {
-                setAlertData({ show: true, type: 'failed', message: errors.alert })
-            }
+            clearError.value = errors.alert || errors.pricings || t('common.errors.generic')
         },
         onBefore: () => {
             loading.value = true
@@ -341,25 +346,18 @@ function clearPricing() {
         </div>
     </Modal>
 
-    <MiniModal
+    <!-- SCRUM-538: clearing the pricing, on the shared confirmation (over the pricing dialog). -->
+    <ConfirmDialog
         :show="confirmingClear"
         :title="t('counsellors.edit.pricing.clear_title')"
-        @close="() => confirmingClear = false"
-    >
-
-        <div class="my-4 text-sm text-red-700 text-center w-[90%] mx-auto font-bold tracking-wide">
-            {{ t('counsellors.edit.pricing.clear_confirm') }}
-        </div>
-
-        <div class="flex items-center justify-end mt-4">
-            <PrimaryButton class="ms-4" :disabled="loading" @click="() => confirmingClear = false">
-                {{ t('counsellors.edit.pricing.cancel') }}
-            </PrimaryButton>
-            <DangerButton class="ms-4" :busy="loading" @click="clearPricing">
-                {{ t('counsellors.edit.pricing.clear') }}
-            </DangerButton>
-        </div>
-    </MiniModal>
+        :message="t('counsellors.edit.pricing.clear_confirm')"
+        :confirm-label="t('counsellors.edit.pricing.clear')"
+        :cancel-label="t('counsellors.edit.pricing.cancel')"
+        :busy="pricingForm.processing"
+        :error="clearError"
+        @confirm="clearPricing"
+        @cancel="confirmingClear = false"
+    />
 
     <Alert
         :show="alertData.show"

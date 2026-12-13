@@ -10,11 +10,12 @@ import InputError from '@/Components/InputError.vue'
 import InputLabel from '@/Components/InputLabel.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
-import DangerButton from '@/Components/DangerButton.vue'
+import ConfirmDialog from '@/Components/ConfirmDialog.vue'
 import MiniModal from '@/Components/MiniModal.vue'
 import TextInput from '@/Components/TextInput.vue'
 import ConfirmedPdfExport from '@/Components/ConfirmedPdfExport.vue'
 import useHelpNow from '@/Composables/useHelpNow'
+import useConfirm from '@/Composables/useConfirm'
 
 const props = defineProps({
     limits: { type: Object, required: true },
@@ -193,41 +194,42 @@ async function save() {
     }
 }
 
-// Deleting -- one entry, or all of them -- asks first, and says it can't be undone.
-const confirming = ref(null) // an entry, or 'all'
-const deleting = ref(false)
-const deleteError = ref('')
+// Deleting -- one entry, or all of them -- asks first, and says it can't be undone. SCRUM-538: on the shared
+// confirmation; a failure keeps it open with the reason.
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
-function closeConfirm() {
-    if (!deleting.value) confirming.value = null
+function askDelete(target) {
+    const all = target === 'all'
+
+    ask({
+        title: all ? 'Delete your whole journal?' : 'Delete this entry?',
+        message: `${all ? 'Every entry is deleted for good.' : 'It is deleted for good.'} This can't be undone -- not even by the TalkTherapy team.`,
+        confirmLabel: all ? 'delete my journal' : 'delete entry',
+    }, () => deleteJournal(target))
 }
 
-async function confirmDelete() {
-    deleting.value = true
-    deleteError.value = ''
+async function deleteJournal(target) {
     try {
-        if (confirming.value === 'all') {
+        if (target === 'all') {
             await axios.delete(route('profile.journal.destroy-all'))
             closeDay()
             status.value = 'Your journal was deleted.'
         } else {
-            const id = confirming.value.id
+            const id = target.id
             await axios.delete(route('profile.journal.destroy', id))
             dayEntries.value = dayEntries.value.filter((entry) => entry.id !== id)
             if (openDay.value) openDay.value = { ...openDay.value, entries: openDay.value.entries - 1 }
             if (!dayEntries.value.length) closeDay()
             status.value = 'Entry deleted.'
         }
-        if (editing.value && (confirming.value === 'all' || editing.value === confirming.value.id)) startNew()
-        confirming.value = null
-        await loadDays()
-        // The button that opened the dialog is gone with its entry: focus goes to the day still open, else the notes.
-        nextTick(() => (openDay.value ? dayHeading.value : listHeading.value)?.focus())
     } catch {
-        deleteError.value = 'It could not be deleted. Please try again.'
-    } finally {
-        deleting.value = false
+        return 'It could not be deleted. Please try again.'
     }
+
+    if (editing.value && (target === 'all' || editing.value === target.id)) startNew()
+    await loadDays()
+    // The button that opened the dialog is gone with its entry: focus goes to the day still open, else the notes.
+    nextTick(() => (openDay.value ? dayHeading.value : listHeading.value)?.focus())
 }
 
 function day(value) {
@@ -357,7 +359,7 @@ function plural(n, one, many) {
                     </nav>
 
                     <div v-if="pageInfo.total" class="pt-4 border-t border-gray-200">
-                        <button type="button" class="text-sm text-red-700 underline hover:text-red-900" @click="confirming = 'all'">Delete my whole journal</button>
+                        <button type="button" class="text-sm text-red-700 underline hover:text-red-900" @click="askDelete('all')">Delete my whole journal</button>
                     </div>
                 </section>
 
@@ -382,7 +384,7 @@ function plural(n, one, many) {
                             <p class="mt-2 text-gray-800 whitespace-pre-line [overflow-wrap:anywhere]">{{ entry.content }}</p>
                             <div class="mt-3 flex gap-3">
                                 <button type="button" class="min-h-[44px] px-2 text-indigo-700 underline hover:text-indigo-900" :aria-label="`Edit entry ${index + 1}${entry.title ? `, ${entry.title}` : ''}`" @click="startEdit(entry)">Edit</button>
-                                <button type="button" class="min-h-[44px] px-2 text-red-700 underline hover:text-red-900" :aria-label="`Delete entry ${index + 1}${entry.title ? `, ${entry.title}` : ''}`" @click="confirming = entry">Delete</button>
+                                <button type="button" class="min-h-[44px] px-2 text-red-700 underline hover:text-red-900" :aria-label="`Delete entry ${index + 1}${entry.title ? `, ${entry.title}` : ''}`" @click="askDelete(entry)">Delete</button>
                             </div>
                         </article>
                         <SecondaryButton v-if="dayCursor" type="button" class="mt-4" :disabled="dayLoading" @click="showDay(openDay, true)">Show more</SecondaryButton>
@@ -393,18 +395,7 @@ function plural(n, one, many) {
                 </MiniModal>
 
                 <!-- Asks before deleting: nothing deleted can be brought back. The shared dialog keeps focus inside it. -->
-                <MiniModal :show="!!confirming" :title="confirming === 'all' ? 'Delete your whole journal?' : 'Delete this entry?'" @close="closeConfirm">
-                    <div>
-                        <p class="text-sm text-gray-700">
-                            {{ confirming === 'all' ? 'Every entry is deleted for good.' : 'It is deleted for good.' }} This can't be undone -- not even by the TalkTherapy team.
-                        </p>
-                        <InputError role="alert" class="mt-2" :message="deleteError" />
-                        <div class="mt-6 flex justify-end gap-3">
-                            <SecondaryButton type="button" :disabled="deleting" @click="closeConfirm">Cancel</SecondaryButton>
-                            <DangerButton type="button" :disabled="deleting" @click="confirmDelete">{{ deleting ? 'Deleting…' : 'Delete' }}</DangerButton>
-                        </div>
-                    </div>
-                </MiniModal>
+                <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
             </div>
         </div>
     </AuthenticatedLayout>

@@ -10,6 +10,8 @@ export const CLOSED = Object.freeze({
     variant: 'danger',
     reason: 'none',
     reasonLabel: '',
+    // SCRUM-538: reset with the rest, so one dialog's limit doesn't carry over to the next (undefined: the default).
+    reasonMax: undefined,
     busy: false,
     error: '',
 })
@@ -90,4 +92,10 @@ export function visitAsPromise(start, { errorKeys = ['reason', 'alert'], generic
             },
         })
     })
+}
+
+// SCRUM-538: the arguments for router[method](...): post/put/patch take (url, data, options), but delete and get take
+// (url, options) -- their data travels as the `data` option (else the options, callbacks and all, were read as data).
+export function routerVisitArgs(method, url, data, options) {
+    return ['delete', 'get'].includes(method) ? [url, { data, ...options }] : [url, data, options]
 }

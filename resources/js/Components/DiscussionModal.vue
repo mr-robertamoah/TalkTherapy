@@ -181,7 +181,7 @@
                 computedIsInSession
               )
             "
-            @click="clickedAbandonSession"
+            @click="askAbandonDiscussion"
             class="w-fit mx-auto"
             >abandon discussion</PrimaryButton
           >
@@ -521,6 +521,9 @@
     :time="alertData.time"
     @close="clearAlertData"
   />
+
+  <!-- SCRUM-538: abandoning the discussion is asked first. -->
+  <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 </template>
 
 <script setup>
@@ -552,10 +555,13 @@ import useLoader from "@/Composables/useLoader";
 import useEnums from "@/Composables/useEnums";
 import { minutesUntilWindow } from "@/Composables/countdown";
 import { acquireChannel } from "@/Composables/sharedChannel";
+import ConfirmDialog from "./ConfirmDialog.vue";
+import useConfirm from "@/Composables/useConfirm";
 
 const { loader, showLoader, hideLoader } = useLoader();
 const { alertData, clearAlertData, setSuccessAlertData, setFailedAlertData } = useAlert();
 const { goToLogin } = useAuth();
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm();
 const { createLink, getlinks } = useAppLink();
 const { formatDateToStandard } = useUtilities();
 
@@ -881,25 +887,30 @@ async function clickedStartSession() {
     });
 }
 
-async function clickedAbandonSession() {
+// SCRUM-538: asked first; a failure keeps the dialog open with the reason.
+function askAbandonDiscussion() {
+  ask(
+    {
+      title: "Abandon this discussion?",
+      message: "The discussion ends now for everyone in it, and it can't be continued or started again.",
+      confirmLabel: "abandon discussion",
+    },
+    abandonDiscussion
+  );
+}
+
+async function abandonDiscussion() {
   showLoader("abandoning discussion");
-  await axios
-    .post(route("api.discussions.abandon", props.discussion.id))
-    .then((res) => {
-      console.log(res);
-      emits("changeStatus", DiscussionStatusEnum.abandoned);
-    })
-    .catch((err) => {
-      console.log(err);
-      goToLogin(err);
-      setFailedAlertData({
-        message: `Something unfortunate happened while ${loader.value.type}. Try again shortly.`,
-        timer: 4000,
-      });
-    })
-    .finally(() => {
-      hideLoader();
-    });
+
+  try {
+    await axios.post(route("api.discussions.abandon", props.discussion.id));
+    emits("changeStatus", DiscussionStatusEnum.abandoned);
+  } catch (err) {
+    goToLogin(err);
+    throw err;
+  } finally {
+    hideLoader();
+  }
 }
 
 async function getSessions() {

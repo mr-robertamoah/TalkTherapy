@@ -37,38 +37,6 @@ export default function useAppLink() {
         })
     }
 
-    async function deleteLink({linkId}) {
-        return await axios.post(route(`api.links.delete`, {linkId}))
-        .then((res) => {
-            console.log(res)
-            
-            return res.data.link
-        })
-        .catch((err) => {
-            console.log(err)
-            goToLogin(err)
-
-            if (err.response?.data?.message) {
-                setFailedAlertData({
-                    message: err.response.data.message,
-                })
-                return null
-            }
-
-            if (err.alert) {
-                setFailedAlertData({
-                    message: err.alert,
-                })
-                return null
-            }
-
-            setFailedAlertData({
-                message: 'Something unfortunate happened. Please try again later.',
-            })
-            return null
-        })
-    }
-
     async function changeLinkStatus({linkId}) {
         return await axios.post(route(`api.links.status`, {linkId}))
         .then((res) => {
@@ -141,6 +109,6 @@ export default function useAppLink() {
     }
 
     return {
-        createLink, getlinks, deleteLink, changeLinkStatus
+        createLink, getlinks, changeLinkStatus
     }
 }

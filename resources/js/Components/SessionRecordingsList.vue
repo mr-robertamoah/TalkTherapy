@@ -2,6 +2,8 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import axios from 'axios'
 import useFormat from '@/Composables/useFormat'
+import useConfirm from '@/Composables/useConfirm'
+import ConfirmDialog from '@/Components/ConfirmDialog.vue'
 import { t, tChoice } from '@/Support/i18n'
 
 // SCRUM-493 (TT-3.4f): a list of session recordings -- when, how long, when it goes -- with Play and (for the people in
@@ -30,7 +32,8 @@ const playing = ref(null)
 const audioSrc = ref('')
 const audio = ref(null)
 const busyId = ref(null)
-const confirming = ref(null)
+// SCRUM-538: deleting is asked on the shared confirmation (it was an inline panel); a failure stays in it.
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 const message = ref('')
 const failure = ref('')
 // The link lasts five minutes: a seek after that fails, so a fresh link is asked for once and playback carries on from
@@ -110,6 +113,15 @@ function closePlayer() {
   audioSrc.value = ''
 }
 
+function askRemove(recording) {
+  ask({
+    title: t('recordings.list.confirm_title'),
+    message: t('recordings.list.confirm_body'),
+    confirmLabel: t('recordings.list.confirm'),
+    cancelLabel: t('recordings.list.cancel'),
+  }, () => remove(recording))
+}
+
 async function remove(recording) {
   busyId.value = recording.id
   failure.value = ''
@@ -117,16 +129,16 @@ async function remove(recording) {
 
   try {
     await axios.delete(route('sessions.recordings.destroy', recording.sessionId))
-    if (playing.value?.sessionId === recording.sessionId) closePlayer()
-    items.value = items.value.filter((item) => item.sessionId !== recording.sessionId)
-    confirming.value = null
-    message.value = t('recordings.list.deleted')
-    emit('deleted', recording.sessionId)
   } catch {
-    failure.value = t('recordings.list.delete_failed')
+    return t('recordings.list.delete_failed')
   } finally {
     busyId.value = null
   }
+
+  if (playing.value?.sessionId === recording.sessionId) closePlayer()
+  items.value = items.value.filter((item) => item.sessionId !== recording.sessionId)
+  message.value = t('recordings.list.deleted')
+  emit('deleted', recording.sessionId)
 }
 </script>
 
@@ -162,24 +174,16 @@ async function remove(recording) {
               @click="play(recording)"
             >{{ t('recordings.list.play') }}</button>
             <button
-              v-if="deletable && recording.state !== 'set_to_delete' && confirming !== recording.id"
+              v-if="deletable && recording.state !== 'set_to_delete'"
               type="button"
               class="rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
               :disabled="busyId === recording.id"
               :aria-label="t('recordings.list.delete_label', { date: day(recording.recordedAt) })"
-              @click="confirming = recording.id"
+              @click="askRemove(recording)"
             >{{ t('recordings.list.delete') }}</button>
           </div>
         </div>
 
-        <div v-if="confirming === recording.id" role="alertdialog" :aria-label="t('recordings.list.confirm_title')" class="mt-3 rounded-md border border-red-200 bg-red-50 p-3 text-red-900">
-          <p class="font-medium">{{ t('recordings.list.confirm_title') }}</p>
-          <p class="mt-1">{{ t('recordings.list.confirm_body') }}</p>
-          <div class="mt-3 flex gap-2">
-            <button type="button" class="rounded-md border border-red-700 bg-red-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-50" :disabled="busyId === recording.id" @click="remove(recording)">{{ t('recordings.list.confirm') }}</button>
-            <button type="button" class="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50" @click="confirming = null">{{ t('recordings.list.cancel') }}</button>
-          </div>
-        </div>
       </li>
     </ul>
 
@@ -194,5 +198,7 @@ async function remove(recording) {
 
     <p v-if="message" role="status" class="mt-3 text-green-800">{{ message }}</p>
     <p v-if="failure" role="alert" class="mt-3 text-red-700">{{ failure }}</p>
+
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
   </div>
 </template>

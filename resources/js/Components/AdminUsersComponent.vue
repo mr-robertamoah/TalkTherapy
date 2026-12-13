@@ -14,7 +14,7 @@
                 :user="user"
                 :busy="busyId === user.id"
                 @edit="(u) => open('update', u)"
-                @delete="(u) => open('delete', u)"
+                @delete="askDelete"
                 @reset-two-factor="openReset"
                 @cancel-reset="cancelReset"
             />
@@ -25,24 +25,8 @@
         </div>
     </div>
 
-    <MiniModal
-        :show="modalData.show && modalData.type == 'delete'"
-        :title="`Delete @${selected?.username}'s account`"
-        @close="closeModal"
-    >
-        <div v-if="selected">
-            <FormLoader :danger="true" class="mx-auto" :show="saving" :text="'deleting user account'"/>
-
-            <div class="my-4 text-sm text-red-700 text-center w-[90%] mx-auto font-bold tracking-wide">
-                Are you sure you want to delete this account?
-            </div>
-
-            <div class="flex space-x-2 justify-end items-center w-full p-2">
-                <SecondaryButton type="button" @click="() => closeModal()" class="shrink-0">cancel</SecondaryButton>
-                <DangerButton :disabled="saving" @click="deleteUser" class="shrink-0">delete</DangerButton>
-            </div>
-        </div>
-    </MiniModal>
+    <!-- SCRUM-538: deleting an account, on the shared confirmation. -->
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <MiniModal
         :show="modalData.show && modalData.type == 'resetTwoFactor'"
@@ -145,10 +129,13 @@ import MiniModal from "./MiniModal.vue"
 import InputLabel from "./InputLabel.vue"
 import InputError from "./InputError.vue"
 import TextInput from "./TextInput.vue"
+import ConfirmDialog from "./ConfirmDialog.vue"
+import useConfirm from "@/Composables/useConfirm"
 
 const { goToLogin } = useAuth()
 const { alertData, setFailedAlertData, clearAlertData, setSuccessAlertData } = useAlert()
 const { modalData, closeModal, showModal } = useModal()
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
 const props = defineProps({
     show: {
@@ -300,27 +287,29 @@ async function cancelReset(user) {
     .finally(() => { busyId.value = null })
 }
 
-async function deleteUser() {
-    if (saving.value || !selected.value) return
-    const user = selected.value
-    saving.value = true
+// SCRUM-538: asks first; a refusal keeps the dialog open with the reason.
+function askDelete(user) {
+    ask({
+        title: `Delete @${user.username}'s account?`,
+        message: "Their account, and any counsellor profile on it, is closed for good -- you can't undo this.",
+        confirmLabel: 'delete account',
+    }, () => deleteUser(user))
+}
 
-    await axios
-    .delete(route(`admin.users.delete`, { userId: user.id }))
-    .then(() => {
+async function deleteUser(user) {
+    busyId.value = user.id
+
+    try {
+        await axios.delete(route(`admin.users.delete`, { userId: user.id }))
         setSuccessAlertData({
             message: `${user.username}'s account has been deleted.`,
         })
         removeUser(user)
-        closeModal()
-    })
-    .catch((err) => {
-        setFailedAlertData({
-            message: err.response?.data?.message ?? 'Something unfortunate happened. Please try again later.',
-        })
-    })
-    .finally(() => {
-        saving.value = false
-    })
+    } catch (err) {
+        goToLogin(err)
+        throw err
+    } finally {
+        busyId.value = null
+    }
 }
 </script>
