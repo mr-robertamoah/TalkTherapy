@@ -1,13 +1,13 @@
 <template>
   <div id="therapy-actions-id" class="relative"></div>
-  <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
-    <div class="p-6 bg-white overflow-hidden shadow-sm sm:rounded-lg my-8">
-      <div class="text-gray-600 font-semibold tracking-wide text-center mb-4">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+    <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 sm:p-6">
+      <div class="text-lg font-medium text-gray-900 mb-4">
         Actions
       </div>
 
       <div
-        class="flex space-x-2 justify-start items-center w-full overflow-hidden overflow-x-auto p-2"
+        class="flex flex-wrap gap-2 items-center w-full"
       >
         <!-- SCRUM-347: every participant may report, the client included (this panel renders for
              participants, and -- SCRUM-491 -- for an administrator who isn't one, who only gets "delete"). -->

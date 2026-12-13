@@ -57,7 +57,7 @@
           class="p-4 rounded bg-slate-800 shadow-sm min-h-[100px]"
         >
           <div
-            class="w-full text-justify capitalize mt-4 mb-1 text-lg font-medium text-gray-300"
+            class="w-full capitalize mt-4 mb-1 text-lg font-medium text-gray-300"
           >
             description
           </div>
@@ -68,7 +68,7 @@
 
         <div class="p-4 rounded bg-slate-800 my-4 shadow-sm min-h-[100px]">
           <div
-            class="w-full text-justify capitalize mt-4 mb-1 text-lg font-medium text-gray-300"
+            class="w-full capitalize mt-4 mb-1 text-lg font-medium text-gray-300"
           >
             sessions
           </div>
@@ -90,7 +90,7 @@
 
         <div class="p-4 rounded bg-slate-800 my-4 shadow-sm min-h-[100px]">
           <div
-            class="w-full text-justify capitalize mt-4 mb-1 text-lg font-medium text-gray-300"
+            class="w-full capitalize mt-4 mb-1 text-lg font-medium text-gray-300"
           >
             dates
           </div>
@@ -211,7 +211,7 @@
           v-if="computedIsAddedby"
         >
           <div
-            class="w-full text-justify capitalize mt-4 mb-1 text-lg font-medium text-gray-300"
+            class="w-full capitalize mt-4 mb-1 text-lg font-medium text-gray-300"
           >
             Counsellor Search
           </div>
@@ -219,7 +219,7 @@
           <div class="p-4 my-4 text-gray-200 text-sm">
             <div>
               <div>Links</div>
-              <div class="my-2 text-justify w-full">
+              <div class="my-2 w-full">
                 A general link can be given to any counsellor. If you want a link specific
                 to a counsellor, search for a counsellor; click/tap counsellor to reveal
                 options and click get link.
@@ -341,7 +341,7 @@
 
         <div class="p-4 rounded bg-slate-800 my-4 shadow-sm min-h-[100px]">
           <div
-            class="w-full text-justify capitalize mt-4 mb-1 text-lg font-medium text-gray-300"
+            class="w-full capitalize mt-4 mb-1 text-lg font-medium text-gray-300"
           >
             Discussion Counsellors
           </div>
@@ -433,7 +433,7 @@
       >
         <div class="p-4 rounded bg-slate-800 my-4 shadow-sm min-h-[100px]">
           <div
-            class="w-full text-justify capitalize mt-4 mb-1 text-lg font-medium text-gray-300"
+            class="w-full capitalize mt-4 mb-1 text-lg font-medium text-gray-300"
           >
             Messages
           </div>

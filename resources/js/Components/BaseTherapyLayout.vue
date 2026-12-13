@@ -1,7 +1,7 @@
 <template>
   <AuthenticatedLayout>
     <template #header>
-      <div class="flex justify-start items-center">
+      <div class="flex flex-wrap justify-start items-center">
         <h2 class="font-semibold text-xl text-gray-800 leading-tight capitalize">
           {{ computedTherapy.name }}
         </h2>
@@ -11,19 +11,18 @@
       </div>
     </template>
 
-    <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4 flex justify-end">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 flex justify-end">
       <HelpButton
         :title="`get help on ${therapyType} Page`"
         :page="PAGES.therapy"
-        class="mr-4"
         :user="$page.props.auth?.user"
       />
     </div>
 
     <!-- SCRUM-73: someone who left the group. For a private group this is all they see (the
          server sends only its name and a masked preview); a public one they can still read below. -->
-    <div v-if="isFormerMember && !computedIsParticipant" class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
-      <div class="bg-white border border-gray-200 shadow-sm sm:rounded-lg p-6">
+    <div v-if="isFormerMember && !computedIsParticipant" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+      <Card>
         <div class="text-gray-800 font-semibold">You left this group</div>
         <p class="mt-2 text-sm text-gray-600">
           <template v-if="formerMemberView">
@@ -45,11 +44,11 @@
             @click="$emit('clicked-join-group')"
           >{{ computedTherapy.allowAnyone ? 'join again' : 'ask to join again' }}</PrimaryButton>
         </div>
-      </div>
+      </Card>
     </div>
 
     <!-- SCRUM-501: a counsellor's preview of a private therapy open to offers -- all they see, no participant actions. -->
-    <div v-if="offerPreview" class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4 pb-12">
+    <div v-if="offerPreview" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 pb-12">
       <slot name="offer-preview" />
     </div>
 
@@ -106,7 +105,7 @@
       />
 
       <!-- Therapy Information -->
-      <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
+      <div>
         <TherapyInformation
           :therapy="computedTherapy"
           :therapy-type="therapyType"
@@ -144,20 +143,20 @@
 
       <!-- SCRUM-288: explain why the actions below are limited, on the overview page too. -->
       <!-- SCRUM-381: and for a group's counsellors, which of its members are paused. -->
-      <div v-if="computedIsParticipant && (computedTherapy.viewerAccessPaused || computedTherapy.clientAccessPaused || computedTherapy.pausedMembers?.length)" class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
+      <div v-if="computedIsParticipant && (computedTherapy.viewerAccessPaused || computedTherapy.clientAccessPaused || computedTherapy.pausedMembers?.length)" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
         <TherapyPausedBanner :viewer-paused="!!computedTherapy.viewerAccessPaused" :therapy="computedTherapy" :therapy-type="therapyType" />
       </div>
 
       <!-- SCRUM-32: its counsellors can raise a safety flag (only while the server says they may: the feature is
            on, and the therapy is going or ended recently). -->
-      <div v-if="computedIsCounsellor && computedTherapy.canRaiseSafetyFlag" class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
+      <div v-if="computedIsCounsellor && computedTherapy.canRaiseSafetyFlag" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
         <SafetyFlagPanel :therapy-id="computedTherapy.id" :is-group="therapyType === 'group'" :client-name="therapyType === 'group' ? '' : (computedTherapy.user?.fullName ?? '')" />
       </div>
 
       <!-- SCRUM-438: its counsellor exports the notes they wrote here, as a PDF (the server decides who may). -->
-      <div v-if="computedIsCounsellor && computedTherapy.notesExport" class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
-        <section aria-labelledby="notes-export-title" class="bg-white shadow-sm border border-gray-200 rounded-lg p-6 text-sm text-gray-700">
-          <h2 id="notes-export-title" class="text-lg font-semibold text-gray-900">Your notes</h2>
+      <div v-if="computedIsCounsellor && computedTherapy.notesExport" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+        <Card as="section" aria-labelledby="notes-export-title" class="text-sm text-gray-700">
+          <h2 id="notes-export-title" class="text-lg font-medium text-gray-900">Your notes</h2>
           <p class="mt-1">Download the notes you wrote on this therapy's sessions and messages. Never your clients' words, and never another counsellor's notes.</p>
           <ConfirmedPdfExport
             id-prefix="notes-export-form"
@@ -172,21 +171,21 @@
             fallback-name="talktherapy-notes.pdf"
             done-text="Your notes have downloaded as a PDF. We've let you know on your account."
           />
-        </section>
+        </Card>
       </div>
 
       <!-- SCRUM-493: a 1:1 therapy's session recordings, for the people allowed to play them (the page decides). -->
-      <div v-if="$slots.recordings" class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
+      <div v-if="$slots.recordings" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
         <slot name="recordings" />
       </div>
 
       <!-- SCRUM-501: a minor client's guardian's offer controls (the page decides). -->
-      <div v-if="$slots.offers" class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
+      <div v-if="$slots.offers" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
         <slot name="offers" />
       </div>
 
       <!-- SCRUM-37: a 1:1 therapy's outcome check-ins, for its counsellor and its client (the server decides). -->
-      <div v-if="therapyType !== 'group' && computedTherapy.checkInsEnabled" class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
+      <div v-if="therapyType !== 'group' && computedTherapy.checkInsEnabled" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
         <OutcomeCheckInsPanel :therapy-id="computedTherapy.id" />
       </div>
 
@@ -221,6 +220,7 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
 import HelpButton from '@/Components/HelpButton.vue'
+import Card from '@/Components/Card.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
 import TherapyPausedBanner from '@/Components/TherapyPausedBanner.vue'

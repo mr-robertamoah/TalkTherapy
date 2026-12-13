@@ -44,7 +44,7 @@ async function start() {
 </script>
 
 <template>
-    <section class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm" aria-labelledby="safety-flag-panel-title">
+    <section class="rounded-lg border border-gray-200 bg-white p-4 sm:p-6 shadow-sm" aria-labelledby="safety-flag-panel-title">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
                 <h3 id="safety-flag-panel-title" class="text-sm font-semibold text-gray-900">Worried about someone's safety?</h3>

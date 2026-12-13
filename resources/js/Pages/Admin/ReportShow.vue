@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import axios from 'axios'
 import { Head, Link, router, useForm } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
+import Card from '@/Components/Card.vue'
 import Alert from '@/Components/Alert.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
@@ -205,7 +206,7 @@ const visibleConfidentialCount = computed(() =>
             </div>
 
             <!-- Details -->
-            <section class="bg-white shadow-sm border border-gray-200 sm:rounded-lg p-6">
+            <Card as="section">
                 <h3 class="font-semibold text-gray-900">What was reported</h3>
                 <dl class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
                     <div>
@@ -242,7 +243,7 @@ const visibleConfidentialCount = computed(() =>
                     <div v-if="report.outcome" class="mt-1 text-gray-900 capitalize">Outcome: {{ readable(report.outcome) }}</div>
                     <p v-if="report.resolutionNote" class="mt-1 text-gray-900 whitespace-pre-line">{{ report.resolutionNote }}</p>
                 </div>
-            </section>
+            </Card>
 
             <!-- SCRUM-493 (TT-3.4f): the recordings this report lets this administrator play (each play logged). -->
             <SessionRecordingsCard
@@ -253,7 +254,7 @@ const visibleConfidentialCount = computed(() =>
             />
 
             <!-- SCRUM-398: an urgent help request -- what the reviewer needs, never who asked until revealed (recorded). -->
-            <section v-if="report.helpRequest" class="bg-white shadow-sm border border-gray-200 sm:rounded-lg p-6 space-y-3">
+            <Card as="section" v-if="report.helpRequest" class="space-y-3">
                 <h3 class="font-semibold text-gray-900">The urgent help request</h3>
                 <dl class="grid grid-cols-[auto,1fr] gap-x-4 gap-y-1 text-sm">
                     <dt class="text-gray-600">Who</dt>
@@ -273,10 +274,10 @@ const visibleConfidentialCount = computed(() =>
                     <span class="text-xs text-gray-600">Every time you do, it is recorded in the read log.</span>
                 </div>
                 <p v-if="revealError" class="text-sm text-red-700" role="alert">{{ revealError }}</p>
-            </section>
+            </Card>
 
             <!-- Reported person -->
-            <section class="bg-white shadow-sm border border-gray-200 sm:rounded-lg p-6">
+            <Card as="section">
                 <h3 class="font-semibold text-gray-900">Reported person</h3>
                 <p class="mt-1 text-sm text-gray-600">
                     Only messages this person sent or received can be read below.
@@ -321,10 +322,10 @@ const visibleConfidentialCount = computed(() =>
                         class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm text-sm"
                     ></textarea>
                 </div>
-            </section>
+            </Card>
 
             <!-- Review -->
-            <section class="bg-white shadow-sm border border-gray-200 sm:rounded-lg p-6">
+            <Card as="section">
                 <h3 class="font-semibold text-gray-900">Review</h3>
 
                 <div v-if="!closing" class="mt-4 flex flex-wrap gap-2">
@@ -362,10 +363,10 @@ const visibleConfidentialCount = computed(() =>
                         <SecondaryButton :disabled="statusForm.processing" @click="() => (closing = null)">cancel</SecondaryButton>
                     </div>
                 </div>
-            </section>
+            </Card>
 
             <!-- SCRUM-359: Suspension -->
-            <section v-if="report.suspensions.length || report.suspend.available || report.outcome === 'suspension_recommended'" class="bg-white shadow-sm border border-gray-200 sm:rounded-lg p-6 space-y-4">
+            <Card as="section" v-if="report.suspensions.length || report.suspend.available || report.outcome === 'suspension_recommended'" class="space-y-4">
                 <h3 class="font-semibold text-gray-900">Suspension</h3>
 
                 <SuspensionCard
@@ -416,10 +417,10 @@ const visibleConfidentialCount = computed(() =>
                     </div>
                     <DangerButton :disabled="suspendForm.processing || !suspendForm.scope || suspendForm.public_reason.trim().length < 10" @click="applySuspension">suspend</DangerButton>
                 </div>
-            </section>
+            </Card>
 
             <!-- Conversation -->
-            <section class="bg-white shadow-sm border border-gray-200 sm:rounded-lg p-6">
+            <Card as="section">
                 <h3 class="font-semibold text-gray-900">Reported conversation</h3>
 
                 <p v-if="!report.unlock.available" class="mt-2 text-sm text-gray-600">{{ report.unlock.reason }}</p>
@@ -491,10 +492,10 @@ const visibleConfidentialCount = computed(() =>
                         </ol>
                     </div>
                 </template>
-            </section>
+            </Card>
 
             <!-- History and access log -->
-            <section class="bg-white shadow-sm border border-gray-200 sm:rounded-lg p-6">
+            <Card as="section">
                 <h3 class="font-semibold text-gray-900">History</h3>
                 <div v-if="report.history.length === 0" class="mt-2 text-sm text-gray-500 italic">Nothing has happened on this report yet.</div>
                 <ol v-else class="mt-3 space-y-2 text-sm">
@@ -525,7 +526,7 @@ const visibleConfidentialCount = computed(() =>
                         <p class="mt-1 text-gray-700">{{ access.reason }}</p>
                     </li>
                 </ol>
-            </section>
+            </Card>
         </div>
     </div>
 

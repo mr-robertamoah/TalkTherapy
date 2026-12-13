@@ -1,14 +1,11 @@
 <template>
   <!-- Recent Sessions -->
   <div id="therapy-sessions-id" class="relative"></div>
-  <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
-    <div class="p-6 overflow-hidden shadow-sm sm:rounded-lg my-8 bg-slate-200">
-      <div class="text-gray-600 font-semibold tracking-wide text-center mb-4">
-        Most Recent Sessions
-      </div>
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+    <PageSection title="Most Recent Sessions">
       <div
         v-if="recentSessions?.length"
-        class="flex space-x-3 justify-start items-center p-2 overflow-hidden overflow-x-auto w-full"
+        class="flex gap-3 items-stretch overflow-x-auto w-full pb-2"
       >
         <SessionBadge
           v-for="(item, idx) in recentSessions"
@@ -18,25 +15,22 @@
           :listen="false"
           @on-update="(item) => $emit('on-update', item)"
           @on-delete="(item) => $emit('on-delete', item)"
-          class="w-[60%] min-w-[300px] shrink-0"
+          class="w-[85%] sm:w-[60%] shrink-0 border border-gray-200"
         />
       </div>
-      <div v-else class="text-sm text-center text-gray-600 my-2">
+      <div v-else class="text-sm text-gray-600">
         no recent sessions
       </div>
-    </div>
+    </PageSection>
   </div>
 
   <!-- Recent Topics -->
   <div id="therapy-topics-id" class="relative"></div>
-  <div class="max-w-7xl mx-auto sm:px-6 lg:px-8">
-    <div class="p-6 overflow-hidden shadow-sm sm:rounded-lg my-8 bg-slate-200">
-      <div class="text-gray-600 font-semibold tracking-wide text-center mb-4">
-        Most Recent Topics
-      </div>
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+    <PageSection title="Most Recent Topics">
       <div
         v-if="recentTopics?.length"
-        class="flex space-x-3 justify-start items-center p-2 overflow-hidden overflow-x-auto w-full"
+        class="flex gap-3 items-stretch overflow-x-auto w-full pb-2"
       >
         <TopicBadge
           v-for="(item, idx) in recentTopics"
@@ -45,17 +39,18 @@
           :therapy="therapy"
           @on-update="(item) => $emit('on-update', item)"
           @on-delete="(item) => $emit('on-delete', item)"
-          class="w-[60%] shrink-0 bg-slate-200 rounded"
+          class="w-[85%] sm:w-[60%] shrink-0 border border-gray-200"
         />
       </div>
-      <div v-else class="text-sm text-center text-gray-600 my-2">
+      <div v-else class="text-sm text-gray-600">
         no recent topics
       </div>
-    </div>
+    </PageSection>
   </div>
 </template>
 
 <script setup>
+import PageSection from '@/Components/PageSection.vue'
 import SessionBadge from '@/Components/SessionBadge.vue'
 import TopicBadge from '@/Components/TopicBadge.vue'
 

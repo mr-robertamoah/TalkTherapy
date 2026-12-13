@@ -151,7 +151,7 @@ const counsellor = computed(() => props.data.counsellor)
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">What we hold about you</h2>
         </template>
 
-        <div class="py-10 bg-gray-50 min-h-screen">
+        <div class="py-10">
             <div class="mx-auto w-full max-w-3xl px-4 space-y-6">
                 <div class="bg-white shadow-sm border border-gray-200 rounded-lg p-6 text-sm text-gray-700 space-y-3">
                     <p>

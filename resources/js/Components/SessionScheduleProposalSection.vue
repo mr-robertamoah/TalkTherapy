@@ -57,12 +57,12 @@ function rejectWithReason() {
 <template>
   <div
     v-if="proposal && computedIsParticipant"
-    class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4"
+    class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6"
   >
-    <div class="p-6 bg-white overflow-hidden shadow-sm sm:rounded-lg relative">
+    <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 sm:p-6 relative">
       <FormLoader :show="responding" text="responding" />
 
-      <div class="text-gray-600 font-semibold tracking-wide text-center mb-4">
+      <div class="text-lg font-medium text-gray-900 mb-4">
         Proposed Session Time
       </div>
 

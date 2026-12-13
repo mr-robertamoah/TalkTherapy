@@ -53,10 +53,10 @@ function offerSent() {
 </script>
 
 <template>
-    <section aria-labelledby="offer-preview-title" class="rounded-lg border border-gray-200 bg-white p-6 shadow-sm">
+    <section aria-labelledby="offer-preview-title" class="rounded-lg border border-gray-200 bg-white p-4 sm:p-6 shadow-sm">
         <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
-                <h2 id="offer-preview-title" class="text-lg font-semibold text-gray-900">{{ t('offers.preview.title') }}</h2>
+                <h2 id="offer-preview-title" class="text-lg font-medium text-gray-900">{{ t('offers.preview.title') }}</h2>
                 <p class="mt-1 text-sm text-gray-600">{{ t('offers.preview.intro') }}</p>
             </div>
             <PreferenceMatchMark v-if="therapy.viewer?.matchesPreferences" />

@@ -9,9 +9,9 @@
                 v-if="testimonial"
                 class="mt-2 flex flex-col justify-center items-start"
             >
-                <div class="text-base"><span class="bg-gradient-to-br from-blue-800 to-violet-500 bg-clip-text text-transparent font-bold">@{{ testimonial.addedby.username }}</span></div>
+                <div class="text-base"><span class="text-indigo-700 font-bold">@{{ testimonial.addedby.username }}</span></div>
                 <div class="text-lg text-gray-600">{{ testimonial.addedby.fullName ?? testimonial.addedby.name }} ({{ testimonial.by }})</div>
-                <div class="text-gray-600 text-sm tracking-wide mt-4 text-justify p-2 bg-gray-200 rounded">
+                <div class="text-gray-600 text-sm tracking-wide mt-4 p-3 bg-gray-50 border border-gray-200 rounded-md">
                     <p>
                         {{ testimonial.content }}
                     </p>

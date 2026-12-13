@@ -17,7 +17,7 @@
         @close="closeModal"
     >
         <div>
-            <div class="text-justify text-sm">
+            <div class="text-sm">
                 {{ computedDetails ?? t('ui.preference_item.no_details') }}
             </div>
         </div>

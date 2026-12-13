@@ -55,11 +55,10 @@ onMounted(load)
 </script>
 
 <template>
-    <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl">
-        <div class="p-6 sm:p-8">
+    <div class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm">
+        <div class="p-4 sm:p-6">
             <div class="mb-4">
-                <div class="text-xl font-bold text-gray-900">Browse Organizations</div>
-                <div class="w-12 h-1 bg-blue-600 mt-2"></div>
+                <div class="text-lg font-medium text-gray-900">Browse Organizations</div>
                 <div class="text-sm text-gray-600 mt-2">Verified organizations open to counsellor affiliation.</div>
             </div>
 
@@ -67,7 +66,7 @@ onMounted(load)
             <div v-else-if="!organizations.length" class="text-center py-8 text-gray-500">No verified organizations to show right now.</div>
 
             <div v-else class="space-y-3">
-                <div v-for="organization in organizations" :key="organization.id" class="border border-gray-200 rounded-lg p-4 flex items-center justify-between">
+                <div v-for="organization in organizations" :key="organization.id" class="border border-gray-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <div class="text-sm font-semibold text-gray-900">{{ organization.name }}</div>
                         <div v-if="organization.description" class="text-xs text-gray-500 mt-1">{{ organization.description }}</div>

@@ -17366,3 +17366,24 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Review fixes.**
   - Subjects load `withTrashed`, so a payment for a therapy, session or group deleted since keeps its label.
   - Dates are strict `Y-m-d` within 2000-2100. "tomorrow", "2026-02-30" and "+9000 years" are refused with a 422.
+
+## SCRUM-511 (UI-2) -- one page background, shared Card and PageSection, phone gutter (2026-12-13)
+
+- **The page background stays `bg-stone-100`**, the one `AuthenticatedLayout` already paints (the ticket allowed
+  "bg-gray-50 or whatever the main layout uses"). Pages that painted their own (`Profile/Show`, `Profile/YourData`,
+  `Profile/Journal`: `bg-gray-50 min-h-screen`) no longer do, so every signed-in page shows the layout's.
+- **One section-title style: `text-lg font-medium text-gray-900`.** It is what the Breeze profile partials (13 of
+  them) already used; the therapy page's centred grey `tracking-wide` titles and the organisation sections'
+  `text-xl font-bold` plus blue accent bar now match it. Page headings (`text-2xl font-bold` with the blue bar on admin
+  and organisation pages) are page titles, not section titles, and were left alone.
+- **Card vs. class-only.** Pages and presentational components now render `Card`/`PageSection`. Components with
+  actions that SCRUM-513 (confirmation dialogs) is editing in parallel -- the organisation section partials,
+  `TherapyActions`, `TherapyLinksPanel`, `TherapyPaymentDetails`, `VideoConsentPanel`, `SessionScheduleProposalSection`,
+  the check-ins, safety-flag, recordings and offers panels -- got the same classes (`bg-white rounded-lg border
+  border-gray-200 shadow-sm p-4 sm:p-6`) on their existing root instead, to keep the two branches from conflicting.
+  Swapping those roots to `<Card>` is a mechanical follow-up once both have merged.
+- **`text-justify` is gone app-wide**, not only on the listed pages (AC3 says to grep and remove it).
+- **Gradient exceptions left in place** (none are in a file this ticket touched): the guest `About`/`Welcome` pages'
+  marketing hero and gradient text, `FeatureComponent`, and the counsellor cover-photo placeholder and the dark
+  legibility scrim over cover photos (`CounsellorCard`, `Profile/Counsellor/Show`) -- the frontend-design skill keeps
+  such scrims.

@@ -1,5 +1,6 @@
 <script setup>
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import Card from '@/Components/Card.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
@@ -62,17 +63,16 @@ function onChildAlert(alert) {
 
     <AuthenticatedLayout>
         <div class="pt-4 pb-12">
-            <div class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto sm:px-6 lg:px-8">
-                <div class="bg-white overflow-hidden shadow-xl border border-gray-100 sm:rounded-xl relative">
-                    <div class="absolute top-4 right-4 sm:right-8">
-                        <PrimaryButton @click="() => showEditModal = true">edit profile</PrimaryButton>
-                    </div>
-                    <div class="p-8">
-                        <div class="flex items-center gap-4 mb-2">
-                            <Avatar :size="64" :src="organization.logo ?? ''" :avatar-text="'logo'" :alt="`${organization.name} logo`" />
-                            <div class="text-2xl sm:text-3xl font-bold text-gray-900">{{ organization.name }}</div>
+            <div class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8">
+                <Card>
+                    <div>
+                        <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+                            <div class="flex items-center gap-4 min-w-0">
+                                <Avatar :size="64" :src="organization.logo ?? ''" :avatar-text="'logo'" :alt="`${organization.name} logo`" />
+                                <div class="text-2xl sm:text-3xl font-bold text-gray-900 min-w-0 break-words">{{ organization.name }}</div>
+                            </div>
+                            <PrimaryButton @click="() => showEditModal = true">edit profile</PrimaryButton>
                         </div>
-                        <div class="w-16 h-1 bg-blue-600 mb-4"></div>
 
                         <div class="flex flex-wrap gap-2 mb-4">
                             <span class="text-xs font-semibold px-2 py-1 rounded-full" :class="organization.isVerified ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'">
@@ -92,10 +92,10 @@ function onChildAlert(alert) {
                             <div v-if="organization.phone"><span class="font-semibold">Phone:</span> {{ organization.phone }}</div>
                         </div>
                     </div>
-                </div>
+                </Card>
             </div>
 
-            <div v-if="organization.isProvider" class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto sm:px-6 lg:px-8 mt-8">
+            <div v-if="organization.isProvider" class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8 mt-8">
                 <CounsellorsSection
                     :organization-id="organization.id"
                     :initial-counsellors="counsellors"
@@ -107,7 +107,7 @@ function onChildAlert(alert) {
             <!-- TT-7.3b-j/SCRUM-241 & TT-7.3b-i/SCRUM-240: both only have meaning for a consumer
                  org (one that can finance its members' engagements) -- mirrors the same isConsumer
                  conditional already governing the Members section immediately below. -->
-            <div v-if="organization.isConsumer" class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto sm:px-6 lg:px-8 mt-8 flex justify-end gap-4">
+            <div v-if="organization.isConsumer" class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8 mt-8 flex flex-wrap justify-end gap-4">
                 <Link
                     :href="route('organizations.payment_instrument', { organizationId: organization.id })"
                     class="text-sm font-semibold text-blue-600 hover:underline"
@@ -124,11 +124,11 @@ function onChildAlert(alert) {
             </div>
 
             <!-- SCRUM-214: join (self-apply) links, for a consumer org -- right above the members they bring in. -->
-            <div v-if="organization.isConsumer" class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto sm:px-6 lg:px-8 mt-8">
+            <div v-if="organization.isConsumer" class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8 mt-8">
                 <SelfApplyLinkPanel :organization="organization" />
             </div>
 
-            <div v-if="organization.isConsumer" class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto sm:px-6 lg:px-8 mt-8">
+            <div v-if="organization.isConsumer" class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8 mt-8">
                 <MembersSection
                     :organization-id="organization.id"
                     :initial-members="members"
@@ -137,7 +137,7 @@ function onChildAlert(alert) {
                 />
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto sm:px-6 lg:px-8 mt-8">
+            <div class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8 mt-8">
                 <RequestQueueSection
                     ref="requestQueueSection"
                     :organization-id="organization.id"
@@ -146,7 +146,7 @@ function onChildAlert(alert) {
                 />
             </div>
 
-            <div class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto sm:px-6 lg:px-8 mt-8">
+            <div class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8 mt-8">
                 <AdminsSection
                     :organization-id="organization.id"
                     :initial-admins="admins"

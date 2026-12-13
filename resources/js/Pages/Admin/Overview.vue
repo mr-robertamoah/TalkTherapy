@@ -5,6 +5,7 @@
 import { Head, Link } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
+import Card from '@/Components/Card.vue'
 import AdminTable from '@/Components/Admin/AdminTable.vue'
 import AdminRow from '@/Components/Admin/AdminRow.vue'
 import AdminCell from '@/Components/Admin/AdminCell.vue'
@@ -161,7 +162,7 @@ const asOf = computed(() => props.stats.asOf ? new Date(props.stats.asOf).toLoca
             </div>
 
             <div class="grid gap-4 lg:grid-cols-2">
-                <div class="bg-white shadow-sm border border-gray-200 rounded-lg p-4 sm:p-6">
+                <Card>
                     <h3 class="text-sm font-semibold text-gray-900">Right now</h3>
                     <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                         <div><dt class="text-gray-500">Users</dt><dd class="font-semibold text-gray-900">{{ totals.users }}</dd></div>
@@ -188,9 +189,9 @@ const asOf = computed(() => props.stats.asOf ? new Date(props.stats.asOf).toLoca
                         <div><dt class="text-gray-500">Upcoming sessions</dt><dd class="font-semibold text-gray-900">{{ totals.upcomingSessions }}</dd></div>
                         <div><dt class="text-gray-500">Suspensions in force</dt><dd class="font-semibold text-gray-900">{{ totals.activeSuspensions }}</dd></div>
                     </dl>
-                </div>
+                </Card>
 
-                <div class="bg-white shadow-sm border border-gray-200 rounded-lg p-4 sm:p-6">
+                <Card>
                     <h3 class="text-sm font-semibold text-gray-900">{{ period.label }}</h3>
                     <dl class="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                         <div v-for="row in activity" :key="row.key">
@@ -204,7 +205,7 @@ const asOf = computed(() => props.stats.asOf ? new Date(props.stats.asOf).toLoca
                             <dd v-if="previous" class="text-xs text-gray-600">{{ share(previous.failedOrAbandonedShare) }} {{ period.previous }}</dd>
                         </div>
                     </dl>
-                </div>
+                </Card>
             </div>
 
             <div class="space-y-3">
@@ -232,7 +233,7 @@ const asOf = computed(() => props.stats.asOf ? new Date(props.stats.asOf).toLoca
                 </AdminTable>
             </div>
 
-            <div class="bg-white shadow-sm border border-gray-200 rounded-lg p-4 sm:p-6">
+            <Card>
                 <h3 class="text-sm font-semibold text-gray-900">Commission given up (fee waivers), {{ period.label.toLowerCase() }}</h3>
                 <p class="text-xs text-gray-500">
                     The platform fee not taken during commission-free periods, per currency. Retainer sessions count once
@@ -261,7 +262,7 @@ const asOf = computed(() => props.stats.asOf ? new Date(props.stats.asOf).toLoca
                         </dl>
                     </div>
                 </div>
-            </div>
+            </Card>
         </section>
     </div>
 </template>

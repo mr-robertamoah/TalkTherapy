@@ -1,6 +1,6 @@
 <template>
-  <div v-if="therapy.videoConsent" class="bg-white p-6 w-full">
-    <div class="text-gray-600 tracking-wide font-semibold">Video Consent</div>
+  <div v-if="therapy.videoConsent" class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 sm:p-6 w-full">
+    <div class="text-lg font-medium text-gray-900">Video Consent</div>
     <div class="mt-1 mb-4 text-xs text-gray-500">
       This client is under 18. A guardian must approve video access before they can join a video call for this therapy.
     </div>

@@ -68,8 +68,8 @@ async function toggleLike() {
 </script>
 
 <template>
-  <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
-    <div class="bg-white border border-gray-200 shadow-sm sm:rounded-lg px-4 py-2 flex items-center space-x-2">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+    <div class="bg-white border border-gray-200 shadow-sm rounded-lg px-4 py-2 flex items-center space-x-2">
       <button
         type="button"
         class="flex items-center space-x-2 px-3 py-2 rounded-lg transition-colors disabled:cursor-default"

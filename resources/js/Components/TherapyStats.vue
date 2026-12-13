@@ -1,6 +1,6 @@
 <template>
-  <div class="bg-white p-6 shrink-0 w-full" id="therapy_stats">
-    <div class="text-gray-600 tracking-wide font-semibold">Stats</div>
+  <div class="bg-white rounded-lg border border-gray-200 shadow-sm p-4 sm:p-6 w-full" id="therapy_stats">
+    <div class="text-lg font-medium text-gray-900">Stats</div>
     <div class="my-4">
       <ActivityBadge
         :name="'total sessions'"
