@@ -13,16 +13,18 @@
             >{{ showMore ? 'Show Less' : 'Show More' }}</button>
         </div>
         <div class="flex justify-end items-center my-2">
-            <div 
+            <button
+                type="button"
                 v-if="computedCanPerformActions"
                 @click="() => showModal('actions')"
-                class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600"
-            >show actions</div>
-            <div 
+                class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
+            >show actions</button>
+            <button
+                type="button"
                 v-if="showDetails"
                 @click="() => showModal('details')"
-                class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600"
-            >show details</div>
+                class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
+            >show details</button>
         </div>
     </div>
 

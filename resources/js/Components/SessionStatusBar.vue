@@ -10,8 +10,9 @@
 //
 // On a phone it sticks to the top of the screen while the session is running (live or over its time) -- only when
 // `sticky`, and only as a direct child of a tall container (the page's own content), which is where the pages put it.
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
+import ActionMenu from '@/Components/ActionMenu.vue'
 import { t, tChoice } from '@/Support/i18n'
 import useFormat from '@/Composables/useFormat'
 import { isRunning, othersOnline, sessionPhase } from '@/Support/sessionStatus'
@@ -127,95 +128,16 @@ const groupNames = computed(() => (props.group ? others.value.map((person) => pe
 
 const hasDetails = computed(() => props.actions.some((action) => action.key === 'details'))
 
-// The "⋯" menu (the WAI-ARIA menu button pattern): Enter, Space or Down opens it on its first item, Up on its last;
-// Up/Down/Home/End move; Escape closes it back onto the button; Tab or a click elsewhere just closes it.
-const menuId = useId()
-const menuOpen = ref(false)
-const root = ref(null)
-const menuButton = ref(null)
-const menuItems = ref([])
-
-function focusItem(index) {
-    const items = menuItems.value
-    if (!items.length) return
-    items[(index + items.length) % items.length]?.focus()
-}
-
-function openMenu(at = 0) {
-    menuOpen.value = true
-    nextTick(() => focusItem(at === 'last' ? props.actions.length - 1 : at))
-}
-
-function closeMenu(returnFocus = true) {
-    if (!menuOpen.value) return
-    menuOpen.value = false
-    if (returnFocus) menuButton.value?.focus()
-}
-
-function toggleMenu() {
-    if (menuOpen.value) closeMenu()
-    else openMenu(0)
-}
-
-function onButtonKeydown(event) {
-    if (event.key === 'ArrowDown') {
-        event.preventDefault()
-        openMenu(0)
-    } else if (event.key === 'ArrowUp') {
-        event.preventDefault()
-        openMenu('last')
-    }
-}
-
-function onMenuKeydown(event) {
-    const current = menuItems.value.indexOf(document.activeElement)
-    const moves = {
-        ArrowDown: current + 1,
-        ArrowUp: current - 1,
-        Home: 0,
-        End: menuItems.value.length - 1,
-    }
-
-    if (event.key in moves) {
-        event.preventDefault()
-        focusItem(moves[event.key])
-    } else if (event.key === 'Escape') {
-        event.preventDefault()
-        closeMenu()
-    } else if (event.key === 'Tab') {
-        closeMenu(false)
-    }
-}
-
-function choose(action) {
-    closeMenu()
-    emit('action', action.key)
-}
-
-function onPointerDown(event) {
-    if (menuOpen.value && !root.value?.contains(event.target)) closeMenu(false)
-}
-
-watch(menuOpen, (open) => {
-    if (open) document.addEventListener('pointerdown', onPointerDown)
-    else document.removeEventListener('pointerdown', onPointerDown)
-})
-
-// A menu whose actions all went (the session moved on) closes.
-watch(() => props.actions.length, (length) => {
-    if (!length) closeMenu(false)
-})
+// The "⋯" menu is ActionMenu (SCRUM-515: shared with the therapy page's "More").
 
 onBeforeUnmount(() => {
     clearInterval(clock)
-    document.removeEventListener('pointerdown', onPointerDown)
 })
 </script>
 
 <template>
     <div
         v-if="phase.phase !== 'finished'"
-        ref="root"
         :class="sticky && running ? 'sticky top-0 z-20 bg-stone-100 sm:static sm:bg-transparent' : ''"
         class="py-2"
     >
@@ -271,44 +193,7 @@ onBeforeUnmount(() => {
                 <div class="flex shrink-0 items-center gap-1">
                     <PrimaryButton v-if="primaryLabel" type="button" :busy="primaryBusy" @click="emit('primary')">{{ primaryLabel }}</PrimaryButton>
 
-                    <div v-if="actions.length" class="relative">
-                        <button
-                            ref="menuButton"
-                            type="button"
-                            class="inline-flex h-11 w-11 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                            aria-haspopup="menu"
-                            :aria-expanded="menuOpen ? 'true' : 'false'"
-                            :aria-controls="menuOpen ? menuId : undefined"
-                            :aria-label="menuLabel"
-                            @click="toggleMenu"
-                            @keydown="onButtonKeydown"
-                        >
-                            <svg class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-                                <path d="M4 10a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Zm7.5 0a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0ZM19 10a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0Z" />
-                            </svg>
-                        </button>
-
-                        <ul
-                            v-if="menuOpen"
-                            :id="menuId"
-                            role="menu"
-                            :aria-label="menuLabel"
-                            class="absolute right-0 top-full z-30 mt-1 min-w-[13rem] rounded-md border border-gray-200 bg-white py-1 shadow-lg"
-                            @keydown="onMenuKeydown"
-                        >
-                            <li v-for="action in actions" :key="action.key" role="none">
-                                <button
-                                    ref="menuItems"
-                                    type="button"
-                                    role="menuitem"
-                                    tabindex="-1"
-                                    class="block w-full px-4 py-3 text-left text-sm hover:bg-gray-50 focus:bg-gray-100 focus:outline-none"
-                                    :class="action.danger ? 'text-red-700' : 'text-gray-800'"
-                                    @click="choose(action)"
-                                >{{ action.label }}</button>
-                            </li>
-                        </ul>
-                    </div>
+                    <ActionMenu :items="actions" :label="menuLabel" @select="(key) => emit('action', key)" />
                 </div>
             </div>
 

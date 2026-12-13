@@ -1,26 +1,83 @@
 <template>
   <AuthenticatedLayout>
+    <!-- SCRUM-515: the main task first -- the title, where the therapy stands, and its main actions (with the rest in
+         "More"), straight above the session's status bar. -->
     <template #header>
-      <div class="flex flex-wrap justify-start items-center">
-        <h2 class="font-semibold text-xl text-gray-800 leading-tight capitalize">
-          {{ computedTherapy.name }}
-        </h2>
-        <div class="ml-2 lowercase text-sm">
-          . {{ toDiffForHumans(computedTherapy.createdAt) }}
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div class="min-w-0">
+          <div class="flex items-start gap-2">
+            <h2 class="min-w-0 break-words font-semibold text-xl text-gray-800 leading-tight capitalize">
+              {{ computedTherapy.name }}
+            </h2>
+            <HelpButton
+              :title="`get help on ${therapyType} Page`"
+              :page="PAGES.therapy"
+              :user="$page.props.auth?.user"
+            />
+          </div>
+          <div class="mt-2 flex flex-wrap items-center gap-2 text-sm text-gray-600">
+            <span
+              v-if="computedTherapy.status"
+              class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold"
+              :class="STATUS_CHIP[therapyState]"
+            >
+              <span class="h-2 w-2 shrink-0 rounded-full" :class="STATUS_DOT[therapyState]" aria-hidden="true"></span>
+              {{ therapyStateLabel }}
+            </span>
+            <span
+              v-if="computedTherapy.paymentType"
+              class="inline-flex items-center rounded-full border border-gray-200 bg-white px-2.5 py-0.5 text-xs font-medium text-gray-700"
+            >{{ computedTherapy.paymentType === 'PAID' ? t('therapy.page.payment.paid') : t('therapy.page.payment.free') }}</span>
+            <SponsoredBadge v-if="computedTherapy.sponsor" :sponsor="computedTherapy.sponsor" />
+            <span v-if="therapyType === 'group'">{{ t('therapy.page.group') }}</span>
+            <span v-if="computedTherapy.createdAt">{{ t('therapy.page.created', { time: toDiffForHumans(computedTherapy.createdAt) }) }}</span>
+          </div>
         </div>
+
+        <TherapyActions
+          v-if="!formerMemberView && !offerPreview"
+          class="sm:shrink-0 sm:justify-end"
+          :therapy="computedTherapy"
+          :therapy-type="therapyType"
+          :computed-is-admin-viewer="computedIsAdminViewer"
+          :computed-is-user="computedIsUser"
+          :computed-is-counsellor="computedIsCounsellor"
+          :computed-is-participant="computedIsParticipant"
+          :computed-is-in-session="computedIsInSession"
+          :active-session="activeSession"
+          :pending-session-schedule-proposal="pendingSessionScheduleProposal"
+          :counsellor="counsellor"
+          :counsellors="counsellors"
+          :pending-request="pendingRequest"
+          :pending-membership-request="pendingMembershipRequest"
+          :link-invitation="linkInvitation"
+          @clicked-go-to-chat="$emit('clicked-go-to-chat')"
+          @clicked-report="$emit('clicked-report')"
+          @clicked-create-session="$emit('clicked-create-session')"
+          @clicked-create-discussion="$emit('clicked-create-discussion')"
+          @clicked-end-therapy="$emit('clicked-end-therapy')"
+          @clicked-update="$emit('clicked-update')"
+          @clicked-delete="$emit('clicked-delete')"
+          @clicked-propose-schedule="$emit('clicked-propose-schedule')"
+          @clicked-assistance-request="$emit('clicked-assistance-request')"
+          @clicked-join-group="$emit('clicked-join-group', $event)"
+          @clicked-leave-group="$emit('clicked-leave-group')"
+        />
       </div>
+      <p v-if="computedTherapy.status === 'ENDED' && !formerMemberView && !offerPreview" class="mt-3 text-sm text-gray-600">
+        {{ therapyType === 'group' ? t('therapy.page.group_ended_note') : t('therapy.page.ended_note') }}
+      </p>
     </template>
 
     <!-- SCRUM-514: the active session's and discussion's status bars, straight under the title (the page renders
-         them -- SessionStatusBar). A direct child of the page content, so a running session's bar can stick on a phone. -->
+         them -- SessionStatusBar). A direct child of the page content, so a running session's bar can stick on a phone.
+         SCRUM-515: nothing else on this page sticks to the top (it would collide with the bar). -->
     <slot v-if="!formerMemberView && !offerPreview" name="status" />
 
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 flex justify-end">
-      <HelpButton
-        :title="`get help on ${therapyType} Page`"
-        :page="PAGES.therapy"
-        :user="$page.props.auth?.user"
-      />
+    <!-- SCRUM-288: why the actions above are limited, right under them. SCRUM-381: and for a group's counsellors,
+         which of its members are paused. -->
+    <div v-if="!formerMemberView && !offerPreview && computedIsParticipant && (computedTherapy.viewerAccessPaused || computedTherapy.clientAccessPaused || computedTherapy.pausedMembers?.length)" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4">
+      <TherapyPausedBanner :viewer-paused="!!computedTherapy.viewerAccessPaused" :therapy="computedTherapy" :therapy-type="therapyType" />
     </div>
 
     <!-- SCRUM-73: someone who left the group. For a private group this is all they see (the
@@ -69,34 +126,30 @@
     />
 
     <div class="pt-0 pb-12">
-      <!-- Recent Sessions -->
-      <TherapyRecentSections
-        :recent-sessions="recentSessions"
-        :recent-topics="recentTopics"
-        :therapy="therapy"
-        @on-update="$emit('handle-session-topic-update', $event)"
-        @on-delete="$emit('handle-session-topic-delete', $event)"
-      />
+      <!-- SCRUM-515: sessions, topics and (for counsellors) discussions as compact cards side by side, not full bands. -->
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 grid gap-6 lg:grid-cols-2">
+        <TherapyRecentSections
+          :recent-sessions="recentSessions"
+          :recent-topics="recentTopics"
+          :therapy="therapy"
+          @on-update="$emit('handle-session-topic-update', $event)"
+          @on-delete="$emit('handle-session-topic-delete', $event)"
+        />
 
-      <!-- Discussions (for counsellors) -->
-      <TherapyDiscussions
-        v-if="$page.props.auth.user?.counsellor"
-        :discussions="discussions"
-        :loader="loader"
-        :computed-therapy="computedTherapy"
-        @get-discussions="$emit('get-discussions', $event)"
-        @on-update="$emit('handle-discussion-update', $event)"
-        @on-delete="$emit('handle-discussion-delete', $event)"
-      />
+        <!-- Discussions (for counsellors) -->
+        <TherapyDiscussions
+          v-if="$page.props.auth.user?.counsellor"
+          class="lg:col-span-2"
+          :discussions="discussions"
+          :loader="loader"
+          :computed-therapy="computedTherapy"
+          @get-discussions="$emit('get-discussions', $event)"
+          @on-update="$emit('handle-discussion-update', $event)"
+          @on-delete="$emit('handle-discussion-delete', $event)"
+        />
+      </div>
 
-      <!-- Likes and comments (SCRUM-354): public therapies only -- `engagement` is absent otherwise -->
-      <TherapyEngagementBar
-        v-if="computedTherapy.engagement"
-        :therapy="computedTherapy"
-        :type="therapyType === 'individual' ? 'Therapy' : 'GroupTherapy'"
-      />
-
-      <!-- Therapy Information -->
+      <!-- About this therapy: collapsible sections (SCRUM-515, they replace the tabs) -->
       <TherapyInformation
         :therapy="computedTherapy"
         :therapy-type="therapyType"
@@ -122,7 +175,6 @@
         @link-updated="(kind, idx, link) => $emit('link-updated', kind, idx, link)"
         @link-deleted="(kind, idx) => $emit('link-deleted', kind, idx)"
         @clicked-join-group="$emit('clicked-join-group', $event)"
-        @clicked-leave-group="$emit('clicked-leave-group')"
         @clicked-membership-response="$emit('clicked-membership-response', $event)"
         @clicked-assistance-request="$emit('clicked-assistance-request')"
       >
@@ -131,10 +183,14 @@
         </template>
       </TherapyInformation>
 
-      <!-- SCRUM-288: explain why the actions below are limited, on the overview page too. -->
-      <!-- SCRUM-381: and for a group's counsellors, which of its members are paused. -->
-      <div v-if="computedIsParticipant && (computedTherapy.viewerAccessPaused || computedTherapy.clientAccessPaused || computedTherapy.pausedMembers?.length)" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
-        <TherapyPausedBanner :viewer-paused="!!computedTherapy.viewerAccessPaused" :therapy="computedTherapy" :therapy-type="therapyType" />
+      <!-- SCRUM-501: a minor client's guardian's offer controls (the page decides). -->
+      <div v-if="$slots.offers" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+        <slot name="offers" />
+      </div>
+
+      <!-- SCRUM-37: a 1:1 therapy's outcome check-ins, for its counsellor and its client (the server decides). -->
+      <div v-if="therapyType !== 'group' && computedTherapy.checkInsEnabled" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+        <OutcomeCheckInsPanel :therapy-id="computedTherapy.id" />
       </div>
 
       <!-- SCRUM-32: its counsellors can raise a safety flag (only while the server says they may: the feature is
@@ -169,35 +225,11 @@
         <slot name="recordings" />
       </div>
 
-      <!-- SCRUM-501: a minor client's guardian's offer controls (the page decides). -->
-      <div v-if="$slots.offers" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
-        <slot name="offers" />
-      </div>
-
-      <!-- SCRUM-37: a 1:1 therapy's outcome check-ins, for its counsellor and its client (the server decides). -->
-      <div v-if="therapyType !== 'group' && computedTherapy.checkInsEnabled" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
-        <OutcomeCheckInsPanel :therapy-id="computedTherapy.id" />
-      </div>
-
-      <!-- Therapy Actions -->
-      <TherapyActions
-        v-if="computedIsParticipant || computedIsAdminViewer"
+      <!-- Likes and comments (SCRUM-354): public therapies only -- `engagement` is absent otherwise -->
+      <TherapyEngagementBar
+        v-if="computedTherapy.engagement"
         :therapy="computedTherapy"
-        :therapy-type="therapyType"
-        :computed-is-admin-viewer="computedIsAdminViewer"
-        :computed-is-user="computedIsUser"
-        :computed-is-counsellor="computedIsCounsellor"
-        :computed-is-participant="computedIsParticipant"
-        :computed-is-in-session="computedIsInSession"
-        :active-session="activeSession"
-        :pending-session-schedule-proposal="pendingSessionScheduleProposal"
-        @clicked-report="$emit('clicked-report')"
-        @clicked-create-session="$emit('clicked-create-session')"
-        @clicked-create-discussion="$emit('clicked-create-discussion')"
-        @clicked-end-therapy="$emit('clicked-end-therapy')"
-        @clicked-update="$emit('clicked-update')"
-        @clicked-delete="$emit('clicked-delete')"
-        @clicked-propose-schedule="$emit('clicked-propose-schedule')"
+        :type="therapyType === 'individual' ? 'Therapy' : 'GroupTherapy'"
       />
     </div>
     </template>
@@ -222,11 +254,13 @@ import TherapyDiscussions from '@/Components/TherapyDiscussions.vue'
 import TherapyInformation from '@/Components/TherapyInformation.vue'
 import TherapyEngagementBar from '@/Components/TherapyEngagementBar.vue'
 import TherapyActions from '@/Components/TherapyActions.vue'
+import SponsoredBadge from '@/Components/SponsoredBadge.vue'
 import SessionScheduleProposalSection from '@/Components/SessionScheduleProposalSection.vue'
 import useLocalDateTimed from '@/Composables/useLocalDateTime'
 import useGuidedTours from '@/Composables/useGuidedTours'
 import { computed } from 'vue'
 import { usePage } from '@inertiajs/vue3'
+import { t } from '@/Support/i18n'
 
 const { toDiffForHumans } = useLocalDateTimed()
 const { PAGES } = useGuidedTours()
@@ -281,6 +315,30 @@ const props = defineProps({
 // "delete" (EnsureCanUpdateTherapyAction lets administrators delete either kind of therapy).
 const computedIsAdminViewer = computed(() => !!usePage().props.auth.user?.isAdmin && !props.computedIsParticipant)
 
+// SCRUM-515: the header's status chip -- ended, paused (a missing guardian: SCRUM-288), or active.
+const therapyState = computed(() => {
+  const therapy = props.computedTherapy
+  if (therapy?.status === 'ENDED') return 'ended'
+  if (therapy?.viewerAccessPaused || therapy?.clientAccessPaused) return 'paused'
+
+  return 'active'
+})
+const therapyStateLabel = computed(() => ({
+  ended: t('therapy.page.status.ended'),
+  paused: t('therapy.page.status.paused'),
+  active: t('therapy.page.status.active'),
+})[therapyState.value])
+const STATUS_CHIP = {
+  active: 'bg-green-50 text-green-800',
+  paused: 'bg-amber-50 text-amber-900',
+  ended: 'bg-gray-100 text-gray-800',
+}
+const STATUS_DOT = {
+  active: 'bg-green-600',
+  paused: 'bg-amber-500',
+  ended: 'bg-gray-400',
+}
+
 defineEmits([
   'handle-session-topic-update',
   'handle-session-topic-delete',
@@ -305,5 +363,6 @@ defineEmits([
   'clicked-schedule-response',
   'clicked-schedule-counter-offer',
   'clicked-assistance-request',
+  'clicked-go-to-chat',
 ])
 </script>

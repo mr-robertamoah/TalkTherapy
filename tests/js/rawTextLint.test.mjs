@@ -160,6 +160,13 @@ export const ENFORCED = [
     'resources/js/Components/NavCountBadge.vue',
     // SCRUM-514: the session status bar (therapy.status_bar.*), written translated.
     'resources/js/Components/SessionStatusBar.vue',
+    // SCRUM-515: the therapy page's header actions and "More" menu, its sessions/topics/discussions cards, and the
+    // shared menu button and disclosure (therapy.page.*), written translated.
+    'resources/js/Components/ActionMenu.vue',
+    'resources/js/Components/DisclosureSection.vue',
+    'resources/js/Components/TherapyActions.vue',
+    'resources/js/Components/TherapyRecentSections.vue',
+    'resources/js/Components/TherapyDiscussions.vue',
 ]
 
 export function rawText(vueSource) {

@@ -6,7 +6,8 @@
       {{ busyText }}
     </div>
 
-    <div class="flex justify-start items-center space-x-3 overflow-hidden overflow-x-auto">
+    <!-- SCRUM-515: stacked, not scrolling sideways. -->
+    <div class="flex flex-col items-stretch gap-3">
       <template v-if="links.data?.length">
         <LinkComponent
           v-for="(link, idx) in links.data"
@@ -14,7 +15,7 @@
           :link="link"
           @updated="(updated) => $emit('updated', idx, updated)"
           @deleted="() => $emit('deleted', idx)"
-          class="w-[90%] shrink-0 bg-white"
+          class="w-full bg-white"
         />
 
         <button
@@ -22,7 +23,7 @@
           :title="`get more ${emptyLabel}`"
           @click="$emit('more')"
           v-if="links.page"
-          class="cursor-pointer p-2 text-gray-600 font-bold"
+          class="cursor-pointer self-start p-2 text-gray-600 font-bold"
         >
           ...
         </button>

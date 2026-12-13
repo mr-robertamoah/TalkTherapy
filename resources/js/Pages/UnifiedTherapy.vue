@@ -12,7 +12,6 @@ import FormLoader from '@/Components/FormLoader.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import WarningButton from '@/Components/WarningButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
-import DangerButton from '@/Components/DangerButton.vue'
 import ConfirmDialog from '@/Components/ConfirmDialog.vue'
 import TextInput from '@/Components/TextInput.vue'
 import TextBox from '@/Components/TextBox.vue'
@@ -182,15 +181,8 @@ const computedCanDeleteRecordingsNow = computed(() => props.therapyType === 'ind
 watch(() => modalData.value.show && modalData.value.type === 'delete', () => deleteForm.reset())
 
 // Computed properties
-// SCRUM-510: the shared dialog's heading for each of its kinds.
-const therapyActionTitle = computed(() => {
-  const group = props.therapyType === 'group' ? 'Group ' : ''
-
-  return {
-    'request assistance': computedIsUser.value ? 'Find a counsellor' : 'Offer to help',
-    delete: `Delete ${group}Therapy`,
-  }[modalData.value.type] ?? ''
-})
+// SCRUM-510: the assistance dialog's heading.
+const therapyActionTitle = computed(() => (computedIsUser.value ? 'Find a counsellor' : 'Offer to help'))
 const computedCanParticipate = computed(() => {
   const user = usePage().props.auth.user
   // `user?.id &&`: a masked client has a null id (SCRUM-345), and a guest's undefined == null.
@@ -1038,6 +1030,7 @@ function reportCreated(report) {
     @clicked-propose-schedule="clickedProposeSchedule"
     @clicked-schedule-response="clickedScheduleResponse"
     @clicked-schedule-counter-offer="clickedScheduleCounterOffer"
+    @clicked-go-to-chat="clickedGoToChat"
   >
     <!-- SCRUM-514: the active session's bar (participants only, as its presence channel), then a counsellor's active
          discussion's -- each its own clock and menu. -->
@@ -1068,8 +1061,8 @@ function reportCreated(report) {
     </template>
 
     <template #therapy-component>
-      <div class="flex justify-center p-4">
-        <PrimaryButton @click="clickedGoToChat">go to chat</PrimaryButton>
+      <div class="flex justify-center p-2">
+        <PrimaryButton @click="clickedGoToChat">{{ t('therapy.page.actions.open_chat') }}</PrimaryButton>
       </div>
     </template>
 
@@ -1092,8 +1085,8 @@ function reportCreated(report) {
     <template #modals>
       <!-- Assistance Request Modal -->
       <MiniModal
-        :show="modalData.show && ['request assistance', 'delete'].includes(modalData.type)"
-        :size="modalData.type == 'request assistance' ? 'lg' : 'sm'"
+        :show="modalData.show && modalData.type == 'request assistance'"
+        size="lg"
         :title="therapyActionTitle"
         @close="closeModal"
       >
@@ -1199,37 +1192,30 @@ function reportCreated(report) {
             </div>
           </template>
 
-          <template v-if="modalData.type == 'delete'">
-            <div class="relative">
-              <FormLoader :text="'deleting therapy'" :show="loader.show" :danger="true" />
-
-              <div
-                class="my-4 text-sm text-red-700 text-center w-[90%] mx-auto font-bold tracking-wide"
-              >
-                Are you sure you want to delete this {{ therapyType }} therapy?
-              </div>
-
-              <label
-                v-if="computedCanDeleteRecordingsNow"
-                class="flex items-start gap-2 w-[90%] mx-auto my-2 p-3 rounded-md border border-gray-200 bg-white text-sm text-gray-700"
-              >
-                <Checkbox v-model:checked="deleteForm.deleteRecordingsNow" class="mt-0.5 shrink-0" />
-                <span>
-                  <span class="block font-semibold">{{ t('therapy.delete.recordings_now') }}</span>
-                  <span class="block text-xs text-gray-500">{{ t('therapy.delete.recordings_now_hint') }}</span>
-                </span>
-              </label>
-            </div>
-
-            <div class="flex space-x-2 justify-end items-center w-full p-2">
-              <SecondaryButton @click="closeModal" class="shrink-0"
-                >cancel</SecondaryButton
-              >
-              <DangerButton @click="deleteTherapy" class="shrink-0">delete</DangerButton>
-            </div>
-          </template>
         </div>
       </MiniModal>
+
+      <!-- SCRUM-515: deleting the therapy (from "More"), on the shared confirmation; the recordings choice stays. -->
+      <ConfirmDialog
+        :show="modalData.show && modalData.type == 'delete'"
+        :title="`Delete this ${therapyType === 'group' ? 'group ' : ''}therapy?`"
+        :message="`Are you sure you want to delete this ${therapyType} therapy? Its sessions end and it can no longer be opened. You can't undo this.`"
+        confirm-label="delete"
+        :busy="loader.show && loader.type == 'delete'"
+        @confirm="deleteTherapy"
+        @cancel="closeModal"
+      >
+        <label
+          v-if="computedCanDeleteRecordingsNow"
+          class="mt-4 flex items-start gap-2 p-3 rounded-md border border-gray-200 bg-white text-sm text-gray-700"
+        >
+          <Checkbox v-model:checked="deleteForm.deleteRecordingsNow" class="mt-0.5 shrink-0" />
+          <span>
+            <span class="block font-semibold">{{ t('therapy.delete.recordings_now') }}</span>
+            <span class="block text-xs text-gray-500">{{ t('therapy.delete.recordings_now_hint') }}</span>
+          </span>
+        </label>
+      </ConfirmDialog>
 
       <!-- SCRUM-513: ending the therapy -->
       <ConfirmDialog
@@ -1257,36 +1243,23 @@ function reportCreated(report) {
         @done="joinedGroup"
       />
 
-      <!-- Leave Group Therapy Modal (SCRUM-73) -->
-      <MiniModal
+      <!-- Leaving a group (SCRUM-73), from "More" -- SCRUM-515: on the shared confirmation. -->
+      <ConfirmDialog
         v-if="therapyType === 'group'"
         :show="modalData.show && modalData.type == 'leave group'"
-        title="Leave Group Therapy"
-        @close="closeModal"
+        title="Leave this group therapy?"
+        :message="`You are about to leave ${computedTherapy.name}.`"
+        confirm-label="leave"
+        :busy="loader.show && loader.type == 'leave group'"
+        @confirm="leaveGroupTherapy"
+        @cancel="closeModal"
       >
-        <div class="select-none">
-          <div class="relative">
-            <FormLoader :text="'leaving group'" :show="loader.show && loader.type == 'leave group'" />
-
-            <div class="my-4 text-sm text-gray-700 w-[90%] mx-auto space-y-2">
-              <p>You are about to leave <strong>{{ computedTherapy.name }}</strong>.</p>
-              <p>Your earlier messages stay in the group's history. {{ computedTherapy.public ? 'You can still read it, as this group is public.' : 'You will no longer be able to read it.' }}</p>
-              <p>Nothing is refunded automatically. If you paid, you can still request a refund as usual.</p>
-              <p>You can join again later, following the group's usual joining rules.</p>
-            </div>
-          </div>
-
-          <div class="flex space-x-2 justify-end items-center w-full p-2">
-            <SecondaryButton @click="closeModal" class="shrink-0">cancel</SecondaryButton>
-            <DangerButton
-              @click="leaveGroupTherapy"
-              :disabled="loader.show && loader.type == 'leave group'"
-              class="shrink-0"
-              >leave</DangerButton
-            >
-          </div>
+        <div class="mt-2 space-y-2 text-sm text-gray-700">
+          <p>Your earlier messages stay in the group's history. {{ computedTherapy.public ? 'You can still read it, as this group is public.' : 'You will no longer be able to read it.' }}</p>
+          <p>Nothing is refunded automatically. If you paid, you can still request a refund as usual.</p>
+          <p>You can join again later, following the group's usual joining rules.</p>
         </div>
-      </MiniModal>
+      </ConfirmDialog>
 
       <!-- Session Actions Modal -->
       <MiniModal

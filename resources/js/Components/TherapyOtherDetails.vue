@@ -1,9 +1,9 @@
 <template>
-  <Card class="w-full" id="therapy_other_details">
-    <h2 class="text-lg font-medium text-gray-900 mb-4">Other Details</h2>
+  <!-- SCRUM-515: the "Other details" section's content (the page's disclosure is its card and heading). -->
+  <div class="w-full" id="therapy_other_details">
 
     <div>
-      <h3 class="text-base font-semibold text-gray-900 mb-3">Configuration Settings</h3>
+      <h4 class="text-base font-semibold text-gray-900 mb-3">Configuration Settings</h4>
       
       <div class="text-sm text-gray-600 mb-4 bg-gray-50 p-3 rounded-lg border border-gray-200">
         <span class="font-medium text-gray-700">Legend:</span> 
@@ -58,11 +58,10 @@
         </div>
       </div>
     </div>
-  </Card>
+  </div>
 </template>
 
 <script setup>
-import Card from '@/Components/Card.vue'
 import BooleanAttribute from '@/Components/BooleanAttribute.vue'
 
 defineProps({

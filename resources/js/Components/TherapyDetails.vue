@@ -1,6 +1,6 @@
 <template>
-  <Card class="w-full" id="therapy_details">
-    <h2 class="text-lg font-medium text-gray-900 mb-4">Details</h2>
+  <!-- SCRUM-515: the "Details" section's content (the page's disclosure is its card and heading). -->
+  <div class="w-full" id="therapy_details">
     
     <!-- Main Details Grid -->
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
@@ -42,7 +42,7 @@
 
     <!-- Cases Section -->
     <div>
-      <h3 class="text-base font-semibold text-gray-900 mb-3">Therapy Cases</h3>
+      <h4 class="text-base font-semibold text-gray-900 mb-3">Therapy Cases</h4>
 
       <div class="flex flex-wrap gap-3">
         <template v-if="therapy.cases?.length">
@@ -61,11 +61,10 @@
         </div>
       </div>
     </div>
-  </Card>
+  </div>
 </template>
 
 <script setup>
-import Card from '@/Components/Card.vue'
 import NameAndValue from '@/Components/NameAndValue.vue'
 import SponsoredBadge from '@/Components/SponsoredBadge.vue'
 

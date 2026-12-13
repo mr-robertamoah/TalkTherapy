@@ -17554,3 +17554,44 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Seeded live sessions**: `SessionStatusBarDemoSeeder` (an anonymous 1:1 and a group with an anonymous member, each
   with a live online session that a re-run tops up), since the only existing live session (the recording demo) is
   1:1 and not anonymous.
+
+---
+
+## SCRUM-515 (UI-6) -- therapy page puts the main task first; collapsible sections; More menu (2026-12-13)
+
+- **The header holds the actions.** `TherapyActions` moved from the bottom "Actions" panel into the page header, beside
+  the title, status chip (Active / Paused / Ended), Free/Paid chip, the existing Sponsored badge and "Created ...". The
+  stray ". about 1 month ago" is now "Created about 1 month ago". The help "?" sits beside the title (it had a row of
+  its own). The session status bar stays right under the header.
+- **At most two buttons, the rest in "⋯ More".** "Open chat" for every participant (also while the status bar's own
+  "Open chat" shows -- the ticket asks for it always), plus one role action, the first that applies: "Create session"
+  (counsellor), "Propose a time" (1:1 participant), "Request a counsellor" (a client, or a group's creator, with no
+  counsellor; opens the existing find-a-counsellor dialog), "Join group" (someone not in the group; the invitation link
+  carries through). More holds "Propose a time" when a counsellor's button is "Create session", "Create discussion",
+  "Edit therapy", "Make a report", then -- under a rule -- "End therapy", "Leave group", "Delete therapy". Every
+  condition is the old panel's, unchanged; the ticket counted only destructive actions for More, but editing and
+  discussions are rare too, and keeping them out of the header is what lets the two main buttons fit at 390px.
+- **"Leave group" left the Participants section** (it was a DangerButton there) so destructive actions live only in
+  More; the section now says where to find it.
+- **Delete and leave moved onto ConfirmDialog** (AC3 "use the UI-4 confirmations"). Their handlers and wording stay;
+  the delete dialog keeps the administrator's "also delete recordings now" checkbox in ConfirmDialog's slot. Ending
+  already used it. Report opens the report form directly, as before.
+- **One menu component.** The "⋯" menu-button logic moved out of `SessionStatusBar` into `ActionMenu.vue` (same
+  markup, keys, focus handling), used by both. The only behaviour change there: clicking elsewhere in the status bar
+  now closes its open menu (the click-outside root is the menu, not the whole bar).
+- **Tabs became disclosures** (`DisclosureSection.vue`, a heading with a button carrying aria-expanded/aria-controls)
+  inside one "About this therapy" card. Several may be open at once. Lazy loading is kept: a section's content renders
+  only while it's open, exactly as a tab's did only while active (so `VideoConsentPanel` etc. mount on opening). The
+  story starts open, as its tab did; a member-invitation visitor starts on Participants (SCRUM-383 QA). The section
+  components (`TherapyDetails`, `TherapyOtherDetails`, `TherapyStats`, `TherapyPaymentDetails`, `VideoConsentPanel`)
+  lost their own card and title (the disclosure is both), and Participants' sub-cards became plain sub-headed blocks.
+  Nothing on the page is sticky any more except the status bar (the old tab bar collided with it).
+- **No horizontal scrolling**: sessions and topics are two compact cards side by side from `lg` (stacked on phones),
+  each a vertical list; discussions wrap into two columns with a "Show more discussions" button; invitation links
+  stack. The badges' "show details"/"show actions" became real buttons, so each session is reachable by keyboard. The
+  find-a-counsellor dialog's own sideways lists were left (they're in a dialog, not the page).
+- **The paused explanation moved up**, straight under the status bar, so it sits next to the actions it explains. An
+  ended therapy gets a one-line note under the header.
+- **Translations**: the new header, menu, section and card text is in `therapy.page.*`; the five new or rewritten
+  components are in the raw-text lint's ENFORCED list. Older English kept in `TherapyInformation`/`BaseTherapyLayout`
+  stays (warning-only, as before).

@@ -1,6 +1,6 @@
 <template>
-  <Card as="section" class="w-full" id="therapy_stats">
-    <h2 class="text-lg font-medium text-gray-900">Stats</h2>
+  <!-- SCRUM-515: the "Stats" section's content (the page's disclosure is its card and heading). -->
+  <div class="w-full" id="therapy_stats">
     <div class="my-4">
       <ActivityBadge
         :name="'total sessions'"
@@ -23,12 +23,11 @@
         class="my-2 mt-4"
       />
     </div>
-  </Card>
+  </div>
 </template>
 
 <script setup>
 import ActivityBadge from '@/Components/ActivityBadge.vue'
-import Card from '@/Components/Card.vue'
 
 defineProps({
   therapy: { default: null },
