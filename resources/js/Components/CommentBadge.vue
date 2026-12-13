@@ -23,14 +23,10 @@
 
     <MiniModal
         :show="modalData.show && 'delete' == modalData.type"
+        title="Delete Comment"
         @close="closeModal"
     >
         <div v-if="modalData.type == 'delete'">
-            <div class="text-gray-600 text-center font-bold tracking-wide">
-                Delete Comment
-            </div>
-
-            <hr class="my-2">
 
             <div class="relative">
                 <div class="my-4 text-sm text-red-700 text-center w-[90%] mx-auto font-bold tracking-wide">

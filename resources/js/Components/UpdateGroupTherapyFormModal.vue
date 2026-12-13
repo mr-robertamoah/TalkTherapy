@@ -268,16 +268,11 @@ function closeModal() {
 <template>
     <Modal
         :show="show"
+        title="Update Group Therapy"
         @close="closeModal"
     >
         <div class="select-none relative">
 
-            <div class="p-4 w-full mt-2 mb-4">
-                <div
-                    class="capitalize w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >Update Group therapy</div>
-                <hr>
-            </div>
 
             <FormLoader class="mx-auto" :show="loader.show && loader.type == 'updating'" :text="`updating group therapy`"/>
             <div class="p-4 relative">
@@ -289,7 +284,7 @@ function closeModal() {
                         class="my-4 text-sm text-gray-600 w-full text-justify tracking-wide"
                     ><strong>Note:</strong> You cannot make changes to payment type and amounts since at least a session has been held. The same applies to session types (ONCE, PERIODIC).</div>
                 
-                    <div class="overflow-hidden overflow-y-auto h-[70vh] px-4 pb-4">
+                    <div class="px-4 pb-4">
                         <div class="p-4 rounded bg-gray-200 shadow-sm">
                             <div class="text-sm text-gray-600 text-start mb-4 font-semibold">This section can be updated any time.</div>
                             <div class="mt-4 mx-auto max-w-[400px]">

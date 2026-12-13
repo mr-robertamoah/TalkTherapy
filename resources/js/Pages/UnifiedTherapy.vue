@@ -175,6 +175,16 @@ const computedCanDeleteRecordingsNow = computed(() => props.therapyType === 'ind
 watch(() => modalData.value.show && modalData.value.type === 'delete', () => deleteForm.reset())
 
 // Computed properties
+// SCRUM-510: the shared dialog's heading for each of its kinds.
+const therapyActionTitle = computed(() => {
+  const group = props.therapyType === 'group' ? 'Group ' : ''
+
+  return {
+    'request assistance': computedIsUser.value ? 'Find a counsellor' : 'Offer to help',
+    delete: `Delete ${group}Therapy`,
+    end: `End ${group}Therapy`,
+  }[modalData.value.type] ?? ''
+})
 const computedCanParticipate = computed(() => {
   const user = usePage().props.auth.user
   // `user?.id &&`: a masked client has a null id (SCRUM-345), and a guest's undefined == null.
@@ -1036,16 +1046,12 @@ function reportCreated(report) {
       <!-- Assistance Request Modal -->
       <MiniModal
         :show="modalData.show && ['request assistance', 'delete', 'end'].includes(modalData.type)"
+        :size="modalData.type == 'request assistance' ? 'lg' : 'sm'"
+        :title="therapyActionTitle"
         @close="closeModal"
       >
         <div class="select-none">
           <template v-if="modalData.type == 'request assistance'">
-            <div class="text-gray-600 text-center font-bold tracking-wide">
-              {{ computedIsUser ? 'Find a counsellor' : 'Offer to help' }}
-            </div>
-
-            <hr class="my-2" />
-
             <div class="relative">
               <FormLoader
                 :text="
@@ -1058,7 +1064,7 @@ function reportCreated(report) {
                 :show="loader.show && ['assistance', 'counsellors'].includes(loader.type)"
               />
 
-              <div v-if="computedIsUser" class="overflow-hidden overflow-y-auto h-[60vh]">
+              <div v-if="computedIsUser">
                 <div class="w-[90%] mx-auto text-sm text-center text-gray-600 my-2">
                   Search counsellors, select the ones you want and send the request.
                   You can send it to more than one counsellor.
@@ -1147,12 +1153,6 @@ function reportCreated(report) {
           </template>
 
           <template v-if="modalData.type == 'delete'">
-            <div class="text-gray-600 text-center font-bold tracking-wide">
-              Delete {{ therapyType === 'group' ? 'Group ' : '' }}Therapy
-            </div>
-
-            <hr class="my-2" />
-
             <div class="relative">
               <FormLoader :text="'deleting therapy'" :show="loader.show" :danger="true" />
 
@@ -1183,12 +1183,6 @@ function reportCreated(report) {
           </template>
 
           <template v-if="modalData.type == 'end'">
-            <div class="text-gray-600 text-center font-bold tracking-wide">
-              End {{ therapyType === 'group' ? 'Group ' : '' }}Therapy
-            </div>
-
-            <hr class="my-2" />
-
             <div class="relative">
               <FormLoader :text="'ending therapy'" :show="loader.show" />
 
@@ -1224,15 +1218,10 @@ function reportCreated(report) {
       <MiniModal
         v-if="therapyType === 'group'"
         :show="modalData.show && modalData.type == 'leave group'"
+        title="Leave Group Therapy"
         @close="closeModal"
       >
         <div class="select-none">
-          <div class="text-gray-600 text-center font-bold tracking-wide">
-            Leave Group Therapy
-          </div>
-
-          <hr class="my-2" />
-
           <div class="relative">
             <FormLoader :text="'leaving group'" :show="loader.show && loader.type == 'leave group'" />
 
@@ -1259,13 +1248,10 @@ function reportCreated(report) {
       <!-- Session Actions Modal -->
       <MiniModal
         :show="modalData.show && ['have session'].includes(modalData.type)"
+        title="Session Actions"
         @close="closeModal"
       >
         <div class="select-none">
-          <div class="text-gray-600 text-center font-bold tracking-wide">Session Actions</div>
-
-          <hr class="my-2" />
-
           <div class="relative">
             <div
               class="space-y-3 flex flex-col justify-center items-center"

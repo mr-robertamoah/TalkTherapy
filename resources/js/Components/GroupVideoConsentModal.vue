@@ -66,10 +66,9 @@ function formatDate(value) {
 </script>
 
 <template>
-    <MiniModal :show="show" @close="emit('close')">
-        <div class="p-4 text-gray-800">
-            <div class="text-center font-bold tracking-wide">Video consent</div>
-            <div class="mt-1 text-center text-sm text-gray-600">{{ groupTherapy?.name }}</div>
+    <MiniModal :show="show" size="md" title="Video consent" @close="emit('close')">
+        <div class="text-gray-800">
+            <div class="text-sm text-gray-600">{{ groupTherapy?.name }}</div>
             <hr class="my-3">
 
             <div v-if="loading" class="py-6 text-center text-sm text-gray-500">loading…</div>

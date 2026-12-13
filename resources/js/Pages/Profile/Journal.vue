@@ -361,10 +361,12 @@ function plural(n, one, many) {
                 </section>
 
                 <!-- One day's entries, newest first. -->
-                <MiniModal :show="!!openDay" max-width="2xl" labelledby="journal-day-title" @close="closeDay">
-                    <div v-if="openDay" class="p-6 text-sm text-gray-700">
-                        <h3 id="journal-day-title" ref="dayHeading" tabindex="-1" class="text-lg font-semibold text-gray-900 focus:outline-none">{{ day(openDay.date) }}</h3>
-                        <p class="mt-1 text-xs text-gray-500" role="status">{{ dayLoading ? 'Loading…' : plural(openDay.entries, 'entry', 'entries') }}</p>
+                <MiniModal :show="!!openDay" size="lg" @close="closeDay">
+                    <template #title>
+                        <span ref="dayHeading" tabindex="-1" class="focus:outline-none">{{ openDay ? day(openDay.date) : '' }}</span>
+                    </template>
+                    <div v-if="openDay" class="text-sm text-gray-700">
+                        <p class="text-xs text-gray-500" role="status">{{ dayLoading ? 'Loading…' : plural(openDay.entries, 'entry', 'entries') }}</p>
                         <InputError role="alert" :message="dayError" />
                         <article
                             v-for="(entry, index) in dayEntries"
@@ -390,10 +392,9 @@ function plural(n, one, many) {
                 </MiniModal>
 
                 <!-- Asks before deleting: nothing deleted can be brought back. The shared dialog keeps focus inside it. -->
-                <MiniModal :show="!!confirming" max-width="md" labelledby="journal-delete-title" @close="closeConfirm">
-                    <div class="p-6">
-                        <h3 id="journal-delete-title" class="text-lg font-semibold text-gray-900">{{ confirming === 'all' ? 'Delete your whole journal?' : 'Delete this entry?' }}</h3>
-                        <p class="mt-2 text-sm text-gray-700">
+                <MiniModal :show="!!confirming" :title="confirming === 'all' ? 'Delete your whole journal?' : 'Delete this entry?'" @close="closeConfirm">
+                    <div>
+                        <p class="text-sm text-gray-700">
                             {{ confirming === 'all' ? 'Every entry is deleted for good.' : 'It is deleted for good.' }} This can't be undone -- not even by the TalkTherapy team.
                         </p>
                         <InputError role="alert" class="mt-2" :message="deleteError" />

@@ -1,23 +1,15 @@
 <template>
-  <Modal :show="show" @close="closeModal">
-    <div class="p-4 h-[93vh]">
+  <Modal :show="show" :title="discussion.name" @close="closeModal">
+    <div class="relative p-4 min-h-full">
       <div
         v-if="showOptions"
         class="absolute w-full h-full top-0 left-0 bg-slate-600 bg-opacity-30 z-10"
         @click="() => hideOptions()"
       ></div>
 
-      <div class="w-full mt-2 mb-4">
-        <div
-          class="w-fit capitalize mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-        >
-          {{ discussion.name }}
-        </div>
-        <hr />
-      </div>
       <div
         :class="[computedIsAddedby ? 'grid-cols-5' : 'grid-cols-4']"
-        class="w-full grid grid-rows-1 items-center p-2 px-4 rounded bg-gray-600 text-gray-600 text-sm"
+        class="sticky top-0 z-[5] w-full grid grid-rows-1 items-center p-2 px-4 rounded bg-gray-600 text-gray-600 text-sm"
       >
         <div
           v-for="(opt, idx) in options"
@@ -46,7 +38,7 @@
       <!-- details section -->
       <div
         v-if="view == 'details'"
-        class="pr-4 py-4 overflow-hidden overflow-y-auto h-[70vh] w-full mx-auto"
+        class="pr-4 py-4 w-full mx-auto"
       >
         <div class="text-end text-gray-600 text-sm mb-3">
           created {{ discussion.createdAt }}
@@ -145,7 +137,7 @@
       <!-- actions section -->
       <div
         v-if="view == 'actions'"
-        class="pr-4 py-4 overflow-hidden overflow-y-auto h-[70vh] w-full mx-auto"
+        class="pr-4 py-4 w-full mx-auto"
       >
         <div class="text-center text-gray-600 font-bold text-sm mb-3">
           Actions you can perform.
@@ -212,7 +204,7 @@
       <!-- counsellors section -->
       <div
         v-if="view == 'counsellors'"
-        class="pr-4 py-4 overflow-hidden overflow-y-auto h-[70vh] w-full mx-auto"
+        class="pr-4 py-4 w-full mx-auto"
       >
         <div
           class="p-4 rounded bg-slate-800 my-4 shadow-sm min-h-[100px]"
@@ -438,7 +430,7 @@
       <!-- sessions section -->
       <div
         v-if="view == 'sessions'"
-        class="pr-4 py-4 overflow-hidden overflow-y-auto h-[70vh] w-full mx-auto"
+        class="pr-4 py-4 w-full mx-auto"
       >
         <div class="p-4 rounded bg-slate-800 my-4 shadow-sm min-h-[100px]">
           <div

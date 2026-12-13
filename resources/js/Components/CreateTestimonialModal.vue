@@ -127,23 +127,18 @@ function closeModal() {
 <template>
     <Modal
         :show="show"
+        :title="t('profile.testimonials.add_title')"
         @close="closeModal"
     >
         <div class="select-none relative">
 
-            <div class="p-4 w-full mt-2 mb-4">
-                <div
-                    class="capitalize w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >{{ t('profile.testimonials.add_title') }}</div>
-                <hr>
-            </div>
 
             <FormLoader class="mx-auto" :show="loading" :text="t('profile.testimonials.adding')"/>
             <div class="p-4 relative">
                 <form 
                     @submit.prevent="createTestimonial"
                 >
-                    <div class="overflow-hidden overflow-y-auto h-[65vh] px-4 pb-4">
+                    <div class="px-4 pb-4">
                         <div class="mb-4 text-sm text-gray-600">
                             <div class="p-4 rounded bg-gray-200 shadow-sm">
                                 {{ t('profile.testimonials.adding_as', { type: testimonialData.addedbyType }) }}

@@ -305,15 +305,11 @@
 
         <MiniModal
             :show="modalData.show && ['topic action'].includes(modalData.type)"
+            title="Actions"
             @close="closeModal"
         >
             <div class="select-none">
                 
-                <div class="text-gray-600 text-center font-bold tracking-wide">
-                    Actions
-                </div>
-
-                <hr class="my-2">
 
                 <div class="relative">
                     <div class="space-y-3 flex flex-col justify-center items-center">

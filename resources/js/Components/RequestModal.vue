@@ -175,15 +175,10 @@ function respondedTo(request) {
 <template>
     <Modal
         :show="show"
+        :title="t('requests.modal.title')"
         @close="closeModal"
     >
-        <div class="p-6">
-            <div class="w-full mb-6">
-                <div class="text-center">
-                    <h2 class="text-2xl font-bold text-gray-800 mb-2">{{ t('requests.modal.title') }}</h2>
-                    <div class="w-16 h-1 bg-blue-600 mx-auto rounded-full"></div>
-                </div>
-            </div>
+        <div class="p-4 sm:p-6">
 
             <div class="flex justify-center gap-1 mb-4 bg-gray-100 rounded-lg p-1 w-fit max-w-full mx-auto overflow-x-auto">
                 <button
@@ -196,7 +191,7 @@ function respondedTo(request) {
                 >{{ tabTexts[tab.status].label }}</button>
             </div>
 
-            <div class="min-h-[10rem] max-h-[60vh] overflow-hidden overflow-y-auto p-4 bg-gray-50 rounded-lg">
+            <div class="min-h-[10rem] p-4 bg-gray-50 rounded-lg">
                 <div v-if="loading" class="p-3 text-center text-sm text-blue-700 bg-blue-50 border border-blue-200 rounded-lg mb-4">{{ shownTabTexts.loading }}</div>
                 <div v-if="hasRequests" class="space-y-3">
                     <template v-if="requestStatus == RequestStatus.pending">

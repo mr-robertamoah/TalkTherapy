@@ -48,11 +48,10 @@
 
         <MiniModal
             :show="modalData.type == 'delete' && modalData.show"
+            :title="t('profile.testimonials.delete_title')"
             @close="closeModal"
         >
             <div>
-                <div class="text-red-700 text-center font-bold tracking-wide">{{ t('profile.testimonials.delete_title') }}</div>
-                <hr class="my-2">
                 <FormLoader :danger="true" :show="loading && modalData.type == 'delete'" :text="t('profile.testimonials.deleting')"/>
                 <div class="text-red-700 my-4 w-[90%] mx-auto text-center">{{ t('profile.testimonials.delete_confirm') }}</div>
                 <div class="flex p-4 items-center justify-end mx-auto w-[90%] md:w-[75%]">

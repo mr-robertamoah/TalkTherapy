@@ -118,24 +118,19 @@ function closeModal() {
 <template>
     <Modal
         :show="show"
+        title="Create Topic"
         @close="closeModal"
         v-bind="$attrs"
     >
         <div class="select-none relative">
 
-            <div class="p-4 w-full mt-2 mb-4">
-                <div
-                    class="capitalize w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >Create Topic</div>
-                <hr>
-            </div>
 
             <FormLoader class="mx-auto" :show="loading" :text="`creating topic`"/>
             <div class="p-4 relative">
                 <form 
                     @submit.prevent="createTopic"
                 >
-                    <div class="overflow-hidden overflow-y-auto h-[65vh] px-4 pb-4">
+                    <div class="px-4 pb-4">
                         <div class="p-4 rounded bg-gray-200 shadow-sm">
                             <div class="mt-4 mx-auto max-w-[400px]">
                                 <InputLabel for="name" value="Name" />

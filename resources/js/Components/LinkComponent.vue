@@ -76,11 +76,10 @@
 
     <MiniModal
         :show="modalData.type == 'delete' && modalData.show"
+        title="Remove Link"
         @close="closeModal"
     >
         <div>
-            <div class="text-red-700 text-center font-bold tracking-wide">Remove Link</div>
-            <hr class="my-2">
             <FormLoader :danger="true" :show="loading && modalData.type == 'delete'" :text="'deleting link'"/>
             <div class="text-red-700 my-4 w-[90%] mx-auto text-center">Are you sure you want to delete this link?</div>
             <div class="flex p-4 items-center justify-end mx-auto w-[90%] md:w-[75%]">

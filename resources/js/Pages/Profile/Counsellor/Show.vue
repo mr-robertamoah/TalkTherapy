@@ -963,18 +963,13 @@ function closeModal() {
 
     <Modal
         :show="modalData.show && ['verify', 'delete'].includes(modalData.type)"
+        :size="modalData.type == 'delete' ? 'sm' : 'lg'"
+        :title="modalData.type == 'delete' ? t('counsellors.profile.delete.dialog_title') : t('counsellors.profile.verify.title')"
         @close="closeModal"
     >
         <div class="p-4 select-none" v-if="modalData.type == 'verify'">
 
-            <div class="w-full mt-2 mb-4">
-                <div
-                    class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >{{ t('counsellors.profile.verify.title') }}</div>
-                <hr>
-            </div>
-
-            <div class="p-2 pb-4 h-[80vh] overflow-hidden overflow-y-auto">
+            <div class="p-2 pb-4">
                 <CounsellorCreationSteps
                     class="mt-8 p-2"
                     :current-step="2"
@@ -1073,13 +1068,6 @@ function closeModal() {
         </div>
         
         <div class="p-4 select-none" v-if="modalData.type == 'delete'">
-
-            <div class="w-full mt-2 mb-4">
-                <div
-                    class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-red-800 to-red-500 bg-clip-text text-transparent mb-2"
-                >{{ t('counsellors.profile.delete.dialog_title') }}</div>
-                <hr>
-            </div>
 
             <div>
                 <FormLoader class="mx-auto" :show="loading" :text="t('counsellors.profile.delete.deleting')"/>

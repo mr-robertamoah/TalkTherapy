@@ -161,9 +161,8 @@ function remove() {
         </section>
     </div>
 
-    <MiniModal :show="editing !== null" labelledby="number-form-title" @close="editing = null">
+    <MiniModal :show="editing !== null" size="md" :title="editing === 'new' ? 'Add an emergency number' : 'Edit emergency number'" @close="editing = null">
         <form class="space-y-4" @submit.prevent="save">
-            <h2 id="number-form-title" class="text-lg font-semibold text-gray-900">{{ editing === 'new' ? 'Add an emergency number' : 'Edit emergency number' }}</h2>
 
             <div>
                 <InputLabel for="number-country" value="Country" />
@@ -217,9 +216,8 @@ function remove() {
         </form>
     </MiniModal>
 
-    <MiniModal :show="!!removing" labelledby="number-remove-title" @close="removing = null">
+    <MiniModal :show="!!removing" :title="removing ? `Remove ${removing.label} (${removing.number})?` : ''" @close="removing = null">
         <div v-if="removing" class="space-y-4">
-            <h2 id="number-remove-title" class="text-lg font-semibold text-gray-900">Remove {{ removing.label }} ({{ removing.number }})?</h2>
             <p class="text-sm text-gray-600">It stops being shown straight away. Its history is kept.</p>
             <div class="flex justify-end gap-2">
                 <SecondaryButton type="button" :disabled="removeForm.processing" @click="removing = null">Cancel</SecondaryButton>

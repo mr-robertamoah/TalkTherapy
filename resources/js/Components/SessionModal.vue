@@ -1,18 +1,13 @@
 <template>
     <Modal
         :show="show"
+        :title="session.name"
         @close="closeModal"
     >
         <div class="p-4">
 
-            <div class="w-full mt-2 mb-4">
-                <div
-                    class="w-fit capitalize mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >{{ session.name }}</div>
-                <hr>
-            </div>
 
-            <div class="overflow-hidden overflow-y-auto h-[70vh] w-[95%] mx-auto px-4 py-6 space-y-6">
+            <div class="w-[95%] mx-auto px-4 py-6 space-y-6">
                 <!-- About Section -->
                 <div v-if="session.about" class="bg-gradient-to-br from-gray-50 to-gray-100 p-6 rounded-xl shadow-md border border-gray-200">
                     <div class="flex items-center mb-4">

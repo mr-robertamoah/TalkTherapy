@@ -84,9 +84,8 @@ function searchFor(term) {
         </div>
     </div>
 
-    <Modal :show="!!opened" max-width="2xl" labelledby="suspension-dialog-title" @close="() => openId = null">
+    <Modal :show="!!opened" size="lg" title="Suspension" @close="() => openId = null">
         <div v-if="opened" class="p-4 sm:p-6 space-y-3">
-            <h2 id="suspension-dialog-title" class="text-lg font-semibold text-gray-900">Suspension</h2>
             <SuspensionCard
                 :suspension="opened"
                 @done="done"

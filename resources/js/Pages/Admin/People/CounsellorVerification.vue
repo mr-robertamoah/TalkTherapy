@@ -267,9 +267,8 @@ watch(() => props.search, () => {
         </div>
     </div>
 
-    <Modal :show="!!openRenewal" max-width="2xl" labelledby="renewal-dialog-title" @close="() => openRenewalId = null">
+    <Modal :show="!!openRenewal" :title="openRenewal ? `${openRenewal.name}'s verification` : ''" size="lg" @close="() => openRenewalId = null">
         <div v-if="openRenewal" class="p-4 sm:p-6 space-y-3">
-            <h2 id="renewal-dialog-title" class="text-lg font-semibold text-gray-900 capitalize">{{ openRenewal.name }}'s verification</h2>
             <CounsellorVerificationPanel
                 :counsellor-id="openRenewal.id"
                 :verification="openRenewal.verification"

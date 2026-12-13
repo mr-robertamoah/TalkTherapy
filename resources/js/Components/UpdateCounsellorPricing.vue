@@ -209,22 +209,17 @@ function clearPricing() {
 <template>
     <Modal
         :show="modalData.show"
+        :title="t('counsellors.edit.pricing.title')"
         @close="closeThisModal"
     >
         <div class="p-4">
-            <div class="w-full mt-2 mb-4">
-                <div
-                    class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >{{ t('counsellors.edit.pricing.title') }}</div>
-                <hr>
-            </div>
 
             <div class="text-sm text-gray-600 text-center mb-4">
                 {{ t('counsellors.edit.pricing.intro') }}
             </div>
 
             <FormLoader class="top-14 mx-auto" :show="loading" :text="t('counsellors.edit.pricing.updating')"/>
-            <div class="max-h-[80vh] overflow-hidden p-2 overflow-y-auto">
+            <div class="p-2">
                 <form
                     @submit.prevent="savePricing"
                 >
@@ -346,13 +341,9 @@ function clearPricing() {
 
     <MiniModal
         :show="confirmingClear"
+        :title="t('counsellors.edit.pricing.clear_title')"
         @close="() => confirmingClear = false"
     >
-        <div class="text-gray-600 text-center font-bold tracking-wide">
-            {{ t('counsellors.edit.pricing.clear_title') }}
-        </div>
-
-        <hr class="my-2">
 
         <div class="my-4 text-sm text-red-700 text-center w-[90%] mx-auto font-bold tracking-wide">
             {{ t('counsellors.edit.pricing.clear_confirm') }}

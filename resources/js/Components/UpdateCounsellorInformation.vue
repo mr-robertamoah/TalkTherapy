@@ -135,18 +135,13 @@ function thereIsNoData() {
 <template>
     <Modal
         :show="modalData.show"
+        :title="t('counsellors.edit.title')"
         @close="closeThisModal"
     >
         <div class="p-4">
-            <div class="w-full mt-2 mb-4">
-                <div
-                    class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >{{ t('counsellors.edit.title') }}</div>
-                <hr>
-            </div>
 
             <FormLoader class="top-14 mx-auto" :show="loading" :text="t('counsellors.edit.information.updating')"/>
-            <div class="max-h-[80vh] overflow-hidden p-2 overflow-y-auto">
+            <div class="p-2">
                 <form 
                     @submit.prevent="updateCounsellor"
                 >

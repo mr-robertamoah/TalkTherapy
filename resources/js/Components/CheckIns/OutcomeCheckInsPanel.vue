@@ -265,9 +265,8 @@ function days(iso) {
         </template>
 
         <!-- Answering: every question, then the result. -->
-        <MiniModal :show="!!answering" max-width="2xl" labelledby="check-in-answer-title" @close="closeAnswer">
+        <MiniModal :show="!!answering" :title="answeringMeasure?.title ?? ''" size="lg" @close="closeAnswer">
             <div v-if="answering && answeringMeasure" class="p-6 text-sm text-gray-700">
-                <h3 id="check-in-answer-title" class="text-lg font-semibold text-gray-900">{{ answeringMeasure.title }}</h3>
 
                 <template v-if="!result">
                     <p class="mt-1">{{ answeringMeasure.preamble }}</p>

@@ -166,9 +166,8 @@ async function saveBillingConfig() {
         </div>
     </div>
 
-    <Modal :show="showInviteModal" @close="() => { showInviteModal = false; selectedUser = null }">
+    <Modal :show="showInviteModal" size="md" title="Invite a Member" @close="() => { showInviteModal = false; selectedUser = null }">
         <div class="p-6">
-            <div class="text-lg font-bold text-gray-900 mb-4">Invite a Member</div>
             <FormLoader :show="inviting" text="sending invite" />
 
             <form @submit.prevent="invite">
@@ -189,9 +188,8 @@ async function saveBillingConfig() {
         </div>
     </Modal>
 
-    <Modal :show="!!billingConfigMember" @close="() => billingConfigMember = null">
+    <Modal :show="!!billingConfigMember" size="md" title="Billing Config" @close="() => billingConfigMember = null">
         <div class="p-6" v-if="billingConfigMember">
-            <div class="text-lg font-bold text-gray-900 mb-4">Billing Config</div>
             <FormLoader :show="savingBillingConfig" text="saving" />
 
             <form @submit.prevent="saveBillingConfig" class="space-y-4">

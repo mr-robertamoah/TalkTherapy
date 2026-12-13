@@ -141,16 +141,11 @@ function clickedBecome() {
             v-else-if="step > 1">{{ t('layout.become_counsellor.verified') }}</div>
         <Modal
             :show="modalData.show"
+            :title="t('layout.become_counsellor.title')"
             @close="closeModal"
         >
             <div class="p-4">
 
-                <div class="w-full mt-2 mb-4">
-                    <div
-                        class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                    >{{ t('layout.become_counsellor.title') }}</div>
-                    <hr>
-                </div>
                 <p class="mt-1 text-sm text-gray-600" v-if="!$page.props.auth.user?.isAdult">
                     {{ t('layout.become_counsellor.adult_notice') }}
                 </p>

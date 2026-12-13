@@ -69,10 +69,8 @@
       </div>
     </div>
 
-    <MiniModal :show="modalData.type === 'revoke-video-consent' && modalData.show" @close="closeModal">
+    <MiniModal :show="modalData.type === 'revoke-video-consent' && modalData.show" title="Revoke Video Consent" @close="closeModal">
       <div class="select-none">
-        <div class="text-red-700 text-center font-bold tracking-wide">Revoke Video Consent</div>
-        <hr class="my-2">
         <FormLoader :danger="true" :show="revoking" text="revoking consent" />
         <div class="text-red-700 my-4 w-[90%] mx-auto text-center text-sm">
           This will immediately end any video call currently in progress for this

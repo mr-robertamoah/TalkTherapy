@@ -27,15 +27,11 @@
 
     <MiniModal
         :show="modalData.show && modalData.type == 'delete'"
+        :title="`Delete '${howTo.name}' How-to`"
         @close="closeModal"
     >
         <div>
             <FormLoader :danger="true" class="mx-auto" :show="loading" :text="'deleting how-to'"/>
-            <div class="text-gray-600 text-center font-bold tracking-wide">
-                Delete '{{ howTo.name }}' How-to
-            </div>
-
-            <hr class="my-2">
 
             <div class="relative">
                 <div class="my-4 text-sm text-red-700 text-center w-[90%] mx-auto font-bold tracking-wide">

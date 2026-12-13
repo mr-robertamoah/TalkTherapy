@@ -64,9 +64,8 @@ async function confirm() {
 </script>
 
 <template>
-    <MiniModal :show="show" :labelledby="`join-group-title-${group.id}`" @close="emits('close')">
+    <MiniModal :show="show" :title="`${approval ? 'Ask to join' : 'Join'} ${group.name}`" @close="emits('close')">
         <div class="p-1 text-gray-800">
-            <h2 :id="`join-group-title-${group.id}`" class="text-base font-semibold text-gray-900">{{ approval ? 'Ask to join' : 'Join' }} {{ group.name }}</h2>
             <p class="mt-2 text-sm text-gray-600">
                 <template v-if="approval">Your request goes to the group's creator. You become a member once they accept it.</template>
                 <template v-else-if="invitation">You were invited, so you become a member straight away.</template>

@@ -42,11 +42,10 @@
     />
     <MiniModal
         :show="['actions', 'delete'].includes(modalData.type) && modalData.show"
+        title="Actions"
         @close="closeModal"
     >
         <div v-if="modalData.type == 'actions'">
-            <div class="text-gray-600 text-center font-bold tracking-wide">Actions</div>
-            <hr class="my-2">
 
             <div class="p-4 flex flex-col items-center justify-center mx-auto w-[90%] md:w-[75%]">
                 <PrimaryButton class="mb-2 text-center" @click="() => showModal('update')">update</PrimaryButton>

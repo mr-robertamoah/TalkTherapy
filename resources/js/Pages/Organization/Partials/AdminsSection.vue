@@ -149,9 +149,8 @@ async function remove(admin) {
         </div>
     </div>
 
-    <Modal :show="showInviteModal" @close="() => { showInviteModal = false; selectedUser = null }">
+    <Modal :show="showInviteModal" size="md" title="Add an Admin" @close="() => { showInviteModal = false; selectedUser = null }">
         <div class="p-6">
-            <div class="text-lg font-bold text-gray-900 mb-4">Add an Admin</div>
             <FormLoader :show="inviting" text="adding admin" />
 
             <form @submit.prevent="invite">

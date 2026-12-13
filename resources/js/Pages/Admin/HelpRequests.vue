@@ -270,9 +270,8 @@ onBeforeUnmount(() => {
         </section>
     </div>
 
-    <MiniModal :show="!!picking" labelledby="help-pick-title" @close="picking = null">
+    <MiniModal :show="!!picking" title="Ring a counsellor" @close="picking = null">
         <div v-if="picking" class="space-y-4">
-            <h2 id="help-pick-title" class="text-lg font-semibold text-gray-900">Ring a counsellor</h2>
             <p class="text-sm text-gray-600">They're rung now, if they have TalkTherapy open, and can accept -- even if they aren't on call. Counsellors on call are listed first.</p>
             <div>
                 <label for="help-pick-search" class="block text-sm font-medium text-gray-700">Find a counsellor</label>
@@ -289,9 +288,8 @@ onBeforeUnmount(() => {
         </div>
     </MiniModal>
 
-    <MiniModal :show="!!inviting" labelledby="help-invite-title" @close="inviting = null">
+    <MiniModal :show="!!inviting" title="Suggest a regular therapy?" @close="inviting = null">
         <div v-if="inviting" class="space-y-4">
-            <h2 id="help-invite-title" class="text-lg font-semibold text-gray-900">Suggest a regular therapy?</h2>
             <p class="text-sm text-gray-600">
                 The person is told, on their chat and by email, that our team suggests they could continue with
                 {{ inviting.counsellor ?? 'the counsellor they spoke with' }} in a regular therapy -- it's up to them, and the chat isn't copied.
@@ -304,9 +302,8 @@ onBeforeUnmount(() => {
         </div>
     </MiniModal>
 
-    <MiniModal :show="!!closing" labelledby="help-close-title" @close="closing = null">
+    <MiniModal :show="!!closing" title="Close this request?" @close="closing = null">
         <form v-if="closing" class="space-y-4" @submit.prevent="close">
-            <h2 id="help-close-title" class="text-lg font-semibold text-gray-900">Close this request?</h2>
             <p class="text-sm text-gray-600">The person is told it was closed and shown the emergency number. Only close it if they're being helped another way.</p>
             <div>
                 <label for="help-close-note" class="block text-sm font-medium text-gray-700">Note for the record (optional)</label>

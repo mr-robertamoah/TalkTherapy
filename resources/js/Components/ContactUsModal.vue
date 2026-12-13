@@ -170,25 +170,18 @@ function closeModal() {
 <template>
     <Modal
         :show="show"
-        labelledby="contact-us-title"
+        :title="t('layout.contact.title')"
         @close="closeModal"
     >
         <div class="select-none relative">
 
-            <div class="p-4 w-full mt-2 mb-4">
-                <h2
-                    id="contact-us-title"
-                    class="capitalize w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >{{ t('layout.contact.title') }}</h2>
-                <hr>
-            </div>
 
             <FormLoader class="mx-auto" :show="loading" :text="t('layout.contact.sending')"/>
             <div class="p-4 relative">
                 <form 
                     @submit.prevent="createContact"
                 >
-                    <div class="overflow-hidden overflow-y-auto h-[65vh] px-4 pb-4">
+                    <div class="px-4 pb-4">
                         <div class="mb-4 text-sm text-gray-600" v-if="user">
                             <div class="p-4 rounded bg-gray-200 shadow-sm">
                                 {{ t('layout.contact.contacting_as', { type: contactData.addedbyType }) }}

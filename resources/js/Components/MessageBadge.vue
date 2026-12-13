@@ -120,18 +120,12 @@
 
     <Modal
         :show="modalData.show && ['message'].includes(modalData.type)"
+        :title="`Message for ${msg.forType}`"
         @close="closeModal"
     >
         <div class="p-4 select-none">
 
-            <div class="w-full mt-2 mb-4">
-                <div
-                    class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >Message for {{ msg.forType }}</div>
-                <hr>
-            </div>
-
-            <div class="p-2 pb-4 h-[70vh] overflow-hidden overflow-y-auto w-full">
+            <div class="p-2 pb-4 w-full">
 
                 <div class="p-2 mt-2 mb-4 flex flex-col justify-center items-start bg-gray-200 mx-auto rounded min-h-[200px] w-[90%]">
                     <div class="text-xs sm:text-sm text-gray-600 mt-1">Message</div>
@@ -232,11 +226,10 @@
 
     <MiniModal
         :show="modalData.show && ['actions', 'delete'].includes(modalData.type)"
+        title="Actions"
         @close="closeModal"
     >
         <div v-if="modalData.type == 'actions'">
-            <div class="text-gray-600 text-center font-bold tracking-wide">Actions</div>
-            <hr class="my-2">
 
             <div class="p-4 flex flex-col items-center justify-center mx-auto space-y-3 w-[80%] md:w-[65%]">
                 <PrimaryButton v-if="allowDetails" class="w-fit" @click="() => showModal('message')">view replies</PrimaryButton>

@@ -1,24 +1,17 @@
 <template>
     <Modal
         :show="show"
+        :title="t('ui.guided_tours.title')"
         @close="closeModal"
         v-bind="$attrs"
-        classes="bg-transparent shadow-none"
-        maxWidth="md"
+        size="md"
     >
-        <div class="select-none relative">
-
-            <div class="p-4 w-full mt-2">
-                <div
-                    class="capitalize w-fit mx-auto text-2xl font-bold text-neutral-800
-                        mb-2 bg-white rounded p-2 shadow-sm"
-                >{{ t('ui.guided_tours.title') }}</div>
-            </div>
+        <div class="select-none relative pt-4">
 
             <FormLoader v-if="loading" class="mx-auto" :show="loading" :text="t('ui.guided_tours.loading')"/>
             <div class="p-2 pt-0 max-w-96 mx-auto relative">
                 <div v-if="howTos.length" class="text-sm text-center text-gray-800 mb-2">{{ t('ui.guided_tours.hint') }}</div>
-                <div class="overflow-hidden overflow-y-auto h-[65vh] px-4 pb-4">
+                <div class="px-4 pb-4">
                     <div v-if="howTos.length" class="space-y-3">
                         <HowToComponent
                             v-for="(howTo, idx) in howTos"
@@ -32,12 +25,6 @@
                     <div v-else class="h-96 flex justify-center items-center text-sm text-gray-600">{{ t('ui.guided_tours.empty') }}</div>
                 </div>
             </div>
-                    <div
-                        class="w-fit py-1 font-bold absolute top-5 right-0
-                            p-2 px-4 rounded bg-red-600 text-red-200 
-                            shadow-red-300 cursor-pointer"
-                        v-on:click="() => closeModal()"
-                    >{{ t('ui.close_mark') }}</div>
 
         </div>
     </Modal>

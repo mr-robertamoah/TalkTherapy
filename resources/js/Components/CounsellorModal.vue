@@ -80,6 +80,7 @@ async function getCounsellorStats() {
 <template>
     <Modal
         :show="show"
+        :title="counsellor.name"
         @close="closeModal"
     >
         <div class="w-full p-6 select-none">
@@ -88,7 +89,6 @@ async function getCounsellorStats() {
                 <div class="flex items-center mb-4">
                     <Avatar :avatar-text="'...'" :size="60" :src="counsellor.avatar ?? ''"/>
                     <div class="ml-4">
-                        <h2 class="text-2xl font-bold text-gray-800 capitalize">{{ counsellor.name }}</h2>
                         <p class="text-gray-600">@{{ counsellor.username }}</p>
                         <!-- SCRUM-30: the real state (this used to say "Verified Counsellor" for everyone). -->
                         <div class="flex items-center mt-2">
@@ -98,7 +98,7 @@ async function getCounsellorStats() {
                 </div>
             </div>
 
-            <div class="h-[60vh] overflow-hidden overflow-y-auto space-y-6">
+            <div class="space-y-6">
                 <!-- Only with the admin view of it (dates, true state) -- a card built for the public has
                      only the public state. -->
                 <div v-if="isAdmin && counsellor.id && counsellor.verification && 'verifiedSince' in counsellor.verification" class="space-y-2">

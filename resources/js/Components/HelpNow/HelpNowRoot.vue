@@ -90,9 +90,9 @@ function submit() {
             <span v-if="status === 'WAITING'" class="h-2 w-2 rounded-full bg-white" aria-hidden="true"></span>
         </button>
 
-        <MiniModal :show="open" labelledby="help-now-title" @close="open = false">
+        <MiniModal :show="open" size="md" @close="open = false">
+            <template #title><LocalizedText k="safety.help_now.title" /></template>
             <div class="space-y-5 text-gray-900">
-                <LocalizedText as="h2" id="help-now-title" class="text-lg font-semibold" k="safety.help_now.title" />
 
                 <!-- The emergency number, always first. -->
                 <EmergencyNumbersPanel :key="panelKey" input-id="help-now-country" />

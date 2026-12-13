@@ -27,15 +27,11 @@
 
     <MiniModal
         :show="modalData.show && modalData.type == 'delete'"
+        :title="`Delete @${selected?.username}'s account`"
         @close="closeModal"
     >
         <div v-if="selected">
             <FormLoader :danger="true" class="mx-auto" :show="saving" :text="'deleting user account'"/>
-            <div class="text-gray-800 text-center font-bold tracking-wide">
-                Delete @{{ selected.username }}'s account
-            </div>
-
-            <hr class="my-2">
 
             <div class="my-4 text-sm text-red-700 text-center w-[90%] mx-auto font-bold tracking-wide">
                 Are you sure you want to delete this account?
@@ -50,15 +46,11 @@
 
     <MiniModal
         :show="modalData.show && modalData.type == 'resetTwoFactor'"
+        :title="`Reset @${selected?.username}'s two-factor sign-in`"
         @close="closeModal"
     >
         <form v-if="selected" @submit.prevent="resetTwoFactor">
             <FormLoader class="mx-auto" :show="saving" :text="'resetting two-factor sign-in'"/>
-            <div class="text-gray-800 text-center font-bold tracking-wide">
-                Reset @{{ selected.username }}'s two-factor sign-in
-            </div>
-
-            <hr class="my-2">
 
             <div class="space-y-3 p-2 text-sm text-gray-700">
                 <p>

@@ -31,9 +31,8 @@ async function send() {
 </script>
 
 <template>
-    <MiniModal :show="show" :labelledby="`offer-confirm-title-${therapyId}`" @close="emit('close')">
+    <MiniModal :show="show" :title="t('offers.preview.offer_title')" @close="emit('close')">
         <div class="p-1 text-left">
-            <h2 :id="`offer-confirm-title-${therapyId}`" class="text-base font-semibold text-gray-900">{{ t('offers.preview.offer_title') }}</h2>
             <p class="mt-2 text-sm text-gray-600">{{ t('offers.preview.offer_body') }}</p>
             <p v-if="error" class="mt-3 text-sm text-red-700" role="alert">{{ error }}</p>
             <div class="mt-5 flex justify-end gap-2">

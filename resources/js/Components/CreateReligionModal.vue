@@ -106,16 +106,11 @@ async function createReligion() {
     
     <Modal
         :show="show"
+        :title="t('profile.pickers.religions.dialog_title')"
         @close="closeModal"
     >
         <div class="p-4">
 
-            <div class="w-full mt-2 mb-4">
-                <div
-                    class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >{{ t('profile.pickers.religions.dialog_title') }}</div>
-                <hr>
-            </div>
             
             <div>
                 <FormLoader class="mx-auto" :show="loading" :text="t('profile.pickers.religions.creating')"/>
