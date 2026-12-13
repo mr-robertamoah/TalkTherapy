@@ -20,6 +20,7 @@ import Alert from '@/Components/Alert.vue';
 import GuidedTour from '@/Components/GuidedTour.vue';
 import useGuidedTours from '@/Composables/useGuidedTours';
 import PaymentRequiredBanner from '@/Components/PaymentRequiredBanner.vue';
+import Card from '@/Components/Card.vue';
 // SCRUM-484: only the two counsellor lists are worded through lang/ so far; the rest of Home moves later.
 import { t } from '@/Support/i18n';
 
@@ -338,6 +339,13 @@ function showPost() {
         />
 
         <div class="pt-6 pb-12">
+            <!-- SCRUM-528: a signed-out visitor is told what TalkTherapy is, under the page's one <h1>. -->
+            <div v-if="!$page.props.auth.user" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <Card as="section" aria-labelledby="home-guest-heading">
+                    <h1 id="home-guest-heading" class="text-2xl font-semibold text-gray-900">{{ t('guest.home.heading') }}</h1>
+                    <p class="mt-2 max-w-2xl text-gray-700">{{ t('guest.home.intro') }}</p>
+                </Card>
+            </div>
             <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 my-4 flex justify-end">
                 <HelpButton
                     title="get help on Home Page"
@@ -433,8 +441,8 @@ function showPost() {
                     <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-8">
                         <div class="bg-white shadow-sm sm:rounded-lg">
                             <div class="p-6 text-gray-900 flex justify-between items-center">
-                                <h2>Public Therapies</h2>
-                                <a :href="route('public.therapies')" class="text-blue-600 hover:text-blue-800 text-sm font-medium">View All →</a>
+                                <h2>{{ t('guest.home.sections.public_therapies') }}</h2>
+                                <a :href="route('public.therapies')" class="text-blue-600 hover:text-blue-800 text-sm font-medium">{{ t('guest.home.sections.view_all') }}</a>
                             </div>
                             <div class="px-6 flex min-h-[100px] justify-start py-4 items-start overflow-hidden overflow-x-auto space-x-5">
                                 <template v-if="loading">
@@ -462,8 +470,8 @@ function showPost() {
                     <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 mt-4">
                         <div class="bg-white shadow-sm sm:rounded-lg">
                             <div class="p-6 text-gray-900 flex justify-between items-center">
-                                <h2>Public Group Therapies</h2>
-                                <a :href="route('public.therapies')" class="text-blue-600 hover:text-blue-800 text-sm font-medium">View All →</a>
+                                <h2>{{ t('guest.home.sections.public_group_therapies') }}</h2>
+                                <a :href="route('public.therapies')" class="text-blue-600 hover:text-blue-800 text-sm font-medium">{{ t('guest.home.sections.view_all') }}</a>
                             </div>
                             <div class="px-6 flex min-h-[100px] justify-start py-4 items-start overflow-hidden overflow-x-auto space-x-5">
                                 <template v-if="loading">
@@ -496,7 +504,7 @@ function showPost() {
                     <div class="mx-auto sm:px-6 lg:px-8 mt-4">
                         <div class="bg-white w-full shadow-sm sm:rounded-lg">
                             <div class="p-6 text-gray-900 flex justify-between items-center">
-                                <h2>Posts</h2>
+                                <h2>{{ t('guest.home.sections.posts') }}</h2>
                                 <PrimaryButton
                                     v-if="computedCanCreatePost"
                                     @click="() => showModal('create post')">create post</PrimaryButton>

@@ -24,6 +24,9 @@ const verificationLinkSent = computed(() => props.status === 'verification-link-
     <GuestLayout>
         <Head :title="t('auth_pages.verify_email.title')" />
 
+        <!-- SCRUM-528: every auth page names itself in a level-one heading. -->
+        <h1 class="mb-4 text-lg font-medium text-gray-900">{{ t('auth_pages.verify_email.title') }}</h1>
+
         <div class="mb-4 text-sm text-gray-600">
             {{ t('auth_pages.verify_email.intro') }}
         </div>

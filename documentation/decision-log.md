@@ -18174,3 +18174,47 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   `api.how-tos` endpoint the help dialog uses is unchanged.
 - **Organisation billing busy state** is per row (`retry-<id>` / `lift-<id>`), through the router instead of two forms
   shared by every row.
+
+## SCRUM-523 (UI-14) -- become-a-counsellor steps and chips (2026-12-13)
+
+- **Always visible, not a disclosure.** Each step's explanation is one short sentence, so `CounsellorCreationSteps`
+  shows it under the step name all the time instead of behind a toggle. That works on phones and by keyboard with no
+  extra control. The steps are now an `<ol>`; the current step has `aria-current="step"`, and steps already reached
+  carry a screen-reader-only "(reached)" (`counsellors.steps.reached`) so the green colour isn't the only signal. The
+  old double-click hint line (`counsellors.steps.hint`) is gone.
+- **Colours.** Step labels use `text-green-800` (reached) and `text-gray-700` (not yet), both AA on white; the dots and
+  the connecting line are decorative (`aria-hidden`).
+- **Chips.** `BecomeCounsellorButton`'s Verified/Certified chips keep the pointer (`cursor-default`) and use white text
+  on the -700 background (the old -200 text was borderline). The same `cursor-none` was on the account-status chip of
+  the counsellor profile (`Profile/Counsellor/Show.vue`), whose -300/-700 pairs were under AA; it now uses -100
+  backgrounds with -800 text and `cursor-default`. That one-line change is outside the two files the ticket named but
+  is the same bug.
+
+## SCRUM-528 (UI-19) -- public pages, auth headings, leftovers (2026-12-13)
+
+- **Public therapies errors.** A failed fetch now shows a red notice (`role="alert"`) with a Retry button
+  (`SecondaryButton`) that asks for the same page again; the empty message shows only after a successful fetch with
+  no results. Skeletons show only on the first load; "Load more" is a `SecondaryButton` with its busy spinner, and the
+  cards already shown stay put. Loading is announced through a `role="status"` region. The skeleton pulse is
+  `motion-safe:` only.
+- **About motion.** The five endless animations (bounce on the scroll arrow, float/pulse/bounce/spin on the faint
+  background shapes) are removed outright, not just gated. The one-time entrance animations stay, but their keyframes
+  and the "hidden until the delay ends" opacity now live inside `@media (prefers-reduced-motion: no-preference)`, so
+  with reduced motion the content is simply shown (putting only the animation in the query would have left the
+  delayed blocks at opacity 0). The logo's hover zoom and the cards' shadow transition are `motion-safe:`.
+- **Auth headings.** Each of the six pages has its own `<h1>` in the page (same `text-lg font-medium` style the
+  2FA/email-change pages already use), worded from its existing `auth_pages.*.title` key -- no new strings. Not a
+  GuestLayout prop, to match those existing pages.
+- **GuestLayout footer.** Home, About and Privacy links plus the copyright line, reusing the `layout.footer.*` keys.
+  All text is gray-600 on the gray-100 page (gray-500 would miss AA there).
+- **Login actions.** The row is `flex-wrap` with gaps; the two links share a line and the button is full width on
+  phones, auto width from `sm`.
+- **Leftovers.** `Pages/Welcome.vue` and the commented-out `/` route that rendered it are deleted, as is the public
+  `/testing` closure. Nothing else referenced either (searched PHP, Vue, JS and tests). Pest checks `/testing` is a
+  404 signed in and out.
+- **Guest home.** A `Card` above the sections, signed-out only, with `<h1>` "A safe place to talk." and one line from
+  the intro video (`marketing/social/posts/001-intro.yml`): "TalkTherapy connects you with verified counsellors. Every
+  counsellor is checked before they can take you on." The video's longer feature list was left out to keep it to a
+  short line. New keys under `guest.home.*`. The section titles everyone sees (Public Therapies, Public Group
+  Therapies, Posts, and the "View All" links) use `t()`. The signed-in-only sections, the empty/loading lines and the
+  page `<Head>` title were left alone for SCRUM-525 and the logged-in tickets.

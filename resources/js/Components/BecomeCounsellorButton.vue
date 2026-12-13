@@ -134,10 +134,10 @@ function clickedBecome() {
             class="text-center"
         />
         <div
-            class="p-2 bg-green-700 text-green-200 rounded select-none cursor-none w-fit"
+            class="p-2 bg-green-700 text-white rounded select-none cursor-default w-fit"
             v-else-if="step == 4">{{ t('layout.become_counsellor.certified') }}</div>
         <div
-            class="p-2 bg-blue-700 text-blue-200 rounded select-none cursor-none w-fit"
+            class="p-2 bg-blue-700 text-white rounded select-none cursor-default w-fit"
             v-else-if="step > 1">{{ t('layout.become_counsellor.verified') }}</div>
         <Modal
             :show="modalData.show"
