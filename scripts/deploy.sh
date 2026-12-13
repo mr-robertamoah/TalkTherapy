@@ -41,6 +41,12 @@ fi
 [ "$WEB_USER" != "root" ] || die "refusing to use root as the web server user."
 WEB_GROUP="${WEB_GROUP:-$(id -gn "$WEB_USER")}"
 
+# composer.json pins config.platform.php, so `composer install` succeeds on an older PHP and only the
+# runtime platform check fails -- after `artisan down`, leaving the site in maintenance mode. Refuse
+# here instead, while the site is still up on the old code (SCRUM-537). Keep in step with composer.json.
+php -r 'exit(PHP_VERSION_ID >= 80400 ? 0 : 1);' \
+    || die "PHP 8.4 or later is required (this host has $(php -r 'echo PHP_VERSION;')). Upgrade PHP before deploying."
+
 as_deploy() {
     sudo -u "$DEPLOY_USER" -H -- "$@"
 }

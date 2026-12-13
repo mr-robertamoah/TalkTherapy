@@ -5,6 +5,11 @@ on:
     branches: [develop, testing, main]
   push:
     branches: [develop, testing, main]
+  # SCRUM-537: weekly dependency audit, so new advisories surface in weeks with no PRs.
+  # Only audit-php runs on a schedule (changes is skipped, and every other job needs it).
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -18,6 +23,7 @@ permissions:
 jobs:
   changes:
     name: Detect changed areas
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
@@ -55,6 +61,31 @@ jobs:
               - 'tailwind.config.js'
               - 'postcss.config.js'
               - '.github/workflows/ci.yml'
+
+  # SCRUM-537: known advisories in composer.lock. Runs on every PR and push (not only when PHP
+  # files change) because new advisories are published against code that hasn't changed.
+  # Every advisory is listed; only high and critical ones fail the build. If an advisory has no fix
+  # yet, add it to config.audit.ignore in composer.json and record why (and the follow-up ticket)
+  # in documentation/decision-log.md -- composer.json has no comments.
+  audit-php:
+    name: Audit PHP dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      - name: List all advisories (report only)
+        run: composer audit --locked --abandoned=report || true
+
+      - name: Fail on high or critical advisories
+        run: composer audit --locked --abandoned=report --ignore-severity=low --ignore-severity=medium
 
   lint-php:
     name: Lint (Pint)
