@@ -15,6 +15,7 @@ import useConfirm from '@/Composables/useConfirm'
 import { refreshAdminBadges } from '@/Composables/useAdminBadges'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import { Head } from '@inertiajs/vue3'
+import { t } from '@/Support/i18n'
 
 // SCRUM-387: the admin area's shell (sidebar inside AuthenticatedLayout), kept across admin pages.
 defineOptions({ layout: AdminLayout })
@@ -86,20 +87,19 @@ function moneyOf(request) {
 
 function askApprove(request) {
     ask({
-        title: 'Approve this refund?',
+        title: t('requests.badge.confirm.approve_refund_title'),
         message: `Approving starts a full refund of ${moneyOf(request)} to ${clientName(request)}. This can't be undone.`,
-        confirmLabel: 'approve refund',
-        variant: 'warning',
+        confirmLabel: t('requests.badge.confirm.approve'),
         reason: 'required',
-        reasonLabel: 'Reason for approving (kept on record)',
+        reasonLabel: t('requests.badge.confirm.approve_reason'),
     }, (reason) => respond(request, 'accepted', reason, 'Refund request approved.'))
 }
 
 function askReject(request) {
     ask({
         title: 'Reject this refund request?',
-        message: `${clientName(request)} gets no money back, and the request can't be answered again. They are told, with your reason.`,
-        confirmLabel: 'reject',
+        message: `${clientName(request)} gets no money back, and the request can't be answered again. They are notified, with your reason.`,
+        confirmLabel: t('requests.badge.reject'),
         reason: 'required',
         reasonLabel: 'Why is this being declined? (the client sees this)',
     }, (reason) => respond(request, 'rejected', reason, 'Refund request rejected.'))

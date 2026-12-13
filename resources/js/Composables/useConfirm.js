@@ -6,66 +6,30 @@
 //
 // The action runs on Confirm with the dialog busy (it can't be closed meanwhile). It closes when the action resolves
 // with nothing; resolving with a message (or throwing -- a server error's own message is used) keeps it open showing
-// that message, so a typed reason isn't lost.
+// that message, so a typed reason isn't lost. An Inertia visit: return inertiaAsPromise(form, url, options).
+// The logic is Support/confirm.js (tested in tests/js/confirm.test.mjs).
 import { reactive } from 'vue'
 import { t } from '@/Support/i18n'
+import { CLOSED, confirmController, failureMessage as baseFailureMessage, visitAsPromise } from '@/Support/confirm'
 
-const CLOSED = {
-    show: false,
-    title: '',
-    message: '',
-    confirmLabel: undefined,
-    cancelLabel: undefined,
-    variant: 'danger',
-    reason: 'none',
-    reasonLabel: '',
-    busy: false,
-    error: '',
+export function failureMessage(err) {
+    return baseFailureMessage(err, t('common.errors.generic'))
 }
 
-// What a failed request says: a reason's own validation message first, then the app's two failure shapes.
-export function failureMessage(err) {
-    const data = err?.response?.data
+// A useForm() form or the router, posting (or `method`) to `url`; resolves as Support/confirm.js visitAsPromise() says.
+// With the router, `data` is what's sent. Other options (preserveScroll...) pass through to the visit.
+export function inertiaAsPromise(target, url, { method = 'post', data = {}, errorKeys, onSuccess, onError, onFinish, ...options } = {}) {
+    const isForm = typeof target?.transform === 'function'
 
-    return data?.errors?.reason?.[0] ?? data?.error ?? data?.message ?? t('common.errors.generic')
+    return visitAsPromise(
+        (callbacks) => (isForm ? target[method](url, { ...options, ...callbacks }) : target[method](url, data, { ...options, ...callbacks })),
+        { errorKeys, generic: t('common.errors.generic'), onSuccess, onError, onFinish },
+    )
 }
 
 export default function useConfirm() {
     const dialog = reactive({ ...CLOSED })
-    let action = null
-
-    function ask(options, onConfirm) {
-        Object.assign(dialog, CLOSED, options, { show: true, busy: false, error: '' })
-        action = onConfirm
-    }
-
-    function close() {
-        Object.assign(dialog, { show: false, busy: false, error: '' })
-        action = null
-    }
-
-    async function confirm(reason) {
-        if (!action || dialog.busy) return
-
-        dialog.busy = true
-        dialog.error = ''
-        try {
-            const problem = await action(reason)
-            if (problem) {
-                dialog.error = problem
-                dialog.busy = false
-                return
-            }
-            close()
-        } catch (err) {
-            dialog.error = failureMessage(err)
-            dialog.busy = false
-        }
-    }
-
-    function cancel() {
-        if (!dialog.busy) close()
-    }
+    const { ask, confirm, cancel } = confirmController(dialog, t('common.errors.generic'))
 
     return { dialog, ask, confirm, cancel }
 }

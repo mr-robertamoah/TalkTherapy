@@ -15,7 +15,7 @@ import Pagination from '@/Components/Pagination.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import TextInput from '@/Components/TextInput.vue';
 import useAlert from '@/Composables/useAlert';
-import useConfirm from '@/Composables/useConfirm';
+import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import Card from '@/Components/Card.vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
@@ -48,8 +48,8 @@ const amountsForm = useForm({
     amounts: props.settings.minimumPayoutAmounts.map((row) => ({ ...row })),
 })
 
-// SCRUM-513: the fee applies to every counsellor's next earnings, so it's confirmed first. A rejected value shows
-// under the field (the dialog closes); a refusal in the dialog.
+// SCRUM-513: the fee applies to every counsellor's next earnings, so it's confirmed first. A rejected value or a
+// refusal shows in the dialog (and a rejected value under the field too).
 const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
 function saveFee() {
@@ -58,15 +58,10 @@ function saveFee() {
         message: `From now on, ${feeForm.percentage}% is taken as the platform fee from every payment counsellors earn from. Earnings already recorded keep the fee they had.`,
         confirmLabel: 'save platform fee',
         variant: 'warning',
-    }, () => new Promise((resolve) => {
-        feeForm.post(route('admin.settings.platform-fee.update'), {
-            preserveScroll: true,
-            onSuccess: () => {
-                setSuccessAlertData({ message: 'Platform fee updated.' })
-                resolve()
-            },
-            onError: (errors) => resolve(errors.alert),
-        })
+    }, () => inertiaAsPromise(feeForm, route('admin.settings.platform-fee.update'), {
+        preserveScroll: true,
+        errorKeys: ['percentage', 'alert'],
+        onSuccess: () => setSuccessAlertData({ message: 'Platform fee updated.' }),
     }))
 }
 

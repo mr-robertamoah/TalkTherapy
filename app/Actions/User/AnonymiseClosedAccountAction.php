@@ -19,6 +19,7 @@ use App\Models\SafeguardingException;
 use App\Models\SafetyFlag;
 use App\Models\SafetyFlagEvent;
 use App\Models\SafetyFlagNote;
+use App\Models\Therapy;
 use App\Models\TwoFactorReset;
 use App\Models\User;
 use App\Notifications\ClientAccessPausedNotification;
@@ -173,6 +174,24 @@ class AnonymiseClosedAccountAction extends Action
                 ->filter(fn (Request $request) => filled($request->data['reason'] ?? null))
                 ->each(function (Request $request) {
                     $request->data = collect($request->data)->except('reason')->all();
+                    $request->saveQuietly();
+                });
+            // SCRUM-513: the free-text reason a rejected request kept (a therapy request, an organisation invitation or
+            // application) -- whichever side they were on (as themselves or as their counsellor profile), or when it was
+            // about a therapy of theirs. A refund's rejection and approval reasons stay: they belong to the financial
+            // record (RespondToRefundRequestAction), and refunds aren't in REJECTION_REASON_TYPES.
+            $party = fn ($query, string $side) => $query->where(fn ($query) => $query->where("{$side}_type", $user->getMorphClass())->where("{$side}_id", $user->id))
+                ->when($counsellor, fn ($query) => $query->orWhere(fn ($query) => $query->where("{$side}_type", $counsellor->getMorphClass())->where("{$side}_id", $counsellor->id)));
+            Request::query()->whereIn('type', Request::REJECTION_REASON_TYPES)
+                ->where(fn ($query) => $query->where(fn ($query) => $party($query, 'from'))
+                    ->orWhere(fn ($query) => $party($query, 'to'))
+                    ->orWhere(fn ($query) => $query->where('for_type', (new Therapy)->getMorphClass())
+                        ->whereIn('for_id', Therapy::query()->where('addedby_type', $user->getMorphClass())->where('addedby_id', $user->id)->select('id'))))
+                ->lockForUpdate()
+                ->get()
+                ->filter(fn (Request $request) => filled($request->data['rejectionReason'] ?? null))
+                ->each(function (Request $request) {
+                    $request->data = collect($request->data)->except('rejectionReason')->all();
                     $request->saveQuietly();
                 });
             DB::table('notifications')->where('notifiable_type', $user->getMorphClass())->where('notifiable_id', $user->id)->delete();

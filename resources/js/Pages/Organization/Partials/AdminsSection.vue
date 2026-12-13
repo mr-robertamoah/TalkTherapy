@@ -54,7 +54,7 @@ function changeRole(admin) {
         title: `Demote ${nameOf(admin)}?`,
         message: `${nameOf(admin)} stays an admin but is no longer an owner, so they can't add, promote, demote or remove admins any more.`,
         confirmLabel: 'demote',
-    }, () => setRole(admin, 'ADMIN'))
+    }, () => setRole(admin, 'ADMIN', true))
 }
 
 function askRemove(admin) {
@@ -92,35 +92,37 @@ async function invite() {
     inviting.value = false
 }
 
-async function setRole(admin, role) {
+// From a dialog (`inDialog`), a failure is returned for the dialog to show; otherwise it's an alert.
+async function setRole(admin, role, inDialog = false) {
     actingOnId.value = admin.id
 
-    await axios.patch(route('organizations.admins.update', { organizationId: props.organizationId, userId: admin.id }), { role })
-        .then((res) => {
-            applyAdmins(res.data.admins)
-            emit('alert', { type: 'success', message: 'Admin role updated.' })
-        })
-        .catch((err) => {
-            // AC3: a rejected demote/remove of the last owner surfaces the backend's own message.
-            emit('alert', { type: 'failed', message: err.response?.data?.message ?? 'Could not update the admin role.' })
-        })
-
-    actingOnId.value = null
+    try {
+        const res = await axios.patch(route('organizations.admins.update', { organizationId: props.organizationId, userId: admin.id }), { role })
+        applyAdmins(res.data.admins)
+        emit('alert', { type: 'success', message: 'Admin role updated.' })
+    } catch (err) {
+        // AC3: a rejected demote/remove of the last owner surfaces the backend's own message.
+        const message = err.response?.data?.message ?? 'Could not update the admin role.'
+        if (inDialog) return message
+        emit('alert', { type: 'failed', message })
+    } finally {
+        actingOnId.value = null
+    }
 }
 
 async function remove(admin) {
     actingOnId.value = admin.id
 
-    await axios.delete(route('organizations.admins.destroy', { organizationId: props.organizationId, userId: admin.id }))
-        .then((res) => {
-            applyAdmins(res.data.admins)
-            emit('alert', { type: 'success', message: 'Admin removed.' })
-        })
-        .catch((err) => {
-            emit('alert', { type: 'failed', message: err.response?.data?.message ?? 'Could not remove the admin.' })
-        })
-
-    actingOnId.value = null
+    try {
+        const res = await axios.delete(route('organizations.admins.destroy', { organizationId: props.organizationId, userId: admin.id }))
+        applyAdmins(res.data.admins)
+        emit('alert', { type: 'success', message: 'Admin removed.' })
+    } catch (err) {
+        // Only ever from the dialog, which shows it.
+        return err.response?.data?.message ?? 'Could not remove the admin.'
+    } finally {
+        actingOnId.value = null
+    }
 }
 </script>
 

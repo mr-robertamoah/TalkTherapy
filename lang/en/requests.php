@@ -175,9 +175,9 @@ return [
         // SCRUM-513: the confirmation before rejecting (or approving a refund).
         'confirm' => [
             'reject_title' => 'Reject this request?',
-            'reject' => "The request is rejected and can't be answered again. Whoever sent it is told.",
-            'reject_with_reason' => "The request is rejected and can't be answered again. Whoever sent it is told, with your reason.",
-            'reject_refund' => "The refund is declined -- no money is returned, and it can't be answered again. The client is told, with your reason.",
+            'reject' => "The request is rejected and can't be answered again. Whoever sent it will see the rejection in their requests.",
+            'reject_with_reason' => "The request is rejected and can't be answered again. Whoever sent it will see the rejection and your reason in their requests.",
+            'reject_refund' => "The refund is declined -- no money is returned, and it can't be answered again. The client is notified, with your reason.",
             'reason_optional' => 'Reason (optional) -- they will see it',
             'reason_required' => 'Reason -- they will see it',
             'approve_refund_title' => 'Approve this refund?',

@@ -31,6 +31,10 @@ class RefundRequestResource extends JsonResource
             'from' => NarrowUserProjection::of($this->from),
             'reason' => $this->data['reason'] ?? null,
             'rejectionReason' => $this->data['rejectionReason'] ?? null,
+            // SCRUM-513 (security review L2): why an administrator approved it -- an internal note, for administrators
+            // only. Everything that returns this resource is admin-only today (the refund queue, and answering a refund),
+            // but the gate keeps it so if that changes.
+            'approvalReason' => $this->when($request->user()?->isAdmin() === true, fn () => $this->data['approvalReason'] ?? null),
             'transaction' => $transaction ? [
                 'id' => $transaction->id,
                 'reference' => $transaction->reference,

@@ -88,6 +88,8 @@ watch(() => props.show, (open) => {
 
 const asksReason = computed(() => props.reason !== 'none');
 const missingReason = computed(() => props.reason === 'required' && !reasonText.value.trim());
+// The hint while a required reason is missing, and the server's error -- both read with the field.
+const describedBy = computed(() => [missingReason.value && `${fieldId}-hint`, props.error && `${fieldId}-error`].filter(Boolean).join(' ') || undefined);
 const label = computed(() => props.reasonLabel || (props.reason === 'required' ? t('ui.confirm.reason') : t('ui.confirm.reason_optional')));
 
 function cancel() {
@@ -117,7 +119,7 @@ function confirm() {
                 :maxlength="reasonMax"
                 :required="reason === 'required'"
                 :aria-invalid="missingReason && touched ? 'true' : undefined"
-                :aria-describedby="missingReason ? `${fieldId}-hint` : undefined"
+                :aria-describedby="describedBy"
                 :disabled="busy"
                 autofocus
                 @blur="touched = true"
@@ -130,7 +132,7 @@ function confirm() {
             >{{ t('ui.confirm.reason_required') }}</p>
         </div>
 
-        <InputError class="mt-3" :message="error" role="alert" />
+        <InputError :id="`${fieldId}-error`" class="mt-3" :message="error" role="alert" />
 
         <template #footer>
             <SecondaryButton :disabled="busy" @click="cancel">{{ cancelLabel }}</SecondaryButton>

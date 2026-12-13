@@ -10,7 +10,7 @@ import AdminStatusPill from '@/Components/Admin/AdminStatusPill.vue'
 import AdminActionButton from '@/Components/Admin/AdminActionButton.vue'
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import useAlert from '@/Composables/useAlert';
-import useConfirm from '@/Composables/useConfirm';
+import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 
@@ -55,17 +55,11 @@ function formatDate(value) {
     return value ? new Date(value).toLocaleDateString() : '--'
 }
 
-// Resolves with nothing on success, or the message to show in the dialog.
+// Resolves with nothing on success, or the message to show in the dialog -- always, even if the visit is cut short.
 function submit(form, url, done) {
-    return new Promise((resolve) => {
-        form.post(url, {
-            preserveScroll: true,
-            onSuccess: () => {
-                setSuccessAlertData({ message: done })
-                resolve()
-            },
-            onError: (errors) => resolve(errors.reason ?? errors.alert ?? 'Something went wrong. Please try again.'),
-        })
+    return inertiaAsPromise(form, url, {
+        preserveScroll: true,
+        onSuccess: () => setSuccessAlertData({ message: done }),
     })
 }
 

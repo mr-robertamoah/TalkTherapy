@@ -17402,6 +17402,38 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Not changed:** "delete for me" on a message (hides it for the viewer only), "abandon discussion" in
   `DiscussionModal`, and the therapy delete dialog (already a two-step confirmation) -- not in the ticket's list.
 
+### SCRUM-513 review and security fixes (2026-12-13)
+
+- **Breaking API change: approving a refund needs a `reason`.** `POST requests/{id}` with `response: accepted` on a
+  `REFUND_REQUEST` now returns 422 ("A reason is required to approve a refund request.") without one. Any external
+  client approving refunds must send it. (Deployment note.)
+- **One rule for reasons.** `Request::rejectionReasonPolicy()` (`required` / `optional` / null) and
+  `approvalReasonRequired()`, checked by `EnsureRequestResponseReasonIsValidAction::ensureGiven()` -- before the lock
+  for every request, and again by `RespondToRefundRequestAction` under its lock. `RequestResource` and
+  `OrganizationRequestResource` send it as `rejectReason`, which RequestBadge and both org queues read instead of their
+  own copies of the rule.
+- **Wording.** No notification is sent for a rejected therapy request or org application/invitation, so the dialogs
+  say the sender "will see the rejection (and your reason) in their requests". A refund rejection does notify the
+  client, so its copy says "notified".
+- **Failures keep the dialog open.** Every action behind a ConfirmDialog now returns its failure for the dialog to show
+  (the reason typed stays); the Inertia ones go through `inertiaAsPromise()`, which always settles -- `onFinish` falls
+  back to the generic error, first result wins -- so a cancelled visit can't leave a dialog busy.
+- **Focus after a dialog closes** is restored a tick later (`Support/focusReturn.js`): the opener if it's still on the
+  page, else the opener of the dialog that was beneath it, else the dialog still on top (never outside it). A dialog
+  that opens in the same tick as another closes still focuses its own first item. When the whole row is gone (a deleted
+  session, discussion or topic badge) there is nothing left to focus, and focus stays where the browser puts it.
+- **M1: anonymising a closed account clears `data.rejectionReason`** on requests of the reason-keeping types they were
+  on (from or to, as themselves or their counsellor profile) or that were about their therapy. Refunds' rejection and
+  approval reasons stay: they're part of the financial record.
+- **L1: `organization_billing_suspension_events`**, append-only (model and triggers, as
+  `platform_fee_waiver_events`): every suspension and lift, its reason and actor. No foreign keys -- the history
+  outlives the organisation or admin, and on SQLite a foreign-key action is an UPDATE/DELETE the triggers refuse. The
+  `billing_suspension_lifted_*` columns stay as the last lift.
+- **L2: `approvalReason`** is in `RefundRequestResource` for platform admins only (everything returning it is
+  admin-only today; the gate keeps it so).
+- **L3, accepted: a client's optional reason for rejecting a counsellor's offer on a private (masked) therapy is shown
+  to that counsellor.** It's the client's own words to the person who offered; the therapy itself stays masked.
+
 ## SCRUM-510 / SCRUM-512 -- one Modal, button variants, accessible alerts, the Requests badge (2026-12-13)
 
 - **The Requests badge's count is its own JSON route, not an Inertia prop.** `GET /api/requests/pending-count`

@@ -9,9 +9,12 @@ use App\Enums\RequestTypeEnum;
 use App\Traits\HasTaggedFiles;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\DB;
 
 class Organization extends Model
 {
@@ -176,11 +179,15 @@ class Organization extends Model
         return ! $this->isBillingSuspended();
     }
 
-    public function suspendBilling(?string $reason = null): void
+    // SCRUM-513: each suspension and lift is also recorded (OrganizationBillingSuspensionEvent, append-only).
+    public function suspendBilling(?string $reason = null, ?User $by = null): void
     {
-        $this->billing_suspended_at = now()->utc();
-        $this->billing_suspension_reason = $reason;
-        $this->save();
+        DB::transaction(function () use ($reason, $by) {
+            $this->billing_suspended_at = now()->utc();
+            $this->billing_suspension_reason = $reason;
+            $this->save();
+            $this->recordBillingSuspensionEvent(OrganizationBillingSuspensionEvent::SUSPENDED, $reason, $by);
+        });
     }
 
     // TT-7.3b-followup/SCRUM-245: the "undo" half SCRUM-238 deliberately left unbuilt (no
@@ -190,13 +197,38 @@ class Organization extends Model
     // SCRUM-513: who lifted it and why (required of an administrator) are kept as the last lift.
     public function resumeBilling(?User $liftedBy = null, ?string $reason = null): void
     {
-        $this->billing_suspended_at = null;
-        $this->billing_suspension_reason = null;
-        if ($liftedBy) {
-            $this->billing_suspension_lifted_at = now()->utc();
-            $this->billing_suspension_lifted_by_id = $liftedBy->id;
-            $this->billing_suspension_lift_reason = $reason;
-        }
-        $this->save();
+        DB::transaction(function () use ($liftedBy, $reason) {
+            $this->billing_suspended_at = null;
+            $this->billing_suspension_reason = null;
+            if ($liftedBy) {
+                $this->billing_suspension_lifted_at = now()->utc();
+                $this->billing_suspension_lifted_by_id = $liftedBy->id;
+                $this->billing_suspension_lift_reason = $reason;
+            }
+            $this->save();
+            $this->recordBillingSuspensionEvent(OrganizationBillingSuspensionEvent::LIFTED, $reason, $liftedBy);
+        });
+    }
+
+    // SCRUM-513: the administrator who last lifted its billing suspension (billing_suspension_lifted_by_id has no
+    // foreign key -- see its migration).
+    public function billingSuspensionLiftedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'billing_suspension_lifted_by_id')->withTrashed();
+    }
+
+    public function billingSuspensionEvents(): HasMany
+    {
+        return $this->hasMany(OrganizationBillingSuspensionEvent::class);
+    }
+
+    private function recordBillingSuspensionEvent(string $action, ?string $reason, ?User $actor): void
+    {
+        OrganizationBillingSuspensionEvent::query()->create([
+            'organization_id' => $this->id,
+            'action' => $action,
+            'reason' => $reason,
+            'actor_id' => $actor?->id,
+        ]);
     }
 }

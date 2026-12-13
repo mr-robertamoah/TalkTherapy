@@ -89,7 +89,7 @@ function askDelete() {
         confirmLabel: 'delete discussion',
     }, () => deleteSession())
 }
-const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
+const { alertData, clearAlertData, setSuccessAlertData } = useAlert()
 
 const emits = defineEmits(['onUpdate', 'onDelete'])
 
@@ -129,10 +129,11 @@ const computedCanPerformActions = computed(() => {
         props.discussion?.addedby?.id == usePage().props.auth.user?.counsellor?.id
 })
 
+// SCRUM-513: only ever from the delete dialog -- a failure is returned for it to show (it stays open).
 async function deleteSession() {
     loading.value = true    
 
-    await axios.delete(route(`api.discussions.delete`, { discussionId: props.discussion.id }))
+    return await axios.delete(route(`api.discussions.delete`, { discussionId: props.discussion.id }))
         .then((res) => {
             console.log(res)
             
@@ -144,23 +145,8 @@ async function deleteSession() {
         })
         .catch((err) => {
             console.log(err)
-            if (err.response?.data?.message) {
-                setFailedAlertData({
-                    message: err.response.data.message,
-                })
-                return
-            }
 
-            if (err.alert) {
-                setFailedAlertData({
-                    message: err.alert,
-                })
-                return
-            }
-
-            setFailedAlertData({
-                message: 'Something unfortunate happened. Please try again later.',
-            })
+            return err.response?.data?.message || err.alert || 'Something unfortunate happened. Please try again later.'
         })
         .finally(() => {
             loading.value = false

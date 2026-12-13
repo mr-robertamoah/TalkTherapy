@@ -87,41 +87,41 @@ function removeFromQueue(requestId) {
     requests.value = requests.value.filter((r) => r.id !== requestId)
 }
 
-// SCRUM-513: rejecting is confirmed first. An application needs a reason (the server requires it, and the applicant sees it).
+// SCRUM-513: rejecting is confirmed first. Whether a reason is required, optional or not asked is the server's own
+// rule, sent with the request (rejectReason -- Request::rejectionReasonPolicy()); the sender sees it in their requests.
 const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
-const REJECT_REASON = {
-    [RequestTypeEnum.organizationCounsellorApplication]: 'required',
-    [RequestTypeEnum.organizationMemberApplication]: 'required',
-}
 
 function askReject(request) {
-    const reason = REJECT_REASON[request.type] ?? 'none'
+    const reason = request.rejectReason ?? 'none'
 
     ask({
         title: `Reject this ${(TYPE_LABELS[request.type] ?? 'request').toLowerCase()}?`,
         message: reason === 'none'
-            ? `${partyLabel(request.from)} is told it was rejected, and it can't be answered again.`
-            : `${partyLabel(request.from)} is told it was rejected, with your reason, and it can't be answered again.`,
+            ? `${partyLabel(request.from)} will see the rejection in their requests, and it can't be answered again.`
+            : `${partyLabel(request.from)} will see the rejection and your reason in their requests, and it can't be answered again.`,
         confirmLabel: 'reject',
         reason,
         reasonLabel: reason === 'required' ? 'Reason -- they will see it' : 'Reason (optional) -- they will see it',
-    }, (text) => respond(request, 'rejected', text))
+    }, (text) => respond(request, 'rejected', text, true))
 }
 
-async function respond(request, response, reason = null) {
+// From the reject dialog (`inDialog`), a failure is returned for the dialog to show, with the reason still typed;
+// otherwise it's an alert.
+async function respond(request, response, reason = null, inDialog = false) {
     respondingId.value = request.id
-    await axios.post(route('requests.respond', { requestId: request.id }), reason ? { response, reason } : { response })
-        .then(() => {
-            emit('alert', { type: 'success', message: `Request ${response}.` })
-            removeFromQueue(request.id)
-        })
-        .catch((err) => {
-            // requests.respond's failure shape uses an "error" key, not "message" (see
-            // RequestController::respond()) -- unlike compensation_counter_offer below, which
-            // does use "message".
-            emit('alert', { type: 'failed', message: err.response?.data?.error ?? 'Could not respond to the request.' })
-        })
-    respondingId.value = null
+
+    try {
+        await axios.post(route('requests.respond', { requestId: request.id }), reason ? { response, reason } : { response })
+        emit('alert', { type: 'success', message: `Request ${response}.` })
+        removeFromQueue(request.id)
+    } catch (err) {
+        // requests.respond's failure shape uses an "error" key, not "message" (see RequestController::respond()).
+        const message = err.response?.data?.error ?? 'Could not respond to the request.'
+        if (inDialog) return message
+        emit('alert', { type: 'failed', message })
+    } finally {
+        respondingId.value = null
+    }
 }
 
 function openCounterOffer(request) {

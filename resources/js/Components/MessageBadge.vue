@@ -530,16 +530,19 @@ function askDeleteMessage() {
         message: "The message is deleted for everyone in this chat. You can't undo this.",
         confirmLabel: 'delete message',
     }, async () => {
-        await deleteMessage()
+        const problem = await deleteMessage()
+        // A failure stays in the dialog, over the menu; done, both close.
+        if (problem) return problem
         closeModal()
     })
 }
 
+// Only ever from the delete dialog: a failure is returned for it to show.
 async function deleteMessage() {
     loading.value = true
     status.value = 'deleting'
     
-    await axios
+    return await axios
         .delete(route('api.messages.delete', { messageId: props.msg.id }))
         .then((res) => {
             console.log(res)
@@ -552,11 +555,9 @@ async function deleteMessage() {
             goToLogin(err)
             status.value = 'sent'
 
-            if (handleRateLimitError(err)) return
+            if (err.response?.status === 429) return 'You have made too many requests within a short period. Try again shortly.'
 
-            setFailedAlertData({
-                message: "Message was not deleted. Try again in a short while."
-            })
+            return 'Message was not deleted. Try again in a short while.'
         })
         .finally(() => {
             loading.value = false
