@@ -244,7 +244,7 @@
                     }">update</PrimaryButton>
                     <DangerButton class="w-fit" @click="askDeleteMessage">delete</DangerButton>
                 </template>
-                <DangerButton class="w-fit" @click="clickedDeleteForMe">delete for me</DangerButton>
+                <DangerButton class="w-fit" @click="askDeleteForMe">delete for me</DangerButton>
             </div>
         </div>
             
@@ -564,16 +564,27 @@ async function deleteMessage() {
         })
 }
 
-async function clickedDeleteForMe() {
-    closeModal()
+// SCRUM-538: confirmed like the delete for everyone -- its own dialog over the actions menu; a failure stays in it.
+function askDeleteForMe() {
+    ask({
+        title: 'Delete this message for you?',
+        message: "The message disappears from this chat for you only -- everyone else still sees it. You can't undo this.",
+        confirmLabel: 'delete for me',
+    }, async () => {
+        const problem = await deleteForMe()
+        if (problem) return problem
+        closeModal()
+    })
+}
+
+// Only ever from its dialog: a failure is returned for it to show.
+async function deleteForMe() {
     loading.value = true
     status.value = 'deleting for me'
-    
-    await axios
+
+    return await axios
         .delete(route('api.messages.delete.me', { messageId: props.msg.id }))
         .then((res) => {
-            console.log(res)
-
             status.value = res.data.message.status
             emits('onUpdate', res.data.message)
         })
@@ -582,11 +593,12 @@ async function clickedDeleteForMe() {
             goToLogin(err)
             status.value = 'sent'
 
-            if (handleRateLimitError(err)) return
+            if (err.response?.status === 429) return 'You have made too many requests within a short period. Try again shortly.'
 
-            setFailedAlertData({
-                message: "Message was not deleted for you. Try again in a short while."
-            })
+            // A refusal's own reason (e.g. already deleted for you), else the generic one.
+            if (err.response?.status === 422 && err.response.data?.message) return err.response.data.message
+
+            return 'Message was not deleted for you. Try again in a short while.'
         })
         .finally(() => {
             loading.value = false

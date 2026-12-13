@@ -5,7 +5,7 @@
 //
 // TT-7.11e2/SCRUM-477: the "Fee waiver" column -- the period linked to this row's recognition (from the page props),
 // its dates (GMT), status and a needs-review alert; for a super administrator its reason and "end now" / "delete"
-// (two-click, too). Approving shows the page's `approve-options` slot (the optional waiver) in a row of its own below,
+// (SCRUM-538: asked by the page on the shared ConfirmDialog). Approving shows the page's `approve-options` slot (the optional waiver) in a row of its own below,
 // with the confirm and cancel buttons.
 import AdminRow from '@/Components/Admin/AdminRow.vue'
 import AdminCell from '@/Components/Admin/AdminCell.vue'
@@ -32,14 +32,12 @@ const props = defineProps({
     // The page's feeWaivers entry for this row's recognition, or null. `redacted`: the viewer's own row -- only that
     // one exists.
     waiver: { type: Object, default: null },
-    // Which waiver action is waiting for its second click: 'end' | 'delete' | null.
-    waiverConfirming: { type: String, default: null },
     waiverBusy: { type: Boolean, default: false },
     // The number of columns, for the approve-options row's colspan.
     columnCount: { type: Number, required: true },
 })
 
-const emit = defineEmits(['ask', 'confirm', 'cancel', 'waiver-ask', 'waiver-confirm', 'waiver-cancel'])
+const emit = defineEmits(['ask', 'confirm', 'cancel', 'waiver-ask'])
 const slots = useSlots()
 
 const alerts = computed(() => recognitionAlerts(props.row.flags))
@@ -106,19 +104,8 @@ watch(approveBelow, async (open) => {
                 </div>
                 <p v-if="waiver.reason" class="text-xs text-gray-500 break-words">{{ waiver.reason }}</p>
                 <div v-if="waiver.canEnd || waiver.canDelete" class="flex flex-wrap gap-2 pt-1">
-                    <template v-if="waiverConfirming">
-                        <AdminActionButton
-                            tone="danger"
-                            :disabled="waiverBusy"
-                            :aria-label="`Confirm ${waiverConfirming === 'end' ? 'end the fee waiver now' : 'delete the fee waiver'} for ${name}`"
-                            @click="emit('waiver-confirm', waiverConfirming)"
-                        >{{ waiverConfirming === 'end' ? 'confirm end now' : 'confirm delete' }}</AdminActionButton>
-                        <AdminActionButton :disabled="waiverBusy" @click="emit('waiver-cancel')">cancel</AdminActionButton>
-                    </template>
-                    <template v-else>
-                        <AdminActionButton v-if="waiver.canEnd" :aria-label="`End ${name}'s fee waiver now`" @click="emit('waiver-ask', 'end')">end now</AdminActionButton>
-                        <AdminActionButton v-if="waiver.canDelete" tone="danger" :aria-label="`Delete ${name}'s fee waiver`" @click="emit('waiver-ask', 'delete')">delete</AdminActionButton>
-                    </template>
+                    <AdminActionButton v-if="waiver.canEnd" :disabled="waiverBusy" :aria-label="`End ${name}'s fee waiver now`" @click="emit('waiver-ask', 'end')">end now</AdminActionButton>
+                    <AdminActionButton v-if="waiver.canDelete" tone="danger" :disabled="waiverBusy" :aria-label="`Delete ${name}'s fee waiver`" @click="emit('waiver-ask', 'delete')">delete</AdminActionButton>
                 </div>
             </div>
         </AdminCell>

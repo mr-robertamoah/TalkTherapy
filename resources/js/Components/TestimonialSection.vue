@@ -34,7 +34,7 @@
 
             <CardActions v-if="!loading && computedIsByYou">
                 <PrimaryButton @click="() => showModal('update')">{{ t('profile.testimonials.update') }}</PrimaryButton>
-                <DangerButton @click="() => showModal('delete')">{{ t('profile.testimonials.delete') }}</DangerButton>
+                <DangerButton type="button" @click="askDelete">{{ t('profile.testimonials.delete') }}</DangerButton>
             </CardActions>
         </header>
 
@@ -46,20 +46,8 @@
             @close="clearAlertData"
         />
 
-        <MiniModal
-            :show="modalData.type == 'delete' && modalData.show"
-            :title="t('profile.testimonials.delete_title')"
-            @close="closeModal"
-        >
-            <div>
-                <FormLoader :danger="true" :show="loading && modalData.type == 'delete'" :text="t('profile.testimonials.deleting')"/>
-                <div class="text-red-700 my-4 w-[90%] mx-auto text-center">{{ t('profile.testimonials.delete_confirm') }}</div>
-                <div class="flex p-4 items-center justify-end mx-auto w-[90%] md:w-[75%]">
-                    <SecondaryButton @click="closeModal">{{ t('profile.testimonials.cancel') }}</SecondaryButton>
-                    <DangerButton class="ml-2" @click="deleteTestimonial">{{ t('profile.testimonials.delete') }}</DangerButton>
-                </div>
-            </div>
-        </MiniModal>
+        <!-- SCRUM-538: deleting the testimonial, on the shared confirmation. -->
+        <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
         <UpdateTestimonialModal
             :show="modalData.show && modalData.type == 'update'"
@@ -90,17 +78,18 @@ import FormLoader from './FormLoader.vue';
 import UpdateTestimonialModal from './UpdateTestimonialModal.vue';
 import DangerButton from './DangerButton.vue';
 import useModal from '@/Composables/useModal';
-import MiniModal from './MiniModal.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
+import useConfirm from '@/Composables/useConfirm';
 import CreateTestimonialModal from './CreateTestimonialModal.vue';
 import { computed } from 'vue';
 import PrimaryButton from './PrimaryButton.vue';
-import SecondaryButton from './SecondaryButton.vue';
 import CardActions from './CardActions.vue';
 import { usePage } from '@inertiajs/vue3';
 import { t } from '@/Support/i18n';
 
 const { goToLogin } = useAuth()
 const { modalData, showModal, closeModal } = useModal()
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 const { alertData, clearAlertData, setSuccessAlertData, setFailedAlertData } = useAlert ()
 
 const user = usePage().props.auth.user
@@ -158,44 +147,30 @@ async function getTestimonial() {
     loading.value = false
 }
 
+// SCRUM-538: asks first; a failure keeps the dialog open with the reason.
+function askDelete() {
+    ask({
+        title: t('profile.testimonials.delete_title'),
+        message: t('profile.testimonials.delete_confirm'),
+        confirmLabel: t('profile.testimonials.delete'),
+        cancelLabel: t('profile.testimonials.cancel'),
+    }, deleteTestimonial)
+}
+
 async function deleteTestimonial() {
     if (!testimonial.value?.id) return
-    loading.value = true    
 
-    await axios.delete(route(`api.testimonials.delete`, { testimonialId: testimonial.value.id }))
-        .then((res) => {
-            console.log(res)
-            
-            setSuccessAlertData({
-                message: t('profile.testimonials.deleted'),
-            })
+    try {
+        await axios.delete(route(`api.testimonials.delete`, { testimonialId: testimonial.value.id }))
+    } catch (err) {
+        goToLogin(err)
+        throw err
+    }
 
-            testimonial.value = null
-            closeModal()
-        })
-        .catch((err) => {
-            console.log(err)
-            if (err.response?.data?.message) {
-                setFailedAlertData({
-                    message: err.response.data.message,
-                })
-                return
-            }
-
-            if (err.alert) {
-                setFailedAlertData({
-                    message: err.alert,
-                })
-                return
-            }
-
-            setFailedAlertData({
-                message: t('common.errors.try_later'),
-            })
-        })
-        .finally(() => {
-            loading.value = false
-        })
+    setSuccessAlertData({
+        message: t('profile.testimonials.deleted'),
+    })
+    testimonial.value = null
 }
 
 </script>

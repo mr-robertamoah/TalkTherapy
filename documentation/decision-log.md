@@ -17656,3 +17656,39 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
     `therapy.page.delete_dialog.*` / `leave_dialog.*`.
   - `DisclosureSection`'s panel is a region only when asked (`region`), so eight sections don't flood the landmark
     list. The badges take a `fill` prop instead of fighting their `max-w-sm` with a class override.
+
+## SCRUM-538 (UI-4b) -- the remaining "are you sure" dialogs on ConfirmDialog (2026-12-13)
+
+- **Scope went past the ticket's list, on purpose.** Acceptance asks for *no* hand-rolled confirmation left in
+  `resources/js`, so besides the listed ones (therapy delete, LinkComponent, CommentBadge, PostComponent, AdminHowTo,
+  AdminUsers, Counsellors, "delete for me", "abandon discussion", Payouts' commission-free end/delete) the search
+  turned up and converted: account delete (DeleteUserForm), counsellor-account delete, journal deletes, removing a
+  ward, testimonial delete, clearing pricing, 1:1 video-consent revoke, group video-consent withdraw, live-call
+  recording withdraw, the recordings list delete, the in-person no-show close, join-link revoke, withdrawing an org
+  application, the help chat's end/invite, and the admin emergency-number remove, therapy delete, help-request
+  close/invite, and the recognition page's fee-waiver end/delete. `tests/js/confirmDialogs.test.mjs` now keeps it so.
+- **Therapy delete (after SCRUM-515) was already on ConfirmDialog**; only its failure went to a toast. Delete, end and
+  leave now show their failure in the (still open) dialog (`therapyDialogError`, cleared when another dialog opens).
+- **Not converted: the recognition page's approve / skip / add step.** It is a small form (the optional fee waiver,
+  validated before the confirm button enables) inside the row, not a yes/no question; skip and add share that panel.
+  Moving it into a dialog is a redesign of that page, not a swap -- left for a follow-up if wanted.
+- **Password-gated deletes keep their password field inside the dialog's slot** (account delete, counsellor-account
+  delete): a wrong password shows under the field, a refusal (`errors.alert`) as the dialog's error.
+- **"Invite to a regular therapy" (help chat, admin help requests) uses `variant="primary"`**: it loses nothing, though
+  it can't be taken back. Every other converted confirm is danger.
+- **Admin pages stay English** (as SCRUM-513's admin dialogs and the raw-text lint's admin exemption); non-admin
+  components that already used `t()` got their copy in lang (`profile`, `counsellors`, `therapy`), and the three shared
+  pieces without translations yet (comment, post, link) got `ui.confirm_actions.*`. Old "Are you sure ..." lines were
+  reworded to a title plus one sentence; keys left unused by the swap (`profile.delete.password`,
+  `profile.guardianship.removing`, `profile.testimonials.deleting`, `counsellors.profile.delete.deleting`/
+  `password_placeholder`, `video.recording.withdraw.busy`) were removed.
+- **Bug fixed in `inertiaAsPromise`**: with the router and `method: 'delete'` (or `get`), the options -- callbacks
+  included -- were passed as the visit's data, so the promise only settled via the generic fallback. New
+  `routerVisitArgs()` in `Support/confirm.js`, tested. `CLOSED` also resets `reasonMax`, so one dialog's limit (the
+  help-request close note, 300) doesn't carry into the next.
+- **Focus return** is ConfirmDialog's (useFocusTrap): openers that were `<div @click>` (LinkComponent's actions) became
+  real buttons, and LinkComponent hides its actions with `v-show` rather than `v-if` while busy, so the opener survives a
+  failed attempt. Where the opener goes with a deleted row, the existing behaviour (focus to the dialog beneath or the
+  heading) stays.
+- `useAppLink().deleteLink` (toast on failure) was removed: LinkComponent was its only caller and now makes the request
+  itself so the failure can stay in the dialog.

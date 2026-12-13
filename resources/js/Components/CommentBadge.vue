@@ -13,7 +13,8 @@
                 <div class="text-sm text-gray-700 leading-relaxed bg-gray-50 p-3 rounded-lg">{{ comment.content }}</div>
                 <div class="mt-2 flex justify-end" v-if="computedCommented">
                     <button 
-                        @click="() => showModal('delete')"
+                        type="button"
+                        @click="askDelete"
                         class="text-xs text-red-600 hover:text-red-800 font-medium transition-colors"
                     >Delete</button>
                 </div>
@@ -21,26 +22,8 @@
         </div>
     </div>
 
-    <MiniModal
-        :show="modalData.show && 'delete' == modalData.type"
-        title="Delete Comment"
-        @close="closeModal"
-    >
-        <div v-if="modalData.type == 'delete'">
-
-            <div class="relative">
-                <div class="my-4 text-sm text-red-700 text-center w-[90%] mx-auto font-bold tracking-wide">
-                    Are you sure you want to delete this comment?
-                </div>
-            </div>
-
-            <div class="flex space-x-2 justify-end items-center w-full p-2">
-                <SecondaryButton @click="() => closeModal()" class="shrink-0">cancel</SecondaryButton>
-                <DangerButton @click="deleteComment" class="shrink-0">delete</DangerButton>
-            </div>
-        </div>
-
-    </MiniModal>
+    <!-- SCRUM-538: on the shared confirmation. -->
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <Alert
         :show="alertData.show"
@@ -52,21 +35,19 @@
 </template>
 
 <script setup>
-import useModal from '@/Composables/useModal';
-import MiniModal from './MiniModal.vue';
 import { computed, ref } from 'vue';
 import { usePage } from '@inertiajs/vue3';
-import PrimaryButton from './PrimaryButton.vue';
-import DangerButton from './DangerButton.vue';
-import SecondaryButton from './SecondaryButton.vue';
 import useAuth from '@/Composables/useAuth';
 import useAlert from '@/Composables/useAlert';
+import useConfirm from '@/Composables/useConfirm';
 import Alert from './Alert.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
+import { t } from '@/Support/i18n';
 
 
-const { modalData, closeModal, showModal } = useModal()
 const { goToLogin } = useAuth()
-const { alertData, clearAlertData, setFailedAlertData } = useAlert()
+const { alertData, clearAlertData } = useAlert()
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
 const emits = defineEmits(['deleted'])
 
@@ -86,27 +67,26 @@ const computedCommented = computed(() => {
     return (user.id == props.comment?.userId) ? true : false
 })
 
-async function deleteComment() {
-    closeModal()
-    if (loading.value) return
-    
-    loading.value = true
-    
-    await axios
-        .delete(route('api.comments.delete', { commentId: props.comment.id }))
-        .then((res) => {
+// SCRUM-538: asks first; a failure keeps the dialog open with the reason.
+function askDelete() {
+    ask({
+        title: t('ui.confirm_actions.delete_comment.title'),
+        message: t('ui.confirm_actions.delete_comment.message'),
+        confirmLabel: t('ui.confirm_actions.delete_comment.confirm'),
+    }, deleteComment)
+}
 
-            emits('deleted', res.data.comment)
-        })
-        .catch((err) => {
-            goToLogin(err)
-            
-            setFailedAlertData({
-                message: "Comment was not deleted. Try again in a short while."
-            })
-        })
-        .finally(() => {
-            loading.value = false
-        })
+async function deleteComment() {
+    loading.value = true
+
+    try {
+        const res = await axios.delete(route('api.comments.delete', { commentId: props.comment.id }))
+        emits('deleted', res.data.comment)
+    } catch (err) {
+        goToLogin(err)
+        throw err
+    } finally {
+        loading.value = false
+    }
 }
 </script>

@@ -47,7 +47,7 @@
 
     <div v-if="isGuardian" class="flex items-center gap-2 mb-4">
       <PrimaryButton v-if="mode && !current" :disabled="granting" @click="onGrant">approve video access</PrimaryButton>
-      <DangerButton v-if="current" :disabled="revoking" @click="() => showModal('revoke-video-consent')">revoke consent</DangerButton>
+      <DangerButton v-if="current" :disabled="revoking" @click="askRevoke">revoke consent</DangerButton>
     </div>
 
     <div v-if="isGuardian">
@@ -69,20 +69,8 @@
       </div>
     </div>
 
-    <MiniModal :show="modalData.type === 'revoke-video-consent' && modalData.show" title="Revoke Video Consent" @close="closeModal">
-      <div class="select-none">
-        <FormLoader :danger="true" :show="revoking" text="revoking consent" />
-        <div class="text-red-700 my-4 w-[90%] mx-auto text-center text-sm">
-          This will immediately end any video call currently in progress for this
-          {{ mode === 'PER_SESSION' ? 'session' : 'therapy' }}, and the client will need new consent before
-          joining video again. Are you sure?
-        </div>
-        <div class="flex p-4 items-center justify-end mx-auto w-[90%] md:w-[75%]">
-          <SecondaryButton @click="closeModal">cancel</SecondaryButton>
-          <DangerButton class="ml-2" :disabled="revoking" @click="onRevoke">revoke</DangerButton>
-        </div>
-      </div>
-    </MiniModal>
+    <!-- SCRUM-538: revoking consent, on the shared confirmation. -->
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <Alert
       :show="alertData.show"
@@ -99,12 +87,10 @@ import { computed, ref, watch } from 'vue'
 import axios from 'axios'
 import { router, usePage } from '@inertiajs/vue3'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
-import SecondaryButton from '@/Components/SecondaryButton.vue'
 import DangerButton from '@/Components/DangerButton.vue'
-import FormLoader from '@/Components/FormLoader.vue'
-import MiniModal from '@/Components/MiniModal.vue'
+import ConfirmDialog from '@/Components/ConfirmDialog.vue'
 import Alert from '@/Components/Alert.vue'
-import useModal from '@/Composables/useModal'
+import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm'
 import useAlert from '@/Composables/useAlert'
 
 // TT-3.1e-f/SCRUM-285: the whole panel is null/hidden unless TherapyResource's own videoConsent
@@ -116,7 +102,7 @@ const props = defineProps({
   isCounsellor: { type: Boolean, default: false },
 })
 
-const { modalData, showModal, closeModal } = useModal()
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 const { alertData, clearAlertData, setSuccessAlertData, setFailedAlertData } = useAlert()
 
 const modeOptions = [
@@ -198,23 +184,26 @@ function onGrant() {
   })
 }
 
-function onRevoke() {
-  if (revoking.value) return
-  const previous = current.value
-  revoking.value = true
+// SCRUM-538: asked on the shared dialog; a refusal keeps it open with the reason.
+function askRevoke() {
+  const scope = mode.value === 'PER_SESSION' ? 'session' : 'therapy'
 
-  router.delete(route('therapies.video_consent.revoke', { therapyId: props.therapy.id }), {
-    preserveScroll: true,
-    onSuccess: () => {
-      current.value = null
-      setSuccessAlertData({ message: 'Video consent revoked. Any active call for this scope has been ended immediately.' })
-      closeModal()
-    },
-    onError: (errors) => {
-      current.value = previous
-      setFailedAlertData({ message: errors?.alert || 'Could not revoke video consent. Please try again.' })
-    },
-    onFinish: () => { revoking.value = false },
+  ask({
+    title: 'Revoke video consent?',
+    message: `Any video call in progress for this ${scope} ends at once, and the client needs new consent before joining video again.`,
+    confirmLabel: 'revoke consent',
+  }, () => {
+    revoking.value = true
+
+    return inertiaAsPromise(router, route('therapies.video_consent.revoke', { therapyId: props.therapy.id }), {
+      method: 'delete',
+      preserveScroll: true,
+      onSuccess: () => {
+        current.value = null
+        setSuccessAlertData({ message: 'Video consent revoked. Any active call for this scope has been ended immediately.' })
+      },
+      onFinish: () => { revoking.value = false },
+    })
   })
 }
 

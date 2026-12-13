@@ -21,31 +21,12 @@
         </div>
         <div class="flex overflow-hidden overflow-x-auto space-x-3 justify-start items-center mt-3" v-if="showActions">
             <PrimaryButton @click="() => showModal('update')">update</PrimaryButton>        
-            <DangerButton @click="() => showModal('delete')">delete</DangerButton>      
+            <DangerButton type="button" @click="askDelete">delete</DangerButton>      
         </div>
     </div>
 
-    <MiniModal
-        :show="modalData.show && modalData.type == 'delete'"
-        :title="`Delete '${howTo.name}' How-to`"
-        @close="closeModal"
-    >
-        <div>
-            <FormLoader :danger="true" class="mx-auto" :show="loading" :text="'deleting how-to'"/>
-
-            <div class="relative">
-                <div class="my-4 text-sm text-red-700 text-center w-[90%] mx-auto font-bold tracking-wide">
-                    Are you sure you want to delete this how-to?
-                </div>
-            </div>
-
-            <div class="flex space-x-2 justify-end items-center w-full p-2">
-                <SecondaryButton @click="() => closeModal()" class="shrink-0">cancel</SecondaryButton>
-                <DangerButton @click="deleteUser" class="shrink-0">delete</DangerButton>
-            </div>
-        </div>
-
-    </MiniModal>
+    <!-- SCRUM-538: deleting the how-to, on the shared confirmation. -->
+    <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
     <AdminHowToUpdateModal
         :show="modalData.show && modalData.type == 'update'"
@@ -71,16 +52,16 @@ import AdminHowToUpdateModal from "@/Components/AdminHowToUpdateModal.vue"
 import { ref } from "vue"
 import DangerButton from "./DangerButton.vue"
 import PrimaryButton from "./PrimaryButton.vue"
-import SecondaryButton from "./SecondaryButton.vue"
-import FormLoader from "./FormLoader.vue"
-import MiniModal from "./MiniModal.vue"
+import ConfirmDialog from "./ConfirmDialog.vue"
+import useConfirm from "@/Composables/useConfirm"
 import AdminHowToStepComponent from "./AdminHowToStepComponent.vue"
 import useLocalDateTimed from "@/Composables/useLocalDateTime"
 
 
 const { toDiffForHumans } = useLocalDateTimed()
-const { alertData, setFailedAlertData, clearAlertData, setSuccessAlertData } = useAlert()
+const { alertData, clearAlertData, setSuccessAlertData } = useAlert()
 const { modalData, closeModal, showModal } = useModal()
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
 const emits = defineEmits(['deleted', 'updated'])
 
@@ -90,42 +71,27 @@ const props = defineProps({
     }
 })
 
-const loading = ref(false)
 const showActions = ref(false)
 
 function updateHowTo(howTo) {
     emits('updated', howTo)
 }
   
-async function deleteUser() {
-    loading.value = true
-    
-    await axios
-    .delete(route(`admin.how-tos.delete`, { howToId: props.howTo.id}))
-    .then((res) => {
-        console.log(res)
-        setSuccessAlertData({
-            message: `'${props.howTo.name}' how-to has successfully been deleted.`,
-        })
-        emits('deleted', res.data.howTo)
-        closeModal()
-    })
-    .catch((err) => {
-        console.log(err)
-        if (err.response?.data?.message) {
-            setFailedAlertData({
-                message: err.response.data.message,
-            })
-            return
-        }
+// SCRUM-538: asks first; a failure keeps the dialog open with the reason.
+function askDelete() {
+    ask({
+        title: `Delete the '${props.howTo.name}' how-to?`,
+        message: "The how-to and all its steps are removed, so no one sees this guided tour any more. You can't undo this.",
+        confirmLabel: 'delete how-to',
+    }, deleteHowTo)
+}
 
-        setFailedAlertData({
-            message: 'Something unfortunate happened. Please try again later.',
-        })
+async function deleteHowTo() {
+    const res = await axios.delete(route(`admin.how-tos.delete`, { howToId: props.howTo.id }))
+    setSuccessAlertData({
+        message: `'${props.howTo.name}' how-to has successfully been deleted.`,
     })
-    .finally(() => {
-        loading.value = false
-    })
+    emits('deleted', res.data.howTo)
 }
 
 </script>

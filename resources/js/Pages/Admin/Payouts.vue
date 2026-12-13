@@ -6,7 +6,6 @@ import AdminCell from '@/Components/Admin/AdminCell.vue'
 import AdminStatusPill from '@/Components/Admin/AdminStatusPill.vue'
 import Alert from '@/Components/Alert.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
-import DangerButton from '@/Components/DangerButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import FormLoader from '@/Components/FormLoader.vue';
 import InputError from '@/Components/InputError.vue';
@@ -78,8 +77,6 @@ function saveMinimumAmounts() {
 
 // Times are typed and sent as UTC (the labels say so); the server reads a value with no offset as UTC.
 const waiverForm = useForm({ starts_at: '', ends_at: '', reason: '' })
-// The row waiting for a second click to confirm "end now" or "delete": { id, kind }.
-const confirmingWaiver = ref(null)
 const waiverAction = ref(null)
 
 function createWaiver() {
@@ -96,23 +93,38 @@ function createWaiver() {
     })
 }
 
-function actOnWaiver(waiver, kind) {
-    const name = kind === 'end' ? 'admin.settings.platform-fee-waivers.end' : 'admin.settings.platform-fee-waivers.delete'
-    waiverAction.value = waiver.id
-
-    router.post(route(name, { waiver: waiver.id }), {}, {
-        preserveScroll: true,
-        onSuccess: () => setSuccessAlertData({ message: kind === 'end' ? 'Commission-free period ended.' : 'Commission-free period deleted.' }),
-        onError: (errors) => setFailedAlertData({ message: errors.waiver ?? errors.alert ?? 'Could not change this commission-free period.' }),
-        onFinish: () => {
-            waiverAction.value = null
-            confirmingWaiver.value = null
-        },
-    })
+// SCRUM-538: ending or deleting a period is confirmed on the shared dialog (it was an inline second click); a refusal
+// shows in the dialog, which stays open.
+const WAIVER_ACTIONS = {
+    end: {
+        route: 'admin.settings.platform-fee-waivers.end',
+        title: 'End this commission-free period now?',
+        message: 'From now on, the platform fee is taken again from what counsellors earn; earnings already recorded keep the fee they had.',
+        confirmLabel: 'end period now',
+        done: 'Commission-free period ended.',
+    },
+    delete: {
+        route: 'admin.settings.platform-fee-waivers.delete',
+        title: 'Delete this commission-free period?',
+        message: "The period is removed before it starts, so no earnings will be fee-free under it. You can't undo this.",
+        confirmLabel: 'delete period',
+        done: 'Commission-free period deleted.',
+    },
 }
 
-function isConfirming(waiver, kind) {
-    return confirmingWaiver.value?.id === waiver.id && confirmingWaiver.value?.kind === kind
+function askWaiverAction(waiver, kind) {
+    const action = WAIVER_ACTIONS[kind]
+
+    ask({ title: action.title, message: action.message, confirmLabel: action.confirmLabel }, () => {
+        waiverAction.value = waiver.id
+
+        return inertiaAsPromise(router, route(action.route, { waiver: waiver.id }), {
+            preserveScroll: true,
+            errorKeys: ['waiver', 'alert'],
+            onSuccess: () => setSuccessAlertData({ message: action.done }),
+            onFinish: () => { waiverAction.value = null },
+        })
+    })
 }
 
 const waiverColumns = [
@@ -395,20 +407,8 @@ function statusTone(status) {
                             <AdminCell label="Reason"><span class="whitespace-pre-line break-words">{{ waiver.reason }}</span></AdminCell>
                             <AdminCell label="Created by" half>{{ waiver.createdBy ?? '--' }}</AdminCell>
                             <AdminCell actions>
-                                <template v-if="waiver.canEnd">
-                                    <template v-if="isConfirming(waiver, 'end')">
-                                        <DangerButton :disabled="waiverAction === waiver.id" @click="actOnWaiver(waiver, 'end')">confirm end now</DangerButton>
-                                        <SecondaryButton :disabled="waiverAction === waiver.id" @click="confirmingWaiver = null">cancel</SecondaryButton>
-                                    </template>
-                                    <SecondaryButton v-else @click="confirmingWaiver = { id: waiver.id, kind: 'end' }">end now</SecondaryButton>
-                                </template>
-                                <template v-if="waiver.canDelete">
-                                    <template v-if="isConfirming(waiver, 'delete')">
-                                        <DangerButton :disabled="waiverAction === waiver.id" @click="actOnWaiver(waiver, 'delete')">confirm delete</DangerButton>
-                                        <SecondaryButton :disabled="waiverAction === waiver.id" @click="confirmingWaiver = null">cancel</SecondaryButton>
-                                    </template>
-                                    <SecondaryButton v-else @click="confirmingWaiver = { id: waiver.id, kind: 'delete' }">delete</SecondaryButton>
-                                </template>
+                                <SecondaryButton v-if="waiver.canEnd" :disabled="waiverAction === waiver.id" @click="askWaiverAction(waiver, 'end')">end now</SecondaryButton>
+                                <SecondaryButton v-if="waiver.canDelete" :disabled="waiverAction === waiver.id" @click="askWaiverAction(waiver, 'delete')">delete</SecondaryButton>
                             </AdminCell>
                         </AdminRow>
                     </AdminTable>

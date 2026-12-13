@@ -53,8 +53,9 @@ return [
         'open_label' => 'Open :name',
         'delete' => 'Delete',
         'delete_label' => 'Delete :name',
-        'confirm_title' => 'Delete therapy',
-        'confirm' => 'Delete ":name"? Its sessions end and it can no longer be opened.',
+        // SCRUM-538: the shared confirmation's title and one sentence.
+        'confirm_title' => 'Delete this therapy?',
+        'confirm' => '":name" is deleted: its sessions end and it can no longer be opened. You can\'t undo this.',
         'takes_part' => 'You take part in this therapy, so its recordings follow the usual rules rather than being deleted now.',
         'cancel' => 'Cancel',
         'deleted' => '":name" was deleted.',

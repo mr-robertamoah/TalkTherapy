@@ -44,9 +44,13 @@ import useAuth from '@/Composables/useAuth'
 import useAppLink from '@/Composables/useAppLink'
 import useEnums from '@/Composables/useEnums'
 import usePayment from '@/Composables/usePayment'
-import useConfirm from '@/Composables/useConfirm'
+import useConfirm, { failureMessage } from '@/Composables/useConfirm'
 
 const { modalData, showModal, closeModal } = useModal()
+// SCRUM-538: why deleting, ending or leaving the therapy failed -- shown in its (still open) dialog; cleared whenever
+// another dialog opens or it closes.
+const therapyDialogError = ref('')
+watch(() => modalData.value.type, () => { therapyDialogError.value = '' })
 // SCRUM-513: abandoning the active session is asked first (ending the therapy has its own dialog below).
 const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 const { RequestTypeEnum } = useEnums()
@@ -618,10 +622,7 @@ async function leaveGroupTherapy() {
     })
     .catch((err) => {
       goToLogin(err)
-      setFailedAlertData({
-        message: err.response?.data?.message || "Something unfortunate happened while trying to leave. Please try again shortly.",
-        time: 5000,
-      })
+      therapyDialogError.value = failureMessage(err)
     })
 
   endLoader()
@@ -799,22 +800,10 @@ async function deleteTherapy() {
     .delete(route(routeName, { [paramName]: computedTherapy.value.id }), {
     onStart: () => setLoader("delete"),
     onFinish: () => endLoader(),
-    // SCRUM-379: Inertia's onError gets the errors object; the refusal reason is its `alert`.
+    // SCRUM-379: Inertia's onError gets the errors object; the refusal reason is its `alert`. SCRUM-538: shown in the
+    // dialog, which stays open.
     onError: (errors) => {
-      if (errors?.alert) {
-        setAlertData({
-          message: errors.alert,
-          type: "failed",
-          show: true,
-        })
-        return
-      }
-
-      setAlertData({
-        message: "Something unfortunate happened. Please try again later.",
-        type: "failed",
-        show: true,
-      })
+      therapyDialogError.value = errors?.alert || t('common.errors.generic')
     },
     // The server redirects home and flashes the success message there (successAlert); an alert set here was lost
     // with this page.
@@ -829,22 +818,10 @@ async function endTherapy() {
   therapyForm.post(route(routeName, { [paramName]: computedTherapy.value.id }), {
     onStart: () => setLoader("delete"),
     onFinish: () => endLoader(),
-    // SCRUM-379: Inertia's onError gets the errors object; the refusal reason is its `alert`.
+    // SCRUM-379: Inertia's onError gets the errors object; the refusal reason is its `alert`. SCRUM-538: shown in the
+    // dialog, which stays open.
     onError: (errors) => {
-      if (errors?.alert) {
-        setAlertData({
-          message: errors.alert,
-          type: "failed",
-          show: true,
-        })
-        return
-      }
-
-      setAlertData({
-        message: "Something unfortunate happened. Please try again later.",
-        type: "failed",
-        show: true,
-      })
+      therapyDialogError.value = errors?.alert || t('common.errors.generic')
     },
     onSuccess: (res) => {
 
@@ -1204,6 +1181,7 @@ function reportCreated(report) {
         :message="t('therapy.page.delete_dialog.message')"
         :confirm-label="therapyType === 'group' ? t('therapy.page.actions.delete_group') : t('therapy.page.actions.delete')"
         :busy="loader.show && loader.type == 'delete'"
+        :error="therapyDialogError"
         @confirm="deleteTherapy"
         @cancel="closeModal"
       >
@@ -1228,6 +1206,7 @@ function reportCreated(report) {
           : 'Ending closes this therapy for good: its sessions that haven\'t been held end, no new sessions can be held, and any open offers to help close. You can\'t undo this.'"
         confirm-label="end therapy"
         :busy="loader.show"
+        :error="therapyDialogError"
         @confirm="endTherapy"
         @cancel="closeModal"
       />
@@ -1253,6 +1232,7 @@ function reportCreated(report) {
         :message="t('therapy.page.leave_dialog.message', { name: computedTherapy.name })"
         :confirm-label="t('therapy.page.actions.leave')"
         :busy="loader.show && loader.type == 'leave group'"
+        :error="therapyDialogError"
         @confirm="leaveGroupTherapy"
         @cancel="closeModal"
       >

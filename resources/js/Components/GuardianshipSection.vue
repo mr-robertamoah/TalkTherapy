@@ -40,7 +40,7 @@
                             type="button"
                             class="min-h-[44px]"
                             :aria-label="t('profile.guardianship.remove_label', { name: name(row.person) })"
-                            @click="confirming = row"
+                            @click="askRemove(row)"
                         >{{ t('profile.guardianship.remove') }}</SecondaryButton>
                     </li>
                 </ul>
@@ -58,19 +58,8 @@
             </div>
         </template>
 
-        <!-- Removing a ward: who, and what follows. -->
-        <MiniModal :show="!!confirming" :title="t('profile.guardianship.confirm_title', { name: confirming ? name(confirming.person) : '' })" @close="closeConfirm">
-            <div class="p-6">
-                <p class="mt-2 text-sm text-gray-700">
-                    {{ t('profile.guardianship.confirm_body') }}
-                </p>
-                <InputError class="mt-2" role="alert" :message="removeError" />
-                <div class="mt-6 flex justify-end gap-3">
-                    <SecondaryButton type="button" :disabled="removing" @click="closeConfirm">{{ t('profile.common.cancel') }}</SecondaryButton>
-                    <DangerButton type="button" :disabled="removing" @click="remove">{{ removing ? t('profile.guardianship.removing') : t('profile.guardianship.remove') }}</DangerButton>
-                </div>
-            </div>
-        </MiniModal>
+        <!-- Removing a ward: who, and what follows. SCRUM-538: on the shared confirmation. -->
+        <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 
         <AddGuardianModal
             :show="modalData.show && modalData.type == 'add'"
@@ -89,9 +78,9 @@ import useModal from '@/Composables/useModal';
 import AddGuardianModal from './AddGuardianModal.vue';
 import PrimaryButton from './PrimaryButton.vue';
 import SecondaryButton from './SecondaryButton.vue';
-import DangerButton from './DangerButton.vue';
 import InputError from './InputError.vue';
-import MiniModal from './MiniModal.vue';
+import ConfirmDialog from './ConfirmDialog.vue';
+import useConfirm from '@/Composables/useConfirm';
 import { usePage } from '@inertiajs/vue3';
 import useFormat from '@/Composables/useFormat';
 import { t } from '@/Support/i18n';
@@ -147,32 +136,28 @@ async function getGuardians() {
     }
 }
 
-// --- removing a ward ---
-const confirming = ref(null)
-const removing = ref(false)
-const removeError = ref('')
+// --- removing a ward --- (SCRUM-538: a refusal keeps the dialog open with the reason)
+const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
-function closeConfirm() {
-    if (removing.value) return
-    confirming.value = null
-    removeError.value = ''
-}
+function askRemove(row) {
+    ask({
+        title: t('profile.guardianship.confirm_title', { name: name(row.person) }),
+        message: t('profile.guardianship.confirm_body'),
+        confirmLabel: t('profile.guardianship.remove'),
+        cancelLabel: t('profile.common.cancel'),
+    }, async () => {
+        try {
+            await axios.delete(route('api.guardianship.delete', { guardianshipId: row.id }))
+        } catch (err) {
+            goToLogin(err)
 
-async function remove() {
-    removing.value = true
-    removeError.value = ''
-    try {
-        await axios.delete(route('api.guardianship.delete', { guardianshipId: confirming.value.id }))
-        const who = name(confirming.value.person)
-        guardianship.value = guardianship.value.filter((g) => g.id !== confirming.value.id)
-        confirming.value = null
-        status.value = t('profile.guardianship.removed', { name: who })
+            return err.response?.data?.message ?? t('profile.guardianship.remove_failed')
+        }
+
+        guardianship.value = guardianship.value.filter((g) => g.id !== row.id)
+        status.value = t('profile.guardianship.removed', { name: name(row.person) })
         nextTick(() => document.getElementById('guardianship-wards')?.focus())
-    } catch (err) {
-        removeError.value = err.response?.data?.message ?? t('profile.guardianship.remove_failed')
-    } finally {
-        removing.value = false
-    }
+    })
 }
 
 function name(person) {
