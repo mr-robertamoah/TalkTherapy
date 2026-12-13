@@ -127,7 +127,7 @@ async function exportPdf() {
                 </div>
                 <InputError role="alert" :message="errors.form" />
                 <div class="flex gap-3">
-                    <PrimaryButton :disabled="busy" :class="{ 'opacity-25': busy }">{{ busy ? 'Preparing…' : 'Export' }}</PrimaryButton>
+                    <PrimaryButton :busy="busy">{{ busy ? 'Preparing…' : 'Export' }}</PrimaryButton>
                     <SecondaryButton type="button" :disabled="busy" @click="close">Cancel</SecondaryButton>
                 </div>
             </form>

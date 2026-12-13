@@ -94,9 +94,8 @@ async function send() {
 </script>
 
 <template>
-    <Modal :show="show" @close="() => emit('close')">
+    <Modal :show="show" size="md" title="Propose a Session Time" @close="() => emit('close')">
         <div class="p-6" v-if="therapy">
-            <div class="text-lg font-bold text-gray-900 mb-4">Propose a Session Time</div>
             <FormLoader :show="sending" text="sending" />
 
             <form @submit.prevent="send" class="space-y-4">

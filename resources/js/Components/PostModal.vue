@@ -26,18 +26,11 @@ function closeModal() {
     
     <Modal
         :show="show"
+        title="Post"
         @close="closeModal"
     >
         <div class="p-4">
-
-            <div class="w-full mt-2 mb-4">
-                <div
-                    class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >Post</div>
-                <hr>
-            </div>
-            
-            <div class="h-[80vh] overflow-hidden overflow-y-auto">
+            <div>
                 <PostComponent
                     :post="post"
                     @updated="(post) => emits('updated', post)"

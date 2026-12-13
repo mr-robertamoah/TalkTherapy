@@ -121,9 +121,8 @@ async function invite() {
         </div>
     </div>
 
-    <Modal :show="showInviteModal" @close="() => { showInviteModal = false; selectedCounsellor = null }">
+    <Modal :show="showInviteModal" size="md" title="Invite a Counsellor" @close="() => { showInviteModal = false; selectedCounsellor = null }">
         <div class="p-6">
-            <div class="text-lg font-bold text-gray-900 mb-4">Invite a Counsellor</div>
             <FormLoader :show="inviting" text="sending invite" />
 
             <form @submit.prevent="invite">

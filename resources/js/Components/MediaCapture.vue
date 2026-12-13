@@ -493,6 +493,7 @@ function closeModal() {
 <template>
     <Modal
         :show="show"
+        :title="{ image: 'Take a photo', video: 'Record a video', audio: 'Record audio' }[type] ?? 'Capture'"
         @close="closeModal"
     >
         <div class='relative h-[60vh] flex justify-center items-center'>

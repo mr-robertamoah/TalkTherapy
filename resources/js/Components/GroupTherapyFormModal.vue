@@ -325,19 +325,14 @@ function closeModal() {
 <template>
     <Modal
         :show="show"
+        title="Create Group Therapy"
         @close="closeModal"
     >
         <div class="select-none relative">
 
-            <div class="p-4 w-full mt-2 mb-4">
-                <div
-                    class="capitalize w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >Create Group therapy</div>
-                <hr>
-            </div>
 
             <FormLoader class="mx-auto" :show="loading" :text="`creating individual therapy`"/>
-            <div class="p-4 relative overflow-hidden overflow-y-auto h-[80vh] px-4 pb-4">
+            <div class="p-4 relative px-4 pb-4">
                 <form 
                     @submit.prevent="createTherapy"
                 >
@@ -689,7 +684,7 @@ function closeModal() {
 
                     <div class="flex items-center justify-end mt-4">
 
-                        <PrimaryButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
+                        <PrimaryButton class="ms-4" :busy="loading">
                             create
                         </PrimaryButton>
                     </div>

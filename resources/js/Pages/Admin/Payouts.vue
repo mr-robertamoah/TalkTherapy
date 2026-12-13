@@ -305,7 +305,7 @@ function statusTone(status) {
                                 class="block w-full"
                                 v-model="feeForm.percentage"
                             />
-                            <PrimaryButton :class="{ 'opacity-25': feeForm.processing }" :disabled="feeForm.processing">save</PrimaryButton>
+                            <PrimaryButton :busy="feeForm.processing">save</PrimaryButton>
                         </div>
                         <InputError class="mt-2" :message="feeForm.errors.percentage" />
                     </form>
@@ -328,7 +328,7 @@ function statusTone(status) {
                         </div>
                         <InputError class="mt-2" :message="amountsForm.errors.amounts" />
                         <div class="flex justify-end mt-2">
-                            <PrimaryButton :class="{ 'opacity-25': amountsForm.processing }" :disabled="amountsForm.processing">save</PrimaryButton>
+                            <PrimaryButton :busy="amountsForm.processing">save</PrimaryButton>
                         </div>
                     </form>
                 </div>
@@ -368,7 +368,7 @@ function statusTone(status) {
                     </div>
                     <div class="sm:col-span-2 flex items-center justify-between gap-4">
                         <p class="text-xs text-gray-500">A period runs from its start up to (not including) its end. It can't start in the past or overlap another.</p>
-                        <PrimaryButton :class="{ 'opacity-25': waiverForm.processing }" :disabled="waiverForm.processing">add period</PrimaryButton>
+                        <PrimaryButton :busy="waiverForm.processing">add period</PrimaryButton>
                     </div>
                 </form>
 
@@ -454,8 +454,8 @@ function statusTone(status) {
                             <div class="relative">
                                 <FormLoader class="mx-auto" :show="triggeringPayout" :text="'requesting payout'" />
                                 <PrimaryButton
-                                    :disabled="!canTriggerPayout || triggeringPayout"
-                                    :class="{ 'opacity-25': !canTriggerPayout || triggeringPayout }"
+                                    :disabled="!canTriggerPayout"
+                                    :busy="triggeringPayout"
                                     @click="triggerPayoutForSelectedCounsellor"
                                 >trigger payout</PrimaryButton>
                             </div>

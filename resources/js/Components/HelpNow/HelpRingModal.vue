@@ -121,9 +121,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <MiniModal :show="!!ring" labelledby="help-ring-title" :closeable="!accepting" @close="ring = null">
+    <MiniModal :show="!!ring" :closeable="!accepting" @close="ring = null">
+        <template #title><LocalizedText k="safety.ring.title" /></template>
         <div v-if="ring" class="space-y-4 text-gray-900">
-            <LocalizedText as="h2" id="help-ring-title" class="text-lg font-semibold" k="safety.ring.title" />
             <dl class="grid grid-cols-[auto,1fr] gap-x-4 gap-y-1 text-sm">
                 <LocalizedText as="dt" class="text-gray-600" k="safety.ring.name" /><dd>{{ ring.person.name }}</dd>
                 <LocalizedText as="dt" class="text-gray-600" k="safety.ring.age" /><dd><LocalizedText v-if="ring.person.isMinor" k="safety.ring.under_18" /><LocalizedText v-else k="safety.ring.adult" /></dd>

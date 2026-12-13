@@ -89,9 +89,8 @@ async function send() {
 </script>
 
 <template>
-    <Modal :show="!!request" @close="() => emit('close')">
+    <Modal :show="!!request" size="md" title="Counter-Offer Compensation Terms" @close="() => emit('close')">
         <div class="p-6" v-if="request">
-            <div class="text-lg font-bold text-gray-900 mb-4">Counter-Offer Compensation Terms</div>
             <FormLoader :show="sending" text="sending" />
 
             <form @submit.prevent="send" class="space-y-4">

@@ -1,23 +1,18 @@
 <template>
     <Modal
         :show="show"
+        :title="`Update ${howTo.name} How-To`"
         @close="closeModal"
     >
         <div class="p-4">
 
-            <div class="w-full mt-2 mb-4">
-                <div
-                    class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >Update {{ howTo.name }} How-To</div>
-                <hr>
-            </div>
             
             <div>
                 <FormLoader class="mx-auto" :show="loading" :text="'updating how-to'"/>
                 <form 
                     @submit.prevent="updateHowTo"
                 >
-                    <div class="mx-auto w-[90%] px-4 py-2 h-[70vh] overflow-hidden overflow-y-auto">
+                    <div class="mx-auto w-[90%] px-4 py-2">
                         <div class="mt-4 mx-auto max-w-[400px]">
                             <InputLabel for="name" value="Name" />
 
@@ -148,7 +143,7 @@
 
                     <div class="flex items-center justify-end mt-4">
 
-                        <PrimaryButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
+                        <PrimaryButton class="ms-4" :busy="loading">
                             update
                         </PrimaryButton>
                     </div>

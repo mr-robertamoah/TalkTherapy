@@ -69,9 +69,8 @@ function submit() {
 </script>
 
 <template>
-    <Modal :show="show" @close="() => emit('closeModal')">
+    <Modal :show="show" size="md" title="Edit Organization Profile" @close="() => emit('closeModal')">
         <div class="p-6">
-            <div class="text-lg font-bold text-gray-900 mb-4">Edit Organization Profile</div>
 
             <FormLoader :show="form.processing" text="saving" />
 
@@ -143,7 +142,7 @@ function submit() {
                 </div>
 
                 <div class="flex items-center justify-end">
-                    <PrimaryButton :class="{ 'opacity-25': form.processing }" :disabled="form.processing">
+                    <PrimaryButton :busy="form.processing">
                         save
                     </PrimaryButton>
                 </div>

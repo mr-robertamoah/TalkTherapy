@@ -51,11 +51,9 @@ function clickedCreate() {
 
         <MiniModal
             :show="modalData.show && modalData.type == 'mini'"
+            :title="t('layout.create_therapy.question')"
             @close="closeModal"
         >
-            <div class="text-center text-sm text-gray-600 mb-4 mt-2">
-                {{ t('layout.create_therapy.question') }}
-            </div>
             <div class="flex flex-col justify-center items-center">
                 <PrimaryButton @click="() => {
                     closeModal()

@@ -13,11 +13,10 @@
 
     <MiniModal
         :show="modalData.show"
+        :title="item.name"
         @close="closeModal"
     >
         <div>
-            <div class="text-center font-bold">{{ item.name }}</div>
-            <hr class="my-2">
             <div class="text-justify text-sm">
                 {{ computedDetails ?? t('ui.preference_item.no_details') }}
             </div>

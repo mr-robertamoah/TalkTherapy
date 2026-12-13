@@ -159,7 +159,7 @@ async function registerPaymentInstrument() {
                         </p>
                     </div>
 
-                    <PrimaryButton :class="{ 'opacity-25': initiating }" :disabled="initiating">
+                    <PrimaryButton :busy="initiating">
                         {{ initiating ? 'redirecting to checkout...' : (paymentInstrument ? 'replace payment method' : 'add payment method') }}
                     </PrimaryButton>
                 </form>

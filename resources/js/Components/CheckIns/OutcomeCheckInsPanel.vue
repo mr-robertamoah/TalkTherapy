@@ -203,7 +203,7 @@ function days(iso) {
                         <option v-for="m in measures" :key="m.key" :value="m.key">{{ m.title }}</option>
                     </select>
                 </div>
-                <PrimaryButton :disabled="sending" :class="{ 'opacity-25': sending }">{{ sending ? 'Sending…' : 'Send to your client' }}</PrimaryButton>
+                <PrimaryButton :busy="sending">{{ sending ? 'Sending…' : 'Send to your client' }}</PrimaryButton>
                 <InputError class="w-full" role="alert" :message="sendError" />
             </form>
 
@@ -265,9 +265,8 @@ function days(iso) {
         </template>
 
         <!-- Answering: every question, then the result. -->
-        <MiniModal :show="!!answering" max-width="2xl" labelledby="check-in-answer-title" @close="closeAnswer">
+        <MiniModal :show="!!answering" :title="answeringMeasure?.title ?? ''" size="lg" @close="closeAnswer">
             <div v-if="answering && answeringMeasure" class="p-6 text-sm text-gray-700">
-                <h3 id="check-in-answer-title" class="text-lg font-semibold text-gray-900">{{ answeringMeasure.title }}</h3>
 
                 <template v-if="!result">
                     <p class="mt-1">{{ answeringMeasure.preamble }}</p>
@@ -297,7 +296,7 @@ function days(iso) {
                         <InputError role="alert" :message="answerError" />
                         <div class="flex justify-end gap-3">
                             <SecondaryButton type="button" :disabled="submitting" @click="closeAnswer">Cancel</SecondaryButton>
-                            <PrimaryButton :disabled="submitting" :class="{ 'opacity-25': submitting }">{{ submitting ? 'Sending…' : 'Send answers' }}</PrimaryButton>
+                            <PrimaryButton :busy="submitting">{{ submitting ? 'Sending…' : 'Send answers' }}</PrimaryButton>
                         </div>
                     </form>
                 </template>

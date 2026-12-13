@@ -50,12 +50,10 @@ async function send() {
 </script>
 
 <template>
-    <Modal :show="show" max-width="md" @close="emit('close')">
+    <Modal :show="show" size="md" @close="emit('close')">
+        <template #title><LocalizedText k="safety.report.title" /></template>
         <div class="space-y-4 p-6 text-gray-900">
-            <div>
-                <LocalizedText as="h2" class="text-lg font-semibold" k="safety.report.title" />
-                <LocalizedText as="p" class="mt-1 text-sm text-gray-600" k="safety.report.intro" />
-            </div>
+            <LocalizedText as="p" class="text-sm text-gray-600" k="safety.report.intro" />
 
             <template v-if="done">
                 <LocalizedText as="p" class="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-900" role="status" k="safety.report.sent" />

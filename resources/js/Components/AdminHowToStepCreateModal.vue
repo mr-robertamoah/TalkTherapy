@@ -1,22 +1,17 @@
 <template>
     <Modal
         :show="show"
+        title="Add How-To-Step"
         @close="closeModal"
     >
         <div class="p-4">
 
-            <div class="w-full mt-2 mb-4">
-                <div
-                    class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >Add How-To-Step</div>
-                <hr>
-            </div>
             
             <div>
                 <form 
                     @submit.prevent="createHowToStep"
                 >
-                    <div class="mx-auto w-[90%] px-4 py-2 h-[70vh] overflow-hidden overflow-y-auto">
+                    <div class="mx-auto w-[90%] px-4 py-2">
                         <div class="mt-4 mx-auto max-w-[400px]">
                             <InputLabel for="name" value="Name" />
 

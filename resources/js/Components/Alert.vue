@@ -1,5 +1,5 @@
 <script setup>
-import { computed, watch } from 'vue';
+import { computed, onBeforeUnmount, watch } from 'vue';
 import { t } from '@/Support/i18n';
 
 const emits = defineEmits(['clicked', 'close'])
@@ -12,55 +12,83 @@ const props = defineProps({
     clickedData: {},
 })
 
-watch(
-    () => props.show,
-    () => {
-        setTimeout(() => {
-            emits('close')
-        }, props.time)
-    }
-)
+// SCRUM-512: an error is announced at once (role="alert") and stays until it's dismissed; anything else is a polite
+// status that hides itself after `time`. Both live regions are always on the page (empty when nothing shows), so a
+// screen reader notices the message arriving.
+const isError = computed(() => ['failed', 'error'].includes(props.type))
 
-// SCRUM-386: `info` is a neutral notice (nothing succeeded or failed); anything else but `failed`
-// keeps the success style.
-const boxClasses = computed(() => ({
-    failed: 'bg-red-600 text-red-200',
-    info: 'bg-gray-800 text-white',
-}[props.type] ?? 'bg-green-600 text-green-200'))
+let timer = null
 
-const closeClasses = computed(() => ({
-    failed: 'bg-red-300 border-red-700 text-red-700',
-    info: 'bg-white border-gray-700 text-gray-700',
-}[props.type] ?? 'bg-green-300 border-green-700 text-green-700'))
-
-function clickedClose() {
-    emits('close')
+function clearTimer() {
+    clearTimeout(timer)
+    timer = null
 }
 
+watch(
+    () => [props.show, props.type, props.message],
+    ([show]) => {
+        clearTimer()
+        if (show && !isError.value) {
+            timer = setTimeout(() => emits('close'), props.time || 3000)
+        }
+    },
+    { immediate: true }
+)
+
+onBeforeUnmount(clearTimer)
+
+// SCRUM-386: `info` is a neutral notice (nothing succeeded or failed); anything else but `failed`
+// keeps the success style. SCRUM-512: white text on each, at least 4.5:1.
+const boxClasses = computed(() => (isError.value ? 'bg-red-700' : ({
+    info: 'bg-gray-800',
+}[props.type] ?? 'bg-green-700')))
+
+const REGIONS = [
+    { role: 'status', live: 'polite', error: false },
+    { role: 'alert', live: 'assertive', error: true },
+]
+
+function clickedClose() {
+    clearTimer()
+    emits('close')
+}
 </script>
 
 <template>
     <Teleport to="body">
         <!-- SCRUM-201: the full-width wrapper only positions the message; it lets clicks through to
              the navbar under it. Only the message box itself takes clicks. -->
-        <div
-            class="transition duration-100 ease-in-out w-full mt-12 fixed top-0 z-[1000] flex justify-center items-center p-4 pointer-events-none"
-            :class="[show ? 'opacity-100 translate-y-0 visible' : 'translate-y-5 opacity-25 invisible']"
-        >
+        <div class="w-full mt-12 fixed top-0 z-[1000] flex flex-col items-center p-4 pointer-events-none">
             <div
-                class="flex justify-center relative items-center min-w-[300px] sm:w-[80%] md:w-[60%] mx-auto rounded-lg min-h-[50px] p-2 cursor-pointer"
-                :class="[show ? 'pointer-events-auto' : 'pointer-events-none', boxClasses]"
+                v-for="region in REGIONS"
+                :key="region.role"
+                :role="region.role"
+                :aria-live="region.live"
+                aria-atomic="true"
+                class="w-full flex justify-center"
             >
-                <div 
-                    @click.self="() => {
-                        emits('clicked', clickedData)
-                    }"
-                >{{ message }}</div>
-                <div 
-                    @click="clickedClose"
-                    class="absolute -top-2 -right-2 w-7 h-7 leading-none text-sm rounded-full p-2 cursor-pointer flex justify-center items-center border-2"
-                    :class="closeClasses"
-                >{{ t('ui.close_mark') }}</div>
+                <Transition
+                    enter-active-class="transition duration-100 ease-out"
+                    enter-from-class="opacity-0 translate-y-5"
+                    leave-active-class="transition duration-100 ease-in"
+                    leave-to-class="opacity-0 translate-y-5"
+                >
+                    <div
+                        v-if="show && isError === region.error"
+                        class="pointer-events-auto relative flex items-center w-full max-w-[calc(100vw-2rem)] sm:w-[80%] md:w-[60%] min-h-[50px] rounded-lg py-2 ps-4 pe-12 text-sm text-white shadow-lg"
+                        :class="boxClasses"
+                    >
+                        <div class="flex-1 text-center break-words" @click.self="() => emits('clicked', clickedData)">{{ message }}</div>
+                        <button
+                            type="button"
+                            class="absolute top-1/2 end-1 -translate-y-1/2 inline-flex h-10 w-10 items-center justify-center rounded-md text-white hover:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-white"
+                            :aria-label="t('ui.close')"
+                            @click="clickedClose"
+                        >
+                            <span aria-hidden="true" class="text-base font-bold leading-none">{{ t('ui.close_mark') }}</span>
+                        </button>
+                    </div>
+                </Transition>
             </div>
         </div>
     </Teleport>

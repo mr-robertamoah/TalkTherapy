@@ -145,14 +145,9 @@ async function deleteCounsellor() {
     <!-- Kept mounted once opened (the last one shown), so it opens and closes like any modal. -->
     <CounsellorModal v-if="lastViewed" :show="!!viewing" :counsellor="lastViewed" @close="() => viewing = null" />
 
-    <MiniModal :show="!!toDelete" @close="() => toDelete = null">
+    <MiniModal :show="!!toDelete" :title="`Delete ${toDelete?.name}'s counsellor account`" @close="() => toDelete = null">
         <div v-if="toDelete">
             <FormLoader :danger="true" class="mx-auto" :show="deleting" :text="'deleting counsellor account'"/>
-            <div class="text-gray-800 text-center font-bold tracking-wide">
-                Delete {{ toDelete.name }}'s counsellor account
-            </div>
-
-            <hr class="my-2">
 
             <div class="my-4 text-sm text-red-700 text-center w-[90%] mx-auto font-bold tracking-wide">
                 Are you sure you want to delete this counsellor account? This is the same eligibility-gated

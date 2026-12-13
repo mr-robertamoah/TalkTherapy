@@ -259,14 +259,12 @@ function closeModal() {
 <template>
     <Modal
         :show="show"
+        title="Create Individual Therapy"
         @close="closeModal"
     >
         <div class="select-none relative">
 
             <div class="p-4 w-full mt-2 mb-4">
-                <div
-                    class="capitalize w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >Create individual therapy</div>
                 <div v-if="computedMessage" class="mt-3 text-sm text-gray-600 text-justify">{{ computedMessage }}</div>
                 <div 
                     v-if="(!$page.props.auth.user?.isAdult || !$page.props.auth.user?.dob) && !$page.props.auth.user?.isWard"
@@ -280,7 +278,7 @@ function closeModal() {
                 <form 
                     @submit.prevent="createTherapy"
                 >
-                    <div class="overflow-hidden overflow-y-auto h-[50vh] px-4 pb-4">
+                    <div class="px-4 pb-4">
                         <template v-if="counsellor">
                             <div class="p-4 rounded bg-gray-200 shadow-sm">
                                 <CounsellorComponent
@@ -495,7 +493,7 @@ function closeModal() {
 
                     <div class="flex items-center justify-end mt-4">
 
-                        <PrimaryButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
+                        <PrimaryButton class="ms-4" :busy="loading">
                             create
                         </PrimaryButton>
                     </div>

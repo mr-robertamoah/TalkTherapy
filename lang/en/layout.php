@@ -13,6 +13,8 @@ return [
         'my_dashboard' => 'My Dashboard',
         'my_calendar' => 'My Calendar',
         'requests' => 'Requests',
+        // SCRUM-512: read out with the Requests badge -- :count is the number (or "99+").
+        'requests_pending' => ':count waiting for your answer',
         'administrator' => 'Administrator',
         'about' => 'About',
         'log_out' => 'Log Out',

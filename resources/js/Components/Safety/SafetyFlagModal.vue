@@ -86,11 +86,10 @@ async function send() {
 </script>
 
 <template>
-    <Modal :show="show" max-width="lg" @close="emit('close')">
+    <Modal :show="show" size="md" title="Raise a safety flag" @close="emit('close')">
         <div class="space-y-4 p-6 text-gray-900">
             <div>
-                <h2 class="text-lg font-semibold">Raise a safety flag</h2>
-                <p class="mt-1 text-sm text-gray-600">
+                <p class="text-sm text-gray-600">
                     For when you think {{ personName }} may need more care than therapy here can give -- specialist or inpatient care.
                     The TalkTherapy administrators are alerted; only the one handling it sees who it's about and why.
                     Raising it doesn't tell them, and nothing else about the therapy changes.

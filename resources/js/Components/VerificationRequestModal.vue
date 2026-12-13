@@ -50,6 +50,7 @@ function clickedResponse(response) {
 <template>
     <Modal
         :show="show"
+        title="Verification request"
         @close="closeModal"
     >
         <div
@@ -74,7 +75,7 @@ function clickedResponse(response) {
             <hr class="my-2">
 
             <div
-                class="w-full p-2 rounded shadow-sm select-none h-[50vh] overflow-hidden overflow-y-auto"
+                class="w-full p-2 rounded shadow-sm select-none"
             >
                 <div class="text-sm rounded mb-4 bg-stone-100 p-2 w-full sm:w-[80%] mx-auto">
                     <div class="text-gray-600 flex justify-start items-center">

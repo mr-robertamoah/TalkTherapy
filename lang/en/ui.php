@@ -7,6 +7,8 @@
 return [
     // The close button's mark on an alert or dialog.
     'close_mark' => 'x',
+    // SCRUM-510: the spoken name of a dialog's or alert's close (X) button.
+    'close' => 'Close',
     'guided_tours' => [
         'start' => 'Start Guilded Tour on :page page',
         'title' => 'Guided Tours',

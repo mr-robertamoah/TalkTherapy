@@ -10,6 +10,7 @@ import { offerToHelp, refusalMessage } from '@/Composables/useOfferToHelp'
 import Alert from '@/Components/Alert.vue'
 import FormLoader from '@/Components/FormLoader.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
+import WarningButton from '@/Components/WarningButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
 import DangerButton from '@/Components/DangerButton.vue'
 import TextInput from '@/Components/TextInput.vue'
@@ -175,6 +176,16 @@ const computedCanDeleteRecordingsNow = computed(() => props.therapyType === 'ind
 watch(() => modalData.value.show && modalData.value.type === 'delete', () => deleteForm.reset())
 
 // Computed properties
+// SCRUM-510: the shared dialog's heading for each of its kinds.
+const therapyActionTitle = computed(() => {
+  const group = props.therapyType === 'group' ? 'Group ' : ''
+
+  return {
+    'request assistance': computedIsUser.value ? 'Find a counsellor' : 'Offer to help',
+    delete: `Delete ${group}Therapy`,
+    end: `End ${group}Therapy`,
+  }[modalData.value.type] ?? ''
+})
 const computedCanParticipate = computed(() => {
   const user = usePage().props.auth.user
   // `user?.id &&`: a masked client has a null id (SCRUM-345), and a guest's undefined == null.
@@ -1036,16 +1047,12 @@ function reportCreated(report) {
       <!-- Assistance Request Modal -->
       <MiniModal
         :show="modalData.show && ['request assistance', 'delete', 'end'].includes(modalData.type)"
+        :size="modalData.type == 'request assistance' ? 'lg' : 'sm'"
+        :title="therapyActionTitle"
         @close="closeModal"
       >
         <div class="select-none">
           <template v-if="modalData.type == 'request assistance'">
-            <div class="text-gray-600 text-center font-bold tracking-wide">
-              {{ computedIsUser ? 'Find a counsellor' : 'Offer to help' }}
-            </div>
-
-            <hr class="my-2" />
-
             <div class="relative">
               <FormLoader
                 :text="
@@ -1058,7 +1065,7 @@ function reportCreated(report) {
                 :show="loader.show && ['assistance', 'counsellors'].includes(loader.type)"
               />
 
-              <div v-if="computedIsUser" class="overflow-hidden overflow-y-auto h-[60vh]">
+              <div v-if="computedIsUser">
                 <div class="w-[90%] mx-auto text-sm text-center text-gray-600 my-2">
                   Search counsellors, select the ones you want and send the request.
                   You can send it to more than one counsellor.
@@ -1147,12 +1154,6 @@ function reportCreated(report) {
           </template>
 
           <template v-if="modalData.type == 'delete'">
-            <div class="text-gray-600 text-center font-bold tracking-wide">
-              Delete {{ therapyType === 'group' ? 'Group ' : '' }}Therapy
-            </div>
-
-            <hr class="my-2" />
-
             <div class="relative">
               <FormLoader :text="'deleting therapy'" :show="loader.show" :danger="true" />
 
@@ -1175,20 +1176,14 @@ function reportCreated(report) {
             </div>
 
             <div class="flex space-x-2 justify-end items-center w-full p-2">
-              <PrimaryButton @click="closeModal" class="shrink-0"
-                >cancel</PrimaryButton
+              <SecondaryButton @click="closeModal" class="shrink-0"
+                >cancel</SecondaryButton
               >
               <DangerButton @click="deleteTherapy" class="shrink-0">delete</DangerButton>
             </div>
           </template>
 
           <template v-if="modalData.type == 'end'">
-            <div class="text-gray-600 text-center font-bold tracking-wide">
-              End {{ therapyType === 'group' ? 'Group ' : '' }}Therapy
-            </div>
-
-            <hr class="my-2" />
-
             <div class="relative">
               <FormLoader :text="'ending therapy'" :show="loader.show" />
 
@@ -1200,8 +1195,8 @@ function reportCreated(report) {
             </div>
 
             <div class="flex space-x-2 justify-end items-center w-full p-2">
-              <PrimaryButton @click="closeModal" class="shrink-0"
-                >cancel</PrimaryButton
+              <SecondaryButton @click="closeModal" class="shrink-0"
+                >cancel</SecondaryButton
               >
               <DangerButton @click="endTherapy" class="shrink-0">end</DangerButton>
             </div>
@@ -1224,15 +1219,10 @@ function reportCreated(report) {
       <MiniModal
         v-if="therapyType === 'group'"
         :show="modalData.show && modalData.type == 'leave group'"
+        title="Leave Group Therapy"
         @close="closeModal"
       >
         <div class="select-none">
-          <div class="text-gray-600 text-center font-bold tracking-wide">
-            Leave Group Therapy
-          </div>
-
-          <hr class="my-2" />
-
           <div class="relative">
             <FormLoader :text="'leaving group'" :show="loader.show && loader.type == 'leave group'" />
 
@@ -1259,13 +1249,10 @@ function reportCreated(report) {
       <!-- Session Actions Modal -->
       <MiniModal
         :show="modalData.show && ['have session'].includes(modalData.type)"
+        title="Session Actions"
         @close="closeModal"
       >
         <div class="select-none">
-          <div class="text-gray-600 text-center font-bold tracking-wide">Session Actions</div>
-
-          <hr class="my-2" />
-
           <div class="relative">
             <div
               class="space-y-3 flex flex-col justify-center items-center"
@@ -1279,13 +1266,13 @@ function reportCreated(report) {
                   <!-- SCRUM-180: the organisation is named only to the client, or on a public, non-anonymous therapy. -->
                   This session is covered under {{ computedTherapy.orgRetainerCoverage.organizationName ? `${computedTherapy.orgRetainerCoverage.organizationName}'s` : "an organization's" }} plan with TalkTherapy -- no payment needed.
                 </div>
-                <PrimaryButton
+                <component
+                  :is="isRetryStatus(viewerScopedPaymentStatus(activeSession)) ? WarningButton : PrimaryButton"
                   v-else-if="canPayForSession(activeSession, computedIsParticipant, computedIsCounsellor)"
-                  :disabled="payInitiating"
+                  :busy="payInitiating"
                   @click="clickedPaySession"
                   class="shrink-0"
-                  :class="isRetryStatus(viewerScopedPaymentStatus(activeSession)) ? 'bg-amber-600 hover:bg-amber-700' : ''"
-                  >{{ isRetryStatus(viewerScopedPaymentStatus(activeSession)) ? 'try payment again' : 'pay now' }}</PrimaryButton
+                  >{{ isRetryStatus(viewerScopedPaymentStatus(activeSession)) ? 'try payment again' : 'pay now' }}</component
                 >
                 <!-- TT-7.7e/SCRUM-253: mirrors TherapyPaymentDetails.vue's identical "Refunded"
                      override -- activeSession.paymentStatus itself never flips off SUCCESS on
@@ -1317,7 +1304,7 @@ function reportCreated(report) {
                     <div v-if="activeSession?.refundRequestStatus === 'REJECTED'" class="text-sm text-gray-500 mb-2 text-center">
                       Your previous refund request was declined. You may request again below.
                     </div>
-                    <PrimaryButton v-if="!showSessionRefundForm" @click="showSessionRefundForm = true" class="bg-gray-600 hover:bg-gray-700 mx-auto block">request a refund</PrimaryButton>
+                    <SecondaryButton v-if="!showSessionRefundForm" @click="showSessionRefundForm = true" class="mx-auto">request a refund</SecondaryButton>
                     <div v-else class="relative">
                       <FormLoader class="mx-auto" :show="requestingRefund" :text="'submitting your refund request'" />
                       <InputLabel for="session_refund_reason" value="Why are you requesting a refund?" />

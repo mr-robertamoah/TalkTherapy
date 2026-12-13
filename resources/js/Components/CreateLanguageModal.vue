@@ -106,16 +106,11 @@ async function createLanguage() {
     
     <Modal
         :show="show"
+        :title="t('profile.pickers.languages_spoken.dialog_title')"
         @close="closeModal"
     >
         <div class="p-4">
 
-            <div class="w-full mt-2 mb-4">
-                <div
-                    class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >{{ t('profile.pickers.languages_spoken.dialog_title') }}</div>
-                <hr>
-            </div>
             
             <div>
                 <FormLoader class="mx-auto" :show="loading" :text="t('profile.pickers.languages_spoken.creating')"/>
@@ -151,7 +146,7 @@ async function createLanguage() {
 
                     <div class="flex items-center justify-end mt-4">
 
-                        <PrimaryButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
+                        <PrimaryButton class="ms-4" :busy="loading">
                             {{ t('profile.pickers.dialog.create') }}
                         </PrimaryButton>
                     </div>

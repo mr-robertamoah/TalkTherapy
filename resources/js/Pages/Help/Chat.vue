@@ -227,9 +227,8 @@ onBeforeUnmount(() => channel?.release())
             @close="reporting = false"
         />
 
-        <MiniModal :show="confirmingEnd" labelledby="help-end-title" @close="confirmingEnd = false">
+        <MiniModal :show="confirmingEnd" title="End this chat?" @close="confirmingEnd = false">
             <div class="space-y-4">
-                <h2 id="help-end-title" class="text-lg font-semibold text-gray-900">End this chat?</h2>
                 <p class="text-sm text-gray-600">You'll both still be able to read it. {{ help.isPerson ? 'You can ask for help again any time.' : '' }}</p>
                 <div class="flex justify-end gap-2">
                     <SecondaryButton type="button" :disabled="ending" @click="confirmingEnd = false">Keep chatting</SecondaryButton>
@@ -237,9 +236,8 @@ onBeforeUnmount(() => channel?.release())
                 </div>
             </div>
         </MiniModal>
-        <MiniModal :show="confirmingInvite" labelledby="help-invite-confirm-title" @close="confirmingInvite = false">
+        <MiniModal :show="confirmingInvite" title="Invite them to a regular therapy?" @close="confirmingInvite = false">
             <div class="space-y-4">
-                <h2 id="help-invite-confirm-title" class="text-lg font-semibold text-gray-900">Invite them to a regular therapy?</h2>
                 <p class="text-sm text-gray-600">They'll be told you'd like to continue with them, and can start a therapy with you if they choose -- you'll get their request as usual. This chat isn't copied into it, and if they asked anonymously you'll only learn who they are if they decide to share it.</p>
                 <div class="flex justify-end gap-2">
                     <SecondaryButton type="button" :disabled="inviting" @click="confirmingInvite = false">Cancel</SecondaryButton>

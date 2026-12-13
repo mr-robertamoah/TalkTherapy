@@ -245,11 +245,11 @@ function closeModal() {
     <!-- SCRUM-439: a plain heading, a labelled search with results as a list, real buttons, links listed down. -->
     <Modal
         :show="show"
-        labelledby="add-guardian-title"
+        :title="t('profile.add_guardian.title')"
+       
         @close="closeModal"
     >
         <div class="p-6 text-sm text-gray-700">
-            <h2 id="add-guardian-title" class="text-lg font-semibold text-gray-900">{{ t('profile.add_guardian.title') }}</h2>
             <p class="mt-1">
                 {{ t('profile.add_guardian.intro') }}
             </p>

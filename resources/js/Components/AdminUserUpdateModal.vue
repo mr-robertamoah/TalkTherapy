@@ -1,23 +1,18 @@
 <template>
     <Modal
         :show="show"
+        :title="`Update @${user.username} Information`"
         @close="closeModal"
     >
         <div class="p-4">
 
-            <div class="w-full mt-2 mb-4">
-                <div
-                    class="w-fit mx-auto text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-500 bg-clip-text text-transparent mb-2"
-                >Update @{{ user.username }} Information</div>
-                <hr>
-            </div>
             
             <div>
                 <FormLoader class="mx-auto" :show="loading" :text="'updating information'"/>
                 <form 
                     @submit.prevent="updateUser"
                 >
-                    <div class="mx-auto w-[90%] px-4 py-2 h-[70vh] overflow-hidden overflow-y-auto">
+                    <div class="mx-auto w-[90%] px-4 py-2">
                         <!-- SCRUM-425 (QA): said up front, not only after saving. -->
                         <p v-if="!canEditAccount" role="status" class="mt-4 mx-auto max-w-[400px] rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                             Only a super administrator can edit an administrator's account.
@@ -124,7 +119,7 @@
 
                     <div class="flex items-center justify-end mt-4">
 
-                        <PrimaryButton class="ms-4" :class="{ 'opacity-25': loading }" :disabled="loading">
+                        <PrimaryButton class="ms-4" :busy="loading">
                             update
                         </PrimaryButton>
                     </div>

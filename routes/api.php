@@ -164,6 +164,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/licensing_authorities', [LicensingAuthorityController::class, 'createLicensingAuthority'])->name('licensing_authorities.create');
 
     Route::get('/requests', [RequestController::class, 'getRequests'])->name('requests.get');
+    // SCRUM-512: how many pending requests wait on this person's answer -- the nav's Requests badge.
+    Route::get('/requests/pending-count', [RequestController::class, 'pendingCount'])->name('requests.pending_count')->middleware('throttle:60,1,requests.pending_count');
     // Throttled (security review, SCRUM-207): every accept/reject now also runs a lockForUpdate()
     // transaction (session-schedule-proposal accept/reject reuse this same generic endpoint), so
     // this needed the same rate limit already applied to the newer schedule-proposal routes below.

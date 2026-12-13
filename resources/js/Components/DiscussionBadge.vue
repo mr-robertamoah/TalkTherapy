@@ -42,11 +42,10 @@
     />
     <MiniModal
         :show="['actions', 'delete'].includes(modalData.type) && modalData.show"
+        title="Actions"
         @close="closeModal"
     >
         <div v-if="modalData.type == 'actions'">
-            <div class="text-gray-600 text-center font-bold tracking-wide">Actions</div>
-            <hr class="my-2">
 
             <div class="p-4 flex flex-col items-center justify-center mx-auto w-[90%] md:w-[75%]">
                 <PrimaryButton class="mb-2 text-center" @click="() => showModal('update')">update</PrimaryButton>
@@ -59,7 +58,7 @@
             <FormLoader :danger="true" :show="loading" :text="'deleting discussion'"/>
             <div class="text-red-700 my-4 w-[90%] mx-auto text-center">Are sure you want to delete this discussion.</div>
             <div class="flex p-4 items-center justify-end mx-auto w-[90%] md:w-[75%]">
-                <PrimaryButton @click="closeModal">cancel</PrimaryButton>
+                <SecondaryButton @click="closeModal">cancel</SecondaryButton>
                 <DangerButton class="ml-2" @click="deleteSession">delete</DangerButton>
             </div>
         </div>
@@ -81,6 +80,7 @@ import { computed, ref, watch } from 'vue';
 import DiscussionModal from './DiscussionModal.vue';
 import MiniModal from './MiniModal.vue';
 import PrimaryButton from './PrimaryButton.vue';
+import SecondaryButton from './SecondaryButton.vue';
 import UpdateDiscussionFormModal from './UpdateDiscussionFormModal.vue';
 import FormLoader from './FormLoader.vue';
 import DangerButton from './DangerButton.vue';
