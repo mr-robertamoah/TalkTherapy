@@ -27,7 +27,7 @@ groups charged per member) and the retainer invoice. Card charges store the spli
 
 ## Technology Stack
 
-Laravel 12 · Inertia Laravel v2 · Vue 3 · Tailwind 3 · Vite 6 · Sanctum · Laravel Reverb ·
+PHP 8.4 · Node 22 LTS (dev image, `vite` service, prod image and CI, SCRUM-507) · Laravel 12 · Inertia Laravel v2 · Vue 3 · Tailwind 3 · Vite 6 · Sanctum · Laravel Reverb ·
 Laravel Breeze · Pest 3 · MySQL 8 · Docker Compose · Mailpit (dev-only SMTP catcher) · Mailgun
 (real mail provider, configured but commented out in `.env.docker` while Mailpit is active).
 

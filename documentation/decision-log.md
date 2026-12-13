@@ -17332,3 +17332,27 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Effect.** Posts 003 and 004 grow from about 28 s to about 52 s. Rather than speed the text up again, future posts
   should cut words if they run long. 001 (already posted) is unchanged on TikTok; its file isn't edited.
 - **Calendar.** 003 wasn't posted on Tue 8 Dec; it moves to Thu 10 Dec so 004 keeps Fri 11 Dec and nothing later shifts.
+
+## SCRUM-507 -- PHP 8.4 and Node 22 LTS across dev, prod and CI (2026-12-13)
+
+- **Problem.** PHP 8.2's security support ends on 31 December 2026, and Node 20 reached end of life in April 2026.
+  The dev image, the production image (SCRUM-505) and CI all ran 8.2 / Node 20.
+- **Decision: PHP 8.4, not 8.3.** `composer why-not php 8.4.0` inside the new image reports nothing blocking, and
+  `composer check-platform-reqs` passes against the locked vendor set. 8.4 is supported until the end of 2028, a year
+  longer than 8.3. One version everywhere: `docker/php/Dockerfile` (`php:8.4-fpm`), `docker/prod/Dockerfile`
+  (`php:8.4-fpm-bookworm`, kept on bookworm so the pinned `libicu72` etc. still resolve) and every `setup-php` job in
+  `ci.yml`. `main.yml` (the EC2 deploy) installs nothing itself, so it is unchanged.
+- **Node 22 LTS.** `node:22.24-bookworm-slim` in the prod `assets` stage, `node:22` for the dev `vite` service, and
+  `node-version: '22'` in CI. No `package.json` `engines` or `.nvmrc` exists, so nothing else pins Node.
+- **`composer.json` keeps `"php": "^8.2"`.** Nothing needs 8.3+ syntax or APIs yet, and the current EC2 host (deployed
+  by `scripts/deploy.sh`, which runs `composer install` on whatever PHP the host has) may still be on 8.2 -- bumping
+  the constraint would break that deploy until the host is upgraded. Raise it when the app first uses an 8.4 feature
+  or the EC2 host is retired (AWS is being moved away from).
+- **Dev image now on Debian trixie.** `php:8.4-fpm` (unpinned, as before) resolves to trixie; the same package list
+  still installs. The prod image stays pinned to bookworm.
+- **Verified:** the full Pest suite on the 8.4 dev image (no PHP deprecation output); the prod image builds, runs PHP
+  8.4.28 with the same extension set, `nginx -t`, `route:list`, `view:cache`; `vite build` on Node 22. Pint reports
+  the same pre-existing whole-repo findings on 8.2 and 8.4 (CI lints changed files only; no PHP file changed here).
+- **Rollout.** Existing dev stacks keep the old image until rebuilt:
+  `docker compose build php queue reverb && docker compose up -d --force-recreate php queue reverb`, and
+  `docker compose up -d --force-recreate vite`.

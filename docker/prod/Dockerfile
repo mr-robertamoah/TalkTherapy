@@ -10,14 +10,14 @@
 #
 # The dev stack (docker-compose.yml, docker/php/Dockerfile) is separate and unaffected.
 
-ARG PHP_IMAGE=php:8.2-fpm-bookworm
+ARG PHP_IMAGE=php:8.4-fpm-bookworm
 ARG COMPOSER_IMAGE=composer:2.8.12
-ARG NODE_IMAGE=node:20.19-bookworm-slim
+ARG NODE_IMAGE=node:22.24-bookworm-slim
 
 FROM ${COMPOSER_IMAGE} AS composer-bin
 
 # ---------------------------------------------------------------------------------------------------------------------
-# base: PHP 8.2 (the dev image's version) with the extensions the app needs. Both the composer stage and the runtime
+# base: PHP 8.4 (the dev image's version) with the extensions the app needs. Both the composer stage and the runtime
 # build on it, so composer's platform check runs against the real extension set.
 # ---------------------------------------------------------------------------------------------------------------------
 FROM ${PHP_IMAGE} AS base
