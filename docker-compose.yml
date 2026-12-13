@@ -30,7 +30,7 @@ services:
   vite:
     # SCRUM-373: back after a host restart; the scheduler lives in queue and stopped silently.
     restart: unless-stopped
-    image: node:22
+    image: node:22.24
     container_name: talktherapy-vite
     # SCRUM-480: the dev server writes lang/php_{locale}.json (laravel-vue-i18n) and deletes them when it stops -- so
     # it must get the stop signal: an init process, and `exec` so vite (not sh) receives SIGTERM.

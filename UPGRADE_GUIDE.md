@@ -99,7 +99,7 @@ npm run build
 
 ### 8. Verify Application
 ```bash
-# Check PHP version (must be 8.2+)
+# Check PHP version (must be 8.4+)
 php -v
 
 # Run Laravel health checks
