@@ -102,7 +102,10 @@ return [
     'composer' => [
         'label' => 'Message',
         'placeholder' => 'Write a message',
-        'keyboard_hint' => 'Enter sends. Shift and Enter starts a new line.',
+        // The hint under the box, for the person's Enter setting (Preferences > Chat, SCRUM-516 follow-up). :key is Ctrl
+        // or Cmd.
+        'keyboard_hint' => 'Enter to send · Shift+Enter for a new line',
+        'keyboard_hint_newline' => 'Enter for a new line · :key+Enter to send',
         'send' => 'Send message',
         'attach' => 'Attach a photo, picture or voice note',
         'attach_title' => 'Attach',

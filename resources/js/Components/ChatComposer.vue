@@ -4,7 +4,9 @@
 // stay in the page's useMessage(), which this reads through props and talks to through events.
 //
 // - A labelled textarea; Enter sends, Shift+Enter starts a new line, never while an input method is composing
-//   (Support/chatComposer.js). Escape cancels an edit or a reply.
+//   (Support/chatComposer.js). Escape cancels an edit or a reply. A person may choose on Preferences that Enter starts a
+//   new line instead (users.settings.chat_enter); then Send or Ctrl/Cmd+Enter sends. A short hint under the box says
+//   which (from sm up; on phones it stays for screen readers only).
 // - Send and Attach are real buttons with names; the attach choices (camera, voice, file) are buttons in a dialog.
 // - Focus goes back to the box after sending, and into it when a reply or an edit is chosen.
 // - "I need help now" sits at the start of the bar (HelpNowInlineButton), so the floating one never covers the chat.
@@ -20,7 +22,8 @@ import PaperclipIcon from '@/Icons/PaperclipIcon.vue'
 import CameraIcon from '@/Icons/CameraIcon.vue'
 import MicrophoneIcon from '@/Icons/MicrophoneIcon.vue'
 import FileIcon from '@/Icons/FileIcon.vue'
-import { KEY_ACTION, composerKeyAction } from '@/Support/chatComposer'
+import { usePage } from '@inertiajs/vue3'
+import { KEY_ACTION, composerKeyAction, enterSendsFor, sendModifierLabel } from '@/Support/chatComposer'
 import { t } from '@/Support/i18n'
 
 const content = defineModel({ type: String, default: '' })
@@ -45,7 +48,12 @@ const hintId = `chat-composer-hint-${uid}`
 const box = ref(null)
 const choosingAttachment = ref(false)
 
+const page = usePage()
 const showBox = computed(() => !props.readOnly && !props.loading)
+const enterSends = computed(() => enterSendsFor(page.props.auth?.user?.settings))
+const keyboardHint = computed(() => enterSends.value
+    ? t('therapy.composer.keyboard_hint')
+    : t('therapy.composer.keyboard_hint_newline', { key: sendModifierLabel(globalThis.navigator?.userAgentData?.platform || globalThis.navigator?.platform) }))
 const hasMessage = computed(() => !!props.canSend)
 
 function focusBox() {
@@ -82,6 +90,7 @@ function onKeydown(event) {
         hasMessage: hasMessage.value,
         editing: props.editing,
         replying: !!props.replying,
+        enterSends: enterSends.value,
     })
 
     if (action === KEY_ACTION.DEFAULT) return
@@ -170,7 +179,6 @@ defineExpose({ focus: focusBox })
                     :aria-describedby="hintId"
                     @keydown="onKeydown"
                 />
-                <span :id="hintId" class="sr-only">{{ t('therapy.composer.keyboard_hint') }}</span>
                 <button
                     type="button"
                     class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md hover:bg-gray-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
@@ -190,6 +198,7 @@ defineExpose({ focus: focusBox })
             </template>
             <p v-else-if="readOnly" class="min-w-0 flex-1 self-center text-sm text-gray-600">{{ t('therapy.composer.read_only') }}</p>
         </div>
+        <p v-if="showBox" :id="hintId" class="sr-only sm:not-sr-only sm:mt-1 sm:block sm:text-xs sm:text-gray-500">{{ keyboardHint }}</p>
 
         <Modal :show="choosingAttachment" size="sm" :title="t('therapy.composer.attach_title')" @close="choosingAttachment = false">
             <div class="grid grid-cols-3 gap-3">

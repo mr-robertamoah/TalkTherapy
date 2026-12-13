@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\DTOs\SetPreferenceDTO;
+use App\Enums\ChatEnterKeyEnum;
 use App\Services\PreferenceService;
 use App\Support\PendingLink;
 use App\Support\PreferenceRanking;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 class PreferenceController extends Controller
@@ -33,6 +35,8 @@ class PreferenceController extends Controller
             'selectedReligions' => ['nullable', 'array', "max:{$max}"],
             'selectedReligions.*' => ['integer', 'distinct', 'exists:religions,id'],
             'anonymous' => ['nullable', 'boolean'],
+            // SCRUM-516 follow-up: what Enter does in the chat message box.
+            'chatEnter' => ['nullable', 'string', Rule::enum(ChatEnterKeyEnum::class)],
         ]);
 
         PreferenceService::new()->setPreferences(
@@ -41,6 +45,7 @@ class PreferenceController extends Controller
                 'selectedLanguages' => $request->selectedLanguages,
                 'selectedReligions' => $request->selectedReligions,
                 'anonymous' => $request->anonymous,
+                'chatEnter' => $request->chatEnter,
                 'user' => $request->user(),
             ])
         );
