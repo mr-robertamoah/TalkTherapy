@@ -455,6 +455,17 @@ Check every item before going live.
     `platform_fee_waiver_events` first, then roll back `2026_12_16_100001` and `2026_12_16_100000` with `--path=`
     (newest first), never a bare rollback (verified on MySQL 8: fresh + seed, rollback, migrate). Rolling back only
     `..100001` just drops the recognition-history triggers and loses nothing.
+- [ ] **Billing-suspension history and required reasons (SCRUM-513):**
+  - The deploy brings `2026_12_23_000000` (three nullable "last lift" columns and an index on `organizations`) and
+    `2026_12_23_000001`, a new `organization_billing_suspension_events` table with append-only triggers
+    (`obse_no_update/delete`). `log_bin_trust_function_creators=1` must already be set; if the deploy fails on it, set
+    the flag, `DROP TRIGGER IF EXISTS` the two, and re-run. Migrate **before** the new code serves traffic: a failed
+    retainer settlement now writes to the events table from the payment-status path. No env vars.
+  - Behaviour: approving a refund request (`POST /api/requests/{id}`) now requires a `reason` (422 without it), and
+    lifting an organisation's billing suspension requires one too. Admins on a stale bundle must reload.
+  - Rolling back: prefer the code only -- older code ignores the new columns and table. Rolling the migrations back
+    deletes the suspension/lift history, so dump `organization_billing_suspension_events` first, and roll back the
+    code before the schema, never the other way round.
 
 ## Existing uploads (SCRUM-506)
 
