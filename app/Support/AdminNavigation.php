@@ -53,6 +53,8 @@ class AdminNavigation
             ]))],
             ['key' => 'money', 'label' => 'Money', 'items' => [
                 self::item('payouts', 'Payouts', 'administrator.payouts', 'failedPayouts'),
+                // SCRUM-527: the platform fee and minimum payouts (they were at the top of Payouts).
+                self::item('platform-settings', 'Platform settings', 'administrator.platform_settings'),
                 // TT-7.11d2/SCRUM-474: next to Payouts -- a recognition is where SCRUM-475's per-counsellor fee waiver
                 // is given.
                 self::item('recognition', 'Counsellor recognition', 'administrator.recognition'),

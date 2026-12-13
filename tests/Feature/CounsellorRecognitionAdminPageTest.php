@@ -154,7 +154,7 @@ test('a non-admin is sent home, and the page is in the sidebar next to Payouts f
     $this->actingAs(User::factory()->adult()->create())->get(route('administrator.recognition'))->assertRedirect(route('home'));
 
     $money = collect(AdminNavigation::for(rapAdmin(super: false)))->firstWhere('key', 'money');
-    expect(array_column($money['items'], 'key'))->toBe(['payouts', 'recognition', 'refund-requests', 'organization-billing']);
+    expect(array_column($money['items'], 'key'))->toBe(['payouts', 'platform-settings', 'recognition', 'refund-requests', 'organization-billing']);
 });
 
 test('an ordinary admin may read the suggestions JSON now, but still not decide', function () {

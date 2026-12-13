@@ -9,6 +9,13 @@ return [
     'close_mark' => 'x',
     // SCRUM-510: the spoken name of a dialog's or alert's close (X) button.
     'close' => 'Close',
+    // SCRUM-527: the shared page links under a long list.
+    'pagination' => [
+        'label' => 'Pages',
+        'previous' => 'Previous',
+        'next' => 'Next',
+        'page' => 'Page :page',
+    ],
     // SCRUM-513: the shared confirmation dialog's own words (callers name the action on the confirm button).
     'confirm' => [
         'confirm' => 'confirm',

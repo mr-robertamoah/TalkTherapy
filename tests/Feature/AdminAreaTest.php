@@ -99,7 +99,7 @@ test('the sidebar is grouped in order and the read log is for super admins only'
     expect($keys($admin))->toBe([
         'overview', 'users', 'counsellors', 'therapies', 'counsellor-verification', 'organizations', 'requests',
         'help-requests', 'reports', 'suspensions', 'safeguarding-exceptions', 'emergency-numbers',
-        'payouts', 'recognition', 'refund-requests', 'organization-billing', 'testimonials', 'how-tos',
+        'payouts', 'platform-settings', 'recognition', 'refund-requests', 'organization-billing', 'testimonials', 'how-tos',
     ]);
     expect($keys($super))->toContain('read-log');
     expect(AdminNavigation::for(User::factory()->create()))->toBe([]);

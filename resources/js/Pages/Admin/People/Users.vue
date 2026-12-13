@@ -1,6 +1,6 @@
 <script setup>
 // SCRUM-387: the old /administrator "users" tab as its own page (SCRUM-430: a table). AdminUsersComponent keeps its own
-// "get more" paging over the admin.users API, so there is no page number to put in the URL.
+// paging over the admin.users API (numbered pages, SCRUM-527), so there is no page number to put in the URL.
 import { Head } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import AdminUsersComponent from '@/Components/AdminUsersComponent.vue'

@@ -11,6 +11,7 @@ use App\Http\Controllers\AdminOrganizationBillingController;
 use App\Http\Controllers\AdminOrganizationController;
 use App\Http\Controllers\AdminPayoutController;
 use App\Http\Controllers\AdminPlatformFeeWaiverController;
+use App\Http\Controllers\AdminPlatformSettingsController;
 use App\Http\Controllers\AdminRefundRequestController;
 use App\Http\Controllers\AdminReportController;
 use App\Http\Controllers\AdminRequestController;
@@ -236,6 +237,8 @@ Route::middleware('auth')->group(function () {
     // (Inertia's native response shape), so they live here rather than routes/api.php, matching
     // payout.trigger/payout.destination.store's own precedent (SCRUM-228).
     Route::get('/administrator/payouts', [AdminPayoutController::class, 'index'])->name('administrator.payouts')->middleware('admin');
+    // SCRUM-527: the platform fee and minimum payouts, on their own page (saved through the two routes below).
+    Route::get('/administrator/platform-settings', [AdminPlatformSettingsController::class, 'index'])->name('administrator.platform_settings')->middleware('admin');
     Route::post('/administrator/settings/platform-fee', [AdminPayoutController::class, 'updatePlatformFee'])->name('admin.settings.platform-fee.update')->middleware(['admin', 'throttle:10,1,admin.settings.platform-fee.update']);
     Route::post('/administrator/settings/minimum-payout', [AdminPayoutController::class, 'updateMinimumPayoutAmounts'])->name('admin.settings.minimum-payout.update')->middleware(['admin', 'throttle:10,1,admin.settings.minimum-payout.update']);
     // TT-7.10b/SCRUM-468: platform-wide commission-free periods (a super administrator changes them; no edit route).

@@ -12,7 +12,8 @@ import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import useAlert from '@/Composables/useAlert';
 import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
-import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { Head, Link, router } from '@inertiajs/vue3';
+import { reactive } from 'vue';
 
 // SCRUM-387: the admin area's shell (sidebar inside AuthenticatedLayout), kept across admin pages.
 defineOptions({ layout: AdminLayout });
@@ -32,7 +33,7 @@ const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = u
 
 // SCRUM-430: the shared admin table.
 const columns = [
-    { label: 'Organization' },
+    { label: 'Organisation' },
     { label: 'Suspended since' },
     { label: 'Reason' },
     { label: 'Latest failed invoice' },
@@ -40,8 +41,10 @@ const columns = [
     { label: 'Actions', srOnly: true },
 ]
 
-const retryForm = useForm({})
-const liftForm = useForm({ reason: '' })
+// SCRUM-527: each row has its own busy state (one shared form used to grey out every row's buttons): which row's
+// action is running, as `retry-<id>` / `lift-<id>`.
+const busy = reactive({})
+const isBusy = (kind, organization) => !!busy[`${kind}-${organization.id}`]
 // SCRUM-513: both actions are confirmed; lifting a suspension needs a reason (kept on the organisation).
 const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
@@ -56,10 +59,14 @@ function formatDate(value) {
 }
 
 // Resolves with nothing on success, or the message to show in the dialog -- always, even if the visit is cut short.
-function submit(form, url, done) {
-    return inertiaAsPromise(form, url, {
+function submit(key, url, data, done) {
+    busy[key] = true
+
+    return inertiaAsPromise(router, url, {
+        data,
         preserveScroll: true,
         onSuccess: () => setSuccessAlertData({ message: done }),
+        onFinish: () => { delete busy[key] },
     })
 }
 
@@ -71,7 +78,7 @@ function askRetrySettlement(organization) {
         message: `A new charge of ${formatMoney(invoice.amount, invoice.currency)} is attempted on ${organization.name}'s payment method on file. Retrying doesn't lift a suspension.`,
         confirmLabel: 'retry settlement',
         variant: 'warning',
-    }, () => submit(retryForm, route('admin.organization_invoices.retry_settlement', { organizationInvoiceId: invoice.id }), 'Settlement retry started.'))
+    }, () => submit(`retry-${organization.id}`, route('admin.organization_invoices.retry_settlement', { organizationInvoiceId: invoice.id }), {}, 'Settlement retry started.'))
 }
 
 function askLiftSuspension(organization) {
@@ -82,11 +89,7 @@ function askLiftSuspension(organization) {
         variant: 'warning',
         reason: 'required',
         reasonLabel: 'Reason for lifting (kept on record)',
-    }, (reason) => {
-        liftForm.reason = reason
-
-        return submit(liftForm, route('admin.organizations.lift_billing_suspension', { organizationId: organization.id }), 'Billing suspension lifted.')
-    })
+    }, (reason) => submit(`lift-${organization.id}`, route('admin.organizations.lift_billing_suspension', { organizationId: organization.id }), { reason }, 'Billing suspension lifted.'))
 }
 
 // No separate JSON list endpoint exists for this (low-volume, exception-only) list -- a page
@@ -104,25 +107,25 @@ function searchFor(term) {
 </script>
 
 <template>
-    <Head title="Organization Billing" />
+    <Head title="Organisation billing" />
 
     <div>
         <div class="my-8 w-full max-w-7xl mx-auto space-y-8 px-4">
             <div>
-                <div class="text-2xl font-bold text-gray-900">Organization Billing</div>
+                <h1 class="text-2xl font-bold text-gray-900">Organisation billing</h1>
                 <div class="w-16 h-1 bg-blue-600 mt-2"></div>
                 <div class="mt-2 text-sm text-gray-600">
-                    Organizations suspended for a failed retainer invoice settlement, and organizations with a
+                    Organisations suspended for a failed retainer invoice settlement, and organisations with a
                     failed invoice that aren't suspended. Retrying a settlement never automatically lifts a
-                    suspension -- review the organization's standing first.
+                    suspension -- review the organisation's standing first.
                 </div>
             </div>
             <AdminSearchBox :model-value="search" label="Search by organisation name" @search="searchFor" />
 
             <div class="space-y-4">
-                <AdminTable :columns="columns" caption="Organizations with a billing problem" :empty="organizations.data.length === 0" empty-text="No organizations are billing-suspended or have a failed invoice.">
+                <AdminTable :columns="columns" caption="Organisations with a billing problem" :empty="organizations.data.length === 0" empty-text="No organisations are billing-suspended or have a failed invoice.">
                     <AdminRow v-for="organization in organizations.data" :key="organization.id">
-                        <AdminCell label="Organization">
+                        <AdminCell label="Organisation">
                             <!-- SCRUM-526: the organisation's own admin page. -->
                             <Link :href="route('administrator.organizations.show', { organization: organization.id })" class="font-medium text-gray-900 underline underline-offset-2 decoration-gray-300 hover:decoration-gray-700">{{ organization.name }}</Link>
                         </AdminCell>
@@ -149,13 +152,13 @@ function searchFor(term) {
                             <AdminActionButton
                                 v-if="organization.latestFailedInvoice"
                                 tone="primary"
-                                :disabled="retryForm.processing"
+                                :disabled="isBusy('retry', organization)"
                                 :aria-label="`Retry the failed settlement for ${organization.name}`"
                                 @click="askRetrySettlement(organization)"
                             >Retry settlement</AdminActionButton>
                             <AdminActionButton
                                 v-if="organization.billingSuspendedAt"
-                                :disabled="liftForm.processing"
+                                :disabled="isBusy('lift', organization)"
                                 :aria-label="`Lift the billing suspension of ${organization.name}`"
                                 @click="askLiftSuspension(organization)"
                             >Lift suspension</AdminActionButton>

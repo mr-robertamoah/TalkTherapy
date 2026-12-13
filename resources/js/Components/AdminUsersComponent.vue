@@ -20,9 +20,8 @@
             />
         </AdminTable>
 
-        <div class="flex justify-center items-center w-full my-6" v-if="users.data.length && users.page">
-            <PrimaryButton :disabled="loading" @click="() => getUsers()">get more</PrimaryButton>
-        </div>
+        <!-- SCRUM-527: numbered pages, like every other admin list (was "get more"). -->
+        <Pagination v-if="users.meta" :meta="users.meta" label="Users pages" @navigate="goToPage" />
     </div>
 
     <!-- SCRUM-538: deleting an account, on the shared confirmation. -->
@@ -110,8 +109,8 @@
 
 <script setup>
 // SCRUM-430: the admin users list as a table (AdminTable / AdminUserRow) with each person's actions
-// in their row. This component owns the paging, the modals and the requests; one set of modals for
-// the whole list, opened for the person picked.
+// in their row. This component owns the paging (numbered pages, SCRUM-527), the modals and the requests; one set of
+// modals for the whole list, opened for the person picked.
 import useAuth from "@/Composables/useAuth"
 import useAlert from "@/Composables/useAlert"
 import useModal from "@/Composables/useModal"
@@ -121,7 +120,7 @@ import AdminUserRow from "@/Components/Admin/AdminUserRow.vue"
 import AdminUserUpdateModal from "@/Components/AdminUserUpdateModal.vue"
 import { computed, onBeforeMount, ref, watch } from "vue"
 import { usePage } from "@inertiajs/vue3"
-import PrimaryButton from "./PrimaryButton.vue"
+import Pagination from "./Pagination.vue"
 import SecondaryButton from "./SecondaryButton.vue"
 import DangerButton from "./DangerButton.vue"
 import FormLoader from "./FormLoader.vue"
@@ -164,6 +163,15 @@ watch(() => props.search, () => {
     getUsers()
 })
 
+// SCRUM-527: a page link's number, fetched with the page's own search (the link's other query isn't trusted).
+function goToPage(url) {
+    const page = Number(new URL(url, window.location.origin).searchParams.get('page'))
+    if (!page || loading.value) return
+
+    users.value.page = page
+    getUsers()
+}
+
 const loading = ref(false)
 const busyId = ref(null)
 // The modals' own requests (delete, reset) -- separate from loading the list.
@@ -172,6 +180,7 @@ const selected = ref(null)
 const users = ref({
     data: [],
     page: 1,
+    meta: null,
 })
 
 onBeforeMount(() => {
@@ -208,15 +217,9 @@ async function getUsers() {
     }))
         .then((res) => {
             if (ticket !== latestLoad) return
-            if (users.value.page == 1)
-                users.value.data = []
-
-            users.value.data = [
-                ...users.value.data,
-                ...res.data.data,
-            ]
-
-            users.value.page = res.data.links.next ? users.value.page + 1 : 0
+            // SCRUM-527: one page at a time.
+            users.value.data = [...res.data.data]
+            users.value.meta = res.data.meta ?? null
         })
         .catch((err) => {
             console.log(err)

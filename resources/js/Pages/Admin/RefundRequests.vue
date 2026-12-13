@@ -142,12 +142,12 @@ function searchFor(term) {
 </script>
 
 <template>
-    <Head title="Refund Requests" />
+    <Head title="Refund requests" />
 
     <div>
         <div class="my-8 w-full max-w-7xl mx-auto space-y-8 px-4">
             <div>
-                <div class="text-2xl font-bold text-gray-900">Refund Requests</div>
+                <h1 class="text-2xl font-bold text-gray-900">Refund requests</h1>
                 <div class="w-16 h-1 bg-blue-600 mt-2"></div>
                 <div class="mt-2 text-sm text-gray-600">
                     Clients awaiting a decision on their refund request, and refunds that failed. Approving does not itself move any
