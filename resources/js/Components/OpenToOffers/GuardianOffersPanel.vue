@@ -12,6 +12,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
 import { refusalMessage } from '@/Composables/useOfferToHelp'
 import { t } from '@/Support/i18n'
+import Card from '@/Components/Card.vue'
 
 const props = defineProps({
     therapy: { type: Object, required: true },
@@ -72,7 +73,7 @@ function allow() {
 </script>
 
 <template>
-    <section aria-labelledby="guardian-offers-title" class="rounded-lg border border-gray-200 bg-white p-4 sm:p-6 shadow-sm">
+    <Card as="section" aria-labelledby="guardian-offers-title">
         <h2 id="guardian-offers-title" class="text-lg font-medium text-gray-900">{{ t('offers.guardian.title') }}</h2>
         <p class="mt-1 text-sm text-gray-600">{{ t('offers.guardian.intro') }}</p>
 
@@ -92,5 +93,5 @@ function allow() {
         <p v-if="blocked" class="mt-2 text-xs text-gray-600">{{ t('offers.guardian.allow_hint') }}</p>
         <p v-if="saving" class="mt-2 text-xs text-gray-600" role="status">{{ t('offers.guardian.saving') }}</p>
         <p v-if="message.text" class="mt-2 text-sm" :class="message.failed ? 'text-red-700' : 'text-green-800'" :role="message.failed ? 'alert' : 'status'">{{ message.text }}</p>
-    </section>
+    </Card>
 </template>

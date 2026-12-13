@@ -8,6 +8,7 @@ import axios from 'axios'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
 import OfferPreviewCard from '@/Components/OpenToOffers/OfferPreviewCard.vue'
 import { t, tChoice } from '@/Support/i18n'
+import Card from '@/Components/Card.vue'
 
 const props = defineProps({
     // { total, seed, hasMore, items }
@@ -36,7 +37,7 @@ async function loadMore() {
 </script>
 
 <template>
-    <section class="rounded-lg border border-gray-200 bg-white p-4 shadow-sm sm:p-6" aria-labelledby="open-to-offers">
+    <Card as="section" aria-labelledby="open-to-offers">
         <div class="flex items-baseline justify-between gap-2">
             <h3 id="open-to-offers" class="text-base font-semibold text-gray-900">{{ t('offers.list.title') }}</h3>
             <span v-if="section.total" class="text-sm text-gray-600">{{ tChoice('offers.list.count', section.total, { count: section.total }) }}</span>
@@ -50,5 +51,5 @@ async function loadMore() {
             <SecondaryButton type="button" :disabled="loading" @click="loadMore">{{ loading ? t('offers.list.loading') : t('offers.list.more') }}</SecondaryButton>
         </div>
         <p v-if="failed" class="mt-2 text-center text-sm text-red-700" role="alert">{{ t('offers.list.failed') }}</p>
-    </section>
+    </Card>
 </template>

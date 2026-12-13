@@ -8,6 +8,7 @@ import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import useConfirm from '@/Composables/useConfirm';
 import Pagination from '@/Components/Pagination.vue';
 import useEnums from '@/Composables/useEnums';
+import PageSection from '@/Components/PageSection.vue';
 
 const props = defineProps({
     organizationId: {
@@ -135,39 +136,34 @@ function counterOfferSent() {
 </script>
 
 <template>
-    <div class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm">
-        <div class="p-4 sm:p-6">
-            <div class="mb-4">
-                <div class="text-lg font-medium text-gray-900">Pending Applications &amp; Invites</div>
-                <div class="text-sm text-gray-600 mt-2">
-                    Requests awaiting a decision -- distinct from an already-affiliated counsellor/member still awaiting compensation/billing terms above.
+    <PageSection title="Pending Applications &amp; Invites">
+        <p class="mb-4 text-sm text-gray-600">
+            Requests awaiting a decision -- distinct from an already-affiliated counsellor/member still awaiting compensation/billing terms above.
+        </p>
+
+        <div v-if="!requests.length" class="text-center py-8 text-gray-500">No pending requests.</div>
+
+        <div v-else class="space-y-3">
+            <div v-for="request in requests" :key="request.id" class="border border-gray-200 rounded-lg p-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <div class="text-sm font-semibold text-gray-900">{{ TYPE_LABELS[request.type] ?? request.type }}</div>
+                        <div class="text-xs text-gray-500 mt-1">from {{ partyLabel(request.from) }} to {{ partyLabel(request.to) }}</div>
+                    </div>
+                    <div v-if="!isActionable(request)" class="text-xs text-gray-500 italic">awaiting their response</div>
+                </div>
+
+                <div v-if="isActionable(request)" class="flex items-center justify-end space-x-2 mt-3">
+                    <PrimaryButton :disabled="respondingId === request.id" @click="() => respond(request, 'accepted')">accept</PrimaryButton>
+                    <DangerButton :disabled="respondingId === request.id" @click="() => askReject(request)">reject</DangerButton>
+                    <SecondaryButton v-if="isCompensationChange(request)" @click="() => openCounterOffer(request)">counter-offer</SecondaryButton>
                 </div>
             </div>
 
-            <div v-if="!requests.length" class="text-center py-8 text-gray-500">No pending requests.</div>
-
-            <div v-else class="space-y-3">
-                <div v-for="request in requests" :key="request.id" class="border border-gray-200 rounded-lg p-4">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                            <div class="text-sm font-semibold text-gray-900">{{ TYPE_LABELS[request.type] ?? request.type }}</div>
-                            <div class="text-xs text-gray-500 mt-1">from {{ partyLabel(request.from) }} to {{ partyLabel(request.to) }}</div>
-                        </div>
-                        <div v-if="!isActionable(request)" class="text-xs text-gray-500 italic">awaiting their response</div>
-                    </div>
-
-                    <div v-if="isActionable(request)" class="flex items-center justify-end space-x-2 mt-3">
-                        <PrimaryButton :disabled="respondingId === request.id" @click="() => respond(request, 'accepted')">accept</PrimaryButton>
-                        <DangerButton :disabled="respondingId === request.id" @click="() => askReject(request)">reject</DangerButton>
-                        <SecondaryButton v-if="isCompensationChange(request)" @click="() => openCounterOffer(request)">counter-offer</SecondaryButton>
-                    </div>
-                </div>
-
-                <div v-if="loadingPage" class="text-center mt-4 text-sm text-gray-500">loading...</div>
-                <Pagination v-else :meta="meta" @navigate="goToPage" />
-            </div>
+            <div v-if="loadingPage" class="text-center mt-4 text-sm text-gray-500">loading...</div>
+            <Pagination v-else :meta="meta" @navigate="goToPage" />
         </div>
-    </div>
+    </PageSection>
 
     <ConfirmDialog v-bind="confirmDialog" @confirm="confirm" @cancel="cancel" />
 

@@ -1,5 +1,6 @@
 <script setup>
 import { ref } from 'vue';
+import PageSection from '@/Components/PageSection.vue';
 
 const props = defineProps({
     initialMemberships: {
@@ -45,41 +46,36 @@ async function loadMore() {
 </script>
 
 <template>
-    <div class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm">
-        <div class="p-4 sm:p-6">
-            <div class="mb-4">
-                <div class="text-lg font-medium text-gray-900">My Memberships</div>
-                <div class="text-sm text-gray-600 mt-2">
-                    Organizations you belong to as a member. To respond to a pending invite, use the "Requests" menu.
-                </div>
-            </div>
+    <PageSection title="My Memberships">
+        <p class="mb-4 text-sm text-gray-600">
+            Organizations you belong to as a member. To respond to a pending invite, use the "Requests" menu.
+        </p>
 
-            <div v-if="!memberships.length" class="text-center py-8 text-gray-500">You're not a member of any organization yet.</div>
+        <div v-if="!memberships.length" class="text-center py-8 text-gray-500">You're not a member of any organization yet.</div>
 
-            <div v-else class="overflow-x-auto">
-                <table class="min-w-full text-sm text-left">
-                    <thead>
-                        <tr class="text-gray-500 uppercase text-xs">
-                            <th class="py-2 pr-4">Organization</th>
-                            <th class="py-2 pr-4">Status</th>
-                            <th class="py-2 pr-4">Billing</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr v-for="membership in memberships" :key="membership.id" class="border-t border-gray-100">
-                            <td class="py-3 pr-4">{{ membership.organization?.deleted ? 'Deleted organization' : membership.organization?.name }}</td>
-                            <td class="py-3 pr-4">{{ statusLabel(membership) }}</td>
-                            <td class="py-3 pr-4">{{ billingSummary(membership) }}</td>
-                        </tr>
-                    </tbody>
-                </table>
+        <div v-else class="overflow-x-auto">
+            <table class="min-w-full text-sm text-left">
+                <thead>
+                    <tr class="text-gray-500 uppercase text-xs">
+                        <th class="py-2 pr-4">Organization</th>
+                        <th class="py-2 pr-4">Status</th>
+                        <th class="py-2 pr-4">Billing</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="membership in memberships" :key="membership.id" class="border-t border-gray-100">
+                        <td class="py-3 pr-4">{{ membership.organization?.deleted ? 'Deleted organization' : membership.organization?.name }}</td>
+                        <td class="py-3 pr-4">{{ statusLabel(membership) }}</td>
+                        <td class="py-3 pr-4">{{ billingSummary(membership) }}</td>
+                    </tr>
+                </tbody>
+            </table>
 
-                <div v-if="nextPageUrl" class="text-center mt-4">
-                    <button @click="loadMore" :disabled="loadingMore" class="text-sm text-blue-600 hover:underline">
-                        {{ loadingMore ? 'loading...' : 'load more' }}
-                    </button>
-                </div>
+            <div v-if="nextPageUrl" class="text-center mt-4">
+                <button @click="loadMore" :disabled="loadingMore" class="text-sm text-blue-600 hover:underline">
+                    {{ loadingMore ? 'loading...' : 'load more' }}
+                </button>
             </div>
         </div>
-    </div>
+    </PageSection>
 </template>

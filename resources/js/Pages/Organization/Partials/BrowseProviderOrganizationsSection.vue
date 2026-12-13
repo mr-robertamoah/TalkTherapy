@@ -1,6 +1,7 @@
 <script setup>
 import { ref, onMounted } from 'vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import PageSection from '@/Components/PageSection.vue';
 
 // useAlert() is deliberately non-singleton -- calling it locally here would update state
 // nothing renders, since only the parent MyOrganizations.vue mounts an <Alert>. Emit up instead.
@@ -55,31 +56,26 @@ onMounted(load)
 </script>
 
 <template>
-    <div class="bg-white overflow-hidden rounded-lg border border-gray-200 shadow-sm">
-        <div class="p-4 sm:p-6">
-            <div class="mb-4">
-                <div class="text-lg font-medium text-gray-900">Browse Organizations</div>
-                <div class="text-sm text-gray-600 mt-2">Verified organizations open to counsellor affiliation.</div>
+    <PageSection title="Browse Organizations">
+        <p class="mb-4 text-sm text-gray-600">Verified organizations open to counsellor affiliation.</p>
+
+        <div v-if="loading" class="text-center py-8 text-gray-500">loading...</div>
+        <div v-else-if="!organizations.length" class="text-center py-8 text-gray-500">No verified organizations to show right now.</div>
+
+        <div v-else class="space-y-3">
+            <div v-for="organization in organizations" :key="organization.id" class="border border-gray-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <div class="text-sm font-semibold text-gray-900">{{ organization.name }}</div>
+                    <div v-if="organization.description" class="text-xs text-gray-500 mt-1">{{ organization.description }}</div>
+                </div>
+                <PrimaryButton :disabled="applyingId === organization.id" @click="() => apply(organization)">apply</PrimaryButton>
             </div>
 
-            <div v-if="loading" class="text-center py-8 text-gray-500">loading...</div>
-            <div v-else-if="!organizations.length" class="text-center py-8 text-gray-500">No verified organizations to show right now.</div>
-
-            <div v-else class="space-y-3">
-                <div v-for="organization in organizations" :key="organization.id" class="border border-gray-200 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <div class="text-sm font-semibold text-gray-900">{{ organization.name }}</div>
-                        <div v-if="organization.description" class="text-xs text-gray-500 mt-1">{{ organization.description }}</div>
-                    </div>
-                    <PrimaryButton :disabled="applyingId === organization.id" @click="() => apply(organization)">apply</PrimaryButton>
-                </div>
-
-                <div v-if="nextPageUrl" class="text-center mt-4">
-                    <button @click="loadMore" :disabled="loadingMore" class="text-sm text-blue-600 hover:underline">
-                        {{ loadingMore ? 'loading...' : 'load more' }}
-                    </button>
-                </div>
+            <div v-if="nextPageUrl" class="text-center mt-4">
+                <button @click="loadMore" :disabled="loadingMore" class="text-sm text-blue-600 hover:underline">
+                    {{ loadingMore ? 'loading...' : 'load more' }}
+                </button>
             </div>
         </div>
-    </div>
+    </PageSection>
 </template>
