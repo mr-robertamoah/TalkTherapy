@@ -960,3 +960,20 @@ To add them to an existing local database (or restore them after ending things):
 `docker compose exec -u www-data php php artisan db:seed --class=OrganizationLifecycleDemoSeeder` -- it adds only what is
 missing; it does not re-open a membership or affiliation you ended (end-then-reseed leaves it ended -- re-invite them
 instead, which re-opens the same row). See `documentation/features/organisation-lifecycle.md`.
+
+## My sessions and the guardian hub (SCRUM-524, `MySessionsAndGuardianHubDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Every account has a verified email and the password `password`.
+Session times are relative to seeding.
+
+| Username | Who |
+|---|---|
+| `my_sessions_demo_client` | MySessions Client (30). Client of "My Sessions Demo Therapy" (sessions later today, tomorrow, in two weeks, and a held one yesterday that My sessions doesn't list) and "My Sessions Demo Anonymous Therapy" (in person, in 3 days); member of "My Sessions Demo Group" (in a week). `/my-sessions`. |
+| `guardian_hub_demo_guardian` | GuardianHub Guardian (42), guardian of the ward below, with two requests to answer: the ward's date-of-birth change and the asking minor's guardianship request. `/guardian/wards`. |
+| `guardian_hub_demo_ward` | GuardianHub Ward (15): client of "Guardian Hub Demo Ward Therapy", member of "Guardian Hub Demo Ward Group". |
+| `guardian_hub_demo_asking_minor` | GuardianHub AskingMinor (14), asking `guardian_hub_demo_guardian` to be their guardian. |
+| `my_sessions_demo_counsellor` | Dr. My Sessions Counsellor (45), verified; the counsellor of every therapy and group above. |
+
+To add them to an existing local database:
+`docker compose exec -u www-data php php artisan db:seed --class=MySessionsAndGuardianHubDemoSeeder` (skipped once
+`my_sessions_demo_client` exists). See `documentation/features/my-sessions-and-guardian-hub.md`.

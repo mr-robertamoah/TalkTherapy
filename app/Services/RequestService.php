@@ -52,6 +52,25 @@ class RequestService extends Service
             ->count();
     }
 
+    // SCRUM-524: the guardian hub's "waiting for your answer" -- the same pending, addressed-to-them rows as the Requests
+    // badge (visibleTo, so nothing a guardian couldn't already list), narrowed to the guardian ones: someone asking them to
+    // be their guardian, and a ward's date-of-birth change. The first $limit, newest first, and how many in all.
+    /** @return array{total: int, items: array<int, mixed>} */
+    public function guardianApprovals(User $user, int $limit): array
+    {
+        $query = $this->visibleTo($user, awaitingThem: true)
+            ->where('status', RequestStatusEnum::pending->value)
+            ->whereIn('type', [RequestTypeEnum::guardianship->value, RequestTypeEnum::dobChange->value]);
+
+        $requests = (clone $query)->latest('id')->limit($limit)->get();
+        PreloadRequestListAction::new()->execute($requests);
+
+        return [
+            'total' => $query->count(),
+            'items' => RequestResource::collection($requests)->resolve(),
+        ];
+    }
+
     // The requests $user may list; with $awaitingThem, only those addressed to them (never ones they sent).
     private function visibleTo(User $user, bool $awaitingThem = false): Builder
     {

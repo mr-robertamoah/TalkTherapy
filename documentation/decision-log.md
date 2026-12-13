@@ -18010,3 +18010,37 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
     the reason and its follow-up ticket here.
   - **Local dev.** Rebuild the images before installing. On an 8.2 container `composer install` succeeds, then every
     request, queue worker and Reverb process fails the platform check.
+
+## SCRUM-524 (UI-15) -- my sessions, account menu, guardian hub (2026-12-13)
+
+- **My sessions has its own lean query, not the calendar's.** The calendar's data source
+  (`GetCounsellorCalendarSessionsAction`) is counsellor-only and renders the full `SessionResource`. A client's list is
+  `GetClientUpcomingSessionsAction` (client of a therapy via `Therapy::whereUser`, creator or current member of a group
+  via `GroupTherapy::whereUser`) with `ClientSessionResource`: times, status, type, and the therapy's id and name --
+  no person at all, so anonymous masking can't change. `useCalendar` was not touched (SCRUM-521 owns it). Join/Open
+  reuses the dashboard's `todaySessions.js`.
+- **What "upcoming" means.** Not finished (held/abandoned/failed) and its end still ahead, so a running session is
+  listed; ended therapies and help chats are not. A ward's sessions are not on the guardian's My sessions (they are
+  on the hub); a therapy the person counsels is not (that is the calendar). Capped at 50 with the total shown.
+- **A session "links to its session" = its therapy or group page**, or its chat when due -- sessions have no page of
+  their own; the same targets as the counsellor dashboard.
+- **Where My sessions sits.** In the top bar for anyone without a counsellor profile (a counsellor's bar already has
+  dashboard and calendar), and in the account menu for everyone (a counsellor can be a client too). Account-menu
+  shortcuts are one `accountShortcuts` list rendered in both the desktop dropdown and the phone menu; My wards only for
+  `auth.user.isGuardian`.
+- **Hub access.** Adults only (SCRUM-441: only adults can be guardians): a minor is redirected home with an alert,
+  like the counsellor dashboard does for non-counsellors. An adult with no wards gets the page, empty -- they may have
+  a pending "be my guardian" request to answer, which the hub lists.
+- **Pending approvals = guardianship requests to them + their wards' date-of-birth changes,** from
+  `RequestService::visibleTo(awaitingThem)` -- the Requests badge's own query -- narrowed by type, so nothing a guardian
+  couldn't list before. Answered in place with `RequestBadge`. A group's guardian video consent stays the per-group
+  button (it is not a request).
+- **Ward therapies on the hub come from the existing ward endpoints** (`api.therapies.ward`,
+  `api.group.therapies.ward`) via a new `WardTherapiesSection.vue`. The Therapies page's own ward section was left as
+  it is (not switched to the component) to keep this ticket's diff off a page other work may touch -- a follow-up can
+  replace it with `WardTherapiesSection`.
+- **Guardianship settings on the hub are the existing `GuardianshipSection` card** (wards, payments link from SCRUM-534,
+  remove), unchanged; the profile keeps it too and links to the hub for guardians. `Payments/Ward.vue`'s back link still
+  goes to the profile.
+- **Profile anchors.** A "Jump to" nav of pills, one per card actually shown, each card `id="profile-section-<key>"`
+  with `scroll-mt-4`. The guided tour's own anchor divs were left alone.

@@ -141,6 +141,28 @@ return [
             'intro' => 'See the information TalkTherapy keeps about you, why, for how long, and who can see it.',
             'link' => 'What we hold about you',
         ],
+        // SCRUM-524: the guardianship card's link to the guardian hub.
+        'guardian_hub' => 'Open My wards',
+        // SCRUM-524: the jump-to-section menu, one short name per card.
+        'sections' => [
+            'label' => 'Profile sections',
+            'title' => 'Jump to',
+            'therapies' => 'Therapies',
+            'guardianship' => 'Guardianship',
+            'testimonial' => 'Testimonial',
+            'info' => 'Profile information',
+            'age' => 'Age verification',
+            'language' => 'Language',
+            'preferences' => 'Preferences',
+            'password' => 'Password',
+            'google' => 'Google sign-in',
+            'two_factor' => 'Two-factor sign-in',
+            'notifications' => 'Notifications',
+            'counsellor' => 'Counsellor',
+            'journal' => 'Journal',
+            'your_data' => 'Your data',
+            'account' => 'Delete account',
+        ],
     ],
     'avatar' => [
         // Fills the picture's "change :label" / "remove :label"... (ui.image_upload).

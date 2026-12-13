@@ -24,6 +24,7 @@ use App\Http\Controllers\CounsellorRecognitionConsentController;
 use App\Http\Controllers\DiscussionController;
 use App\Http\Controllers\GroupTherapyController;
 use App\Http\Controllers\GroupVideoConsentController;
+use App\Http\Controllers\GuardianHubController;
 use App\Http\Controllers\HelpController;
 use App\Http\Controllers\HelpRequestController;
 use App\Http\Controllers\HomeController;
@@ -31,6 +32,7 @@ use App\Http\Controllers\JournalController;
 use App\Http\Controllers\JournalExportController;
 use App\Http\Controllers\LinkController;
 use App\Http\Controllers\LocaleController;
+use App\Http\Controllers\MySessionsController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrganizationAdminController;
 use App\Http\Controllers\OrganizationController;
@@ -526,6 +528,10 @@ Route::middleware('auth')->group(function () {
     // SCRUM-534: a guardian's read-only view of a minor ward's payments (GetUserTransactionHistoryAction decides; any
     // refusal is a 404).
     Route::get('/guardian/wards/{ward}/payments', [PaymentHistoryController::class, 'ward'])->name('guardian.wards.payments')->whereNumber('ward')->middleware('throttle:60,1,guardian.wards.payments');
+    // SCRUM-524: the guardian hub (approvals, wards' therapies, guardianships) and a client's own upcoming sessions --
+    // the signed-in person's own only, so no user in either route.
+    Route::get('/guardian/wards', GuardianHubController::class)->name('guardian.wards')->middleware('throttle:60,1,guardian.wards');
+    Route::get('/my-sessions', MySessionsController::class)->name('sessions.mine')->middleware('throttle:60,1,sessions.mine');
     // SCRUM-36: the private journal -- the signed-in person's own only (no user in any route).
     Route::get('/profile/journal', [JournalController::class, 'index'])->name('profile.journal')->middleware('throttle:60,1,profile.journal');
     Route::get('/profile/journal/entries', [JournalController::class, 'entries'])->name('profile.journal.entries')->middleware('throttle:60,1,profile.journal.entries');

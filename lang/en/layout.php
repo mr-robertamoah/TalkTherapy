@@ -16,6 +16,12 @@ return [
         'calendar' => 'Calendar',
         // SCRUM-530: the account menu's link to the person's own payments.
         'payments' => 'Your Payments',
+        // SCRUM-524: a client's upcoming sessions, a guardian's hub, and the account-menu shortcuts to the journal and
+        // "What we hold about you".
+        'my_sessions' => 'My sessions',
+        'my_wards' => 'My wards',
+        'journal' => 'Journal',
+        'your_data' => 'Your data',
         'requests' => 'Requests',
         // SCRUM-512: read out with the Requests badge -- :count is the number (or "99+").
         'requests_pending' => ':count waiting for your answer',
