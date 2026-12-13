@@ -17656,3 +17656,39 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
     `therapy.page.delete_dialog.*` / `leave_dialog.*`.
   - `DisclosureSection`'s panel is a region only when asked (`region`), so eight sections don't flood the landmark
     list. The badges take a `fill` prop instead of fighting their `max-w-sm` with a class override.
+
+## SCRUM-518 (UI-9) -- counsellor landing, top-level nav, Today block (2026-12-13)
+
+- **Who lands on the dashboard**: only a *currently verified* counsellor (`Counsellor::isVerified()`); unverified,
+  lapsed and revoked counsellors land on `/` as before (the ticket says "verified counsellors"). A suspended but
+  verified counsellor lands on the dashboard, which already explains the suspension. `redirect()->intended()` still
+  wins. Decided in one place (`App\Support\SignInDestination`), used by both sign-in endings (`BeginSignInAction` --
+  password and Google -- and the two-factor code step).
+- **"Today" is the app timezone**: no user or counsellor has a stored timezone; the calendar and the old 7-day list
+  already used `now()`. The browser shows times in local time, so near midnight a non-UTC counsellor may see a session
+  listed as "today" that is late-yesterday/early-tomorrow locally. Accepted until users get a timezone.
+- **Today vs upcoming**: Today = every session starting today (any status, finished ones included, so the day reads
+  as an agenda), up to 10; the old "Upcoming sessions (next 7 days)" became "Later this week" and starts after today,
+  so nothing is listed twice.
+- **Join vs Open**: Join only for an *online* session that is due (5 minutes before start, the therapy page's own
+  lead), in its window or running over -- to the chat page (where the status bar and video are). In-person sessions
+  always get Open (the therapy page has the attendance section). Pure function in `Support/todaySessions.js`.
+- **"Attendance still to be marked"** = in-person, started, marking window open, not FAILED/ABANDONED (the same rules as
+  `EnsureCanRecordSessionAttendanceAction`), and someone on the register (`GetSessionAttendanceRosterAction`) unmarked.
+  The roster is computed per candidate session -- only in-person sessions inside the window, so a handful at most.
+- **"Pending compensation offers"** = pending `organizationCounsellorCompensationChange` requests addressed to their
+  counsellor profile, added to `Request::scopeAwaitingCounsellor()` (so it also feeds the dashboard's request list;
+  the generic request badge already renders and answers that type). The nav's pending-count route was already counting
+  them (it matches on `to`).
+- **Sessions starting today** were not added to the "Needs your action" count -- the Today block is where they live
+  (the ticket's proposal lists only attendance and compensation for the count).
+- **Nav**: Home + Requests are top-level for every signed-in user (not only counsellors), with My dashboard and
+  Calendar for counsellors; Requests left the username dropdown for everyone, as did the username's red dot (the badge
+  is now visible on Requests itself). From `sm` to `lg` the links get their own row under the bar instead of crowding
+  it; one `primaryLinks` list renders the desktop bar and the phone menu, so they can't drift. Labels: "Home",
+  "My dashboard", "Calendar" (`layout.nav.home`/`my_dashboard`/`calendar`; `my_calendar` removed).
+- **Dashboard page strings stay English**: `Pages/Counsellor/Dashboard.vue` was never moved to translations; the new
+  block follows the page rather than half-converting it. Only the nav labels (in the enforced layout) are in `lang/`.
+- **Seed**: `SessionStatusBarDemoSeeder` already gave `status_bar_counsellor` two live sessions today; it now also
+  seeds "Status Bar Later Session" (pending, +2h) so Open is QA-able. Attendance-to-mark and compensation offers reuse
+  the existing `michael_chen` and `org_demo_counsellor` seeds.

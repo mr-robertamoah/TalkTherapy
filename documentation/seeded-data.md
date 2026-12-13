@@ -909,6 +909,9 @@ Local and testing only; `DatabaseSeeder` calls it last. Every account is an adul
   progress, from 10 minutes before seeding to 50 minutes after.
 - **"Status Bar Demo Group"**: a private, non-anonymous group (allow anyone off) with **"Status Bar Live Group Session"**
   -- online, in progress, the same window.
+- **"Status Bar Later Session"** (SCRUM-518) in "Status Bar Demo Therapy": online, pending, two hours after seeding --
+  the counsellor dashboard's Today block shows it with "Open" next to the live sessions' "Join". A re-run moves it to
+  two hours from then once it has started. See `documentation/features/counsellor-dashboard-landing-and-today.md`.
 
 To add them to an existing local database, or to **top the live sessions up** after QA (or once their hour is over),
 run `docker compose exec -u www-data php php artisan db:seed --class=SessionStatusBarDemoSeeder`. A live session that is
