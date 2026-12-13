@@ -243,10 +243,11 @@ function triggerPayout() {
 
 const computedClasses = computed(() => {
     return [
-        'bg-gray-300 text-gray-700',
-        'bg-blue-300 text-blue-700',
-        'bg-yellow-300 text-yellow-700',
-        'bg-green-300 text-green-700',
+        // SCRUM-523: -100 backgrounds with -800 text, so each chip passes AA contrast.
+        'bg-gray-100 text-gray-800',
+        'bg-blue-100 text-blue-800',
+        'bg-yellow-100 text-yellow-800',
+        'bg-green-100 text-green-800',
     ][props.counsellorCreationStep - 1]
 })
 
@@ -427,7 +428,7 @@ function closeModal() {
                         class="mr-2"
                         @click="() => showModal('update images')"
                     />
-                    <div :class="`${computedClasses} p-2 cursor-none rounded font-semibold tracking-wide capitalize`">{{ accountStatuses[counsellorCreationStep - 1].name }}</div>
+                    <div :class="`${computedClasses} p-2 cursor-default rounded font-semibold tracking-wide capitalize`">{{ accountStatuses[counsellorCreationStep - 1].name }}</div>
                 </div>
                 <div class="bg-white overflow-hidden rounded-b-lg border border-gray-200 shadow-sm relative pb-20">
                     <div class="relative w-full h-[200px] sm:h-[250px] md:h-[300px]">

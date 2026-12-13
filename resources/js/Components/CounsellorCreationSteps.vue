@@ -1,45 +1,45 @@
 <template>
-    <div class="select-none">
-        <div
+    <!-- SCRUM-523: each step's explanation is always shown (it used to need a double-click, which phones and keyboards
+    can't do), and the labels use text colours with AA contrast on white. -->
+    <ol class="space-y-0">
+        <li
             v-for="(step, idx) in computedSteps"
             :key="idx"
-            class="cursor-pointer"
-            :title="t('counsellors.steps.hint')"
-            @dblclick="() => clickedStep(step)"
+            class="flex gap-3"
+            :aria-current="currentStep === idx + 1 ? 'step' : undefined"
         >
-            <div class="flex justify-start items-center">
+            <div class="flex flex-col items-center shrink-0" aria-hidden="true">
                 <div
-                    :class="[currentStep >= (idx + 1) ? 'bg-green-950' : 'bg-slate-950']"
-                    class="w-5 h-5 rounded-full flex justify-center items-center mr-2 shrink-0">
+                    :class="[reached(idx) ? 'bg-green-700' : 'bg-gray-300']"
+                    class="w-5 h-5 rounded-full flex justify-center items-center">
                     <div
-                        :class="[currentStep >= (idx + 1) ? 'bg-green-700' : 'bg-slate-700']"
-                        class="w-3 h-3 rounded-full">
+                        :class="[reached(idx) ? 'bg-white' : 'bg-gray-500']"
+                        class="w-2 h-2 rounded-full">
                     </div>
                 </div>
                 <div
-                    :class="[currentStep >= (idx + 1) ? 'text-green-900' : 'text-slate-900']"
-                    class="text-sm shrink-0"
-                >{{ t('counsellors.steps.step', { name: step.name, number: idx + 1 }) }}</div>
-                <div v-if="showingStepName == step.name && step.title"
-                    class="ml-2 shrink text-xs text-pretty text-slate-900"
-                >
-                    {{ step.title }}
-                </div>
+                    v-if="computedSteps.length - 1 !== idx"
+                    :class="[reached(idx + 1) ? 'bg-green-700' : 'bg-gray-300']"
+                    class="w-0.5 grow min-h-4 my-1"
+                ></div>
             </div>
-            <div
-                :class="[currentStep >= (idx + 1) ? 'bg-green-700' : 'bg-slate-700']"
-                class="w-2 h-6 translate-x-[6px] -z-10 translate-y-1"
-                v-if="computedSteps.length - 1 !== idx"
-            ></div>
-        </div>
-    </div>
+            <div class="pb-3 min-w-0">
+                <div
+                    :class="[reached(idx) ? 'text-green-800' : 'text-gray-700']"
+                    class="text-sm font-medium"
+                >
+                    {{ t('counsellors.steps.step', { name: step.name, number: idx + 1 }) }}
+                    <span v-if="reached(idx)" class="sr-only">({{ t('counsellors.steps.reached') }})</span>
+                </div>
+                <p v-if="step.title" class="mt-0.5 text-xs text-pretty text-gray-600">{{ step.title }}</p>
+            </div>
+        </li>
+    </ol>
 </template>
 
 <script setup>
 import { computed } from "vue";
-import { ref } from "vue"
 import { t } from '@/Support/i18n';
-
 
 const props = defineProps({
     currentStep: {
@@ -47,11 +47,11 @@ const props = defineProps({
         required: true,
     },
     steps: {
-        default: [],
+        type: Array,
+        default: () => [],
     },
 })
 
-const showingStepName = ref('')
 const defaultSteps = computed(() => [
     {name: t('counsellors.steps.register'), title: t('counsellors.steps.register_title')},
     {name: t('counsellors.steps.verify'), title: t('counsellors.steps.verify_title')},
@@ -63,7 +63,7 @@ const computedSteps = computed(() => {
     return props.steps.length ? props.steps : defaultSteps.value
 })
 
-function clickedStep(step) {
-    showingStepName.value = step.name
+function reached(idx) {
+    return props.currentStep >= idx + 1
 }
 </script>

@@ -312,7 +312,8 @@ return [
     // The stages of becoming a certified counsellor (the steps list, on the profile and in the become-counsellor dialog);
     // :name is the step's name.
     'steps' => [
-        'hint' => 'double click to show more information about step',
+        // SCRUM-523: read by screen readers after each step already reached.
+        'reached' => 'reached',
         'step' => ':name . step :number',
         'register' => 'Register',
         'register_title' => 'This is where you register as a counsellor.',

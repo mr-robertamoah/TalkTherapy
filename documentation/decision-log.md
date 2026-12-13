@@ -18010,3 +18010,18 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
     the reason and its follow-up ticket here.
   - **Local dev.** Rebuild the images before installing. On an 8.2 container `composer install` succeeds, then every
     request, queue worker and Reverb process fails the platform check.
+
+## SCRUM-523 (UI-14) -- become-a-counsellor steps and chips (2026-12-13)
+
+- **Always visible, not a disclosure.** Each step's explanation is one short sentence, so `CounsellorCreationSteps`
+  shows it under the step name all the time instead of behind a toggle. That works on phones and by keyboard with no
+  extra control. The steps are now an `<ol>`; the current step has `aria-current="step"`, and steps already reached
+  carry a screen-reader-only "(reached)" (`counsellors.steps.reached`) so the green colour isn't the only signal. The
+  old double-click hint line (`counsellors.steps.hint`) is gone.
+- **Colours.** Step labels use `text-green-800` (reached) and `text-gray-700` (not yet), both AA on white; the dots and
+  the connecting line are decorative (`aria-hidden`).
+- **Chips.** `BecomeCounsellorButton`'s Verified/Certified chips keep the pointer (`cursor-default`) and use white text
+  on the -700 background (the old -200 text was borderline). The same `cursor-none` was on the account-status chip of
+  the counsellor profile (`Profile/Counsellor/Show.vue`), whose -300/-700 pairs were under AA; it now uses -100
+  backgrounds with -800 text and `cursor-default`. That one-line change is outside the two files the ticket named but
+  is the same bug.
