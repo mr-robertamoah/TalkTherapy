@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Actions\PaymentHistory\GetPaymentReceiptAction;
 use App\Actions\Transaction\ResolveTransactionSubjectAction;
 use App\Enums\CounsellorEarningStatusEnum;
 use App\Models\CounsellorEarning;
@@ -62,6 +63,9 @@ class PaymentHistoryRowResource extends JsonResource
             'currency' => $withAmount ? $transaction->currency : null,
             'status' => $transaction->status,
             'paidByOrganization' => $paidByOrganization,
+            // SCRUM-531: whether this payment has a PDF receipt (GetPaymentReceiptAction) -- only its payer may download
+            // it, so the guardian's view never offers the link (PaymentHistoryList.vue, mode 'own' only).
+            'receiptAvailable' => GetPaymentReceiptAction::isEligible($transaction),
             ...$this->subject($subject),
             'refunds' => $this->refunds($transaction, withAmounts: $withAmount),
             'reversal' => null,

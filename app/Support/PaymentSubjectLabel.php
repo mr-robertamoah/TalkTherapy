@@ -26,6 +26,13 @@ class PaymentSubjectLabel
         return null;
     }
 
+    // SCRUM-531: a client's PDF receipt names no one but its holder when the therapy is anonymous -- a receipt can be
+    // printed, forwarded or filed, and the counsellor's name would say who the holder saw. Otherwise as forSubject().
+    public static function forReceipt(Therapy|GroupTherapy|null $subject): ?string
+    {
+        return $subject instanceof Therapy && $subject->anonymous ? 'Therapy' : self::forSubject($subject);
+    }
+
     // A retainer invoice line's session (OrganizationInvoiceLineResource): its kind and start date only.
     public static function forSession(?Session $session): string
     {

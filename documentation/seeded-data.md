@@ -941,6 +941,12 @@ on a payment page. To add them to an existing local database, run
 `docker compose exec -u www-data php php artisan db:seed --class=PaymentHistoryDemoSeeder` (skipped once
 `payment_history_demo_client` exists). See `documentation/features/payment-history-pages.md`.
 
+The same accounts cover PDF receipts (SCRUM-531). `payment_history_demo_client` has seven payments with a receipt: two
+therapy payments (one refunded), the anonymous therapy's, three session payments (one with a refund in progress) and a
+group's. Five have none: two failed, one abandoned, one pending, and the organisation-paid one. `payment_history_demo_ward`
+has two with a receipt, which their guardian can't download. No new seed data. See
+`documentation/features/payment-receipts.md`.
+
 ## Organisation lifecycle (SCRUM-519, `OrganizationLifecycleDemoSeeder`)
 
 Local and testing only; `DatabaseSeeder` calls it last. Every account is an adult with a verified email and the password
