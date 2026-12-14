@@ -3,7 +3,8 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { columnCell, hasDateFilters, historyQuery, KNOWN_COLUMNS, knownStatus, statusTone } from '../../resources/js/Support/counsellorEarnings.js'
+import { columnCell, formChanged, hasDateFilters, historyQuery, KNOWN_COLUMNS, knownStatus, statusTone } from '../../resources/js/Support/counsellorEarnings.js'
+import { statusTone as paymentStatusTone } from '../../resources/js/Support/paymentHistory.js'
 
 const ROOT = new URL('../../', import.meta.url).pathname
 
@@ -76,5 +77,19 @@ describe('counsellor earnings history fields', () => {
         assert.deepEqual(historyQuery({}, 'earnings'), {})
         assert.equal(hasDateFilters({ from: '' }), false)
         assert.equal(hasDateFilters({ to: '2026-02-01' }), true)
+    })
+
+    it('uses the payment history\'s one status colour map', () => {
+        assert.equal(statusTone, paymentStatusTone)
+        assert.match(statusTone('SUCCEEDED'), /green/)
+        assert.match(statusTone('REVERSED'), /gray/)
+    })
+
+    it('says the form differs from the applied dates only when the dates themselves differ', () => {
+        assert.equal(formChanged({ from: '2026-01-01', to: '' }, { from: '2026-01-01' }), false)
+        assert.equal(formChanged({ from: ' 2026-01-01 ' }, { from: '2026-01-01' }), false)
+        assert.equal(formChanged({ from: '2026-02-01' }, { from: '2026-01-01' }), true)
+        assert.equal(formChanged({ from: '', to: '' }, {}), false)
+        assert.equal(formChanged({ to: '2026-03-01' }, {}), true)
     })
 })

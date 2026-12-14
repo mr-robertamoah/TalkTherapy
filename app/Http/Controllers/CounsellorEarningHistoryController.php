@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\PaymentHistory\ApplyPaymentHistoryFiltersAction;
 use App\Actions\PaymentHistory\ExportCounsellorEarningHistoryAction;
 use App\Actions\PaymentHistory\GetCounsellorEarningHistoryAction;
 use App\Actions\Payout\GetCounsellorPendingBalancesAction;
@@ -9,7 +10,7 @@ use App\DTOs\PaymentHistoryDTO;
 use App\Http\Requests\ShowCounsellorEarningHistoryRequest;
 use App\Http\Resources\PaymentHistoryRowResource;
 use App\Models\CounsellorPayout;
-use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\JsonResponse;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -43,20 +44,23 @@ class CounsellorEarningHistoryController extends Controller
         ]);
     }
 
-    // The earnings one payout claims (its "show earnings"), JSON, 50 a page. A payout that isn't this counsellor's
+    // The earnings one payout claims (its "show earnings"), JSON, MAX_PER_PAGE (50) a page. A payout that isn't this counsellor's
     // is a 404, like one that doesn't exist.
-    public function payoutEarnings(ShowCounsellorEarningHistoryRequest $request, string $counsellorId, string $payoutId): AnonymousResourceCollection
+    public function payoutEarnings(ShowCounsellorEarningHistoryRequest $request, string $counsellorId, string $payoutId): JsonResponse
     {
         $payout = CounsellorPayout::query()->where('counsellor_id', $request->counsellor()->id)->findOrFail($payoutId);
 
-        return PaymentHistoryRowResource::collection(GetCounsellorEarningHistoryAction::new()->execute(PaymentHistoryDTO::new()->fromArray([
+        $earnings = PaymentHistoryRowResource::collection(GetCounsellorEarningHistoryAction::new()->execute(PaymentHistoryDTO::new()->fromArray([
             'user' => $request->user(),
             'counsellor' => $request->counsellor(),
             'kind' => GetCounsellorEarningHistoryAction::KIND_EARNINGS,
             'payoutId' => $payout->id,
-            'perPage' => 50,
+            'perPage' => ApplyPaymentHistoryFiltersAction::MAX_PER_PAGE,
             'page' => $request->validated('page') ? (int) $request->validated('page') : null,
         ])));
+
+        // Private money data: never kept by a browser or shared cache.
+        return $earnings->response()->header('Cache-Control', 'no-store, private');
     }
 
     public function export(ShowCounsellorEarningHistoryRequest $request): StreamedResponse
@@ -71,6 +75,7 @@ class CounsellorEarningHistoryController extends Controller
         return response()->streamDownload(function () use ($rows) {
             set_time_limit(300);
             $out = fopen('php://output', 'w');
+            fwrite($out, ExportCounsellorEarningHistoryAction::BOM);
 
             foreach ($rows as $cells) {
                 fputcsv($out, $cells, escape: '');

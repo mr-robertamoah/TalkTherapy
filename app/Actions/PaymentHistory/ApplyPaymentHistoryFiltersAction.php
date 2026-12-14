@@ -28,15 +28,22 @@ class ApplyPaymentHistoryFiltersAction extends Action
      */
     public function execute(Builder $query, ?PaymentHistoryDTO $dto, array $statuses): LengthAwarePaginator
     {
+        return $this->paginate($this->filter($query, $dto, $statuses), $dto);
+    }
+
+    // SCRUM-533: the filters alone, unordered and unpaged -- so the organisation reconciliation's totals (aggregates)
+    // and CSV export read exactly the rows its page lists.
+    /**
+     * @param  array<int, string>  $statuses  the statuses this list's rows can have -- anything else is refused
+     */
+    public function filter(Builder $query, ?PaymentHistoryDTO $dto, array $statuses): Builder
+    {
         $table = $query->getModel()->getTable();
-        $from = $this->date($dto?->from, 'start')?->startOfDay();
-        $to = $this->date($dto?->to, 'end')?->endOfDay();
+        [$from, $to] = $this->range($dto);
 
-        if ($from && $to && $from->gt($to)) {
-            throw new PaymentHistoryException('The start date must be on or before the end date.', 422);
-        }
+        $wanted = is_null($dto?->status) ? $dto?->statuses : [$dto->status];
 
-        if (! is_null($dto?->status) && ! in_array($dto->status, $statuses, true)) {
+        if (! is_null($wanted) && array_diff($wanted, $statuses) !== []) {
             throw new PaymentHistoryException('That is not a status these payments can have.', 422);
         }
 
@@ -46,16 +53,45 @@ class ApplyPaymentHistoryFiltersAction extends Action
             throw new PaymentHistoryException('A currency is a three-letter code, like GHS.', 422);
         }
 
-        $perPage = min(max($dto?->perPage ?? PaginationEnum::preferencesPagination->value, 1), self::MAX_PER_PAGE);
-
         return $query
             ->when($from, fn ($query) => $query->where("{$table}.created_at", '>=', $from))
             ->when($to, fn ($query) => $query->where("{$table}.created_at", '<=', $to))
-            ->when($dto?->status, fn ($query) => $query->where("{$table}.status", $dto->status))
-            ->when($currency, fn ($query) => $query->where("{$table}.currency", $currency))
-            ->orderByDesc("{$table}.created_at")
-            ->orderByDesc("{$table}.id")
-            ->paginate($perPage, ['*'], 'page', $dto?->page);
+            ->when(! is_null($wanted), fn ($query) => $query->whereIn("{$table}.status", $wanted))
+            ->when($currency, fn ($query) => $query->where("{$table}.currency", $currency));
+    }
+
+    // Newest first, id as the tie-break, one page.
+    public function paginate(Builder $query, ?PaymentHistoryDTO $dto): LengthAwarePaginator
+    {
+        return $this->order($query)->paginate($this->perPage($dto), ['*'], 'page', $dto?->page);
+    }
+
+    public function order(Builder $query): Builder
+    {
+        $table = $query->getModel()->getTable();
+
+        return $query->orderByDesc("{$table}.created_at")->orderByDesc("{$table}.id");
+    }
+
+    public function perPage(?PaymentHistoryDTO $dto): int
+    {
+        return min(max($dto?->perPage ?? PaginationEnum::preferencesPagination->value, 1), self::MAX_PER_PAGE);
+    }
+
+    // The validated date range: the first moment of `from` and the last of `to` (either may be null).
+    /**
+     * @return array{0: ?CarbonInterface, 1: ?CarbonInterface}
+     */
+    public function range(?PaymentHistoryDTO $dto): array
+    {
+        $from = $this->date($dto?->from, 'start')?->startOfDay();
+        $to = $this->date($dto?->to, 'end')?->endOfDay();
+
+        if ($from && $to && $from->gt($to)) {
+            throw new PaymentHistoryException('The start date must be on or before the end date.', 422);
+        }
+
+        return [$from, $to];
     }
 
     // Strict: a calendar day as Y-m-d and nothing else -- no "tomorrow", no "+9000 years", no 30 February rolled over

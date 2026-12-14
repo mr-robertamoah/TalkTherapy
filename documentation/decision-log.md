@@ -18297,3 +18297,50 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Bug fixed on the way:** with no payout destination, `GetCounsellorPayoutOverviewAction` summed pending earnings
   across currencies into one "Available Balance". It now sums only the currency it labels; `pendingBalances` gives
   every currency's own total. No migration.
+
+### SCRUM-532 review and security fixes (2026-12-14)
+
+- **Earning labels are the counsellor's own (reviewer finding, adopted).** "Therapy with {counsellor}" told the
+  counsellor nothing. Earning rows now use `PaymentSubjectLabel::forCounsellorEarning()`:
+  - a whole-therapy payment: "Therapy #{id}, started {date}";
+  - a session payment or retainer line: "Session on {date}" or "Group session on {date}";
+  - a group place: unchanged.
+
+  These are system data only, worded in `lang/en/earnings.php`. Client and organisation rows keep the shared labels.
+  The therapy's id isn't client data: the counsellor already reaches the therapy by that id.
+- **The CSV walks the list by keyset** (`cursorPaginate` on created_at desc, id desc).
+  `ApplyPaymentHistoryFiltersAction` now has SCRUM-533's split, copied exactly so the two branches merge cleanly:
+  `filter()`/`order()`/`paginate()`/`range()`, plus the DTO's `statuses` and `counsellorId`. `execute()` is unchanged.
+  `GetCounsellorEarningHistoryAction` gained `query()` (`filter()` then `order()`) and `loadSubjects()`. The export no longer runs a COUNT per chunk,
+  and a row added mid-stream can no longer duplicate or drop one.
+- **CSV hardening.**
+  - The file starts with a UTF-8 BOM.
+  - The formula guard now also catches a formula behind leading whitespace or a BOM, full-width `= + - @`, and a
+    leading line feed.
+  - Amount, date and count columns are never quoted, so they stay numbers.
+- **Dates are UTC on the page**, as the filter counts days (app timezone UTC) and the CSV writes them. Without this, a
+  row near midnight could show a different day on screen than in the file.
+- **No stale download.** While the form holds dates not yet applied, the CSV link is replaced by a prompt to apply
+  them.
+- **`no-store, private` on the payout-earnings JSON** (security S1), matching the CSV.
+- **Suspensions (security S5): access was not widened.** `EnsureAccountIsNotSuspended::ALLOWED_ROUTES` is withdrawals
+  and crisis help only. A suspended account can't even download its own data (`profile.your-data*` isn't listed).
+  These pages also render the full signed-in layout, whose other requests would all be refused. So the three routes
+  were not added. Instead the action's comment now says what was meant: a counsellor whose **counsellor role** is
+  suspended (SCRUM-363) keeps access, and a test pins that. An **account** suspension keeps them on the suspended page,
+  like every other page. If suspended people should see their earnings, the suspended page should get that as its own
+  product decision.
+- **Shared code with P1.**
+  - JS: one status-colour map, with `statusTone`, `filtersQuery` and `hasFilters` imported from
+    `Support/paymentHistory.js`.
+  - PHP: the date rules, messages and "filters given" live in the trait `ValidatesPaymentHistoryDates`, used by both
+    page requests.
+  - Follow-up, not done here: extract the date-filter form into one Vue component.
+- **Smaller fixes.**
+  - With no destination, the overview's pending list is limited to the one currency it totals.
+  - `pendingBalances` is only worked out for the settings page (`withPendingBalances`), not for the dashboard or the
+    admin overview.
+  - "Try again" on a failed load.
+  - `MAX_PER_PAGE` instead of a literal 50.
+  - `GetOwnCounsellorForSettingsAction::own()` was renamed `ownCounsellorOrFail()`, with a neutral 403 message for
+    pages other than settings.

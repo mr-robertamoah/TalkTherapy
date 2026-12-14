@@ -3,9 +3,9 @@
 namespace App\Http\Requests;
 
 use App\Actions\Counsellor\GetOwnCounsellorForSettingsAction;
-use App\Actions\PaymentHistory\ApplyPaymentHistoryFiltersAction;
 use App\Actions\PaymentHistory\GetCounsellorEarningHistoryAction;
 use App\Exceptions\CannotUpdateCounsellorException;
+use App\Http\Requests\Concerns\ValidatesPaymentHistoryDates;
 use App\Models\Counsellor;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -16,12 +16,14 @@ use Illuminate\Validation\Rule;
 // which list (`kind`). A bad filter sends the visit to the page without its filters, with the error.
 class ShowCounsellorEarningHistoryRequest extends FormRequest
 {
+    use ValidatesPaymentHistoryDates;
+
     private ?Counsellor $ownCounsellor = null;
 
     public function authorize(): bool
     {
         try {
-            $this->ownCounsellor = GetOwnCounsellorForSettingsAction::own($this->user(), $this->route('counsellorId'));
+            $this->ownCounsellor = GetOwnCounsellorForSettingsAction::ownCounsellorOrFail($this->user(), $this->route('counsellorId'));
         } catch (CannotUpdateCounsellorException $exception) {
             abort($exception->getCode(), $exception->getMessage());
         }
@@ -31,23 +33,16 @@ class ShowCounsellorEarningHistoryRequest extends FormRequest
 
     public function rules(): array
     {
-        $date = ['nullable', 'date_format:Y-m-d', 'after_or_equal:'.ApplyPaymentHistoryFiltersAction::MIN_YEAR.'-01-01', 'before_or_equal:'.ApplyPaymentHistoryFiltersAction::MAX_YEAR.'-12-31'];
-
         return [
             'kind' => ['nullable', 'string', Rule::in([GetCounsellorEarningHistoryAction::KIND_EARNINGS, GetCounsellorEarningHistoryAction::KIND_PAYOUTS])],
-            'from' => $date,
-            'to' => [...$date, Rule::when((bool) $this->query('from'), 'after_or_equal:from')],
+            ...$this->dateFilterRules(),
             'page' => ['nullable', 'integer', 'min:1', 'max:100000'],
         ];
     }
 
     public function messages(): array
     {
-        return [
-            'from.date_format' => __('payments.filters.invalid_date'),
-            'to.date_format' => __('payments.filters.invalid_date'),
-            'to.after_or_equal' => __('payments.filters.to_before_from'),
-        ];
+        return $this->dateFilterMessages();
     }
 
     // The signed-in counsellor's own profile, as authorize() found it.
@@ -64,7 +59,7 @@ class ShowCounsellorEarningHistoryRequest extends FormRequest
     // The date filters as the page shows them back (only the ones given).
     public function filters(): array
     {
-        return array_filter($this->safe()->only(['from', 'to']), fn ($value) => ! is_null($value) && $value !== '');
+        return $this->givenFilters(['from', 'to']);
     }
 
     protected function getRedirectUrl()

@@ -16,15 +16,18 @@ class GetOwnCounsellorForSettingsAction extends Action
 
     public const NOT_YOURS = 'Only this counsellor can see their settings.';
 
+    // SCRUM-532: for the counsellor's other private pages (earnings and payouts history).
+    public const NOT_OWN = 'Only this counsellor can see this.';
+
     public function execute(?User $user, string|int|null $counsellorId): Counsellor
     {
         // What the settings page's CounsellorResource reads, in one go.
-        return self::own($user, $counsellorId)->loadMissing(['pricings', 'cases', 'languages', 'religions', 'profession']);
+        return self::ownCounsellorOrFail($user, $counsellorId, self::NOT_YOURS)->loadMissing(['pricings', 'cases', 'languages', 'religions', 'profession']);
     }
 
     // SCRUM-532: the same 404/403 without loading the profile -- for the counsellor's other private pages (their
     // earnings and payouts history).
-    public static function own(?User $user, string|int|null $counsellorId): Counsellor
+    public static function ownCounsellorOrFail(?User $user, string|int|null $counsellorId, string $notYours = self::NOT_OWN): Counsellor
     {
         $counsellor = is_null($counsellorId) ? null : Counsellor::query()->find($counsellorId);
 
@@ -33,7 +36,7 @@ class GetOwnCounsellorForSettingsAction extends Action
         }
 
         if (is_null($user) || (int) $counsellor->user_id !== (int) $user->id) {
-            throw new CannotUpdateCounsellorException(self::NOT_YOURS, 403);
+            throw new CannotUpdateCounsellorException($notYours, 403);
         }
 
         return $counsellor;

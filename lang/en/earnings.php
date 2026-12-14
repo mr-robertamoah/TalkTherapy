@@ -13,7 +13,8 @@ return [
         'earnings_tab' => 'Earnings',
         'payouts_tab' => 'Payouts',
         'download' => 'Download CSV',
-        'download_hint' => 'The file has the same fields as the list below, for the dates you chose.',
+        'download_hint' => 'The file has the same fields as the list below, for the dates you chose. Dates are in UTC.',
+        'download_apply_first' => 'Apply the dates you entered to download them.',
     ],
     'filters' => [
         'title' => 'Filter by date',
@@ -50,6 +51,15 @@ return [
         'status' => 'Status',
         'earnings' => 'Earnings',
     ],
+    // What an earning came from (PaymentSubjectLabel::forCounsellorEarning) -- system data only: never the client, never
+    // a therapy's or session's own name. A group earning keeps the shared "Group therapy (started ...)".
+    'labels' => [
+        'therapy' => 'Therapy #:id, started :date',
+        'session' => 'Session on :date',
+        'session_undated' => 'Session',
+        'group_session' => 'Group session on :date',
+        'group_session_undated' => 'Group session',
+    ],
     'list' => [
         'earnings_label' => 'Earnings',
         'payouts_label' => 'Payouts',
@@ -60,6 +70,7 @@ return [
         'payout_earnings_none' => 'No earnings are linked to this payout any more.',
         'payout_earnings_failed_note' => 'This payout failed, so its earnings went back to your pending balance.',
         'load_more' => 'Load more',
+        'retry' => 'Try again',
         'load_failed' => 'Could not load these earnings. Try again.',
         'loading' => 'Loading',
     ],

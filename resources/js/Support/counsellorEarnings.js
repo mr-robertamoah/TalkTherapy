@@ -1,7 +1,11 @@
 // SCRUM-532: what each field of a counsellor's earnings and payouts history shows (Pages/Counsellor/Earnings.vue) --
 // pure, so it runs in Node tests (tests/js/counsellorEarnings.test.mjs). The page is sent its fields' names
 // (`columns`, ExportCounsellorEarningHistoryAction::columns() -- the CSV's own), and asks columnCell() for each; this
-// returns a type and a value, never words: the component translates and formats. Money is in minor units.
+// returns a type and a value, never words: the component translates and formats. Money is in minor units. Status
+// colours and the date query are the payment history's own (Support/paymentHistory.js).
+import { filtersQuery, hasFilters, statusTone } from './paymentHistory.js'
+
+export { statusTone }
 
 export const EARNING_STATUSES = ['PENDING', 'PROCESSING', 'PAID_OUT', 'FAILED', 'REVERSED']
 export const PAYOUT_STATUSES = ['PENDING', 'PROCESSING', 'SUCCEEDED', 'FAILED']
@@ -12,21 +16,6 @@ export const KNOWN_COLUMNS = ['date', 'description', 'paid_by', 'currency', 'gro
 
 export const KIND_EARNINGS = 'earnings'
 export const KIND_PAYOUTS = 'payouts'
-
-// A status pill's colours (solid, readable on white).
-const TONES = {
-    PENDING: 'bg-amber-100 text-amber-900',
-    PROCESSING: 'bg-amber-100 text-amber-900',
-    PAID_OUT: 'bg-green-100 text-green-800',
-    SUCCEEDED: 'bg-green-100 text-green-800',
-    FAILED: 'bg-red-100 text-red-800',
-    REVERSED: 'bg-gray-200 text-gray-800',
-}
-const NEUTRAL = 'bg-gray-100 text-gray-700'
-
-export function statusTone(status) {
-    return Object.hasOwn(TONES, status ?? '') ? TONES[status] : NEUTRAL
-}
 
 // A known status of this kind of row, or 'unknown'.
 export function knownStatus(status, kind = KIND_EARNINGS) {
@@ -75,16 +64,21 @@ export function columnCell(column, row, kind = KIND_EARNINGS) {
     }
 }
 
-// The query for a visit (or the CSV link): the date filters that are set, trimmed, and the list when it isn't the
-// default (earnings) -- so "Clear" and an empty field leave no `?from=` behind.
+// The query for a visit (or the CSV link): the date filters that are set (filtersQuery -- this page has no status
+// filter), and the list when it isn't the default (earnings).
 export function historyQuery(filters = {}, kind = KIND_EARNINGS) {
-    const query = Object.fromEntries(['from', 'to']
-        .map((key) => [key, typeof filters?.[key] === 'string' ? filters[key].trim() : ''])
-        .filter(([, value]) => value !== ''))
+    const { from, to } = filtersQuery(filters)
+    const query = Object.fromEntries(Object.entries({ from, to }).filter(([, value]) => value !== undefined))
 
     return kind === KIND_PAYOUTS ? { ...query, kind: KIND_PAYOUTS } : query
 }
 
 export function hasDateFilters(filters = {}) {
-    return Object.keys(historyQuery(filters)).length > 0
+    return hasFilters({ from: filters?.from, to: filters?.to })
+}
+
+// Whether the form holds dates other than the ones applied -- the CSV link (built from the applied ones) waits until
+// they are applied, so it never downloads something other than what the form shows.
+export function formChanged(form = {}, applied = {}) {
+    return JSON.stringify(historyQuery(form)) !== JSON.stringify(historyQuery(applied))
 }

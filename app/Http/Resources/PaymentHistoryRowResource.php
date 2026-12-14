@@ -91,9 +91,11 @@ class PaymentHistoryRowResource extends JsonResource
             'paidByOrganization' => $fromRetainer || ! is_null($earning->transaction?->organization_id),
             'currency' => $earning->currency,
             'status' => $earning->status,
+            // SCRUM-532: the counsellor's own labels (PaymentSubjectLabel::forCounsellorEarning) -- a therapy by number and
+            // start date, a session by its date; never the client or a name they typed.
             ...($fromRetainer
-                ? ['subjectType' => 'Session', 'subjectLabel' => PaymentSubjectLabel::forSession($earning->organizationInvoiceLine?->session)]
-                : $this->subject($earning->transaction ? $this->subjectOf($earning->transaction) : null)),
+                ? ['subjectType' => 'Session', 'subjectLabel' => PaymentSubjectLabel::forCounsellorSession($earning->organizationInvoiceLine?->session)]
+                : $this->earningSubject($earning->transaction)),
             'refunds' => $earning->transaction ? $this->refunds($earning->transaction, withAmounts: false) : [],
             'reversal' => $reversed ? [
                 'amount' => $earning->net_amount,
@@ -140,6 +142,25 @@ class PaymentHistoryRowResource extends JsonResource
         return $for instanceof Therapy || $for instanceof GroupTherapy || $for instanceof Session
             ? ResolveTransactionSubjectAction::new()->execute($for)
             : null;
+    }
+
+    private function earningSubject(?Transaction $transaction): array
+    {
+        if (is_null($transaction)) {
+            return ['subjectType' => null, 'subjectLabel' => null];
+        }
+
+        $for = $transaction->for;
+
+        return [
+            'subjectType' => match (true) {
+                $for instanceof Session => 'Session',
+                $for instanceof GroupTherapy => 'GroupTherapy',
+                $for instanceof Therapy => 'Therapy',
+                default => null,
+            },
+            'subjectLabel' => PaymentSubjectLabel::forCounsellorEarning($transaction),
+        ];
     }
 
     private function subject(Therapy|GroupTherapy|null $subject): array

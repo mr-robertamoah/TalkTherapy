@@ -16,7 +16,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
 import TextInput from '@/Components/TextInput.vue'
 import useFormat from '@/Composables/useFormat'
-import { columnCell, hasDateFilters, historyQuery, KIND_EARNINGS, KIND_PAYOUTS } from '@/Support/counsellorEarnings'
+import { columnCell, formChanged, hasDateFilters, historyQuery, KIND_EARNINGS, KIND_PAYOUTS } from '@/Support/counsellorEarnings'
 import { t, tChoice } from '@/Support/i18n'
 
 const props = defineProps({
@@ -85,6 +85,8 @@ function blankForm(filters) {
 const isPayouts = computed(() => props.kind === KIND_PAYOUTS)
 const pageUrl = computed(() => route('counsellor.earnings', { counsellorId: props.counsellor.id }))
 const filtered = computed(() => hasDateFilters(props.filters))
+// The CSV is of the applied dates: while the form holds others, the link waits for Apply (review: no stale download).
+const unapplied = computed(() => formChanged(form.value, props.filters))
 const exportUrl = computed(() => route('counsellor.earnings.export', { counsellorId: props.counsellor.id, ...historyQuery(props.filters, props.kind) }))
 const tabUrl = (kind) => route('counsellor.earnings', { counsellorId: props.counsellor.id, ...historyQuery(props.filters, kind) })
 // The row's title is its description (an earning's "Therapy with ...") or, for a payout, its date; the rest are fields.
@@ -115,8 +117,10 @@ function clear() {
     visit(pageUrl.value, historyQuery({}, props.kind))
 }
 
+// The day in UTC -- as the date filter counts days and as the CSV writes them, so a row near midnight shows the same
+// day on the page, in the file and in the filter.
 function day(value) {
-    return formatDate(value, { year: 'numeric', month: 'short', day: 'numeric' })
+    return formatDate(value, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })
 }
 
 function statusText(cell, kind) {
@@ -229,12 +233,13 @@ function money(balance) {
                         <PrimaryButton type="submit" :busy="loading">{{ t('earnings.filters.apply') }}</PrimaryButton>
                         <SecondaryButton v-if="filtered" :disabled="loading" @click="clear">{{ t('earnings.filters.clear') }}</SecondaryButton>
                         <a
+                            v-if="!unapplied"
                             :href="exportUrl"
                             class="inline-flex min-h-[44px] items-center rounded-md border border-gray-300 bg-white px-4 text-xs font-semibold uppercase tracking-widest text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
                             :aria-describedby="`${ids.list}-download-hint`"
                         >{{ t('earnings.page.download') }}</a>
                     </div>
-                    <p :id="`${ids.list}-download-hint`" class="mt-2 text-xs text-gray-600">{{ t('earnings.page.download_hint') }}</p>
+                    <p :id="`${ids.list}-download-hint`" class="mt-2 text-xs text-gray-600">{{ unapplied ? t('earnings.page.download_apply_first') : t('earnings.page.download_hint') }}</p>
                 </Card>
 
                 <nav :aria-label="t('earnings.page.tabs')">
@@ -317,7 +322,7 @@ function money(balance) {
                                     class="mt-2"
                                     :disabled="expanded[row.id].loading"
                                     @click="expanded[row.id].failed ? loadPayoutEarnings(row, (expanded[row.id].meta?.current_page ?? 0) + 1) : loadMore(row)"
-                                >{{ t('earnings.list.load_more') }}</SecondaryButton>
+                                >{{ expanded[row.id].failed ? t('earnings.list.retry') : t('earnings.list.load_more') }}</SecondaryButton>
                             </div>
                         </div>
                     </Card>

@@ -6,7 +6,8 @@ use App\Actions\Action;
 use App\DTOs\PaymentHistoryDTO;
 use App\Http\Resources\PaymentHistoryRowResource;
 use Generator;
-use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Cursor;
+use Illuminate\Pagination\CursorPaginator;
 use Illuminate\Support\Carbon;
 
 // SCRUM-532: a counsellor's own earnings or payouts as CSV rows -- the same rows (GetCounsellorEarningHistoryAction,
@@ -21,6 +22,12 @@ class ExportCounsellorEarningHistoryAction extends Action
     public const EARNING_COLUMNS = ['date', 'description', 'paid_by', 'currency', 'gross', 'fee', 'fee_waived', 'net', 'status'];
 
     public const PAYOUT_COLUMNS = ['date', 'reference', 'currency', 'amount', 'status', 'earnings'];
+
+    // Built here from integers or a date only -- never text a person typed -- so left as they are (S3: numbers stay numbers).
+    private const NUMERIC_COLUMNS = ['date', 'gross', 'fee', 'fee_waived', 'net', 'amount', 'earnings'];
+
+    // A UTF-8 byte order mark, written first so spreadsheet programs read the file as UTF-8 (names with accents).
+    public const BOM = "\xEF\xBB\xBF";
 
     // Rows read per query while writing -- the history's own page cap.
     private const CHUNK = ApplyPaymentHistoryFiltersAction::MAX_PER_PAGE;
@@ -41,30 +48,35 @@ class ExportCounsellorEarningHistoryAction extends Action
     public function execute(PaymentHistoryDTO $dto): Generator
     {
         $kind = $dto->kind ?? GetCounsellorEarningHistoryAction::KIND_EARNINGS;
-        // The first page is read (and access checked) before the header, so a refusal comes before any output.
-        $paginator = $this->page($dto, 1);
+        // The first chunk is read (and access checked) before the header, so a refusal comes before any output.
+        $chunk = $this->chunk($dto, $kind, null);
 
         yield array_map(fn (string $column) => self::safe(__("earnings.columns.{$column}")), self::columns($kind));
 
         while (true) {
-            foreach ($paginator->getCollection() as $model) {
+            foreach ($chunk->items() as $model) {
                 yield self::cells((new PaymentHistoryRowResource($model))->resolve(), $kind);
             }
 
-            if ($paginator->currentPage() >= $paginator->lastPage()) {
+            if (! $chunk->hasMorePages()) {
                 return;
             }
 
-            $paginator = $this->page($dto, $paginator->currentPage() + 1);
+            $chunk = $this->chunk($dto, $kind, $chunk->nextCursor());
         }
     }
 
-    private function page(PaymentHistoryDTO $dto, int $page): LengthAwarePaginator
+    // SCRUM-532 review: walked by keyset (created_at desc, id desc -- the list's own order), not by offset: no COUNT per
+    // chunk, and a row added or changed while the file streams can't shift the rest into a duplicate or a gap.
+    private function chunk(PaymentHistoryDTO $dto, string $kind, ?Cursor $cursor): CursorPaginator
     {
-        $dto->page = $page;
-        $dto->perPage = self::CHUNK;
+        $chunk = GetCounsellorEarningHistoryAction::new()->query($dto)->cursorPaginate(self::CHUNK, ['*'], 'cursor', $cursor);
 
-        return GetCounsellorEarningHistoryAction::new()->execute($dto);
+        if ($kind === GetCounsellorEarningHistoryAction::KIND_EARNINGS) {
+            GetCounsellorEarningHistoryAction::loadSubjects($chunk->getCollection());
+        }
+
+        return $chunk;
     }
 
     /**
@@ -75,7 +87,8 @@ class ExportCounsellorEarningHistoryAction extends Action
     public static function cells(array $row, string $kind): array
     {
         $values = [
-            'date' => Carbon::parse($row['createdAt'])->toDateString(),
+            // The day in UTC, as the page shows it and as the date filter counts it.
+            'date' => Carbon::parse($row['createdAt'])->utc()->toDateString(),
             'description' => $row['subjectLabel'] ?? __('earnings.list.unknown_subject'),
             'paid_by' => ($row['paidByOrganization'] ?? false) ? __('earnings.paid_by.organisation') : __('earnings.paid_by.client'),
             'currency' => (string) $row['currency'],
@@ -89,14 +102,16 @@ class ExportCounsellorEarningHistoryAction extends Action
             'status' => self::status($row['status'], $kind),
         ];
 
-        return array_map(fn (string $column) => self::safe($values[$column]), self::columns($kind));
+        // Amounts, dates and counts stay plain numbers a spreadsheet can add up; only text is guarded.
+        return array_map(fn (string $column) => in_array($column, self::NUMERIC_COLUMNS, true) ? $values[$column] : self::safe($values[$column]), self::columns($kind));
     }
 
-    // A cell a spreadsheet would read as a formula (= + - @, or a tab/carriage return before one) is prefixed with a
-    // quote, so it shows as text (OWASP's CSV injection advice).
+    // A cell a spreadsheet would read as a formula is prefixed with a quote, so it shows as text (OWASP's CSV injection
+    // advice), including when the formula hides behind leading spaces or a byte order mark, starts with a full-width
+    // = + - @ (some spreadsheets fold them), or follows a tab, carriage return or line feed.
     public static function safe(string $value): string
     {
-        return preg_match('/^[=+\-@\t\r]/', $value) ? "'".$value : $value;
+        return preg_match('/^[\s\x{FEFF}]*[=+\-@\x{FF1D}\x{FF0B}\x{FF0D}\x{FF20}]|^[\t\r\n]/u', $value) ? "'".$value : $value;
     }
 
     private static function money(?int $minor): string

@@ -1,8 +1,11 @@
 <?php
 
 use App\Actions\PaymentHistory\ExportCounsellorEarningHistoryAction;
+use App\Actions\Payout\GetCounsellorPayoutOverviewAction;
+use App\DTOs\PaymentHistoryDTO;
 use App\Enums\CounsellorEarningStatusEnum;
 use App\Enums\CounsellorPayoutStatusEnum;
+use App\Enums\SuspensionScopeEnum;
 use App\Models\Administrator;
 use App\Models\Counsellor;
 use App\Models\CounsellorEarning;
@@ -12,11 +15,14 @@ use App\Models\Organization;
 use App\Models\OrganizationInvoice;
 use App\Models\OrganizationInvoiceLine;
 use App\Models\PlatformFeeWaiver;
+use App\Models\Report;
 use App\Models\Session;
+use App\Models\Suspension;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
 use Database\Seeders\CounsellorEarningHistoryDemoSeeder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 
@@ -90,10 +96,20 @@ function ceh_props(TestResponse $response): array
     return $response->viewData('page')['props'];
 }
 
-// The CSV's lines as arrays of cells.
+// An earning's label: its therapy by number and start date (PaymentSubjectLabel::forCounsellorEarning).
+function ceh_label(CounsellorEarning $earning): string
+{
+    $therapy = $earning->transaction->for;
+
+    return 'Therapy #'.$therapy->id.', started '.$therapy->created_at->format('j M Y');
+}
+
+// The CSV's lines (after the byte order mark it must start with) as arrays of cells.
 function ceh_csv(TestResponse $response): array
 {
-    $lines = array_filter(explode("\n", $response->streamedContent()), fn ($line) => $line !== '');
+    $content = $response->streamedContent();
+    expect(str_starts_with($content, ExportCounsellorEarningHistoryAction::BOM))->toBeTrue();
+    $lines = array_filter(explode("\n", substr($content, strlen(ExportCounsellorEarningHistoryAction::BOM))), fn ($line) => $line !== '');
 
     return array_values(array_map(fn ($line) => str_getcsv($line, escape: ''), $lines));
 }
@@ -194,7 +210,7 @@ test('each earning shows its date, a safe label, gross, fee, waived fee, net and
     $rows = collect(ceh_props($this->actingAs($counsellor->user)->get(ceh_url($counsellor)))['rows']['data'])->keyBy('id');
 
     expect($rows[$client->id])->toMatchArray([
-        'subjectLabel' => 'Therapy with Ama Counsellor', 'grossAmount' => 10000, 'feeAmount' => 1000, 'amount' => 9000,
+        'subjectLabel' => ceh_label($client), 'grossAmount' => 10000, 'feeAmount' => 1000, 'amount' => 9000,
         'commissionFree' => false, 'waivedFeeAmount' => 0, 'paidByOrganization' => false, 'currency' => 'GHS',
     ]);
     expect($rows[$client->id]['createdAt'])->not->toBeNull();
@@ -261,6 +277,8 @@ test('a payout expands to exactly the earnings it claims', function () {
 
     $response = $this->actingAs($counsellor->user)->getJson(ceh_url($counsellor, ['payoutId' => $payout->id], 'counsellor.payouts.earnings'))->assertOk();
 
+    expect($response->headers->get('Cache-Control'))->toContain('no-store')->toContain('private');
+
     expect(collect($response->json('data'))->pluck('id')->sort()->values()->all())->toBe(collect($mine)->pluck('id')->sort()->values()->all());
     expect($response->json('data.0.kind'))->toBe('earning');
     expect($response->json('meta.total'))->toBe(2);
@@ -308,6 +326,8 @@ test('without a payout destination, the available balance is one currency\'s, ne
 
     expect($overview['currency'])->toBe('USD');
     expect($overview['availableAmount'])->toBe(2000);
+    expect($overview['pendingEarnings'])->not->toBeEmpty();
+    expect(collect($overview['pendingEarnings'])->pluck('currency')->unique()->all())->toBe([$overview['currency']]);
     expect(collect($overview['pendingBalances'])->pluck('withdrawable')->unique()->all())->toBe([false]);
 });
 
@@ -349,9 +369,9 @@ test('a bad filter is refused and sends the visit back to the page without it', 
 test('the earnings CSV has exactly the fields the page shows, row for row', function () {
     $counsellor = ceh_counsellor();
     $organization = Organization::factory()->create(['is_consumer' => true, 'verified_at' => now()]);
-    ceh_earning($counsellor, ['created_at' => '2026-03-02 10:00:00', 'status' => CounsellorEarningStatusEnum::reversed->value]);
-    ceh_earning($counsellor, ['created_at' => '2026-03-03 10:00:00', 'gross_amount' => 12345, 'fee_amount' => 0, 'net_amount' => 12345, 'waived_fee_amount' => 1234, 'platform_fee_waiver_id' => PlatformFeeWaiver::factory()->ended()->create()->id]);
-    ceh_earning($counsellor, ['created_at' => '2026-03-04 10:00:00', 'currency' => 'USD'], transaction: ['organization_id' => $organization->id]);
+    $reversed = ceh_earning($counsellor, ['created_at' => '2026-03-02 10:00:00', 'status' => CounsellorEarningStatusEnum::reversed->value]);
+    $waived = ceh_earning($counsellor, ['created_at' => '2026-03-03 10:00:00', 'gross_amount' => 12345, 'fee_amount' => 0, 'net_amount' => 12345, 'waived_fee_amount' => 1234, 'platform_fee_waiver_id' => PlatformFeeWaiver::factory()->ended()->create()->id]);
+    $byOrganization = ceh_earning($counsellor, ['created_at' => '2026-03-04 10:00:00', 'currency' => 'USD'], transaction: ['organization_id' => $organization->id]);
     $this->actingAs($counsellor->user);
 
     $page = ceh_props($this->get(ceh_url($counsellor)));
@@ -364,9 +384,9 @@ test('the earnings CSV has exactly the fields the page shows, row for row', func
     expect($csv[0])->toBe(['Date', 'For', 'Paid by', 'Currency', 'Gross', 'Platform fee', 'Fee waived', 'Net', 'Status']);
     expect(count($csv) - 1)->toBe(count($page['rows']['data']));
     expect(array_slice($csv, 1))->toBe([
-        ['2026-03-04', 'Therapy with Ama Counsellor', 'Organisation', 'USD', '100.00', '10.00', '', '90.00', 'Pending'],
-        ['2026-03-03', 'Therapy with Ama Counsellor', 'Client', 'GHS', '123.45', '0.00', '12.34', '123.45', 'Pending'],
-        ['2026-03-02', 'Therapy with Ama Counsellor', 'Client', 'GHS', '100.00', '10.00', '', '90.00', 'Reversed'],
+        ['2026-03-04', ceh_label($byOrganization), 'Organisation', 'USD', '100.00', '10.00', '', '90.00', 'Pending'],
+        ['2026-03-03', ceh_label($waived), 'Client', 'GHS', '123.45', '0.00', '12.34', '123.45', 'Pending'],
+        ['2026-03-02', ceh_label($reversed), 'Client', 'GHS', '100.00', '10.00', '', '90.00', 'Reversed'],
     ]);
     foreach ($page['rows']['data'] as $index => $row) {
         expect($csv[$index + 1])->toBe(ExportCounsellorEarningHistoryAction::cells($row, 'earnings'));
@@ -425,6 +445,13 @@ test('a CSV cell a spreadsheet would run as a formula is written as text', funct
     }
     expect(ExportCounsellorEarningHistoryAction::safe('Therapy with =x'))->toBe('Therapy with =x');
     expect(ExportCounsellorEarningHistoryAction::safe('90.00'))->toBe('90.00');
+    // S2: hidden behind spaces, a line break, a byte order mark, or a full-width sign.
+    foreach ([' =1+1', "\n=1", "\u{FEFF}=1", "\u{FF1D}1+1", '  @x'] as $value) {
+        expect(ExportCounsellorEarningHistoryAction::safe($value))->toBe("'".$value);
+    }
+    // S3: amounts stay numbers -- a negative one isn't quoted into text.
+    $cells = ExportCounsellorEarningHistoryAction::cells(['createdAt' => now(), 'reference' => '-ref', 'currency' => 'GHS', 'amount' => -500, 'status' => 'FAILED', 'earningsCount' => 0], 'payouts');
+    expect($cells)->toBe([now()->utc()->toDateString(), "'-ref", 'GHS', '-5.00', 'Failed', '0']);
 });
 
 test('the CSV is rate limited', function () {
@@ -458,4 +485,85 @@ test('the demo seeder gives a counsellor earnings in every listed state, two cur
     expect($props['rows']['meta']['last_page'])->toBe(2);
     expect(collect($props['pendingBalances'])->pluck('currency')->all())->toBe(['GHS', 'USD']);
     expect(json_encode($props))->not->toContain(CounsellorEarningHistoryDemoSeeder::THERAPY_NAME)->not->toContain('earnings_history_demo_anon_client');
+});
+
+// --- review fixes ----------------------------------------------------------------------------------------------------
+
+test('the CSV walks the list by keyset: an earning added while it streams causes no duplicate and no gap', function () {
+    $counsellor = ceh_counsellor();
+    $therapy = ceh_therapy($counsellor);
+    for ($i = 0; $i < 60; $i++) {
+        // A distinct gross per row, to tell rows apart in the file.
+        ceh_earning($counsellor, ['gross_amount' => 10000 + $i, 'created_at' => now()->subHours(100 - $i)], $therapy);
+    }
+
+    $lines = [];
+    foreach (ExportCounsellorEarningHistoryAction::new()->execute(PaymentHistoryDTO::new()->fromArray(['user' => $counsellor->user, 'counsellor' => $counsellor])) as $cells) {
+        $lines[] = $cells;
+        // After the first 50-row chunk is written (header + 50), a newer earning arrives before the next chunk is read.
+        if (count($lines) === 51) {
+            ceh_earning($counsellor, ['gross_amount' => 99999, 'created_at' => now()], $therapy);
+        }
+    }
+
+    $grosses = array_column(array_slice($lines, 1), 4);
+    expect($grosses)->toHaveCount(60);
+    expect(array_unique($grosses))->toHaveCount(60);
+    expect($grosses)->not->toContain('999.99');
+    expect($grosses)->toBe(array_map(fn ($i) => number_format((10000 + $i) / 100, 2, '.', ''), range(59, 0)));
+});
+
+test('the CSV runs no COUNT query', function () {
+    $counsellor = ceh_counsellor();
+    ceh_earning($counsellor);
+    DB::enableQueryLog();
+
+    $this->actingAs($counsellor->user)->get(ceh_url($counsellor, [], 'counsellor.earnings.export'))->streamedContent();
+
+    expect(collect(DB::getQueryLog())->pluck('query')->filter(fn ($sql) => str_contains(strtolower($sql), 'count(*) as aggregate'))->all())->toBe([]);
+});
+
+test('an earning names its therapy by number and start date, a session by its date, never the client', function () {
+    $counsellor = ceh_counsellor();
+    $therapy = ceh_therapy($counsellor);
+    $session = Session::factory()->create(['name' => CEH_SESSION_NAME, 'for_type' => Therapy::class, 'for_id' => $therapy->id, 'start_time' => '2026-04-05 09:00:00']);
+    $sessionEarning = CounsellorEarning::factory()->create([
+        'counsellor_id' => $counsellor->id,
+        'transaction_id' => Transaction::factory()->create(['for_type' => Session::class, 'for_id' => $session->id, 'user_id' => $therapy->addedby_id])->id,
+    ]);
+    $therapyEarning = ceh_earning($counsellor, [], $therapy);
+
+    $rows = collect(ceh_props($this->actingAs($counsellor->user)->get(ceh_url($counsellor)))['rows']['data'])->keyBy('id');
+
+    expect($rows[$sessionEarning->id])->toMatchArray(['subjectType' => 'Session', 'subjectLabel' => 'Session on 5 Apr 2026']);
+    expect($rows[$therapyEarning->id])->toMatchArray(['subjectType' => 'Therapy', 'subjectLabel' => 'Therapy #'.$therapy->id.', started '.$therapy->created_at->format('j M Y')]);
+    expect(json_encode($rows))->not->toContain('Ama Counsellor')->not->toContain(CEH_SESSION_NAME)->not->toContain(CEH_THERAPY_NAME);
+});
+
+test('the dashboard\'s payout overview doesn\'t compute every currency\'s pending balance; the settings page does', function () {
+    $counsellor = ceh_counsellor();
+    ceh_earning($counsellor);
+
+    expect(GetCounsellorPayoutOverviewAction::new()->execute($counsellor))->not->toHaveKey('pendingBalances');
+    expect(GetCounsellorPayoutOverviewAction::new()->execute($counsellor, withPendingBalances: true))->toHaveKey('pendingBalances');
+});
+
+test('a counsellor whose counsellor role is suspended still sees and downloads their history; a suspended account does not', function () {
+    $counsellor = ceh_counsellor();
+    ceh_earning($counsellor);
+    $suspend = function (string $scope) use ($counsellor) {
+        $report = new Report(['description' => 'x', 'data' => []]);
+        $report->addedby()->associate(User::factory()->create());
+        $report->save();
+        Suspension::query()->forceCreate(['user_id' => $counsellor->user_id, 'report_id' => $report->id, 'scope' => $scope, 'starts_at' => now()->subMinute(), 'public_reason' => 'For the test.']);
+    };
+
+    $suspend(SuspensionScopeEnum::counsellor->value);
+    $this->actingAs($counsellor->user)->get(ceh_url($counsellor))->assertOk();
+    $this->actingAs($counsellor->user)->get(ceh_url($counsellor, [], 'counsellor.earnings.export'))->assertOk();
+
+    $suspend(SuspensionScopeEnum::account->value);
+    $fresh = User::query()->findOrFail($counsellor->user_id);
+    $this->actingAs($fresh)->get(ceh_url($counsellor))->assertRedirect(route('suspended.show'));
+    $this->actingAs($fresh)->get(ceh_url($counsellor, [], 'counsellor.earnings.export'))->assertRedirect(route('suspended.show'));
 });
