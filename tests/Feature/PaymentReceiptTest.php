@@ -77,7 +77,8 @@ function prcpt_html($test, User $viewer, Transaction $transaction): string
 }
 
 test('a guest is sent to sign in', function () {
-    $transaction = prcpt_pay(prcpt_client(), prcpt_therapy(prcpt_client()));
+    $client = prcpt_client();
+    $transaction = prcpt_pay($client, prcpt_therapy($client));
 
     $this->get(route('payments.receipt', $transaction->id))->assertRedirect(route('login'));
 });
@@ -170,7 +171,62 @@ test('a refund still in progress is listed, but not counted as refunded', functi
 
     $html = prcpt_html($this, $client, $transaction);
 
-    expect($html)->toContain('Refund in progress')->toContain('GHS 60.00')->not->toContain('Total refunded');
+    // The refund's own row (status, amount), not "Amount paid", which is GHS 60.00 too.
+    expect($html)->toMatch('#<th>Refund in progress</th><td>GHS 60\.00 \(#')->not->toContain('Total refunded');
+});
+
+test('only refunds that went through count: listed with their statuses, totalled, and what was kept', function () {
+    $client = prcpt_client();
+    $transaction = prcpt_pay($client, prcpt_therapy($client), ['amount' => 5000]);
+    foreach ([[RefundStatusEnum::success, 2000], [RefundStatusEnum::failed, 1000], [RefundStatusEnum::processing, 500]] as [$status, $amount]) {
+        Refund::factory()->create([
+            'transaction_id' => $transaction->id, 'requested_by_id' => $client->id, 'amount' => $amount, 'currency' => 'GHS',
+            'status' => $status->value,
+        ]);
+    }
+
+    $html = prcpt_html($this, $client, $transaction);
+
+    expect($html)->toMatch('#<th>Refunded</th><td>GHS 20\.00 \(#')
+        ->toMatch('#<th>Refund failed</th><td>GHS 10\.00 \(#')
+        ->toMatch('#<th>Refund in progress</th><td>GHS 5\.00 \(#')
+        ->toMatch('#<th>Total refunded</th><td>GHS 20\.00</td>#')
+        ->toMatch('#<th>Amount paid after refunds</th><td class="amount">GHS 30\.00</td>#');
+});
+
+test('what was kept never goes below zero, even if refunds add up to more than the payment', function () {
+    $client = prcpt_client();
+    $transaction = prcpt_pay($client, prcpt_therapy($client), ['amount' => 5000]);
+    foreach ([4000, 3000] as $amount) {
+        Refund::factory()->create([
+            'transaction_id' => $transaction->id, 'requested_by_id' => $client->id, 'amount' => $amount, 'currency' => 'GHS',
+            'status' => RefundStatusEnum::success->value,
+        ]);
+    }
+
+    $html = prcpt_html($this, $client, $transaction);
+
+    expect($html)->toMatch('#<th>Total refunded</th><td>GHS 70\.00</td>#')
+        ->toMatch('#<th>Amount paid after refunds</th><td class="amount">GHS 0\.00</td>#');
+});
+
+test('a refund that went through is dated when it completed, any other when it was approved', function () {
+    $client = prcpt_client();
+    $transaction = prcpt_pay($client, prcpt_therapy($client), ['amount' => 5000]);
+    $done = Refund::factory()->create([
+        'transaction_id' => $transaction->id, 'requested_by_id' => $client->id, 'amount' => 1000, 'currency' => 'GHS',
+        'status' => RefundStatusEnum::success->value,
+    ]);
+    $done->forceFill(['created_at' => '2026-10-01 09:00:00', 'updated_at' => '2026-10-06 09:00:00'])->saveQuietly();
+    $pending = Refund::factory()->create([
+        'transaction_id' => $transaction->id, 'requested_by_id' => $client->id, 'amount' => 500, 'currency' => 'GHS',
+        'status' => RefundStatusEnum::pending->value,
+    ]);
+    $pending->forceFill(['created_at' => '2026-10-02 09:00:00', 'updated_at' => '2026-10-09 09:00:00'])->saveQuietly();
+
+    $html = prcpt_html($this, $client, $transaction);
+
+    expect($html)->toContain('GHS 10.00 (6 October 2026)')->toContain('GHS 5.00 (2 October 2026)');
 });
 
 test('a payment that did not succeed has no receipt', function (TransactionStatusEnum $status) {
@@ -242,6 +298,18 @@ test('"Your payments" marks which rows have a receipt', function () {
             ->where('payments.data.1.receiptAvailable', false)
             ->where('payments.data.2.id', $paid->id)
             ->where('payments.data.2.receiptAvailable', true));
+});
+
+test('only "Your payments" says which rows have a receipt -- not a guardian\'s view of a ward', function () {
+    $ward = User::factory()->create(['dob' => now()->subYears(15)->toDateString()]);
+    prcpt_pay($ward, prcpt_therapy($ward));
+    $guardian = User::factory()->adult()->create();
+    Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $ward->id]);
+
+    $this->actingAs($guardian)->get(route('guardian.wards.payments', $ward->id))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->has('payments.data', 1)
+            ->missing('payments.data.0.receiptAvailable'));
 });
 
 test('the receipt template escapes what it is given', function () {

@@ -18269,8 +18269,11 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Rate limit 10 a minute per person**, and misses count, so the limit slows id probing too. Not behind the password
   check the journal export uses: a receipt holds only what the list page already shows.
 - **Receipt values.** Date paid is the transaction's `created_at` (what the list shows). Refunds are all listed with
-  their status; only `SUCCESS` refunds in the payment's currency count towards "Total refunded" and "Amount paid after
-  refunds". Amounts are formatted as `GHS 123.45`, like the refund and payout emails.
+  their status; only `SUCCESS` ones count towards "Total refunded" and "Amount paid after refunds" (never below zero).
+  No currency filter: a refund is always raised in its payment's currency (`RespondToRefundRequestAction`), so the
+  listed rows and the total can't disagree. A refund that went through is dated by `updated_at` (when it completed),
+  any other by `created_at` (when it was approved). Amounts are formatted as `GHS 123.45`, like the refund and payout
+  emails. Dates use `translatedFormat`, and the PDF's `<html lang>` follows the app locale.
 - **PDF wording is in `lang/en/payments.php` (`receipt.pdf.*`)**, not raw English in the Blade as the journal PDF has.
   The file is bundled to the browser too; the lines are short, and a separate server-only group would have meant changing
   the vite lang loader and its tests.
@@ -18278,3 +18281,22 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   session, group, failed, abandoned, pending, organisation-paid, a guardian's ward).
 - **Tests read the HTML, not the PDF.** dompdf compresses its streams, so the text checks capture the view data of the
   real request (a view composer) and render it, as the journal export tests render the template.
+- **Review fixes (same day).**
+  - **One subject resolver:** `ResolveTransactionSubjectAction::forTransaction()`, used by both the receipt and
+    `PaymentHistoryRowResource::subjectOf()`.
+  - **The eligibility rule is on the model:** `Transaction::hasClientReceipt()`. `Transaction::CLIENT_SUBJECT_TYPES` is
+    shared with `GetUserTransactionHistoryAction::SUBJECT_TYPES`.
+  - **`receiptAvailable` is sent only on "Your payments"** (`PaymentHistoryRowResource::ownPayments()`, from
+    `PaymentHistoryController::index`). The guardian's ward view and the organisation ledger never carry it.
+  - **The link has no `download` attribute,** so a 404 or 429 shows as a real error page. `Content-Disposition:
+    attachment` still makes the browser download the PDF.
+  - **Each download logs an audit line** (`Payment receipt downloaded`, with the user and transaction ids only), as the
+    journal export does.
+  - **"Issued on" appears once,** in the footer. The anonymous label "Therapy" is now `payments.receipt.pdf.anonymous_therapy`.
+- **Follow-ups (not done here).**
+  - Five copies of `currency.' '.number_format(minor / 100, 2)`: the three refund/payout notifications, the
+    refund-requested email and this receipt. Fold them into one `App\Support\Money::format()` as a chore.
+  - `PaymentSubjectLabel`'s other labels ("Therapy with ...", "Group therapy (started ...)", "Session on ...",
+    "Group session", "Therapy") are still hardcoded English, as before this ticket. Move them to lang lines.
+  - Whether a non-anonymous therapy's receipt names the counsellor is unchanged ("Therapy with {counsellor}") and
+    still waits on a product decision.

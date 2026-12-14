@@ -30,7 +30,7 @@ class PaymentSubjectLabel
     // printed, forwarded or filed, and the counsellor's name would say who the holder saw. Otherwise as forSubject().
     public static function forReceipt(Therapy|GroupTherapy|null $subject): ?string
     {
-        return $subject instanceof Therapy && $subject->anonymous ? 'Therapy' : self::forSubject($subject);
+        return $subject instanceof Therapy && $subject->anonymous ? __('payments.receipt.pdf.anonymous_therapy') : self::forSubject($subject);
     }
 
     // A retainer invoice line's session (OrganizationInvoiceLineResource): its kind and start date only.

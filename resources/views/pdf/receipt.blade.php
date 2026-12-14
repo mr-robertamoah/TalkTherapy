@@ -3,7 +3,7 @@
      shows a therapy's or session's own name: "Paid for" is a PaymentSubjectLabel, which for an anonymous therapy names
      no one. The only person named is the holder. A receipt, not a tax invoice -- it says so twice. --}}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
     <meta charset="utf-8">
     <title>{{ __('payments.receipt.pdf.title') }}</title>
@@ -28,6 +28,7 @@
     <h1>{{ __('payments.receipt.pdf.title') }}</h1>
     <p class="notice">{{ __('payments.receipt.pdf.not_invoice') }}</p>
 
+    {{-- The issue date is in the footer, on every page. --}}
     <table>
         <tr><th>{{ __('payments.receipt.pdf.issued_to') }}</th><td>{{ $holder }}</td></tr>
         <tr><th>{{ __('payments.receipt.pdf.reference') }}</th><td class="ref">{{ $reference }}</td></tr>
@@ -36,13 +37,13 @@
         <tr><th>{{ __('payments.receipt.pdf.amount') }}</th><td class="amount">{{ $amount }}</td></tr>
         <tr><th>{{ __('payments.receipt.pdf.currency') }}</th><td>{{ $currency }}</td></tr>
         <tr><th>{{ __('payments.receipt.pdf.status') }}</th><td>{{ __('payments.status.SUCCESS') }}</td></tr>
-        <tr><th>{{ __('payments.receipt.pdf.issued_on') }}</th><td>{{ $issuedOn }}</td></tr>
     </table>
 
     @if (count($refunds))
         <h2>{{ __('payments.receipt.pdf.refunds') }}</h2>
         <table>
             @foreach ($refunds as $refund)
+                {{-- Dated when it completed if it went through, otherwise when it was approved. --}}
                 <tr><th>{{ $refund['status'] }}</th><td>{{ $refund['amount'] }}@if ($refund['on']) ({{ $refund['on'] }})@endif</td></tr>
             @endforeach
             @if ($refunded)

@@ -69,7 +69,6 @@ return [
             'title' => 'Payment receipt',
             'not_invoice' => 'This is a receipt confirming a payment made on TalkTherapy. It is not a tax invoice.',
             'issued_to' => 'Issued to',
-            'issued_on' => 'Issued on',
             'reference' => 'Reference',
             'paid_on' => 'Date paid',
             'paid_for' => 'Paid for',
@@ -80,6 +79,8 @@ return [
             'refunded_total' => 'Total refunded',
             'net' => 'Amount paid after refunds',
             'unknown_subject' => 'A payment on TalkTherapy',
+            // An anonymous therapy's "Paid for": it names no one (PaymentSubjectLabel::forReceipt()).
+            'anonymous_therapy' => 'Therapy',
             'footer' => 'TalkTherapy payment receipt, issued on :date. Not a tax invoice.',
         ],
     ],

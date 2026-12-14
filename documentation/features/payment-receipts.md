@@ -9,12 +9,12 @@ card of "Your payments" (`/payments`, SCRUM-530). It builds on the shared paymen
 | Piece | Where | What it does |
 | --- | --- | --- |
 | Route | `routes/web.php` | `payments.receipt`, `GET /payments/{transaction}/receipt`. Needs sign-in, answers GET only, the id must be digits (up to 18), throttled at **10 a minute** per person. Misses count too, so probing ids is slowed as much as downloading. |
-| `PaymentReceiptController` | `app/Http/Controllers/` | Renders the PDF in memory with dompdf and sends it as `talktherapy-receipt-{reference}.pdf`, `Cache-Control: no-store, private`. Never stored or emailed. Same locked-down dompdf as the journal export (`config/dompdf.php`: no network, no scripts, no PHP, chrooted to `resources/views/pdf`). |
-| `GetPaymentReceiptAction` | `app/Actions/PaymentHistory/` | Looks the payment up **scoped to the signed-in person's own `user_id`**, checks it has a receipt (`isEligible()`), loads its subject with `LoadTransactionSubjectsAction` and returns the receipt's values, or null. Null becomes a 404. |
-| `isEligible()` | same | The one rule: status `SUCCESS`, `organization_id` null (paid by the person themselves), and for a Therapy, Session or GroupTherapy. |
+| `PaymentReceiptController` | `app/Http/Controllers/` | Logs `Payment receipt downloaded` (user and transaction ids only), renders the PDF in memory with dompdf and sends it as `talktherapy-receipt-{reference}.pdf`, `Cache-Control: no-store, private`. Never stored or emailed. Same locked-down dompdf as the journal export (`config/dompdf.php`: no network, no scripts, no PHP, chrooted to `resources/views/pdf`). |
+| `GetPaymentReceiptAction` | `app/Actions/PaymentHistory/` | Looks the payment up **scoped to the signed-in person's own `user_id`**, checks it has a receipt (`Transaction::hasClientReceipt()`), loads its subject with `LoadTransactionSubjectsAction` and returns the receipt's values, or null. Null becomes a 404. |
+| `Transaction::hasClientReceipt()` | `app/Models/Transaction.php` | The one rule: status `SUCCESS`, `organization_id` null (paid by the person themselves), and for a Therapy, Session or GroupTherapy. |
 | `PaymentSubjectLabel::forReceipt()` | `app/Support/` | The shared safe label, except that an **anonymous** therapy reads just "Therapy" (no counsellor named). Never a therapy's or session's own `name`. |
-| `receiptAvailable` | `PaymentHistoryRowResource` | Each payment row says whether it has a receipt (`isEligible()`). |
-| Template | `resources/views/pdf/receipt.blade.php` | Title "Payment receipt", the not-a-tax-invoice notice, issued to (the holder), reference, date paid, paid for (the safe label), amount, currency, status, issued on, and any refunds. Every value is escaped. |
+| `receiptAvailable` | `PaymentHistoryRowResource::ownPayments()` | On "Your payments" only, each payment row says whether it has a receipt. The guardian's ward view and the organisation ledger don't carry the key. |
+| Template | `resources/views/pdf/receipt.blade.php` | Title "Payment receipt", the not-a-tax-invoice notice, issued to (the holder), reference, date paid, paid for (the safe label), amount, currency, status and any refunds. The footer has the issue date. Every value is escaped. |
 | Link | `PaymentHistoryList.vue`, `Support/paymentHistory.js` | A "Download receipt" link on the card, only in the `own` mode (never on the guardian's view of a ward) and only when `receiptAvailable`. |
 | Strings | `lang/en/payments.php`, `receipt.*` | The link and every line of the PDF. |
 
@@ -25,8 +25,9 @@ card of "Your payments" (`/payments`, SCRUM-530). It builds on the shared paymen
 - What it was for: "Therapy with {counsellor}", "Group therapy (started {date})", or just "Therapy" for an anonymous
   therapy. A session payment is labelled by its therapy.
 - The amount and currency, and the status "Paid".
-- Each refund with its status ("Refunded", "Refund in progress", ...), amount and date. Where a refund has gone through,
-  also "Total refunded" and "Amount paid after refunds".
+- Each refund with its status ("Refunded", "Refund in progress", ...), amount and date: when it completed if it
+  went through, otherwise when it was approved. Where a refund has gone through,
+  also "Total refunded" and "Amount paid after refunds" (only refunds that went through count; never below zero).
 - "This is a receipt confirming a payment made on TalkTherapy. It is not a tax invoice." at the top, and "Not a tax
   invoice." in the footer.
 
@@ -86,7 +87,8 @@ Existing seeded accounts from `PaymentHistoryDemoSeeder` (no new seed data; see 
 the receipt's contents (reference, date, amount, currency, label, holder, the not-a-tax-invoice wording, no therapy
 name); session and group receipts carrying no session, therapy or group name; an anonymous therapy's receipt (therapy
 and session payments) naming no one but the holder; a refunded receipt with totals and no refund reason; a refund in
-progress listed but not counted; failed, pending and abandoned payments, organisation-paid payments and organisation
+progress listed but not counted; refund arithmetic (paid 50, refunded 20, failed 10, in progress 5 gives total 20,
+kept 30) and the zero clamp; refund dates; `receiptAvailable` absent on the guardian's view and the org ledger; failed, pending and abandoned payments, organisation-paid payments and organisation
 charges all 404; another client, a guardian, the counsellor and a super admin all 404, as does a missing or non-numeric
 id; the rate limit; `receiptAvailable` on "Your payments"; and the template escaping its values. The PDF's text is checked
 on the HTML dompdf is given, captured from the real request (dompdf compresses its streams).

@@ -19,7 +19,7 @@ class PaymentHistoryController extends Controller
 {
     public function index(ShowPaymentHistoryRequest $request): Response
     {
-        return Inertia::render('Payments/Index', $this->props($request, $request->user()));
+        return Inertia::render('Payments/Index', $this->props($request, $request->user(), own: true));
     }
 
     // A ward that doesn't exist, isn't theirs, is an adult now, or whose guardianship no longer counts (and the viewer's
@@ -43,7 +43,7 @@ class PaymentHistoryController extends Controller
         ]);
     }
 
-    private function props(ShowPaymentHistoryRequest $request, User $subject): array
+    private function props(ShowPaymentHistoryRequest $request, User $subject, bool $own = false): array
     {
         $filters = $request->filters();
         $paginator = GetUserTransactionHistoryAction::new()->execute(PaymentHistoryDTO::new()->fromArray([
@@ -54,7 +54,8 @@ class PaymentHistoryController extends Controller
         ]))->appends($filters);
 
         return [
-            'payments' => PaymentHistoryRowResource::collection($paginator),
+            // SCRUM-531: only the person's own page says which payments have a receipt.
+            'payments' => $own ? PaymentHistoryRowResource::ownPayments($paginator) : PaymentHistoryRowResource::collection($paginator),
             'filters' => (object) $filters,
             'statuses' => TransactionStatusEnum::values(),
         ];
