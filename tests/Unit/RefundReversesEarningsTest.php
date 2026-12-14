@@ -1,24 +1,37 @@
 <?php
 
+use App\Actions\Payout\GetCounsellorPayoutOverviewAction;
 use App\Actions\Payout\RecordCounsellorPayoutStatusAction;
+use App\Actions\Payout\ResumeHeldPayoutsAction;
+use App\Actions\Payout\TriggerCounsellorPayoutAction;
+use App\Actions\Transaction\ReconcileRefundedTransactionEarningsAction;
 use App\Actions\Transaction\RecordRefundStatusAction;
+use App\DTOs\TriggerPayoutDTO;
 use App\Enums\CounsellorEarningStatusEnum;
 use App\Enums\CounsellorEarningStatusSourceEnum;
 use App\Enums\CounsellorPayoutStatusEnum;
 use App\Enums\CounsellorPayoutStatusSourceEnum;
 use App\Enums\RefundStatusEnum;
 use App\Enums\RefundStatusSourceEnum;
+use App\Enums\SuspensionScopeEnum;
 use App\Enums\TransactionStatusEnum;
+use App\Jobs\ProcessCounsellorPayoutJob;
 use App\Models\Administrator;
 use App\Models\Counsellor;
 use App\Models\CounsellorEarning;
 use App\Models\CounsellorPayout;
+use App\Models\CounsellorPayoutAccount;
 use App\Models\GroupTherapy;
 use App\Models\Refund;
+use App\Models\Report;
+use App\Models\Suspension;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Notifications\PayoutFailedNotification;
 use App\Notifications\RefundedEarningNeedsManualReviewNotification;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 
 // Bugfix (2026-12-14): a client's own (not org-financed) refunded payment used to leave its
@@ -65,6 +78,7 @@ beforeEach(function () {
 });
 
 test('a successful refund of a client-paid transaction reverses its pending earning, with history', function () {
+    $admin = User::factory()->has(Administrator::factory())->create();
     $earning = rreClientPaidEarning();
 
     rreRecordRefund(rreRefund($earning->transaction), RefundStatusEnum::success->value);
@@ -73,26 +87,47 @@ test('a successful refund of a client-paid transaction reverses its pending earn
     $history = $earning->statusHistories()->sole();
     expect($history->status)->toBe(CounsellorEarningStatusEnum::reversed->value)
         ->and($history->source)->toBe(CounsellorEarningStatusSourceEnum::refundReconciliation->value);
-    Notification::assertNotSentTo(User::query()->get(), RefundedEarningNeedsManualReviewNotification::class);
+    Notification::assertNotSentTo($admin, RefundedEarningNeedsManualReviewNotification::class);
 });
 
-test('a processing or paid-out earning is left alone, flagged, and platform admins are told', function (string $earningStatus) {
+test('a processing or paid-out earning is left alone, flagged in its history, and platform admins are told', function (string $earningStatus, bool $mentionsAutoReversal) {
     $admin = User::factory()->has(Administrator::factory())->create();
-    $earning = rreClientPaidEarning($earningStatus);
+    $counsellor = Counsellor::factory()->create(['user_id' => User::factory(), 'name' => 'Dr. Ama Mensah']);
+    $payout = CounsellorPayout::factory()->create(['counsellor_id' => $counsellor->id, 'reference' => 'payout_rre_flag']);
+    $earning = rreClientPaidEarning($earningStatus, $payout);
 
     rreRecordRefund(rreRefund($earning->transaction), RefundStatusEnum::success->value);
 
-    expect($earning->fresh()->status)->toBe($earningStatus)
-        ->and($earning->statusHistories()->count())->toBe(0);
-    Notification::assertSentTo($admin, RefundedEarningNeedsManualReviewNotification::class, function ($notification) use ($admin, $earning) {
-        $data = $notification->toArray($admin);
+    expect($earning->fresh()->status)->toBe($earningStatus);
+    $flag = $earning->statusHistories()->sole();
+    expect($flag->status)->toBe($earningStatus)
+        ->and($flag->source)->toBe(CounsellorEarningStatusSourceEnum::refundReconciliation->value)
+        ->and($flag->message)->toBe("Flagged for manual review -- transaction {$earning->transaction->reference} refunded after payout claim.");
 
-        return $data['transactionId'] === $earning->transaction_id && $data['counsellorEarningIds'] === [$earning->id];
+    Notification::assertSentTo($admin, RefundedEarningNeedsManualReviewNotification::class, function ($notification) use ($admin, $earning, $mentionsAutoReversal) {
+        $mail = implode(' ', $notification->toMail($admin)->introLines);
+
+        return $notification->toArray($admin) === ['transactionId' => $earning->transaction_id, 'counsellorEarningIds' => [$earning->id]]
+            && str_contains($mail, 'payout_rre_flag')
+            && str_contains($mail, 'Dr. Ama Mensah')
+            && str_contains($mail, 'If a payout in progress fails') === $mentionsAutoReversal;
     });
 })->with([
-    'processing' => CounsellorEarningStatusEnum::processing->value,
-    'paid out' => CounsellorEarningStatusEnum::paidOut->value,
+    'processing' => [CounsellorEarningStatusEnum::processing->value, true],
+    'paid out' => [CounsellorEarningStatusEnum::paidOut->value, false],
 ]);
+
+test('reconciling the same refund again neither flags nor notifies twice', function () {
+    $admin = User::factory()->has(Administrator::factory())->create();
+    $earning = rreClientPaidEarning(CounsellorEarningStatusEnum::paidOut->value);
+
+    ReconcileRefundedTransactionEarningsAction::new()->execute($earning->transaction);
+    $needsReview = ReconcileRefundedTransactionEarningsAction::new()->execute($earning->transaction);
+
+    expect($needsReview)->toBeTrue()
+        ->and($earning->statusHistories()->count())->toBe(1);
+    Notification::assertSentToTimes($admin, RefundedEarningNeedsManualReviewNotification::class, 1);
+});
 
 test('a failed or still-processing refund changes no earning', function (string $refundStatus) {
     $earning = rreClientPaidEarning();
@@ -148,7 +183,10 @@ test('a failed payout reverses an earning whose transaction was refunded, and re
     rreRecordPayout($payout, CounsellorPayoutStatusEnum::failed->value);
 
     expect($refunded->fresh()->status)->toBe(CounsellorEarningStatusEnum::reversed->value)
-        ->and($refunded->statusHistories()->sole()->source)->toBe(CounsellorEarningStatusSourceEnum::refundReconciliation->value)
+        ->and($refunded->statusHistories()->latest('id')->first()->only('status', 'source'))->toBe([
+            'status' => CounsellorEarningStatusEnum::reversed->value,
+            'source' => CounsellorEarningStatusSourceEnum::refundReconciliation->value,
+        ])
         ->and($kept->fresh()->status)->toBe(CounsellorEarningStatusEnum::pending->value)
         ->and($kept->statusHistories()->count())->toBe(0);
 });
@@ -164,7 +202,7 @@ test('a failed payout does not reverse an earning whose refund did not succeed',
     expect($earning->fresh()->status)->toBe(CounsellorEarningStatusEnum::pending->value);
 });
 
-test('a payout outcome never overwrites a reversed earning that still points at it', function (string $payoutStatus) {
+test('a payout outcome never overwrites a reversed earning that still points at it', function (string $payoutStatus, string $claimedBecomes) {
     $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
     $payout = CounsellorPayout::factory()->create(['counsellor_id' => $counsellor->id]);
     $reversed = rreClientPaidEarning(CounsellorEarningStatusEnum::reversed->value, $payout);
@@ -173,8 +211,184 @@ test('a payout outcome never overwrites a reversed earning that still points at 
     rreRecordPayout($payout, $payoutStatus);
 
     expect($reversed->fresh()->status)->toBe(CounsellorEarningStatusEnum::reversed->value)
-        ->and($claimed->fresh()->status)->not->toBe(CounsellorEarningStatusEnum::processing->value);
+        ->and($claimed->fresh()->status)->toBe($claimedBecomes);
 })->with([
-    'succeeded' => CounsellorPayoutStatusEnum::succeeded->value,
-    'failed' => CounsellorPayoutStatusEnum::failed->value,
+    'succeeded' => [CounsellorPayoutStatusEnum::succeeded->value, CounsellorEarningStatusEnum::paidOut->value],
+    'failed' => [CounsellorPayoutStatusEnum::failed->value, CounsellorEarningStatusEnum::pending->value],
 ]);
+
+test('a flagged processing earning whose payout then succeeds is paid out, and keeps its flag', function () {
+    $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
+    $payout = CounsellorPayout::factory()->create(['counsellor_id' => $counsellor->id]);
+    $earning = rreClientPaidEarning(CounsellorEarningStatusEnum::processing->value, $payout);
+    rreRecordRefund(rreRefund($earning->transaction), RefundStatusEnum::success->value);
+
+    rreRecordPayout($payout, CounsellorPayoutStatusEnum::succeeded->value);
+
+    expect($earning->fresh()->status)->toBe(CounsellorEarningStatusEnum::paidOut->value);
+    $flag = $earning->statusHistories()->sole();
+    expect($flag->source)->toBe(CounsellorEarningStatusSourceEnum::refundReconciliation->value)
+        ->and($flag->message)->toStartWith('Flagged for manual review');
+});
+
+test('a failed payout that reverses refunded earnings says so to the counsellor and the admins', function () {
+    $admin = User::factory()->has(Administrator::factory())->create();
+    $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
+    $payout = CounsellorPayout::factory()->create(['counsellor_id' => $counsellor->id, 'amount' => 30000, 'currency' => 'GHS']);
+    $refunded = rreClientPaidEarning(CounsellorEarningStatusEnum::processing->value, $payout);
+    $refunded->update(['net_amount' => 10000]);
+    rreClientPaidEarning(CounsellorEarningStatusEnum::processing->value, $payout)->update(['net_amount' => 20000]);
+    rreRefund($refunded->transaction, RefundStatusEnum::success->value);
+
+    rreRecordPayout($payout, CounsellorPayoutStatusEnum::failed->value);
+
+    foreach ([$counsellor, $admin] as $recipient) {
+        Notification::assertSentTo($recipient, PayoutFailedNotification::class, function ($notification) use ($recipient) {
+            $mail = implode(' ', $notification->toMail($recipient)->introLines);
+
+            return str_contains($mail, 'GHS 100.00 of it came from payments that were refunded')
+                && str_contains($mail, 'a new payout can be requested');
+        });
+    }
+});
+
+// Security review: the duplicate/terminal checks now run on the locked, re-read row -- a stale
+// in-memory copy can't move a payout out of a terminal status.
+test('a stale copy of a failed payout can not then record it as succeeded', function () {
+    $admin = User::factory()->has(Administrator::factory())->create();
+    $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
+    $payout = CounsellorPayout::factory()->create(['counsellor_id' => $counsellor->id]);
+    $earning = rreClientPaidEarning(CounsellorEarningStatusEnum::processing->value, $payout);
+    $stale = CounsellorPayout::find($payout->id);
+
+    rreRecordPayout($payout, CounsellorPayoutStatusEnum::failed->value);
+    rreRecordPayout($stale, CounsellorPayoutStatusEnum::succeeded->value);
+
+    expect($payout->fresh()->status)->toBe(CounsellorPayoutStatusEnum::failed->value)
+        ->and($earning->fresh()->status)->toBe(CounsellorEarningStatusEnum::pending->value)
+        ->and($payout->statusHistories()->count())->toBe(1);
+    Notification::assertSentToTimes($admin, PayoutFailedNotification::class, 1);
+});
+
+test('a stale copy of a succeeded payout can not then fail it, putting paid earnings back in the balance', function () {
+    $admin = User::factory()->has(Administrator::factory())->create();
+    $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
+    $payout = CounsellorPayout::factory()->create(['counsellor_id' => $counsellor->id]);
+    $earning = rreClientPaidEarning(CounsellorEarningStatusEnum::processing->value, $payout);
+    $stale = CounsellorPayout::find($payout->id);
+
+    rreRecordPayout($payout, CounsellorPayoutStatusEnum::succeeded->value);
+    rreRecordPayout($stale, CounsellorPayoutStatusEnum::failed->value);
+
+    expect($payout->fresh()->status)->toBe(CounsellorPayoutStatusEnum::succeeded->value)
+        ->and($earning->fresh()->status)->toBe(CounsellorEarningStatusEnum::paidOut->value);
+    Notification::assertNotSentTo($admin, PayoutFailedNotification::class);
+});
+
+// Security review: a payout's amount is fixed when it claims its earnings, so one still queued (or
+// held) when a payment behind it is refunded must not be sent.
+test('a queued payout that includes a refunded earning is not sent: it fails, the refunded part is reversed', function () {
+    Http::fake();
+    $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
+    CounsellorPayoutAccount::factory()->create(['counsellor_id' => $counsellor->id, 'recipient_code' => 'RCP_rre']);
+    $payout = CounsellorPayout::factory()->create(['counsellor_id' => $counsellor->id]);
+    $refunded = rreClientPaidEarning(CounsellorEarningStatusEnum::processing->value, $payout);
+    $kept = rreClientPaidEarning(CounsellorEarningStatusEnum::processing->value, $payout);
+    rreRecordRefund(rreRefund($refunded->transaction), RefundStatusEnum::success->value);
+
+    ProcessCounsellorPayoutJob::dispatchSync($payout->id);
+
+    Http::assertNothingSent();
+    expect($payout->fresh()->status)->toBe(CounsellorPayoutStatusEnum::failed->value)
+        ->and($payout->statusHistories()->latest('id')->first()->message)->toBe(ProcessCounsellorPayoutJob::NOT_SENT_REFUNDED)
+        ->and($refunded->fresh()->status)->toBe(CounsellorEarningStatusEnum::reversed->value)
+        ->and($kept->fresh()->status)->toBe(CounsellorEarningStatusEnum::pending->value);
+});
+
+test('a queued payout whose refund is still in progress is not sent either; that earning stays unclaimable', function () {
+    Http::fake();
+    $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
+    CounsellorPayoutAccount::factory()->create(['counsellor_id' => $counsellor->id, 'recipient_code' => 'RCP_rre']);
+    $payout = CounsellorPayout::factory()->create(['counsellor_id' => $counsellor->id]);
+    $earning = rreClientPaidEarning(CounsellorEarningStatusEnum::processing->value, $payout);
+    rreRefund($earning->transaction, RefundStatusEnum::processing->value);
+
+    ProcessCounsellorPayoutJob::dispatchSync($payout->id);
+
+    Http::assertNothingSent();
+    expect($payout->fresh()->status)->toBe(CounsellorPayoutStatusEnum::failed->value)
+        ->and($earning->fresh()->status)->toBe(CounsellorEarningStatusEnum::pending->value)
+        ->and(CounsellorEarning::query()->whereKey($earning->id)->whereNotBeingRefunded()->exists())->toBeFalse();
+});
+
+test('a payout held through a suspension and resumed after a refund is not sent with the refunded money', function () {
+    Http::fake();
+    $counsellorUser = User::factory()->create();
+    $counsellor = Counsellor::factory()->create(['user_id' => $counsellorUser->id]);
+    CounsellorPayoutAccount::factory()->create(['counsellor_id' => $counsellor->id, 'recipient_code' => 'RCP_rre']);
+    $payout = CounsellorPayout::factory()->create(['counsellor_id' => $counsellor->id]);
+    $earning = rreClientPaidEarning(CounsellorEarningStatusEnum::processing->value, $payout);
+    $suspension = rreSuspend($counsellorUser);
+
+    ProcessCounsellorPayoutJob::dispatchSync($payout->id);
+    expect($payout->fresh()->status)->toBe(CounsellorPayoutStatusEnum::pending->value);
+
+    rreRecordRefund(rreRefund($earning->transaction), RefundStatusEnum::success->value);
+    $suspension->update(['lifted_at' => now()]);
+    ResumeHeldPayoutsAction::new()->execute($counsellorUser);
+
+    Http::assertNothingSent();
+    expect($payout->fresh()->status)->toBe(CounsellorPayoutStatusEnum::failed->value)
+        ->and($earning->fresh()->status)->toBe(CounsellorEarningStatusEnum::reversed->value);
+});
+
+test('a payout claims, and the balance shows, no earning whose refund is in progress or done -- a failed refund releases it', function () {
+    Bus::fake();
+    config(['settings.minimum_payout_amount.GHS' => 100]);
+    $counsellorUser = User::factory()->create();
+    $counsellor = Counsellor::factory()->create(['user_id' => $counsellorUser->id]);
+    CounsellorPayoutAccount::factory()->create(['counsellor_id' => $counsellor->id, 'currency' => 'GHS']);
+    $free = rreEarningFor($counsellor, 1000);
+    $refunding = rreEarningFor($counsellor, 2000);
+    $refund = rreRefund($refunding->transaction, RefundStatusEnum::processing->value);
+    $released = rreEarningFor($counsellor, 4000);
+    rreRefund($released->transaction, RefundStatusEnum::failed->value);
+
+    expect(GetCounsellorPayoutOverviewAction::new()->execute($counsellor)['availableAmount'])->toBe(5000);
+
+    $payout = TriggerCounsellorPayoutAction::new()->execute(TriggerPayoutDTO::new()->fromArray(['user' => $counsellorUser]));
+
+    expect($payout->amount)->toBe(5000)
+        ->and($free->fresh()->status)->toBe(CounsellorEarningStatusEnum::processing->value)
+        ->and($released->fresh()->status)->toBe(CounsellorEarningStatusEnum::processing->value)
+        ->and($refunding->fresh()->status)->toBe(CounsellorEarningStatusEnum::pending->value);
+
+    // The refund fails at Paystack: the earning is withdrawable again.
+    rreRecordRefund($refund, RefundStatusEnum::failed->value);
+    expect(GetCounsellorPayoutOverviewAction::new()->execute($counsellor)['availableAmount'])->toBe(2000);
+});
+
+function rreEarningFor(Counsellor $counsellor, int $netAmount): CounsellorEarning
+{
+    $earning = rreClientPaidEarning();
+    $earning->update(['counsellor_id' => $counsellor->id, 'net_amount' => $netAmount, 'currency' => 'GHS']);
+
+    return $earning;
+}
+
+function rreSuspend(User $user): Suspension
+{
+    $client = User::factory()->create();
+    $report = new Report(['description' => 'Seeded for the test.']);
+    $report->addedby()->associate($client);
+    $report->reportable()->associate($user);
+    $report->save();
+
+    return Suspension::create([
+        'user_id' => $user->id,
+        'report_id' => $report->id,
+        'scope' => SuspensionScopeEnum::counsellor->value,
+        'starts_at' => now()->subMinute(),
+        'public_reason' => 'Seeded for the test.',
+    ]);
+}

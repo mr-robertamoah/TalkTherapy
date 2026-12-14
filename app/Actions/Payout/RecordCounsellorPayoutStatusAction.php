@@ -30,29 +30,40 @@ class RecordCounsellorPayoutStatusAction extends Action
 
     public function execute(CounsellorPayout $payout, string $status, string $source, ?string $message = null): CounsellorPayout
     {
-        if ($payout->status === $status) {
-            return $payout;
-        }
+        $recorded = false;
+        $reversedAmount = 0;
 
-        // Once succeeded or failed, a payout is terminal -- a later, differently-statused event
-        // for the same reference (out-of-order webhook delivery, a stale replay) must never
-        // regress it. Critically, this also means a `transfer.reversed` arriving after an
-        // already-recorded `transfer.success` does NOT retroactively re-fail a payout whose
-        // earnings have already been marked paid_out -- a reversal after the fact is a
-        // reconciliation concern for a future ticket, not something this action silently
-        // half-handles by flipping status without also undoing the paid_out marking.
-        if (in_array($payout->status, self::TERMINAL_STATUSES, true)) {
-            Log::warning('Ignored a counsellor payout status update that would have moved it away from a terminal state.', [
-                'counsellor_payout_id' => $payout->id,
-                'current_status' => $payout->status,
-                'attempted_status' => $status,
-                'source' => $source,
-            ]);
+        // Security review (bugfix 2026-12-14): the duplicate/terminal checks used to run against the
+        // caller's in-memory $payout, outside any lock -- a stale copy (a webhook and the job's own
+        // response racing, or a replay) could pass them and flip a payout that had already failed to
+        // succeeded (its earnings back in the payable balance AND marked sent), or the reverse.
+        // Re-fetched under lockForUpdate() and re-checked, the same fix RecordRefundStatusAction got.
+        // Lock order: payout, then refunds, then earnings (see releaseClaimedEarnings()).
+        $payout = DB::transaction(function () use ($payout, $status, $source, $message, &$recorded, &$reversedAmount) {
+            $payout = CounsellorPayout::query()->lockForUpdate()->findOrFail($payout->id);
 
-            return $payout;
-        }
+            if ($payout->status === $status) {
+                return $payout;
+            }
 
-        $payout = DB::transaction(function () use ($payout, $status, $source, $message) {
+            // Once succeeded or failed, a payout is terminal -- a later, differently-statused event
+            // for the same reference (out-of-order webhook delivery, a stale replay) must never
+            // regress it. Critically, this also means a `transfer.reversed` arriving after an
+            // already-recorded `transfer.success` does NOT retroactively re-fail a payout whose
+            // earnings have already been marked paid_out -- a reversal after the fact is a
+            // reconciliation concern for a future ticket, not something this action silently
+            // half-handles by flipping status without also undoing the paid_out marking.
+            if (in_array($payout->status, self::TERMINAL_STATUSES, true)) {
+                Log::warning('Ignored a counsellor payout status update that would have moved it away from a terminal state.', [
+                    'counsellor_payout_id' => $payout->id,
+                    'current_status' => $payout->status,
+                    'attempted_status' => $status,
+                    'source' => $source,
+                ]);
+
+                return $payout;
+            }
+
             $payout->update(['status' => $status]);
 
             $payout->statusHistories()->create([
@@ -61,7 +72,7 @@ class RecordCounsellorPayoutStatusAction extends Action
                 'message' => $message,
             ]);
 
-            $payout = $payout->refresh();
+            $recorded = true;
 
             // Bugfix (2026-12-14): only the earnings this payout still holds (PROCESSING) move --
             // never a blanket update over every row pointing at it, which would overwrite one
@@ -74,10 +85,10 @@ class RecordCounsellorPayoutStatusAction extends Action
             }
 
             if ($status === CounsellorPayoutStatusEnum::failed->value) {
-                $this->releaseClaimedEarnings($payout, $claimed);
+                $reversedAmount = $this->releaseClaimedEarnings($payout, $claimed);
             }
 
-            return $payout;
+            return $payout->refresh();
         });
 
         // Dispatched AFTER the transaction commits, not from inside it -- same reasoning as
@@ -85,9 +96,10 @@ class RecordCounsellorPayoutStatusAction extends Action
         // false, reviewer/security findings): a queued notification sent from inside an open
         // transaction could be picked up by a worker before the row it describes is actually
         // committed, and if Notification::send() itself ever threw, it would roll back the
-        // status update/earnings-release for a reason that has nothing to do with them.
-        if ($status === CounsellorPayoutStatusEnum::failed->value) {
-            $this->notifyOfFailure($payout, $message);
+        // status update/earnings-release for a reason that has nothing to do with them. Only when
+        // THIS call recorded the failure -- a duplicate or ignored event notifies no one.
+        if ($recorded && $status === CounsellorPayoutStatusEnum::failed->value) {
+            $this->notifyOfFailure($payout, $message, $reversedAmount);
         }
 
         return $payout;
@@ -102,22 +114,26 @@ class RecordCounsellorPayoutStatusAction extends Action
     // it -- the refund could only flag it then (ReconcileRefundedTransactionEarningsAction never
     // touches a PROCESSING earning), so returning it to `pending` would let the next payout pay out
     // refunded money. It is reversed now instead, the same way the refund would have reversed it.
-    private function releaseClaimedEarnings(CounsellorPayout $payout, HasMany $claimed): void
+    // (One whose refund is still in progress goes back to `pending`, where TriggerCounsellorPayoutAction
+    // won't claim it until that refund fails, and the refund reverses it if it succeeds.)
+    //
+    // Returns the net amount reversed.
+    private function releaseClaimedEarnings(CounsellorPayout $payout, HasMany $claimed): int
     {
         // Each earning's transaction never changes, so a plain read is enough to find which ones.
         $transactionIds = (clone $claimed)->pluck('transaction_id')->unique();
 
-        // A locking read sees the latest COMMITTED refund status, not this transaction's older
-        // snapshot (the refresh() above already started one), so a refund that committed while we
-        // waited is never missed. Refunds are locked before earnings -- the same order
-        // RecordRefundStatusAction takes them in (refund row, then its earnings) -- so the two
-        // can't deadlock each other.
+        // A locking read of EVERY refund row for those transactions (no status filter in SQL, so
+        // this doesn't lean on how the isolation level locks a filtered range): it waits for a
+        // refund being recorded right now and sees its committed status, not this transaction's
+        // older snapshot. Refunds are locked before earnings -- the same order RecordRefundStatusAction
+        // takes them in (refund row, then its earnings) -- so the two can't deadlock each other.
         $refunded = Refund::query()
             ->whereIn('transaction_id', $transactionIds)
-            ->where('status', RefundStatusEnum::success->value)
             ->sharedLock()
-            ->pluck('transaction_id')
-            ->map(fn ($id) => (int) $id)
+            ->get(['transaction_id', 'status'])
+            ->where('status', RefundStatusEnum::success->value)
+            ->map(fn (Refund $refund) => (int) $refund->transaction_id)
             ->all();
 
         [$refundedEarnings, $releasedEarnings] = (clone $claimed)->lockForUpdate()->get()
@@ -133,17 +149,26 @@ class RecordCounsellorPayoutStatusAction extends Action
             ]);
         }
 
+        if ($refundedEarnings->isNotEmpty()) {
+            Log::info('A failed payout reversed earnings whose transactions had been refunded, instead of returning them to the payable balance.', [
+                'counsellor_payout_id' => $payout->id,
+                'counsellor_earning_ids' => $refundedEarnings->modelKeys(),
+            ]);
+        }
+
         CounsellorEarning::query()
             ->whereIn('id', $releasedEarnings->modelKeys())
             ->update(['status' => CounsellorEarningStatusEnum::pending->value]);
+
+        return (int) $refundedEarnings->sum('net_amount');
     }
 
-    private function notifyOfFailure(CounsellorPayout $payout, ?string $reason): void
+    private function notifyOfFailure(CounsellorPayout $payout, ?string $reason, int $reversedAmount): void
     {
-        $payout->counsellor->notify(new PayoutFailedNotification($payout, $reason));
+        $payout->counsellor->notify(new PayoutFailedNotification($payout, $reason, $reversedAmount));
 
         $admins = User::query()->whereAdmin()->inRandomOrder()->limit(2)->get();
 
-        Notification::send($admins->unique(), new PayoutFailedNotification($payout, $reason));
+        Notification::send($admins->unique(), new PayoutFailedNotification($payout, $reason, $reversedAmount));
     }
 }

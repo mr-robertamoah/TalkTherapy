@@ -28,6 +28,7 @@ class GetCounsellorPayoutOverviewAction extends Action
         // earnings waiting even before onboarding a payout destination.
         $pendingEarnings = $counsellor->earnings()
             ->where('status', CounsellorEarningStatusEnum::pending->value)
+            ->whereNotBeingRefunded()
             ->when($payoutAccount, fn ($query) => $query->where('currency', $payoutAccount->currency))
             ->latest()
             ->get();

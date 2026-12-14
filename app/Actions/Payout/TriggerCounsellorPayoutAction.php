@@ -48,6 +48,7 @@ class TriggerCounsellorPayoutAction extends Action
                 ->where('counsellor_id', $counsellor->id)
                 ->where('currency', $payoutAccount->currency)
                 ->where('status', CounsellorEarningStatusEnum::pending->value)
+                ->whereNotBeingRefunded()
                 ->lockForUpdate()
                 ->get();
 

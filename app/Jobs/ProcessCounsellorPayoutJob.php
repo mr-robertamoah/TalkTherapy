@@ -3,8 +3,10 @@
 namespace App\Jobs;
 
 use App\Actions\Payout\RecordCounsellorPayoutStatusAction;
+use App\Enums\CounsellorEarningStatusEnum;
 use App\Enums\CounsellorPayoutStatusEnum;
 use App\Enums\CounsellorPayoutStatusSourceEnum;
+use App\Enums\RefundStatusEnum;
 use App\Models\CounsellorPayout;
 use App\Services\Paystack\PaystackClient;
 use Illuminate\Bus\Queueable;
@@ -45,6 +47,8 @@ class ProcessCounsellorPayoutJob implements ShouldQueue
     // ProcessRefundJob's identical fix.
     private const ELIGIBLE_STATUS = CounsellorPayoutStatusEnum::pending->value;
 
+    public const NOT_SENT_REFUNDED = 'Not sent: it included earnings from a payment that has been, or is being, refunded.';
+
     // Serializes a genuinely CONCURRENT redelivery (a visibility-timeout mid-flight, before this
     // job has even returned) so two workers can never both pass the ELIGIBLE_STATUS check above
     // at the same instant and both call Paystack. Deliberately a belt-and-braces addition to (not
@@ -71,6 +75,26 @@ class ProcessCounsellorPayoutJob implements ShouldQueue
         // holds it -- still pending, not failed -- until ResumeHeldPayoutsAction sends it again.
         if ($counsellor->isSuspended()) {
             Log::info('Payout held while the counsellor is suspended.', ['payout' => $payout->id]);
+
+            return;
+        }
+
+        // Bugfix (2026-12-14, security review): a payout's amount is fixed when it claims its
+        // earnings, so one queued -- or held through a suspension (ResumeHeldPayoutsAction) -- while
+        // a payment behind it is refunded would send the refunded money too. Not sent at all then:
+        // recorded failed, which reverses the refunded earnings and returns the rest to the balance
+        // for a new payout. A refund still in progress counts as well (its earning isn't claimable
+        // either -- TriggerCounsellorPayoutAction). Once the transfer has been sent, a refund can
+        // only flag the earning for manual review. First attempt only: a retry follows a 5xx or a
+        // lost connection, after which Paystack may already have the transfer (see below), so
+        // recording a failure then could pay the released earnings twice.
+        if ($this->attempts() <= 1 && $this->includesRefundedEarnings($payout)) {
+            RecordCounsellorPayoutStatusAction::new()->execute(
+                $payout,
+                CounsellorPayoutStatusEnum::failed->value,
+                CounsellorPayoutStatusSourceEnum::initiate->value,
+                self::NOT_SENT_REFUNDED
+            );
 
             return;
         }
@@ -149,6 +173,14 @@ class ProcessCounsellorPayoutJob implements ShouldQueue
             $source,
             $response['data']['reason'] ?? null
         );
+    }
+
+    private function includesRefundedEarnings(CounsellorPayout $payout): bool
+    {
+        return $payout->earnings()
+            ->where('status', CounsellorEarningStatusEnum::processing->value)
+            ->whereHas('transaction.refunds', fn ($query) => $query->whereIn('status', RefundStatusEnum::activeValues()))
+            ->exists();
     }
 
     // SCRUM-376: only a definite answer comes back -- success, or failed/reversed (money never

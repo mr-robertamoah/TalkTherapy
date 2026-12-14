@@ -83,7 +83,7 @@ class Transaction extends Model
     // TT-7.7e/SCRUM-253: lets TherapyResource/SessionResource surface "has this transaction
     // actually been refunded" (distinct from `latestRefundRequest`'s PENDING/REJECTED ask-time
     // state) without a bespoke lookup -- at most one can ever exist per transaction, since
-    // EnsureTransactionIsRefundEligibleAction's ACTIVE_REFUND_STATUSES blocks any further refund
+    // EnsureTransactionIsRefundEligibleAction (RefundStatusEnum::activeValues()) blocks any further refund
     // attempt once one has succeeded.
     public function successfulRefund(): HasOne
     {
