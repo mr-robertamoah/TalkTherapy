@@ -26,11 +26,13 @@ class PaymentSubjectLabel
         return null;
     }
 
-    // SCRUM-531: a client's PDF receipt names no one but its holder when the therapy is anonymous -- a receipt can be
-    // printed, forwarded or filed, and the counsellor's name would say who the holder saw. Otherwise as forSubject().
+    // SCRUM-531 (the user's decision, 2026-12-14): a client's PDF receipt never names the counsellor, for any therapy,
+    // anonymous or not -- people send receipts to employers and insurers, and the name says who the holder saw. A
+    // therapy (and a session of one) is just "Therapy"; a group is as forSubject() (its start date -- it names no one).
+    // The on-screen list keeps "Therapy with {counsellor}" (forSubject()), the holder's own screen.
     public static function forReceipt(Therapy|GroupTherapy|null $subject): ?string
     {
-        return $subject instanceof Therapy && $subject->anonymous ? __('payments.receipt.pdf.anonymous_therapy') : self::forSubject($subject);
+        return $subject instanceof Therapy ? __('payments.receipt.pdf.therapy') : self::forSubject($subject);
     }
 
     // A retainer invoice line's session (OrganizationInvoiceLineResource): its kind and start date only.

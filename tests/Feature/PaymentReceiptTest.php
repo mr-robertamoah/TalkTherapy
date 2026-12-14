@@ -96,7 +96,7 @@ test('the payer downloads a PDF receipt of their own successful payment, never c
         ->and(substr($response->getContent(), 0, 5))->toBe('%PDF-');
 });
 
-test('the receipt shows the reference, date, amount, currency and a safe label, and says it is not a tax invoice', function () {
+test('the receipt shows the reference, date, amount, currency and a label that never names the counsellor, and says it is not a tax invoice', function () {
     $client = prcpt_client();
     $transaction = prcpt_pay($client, prcpt_therapy($client), ['amount' => 12345, 'created_at' => '2026-11-03 10:00:00']);
 
@@ -105,7 +105,9 @@ test('the receipt shows the reference, date, amount, currency and a safe label, 
     expect($html)->toContain($transaction->reference)
         ->toContain('3 November 2026')
         ->toContain('GHS 123.45')
-        ->toContain('Therapy with Ama Receiptcounsellor')
+        ->toContain('<th>Paid for</th><td>Therapy</td>')
+        ->not->toContain('Receiptcounsellor')
+        ->not->toContain('Counselloruser')
         ->toContain('Kofi')
         ->toContain('Payment receipt')
         ->toContain('It is not a tax invoice.')
@@ -113,7 +115,7 @@ test('the receipt shows the reference, date, amount, currency and a safe label, 
         ->not->toContain('prcpt-PRIVATE');
 });
 
-test('a session\'s or a group\'s receipt never shows the session, therapy or group name', function () {
+test('a session\'s or a group\'s receipt never shows the session, therapy or group name, nor the counsellor', function () {
     $client = prcpt_client();
     $therapy = prcpt_therapy($client);
     $session = Session::factory()->create(['for_type' => Therapy::class, 'for_id' => $therapy->id, 'name' => PRCPT_SESSION_NAME]);
@@ -122,8 +124,8 @@ test('a session\'s or a group\'s receipt never shows the session, therapy or gro
     $sessionHtml = prcpt_html($this, $client, prcpt_pay($client, $session));
     $groupHtml = prcpt_html($this, $client, prcpt_pay($client, $group));
 
-    expect($sessionHtml)->toContain('Therapy with Ama Receiptcounsellor')->not->toContain('prcpt-PRIVATE')
-        ->and($groupHtml)->toContain('Group therapy (started')->not->toContain('prcpt-PRIVATE');
+    expect($sessionHtml)->toContain('<th>Paid for</th><td>Therapy</td>')->not->toContain('Receiptcounsellor')->not->toContain('prcpt-PRIVATE')
+        ->and($groupHtml)->toContain('Group therapy (started')->not->toContain('Receiptcounsellor')->not->toContain('prcpt-PRIVATE');
 });
 
 test('an anonymous therapy\'s receipt names no one but the account holder', function () {
