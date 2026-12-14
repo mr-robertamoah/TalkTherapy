@@ -5,9 +5,12 @@ namespace App\Support;
 // SCRUM-533: the one way the app writes a CSV a person will open in a spreadsheet -- UTF-8 with a byte-order mark (so
 // Excel reads names that aren't ASCII), RFC 4180 quoting (no backslash escape), and every cell guarded against formula
 // injection (OWASP "CSV injection"): a cell a spreadsheet would run as a formula gets a leading apostrophe, so it shows
-// as text. SCRUM-532's export moves onto this once the branches meet.
+// as text. SCRUM-532's earnings export streams through put().
 class Csv
 {
+    // Written first, so Excel reads names that aren't ASCII.
+    public const BOM = "\xEF\xBB\xBF";
+
     // A formula's first character, after any leading whitespace or byte-order mark -- including the fullwidth forms
     // (＝ ＋ － ＠) some spreadsheets fold to ASCII -- or a tab, carriage return or line feed first.
     private const FORMULA = '/^[\s\x{FEFF}]*[=+\-@\x{FF1D}\x{FF0B}\x{FF0D}\x{FF20}]|^[\t\r\n]/u';
@@ -42,7 +45,7 @@ class Csv
     public static function write(array $headers, iterable $rows): string
     {
         $handle = fopen('php://temp', 'r+');
-        fwrite($handle, "\xEF\xBB\xBF");
+        fwrite($handle, self::BOM);
         self::put($handle, $headers);
 
         foreach ($rows as $row) {
@@ -56,7 +59,8 @@ class Csv
         return $csv;
     }
 
-    private static function put($handle, array $cells): void
+    // One guarded row onto an open stream -- for an export streamed as it is read (SCRUM-532), rather than built whole.
+    public static function put($handle, array $cells): void
     {
         fputcsv($handle, array_map(fn ($cell) => self::cell($cell), array_values($cells)), ',', '"', '');
     }

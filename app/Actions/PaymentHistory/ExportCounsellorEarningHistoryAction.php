@@ -5,6 +5,7 @@ namespace App\Actions\PaymentHistory;
 use App\Actions\Action;
 use App\DTOs\PaymentHistoryDTO;
 use App\Http\Resources\PaymentHistoryRowResource;
+use App\Support\Csv;
 use Generator;
 use Illuminate\Pagination\Cursor;
 use Illuminate\Pagination\CursorPaginator;
@@ -15,8 +16,8 @@ use Illuminate\Support\Carbon;
 // its columns from columns() below, so the two can't drift apart. Amounts are major units ("90.00") with their own
 // currency column, so a spreadsheet can add them up; the page shows them as "GHS 90.00".
 //
-// Every text cell is guarded against spreadsheet formula injection (safe()): nothing here is client free text, but a
-// counsellor's name (in "Therapy with ...") is typed by a person.
+// Every text cell is guarded against spreadsheet formula injection by App\Support\Csv (shared with the organisation
+// exports, SCRUM-533). Nothing here is free text anyone typed: labels are built from system data only.
 class ExportCounsellorEarningHistoryAction extends Action
 {
     public const EARNING_COLUMNS = ['date', 'description', 'paid_by', 'currency', 'gross', 'fee', 'fee_waived', 'net', 'status'];
@@ -27,7 +28,6 @@ class ExportCounsellorEarningHistoryAction extends Action
     private const NUMERIC_COLUMNS = ['date', 'gross', 'fee', 'fee_waived', 'net', 'amount', 'earnings'];
 
     // A UTF-8 byte order mark, written first so spreadsheet programs read the file as UTF-8 (names with accents).
-    public const BOM = "\xEF\xBB\xBF";
 
     // Rows read per query while writing -- the history's own page cap.
     private const CHUNK = ApplyPaymentHistoryFiltersAction::MAX_PER_PAGE;
@@ -111,12 +111,12 @@ class ExportCounsellorEarningHistoryAction extends Action
     // = + - @ (some spreadsheets fold them), or follows a tab, carriage return or line feed.
     public static function safe(string $value): string
     {
-        return preg_match('/^[\s\x{FEFF}]*[=+\-@\x{FF1D}\x{FF0B}\x{FF0D}\x{FF20}]|^[\t\r\n]/u', $value) ? "'".$value : $value;
+        return Csv::cell($value);
     }
 
     private static function money(?int $minor): string
     {
-        return is_null($minor) ? '' : number_format($minor / 100, 2, '.', '');
+        return Csv::minorToMajor($minor);
     }
 
     private static function status(string $status, string $kind): string

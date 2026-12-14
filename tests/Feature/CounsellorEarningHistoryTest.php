@@ -21,6 +21,7 @@ use App\Models\Suspension;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\Csv;
 use Database\Seeders\CounsellorEarningHistoryDemoSeeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
@@ -108,8 +109,8 @@ function ceh_label(CounsellorEarning $earning): string
 function ceh_csv(TestResponse $response): array
 {
     $content = $response->streamedContent();
-    expect(str_starts_with($content, ExportCounsellorEarningHistoryAction::BOM))->toBeTrue();
-    $lines = array_filter(explode("\n", substr($content, strlen(ExportCounsellorEarningHistoryAction::BOM))), fn ($line) => $line !== '');
+    expect(str_starts_with($content, Csv::BOM))->toBeTrue();
+    $lines = array_filter(explode("\n", substr($content, strlen(Csv::BOM))), fn ($line) => $line !== '');
 
     return array_values(array_map(fn ($line) => str_getcsv($line, escape: ''), $lines));
 }
@@ -440,11 +441,13 @@ test('a CSV cell a spreadsheet would run as a formula is written as text', funct
     $payouts = ceh_csv($this->get(ceh_url($counsellor, ['kind' => 'payouts'], 'counsellor.earnings.export')));
 
     expect($payouts[1][1])->toBe("'=cmd|\"/c calc\"!A1");
-    foreach (['=1+1', '+1', '-1', '@SUM(A1)', "\t=1", "\r=1"] as $value) {
+    foreach (['=1+1', '+1', '-1+2', '@SUM(A1)', "\t=1", "\r=1"] as $value) {
         expect(ExportCounsellorEarningHistoryAction::safe($value))->toBe("'".$value);
     }
     expect(ExportCounsellorEarningHistoryAction::safe('Therapy with =x'))->toBe('Therapy with =x');
     expect(ExportCounsellorEarningHistoryAction::safe('90.00'))->toBe('90.00');
+    // A plain number, negative included, stays a number (App\Support\Csv): it can't run.
+    expect(ExportCounsellorEarningHistoryAction::safe('-1'))->toBe('-1');
     // S2: hidden behind spaces, a line break, a byte order mark, or a full-width sign.
     foreach ([' =1+1', "\n=1", "\u{FEFF}=1", "\u{FF1D}1+1", '  @x'] as $value) {
         expect(ExportCounsellorEarningHistoryAction::safe($value))->toBe("'".$value);

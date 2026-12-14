@@ -10,6 +10,7 @@ use App\DTOs\PaymentHistoryDTO;
 use App\Http\Requests\ShowCounsellorEarningHistoryRequest;
 use App\Http\Resources\PaymentHistoryRowResource;
 use App\Models\CounsellorPayout;
+use App\Support\Csv;
 use Illuminate\Http\JsonResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -75,10 +76,10 @@ class CounsellorEarningHistoryController extends Controller
         return response()->streamDownload(function () use ($rows) {
             set_time_limit(300);
             $out = fopen('php://output', 'w');
-            fwrite($out, ExportCounsellorEarningHistoryAction::BOM);
+            fwrite($out, Csv::BOM);
 
             foreach ($rows as $cells) {
-                fputcsv($out, $cells, escape: '');
+                Csv::put($out, $cells);
             }
 
             fclose($out);
