@@ -499,6 +499,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/organization-members/{organizationMemberId}/billing-configs', [OrganizationMemberBillingConfigController::class, 'store'])->name('organization_members.billing_configs.store')->middleware('throttle:30,1,organization_members.billing_configs.store');
     // SCRUM-519: an owner or admin ends a membership or a counsellor's affiliation (EnsureUserCanEndOrganizationAffiliationAction).
     Route::post('/organization-members/{organizationMemberId}/end', [OrganizationMemberController::class, 'end'])->name('organization_members.end')->middleware('throttle:30,1,organization_members.end');
+    // SCRUM-535: a member lets their organisation see their name on what it pays for, or stops it (their own membership only).
+    Route::post('/organization-members/{organizationMemberId}/name-sharing', [OrganizationMemberController::class, 'nameSharing'])->name('organization_members.name_sharing')->whereNumber('organizationMemberId')->middleware('throttle:10,1,organization_members.name_sharing');
     Route::post('/organization-counsellors/{organizationCounsellorId}/end', [OrganizationCounsellorController::class, 'end'])->name('organization_counsellors.end')->middleware('throttle:30,1,organization_counsellors.end');
 
     Route::get('/preferences', [PreferenceController::class, 'show'])->name('preferences');

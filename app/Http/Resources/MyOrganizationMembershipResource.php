@@ -19,6 +19,9 @@ class MyOrganizationMembershipResource extends JsonResource
             'status' => $this->status,
             'source' => $this->source,
             'organization' => new OrganizationMiniResource($this->whenLoaded('organization')),
+            // SCRUM-535: whether they let the organisation see their name on what it pays for, and since when.
+            'nameSharedWithOrganization' => $this->sharesNameWithOrganization(),
+            'nameSharedSince' => $this->name_shared_with_org_at,
             'billingConfig' => $this->when(
                 $this->relationLoaded('latestBillingConfig'),
                 fn () => $this->latestBillingConfig ? new OrganizationMemberBillingConfigResource($this->latestBillingConfig) : null

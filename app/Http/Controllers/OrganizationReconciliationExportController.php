@@ -95,7 +95,7 @@ class OrganizationReconciliationExportController extends Controller
             $this->refusePdf();
         }
 
-        $invoice->load($invoicesAction->relations());
+        $invoicesAction->loadRow($invoice);
 
         // The row exactly as the page gets it -- the PDF shows nothing the page doesn't.
         $row = $this->asJson(new OrganizationInvoiceResource($invoice));

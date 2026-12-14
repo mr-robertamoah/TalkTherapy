@@ -303,6 +303,29 @@ return [
         'applied' => 'Application sent to :name.',
         'apply_failed' => 'Could not send the application.',
         'load_more' => 'load more',
+        'memberships' => [
+            'title' => 'My Memberships',
+            'intro' => 'Organizations you belong to as a member. To respond to a pending invite, use the "Requests" menu.',
+            'empty' => 'You\'re not a member of any organization yet.',
+            'active' => 'Active',
+            'ended' => 'Ended',
+            'no_billing' => 'No billing set up',
+            'retainer' => 'Retainer',
+            'pay_per_therapy' => 'Pay per use (per therapy)',
+            'pay_per_session' => 'Pay per use (per session)',
+            'deleted_organization' => 'Deleted organization',
+        ],
+        // SCRUM-535: a member letting their organisation see their name on what it pays for.
+        'name_sharing' => [
+            'label' => 'Let :name see my name on what it pays for',
+            'help' => 'Off: its payment records and downloads say "Member". You can turn this off at any time and it takes effect straight away. Your name is never shown for an anonymous therapy or group.',
+            'turned_on' => ':name can now see your name on what it pays for.',
+            'turned_off' => ':name no longer sees your name on what it pays for.',
+            'failed' => 'Could not save this. Try again.',
+            'too_many' => 'Too many changes. Try again in a minute.',
+            'not_found' => 'That membership was not found.',
+            'ended' => 'This membership has ended, so your name can no longer be shared with the organization.',
+        ],
     ],
     // SCRUM-520: the dashboard's own header and links.
     'dashboard' => [

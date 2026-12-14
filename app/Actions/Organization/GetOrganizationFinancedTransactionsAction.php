@@ -12,6 +12,7 @@ use App\Models\OrganizationInvoice;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\Transaction;
+use App\Support\OrganizationReconciliationMemberLabel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -47,6 +48,8 @@ class GetOrganizationFinancedTransactionsAction extends Action
         // The subject label's Session -> Therapy -> counsellor chain, loaded per page rather than per row (SCRUM-241
         // reviewer finding: a confirmed N+1 without it).
         LoadTransactionSubjectsAction::new()->execute($paginator->getCollection());
+        // SCRUM-535: which members consented to be named on these rows -- per page, never per row.
+        OrganizationReconciliationMemberLabel::loadForCharges($paginator->getCollection());
 
         return $paginator;
     }
@@ -56,7 +59,10 @@ class GetOrganizationFinancedTransactionsAction extends Action
     {
         $transactions = ApplyPaymentHistoryFiltersAction::new()->order($this->query($dto, $filters))->limit($limit)->get();
 
-        return LoadTransactionSubjectsAction::new()->execute($transactions);
+        LoadTransactionSubjectsAction::new()->execute($transactions);
+        OrganizationReconciliationMemberLabel::loadForCharges($transactions);
+
+        return $transactions;
     }
 
     public function query(OrganizationDTO $dto, ?PaymentHistoryDTO $filters = null): Builder

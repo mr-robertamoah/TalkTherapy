@@ -18482,3 +18482,47 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   - `MAX_PER_PAGE` instead of a literal 50.
   - `GetOwnCounsellorForSettingsAction::own()` was renamed `ownCounsellorOrFail()`, with a neutral 403 message for
     pages other than settings.
+
+## SCRUM-535 (P7) -- members named only with their consent (2026-12-14)
+
+- **The user's decision (2026-12-12): by default an organisation's payment history never names the member; a member is
+  named only if they consent.** Consent is per membership: `organization_members.name_shared_with_org_at` (nullable
+  timestamp, reversible migration). Null, the default for every existing and new membership, means "Member" as before.
+- **Which name: the user's display name (`User::name`, first + last + other names).** Never the username or email: the
+  display name is what the member chose to be called, and the username/email are login identifiers that stay out of
+  the organisation's view. An anonymised account (`anonymised_at`) or a deleted (soft-deleted) one is "Member", consent
+  or not -- "Deleted user" on a statement would say something the member never agreed to.
+- **Still one place decides: `OrganizationReconciliationMemberLabel`.** `one()` now takes the row (a charge or an
+  invoice line) and names the member only if the listing action ran `loadForCharges()` / `loadForInvoices()` on it and
+  that found consent and no anonymity. A row nobody loaded is "Member" (fail closed). `several()` is unchanged: an
+  invoice row still says "Members", never a count and never names (the SCRUM-533 L2 decision stands).
+- **Consent is matched to the organisation the row is billed to** (a charge's `organization_id`, a line's invoice's), so
+  consent to one organisation never names the member to another. It is read fresh on every request -- no cache -- so
+  turning it off takes effect on the very next page load, CSV or PDF.
+- **Anonymity, fail closed.** A member is never named when what the row paid for is: an anonymous therapy; an anonymous
+  group; a group whose `group_therapy_user` row for that member is anonymous; or a group with **no** row for them (we
+  can't tell, so we don't name -- this also covers a group's creator who has no membership row, a case the
+  organisation-financed flow doesn't produce). A row whose subject can't be resolved is "Member" too. A member's
+  `left_at` on the group doesn't matter: their anonymity choice on that row does.
+- **Batch-loaded.** Per page (and per CSV/PDF): one query for the consenting memberships of the rows' (organisation,
+  member) pairs, one for their users, one for the consenting rows' group membership rows (if any group), and, for
+  invoice lines, one or two to load the consenting lines' sessions' therapy/group. A test pins that the query count
+  doesn't grow with the rows.
+- **The toggle lives on My Organizations -> My Memberships** (the member's existing view of their memberships):
+  "Let <organisation> see my name on what it pays for", a checkbox per membership.
+  `POST /organization-members/{id}/name-sharing` (`organization_members.name_sharing`, body `share`: boolean), a web
+  route (CSRF), throttled 10 a minute. Only the membership's own member: anyone else, the organisation's admins
+  included, and a missing id get the same 404. Turning it on needs an active membership; turning it off is always
+  allowed (an ended member's past rows are still on the organisation's reconciliation). Turning it on again keeps the
+  first consent's time.
+- **Audit: a `Log::notice`** ("Organization member name sharing changed": organisation, membership, user, on/off), the
+  same as the reconciliation exports. The only consent-event tables in the codebase are feature-specific
+  (`counsellor_recognition_events`); a new table for one boolean wasn't worth it. If the organisation should be told
+  when someone changes it, or a history shown, that is its own follow-up.
+- **The organisation is not told about consent changes and doesn't see who consented** beyond the names appearing on
+  rows. No notification either way.
+- **My Memberships moved to translations** (`organizations.mine.memberships.*`, `organizations.mine.name_sharing.*`),
+  stacked rows rather than a table so it fits 390px, and is now in rawTextLint's ENFORCED list.
+- **Seed.** `org_recon_demo_member_two` ("Recon Member2") consents to "Reconciliation Demo Collective" and has a 13th
+  charge, a paid one for an anonymous therapy, which still says "Member". Added to an existing demo database too
+  (the seeder's P7 part runs even when the rest is skipped).

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Actions\Organization\ChangeOrganizationMemberNameSharingAction;
 use App\Actions\Organization\CreateOrganizationAction;
 use App\Actions\Organization\EndOrganizationCounsellorAffiliationAction;
 use App\Actions\Organization\EndOrganizationMembershipAction;
@@ -218,5 +219,11 @@ class OrganizationService extends Service
         EnsureUserIsOrganizationAdminAction::new()->execute(OrganizationDTO::new()->fromArray(['user' => $dto->user, 'organization' => $dto->organizationCounsellor?->organization]));
 
         return EndOrganizationCounsellorAffiliationAction::new()->execute($dto);
+    }
+
+    // SCRUM-535: the member's own -- ChangeOrganizationMemberNameSharingAction checks whose membership it is.
+    public function changeMemberNameSharing(User $user, ?OrganizationMember $membership, bool $share): OrganizationMember
+    {
+        return ChangeOrganizationMemberNameSharingAction::new()->execute($user, $membership, $share);
     }
 }

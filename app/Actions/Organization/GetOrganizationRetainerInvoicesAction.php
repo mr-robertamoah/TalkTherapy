@@ -9,6 +9,7 @@ use App\DTOs\PaymentHistoryDTO;
 use App\Enums\OrganizationInvoiceStatusEnum;
 use App\Exceptions\PaymentHistoryException;
 use App\Models\OrganizationInvoice;
+use App\Support\OrganizationReconciliationMemberLabel;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -35,14 +36,21 @@ class GetOrganizationRetainerInvoicesAction extends Action
     // A page of an already-built query() -- so the page can reuse one query for its list and its totals.
     public function paginate(Builder $query, ?PaymentHistoryDTO $filters): LengthAwarePaginator
     {
-        return $this->ordered($query)
+        $paginator = $this->ordered($query)
             ->paginate(ApplyPaymentHistoryFiltersAction::new()->perPage($filters), ['*'], 'page', $filters?->page);
+        // SCRUM-535: which members consented to be named on these lines -- per page, never per row.
+        OrganizationReconciliationMemberLabel::loadForInvoices($paginator->getCollection());
+
+        return $paginator;
     }
 
     // SCRUM-533: every invoice the filters match, in the page's order, up to $limit (the CSV export).
     public function all(OrganizationDTO $dto, ?PaymentHistoryDTO $filters, int $limit): Collection
     {
-        return $this->ordered($this->query($dto, $filters))->limit($limit)->get();
+        $invoices = $this->ordered($this->query($dto, $filters))->limit($limit)->get();
+        OrganizationReconciliationMemberLabel::loadForInvoices($invoices);
+
+        return $invoices;
     }
 
     // How many CSV rows these invoices make -- one per invoice and one per listed line (only the filtered
@@ -97,6 +105,15 @@ class GetOrganizationRetainerInvoicesAction extends Action
             'transactions.refunds' => fn ($query) => $query->latest('id'),
             'transactions.earnings',
         ];
+    }
+
+    // SCRUM-535: one invoice (the PDF) loaded as a page's rows are: relations(), then the members to name on its lines.
+    public function loadRow(OrganizationInvoice $invoice): OrganizationInvoice
+    {
+        $invoice->load($this->relations());
+        OrganizationReconciliationMemberLabel::loadForInvoices(new Collection([$invoice]));
+
+        return $invoice;
     }
 
     private function linesFor(?int $counsellorId): Closure

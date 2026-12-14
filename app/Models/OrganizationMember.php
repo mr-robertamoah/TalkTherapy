@@ -22,6 +22,7 @@ class OrganizationMember extends Model
     {
         return [
             'ended_at' => 'datetime',
+            'name_shared_with_org_at' => 'datetime',
         ];
     }
 
@@ -67,6 +68,12 @@ class OrganizationMember extends Model
             'ended_by_id' => null,
             'end_reason' => null,
         ])->save();
+    }
+
+    // SCRUM-535: whether the member lets this organisation see their name on what it pays for (off by default).
+    public function sharesNameWithOrganization(): bool
+    {
+        return ! is_null($this->name_shared_with_org_at);
     }
 
     public function billingConfigs()

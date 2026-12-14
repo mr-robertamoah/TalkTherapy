@@ -59,8 +59,9 @@ class OrganizationFinancedTransactionResource extends PaymentHistoryRowResource
             'waivedFeeAmount' => (int) $breakdownLines->sum(fn (array $line) => (int) ($line['waived_fee_amount'] ?? 0)),
             // One status when they all agree; "MIXED" when some counsellors have been paid out and others not.
             'payoutStatus' => $earnings->isEmpty() ? null : ($payoutStatuses->count() === 1 ? $payoutStatuses->first() : 'MIXED'),
-            // SCRUM-533: who the charge was for -- never their name (OrganizationReconciliationMemberLabel decides).
-            'memberLabel' => OrganizationReconciliationMemberLabel::one($this->user_id),
+            // SCRUM-533/535: who the charge was for -- "Member", or their name if they consented to this organisation
+            // naming them and the subject isn't anonymous (OrganizationReconciliationMemberLabel decides).
+            'memberLabel' => OrganizationReconciliationMemberLabel::one($this->resource),
             // SCRUM-533: what ReconcileOrgFinancedRefundAction did once a refund went through (the refunds column).
             'refundOutcome' => ReconcileOrgFinancedRefundAction::outcome(
                 $earnings,
