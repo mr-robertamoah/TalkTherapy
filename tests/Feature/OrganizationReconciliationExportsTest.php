@@ -451,7 +451,7 @@ test('the invoices CSV lists each invoice with the page\'s columns, then its ses
     $csv = recxCsv($this->get(recxCsvUrl($organization, 'invoices'))->assertOk());
 
     expect($csv[0])->toBe(['Period', 'Members', 'Amount', 'Refunds and reversals', 'Status', 'Session', 'Counsellor', 'Net amount', 'Fee', 'Waived', 'Currency'])
-        ->and($csv[1])->toBe(['2026-10-01 – 2026-10-31', '2 members', '99.00', '', 'Paid', '', '', '', '', '', 'GHS'])
+        ->and($csv[1])->toBe(['2026-10-01 – 2026-10-31', 'Members', '99.00', '', 'Paid', '', '', '', '', '', 'GHS'])
         ->and($csv[2])->toBe(['2026-10-01 – 2026-10-31', 'Member', '', '', '', 'Session on 3 Mar 2026', 'Dr. Csv Invoice', '40.00', '4.00', '', 'GHS'])
         ->and($csv)->toHaveCount(4)
         ->and(implode("\n", array_map(fn ($row) => implode(',', $row), $csv)))->not->toContain('Recxlinemember')->not->toContain(RECX_SESSION_NAME);
@@ -477,12 +477,8 @@ test('a CSV cell that a spreadsheet would run as a formula is neutralised', func
     $this->actingAs($owner);
     $csv = recxCsv($this->get(recxCsvUrl($organization, 'charges'))->assertOk());
 
-    expect($csv[1][3])->toBe('\'=HYPERLINK("http://evil.example","click")')
-        ->and(OrganizationReconciliationCsv::cell('+1'))->toBe("'+1")
-        ->and(OrganizationReconciliationCsv::cell('-1'))->toBe("'-1")
-        ->and(OrganizationReconciliationCsv::cell('@SUM(A1)'))->toBe("'@SUM(A1)")
-        ->and(OrganizationReconciliationCsv::cell("\tx"))->toBe("'\tx")
-        ->and(OrganizationReconciliationCsv::cell('Dr. Safe'))->toBe('Dr. Safe');
+    // Csv::cell's own cases are in tests/Unit/CsvTest.php.
+    expect($csv[1][3])->toBe('\'=HYPERLINK("http://evil.example","click")');
 });
 
 test('both owners and plain admins of the organisation can export', function () {
@@ -610,7 +606,7 @@ test('the invoice PDF is rate-limited', function () {
 
 // -- Members and names --------------------------------------------------------------------------------------------------
 
-test('the page never names a member, a therapy or a session -- a member is "Member", an invoice a count', function () {
+test('the page never names a member, a therapy or a session, nor counts an invoice\'s members', function () {
     [$organization, $owner] = recxOrganization();
     $counsellor = recxCounsellor('Dr. Names');
     $member = recxMember($organization, ['firstName' => 'Recxpagemember', 'lastName' => 'Pagesurname', 'username' => 'recx_page_member']);
@@ -625,7 +621,7 @@ test('the page never names a member, a therapy or a session -- a member is "Memb
     $props = recxPage($this, $organization);
 
     expect($props['financedTransactions']['data'][0]['memberLabel'])->toBe('Member')
-        ->and($props['retainerInvoices']['data'][0]['memberLabel'])->toBe('2 members')
+        ->and($props['retainerInvoices']['data'][0]['memberLabel'])->toBe('Members')
         ->and($props['retainerInvoices']['data'][0]['lines'][0]['memberLabel'])->toBe('Member');
 
     $json = json_encode([$props['financedTransactions'], $props['retainerInvoices'], $props['totals'], $props['counsellors']]);
@@ -682,3 +678,179 @@ function recxAllCharges($test, Organization $organization): array
 
     return array_merge($test->getJson($url(1))->json('data'), $test->getJson($url(2))->json('data'));
 }
+
+// -- Review follow-ups ----------------------------------------------------------------------------------------------------
+
+test('a share put back to pending by a failed payout after a refund went through still needs follow-up', function () {
+    [$organization, $owner] = recxOrganization();
+    $counsellor = recxCounsellor('Dr. Failed Payout');
+    $charge = recxCharge($organization, recxTherapy($counsellor));
+    // Claimed by a payout (so not reversed) when the refund was reconciled; the payout then failed, back to PENDING.
+    recxEarning($charge, $counsellor, ['status' => CounsellorEarningStatusEnum::pending->value]);
+    recxRefund($charge, RefundStatusEnum::success);
+
+    $this->actingAs($owner);
+    $row = recxPage($this, $organization)['financedTransactions']['data'][0];
+
+    expect($row['refundOutcome'])->toBe(['reversedAmount' => null, 'needsManualReview' => true]);
+    expect(recxCsv($this->get(recxCsvUrl($organization, 'charges')))[1][8])
+        ->toBe("Refunded: GHS 100.00; A counsellor's share could not be reversed automatically");
+});
+
+test('a refund counts with its charge\'s date in the totals, not its own', function () {
+    [$organization, $owner] = recxOrganization();
+    $charge = recxCharge($organization, recxTherapy(recxCounsellor('Dr. Refund Date')), ['amount' => 5000, 'created_at' => '2026-10-20 10:00:00']);
+    $refund = recxRefund($charge, RefundStatusEnum::success, 2000);
+    $refund->forceFill(['created_at' => '2026-11-03 10:00:00'])->saveQuietly();
+
+    $this->actingAs($owner);
+
+    expect(recxPage($this, $organization, ['from' => '2026-10-01', 'to' => '2026-10-31'])['totals'])
+        ->toBe([['currency' => 'GHS', 'payPerUse' => 5000, 'retainer' => 0, 'refunded' => 2000, 'net' => 3000]])
+        ->and(recxPage($this, $organization, ['from' => '2026-11-01', 'to' => '2026-11-30'])['totals'])->toBe([]);
+});
+
+test('a refund on a charge that wasn\'t paid never reduces the totals', function () {
+    [$organization, $owner] = recxOrganization();
+    $therapy = recxTherapy(recxCounsellor('Dr. Odd Refund'));
+    recxCharge($organization, $therapy, ['amount' => 5000]);
+    recxRefund(recxCharge($organization, $therapy, ['amount' => 3000, 'status' => TransactionStatusEnum::failed->value]), RefundStatusEnum::success);
+
+    $this->actingAs($owner);
+
+    expect(recxPage($this, $organization)['totals'][0])->toMatchArray(['payPerUse' => 5000, 'refunded' => 0, 'net' => 5000]);
+});
+
+test('the JSON lists are never cached, errors included', function () {
+    [$organization, $owner] = recxOrganization();
+    [, $otherAdmin] = recxOrganization();
+    $noStore = fn (TestResponse $response) => expect($response->headers->get('Cache-Control'))->toContain('no-store')->toContain('private');
+
+    foreach (['transactions', 'invoices'] as $list) {
+        $url = fn (array $query = []) => route("organizations.reconciliation.{$list}", ['organizationId' => $organization->id, ...$query]);
+
+        $noStore($this->actingAs($owner)->getJson($url())->assertOk());
+        $noStore($this->actingAs($owner)->getJson($url(['status' => 'nonsense']))->assertUnprocessable());
+        $noStore($this->actingAs($otherAdmin)->getJson($url())->assertForbidden());
+    }
+});
+
+test('another organisation\'s admin, a member and an outsider get 403 from the JSON lists, with filters too', function () {
+    [$organization] = recxOrganization();
+    [, $otherAdmin] = recxOrganization();
+    $ama = recxCounsellor('Dr. Ama Json');
+    recxCharge($organization, recxTherapy($ama));
+    $member = recxMember($organization);
+    $query = ['from' => '2026-01-01', 'to' => '2026-12-31', 'status' => 'paid', 'counsellor' => $ama->id];
+
+    foreach ([$otherAdmin, $member, User::factory()->create()] as $user) {
+        foreach (['transactions', 'invoices'] as $list) {
+            $this->actingAs($user)
+                ->getJson(route("organizations.reconciliation.{$list}", ['organizationId' => $organization->id, ...$query]))
+                ->assertForbidden()
+                ->assertJsonMissing(['counsellorName' => 'Dr. Ama Json']);
+        }
+    }
+});
+
+test('filtering by a counsellor the organisation has no rows with lists nothing, and names them nowhere', function () {
+    [$organization, $owner] = recxOrganization();
+    recxCharge($organization, recxTherapy(recxCounsellor('Dr. Ours')));
+    recxSettled($organization, '2026-10-01', 1000, [['counsellor_id' => recxCounsellor('Dr. Ours Too')->id]]);
+    [$other] = recxOrganization();
+    $stranger = recxCounsellor('Dr. Stranger Elsewhere');
+    recxCharge($other, recxTherapy($stranger));
+
+    $this->actingAs($owner);
+    $props = recxPage($this, $organization, ['counsellor' => $stranger->id]);
+
+    expect($props['financedTransactions']['data'])->toBe([])
+        ->and($props['retainerInvoices']['data'])->toBe([])
+        ->and($props['totals'])->toBe([])
+        ->and(json_encode($props))->not->toContain('Dr. Stranger Elsewhere');
+
+    foreach (['charges', 'invoices'] as $section) {
+        $csv = recxCsv($this->get(recxCsvUrl($organization, $section, ['counsellor' => $stranger->id]))->assertOk());
+        expect($csv)->toHaveCount(1)
+            ->and(implode(',', $csv[0]))->not->toContain('Stranger');
+    }
+});
+
+test('every counsellor offered as a filter filters to at least one row', function () {
+    [$organization, $owner] = recxOrganization();
+    $direct = recxCounsellor('Dr. Direct');
+    recxCharge($organization, recxTherapy($direct));
+    $viaSession = recxCounsellor('Dr. Via Session');
+    $session = Session::factory()->create();
+    $session->for()->associate(recxTherapy($viaSession))->save();
+    recxCharge($organization, $session);
+    $viaEarning = recxCounsellor('Dr. Via Earning');
+    recxEarning(recxCharge($organization, GroupTherapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => User::factory()])), $viaEarning);
+    $viaLine = recxCounsellor('Dr. Via Line');
+    recxSettled($organization, '2026-10-01', 1000, [['counsellor_id' => $viaLine->id]]);
+
+    $this->actingAs($owner);
+    $options = recxPage($this, $organization)['counsellors'];
+
+    expect(collect($options)->pluck('name')->sort()->values()->all())->toBe(['Dr. Direct', 'Dr. Via Earning', 'Dr. Via Line', 'Dr. Via Session']);
+
+    foreach ($options as $option) {
+        $props = recxPage($this, $organization, ['counsellor' => $option['id']]);
+        expect(count($props['financedTransactions']['data']) + count($props['retainerInvoices']['data']))->toBeGreaterThan(0, $option['name']);
+    }
+});
+
+test('an open invoice\'s CSV amount is what has accrued, marked as the page marks it', function () {
+    [$organization, $owner] = recxOrganization();
+    recxInvoice($organization, ['period_start' => '2026-12-01', 'period_end' => '2026-12-31', 'status' => OrganizationInvoiceStatusEnum::open->value], [
+        ['net_amount' => 4000, 'fee_amount' => 500],
+    ]);
+
+    $this->actingAs($owner);
+
+    expect(recxCsv($this->get(recxCsvUrl($organization, 'invoices')))[1][2])->toBe('45.00 (so far)');
+});
+
+test('a CSV with more rows than the limit is refused -- an invoice\'s listed lines count as rows', function () {
+    [$organization, $owner] = recxOrganization();
+    $therapy = recxTherapy(recxCounsellor('Dr. Many'));
+    recxCharge($organization, $therapy);
+    recxCharge($organization, $therapy);
+    $ama = recxCounsellor('Dr. Ama Rows');
+    $kofi = recxCounsellor('Dr. Kofi Rows');
+    recxSettled($organization, '2026-10-01', 1000, [['counsellor_id' => $ama->id], ['counsellor_id' => $kofi->id]]);
+    config(['limits.reconciliation_csv_max_rows' => 2]);
+    $page = route('organizations.reconciliation', ['organizationId' => $organization->id]);
+
+    $this->actingAs($owner);
+
+    // Two charges: exactly the limit.
+    $this->get(recxCsvUrl($organization, 'charges'))->assertOk();
+    recxCharge($organization, $therapy);
+    $this->from($page)->get(recxCsvUrl($organization, 'charges'))
+        ->assertRedirect($page)
+        ->assertSessionHasErrors(['export' => 'That is more than 2 rows for one CSV. Please choose a shorter date range.']);
+
+    // One invoice and two lines is three rows; filtered to one counsellor, two.
+    $this->from($page)->get(recxCsvUrl($organization, 'invoices'))->assertRedirect($page)->assertSessionHasErrors('export');
+    $this->get(recxCsvUrl($organization, 'invoices', ['counsellor' => $ama->id]))->assertOk();
+});
+
+test('an invoice too large for one PDF is refused, by lines before loading and by characters after', function () {
+    [$organization, $owner] = recxOrganization();
+    $counsellor = recxCounsellor('Dr. Large Pdf');
+    $invoice = recxSettled($organization, '2026-10-01', 3000, [['counsellor_id' => $counsellor->id], ['counsellor_id' => $counsellor->id]]);
+    $page = route('organizations.reconciliation', ['organizationId' => $organization->id]);
+    $url = route('organizations.reconciliation.invoice_pdf', ['organizationId' => $organization->id, 'invoiceId' => $invoice->id]);
+    $this->actingAs($owner);
+
+    config(['limits.invoice_pdf_max_lines' => 1]);
+    $this->from($page)->get($url)->assertRedirect($page)
+        ->assertSessionHasErrors(['export' => 'This invoice is too large for one PDF. Please contact us for a statement.']);
+
+    config(['limits.invoice_pdf_max_lines' => 2, 'limits.invoice_pdf_max_characters' => 10]);
+    $this->from($page)->get($url)->assertRedirect($page)->assertSessionHasErrors('export');
+
+    config(['limits.invoice_pdf_max_characters' => 150000]);
+    $this->get($url)->assertOk();
+});

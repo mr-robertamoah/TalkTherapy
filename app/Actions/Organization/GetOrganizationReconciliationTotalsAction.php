@@ -3,8 +3,6 @@
 namespace App\Actions\Organization;
 
 use App\Actions\Action;
-use App\DTOs\OrganizationDTO;
-use App\DTOs\PaymentHistoryDTO;
 use App\Enums\OrganizationInvoiceStatusEnum;
 use App\Enums\RefundStatusEnum;
 use App\Enums\TransactionStatusEnum;
@@ -15,44 +13,41 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 
 // SCRUM-533: the reconciliation page's totals for the filters in force, one entry per currency (amounts in minor units
-// are never added across currencies). Built from the same filtered queries as the two lists (their actions' query()),
-// so a total always covers exactly the rows the page lists, across every page -- by aggregate queries, never by loading
-// rows.
+// are never added across currencies). It takes the two lists' own filtered queries (their actions' query(), which have
+// already checked the viewer is this organisation's admin), so a total always covers exactly the rows the page lists,
+// across every page -- by aggregate queries, never by loading rows.
 //
-// Only money that moved counts: paid pay-per-use charges, settled retainer invoices, and the refunds of those rows that
-// went through. A failed, abandoned or still-pending charge, and an open or failed invoice, add nothing. A charge or
-// invoice that also covers counsellors other than the one filtered by counts in full -- it's what the card was charged.
+// Only money that moved counts: paid pay-per-use charges, settled retainer invoices, and the refunds that went through
+// OF THOSE SAME ROWS -- each refund subquery is built from the same paid/settled query as the sum it reduces. A refund
+// counts by its charge's (or invoice's) date, not its own: a charge in October refunded in November reduces October.
+// A failed, abandoned or still-pending charge, and an open or failed invoice, add nothing. A charge or invoice that also
+// covers counsellors other than the one filtered by counts in full -- it's what the card was charged.
 class GetOrganizationReconciliationTotalsAction extends Action
 {
     /**
+     * @param  Builder  $charges  GetOrganizationFinancedTransactionsAction::query()
+     * @param  Builder  $invoices  GetOrganizationRetainerInvoicesAction::query()
      * @return array<int, array{currency: string, payPerUse: int, retainer: int, refunded: int, net: int}>
      */
-    public function execute(OrganizationDTO $dto, ?PaymentHistoryDTO $chargeFilters, ?PaymentHistoryDTO $invoiceFilters): array
+    public function execute(Builder $charges, Builder $invoices): array
     {
-        $charges = GetOrganizationFinancedTransactionsAction::new()->query($dto, $chargeFilters);
-        $invoices = GetOrganizationRetainerInvoicesAction::new()->query($dto, $invoiceFilters);
+        $paidCharges = (clone $charges)->where('transactions.status', TransactionStatusEnum::success->value);
+        $settledInvoices = (clone $invoices)->where('organization_invoices.status', OrganizationInvoiceStatusEnum::settled->value);
 
-        $payPerUse = $this->sumByCurrency(
-            (clone $charges)->where('transactions.status', TransactionStatusEnum::success->value),
-            'transactions',
-        );
-        $retainer = $this->sumByCurrency(
-            (clone $invoices)->where('organization_invoices.status', OrganizationInvoiceStatusEnum::settled->value),
-            'organization_invoices',
-        );
+        $payPerUse = $this->sumByCurrency(clone $paidCharges, 'transactions');
+        $retainer = $this->sumByCurrency(clone $settledInvoices, 'organization_invoices');
 
         $refunded = $this->sumByCurrency(
             Refund::query()
                 ->where('refunds.status', RefundStatusEnum::success->value)
                 ->where(fn (Builder $query) => $query
-                    ->whereIn('refunds.transaction_id', $this->ids(clone $charges, 'transactions'))
+                    ->whereIn('refunds.transaction_id', $this->ids(clone $paidCharges, 'transactions'))
                     ->orWhereIn('refunds.transaction_id', Transaction::query()
                         ->select('transactions.id')
                         ->where('transactions.for_type', OrganizationInvoice::class)
-                        ->whereIn('transactions.for_id', $this->ids(clone $invoices, 'organization_invoices')))),
+                        ->whereIn('transactions.for_id', $this->ids(clone $settledInvoices, 'organization_invoices')))),
             'refunds',
         );
-
         $currencies = collect([...array_keys($payPerUse), ...array_keys($retainer), ...array_keys($refunded)])->unique()->sort()->values();
 
         return $currencies->map(function (string $currency) use ($payPerUse, $retainer, $refunded) {

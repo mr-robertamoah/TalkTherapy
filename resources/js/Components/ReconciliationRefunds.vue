@@ -1,7 +1,7 @@
 <script setup>
 // SCRUM-533: the reconciliation page's "Refunds and reversals" cell, for a pay-per-use charge or a retainer invoice --
 // each refund (status, amount, date) and what ReconcileOrgFinancedRefundAction did about it (`refundOutcome`: the
-// counsellors' shares reversed, or a manual follow-up). The CSV words the same (OrganizationReconciliationCsv::refunds).
+// counsellors' shares reversed, or a share that couldn't be reversed automatically). The CSV and PDF word the same (OrganizationReconciliationFormat::refunds).
 import useFormat from '@/Composables/useFormat'
 import { t } from '@/Support/i18n'
 

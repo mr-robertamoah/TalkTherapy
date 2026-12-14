@@ -102,7 +102,8 @@ const STATUS_FILTER_TEXT = {
 }
 const statusFilterText = (code) => (STATUS_FILTER_TEXT[code] ?? (() => code))()
 
-// The exports, for the filters in force.
+// The exports, for the filters in force. Both lists' "Download CSV" links look like a secondary button.
+const CSV_LINK_CLASS = 'inline-flex min-h-[44px] shrink-0 items-center rounded-md border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1'
 const csvUrl = (section) => route('organizations.reconciliation.export', { organizationId: props.organization.id, section, ...query.value })
 const pdfUrl = (invoice) => route('organizations.reconciliation.invoice_pdf', { organizationId: props.organization.id, invoiceId: invoice.id })
 
@@ -326,7 +327,7 @@ function invoiceStatusClass(code) {
                     <a
                         :href="csvUrl('charges')"
                         :aria-label="t('organizations.reconciliation.export.charges_label')"
-                        class="inline-flex min-h-[44px] shrink-0 items-center rounded-md border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
+                        :class="CSV_LINK_CLASS"
                     >{{ t('organizations.reconciliation.export.csv') }}</a>
                 </div>
 
@@ -391,7 +392,7 @@ function invoiceStatusClass(code) {
                     <a
                         :href="csvUrl('invoices')"
                         :aria-label="t('organizations.reconciliation.export.invoices_label')"
-                        class="inline-flex min-h-[44px] shrink-0 items-center rounded-md border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1"
+                        :class="CSV_LINK_CLASS"
                     >{{ t('organizations.reconciliation.export.csv') }}</a>
                 </div>
 

@@ -2,7 +2,8 @@
 // admin gets on it, and what the compensation-terms form sends.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { affiliationState, billingMode, compensationPayload, hasReconciliationFilters, invoiceStatus, membershipState, payoutStatus, reconciliationFiltersQuery, transactionStatus } from '../../resources/js/Support/organizationStatus.js'
+import { readFileSync } from 'node:fs'
+import { affiliationState, billingMode, compensationPayload, hasReconciliationFilters, INVOICE_STATUS_CODES, invoiceStatus, membershipState, PAYOUT_STATUS_CODES, payoutStatus, reconciliationFiltersQuery, TRANSACTION_STATUS_CODES, transactionStatus } from '../../resources/js/Support/organizationStatus.js'
 
 describe('affiliationState', () => {
     it('a pending affiliation with no negotiation: terms can be set, and it can be ended', () => {
@@ -105,5 +106,24 @@ describe('reconciliationFiltersQuery', () => {
         assert.deepEqual(reconciliationFiltersQuery(null), {})
         assert.equal(hasReconciliationFilters({}), false)
         assert.equal(hasReconciliationFilters({ counsellor: 4 }), true)
+    })
+})
+
+// SCRUM-533: the CSV and invoice PDF word statuses on the server (OrganizationReconciliationFormat) -- its maps must stay
+// the page's.
+describe('the server\'s reconciliation status maps', () => {
+    const php = readFileSync(new URL('../../app/Support/OrganizationReconciliationFormat.php', import.meta.url), 'utf8')
+
+    function phpMap(name) {
+        const body = php.match(new RegExp(`public const ${name} = \\[([^\\]]*)\\];`))
+        assert.ok(body, `${name} not found in OrganizationReconciliationFormat.php`)
+
+        return Object.fromEntries([...body[1].matchAll(/'([A-Z_]+)'\s*=>\s*'([a-z_]+)'/g)].map(([, key, value]) => [key, value]))
+    }
+
+    it('equal organizationStatus.js\'s', () => {
+        assert.deepEqual(phpMap('TRANSACTION_STATUS'), TRANSACTION_STATUS_CODES)
+        assert.deepEqual(phpMap('PAYOUT_STATUS'), PAYOUT_STATUS_CODES)
+        assert.deepEqual(phpMap('INVOICE_STATUS'), INVOICE_STATUS_CODES)
     })
 })

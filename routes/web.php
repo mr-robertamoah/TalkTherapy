@@ -449,9 +449,10 @@ Route::middleware('auth')->group(function () {
     // Inertia page, .transactions/.invoices are the dedicated JSON list endpoints its own
     // pagination continues against (mirrors organizations.dashboard's own page-plus-JSON split).
     Route::get('/organizations/{organizationId}/reconciliation', [OrganizationReconciliationController::class, 'index'])->name('organizations.reconciliation')->middleware('throttle:60,1,organizations.reconciliation');
-    Route::get('/organizations/{organizationId}/reconciliation/transactions', [OrganizationReconciliationController::class, 'transactions'])->name('organizations.reconciliation.transactions')->middleware('throttle:60,1,organizations.reconciliation.transactions');
-    Route::get('/organizations/{organizationId}/reconciliation/invoices', [OrganizationReconciliationController::class, 'invoices'])->name('organizations.reconciliation.invoices')->middleware('throttle:60,1,organizations.reconciliation.invoices');
-    // SCRUM-533: the reconciliation page's exports, for the same admins -- either list as CSV (the filters in force) and a
+    Route::get('/organizations/{organizationId}/reconciliation/transactions', [OrganizationReconciliationController::class, 'transactions'])->name('organizations.reconciliation.transactions')->middleware(['no_store', 'throttle:60,1,organizations.reconciliation.transactions']);
+    Route::get('/organizations/{organizationId}/reconciliation/invoices', [OrganizationReconciliationController::class, 'invoices'])->name('organizations.reconciliation.invoices')->middleware(['no_store', 'throttle:60,1,organizations.reconciliation.invoices']);
+    // SCRUM-533: the two JSON lists (amounts, refunds) are never cached by a browser or proxy, errors included.
+    // The reconciliation page's exports, for the same admins -- either list as CSV (the filters in force) and a
     // settled retainer invoice's PDF statement. Built in memory on each request, so throttled well below the page's rate.
     Route::get('/organizations/{organizationId}/reconciliation/export/{section}', [OrganizationReconciliationExportController::class, 'csv'])->whereIn('section', ['charges', 'invoices'])->name('organizations.reconciliation.export')->middleware('throttle:10,1,organizations.reconciliation.export');
     Route::get('/organizations/{organizationId}/reconciliation/invoices/{invoiceId}/pdf', [OrganizationReconciliationExportController::class, 'invoicePdf'])->whereNumber('invoiceId')->name('organizations.reconciliation.invoice_pdf')->middleware('throttle:10,1,organizations.reconciliation.invoice_pdf');

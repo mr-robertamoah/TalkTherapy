@@ -56,22 +56,31 @@ export function compensationPayload(form = {}) {
 // SCRUM-520: the reconciliation page's statuses, as words rather than enum names. Each maps the server's value to a
 // code the page words (a label and a one-line explanation); anything unexpected is `unknown`, never a raw enum.
 
+// SCRUM-533: the maps are named so the server's copy (app/Support/OrganizationReconciliationFormat.php, used by the
+// CSV and the invoice PDF) can be checked against them (tests/js/organizationStatus.test.mjs).
+
 // A pay-per-use charge to the organisation's card (TransactionStatusEnum).
+export const TRANSACTION_STATUS_CODES = { PENDING: 'pending', SUCCESS: 'paid', FAILED: 'failed', ABANDONED: 'abandoned' }
+
 export function transactionStatus(status) {
-    return { PENDING: 'pending', SUCCESS: 'paid', FAILED: 'failed', ABANDONED: 'abandoned' }[status] ?? 'unknown'
+    return TRANSACTION_STATUS_CODES[status] ?? 'unknown'
 }
 
 // Where the counsellor's share of a charge is (OrganizationFinancedTransactionResource's payoutStatus: a
 // CounsellorPayoutStatusEnum value, MIXED when its counsellors differ, or null when no payout has been made for it yet).
+export const PAYOUT_STATUS_CODES = { PENDING: 'starting', PROCESSING: 'in_progress', SUCCEEDED: 'paid_out', FAILED: 'failed', MIXED: 'partly' }
+
 export function payoutStatus(status) {
     if (status == null) return 'not_paid_out'
 
-    return { PENDING: 'starting', PROCESSING: 'in_progress', SUCCEEDED: 'paid_out', FAILED: 'failed', MIXED: 'partly' }[status] ?? 'unknown'
+    return PAYOUT_STATUS_CODES[status] ?? 'unknown'
 }
 
 // A retainer invoice (OrganizationInvoiceStatusEnum).
+export const INVOICE_STATUS_CODES = { OPEN: 'open', PENDING: 'charging', SETTLED: 'paid', FAILED: 'failed' }
+
 export function invoiceStatus(status) {
-    return { OPEN: 'open', PENDING: 'charging', SETTLED: 'paid', FAILED: 'failed' }[status] ?? 'unknown'
+    return INVOICE_STATUS_CODES[status] ?? 'unknown'
 }
 
 // A member's billing (OrganizationMemberBillingModeEnum, with `per` for pay per use): none | retainer |

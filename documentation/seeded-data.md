@@ -1022,7 +1022,7 @@ Local and testing only; `DatabaseSeeder` calls it last. Every account is an adul
 | `org_recon_demo_counsellor_ama` / `org_recon_demo_counsellor_kofi` | Dr. Recon Ama and Dr. Recon Kofi, the counsellors on every row (the counsellor filter's two options). |
 
 What's on the page: 12 pay-per-use charges over five months (two pages) -- paid, pending, failed, abandoned, one in USD;
-one refunded with the counsellor's share reversed, one refunded after the counsellor was paid ("Needs manual follow-up"),
+one refunded with the counsellor's share reversed, one refunded after the counsellor was paid ("A counsellor's share could not be reversed automatically"),
 one refund in progress. Four retainer invoices: settled two months ago (three members), settled last month and refunded
 (shares reversed), failed three months ago, open this month. Totals show GHS and USD. Every therapy and session carries a
 private name (`OrganizationReconciliationDemoSeeder::THERAPY_NAME` / `SESSION_NAME`) that must never appear.

@@ -18305,3 +18305,27 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Not done:**
   - No reference column and no settled-on date. The page doesn't show them; adding them is a page change first.
   - No "refunded" status filter.
+
+### SCRUM-533 review and security fixes (2026-12-14)
+
+- **No member counts (security L2).** An invoice row, the invoices CSV and the PDF say "Members", never "N members": in a
+  small organisation a count, or a month-to-month change of one, points at a person. Charges and lines still say
+  "Member". `OrganizationReconciliationMemberLabel` (`one()`, `several()`) keeps the decision, so P7's consent-based
+  naming changes that class only.
+- **Refunds count by their charge's date.** A refund reduces the totals of the period its charge (or invoice) falls in,
+  not the period it was made in. This keeps a period's net equal to the net of the rows listed for it. The totals'
+  explanation says so. The refund subqueries are built from the same paid/settled queries as the sums they reduce, so a
+  refund of an unpaid charge can never count.
+- **Shared CSV writer `App\Support\Csv`.** It has a stricter guard: after leading whitespace or a BOM, `= + - @` or their
+  fullwidth forms, or a leading tab, CR or LF. Plain numbers, negative ones included, stay numbers. SCRUM-532's export
+  moves onto it when the branches meet. The PDF's display helpers moved to `OrganizationReconciliationFormat`. Its
+  status maps are public, and a Node test checks them against `organizationStatus.js`'s exported maps.
+- **Caps are checked before loading.** The CSV counts its rows first: a charge, an invoice, and each listed line of an
+  invoice (the filtered counsellor's only). The cap is `limits.reconciliation_csv_max_rows`. The PDF counts the invoice's
+  lines before loading its relations (L3), then checks characters.
+- **Wording.** "Needs manual follow-up: a counsellor had already been paid" became "A counsellor's share could not be
+  reversed automatically". The rule also covers a share a failed payout put back to pending, which was never paid.
+- **The JSON lists send `Cache-Control: no-store, private`,** errors included (a small `no_store` middleware, outermost: Laravel's `cache.headers` skips non-2xx responses).
+- **An invoice's refunds and `reversedAmount` cover the whole settlement under a counsellor filter.** A refund isn't
+  split by counsellor. The code says so at the relation.
+- **`index()` builds each list's query once** (one admin check per list) and passes it to the totals.

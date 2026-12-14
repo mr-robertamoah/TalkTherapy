@@ -9,6 +9,7 @@ use App\DTOs\PaymentHistoryDTO;
 use App\Enums\OrganizationInvoiceStatusEnum;
 use App\Exceptions\PaymentHistoryException;
 use App\Models\OrganizationInvoice;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -28,7 +29,13 @@ class GetOrganizationRetainerInvoicesAction extends Action
 {
     public function execute(OrganizationDTO $dto, ?PaymentHistoryDTO $filters = null): LengthAwarePaginator
     {
-        return $this->ordered($this->query($dto, $filters))
+        return $this->paginate($this->query($dto, $filters), $filters);
+    }
+
+    // A page of an already-built query() -- so the page can reuse one query for its list and its totals.
+    public function paginate(Builder $query, ?PaymentHistoryDTO $filters): LengthAwarePaginator
+    {
+        return $this->ordered($query)
             ->paginate(ApplyPaymentHistoryFiltersAction::new()->perPage($filters), ['*'], 'page', $filters?->page);
     }
 
@@ -36,6 +43,18 @@ class GetOrganizationRetainerInvoicesAction extends Action
     public function all(OrganizationDTO $dto, ?PaymentHistoryDTO $filters, int $limit): Collection
     {
         return $this->ordered($this->query($dto, $filters))->limit($limit)->get();
+    }
+
+    // How many CSV rows these invoices make -- one per invoice and one per listed line (only the filtered
+    // counsellor's, if any) -- counted before any relation is loaded, so an oversized export is refused cheaply.
+    public function rowCount(OrganizationDTO $dto, ?PaymentHistoryDTO $filters): int
+    {
+        $invoices = $this->query($dto, $filters)
+            ->setEagerLoads([])
+            ->withCount(['lines' => $this->linesFor($filters?->counsellorId)])
+            ->get(['organization_invoices.id']);
+
+        return $invoices->count() + (int) $invoices->sum('lines_count');
     }
 
     public function query(OrganizationDTO $dto, ?PaymentHistoryDTO $filters = null): Builder
@@ -59,18 +78,30 @@ class GetOrganizationRetainerInvoicesAction extends Action
             ->when($to, fn (Builder $query) => $query->where('organization_invoices.period_end', '<=', $to->toDateString()))
             ->when(! is_null($statuses), fn (Builder $query) => $query->whereIn('organization_invoices.status', $statuses))
             ->when($counsellorId, fn (Builder $query) => $query->whereHas('lines', fn (Builder $lines) => $lines->where('counsellor_id', $counsellorId)))
+            ->with($this->relations($counsellorId));
+    }
+
+    // What a row needs: its lines (the filtered counsellor's only), their counsellor and session, and the
+    // settlement charge(s) with their refunds and earnings (the refunds column).
+    public function relations(?int $counsellorId = null): array
+    {
+        return [
+            'lines' => fn ($query) => $this->linesFor($counsellorId)($query)->orderBy('id'),
+            'lines.counsellor',
             // lines.session feeds OrganizationInvoiceLineResource's sessionLabel (its start date
             // only, never the client-authored name -- SCRUM-385). withTrashed() so a session
             // soft-deleted after settlement still shows its date.
-            // SCRUM-533: transactions (the settlement charges) bring their refunds and the earnings
-            // ReconcileOrgFinancedRefundAction reverses -- the refunds column.
-            ->with([
-                'lines' => fn ($query) => $query->when($counsellorId, fn ($query) => $query->where('counsellor_id', $counsellorId))->orderBy('id'),
-                'lines.counsellor',
-                'lines.session' => fn ($query) => $query->withTrashed(),
-                'transactions.refunds' => fn ($query) => $query->latest('id'),
-                'transactions.earnings',
-            ]);
+            'lines.session' => fn ($query) => $query->withTrashed(),
+            // SCRUM-533: the settlement charges' refunds and the earnings ReconcileOrgFinancedRefundAction reverses.
+            // These are the whole settlement's, even under a counsellor filter: a refund isn't split by counsellor.
+            'transactions.refunds' => fn ($query) => $query->latest('id'),
+            'transactions.earnings',
+        ];
+    }
+
+    private function linesFor(?int $counsellorId): Closure
+    {
+        return fn ($query) => $query->when($counsellorId, fn ($query) => $query->where('counsellor_id', $counsellorId));
     }
 
     private function ordered(Builder $query): Builder

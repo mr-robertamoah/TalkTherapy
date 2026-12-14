@@ -60,7 +60,7 @@ class OrganizationFinancedTransactionResource extends PaymentHistoryRowResource
             // One status when they all agree; "MIXED" when some counsellors have been paid out and others not.
             'payoutStatus' => $earnings->isEmpty() ? null : ($payoutStatuses->count() === 1 ? $payoutStatuses->first() : 'MIXED'),
             // SCRUM-533: who the charge was for -- never their name (OrganizationReconciliationMemberLabel decides).
-            'memberLabel' => OrganizationReconciliationMemberLabel::for([$this->user_id]),
+            'memberLabel' => OrganizationReconciliationMemberLabel::one($this->user_id),
             // SCRUM-533: what ReconcileOrgFinancedRefundAction did once a refund went through (the refunds column).
             'refundOutcome' => ReconcileOrgFinancedRefundAction::outcome(
                 $earnings,

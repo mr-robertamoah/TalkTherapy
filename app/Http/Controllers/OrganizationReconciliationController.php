@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Organization\GetOrganizationFinancedTransactionsAction;
 use App\Actions\Organization\GetOrganizationReconciliationCounsellorsAction;
 use App\Actions\Organization\GetOrganizationReconciliationTotalsAction;
+use App\Actions\Organization\GetOrganizationRetainerInvoicesAction;
 use App\DTOs\OrganizationDTO;
 use App\Enums\OrganizationReconciliationStatusEnum;
 use App\Http\Requests\OrganizationReconciliationRequest;
@@ -32,14 +34,22 @@ class OrganizationReconciliationController extends Controller
     {
         try {
             $dto = $this->dto($request);
-            $organization = OrganizationService::new()->getOrganization($dto);
-            $dto->organization = $organization;
             $filters = $request->filters();
+            $chargeFilters = $request->chargeFilters();
+            $invoiceFilters = $request->invoiceFilters();
 
-            $transactionsPaginator = OrganizationService::new()->getOrganizationFinancedTransactions($dto, $request->chargeFilters());
+            // Each list's query is built once (its action checks the viewer is this organisation's admin) and reused
+            // for its page and for the totals.
+            $chargesAction = GetOrganizationFinancedTransactionsAction::new();
+            $invoicesAction = GetOrganizationRetainerInvoicesAction::new();
+            $charges = $chargesAction->query($dto, $chargeFilters);
+            $invoices = $invoicesAction->query($dto, $invoiceFilters);
+            $organization = $dto->organization;
+
+            $transactionsPaginator = $chargesAction->paginate(clone $charges, $chargeFilters);
             $transactionsPaginator->setPath(route('organizations.reconciliation.transactions', ['organizationId' => $organization->id]))->appends($filters);
 
-            $invoicesPaginator = OrganizationService::new()->getOrganizationRetainerInvoices($dto, $request->invoiceFilters());
+            $invoicesPaginator = $invoicesAction->paginate(clone $invoices, $invoiceFilters);
             $invoicesPaginator->setPath(route('organizations.reconciliation.invoices', ['organizationId' => $organization->id]))->appends($filters);
 
             return Inertia::render('Organization/Reconciliation', [
@@ -51,7 +61,7 @@ class OrganizationReconciliationController extends Controller
                 'filters' => (object) $filters,
                 'statuses' => OrganizationReconciliationStatusEnum::values(),
                 'counsellors' => GetOrganizationReconciliationCounsellorsAction::new()->execute($dto),
-                'totals' => GetOrganizationReconciliationTotalsAction::new()->execute($dto, $request->chargeFilters(), $request->invoiceFilters()),
+                'totals' => GetOrganizationReconciliationTotalsAction::new()->execute($charges, $invoices),
             ]);
         } catch (Throwable $th) {
             $message = $this->messageFor($th, $this->statusFor($th));

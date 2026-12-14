@@ -42,9 +42,11 @@ class OrganizationInvoiceResource extends JsonResource
             // TT-7.10b/SCRUM-468: the platform fees waived on this invoice's lines (commission-free periods).
             'waivedFeeAmount' => $this->whenLoaded('lines', fn () => (int) $this->lines->sum('waived_fee_amount')),
             'lines' => OrganizationInvoiceLineResource::collection($this->whenLoaded('lines')),
-            // SCRUM-533: the members its (listed) lines cover -- a count, never names (OrganizationReconciliationMemberLabel).
-            'memberLabel' => $this->whenLoaded('lines', fn () => OrganizationReconciliationMemberLabel::for($this->lines->pluck('user_id'))),
+            // SCRUM-533: the members its (listed) lines cover -- never names, nor how many (OrganizationReconciliationMemberLabel).
+            'memberLabel' => $this->whenLoaded('lines', fn () => OrganizationReconciliationMemberLabel::several($this->lines->pluck('user_id'))),
             // SCRUM-533: refunds of its settlement charge(s), and what ReconcileOrgFinancedRefundAction did about them.
+            // The whole settlement's, even when a counsellor filter lists only some lines: a refund isn't split by
+            // counsellor, so reversedAmount can include other counsellors' shares.
             'refunds' => $this->whenLoaded('transactions', fn () => PaymentHistoryRowResource::refundRows($this->settlementRefunds())),
             'refundOutcome' => $this->whenLoaded('transactions', fn () => ReconcileOrgFinancedRefundAction::outcome(
                 $this->transactions->flatMap(fn (Transaction $transaction) => $transaction->earnings),

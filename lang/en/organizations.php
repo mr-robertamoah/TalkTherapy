@@ -184,14 +184,14 @@ return [
         'column_members' => 'Members',
         'column_refunds' => 'Refunds and reversals',
         'column_currency' => 'Currency',
-        // Never a member's name (OrganizationReconciliationMemberLabel): one, or how many.
+        // Never a member's name, nor how many (OrganizationReconciliationMemberLabel).
         'member' => 'Member',
-        'members' => ':count members',
+        'members' => 'Members',
         'no_refunds' => 'None',
         'lines_filtered' => 'Only the chosen counsellor\'s sessions are listed; the amount is the whole invoice.',
         'refund_outcome' => [
             'reversed' => 'Counsellor share reversed: :amount',
-            'needs_review' => 'Needs manual follow-up: a counsellor had already been paid',
+            'needs_review' => 'A counsellor\'s share could not be reversed automatically',
         ],
         'filters' => [
             'title' => 'Filter billing',
@@ -214,7 +214,7 @@ return [
         ],
         'totals' => [
             'title' => 'Totals',
-            'intro' => 'For the filters above, across every page. Only money that moved counts: paid charges and settled invoices, less refunds that went through. A charge or invoice that also covers other counsellors counts in full.',
+            'intro' => 'For the filters above, across every page. Only money that moved counts: paid charges and settled invoices, less refunds that went through. A refund counts with the charge or invoice it refunds, by that date, not the refund\'s own. A charge or invoice that also covers other counsellors counts in full.',
             'currency' => 'In :currency',
             'pay_per_use' => 'Pay-per-use charges',
             'retainer' => 'Retainer invoices',

@@ -36,7 +36,13 @@ class GetOrganizationFinancedTransactionsAction extends Action
 {
     public function execute(OrganizationDTO $dto, ?PaymentHistoryDTO $filters = null): LengthAwarePaginator
     {
-        $paginator = ApplyPaymentHistoryFiltersAction::new()->paginate($this->query($dto, $filters), $filters);
+        return $this->paginate($this->query($dto, $filters), $filters);
+    }
+
+    // A page of an already-built query() -- so the page can reuse one query for its list and its totals.
+    public function paginate(Builder $query, ?PaymentHistoryDTO $filters): LengthAwarePaginator
+    {
+        $paginator = ApplyPaymentHistoryFiltersAction::new()->paginate($query, $filters);
 
         // The subject label's Session -> Therapy -> counsellor chain, loaded per page rather than per row (SCRUM-241
         // reviewer finding: a confirmed N+1 without it).

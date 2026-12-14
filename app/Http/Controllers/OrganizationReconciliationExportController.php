@@ -13,6 +13,7 @@ use App\Http\Resources\OrganizationFinancedTransactionResource;
 use App\Http\Resources\OrganizationInvoiceResource;
 use App\Models\Organization;
 use App\Support\OrganizationReconciliationCsv;
+use App\Support\OrganizationReconciliationFormat;
 use App\Support\PdfTextWeight;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Collection;
@@ -33,24 +34,25 @@ use Symfony\Component\HttpFoundation\Response;
 // It is a statement of a settled invoice, not a tax invoice: OrganizationInvoice has no tax, number or issuer fields.
 class OrganizationReconciliationExportController extends Controller
 {
-    // About two seconds of CSV; past it, a narrower date range.
-    public const MAX_CSV_ROWS = 5000;
-
     public function csv(OrganizationReconciliationRequest $request): Response
     {
         // By name: a route parameter given as a method argument is matched by position, not name.
         $section = $request->route('section');
         $dto = $this->dto($request);
-        $limit = self::MAX_CSV_ROWS + 1;
+        // config/limits.php: past it, a narrower date range.
+        $max = (int) config('limits.reconciliation_csv_max_rows');
 
+        // The rows are counted -- an invoice and each of its listed lines is a row -- before any is loaded.
         try {
-            $csv = $section === OrganizationReconciliationCsv::SECTION_CHARGES
-                ? OrganizationReconciliationCsv::charges($this->page(OrganizationFinancedTransactionResource::class, $this->capped(
-                    GetOrganizationFinancedTransactionsAction::new()->all($dto, $request->chargeFilters(), $limit)
-                )))
-                : OrganizationReconciliationCsv::invoices($this->page(OrganizationInvoiceResource::class, $this->capped(
-                    GetOrganizationRetainerInvoicesAction::new()->all($dto, $request->invoiceFilters(), $limit)
-                )));
+            if ($section === OrganizationReconciliationCsv::SECTION_CHARGES) {
+                $charges = GetOrganizationFinancedTransactionsAction::new();
+                $this->ensureCsvFits($charges->query($dto, $request->chargeFilters())->count(), $max);
+                $csv = OrganizationReconciliationCsv::charges($this->page(OrganizationFinancedTransactionResource::class, $charges->all($dto, $request->chargeFilters(), $max)));
+            } else {
+                $invoices = GetOrganizationRetainerInvoicesAction::new();
+                $this->ensureCsvFits($invoices->rowCount($dto, $request->invoiceFilters()), $max);
+                $csv = OrganizationReconciliationCsv::invoices($this->page(OrganizationInvoiceResource::class, $invoices->all($dto, $request->invoiceFilters(), $max)));
+            }
         } catch (OrganizationException|PaymentHistoryException $exception) {
             abort(in_array($exception->getCode(), [401, 422], true) ? $exception->getCode() : 403);
         }
@@ -72,10 +74,14 @@ class OrganizationReconciliationExportController extends Controller
     {
         $dto = $this->dto($request);
 
-        // This organisation's own invoice (the list's query: its admins only, the same rows and relations), and only
-        // once settled -- anything else is the same 404.
+        // This organisation's own invoice (the list's query: its admins only), and only once settled -- anything else is
+        // the same 404. Its lines are counted before anything is loaded (security review L3), then its relations load.
+        $invoicesAction = GetOrganizationRetainerInvoicesAction::new();
+
         try {
-            $invoice = GetOrganizationRetainerInvoicesAction::new()->query($dto)
+            $invoice = $invoicesAction->query($dto)
+                ->setEagerLoads([])
+                ->withCount('lines')
                 ->whereKey((int) $request->route('invoiceId'))
                 ->where('organization_invoices.status', OrganizationInvoiceStatusEnum::settled->value)
                 ->first();
@@ -84,6 +90,12 @@ class OrganizationReconciliationExportController extends Controller
         }
 
         abort_if(is_null($invoice), 404);
+
+        if ($invoice->lines_count > (int) config('limits.invoice_pdf_max_lines')) {
+            $this->refusePdf();
+        }
+
+        $invoice->load($invoicesAction->relations());
 
         // The row exactly as the page gets it -- the PDF shows nothing the page doesn't.
         $row = $this->asJson(new OrganizationInvoiceResource($invoice));
@@ -94,9 +106,9 @@ class OrganizationReconciliationExportController extends Controller
         $file = Pdf::loadView('pdf.organization-invoice', [
             'organizationName' => $dto->organization->name,
             'invoice' => $row,
-            'refunds' => OrganizationReconciliationCsv::refunds($row['refunds'], $row['refundOutcome'], $row['currency']),
-            'period' => OrganizationReconciliationCsv::period($row),
-            'money' => fn (?int $minor) => OrganizationReconciliationCsv::money($minor, $row['currency']),
+            'refunds' => OrganizationReconciliationFormat::refunds($row['refunds'], $row['refundOutcome'], $row['currency']),
+            'period' => OrganizationReconciliationFormat::period($row),
+            'money' => fn (?int $minor) => OrganizationReconciliationFormat::money($minor, $row['currency']),
             'exportedOn' => now()->toFormattedDateString(),
         ])->setPaper('a4')->output();
 
@@ -108,7 +120,7 @@ class OrganizationReconciliationExportController extends Controller
 
         return response($file, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="talktherapy-retainer-statement-'.OrganizationReconciliationCsv::day($row['periodStart']).'-to-'.OrganizationReconciliationCsv::day($row['periodEnd']).'.pdf"',
+            'Content-Disposition' => 'attachment; filename="talktherapy-retainer-statement-'.OrganizationReconciliationFormat::day($row['periodStart']).'-to-'.OrganizationReconciliationFormat::day($row['periodEnd']).'.pdf"',
             'Cache-Control' => 'no-store, private',
         ]);
     }
@@ -134,22 +146,26 @@ class OrganizationReconciliationExportController extends Controller
         return json_decode(json_encode($resource), true);
     }
 
-    private function capped(Collection $rows): Collection
+    private function ensureCsvFits(int $rows, int $max): void
     {
-        if ($rows->count() > self::MAX_CSV_ROWS) {
-            throw ValidationException::withMessages(['export' => __('organizations.reconciliation.export.too_many', ['max' => self::MAX_CSV_ROWS])]);
+        if ($rows > $max) {
+            throw ValidationException::withMessages(['export' => __('organizations.reconciliation.export.too_many', ['max' => $max])]);
         }
-
-        return $rows;
     }
 
-    // As the journal PDF: dompdf's time grows with what it lays out, so a statement is capped by lines and characters.
+    // As the journal PDF: dompdf's time grows with what it lays out, so a statement is capped by lines (checked before
+    // loading) and characters.
     private function ensurePdfFits(array $lines): void
     {
         $weight = array_sum(array_map(fn (array $line) => PdfTextWeight::of($line['sessionLabel'] ?? '', $line['counsellorName'] ?? '', $line['memberLabel'] ?? ''), $lines));
 
-        if (count($lines) > (int) config('limits.invoice_pdf_max_lines') || $weight > (int) config('limits.invoice_pdf_max_characters')) {
-            throw ValidationException::withMessages(['export' => __('organizations.reconciliation.export.pdf_too_large')]);
+        if ($weight > (int) config('limits.invoice_pdf_max_characters')) {
+            $this->refusePdf();
         }
+    }
+
+    private function refusePdf(): never
+    {
+        throw ValidationException::withMessages(['export' => __('organizations.reconciliation.export.pdf_too_large')]);
     }
 }

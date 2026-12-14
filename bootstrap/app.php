@@ -9,6 +9,7 @@ use App\Http\Middleware\EnsureSafetyFlagsAreEnabled;
 use App\Http\Middleware\EnsureTwoFactorIsEnabled;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\HandleInertiaRequestsV2;
+use App\Http\Middleware\NoStore;
 use App\Http\Middleware\RequireTwoFactorForAdmins;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\StoreVisitationMiddleware;
@@ -72,7 +73,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // SCRUM-387: every /administrator page (routes/web.php).
         // SCRUM-32: and the safety flag routes, hidden until SAFETY_FLAGS_ENABLED. One call: alias() replaces.
         // SCRUM-452: google_sign_in, for the Google sign-in routes (SCRUM-454/455), hidden until GOOGLE_SIGN_IN_ENABLED.
-        $middleware->alias(['admin' => EnsureUserIsAdmin::class, 'safety_flags' => EnsureSafetyFlagsAreEnabled::class, 'check_ins' => EnsureCheckInsAreEnabled::class, 'two_factor' => EnsureTwoFactorIsEnabled::class, 'google_sign_in' => EnsureGoogleSignInIsEnabled::class]);
+        // SCRUM-533: no_store, Cache-Control: no-store on every response of a route (errors too) -- the reconciliation lists.
+        $middleware->alias(['admin' => EnsureUserIsAdmin::class, 'safety_flags' => EnsureSafetyFlagsAreEnabled::class, 'check_ins' => EnsureCheckInsAreEnabled::class, 'two_factor' => EnsureTwoFactorIsEnabled::class, 'google_sign_in' => EnsureGoogleSignInIsEnabled::class, 'no_store' => NoStore::class]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         // SCRUM-374: the app's own refusals (AppException) answer the same way wherever they are
