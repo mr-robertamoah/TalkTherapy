@@ -25,6 +25,9 @@ return [
     // SCRUM-438: one export of a counsellor's notes for a therapy -- notes, and characters (line breaks weighted, as above).
     'notes_export_max_notes' => (int) env('NOTES_EXPORT_MAX_NOTES', 500),
     'notes_export_max_characters' => (int) env('NOTES_EXPORT_MAX_CHARACTERS', 150000),
+    // SCRUM-533: one settled retainer invoice's PDF statement -- its lines, and characters (line breaks weighted, as above).
+    'invoice_pdf_max_lines' => (int) env('INVOICE_PDF_MAX_LINES', 1000),
+    'invoice_pdf_max_characters' => (int) env('INVOICE_PDF_MAX_CHARACTERS', 150000),
     // SCRUM-445: how long after an in-person session's end its counsellor can still mark (or correct) attendance.
     'attendance_window_hours' => max(1, (int) env('ATTENDANCE_WINDOW_HOURS', 48)),
 ];

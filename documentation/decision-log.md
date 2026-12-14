@@ -18248,3 +18248,60 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Contrast:** the name used to sit in white on a dark fade over the cover. On a light or missing cover it was hard to read, and the "No cover image" text sat under it. The cover is now only a banner. The photo overlaps its lower edge, and the name, profession and badges sit below in dark text on white. No cover gives a plain solid banner; no photo shows the initials instead of the word "avatar".
 - **Alignment:** both rows are the same scrolling row of 240px cards with equal heights, and "View profile" is a full-width button at the bottom of each card. Long names wrap to two lines instead of being cut off.
 - **Data:** the counsellor-of-the-month card now gets the counsellor's cover; the "Counsellors" card gets their profession. Both come from public profile data and are loaded with the list, with no query per card.
+
+## SCRUM-533 (P5) -- organisation reconciliation filters, refunds, totals and exports (2026-12-14)
+
+- **The PDF is a statement, not a tax invoice.** `OrganizationInvoice` has no tax lines, no issuer details and no
+  sequential number. It doesn't treat itself as a tax invoice, so the PDF is titled "Retainer invoice statement" and says
+  "It is not a tax invoice." Only a SETTLED invoice has one. Anything else is a 404, including another organisation's
+  invoice through your own organisation's URL.
+- **One status filter for two lists.** Charges and invoices have different statuses, so the page offers three codes
+  (`OrganizationReconciliationStatusEnum`). Each covers some of each list's own statuses:
+  - **paid**: SUCCESS / SETTLED;
+  - **in_progress**: PENDING / OPEN or PENDING;
+  - **failed**: FAILED or ABANDONED / FAILED.
+
+  `PaymentHistoryDTO` gained `statuses` (several at once) rather than a new filter path.
+- **Invoices are dated by the day their period ends.** That is when they are charged, so consecutive date ranges never
+  count one invoice twice. Charges keep their own `created_at`, as the shared layer does.
+- **The counsellor filter matches the counsellor column.** A charge is included if the counsellor is the therapy's,
+  directly or through a session, or got an earning from it (a group). An invoice is included if it has a line for them,
+  and only their lines are listed. The invoice's amount stays the whole invoice, and a note on the page says so. The
+  options are every counsellor the organisation's own ledger names.
+- **Totals are only money that moved,** per currency, never added across currencies:
+  - paid charges and settled invoices;
+  - less SUCCESS refunds on those same rows.
+
+  A row with other counsellors besides the filtered one counts in full. The totals are aggregate queries over the lists'
+  own `query()`, so they cover every page.
+- **"Refunds and reversals" is read back, not stored.** `ReconcileOrgFinancedRefundAction::outcome()` derives it from
+  the charge's earnings and refunds:
+  - `reversedAmount` is the REVERSED shares; only that action sets REVERSED.
+  - `needsManualReview` is set when a refund succeeded but some earning still isn't reversed.
+
+  The second rule matches the action's own flag, and also catches a PROCESSING earning that a failed payout put back to
+  PENDING later. No migration.
+- **The export never shows more than the page.**
+  - The CSV and PDF are built from the resources' JSON, the rows the page receives, and only the columns the tables show,
+    in order, under the same lang lines.
+  - So payment references are left out: the page doesn't show them.
+  - Amounts are in major units with a Currency column; statuses are the page's words.
+  - The invoices CSV adds a row per session line under each invoice, since the page shows those too.
+  - The PHP side repeats the four small status-code maps of `Support/organizationStatus.js`. It's the server's copy of
+    the same lang lines (the CSV tests pin the server's words; nothing checks the two maps against each other).
+- **CSV safety.** Every cell starting with `= + - @`, tab or CR gets a leading apostrophe. The file has a UTF-8 BOM, is
+  `no-store`, and is capped at 5,000 rows (past that, a message asks for a shorter range).
+- **Limits.** Both exports are throttled at 10 a minute per user, against the page's 60, because each is built in memory.
+  The PDF uses the journal export's dompdf setup and is capped by lines and `PdfTextWeight` characters
+  (`limits.invoice_pdf_max_lines` / `_characters`).
+- **One place words a member: `App\Support\OrganizationReconciliationMemberLabel::for()`.** Today that is "Member" or
+  ":count members". Every row builder calls it and the exports copy the rows. P7 (SCRUM-535) adds per-membership consent
+  to be named there and nowhere else.
+- **The admin check for invoices moved into `GetOrganizationRetainerInvoicesAction`,** as SCRUM-529 did for charges, so
+  the totals, the CSV and the PDF can't skip it. `ApplyPaymentHistoryFiltersAction` was split into `filter()`, `order()`,
+  `paginate()` and `range()`. `execute()` is unchanged for the other callers.
+- **Resources are serialised with `json_encode`, not `->response()->getData()['data']`.** `HandleInertiaRequestsV2`
+  calls `withoutWrapping()`, which is process-wide, so `data` isn't there after an Inertia request in the same process.
+- **Not done:**
+  - No reference column and no settled-on date. The page doesn't show them; adding them is a page change first.
+  - No "refunded" status filter.

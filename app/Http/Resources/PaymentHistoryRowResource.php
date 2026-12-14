@@ -146,8 +146,12 @@ class PaymentHistoryRowResource extends JsonResource
 
     private function refunds(Transaction $transaction, bool $withAmounts): array
     {
-        $refunds = $transaction->relationLoaded('refunds') ? $transaction->refunds : new Collection;
+        return self::refundRows($transaction->relationLoaded('refunds') ? $transaction->refunds : new Collection, $withAmounts);
+    }
 
+    // SCRUM-533: the one refund shape, also used for a retainer invoice's settlement refunds (OrganizationInvoiceResource).
+    public static function refundRows(Collection $refunds, bool $withAmounts = true): array
+    {
         return $refunds->map(fn (Refund $refund) => [
             'id' => $refund->id,
             'amount' => $withAmounts ? $refund->amount : null,

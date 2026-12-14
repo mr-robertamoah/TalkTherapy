@@ -5,10 +5,13 @@ namespace App\Actions\Transaction;
 use App\Actions\Action;
 use App\Enums\CounsellorEarningStatusEnum;
 use App\Enums\CounsellorEarningStatusSourceEnum;
+use App\Enums\RefundStatusEnum;
 use App\Exceptions\TransactionException;
 use App\Models\CounsellorEarning;
+use App\Models\Refund;
 use App\Models\Transaction;
 use App\Notifications\OrganizationFinancedTransactionRefundedNotification;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -131,5 +134,32 @@ class ReconcileOrgFinancedRefundAction extends Action
         }
 
         Notification::send($admins, new OrganizationFinancedTransactionRefundedNotification($transaction, $needsManualReview));
+    }
+
+    // SCRUM-533: what this action did for a charge, read back from its earnings and refunds (the organisation's
+    // reconciliation page, CSV and invoice PDF) -- null when nothing was refunded or reversed.
+    // - reversedAmount: the counsellors' shares it reversed (REVERSED is only ever set here), null if none.
+    // - needsManualReview: a refund succeeded but an earning still isn't reversed -- it was already claimed by or paid
+    //   in a payout when this ran (the flag its notification carries), or a payout failed it back to pending since.
+    //   Either way a counsellor holds, or will be sent, money for a refunded charge.
+    /**
+     * @param  Collection<int, CounsellorEarning>  $earnings
+     * @param  Collection<int, Refund>  $refunds
+     * @return array{reversedAmount: ?int, needsManualReview: bool}|null
+     */
+    public static function outcome(Collection $earnings, Collection $refunds): ?array
+    {
+        $reversed = $earnings->filter(fn (CounsellorEarning $earning) => $earning->status === CounsellorEarningStatusEnum::reversed->value);
+        $refunded = $refunds->contains(fn (Refund $refund) => $refund->status === RefundStatusEnum::success->value);
+        $needsManualReview = $refunded && $reversed->count() < $earnings->count();
+
+        if ($reversed->isEmpty() && ! $needsManualReview) {
+            return null;
+        }
+
+        return [
+            'reversedAmount' => $reversed->isEmpty() ? null : (int) $reversed->sum('net_amount'),
+            'needsManualReview' => $needsManualReview,
+        ];
     }
 }

@@ -82,3 +82,17 @@ export function billingMode(config) {
 
     return config.per === 'PER_SESSION' ? 'pay_per_use_session' : 'pay_per_use_therapy'
 }
+
+// SCRUM-533: the reconciliation page's filters as the query string the server takes (OrganizationReconciliationRequest)
+// -- only those set: from/to (Y-m-d), a status code (paid | in_progress | failed), a counsellor id.
+const RECONCILIATION_FILTERS = ['from', 'to', 'status', 'counsellor']
+
+export function reconciliationFiltersQuery(filters = {}) {
+    return Object.fromEntries(RECONCILIATION_FILTERS
+        .map((key) => [key, filters?.[key] == null ? '' : String(filters[key]).trim()])
+        .filter(([, value]) => value !== ''))
+}
+
+export function hasReconciliationFilters(filters = {}) {
+    return Object.keys(reconciliationFiltersQuery(filters)).length > 0
+}

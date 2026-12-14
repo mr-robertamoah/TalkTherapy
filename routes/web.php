@@ -45,6 +45,7 @@ use App\Http\Controllers\OrganizationMemberBillingConfigController;
 use App\Http\Controllers\OrganizationMemberController;
 use App\Http\Controllers\OrganizationPaymentInstrumentController;
 use App\Http\Controllers\OrganizationReconciliationController;
+use App\Http\Controllers\OrganizationReconciliationExportController;
 use App\Http\Controllers\PaymentHistoryController;
 use App\Http\Controllers\PayoutController;
 use App\Http\Controllers\PostController;
@@ -450,6 +451,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/organizations/{organizationId}/reconciliation', [OrganizationReconciliationController::class, 'index'])->name('organizations.reconciliation')->middleware('throttle:60,1,organizations.reconciliation');
     Route::get('/organizations/{organizationId}/reconciliation/transactions', [OrganizationReconciliationController::class, 'transactions'])->name('organizations.reconciliation.transactions')->middleware('throttle:60,1,organizations.reconciliation.transactions');
     Route::get('/organizations/{organizationId}/reconciliation/invoices', [OrganizationReconciliationController::class, 'invoices'])->name('organizations.reconciliation.invoices')->middleware('throttle:60,1,organizations.reconciliation.invoices');
+    // SCRUM-533: the reconciliation page's exports, for the same admins -- either list as CSV (the filters in force) and a
+    // settled retainer invoice's PDF statement. Built in memory on each request, so throttled well below the page's rate.
+    Route::get('/organizations/{organizationId}/reconciliation/export/{section}', [OrganizationReconciliationExportController::class, 'csv'])->whereIn('section', ['charges', 'invoices'])->name('organizations.reconciliation.export')->middleware('throttle:10,1,organizations.reconciliation.export');
+    Route::get('/organizations/{organizationId}/reconciliation/invoices/{invoiceId}/pdf', [OrganizationReconciliationExportController::class, 'invoicePdf'])->whereNumber('invoiceId')->name('organizations.reconciliation.invoice_pdf')->middleware('throttle:10,1,organizations.reconciliation.invoice_pdf');
 
     // Org-admin payment-instrument onboarding UI (SCRUM-240/TT-7.3b-i) -- index is the
     // browser-navigable Inertia page (admin-gated, throttled like reconciliation above since it

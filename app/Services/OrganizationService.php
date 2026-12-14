@@ -140,11 +140,10 @@ class OrganizationService extends Service
         return GetOrganizationFinancedTransactionsAction::new()->execute($dto, $filters);
     }
 
-    public function getOrganizationRetainerInvoices(OrganizationDTO $dto): LengthAwarePaginator
+    // SCRUM-533: the action checks the viewer is this organisation's admin itself (as the charges list does).
+    public function getOrganizationRetainerInvoices(OrganizationDTO $dto, ?PaymentHistoryDTO $filters = null): LengthAwarePaginator
     {
-        EnsureUserIsOrganizationAdminAction::new()->execute($dto);
-
-        return GetOrganizationRetainerInvoicesAction::new()->execute($dto);
+        return GetOrganizationRetainerInvoicesAction::new()->execute($dto, $filters);
     }
 
     // The "separate, deliberate product decision" flagged above -- any authenticated user (not
