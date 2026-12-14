@@ -33,9 +33,12 @@ credentials exist somewhere.
   flagged (a status-history row with the status unchanged) and 2 random platform admins get
   `RefundedEarningNeedsManualReviewNotification`. Since the 2026-12-14 bugfix (see
   `documentation/decision-log.md`), a payout also never carries refunded money it hasn't sent yet:
-  earnings with a refund in progress or done can't be claimed or counted as available, a queued or
-  held payout that includes one is recorded failed instead of sent, and a failed payout reverses
-  refunded earnings rather than returning them to the balance. Before it, only org-financed refunds
+  earnings with a refund in progress or done can't be claimed or counted as available (the
+  counsellor's Payouts section shows the amount held), a never-sent queued or held payout that
+  includes one is recorded failed instead of sent, and a failed payout reverses refunded earnings
+  rather than returning them to the balance. A payout that may already have reached Paystack
+  (`counsellor_payouts.send_attempted_at` set) is never failed on a guess: Paystack is asked by
+  reference, and an inconclusive answer leaves it for manual follow-up. Before it, only org-financed refunds
   reversed earnings at all. On failure, notifies 2 random platform admins via the new
   `RefundExecutionFailedNotification`.
 - A new `refund.*` branch in the existing `ProcessPaystackWebhookJob` (mirrors the `transfer.*`

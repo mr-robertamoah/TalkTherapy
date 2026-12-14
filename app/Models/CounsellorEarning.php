@@ -80,4 +80,9 @@ class CounsellorEarning extends Model
     {
         return $query->whereDoesntHave('transaction.refunds', fn ($query) => $query->whereIn('status', RefundStatusEnum::activeValues()));
     }
+
+    public function scopeWhereBeingRefunded($query)
+    {
+        return $query->whereHas('transaction.refunds', fn ($query) => $query->whereIn('status', RefundStatusEnum::activeValues()));
+    }
 }

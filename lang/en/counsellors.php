@@ -230,6 +230,8 @@ return [
             'in_progress' => 'A payout is already in progress.',
             'below_minimum' => 'You need at least :amount available to withdraw.',
             'nothing_available' => 'No earnings are available to withdraw yet.',
+            // Bugfix 2026-12-14: earnings left out of the balance while the client's payment is being refunded.
+            'held_for_refund' => '{1} :amount from 1 payment is held while it is being refunded. It becomes available again only if the refund fails.|[2,*] :amount from :count payments is held while they are being refunded. Each becomes available again only if its refund fails.',
             // SCRUM-513: the confirmation before a payout. :amount is the whole available balance, :destination the
             // account it goes to, e.g. "Mobile Money · ****1234 (GHS)".
             'confirm' => [

@@ -13,8 +13,10 @@ class CounsellorPayout extends Model
         'counsellor_id', 'initiated_by_id', 'reference', 'transfer_code', 'amount', 'currency', 'status',
     ];
 
+    // send_attempted_at is set only by ProcessCounsellorPayoutJob (forceFill), never mass-assigned.
     protected $casts = [
         'amount' => 'integer',
+        'send_attempted_at' => 'datetime',
     ];
 
     public function counsellor()

@@ -342,6 +342,72 @@ test('a payout held through a suspension and resumed after a refund is not sent 
         ->and($earning->fresh()->status)->toBe(CounsellorEarningStatusEnum::reversed->value);
 });
 
+// Security re-review: once an earlier run may have reached Paystack (send_attempted_at set), a
+// refund never gets the payout failed on a guess -- Paystack is asked, whatever attempts() says.
+test('a payout that may already have reached Paystack is looked up, not auto-failed, when a refund appears', function () {
+    $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
+    CounsellorPayoutAccount::factory()->create(['counsellor_id' => $counsellor->id, 'recipient_code' => 'RCP_rre']);
+    $payout = CounsellorPayout::factory()->create(['counsellor_id' => $counsellor->id, 'send_attempted_at' => now()->subHour()]);
+    $refunded = rreClientPaidEarning(CounsellorEarningStatusEnum::processing->value, $payout);
+    $other = rreClientPaidEarning(CounsellorEarningStatusEnum::processing->value, $payout);
+    rreRecordRefund(rreRefund($refunded->transaction), RefundStatusEnum::success->value);
+    Http::fake(['*/transfer/verify/*' => Http::response(['status' => true, 'data' => [
+        'reference' => $payout->reference, 'amount' => $payout->amount, 'currency' => $payout->currency, 'status' => 'success',
+    ]], 200)]);
+
+    ProcessCounsellorPayoutJob::dispatchSync($payout->id);
+
+    Http::assertSentCount(1);
+    Http::assertSent(fn ($request) => str_contains($request->url(), '/transfer/verify/'));
+    expect($payout->fresh()->status)->toBe(CounsellorPayoutStatusEnum::succeeded->value)
+        ->and($refunded->fresh()->status)->toBe(CounsellorEarningStatusEnum::paidOut->value)
+        ->and($other->fresh()->status)->toBe(CounsellorEarningStatusEnum::paidOut->value);
+});
+
+test('a maybe-sent payout with a refunded earning that Paystack has no answer for is left alone for manual follow-up', function () {
+    $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
+    CounsellorPayoutAccount::factory()->create(['counsellor_id' => $counsellor->id, 'recipient_code' => 'RCP_rre']);
+    $payout = CounsellorPayout::factory()->create(['counsellor_id' => $counsellor->id, 'send_attempted_at' => now()->subHour()]);
+    $refunded = rreClientPaidEarning(CounsellorEarningStatusEnum::processing->value, $payout);
+    $other = rreClientPaidEarning(CounsellorEarningStatusEnum::processing->value, $payout);
+    rreRecordRefund(rreRefund($refunded->transaction), RefundStatusEnum::success->value);
+    Http::fake(['*/transfer/verify/*' => Http::response(['status' => false, 'message' => 'Transfer not found'], 404)]);
+
+    expect(fn () => ProcessCounsellorPayoutJob::dispatchSync($payout->id))->toThrow(RuntimeException::class);
+
+    Http::assertSentCount(1); // the lookup only -- never the transfer
+    expect($payout->fresh()->status)->toBe(CounsellorPayoutStatusEnum::pending->value)
+        ->and($refunded->fresh()->status)->toBe(CounsellorEarningStatusEnum::processing->value)
+        ->and($other->fresh()->status)->toBe(CounsellorEarningStatusEnum::processing->value);
+});
+
+test('if recording the refund-skipped payout throws, the retry still runs the refund check', function () {
+    Http::fake();
+    $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
+    CounsellorPayoutAccount::factory()->create(['counsellor_id' => $counsellor->id, 'recipient_code' => 'RCP_rre']);
+    $payout = CounsellorPayout::factory()->create(['counsellor_id' => $counsellor->id]);
+    $refunded = rreClientPaidEarning(CounsellorEarningStatusEnum::processing->value, $payout);
+    rreRecordRefund(rreRefund($refunded->transaction), RefundStatusEnum::success->value);
+
+    $fail = true;
+    CounsellorEarning::updated(function () use (&$fail) {
+        if ($fail) {
+            throw new RuntimeException('simulated failure while recording the skipped payout');
+        }
+    });
+
+    expect(fn () => ProcessCounsellorPayoutJob::dispatchSync($payout->id))->toThrow(RuntimeException::class);
+    expect($payout->fresh()->status)->toBe(CounsellorPayoutStatusEnum::pending->value)
+        ->and($payout->fresh()->send_attempted_at)->toBeNull();
+
+    $fail = false;
+    ProcessCounsellorPayoutJob::dispatchSync($payout->id);
+
+    Http::assertNothingSent();
+    expect($payout->fresh()->status)->toBe(CounsellorPayoutStatusEnum::failed->value)
+        ->and($refunded->fresh()->status)->toBe(CounsellorEarningStatusEnum::reversed->value);
+});
+
 test('a payout claims, and the balance shows, no earning whose refund is in progress or done -- a failed refund releases it', function () {
     Bus::fake();
     config(['settings.minimum_payout_amount.GHS' => 100]);
@@ -363,9 +429,15 @@ test('a payout claims, and the balance shows, no earning whose refund is in prog
         ->and($released->fresh()->status)->toBe(CounsellorEarningStatusEnum::processing->value)
         ->and($refunding->fresh()->status)->toBe(CounsellorEarningStatusEnum::pending->value);
 
-    // The refund fails at Paystack: the earning is withdrawable again.
+    // The counsellor sees why: the earning held back while its payment is being refunded.
+    expect(GetCounsellorPayoutOverviewAction::new()->execute($counsellor)['heldForRefund'])
+        ->toBe(['count' => 1, 'amount' => 2000, 'currency' => 'GHS']);
+
+    // The refund fails at Paystack: the earning is withdrawable again, and no longer held.
     rreRecordRefund($refund, RefundStatusEnum::failed->value);
-    expect(GetCounsellorPayoutOverviewAction::new()->execute($counsellor)['availableAmount'])->toBe(2000);
+    $overview = GetCounsellorPayoutOverviewAction::new()->execute($counsellor);
+    expect($overview['availableAmount'])->toBe(2000)
+        ->and($overview['heldForRefund']['count'])->toBe(0);
 });
 
 function rreEarningFor(Counsellor $counsellor, int $netAmount): CounsellorEarning
