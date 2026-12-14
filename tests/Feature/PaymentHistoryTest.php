@@ -582,6 +582,8 @@ test('the org ledger takes the shared filters and attaches refunds to their row'
     expect(json_encode($rows))->not->toContain('secret reason')->not->toContain(PHIST_THERAPY_NAME);
     // SCRUM-420: an organisation charge's split between counsellors never leaves the server.
     expect($rows[0])->not->toHaveKey('breakdown');
+    // SCRUM-531: a receipt is the payer's alone -- the ledger never says whether one exists.
+    expect($rows[0])->not->toHaveKey('receiptAvailable');
 });
 
 test('an admin listing their own organisation\'s ledger never gets another organisation\'s rows', function () {

@@ -46,6 +46,7 @@ use App\Http\Controllers\OrganizationMemberController;
 use App\Http\Controllers\OrganizationPaymentInstrumentController;
 use App\Http\Controllers\OrganizationReconciliationController;
 use App\Http\Controllers\PaymentHistoryController;
+use App\Http\Controllers\PaymentReceiptController;
 use App\Http\Controllers\PayoutController;
 use App\Http\Controllers\PostController;
 use App\Http\Controllers\PreferenceController;
@@ -518,6 +519,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/profile/your-data/download', YourDataDownloadController::class)->name('profile.your-data.download')->middleware('throttle:3,60,profile.your-data.download');
     // SCRUM-530: "Your payments" -- the signed-in person's own only, so no user in the route.
     Route::get('/payments', [PaymentHistoryController::class, 'index'])->name('payments')->middleware('throttle:60,1,payments');
+    // SCRUM-531: a PDF receipt for one of the signed-in person's own successful payments -- anyone else's, or one with
+    // no receipt, is a 404 (GetPaymentReceiptAction decides).
+    Route::get('/payments/{transaction}/receipt', PaymentReceiptController::class)->name('payments.receipt')->where('transaction', '[0-9]{1,18}')->middleware('throttle:10,1,payments.receipt');
     // SCRUM-534: a guardian's read-only view of a minor ward's payments (GetUserTransactionHistoryAction decides; any
     // refusal is a 404).
     Route::get('/guardian/wards/{ward}/payments', [PaymentHistoryController::class, 'ward'])->name('guardian.wards.payments')->whereNumber('ward')->middleware('throttle:60,1,guardian.wards.payments');

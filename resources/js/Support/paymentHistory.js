@@ -44,6 +44,8 @@ export function paymentRowView(row, mode = 'own') {
         tone: statusTone(row?.status),
         reference: row?.reference || null,
         createdAt: row?.createdAt ?? null,
+        // SCRUM-531: a PDF receipt only for the payer's own page -- a guardian can't download a ward's.
+        receipt: mode === 'own' && !paidByOrganization && !!row?.receiptAvailable,
         refunds: (row?.refunds ?? []).map((refund) => ({
             id: refund.id,
             status: refundStatus(refund.status),

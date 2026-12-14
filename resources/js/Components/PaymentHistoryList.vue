@@ -172,6 +172,14 @@ function day(value) {
                         <dd class="font-mono text-xs text-gray-700 break-all">{{ row.reference }}</dd>
                     </div>
                 </dl>
+
+                <div v-if="row.receipt" class="mt-3 border-t border-gray-100 pt-3">
+                    <a
+                        :href="route('payments.receipt', row.id)"
+                        class="inline-flex items-center rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
+                        :aria-label="t('payments.receipt.download_label', { label: row.subjectLabel ?? t('payments.list.unknown_subject'), date: day(row.createdAt) })"
+                    >{{ t('payments.receipt.download') }}</a>
+                </div>
             </Card>
         </ul>
 

@@ -41,6 +41,14 @@ describe('paymentRowView', () => {
         assert.equal(paymentRowView({ ...paid, paidByOrganization: true, amount: null }, 'ward').organization, 'their')
     })
 
+    it('offers a receipt only on the payer\'s own page, only when the server says there is one, never for an organisation\'s payment', () => {
+        assert.equal(paymentRowView({ ...paid, receiptAvailable: true }).receipt, true)
+        assert.equal(paymentRowView({ ...paid, receiptAvailable: true }, 'ward').receipt, false)
+        assert.equal(paymentRowView({ ...paid, receiptAvailable: false }).receipt, false)
+        assert.equal(paymentRowView(paid).receipt, false)
+        assert.equal(paymentRowView({ ...paid, receiptAvailable: true, paidByOrganization: true }).receipt, false)
+    })
+
     it('copes with a row missing what it was for, a refund, or a known status', () => {
         const view = paymentRowView({ id: 2, status: 'WHATEVER', amount: null, currency: null })
 

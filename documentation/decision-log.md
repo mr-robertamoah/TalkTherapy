@@ -18248,3 +18248,55 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Contrast:** the name used to sit in white on a dark fade over the cover. On a light or missing cover it was hard to read, and the "No cover image" text sat under it. The cover is now only a banner. The photo overlaps its lower edge, and the name, profession and badges sit below in dark text on white. No cover gives a plain solid banner; no photo shows the initials instead of the word "avatar".
 - **Alignment:** both rows are the same scrolling row of 240px cards with equal heights, and "View profile" is a full-width button at the bottom of each card. Long names wrap to two lines instead of being cut off.
 - **Data:** the counsellor-of-the-month card now gets the counsellor's cover; the "Counsellors" card gets their profession. Both come from public profile data and are loaded with the list, with no query per card.
+
+## SCRUM-531 (P3) -- client PDF receipts (2026-12-14)
+
+- **"Paid for themselves" means `organization_id` null.** A payment an organisation made for the person has no receipt:
+  its amount is the organisation's terms, and the member never sees it (SCRUM-530). The known SCRUM-420 edge (a group's
+  "my organisation pays" checkout that charged the member's own card but carries `organization_id`) therefore gets no
+  receipt either. Conservative, same as the list; revisit with the reference-prefix test if members ask.
+- **Anonymous therapy: the counsellor isn't named.** AC4 says the receipt "names no one except the account holder", so an
+  anonymous therapy's label is just "Therapy" (`PaymentSubjectLabel::forReceipt()`), for therapy and session payments
+  alike. A receipt is a document that gets printed and forwarded; the counsellor's name would say whom the holder saw.
+  The on-screen list still says "Therapy with {counsellor}" (unchanged, the holder's own screen). Non-anonymous therapies
+  keep the shared label. Group labels never name anyone.
+- **The holder is named** (name, or username if none), on every receipt including anonymous ones: AC4 allows it, and a
+  receipt with no payer is not much of a receipt.
+- **Guardians can't download a ward's receipt.** AC3 says only the account owner; the lookup is scoped to the signed-in
+  person's own `user_id`, so a guardian gets the same 404 as anyone. The ward page shows no link.
+- **Every refusal is one 404**, as on the ward page: not yours, not successful, organisation-paid, not a therapy/session/
+  group payment, missing, non-numeric. The route takes up to 18 digits (no overflow into a 500).
+- **Rate limit 10 a minute per person**, and misses count, so the limit slows id probing too. Not behind the password
+  check the journal export uses: a receipt holds only what the list page already shows.
+- **Receipt values.** Date paid is the transaction's `created_at` (what the list shows). Refunds are all listed with
+  their status; only `SUCCESS` ones count towards "Total refunded" and "Amount paid after refunds" (never below zero).
+  No currency filter: a refund is always raised in its payment's currency (`RespondToRefundRequestAction`), so the
+  listed rows and the total can't disagree. A refund that went through is dated by `updated_at` (when it completed),
+  any other by `created_at` (when it was approved). Amounts are formatted as `GHS 123.45`, like the refund and payout
+  emails. Dates use `translatedFormat`, and the PDF's `<html lang>` follows the app locale.
+- **PDF wording is in `lang/en/payments.php` (`receipt.pdf.*`)**, not raw English in the Blade as the journal PDF has.
+  The file is bundled to the browser too; the lines are short, and a separate server-only group would have meant changing
+  the vite lang loader and its tests.
+- **No new seed data.** `PaymentHistoryDemoSeeder` already has every case (paid, anonymous, refunded, refund in progress,
+  session, group, failed, abandoned, pending, organisation-paid, a guardian's ward).
+- **Tests read the HTML, not the PDF.** dompdf compresses its streams, so the text checks capture the view data of the
+  real request (a view composer) and render it, as the journal export tests render the template.
+- **Review fixes (same day).**
+  - **One subject resolver:** `ResolveTransactionSubjectAction::forTransaction()`, used by both the receipt and
+    `PaymentHistoryRowResource::subjectOf()`.
+  - **The eligibility rule is on the model:** `Transaction::hasClientReceipt()`. `Transaction::CLIENT_SUBJECT_TYPES` is
+    shared with `GetUserTransactionHistoryAction::SUBJECT_TYPES`.
+  - **`receiptAvailable` is sent only on "Your payments"** (`PaymentHistoryRowResource::ownPayments()`, from
+    `PaymentHistoryController::index`). The guardian's ward view and the organisation ledger never carry it.
+  - **The link has no `download` attribute,** so a 404 or 429 shows as a real error page. `Content-Disposition:
+    attachment` still makes the browser download the PDF.
+  - **Each download logs an audit line** (`Payment receipt downloaded`, with the user and transaction ids only), as the
+    journal export does.
+  - **"Issued on" appears once,** in the footer. The anonymous label "Therapy" is now `payments.receipt.pdf.anonymous_therapy`.
+- **Follow-ups (not done here).**
+  - Five copies of `currency.' '.number_format(minor / 100, 2)`: the three refund/payout notifications, the
+    refund-requested email and this receipt. Fold them into one `App\Support\Money::format()` as a chore.
+  - `PaymentSubjectLabel`'s other labels ("Therapy with ...", "Group therapy (started ...)", "Session on ...",
+    "Group session", "Therapy") are still hardcoded English, as before this ticket. Move them to lang lines.
+  - Whether a non-anonymous therapy's receipt names the counsellor is unchanged ("Therapy with {counsellor}") and
+    still waits on a product decision.

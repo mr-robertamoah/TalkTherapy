@@ -7,7 +7,6 @@ use App\Actions\Transaction\LoadTransactionSubjectsAction;
 use App\DTOs\PaymentHistoryDTO;
 use App\Enums\TransactionStatusEnum;
 use App\Exceptions\PaymentHistoryException;
-use App\Models\GroupTherapy;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\Transaction;
@@ -29,7 +28,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 // OrganizationInvoice/Organization, made by an org admin as the organisation, never their own spending).
 class GetUserTransactionHistoryAction extends Action
 {
-    public const SUBJECT_TYPES = [Therapy::class, Session::class, GroupTherapy::class];
+    public const SUBJECT_TYPES = Transaction::CLIENT_SUBJECT_TYPES;
 
     public function execute(PaymentHistoryDTO $dto): LengthAwarePaginator
     {

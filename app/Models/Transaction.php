@@ -14,6 +14,10 @@ class Transaction extends Model
 {
     use HasFactory;
 
+    // What a client's own payment can be for (a therapy, session or group place) -- the client's payment history
+    // (GetUserTransactionHistoryAction) and receipts (hasClientReceipt()) both list these.
+    public const CLIENT_SUBJECT_TYPES = [Therapy::class, Session::class, GroupTherapy::class];
+
     protected $fillable = ['for_type', 'for_id', 'user_id', 'organization_id', 'reference', 'amount', 'currency', 'status', 'breakdown'];
 
     // SCRUM-420: an organisation card charge's split between counsellors -- their terms with the organisation, so
@@ -36,6 +40,17 @@ class Transaction extends Model
     public function for()
     {
         return $this->morphTo();
+    }
+
+    // SCRUM-531: the one rule for "this payment has a client PDF receipt" (GetPaymentReceiptAction,
+    // PaymentHistoryRowResource::ownPayments()): it succeeded, the person paid it themselves (an organisation's payment
+    // is the organisation's terms, never shown to the member -- SCRUM-530), and it was for a therapy, session or group
+    // place. Who may download it is the action's: only the payer.
+    public function hasClientReceipt(): bool
+    {
+        return $this->status === TransactionStatusEnum::success->value
+            && is_null($this->organization_id)
+            && in_array($this->for_type, self::CLIENT_SUBJECT_TYPES, true);
     }
 
     public function user()

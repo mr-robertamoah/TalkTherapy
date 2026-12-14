@@ -13,6 +13,7 @@ use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Support\PaymentSubjectLabel;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Collection;
 
@@ -31,6 +32,21 @@ class PaymentHistoryRowResource extends JsonResource
     public const KIND_EARNING = 'earning';
 
     public const KIND_PAYOUT = 'payout';
+
+    // SCRUM-531: whether payment rows say if they have a receipt -- set by ownPayments() only.
+    protected bool $withReceipts = false;
+
+    // SCRUM-531: the signed-in person's own payments ("Your payments"), each saying whether it has a PDF receipt.
+    // Only there: a receipt is the payer's alone (GetPaymentReceiptAction), so no other view offers one.
+    public static function ownPayments(mixed $resource): AnonymousResourceCollection
+    {
+        $collection = static::collection($resource);
+        $collection->collection->each(function (self $row) {
+            $row->withReceipts = true;
+        });
+
+        return $collection;
+    }
 
     /**
      * @return array<string, mixed>
@@ -62,6 +78,9 @@ class PaymentHistoryRowResource extends JsonResource
             'currency' => $withAmount ? $transaction->currency : null,
             'status' => $transaction->status,
             'paidByOrganization' => $paidByOrganization,
+            // SCRUM-531: whether this payment has a PDF receipt -- only on the payer's own page (ownPayments()); the
+            // guardian's view of a ward and the organisation's ledger never carry it.
+            ...($this->withReceipts ? ['receiptAvailable' => $transaction->hasClientReceipt()] : []),
             ...$this->subject($subject),
             'refunds' => $this->refunds($transaction, withAmounts: $withAmount),
             'reversal' => null,
@@ -125,15 +144,10 @@ class PaymentHistoryRowResource extends JsonResource
         return false;
     }
 
-    // Only a therapy, session or group place is a subject a row can name -- anything else (an organisation's
-    // retainer settlement or payment-method check) has none.
+    // Only a therapy, session or group place is a subject a row can name (ResolveTransactionSubjectAction).
     protected function subjectOf(Transaction $transaction): Therapy|GroupTherapy|null
     {
-        $for = $transaction->for;
-
-        return $for instanceof Therapy || $for instanceof GroupTherapy || $for instanceof Session
-            ? ResolveTransactionSubjectAction::new()->execute($for)
-            : null;
+        return ResolveTransactionSubjectAction::new()->forTransaction($transaction);
     }
 
     private function subject(Therapy|GroupTherapy|null $subject): array
