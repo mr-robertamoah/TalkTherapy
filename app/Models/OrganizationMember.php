@@ -58,7 +58,8 @@ class OrganizationMember extends Model
     }
 
     // SCRUM-519: a person whose membership ended joins again (an invitation or application accepted) -- the same row,
-    // active again, with the ending cleared. Their last billing configuration still applies.
+    // active again, with the ending cleared. Their last billing configuration still applies. SCRUM-535: their consent to
+    // be named is cleared too (fail closed: a new membership starts unnamed); they can turn it back on.
     public function rejoin(string $source): void
     {
         $this->forceFill([
@@ -67,6 +68,7 @@ class OrganizationMember extends Model
             'ended_at' => null,
             'ended_by_id' => null,
             'end_reason' => null,
+            'name_shared_with_org_at' => null,
         ])->save();
     }
 
@@ -74,6 +76,12 @@ class OrganizationMember extends Model
     public function sharesNameWithOrganization(): bool
     {
         return ! is_null($this->name_shared_with_org_at);
+    }
+
+    // SCRUM-535: consent can be turned on only on an active membership of an organisation that still exists (off: always).
+    public function canTurnOnNameSharing(): bool
+    {
+        return $this->isActive() && ! is_null($this->organization);
     }
 
     public function billingConfigs()

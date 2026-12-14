@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Transaction\ResolveTransactionSubjectAction;
 use App\Enums\OrganizationAdminRoleEnum;
 use App\Enums\OrganizationInvoiceStatusEnum;
 use App\Enums\OrganizationMemberStatusEnum;
@@ -14,7 +15,9 @@ use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\OrganizationReconciliationMemberLabel;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -50,7 +53,7 @@ function mncMember(): User
 {
     $suffix = Str::lower(Str::random(12));
 
-    return User::factory()->create(['firstName' => 'Mncfirst', 'lastName' => 'Mnclast', 'username' => 'mnc_member_'.$suffix, 'email' => 'mnc.'.$suffix.'@example.com']);
+    return User::factory()->adult()->create(['firstName' => 'Mncfirst', 'lastName' => 'Mnclast', 'username' => 'mnc_member_'.$suffix, 'email' => 'mnc.'.$suffix.'@example.com']);
 }
 
 function mncCounsellor(): Counsellor
@@ -77,11 +80,13 @@ function mncGroup(User $member, bool $groupAnonymous, bool $memberAnonymous): Gr
     return $group;
 }
 
-function mncCharge(Organization $organization, User $member, Therapy|GroupTherapy|Session $for): Transaction
+// A charge, with member_anonymous snapshot as ChargeOrganizationForModelAction writes it (unless $anonymous says).
+function mncCharge(Organization $organization, User $member, Therapy|GroupTherapy|Session $for, ?bool $anonymous = null): Transaction
 {
     return Transaction::factory()->create([
         'for_type' => $for::class, 'for_id' => $for->id, 'organization_id' => $organization->id, 'user_id' => $member->id,
         'amount' => 10000, 'currency' => 'GHS', 'status' => TransactionStatusEnum::success->value,
+        'member_anonymous' => $anonymous ?? OrganizationReconciliationMemberLabel::isAnonymousIn(ResolveTransactionSubjectAction::new()->execute($for), $member),
     ]);
 }
 
@@ -102,6 +107,8 @@ function mncInvoice(Organization $organization, Counsellor $counsellor, array $l
         OrganizationInvoiceLine::factory()->create([
             'organization_invoice_id' => $invoice->id, 'session_id' => $session->id, 'user_id' => $member->id,
             'counsellor_id' => $counsellor->id, 'currency' => 'GHS',
+            // As RecordOrganizationInvoiceLineForSessionAction snapshots it.
+            'member_anonymous' => OrganizationReconciliationMemberLabel::isAnonymousIn($session->for, $member),
         ]);
     }
 
@@ -183,7 +190,8 @@ test('a membership starts without consent, and the member can turn it on and off
     expect($membership->fresh()->name_shared_with_org_at)->toBeNull();
     $this->actingAs($member)->getJson(route('organizations.mine.memberships'))->assertOk()
         ->assertJsonPath('data.0.nameSharedWithOrganization', false)
-        ->assertJsonPath('data.0.nameSharedSince', null);
+        ->assertJsonPath('data.0.canShareName', true)
+        ->assertJsonPath('data.0.nameSharingMinor', false);
 
     mncToggle($this, $member, $membership, true)->assertOk()->assertJsonPath('membership.nameSharedWithOrganization', true);
     $since = $membership->fresh()->name_shared_with_org_at;
@@ -410,7 +418,10 @@ test('consents are read per page, not per row', function () {
         mncJoin($organization, $member, consents: true);
         $therapy = mncTherapy($member, $counsellor);
         mncCharge($organization, $member, $therapy);
-        mncCharge($organization, $member, mncGroup($member, false, false));
+        $group = mncGroup($member, false, false);
+        mncCharge($organization, $member, $group);
+        mncCharge($organization, $member, mncSession($therapy));
+        mncCharge($organization, $member, mncSession($group));
         mncInvoice($organization, $counsellor, [[$member, mncSession($therapy)]], sprintf('2026-%02d-01', ++$month));
     };
 
@@ -422,4 +433,169 @@ test('consents are read per page, not per row', function () {
     $add();
 
     expect($queries())->toBe($one);
+});
+
+// -- Review follow-ups (security S-M1, S-L2, S-L3; reviewer R-L2) ------------------------------------------------------
+
+test('a therapy anonymous when charged and made non-anonymous later still says "Member" on the old rows', function () {
+    [$organization, $owner] = mncOrganization();
+    $member = mncMember();
+    mncJoin($organization, $member, consents: true);
+    $counsellor = mncCounsellor();
+    $therapy = mncTherapy($member, $counsellor, anonymous: true);
+    $charge = mncCharge($organization, $member, $therapy);
+    $invoice = mncInvoice($organization, $counsellor, [[$member, mncSession($therapy)]]);
+    expect($charge->fresh()->member_anonymous)->toBeTrue();
+
+    $therapy->forceFill(['anonymous' => false])->save();
+
+    $seen = mncEverything($this, $owner, $organization, $invoice);
+    expect($seen['charge'])->toBe('Member')->and($seen['line'])->toBe('Member');
+    foreach (['json', 'csv', 'pdf'] as $where) {
+        expect($seen[$where])->not->toContain('Mncfirst');
+    }
+});
+
+test('a member who left a group anonymously and rejoined it under their name is named only on the rows from after', function () {
+    [$organization, $owner] = mncOrganization();
+    $member = mncMember();
+    mncJoin($organization, $member, consents: true);
+    $group = mncGroup($member, groupAnonymous: false, memberAnonymous: true);
+    $before = mncCharge($organization, $member, $group);
+
+    // Left, then rejoined under their name: the same membership row (one per group and person), no longer anonymous.
+    $row = DB::table('group_therapy_user')->where('group_therapy_id', $group->id)->where('user_id', $member->id);
+    $row->update(['left_at' => now()]);
+    $row->update(['left_at' => null, 'anonymous' => false]);
+    $after = mncCharge($organization, $member, $group->fresh());
+
+    $this->actingAs($owner);
+    $labels = collect(mncPage($this, $organization)['financedTransactions']['data'])->pluck('memberLabel', 'id');
+    expect($before->fresh()->member_anonymous)->toBeTrue()
+        ->and($after->fresh()->member_anonymous)->toBeFalse()
+        ->and($labels[$before->id])->toBe('Member')
+        ->and($labels[$after->id])->toBe('Mncfirst Mnclast');
+});
+
+test('the live rule still applies: a therapy made anonymous after the charge hides the member', function () {
+    [$organization, $owner] = mncOrganization();
+    $member = mncMember();
+    mncJoin($organization, $member, consents: true);
+    $therapy = mncTherapy($member, mncCounsellor());
+    mncCharge($organization, $member, $therapy);
+    $therapy->forceFill(['anonymous' => true])->save();
+
+    $this->actingAs($owner);
+    expect(mncPage($this, $organization)['financedTransactions']['data'][0]['memberLabel'])->toBe('Member');
+});
+
+test('a row written before the snapshot existed (or without it) is never named', function () {
+    [$organization, $owner] = mncOrganization();
+    $member = mncMember();
+    mncJoin($organization, $member, consents: true);
+    $charge = mncCharge($organization, $member, mncTherapy($member, mncCounsellor()));
+    // The column's default: what the migration gives every existing row.
+    DB::table('transactions')->where('id', $charge->id)->update(['member_anonymous' => true]);
+
+    $this->actingAs($owner);
+    expect(mncPage($this, $organization)['financedTransactions']['data'][0]['memberLabel'])->toBe('Member');
+});
+
+test('a charge for a session of an anonymous group never names the member', function () {
+    [$organization, $owner] = mncOrganization();
+    $member = mncMember();
+    mncJoin($organization, $member, consents: true);
+    $group = mncGroup($member, groupAnonymous: true, memberAnonymous: false);
+    mncCharge($organization, $member, mncSession($group));
+    // Even with a snapshot saying otherwise, the live rule hides them.
+    mncCharge($organization, $member, mncSession($group), anonymous: false);
+
+    $this->actingAs($owner);
+    expect(collect(mncPage($this, $organization)['financedTransactions']['data'])->pluck('memberLabel')->unique()->all())->toBe(['Member']);
+});
+
+test('a row the label wasn\'t loaded for says "Member"', function () {
+    [$organization] = mncOrganization();
+    $member = mncMember();
+    mncJoin($organization, $member, consents: true);
+    $charge = mncCharge($organization, $member, mncTherapy($member, mncCounsellor()));
+
+    expect(OrganizationReconciliationMemberLabel::one($charge->fresh()))->toBe('Member');
+
+    $loaded = Transaction::query()->whereKey($charge->id)->get();
+    OrganizationReconciliationMemberLabel::loadForCharges($loaded);
+    expect(OrganizationReconciliationMemberLabel::one($loaded->first()))->toBe('Mncfirst Mnclast')
+        // Nothing about the member is put on the model.
+        ->and($loaded->first()->getRelations())->not->toHaveKey('user')
+        ->and(json_encode($loaded->first()))->not->toContain('Mncfirst');
+});
+
+test('a deleted (not anonymised) account is never named', function () {
+    [$organization, $owner, $member, , $invoice] = mncScenario(consents: true);
+    $member->delete();
+
+    $seen = mncEverything($this, $owner, $organization, $invoice);
+    expect($seen['charge'])->toBe('Member')->and($seen['line'])->toBe('Member');
+});
+
+test('rejoining an organisation clears consent', function () {
+    [$organization, $owner] = mncOrganization();
+    $member = mncMember();
+    $membership = mncJoin($organization, $member, consents: true);
+    $membership->end($owner, null);
+    $membership->rejoin('INVITED');
+
+    expect($membership->fresh()->name_shared_with_org_at)->toBeNull();
+});
+
+test('a minor can\'t turn consent on, and is never named even with a consent on record', function () {
+    [$organization, $owner] = mncOrganization();
+    $minor = User::factory()->create(['firstName' => 'Mncminor', 'lastName' => 'Mnclast', 'dob' => now()->subYears(15)->toDateString()]);
+    $membership = mncJoin($organization, $minor);
+
+    mncToggle($this, $minor, $membership, true)->assertUnprocessable()
+        ->assertJsonPath('message', __('organizations.mine.name_sharing.minor'));
+    expect($membership->fresh()->name_shared_with_org_at)->toBeNull();
+    $this->getJson(route('organizations.mine.memberships'))->assertOk()
+        ->assertJsonPath('data.0.canShareName', false)
+        ->assertJsonPath('data.0.nameSharingMinor', true);
+
+    // A consent given while recorded as an adult, whose date of birth changed since.
+    $membership->forceFill(['name_shared_with_org_at' => now()])->save();
+    $counsellor = mncCounsellor();
+    $therapy = mncTherapy($minor, $counsellor);
+    mncCharge($organization, $minor, $therapy);
+    $invoice = mncInvoice($organization, $counsellor, [[$minor, mncSession($therapy)]]);
+
+    $seen = mncEverything($this, $owner, $organization, $invoice);
+    expect($seen['charge'])->toBe('Member')->and($seen['line'])->toBe('Member');
+
+    // They can still turn it off.
+    $this->flushSession();
+    mncToggle($this, $minor, $membership, false)->assertOk();
+});
+
+test('consent can\'t be turned on for an organisation that was deleted, but can be turned off', function () {
+    [$organization] = mncOrganization();
+    $member = mncMember();
+    $membership = mncJoin($organization, $member, consents: true);
+    $organization->delete();
+
+    mncToggle($this, $member, $membership, false)->assertOk();
+    mncToggle($this, $member, $membership, true)->assertUnprocessable();
+    expect($membership->fresh()->name_shared_with_org_at)->toBeNull();
+});
+
+test('only an actual change is logged', function () {
+    [$organization] = mncOrganization();
+    $member = mncMember();
+    $membership = mncJoin($organization, $member);
+    Log::spy();
+
+    mncToggle($this, $member, $membership, false)->assertOk();
+    mncToggle($this, $member, $membership, true)->assertOk();
+    mncToggle($this, $member, $membership, true)->assertOk();
+
+    Log::shouldHaveReceived('notice')->with('Organization member name sharing changed', Mockery::on(fn ($context) => $context['shared'] === true))->once();
+    Log::shouldNotHaveReceived('notice', ['Organization member name sharing changed', Mockery::on(fn ($context) => $context['shared'] === false)]);
 });

@@ -2,21 +2,19 @@
 
 namespace App\Support;
 
+use App\Actions\Transaction\LoadTransactionSubjectsAction;
 use App\Actions\Transaction\ResolveTransactionSubjectAction;
 use App\Models\GroupTherapy;
 use App\Models\OrganizationInvoice;
 use App\Models\OrganizationInvoiceLine;
 use App\Models\OrganizationMember;
-use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
-use Closure;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\MorphTo;
-use Illuminate\Support\Collection as BaseCollection;
 use Illuminate\Support\Facades\DB;
+use WeakMap;
 
 // SCRUM-533: the ONE place that decides how a sponsoring organisation's reconciliation -- its page, its CSV export and
 // a settled invoice's PDF -- refers to the members a row covers. Every row builder (OrganizationFinancedTransactionResource,
@@ -31,32 +29,29 @@ use Illuminate\Support\Facades\DB;
 // - they consented to be named to THIS organisation (organization_members.name_shared_with_org_at, the membership
 //   between them and the organisation the row is billed to -- consent given to one organisation never names them to
 //   another);
-// - what was paid for isn't anonymous: not an anonymous therapy, not an anonymous group, and not a group they joined
-//   anonymously (or have no membership row for -- unknown counts as anonymous);
-// - their account still has a name (not anonymised or deleted).
-// Then the row shows their display name (User::name -- first, last and other names), never a username or email.
-// The listing actions call loadForCharges()/loadForInvoices() on the rows they return, so consents are read in a fixed
-// number of queries per page, never per row, and read fresh on every request (withdrawing takes effect at once). A row
-// that wasn't loaded this way is "Member": the default is never to name.
+// - they weren't anonymous in what was paid for, then or now: the row's snapshot (member_anonymous, written with the
+//   row) and the live rule (isAnonymousIn()) must both say so -- an anonymous therapy, an anonymous group, or a group
+//   they joined anonymously (or have no membership row for: unknown counts as anonymous);
+// - their account is an adult's and still has a name (not a minor, not anonymised, not deleted).
+// Then the row shows their display name (User::name: first, last and other names) -- never a username or email.
+//
+// The listing actions call loadForCharges()/loadForInvoices() on the rows they return: consents are read in a fixed
+// number of queries per page, never per row, and fresh on every request (withdrawing takes effect at once). The name
+// is kept beside the row in a WeakMap -- never on the model, so nothing about the member can be serialised with it --
+// and a row that wasn't loaded this way is "Member": the default is never to name.
 class OrganizationReconciliationMemberLabel
 {
-    // The member to name on a row, set by the loaders below (null: don't name them).
-    private const NAMED = 'reconciliationNamedMember';
+    /** @var WeakMap<Model, string>|null the display name to show for a loaded row */
+    private static ?WeakMap $names = null;
 
     // The one member a charge or an invoice line was for.
     public static function one(Model $row): ?string
     {
-        $memberId = $row->getAttribute('user_id');
-
-        if (is_null($memberId)) {
+        if (is_null($row->getAttribute('user_id'))) {
             return null;
         }
 
-        $named = $row->relationLoaded(self::NAMED) ? $row->getRelation(self::NAMED) : null;
-
-        return $named instanceof User && $named->id === (int) $memberId
-            ? $named->name
-            : __('organizations.reconciliation.member');
+        return self::names()[$row] ?? __('organizations.reconciliation.member');
     }
 
     /**
@@ -69,107 +64,107 @@ class OrganizationReconciliationMemberLabel
         return collect($memberIds)->filter()->isEmpty() ? null : __('organizations.reconciliation.members');
     }
 
-    // Organisation-financed charges, with their subjects loaded (LoadTransactionSubjectsAction): each is billed to its
-    // own organisation_id.
-    public static function loadForCharges(Collection $transactions): void
-    {
-        $resolver = ResolveTransactionSubjectAction::new();
-
-        self::load(
-            $transactions,
-            fn (Transaction $transaction) => $transaction->organization_id,
-            fn (Transaction $transaction) => $resolver->forTransaction($transaction),
-        );
-    }
-
-    // Retainer invoices with their lines (and the lines' sessions) loaded: each line is billed to its invoice's organisation.
-    public static function loadForInvoices(Collection $invoices): void
-    {
-        $organizationOf = [];
-        $lines = new Collection;
-
-        foreach ($invoices as $invoice) {
-            /** @var OrganizationInvoice $invoice */
-            foreach ($invoice->relationLoaded('lines') ? $invoice->lines : [] as $line) {
-                $organizationOf[$line->id] = $invoice->organization_id;
-                $lines->push($line);
-            }
-        }
-
-        self::load(
-            $lines,
-            fn (OrganizationInvoiceLine $line) => $organizationOf[$line->id] ?? null,
-            fn (OrganizationInvoiceLine $line) => $line->session?->for,
-            function (Collection $consenting) {
-                $sessions = new Collection($consenting->pluck('session')->filter(fn ($session) => $session instanceof Session)->all());
-                $withTrashed = fn ($query) => $query->withTrashed();
-                $sessions->loadMissing(['for' => fn (MorphTo $morphTo) => $morphTo->constrain([
-                    Therapy::class => $withTrashed,
-                    GroupTherapy::class => $withTrashed,
-                ])]);
-            },
-        );
-    }
-
-    /**
-     * @param  Closure(Model): (int|null)  $organizationOf  the organisation the row is billed to
-     * @param  Closure(Model): (Therapy|GroupTherapy|null)  $subjectOf  what the row paid for
-     * @param  Closure(Collection): void|null  $prepare  loads what $subjectOf reads, for the consenting rows only
-     */
-    private static function load(Collection $rows, Closure $organizationOf, Closure $subjectOf, ?Closure $prepare = null): void
-    {
-        $rows->each(fn (Model $row) => $row->setRelation(self::NAMED, null));
-        $rows = $rows->filter(fn (Model $row) => $row->getAttribute('user_id') && $organizationOf($row));
-
-        if ($rows->isEmpty()) {
-            return;
-        }
-
-        $key = fn (Model $row) => $organizationOf($row).':'.$row->getAttribute('user_id');
-        $consents = OrganizationMember::query()
-            ->whereIn('organization_id', $rows->map($organizationOf)->unique()->values())
-            ->whereIn('user_id', $rows->pluck('user_id')->unique()->values())
-            ->whereNotNull('name_shared_with_org_at')
-            ->with('user')
-            ->get()
-            ->keyBy(fn (OrganizationMember $membership) => $membership->organization_id.':'.$membership->user_id);
-        $consenting = $rows->filter(fn (Model $row) => $consents->has($key($row)))->values();
-
-        if ($consenting->isEmpty()) {
-            return;
-        }
-
-        if ($prepare) {
-            $prepare($consenting);
-        }
-
-        $subjects = $consenting->map($subjectOf);
-        $visibleInGroups = self::visibleGroupMemberships($consenting, $subjects);
-
-        foreach ($consenting as $index => $row) {
-            $memberId = (int) $row->getAttribute('user_id');
-            $user = $consents->get($key($row))->user;
-
-            if ($user && ! $user->anonymised_at && ! self::isAnonymous($subjects[$index], $memberId, $visibleInGroups)) {
-                $row->setRelation(self::NAMED, $user);
-            }
-        }
-    }
-
-    // Anonymous unless it is known not to be: a therapy by its flag; a group by its flag and the member's own row's.
-    private static function isAnonymous(Therapy|GroupTherapy|null $subject, int $memberId, array $visibleInGroups): bool
+    // Whether $member is anonymous in $subject as things stand: an anonymous therapy; an anonymous group, or one whose
+    // membership row for them is anonymous or missing; anything else unknown. Also how ChargeOrganizationForModelAction
+    // and RecordOrganizationInvoiceLineForSessionAction snapshot member_anonymous when they write a row.
+    public static function isAnonymousIn(Therapy|GroupTherapy|null $subject, User $member): bool
     {
         return match (true) {
             $subject instanceof Therapy => (bool) $subject->anonymous,
-            $subject instanceof GroupTherapy => (bool) $subject->anonymous || ! isset($visibleInGroups[$subject->id.':'.$memberId]),
+            $subject instanceof GroupTherapy => (bool) $subject->anonymous || (bool) ($subject->membershipOf($member)?->anonymous ?? true),
             default => true,
         };
     }
 
-    // "group:user" for each of these groups' membership rows that isn't anonymous -- one query for the whole page.
-    private static function visibleGroupMemberships(Collection $rows, BaseCollection $subjects): array
+    // Organisation-financed charges: each is billed to its own organization_id.
+    public static function loadForCharges(Collection $transactions): void
     {
-        $groupIds = $subjects->filter(fn ($subject) => $subject instanceof GroupTherapy)->pluck('id')->unique()->values();
+        LoadTransactionSubjectsAction::new()->execute($transactions);
+        $resolver = ResolveTransactionSubjectAction::new();
+
+        self::name($transactions->map(fn (Transaction $transaction) => [
+            $transaction, $transaction->organization_id, $resolver->forTransaction($transaction),
+        ])->all());
+    }
+
+    // Retainer invoices with their lines loaded: each line is billed to its invoice's organisation.
+    public static function loadForInvoices(Collection $invoices): void
+    {
+        $lines = $invoices->flatMap(fn (OrganizationInvoice $invoice) => $invoice->relationLoaded('lines')
+            ? $invoice->lines->map(fn (OrganizationInvoiceLine $line) => [$line, $invoice->organization_id])
+            : []);
+
+        // A line's session (and its therapy or group) -- loaded only if the session itself was.
+        LoadTransactionSubjectsAction::new()->loadSessionParents(
+            $lines->map(fn (array $entry) => $entry[0]->relationLoaded('session') ? $entry[0]->session : null)
+        );
+
+        self::name($lines->map(fn (array $entry) => [
+            ...$entry, $entry[0]->relationLoaded('session') ? $entry[0]->session?->for : null,
+        ])->all());
+    }
+
+    /**
+     * The naming pass: which of these rows to name, and with what.
+     *
+     * Each entry: [the row, the organisation it's billed to, what it paid for].
+     *
+     * @param  array<int, array{0: Model, 1: int|null, 2: Therapy|GroupTherapy|null}>  $entries
+     */
+    private static function name(array $entries): void
+    {
+        $names = self::names();
+        $candidates = [];
+
+        foreach ($entries as $entry) {
+            [$row, $organizationId] = $entry;
+            unset($names[$row]);
+
+            // Never named if it was anonymous when written (or written before the snapshot existed).
+            if ($row->getAttribute('user_id') && $organizationId && $row->getAttribute('member_anonymous') === false) {
+                $candidates[] = $entry;
+            }
+        }
+
+        if ($candidates === []) {
+            return;
+        }
+
+        $key = fn (int $organizationId, int $memberId) => $organizationId.':'.$memberId;
+        $consents = OrganizationMember::query()
+            ->whereIn('organization_id', array_unique(array_map(fn (array $entry) => $entry[1], $candidates)))
+            ->whereIn('user_id', array_unique(array_map(fn (array $entry) => $entry[0]->getAttribute('user_id'), $candidates)))
+            ->whereNotNull('name_shared_with_org_at')
+            // Only what the name and the adult check read.
+            ->with('user:id,firstName,lastName,otherNames,dob,anonymised_at')
+            ->get(['id', 'organization_id', 'user_id'])
+            ->keyBy(fn (OrganizationMember $membership) => $key($membership->organization_id, $membership->user_id));
+
+        $consenting = array_filter($candidates, fn (array $entry) => $consents->has($key($entry[1], $entry[0]->getAttribute('user_id'))));
+        $subjects = array_map(fn (array $entry) => $entry[2], $consenting);
+        $visibleInGroups = self::visibleGroupMemberships($consenting, $subjects);
+
+        foreach ($consenting as $index => [$row, $organizationId]) {
+            $memberId = (int) $row->getAttribute('user_id');
+            $user = $consents->get($key($organizationId, $memberId))->user;
+            $subject = $subjects[$index];
+            $anonymous = match (true) {
+                $subject instanceof Therapy => (bool) $subject->anonymous,
+                $subject instanceof GroupTherapy => (bool) $subject->anonymous || ! isset($visibleInGroups[$subject->id.':'.$memberId]),
+                default => true,
+            };
+
+            if ($user && ! $user->anonymised_at && $user->isAdult() && ! $anonymous) {
+                $names[$row] = $user->name;
+            }
+        }
+    }
+
+    // "group:user" for each of these groups' membership rows that isn't anonymous -- one query for the whole page (the
+    // batched form of isAnonymousIn()'s group rule).
+    private static function visibleGroupMemberships(array $entries, array $subjects): array
+    {
+        $groupIds = collect($subjects)->filter(fn ($subject) => $subject instanceof GroupTherapy)->pluck('id')->unique()->values();
 
         if ($groupIds->isEmpty()) {
             return [];
@@ -177,10 +172,16 @@ class OrganizationReconciliationMemberLabel
 
         return DB::table('group_therapy_user')
             ->whereIn('group_therapy_id', $groupIds)
-            ->whereIn('user_id', $rows->pluck('user_id')->unique()->values())
+            ->whereIn('user_id', array_unique(array_map(fn (array $entry) => $entry[0]->getAttribute('user_id'), $entries)))
+            ->whereNull('left_at')
             ->where('anonymous', false)
             ->get(['group_therapy_id', 'user_id'])
             ->mapWithKeys(fn ($membership) => [$membership->group_therapy_id.':'.$membership->user_id => true])
             ->all();
+    }
+
+    private static function names(): WeakMap
+    {
+        return self::$names ??= new WeakMap;
     }
 }

@@ -19,6 +19,7 @@ use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\Paystack\PaystackClient;
+use App\Support\OrganizationReconciliationMemberLabel;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -165,6 +166,9 @@ class ChargeOrganizationForModelAction extends Action
             'amount' => $minorUnitsAmount,
             'currency' => $currency,
             'status' => TransactionStatusEnum::pending->value,
+            // SCRUM-535: whether the member was anonymous in what this pays for, as it is now -- the organisation's
+            // reconciliation never names them on this row if so, even if that changes later.
+            'member_anonymous' => OrganizationReconciliationMemberLabel::isAnonymousIn($therapy, $dto->user),
             // SCRUM-420: what each counsellor is owed from this charge, as charged -- earnings are made from this.
             // TT-7.10a/SCRUM-467: and the waiver each line's fee was waived under (null: the fee was taken) with what
             // it waived. Rows from before waivers don't have these and read as none.

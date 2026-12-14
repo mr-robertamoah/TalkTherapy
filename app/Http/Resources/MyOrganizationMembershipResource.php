@@ -19,9 +19,12 @@ class MyOrganizationMembershipResource extends JsonResource
             'status' => $this->status,
             'source' => $this->source,
             'organization' => new OrganizationMiniResource($this->whenLoaded('organization')),
-            // SCRUM-535: whether they let the organisation see their name on what it pays for, and since when.
+            // SCRUM-535: whether they let the organisation see their name on what it pays for, and whether they could
+            // turn it on (an active membership of an organisation that still exists, and an adult); off is always possible.
             'nameSharedWithOrganization' => $this->sharesNameWithOrganization(),
-            'nameSharedSince' => $this->name_shared_with_org_at,
+            'canShareName' => $this->canTurnOnNameSharing() && (bool) $request->user()?->isAdult(),
+            // Only adults can turn it on: the page says why the box is missing.
+            'nameSharingMinor' => ! $request->user()?->isAdult(),
             'billingConfig' => $this->when(
                 $this->relationLoaded('latestBillingConfig'),
                 fn () => $this->latestBillingConfig ? new OrganizationMemberBillingConfigResource($this->latestBillingConfig) : null

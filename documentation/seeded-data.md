@@ -1037,7 +1037,8 @@ private name (`OrganizationReconciliationDemoSeeder::THERAPY_NAME` / `SESSION_NA
 
 To add them to an existing local database:
 `docker compose exec -u www-data php php artisan db:seed --class=OrganizationReconciliationDemoSeeder` (skipped once
-`org_recon_demo_owner` exists, except the SCRUM-535 consent and anonymous charge, added if missing). See
+`org_recon_demo_owner` exists, except the SCRUM-535 consent, the anonymous charge and the rows' `member_anonymous`
+snapshots, added if missing -- run `migrate` first). See
 `documentation/features/org-reconciliation-exports.md` and `documentation/features/member-naming-consent.md`.
 
 ## Counsellor earnings and payouts history (SCRUM-532, `CounsellorEarningHistoryDemoSeeder`)

@@ -18,7 +18,7 @@ class Transaction extends Model
     // (GetUserTransactionHistoryAction) and receipts (hasClientReceipt()) both list these.
     public const CLIENT_SUBJECT_TYPES = [Therapy::class, Session::class, GroupTherapy::class];
 
-    protected $fillable = ['for_type', 'for_id', 'user_id', 'organization_id', 'reference', 'amount', 'currency', 'status', 'breakdown'];
+    protected $fillable = ['for_type', 'for_id', 'user_id', 'organization_id', 'reference', 'amount', 'currency', 'status', 'breakdown', 'member_anonymous'];
 
     // SCRUM-420: an organisation card charge's split between counsellors -- their terms with the organisation, so
     // never sent to the member who paid (TransactionController returns this model as JSON).
@@ -27,6 +27,8 @@ class Transaction extends Model
     protected $casts = [
         'amount' => 'integer',
         'breakdown' => 'array',
+        // SCRUM-535: an organisation charge's member was anonymous in what it paid for, when it was made (true unless set).
+        'member_anonymous' => 'boolean',
     ];
 
     // TT-7.3b-a/SCRUM-231 (security-engineer finding): `for` (this relation) and `organization()`
