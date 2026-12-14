@@ -26,9 +26,14 @@ credentials exist somewhere.
 - `App\Actions\Transaction\RecordRefundStatusAction` -- the single choke point both this job's own
   synchronous Paystack response and a later `refund.processed`/`refund.failed` webhook call into,
   so a refund's status can never be regressed once terminal (`success`/`failed`), and identical
-  calls are idempotent. On success for an org-financed transaction, triggers
-  `ReconcileOrgFinancedRefundAction` (TT-7.3b-g) in the same DB transaction as the status write. On
-  failure, notifies 2 random platform admins via the new `RefundExecutionFailedNotification`.
+  calls are idempotent. On success, reverses the transaction's still-`PENDING` counsellor earnings
+  in the same DB transaction as the status write -- via `ReconcileRefundedTransactionEarningsAction`
+  for every refund, plus (through `ReconcileOrgFinancedRefundAction`, TT-7.3b-g) a notification to
+  the financing org's admins for an org-financed one. Earnings already `PROCESSING`/`PAID_OUT` are
+  flagged and 2 random platform admins get `RefundedEarningNeedsManualReviewNotification`. (Until
+  the 2026-12-14 bugfix only org-financed refunds reversed earnings -- see
+  `documentation/decision-log.md`.) On failure, notifies 2 random platform admins via the new
+  `RefundExecutionFailedNotification`.
 - A new `refund.*` branch in the existing `ProcessPaystackWebhookJob` (mirrors the `transfer.*`
   branch added in TT-7.6c) -- correlates a refund webhook back to our system via the *original
   transaction's* reference (`data.transaction.reference`/`data.transaction_reference`), then finds
