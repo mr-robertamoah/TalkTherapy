@@ -15,40 +15,43 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 // real N+1 without it). Per-type morphWith() deliberately: each step only eager-loads a relation that exists on that
 // type (GroupTherapy has no singular counsellor()). Subjects are loaded withTrashed: a payment for a therapy, session
 // or group deleted since still happened, and keeps its label.
+//
+// SCRUM-535: safe to call again -- rows (and sessions) whose `for` is already loaded are skipped -- so a caller that
+// needs subjects (OrganizationReconciliationMemberLabel) can make sure of them without depending on call order.
 class LoadTransactionSubjectsAction extends Action
 {
     public function execute(Collection $transactions): Collection
     {
-        if ($transactions->isEmpty()) {
-            return $transactions;
+        $missing = new Collection($transactions->reject(fn ($transaction) => $transaction->relationLoaded('for'))->all());
+
+        if ($missing->isNotEmpty()) {
+            $missing->load(['for' => fn (MorphTo $morphTo) => $this->subjects($morphTo, [Therapy::class, Session::class, GroupTherapy::class])]);
         }
 
-        $withTrashed = fn ($query) => $query->withTrashed();
+        $this->loadSessionParents($transactions->pluck('for'));
 
-        $transactions->load(['for' => fn (MorphTo $morphTo) => $morphTo
-            ->constrain([
-                Therapy::class => $withTrashed,
-                Session::class => $withTrashed,
-                GroupTherapy::class => $withTrashed,
-            ])
-            ->morphWith([Therapy::class => ['counsellor']]),
-        ]);
+        return $transactions;
+    }
 
-        $sessions = new Collection($transactions
-            ->pluck('for')
-            ->filter(fn ($subject) => $subject instanceof Session)
+    // The Therapy/GroupTherapy each Session in $subjects belongs to (anything that isn't a Session is ignored) -- also
+    // used for retainer invoice lines' sessions.
+    public function loadSessionParents(iterable $subjects): void
+    {
+        $sessions = new Collection(collect($subjects)
+            ->filter(fn ($subject) => $subject instanceof Session && ! $subject->relationLoaded('for'))
             ->all());
 
         if ($sessions->isNotEmpty()) {
-            $sessions->load(['for' => fn (MorphTo $morphTo) => $morphTo
-                ->constrain([
-                    Therapy::class => $withTrashed,
-                    GroupTherapy::class => $withTrashed,
-                ])
-                ->morphWith([Therapy::class => ['counsellor']]),
-            ]);
+            $sessions->load(['for' => fn (MorphTo $morphTo) => $this->subjects($morphTo, [Therapy::class, GroupTherapy::class])]);
         }
+    }
 
-        return $transactions;
+    private function subjects(MorphTo $morphTo, array $types): MorphTo
+    {
+        $withTrashed = fn ($query) => $query->withTrashed();
+
+        return $morphTo
+            ->constrain(array_fill_keys($types, $withTrashed))
+            ->morphWith([Therapy::class => ['counsellor']]);
     }
 }

@@ -12,8 +12,9 @@ charges and retainer invoices with no way to narrow, add up or take them away. I
 - **A CSV per list**, for the organisation's owners and admins only. It is rate-limited and has exactly the page's
   columns.
 - **A PDF statement for each settled retainer invoice.** It is marked "not a tax invoice".
-- **A Member / Members column.** Members are never named or counted: a charge or session line shows "Member", an
-  invoice shows "Members".
+- **A Member / Members column.** Members are never counted: an invoice shows "Members". A charge or session line shows
+  "Member" -- or, since SCRUM-535, the member's name if they consented and it wasn't anonymous
+  (`documentation/features/member-naming-consent.md`).
 - **The 390px reflow** (UI-11): below 768px every row is a stacked, labelled card and nothing scrolls sideways.
 
 It builds on the shared payment-history layer (`documentation/features/payment-history-backend.md`, SCRUM-529).
@@ -29,7 +30,7 @@ It builds on the shared payment-history layer (`documentation/features/payment-h
 | Totals | `GetOrganizationReconciliationTotalsAction` | Aggregate queries over the lists' own filtered queries, across every page, one entry per currency. Only money that moved counts: paid charges, settled invoices, less refunds that succeeded on those same rows. A refund counts by its charge's (or invoice's) date, not its own. A charge or invoice that also covers other counsellors counts in full. |
 | Counsellor options | `GetOrganizationReconciliationCounsellorsAction` | Every counsellor this organisation's ledger names, by id and name. |
 | Refund outcome | `ReconcileOrgFinancedRefundAction::outcome()` | Read back from the earnings: `reversedAmount` (REVERSED shares) and `needsManualReview` (a refund succeeded but a share isn't reversed). |
-| Member label | `App\Support\OrganizationReconciliationMemberLabel` (`one()`, `several()`) | **The one place that words a member**: "Member" for a charge or line, "Members" for an invoice (never a count). Every row builder calls it, and the CSV and PDF only copy those rows. P7 (SCRUM-535) changes this class to name members who consented. |
+| Member label | `App\Support\OrganizationReconciliationMemberLabel` (`one()`, `several()`) | **The one place that words a member**: "Member" for a charge or line, "Members" for an invoice (never a count). Every row builder calls it, and the CSV and PDF only copy those rows. Since P7 (SCRUM-535) it names a member who consented, on a non-anonymous row (`documentation/features/member-naming-consent.md`). |
 | CSV | `OrganizationReconciliationCsv`, `OrganizationReconciliationExportController::csv` | `GET /organizations/{id}/reconciliation/export/{charges|invoices}` (`organizations.reconciliation.export`), throttled at 10 a minute. Built from the resources' JSON, the rows the page gets. It has the page's columns in its order, under the same lang lines, with amounts in major units plus a Currency column. **Invoices CSV**: each invoice, then a row per session line. Written by the shared `App\Support\Csv` (UTF-8 BOM, RFC 4180 quoting, every cell guarded against formula injection: a cell starting -- after any spaces or BOM -- with `= + - @` or their fullwidth forms, or with a tab, CR or LF, gets a leading apostrophe; plain numbers stay numbers). An open invoice's amount is what has accrued, marked "(so far)" as on the page. Dates are the UTC day. At most `limits.reconciliation_csv_max_rows` rows (5,000; an invoice and each listed line count), counted before anything is loaded; past that, a message asks for a shorter range. |
 | Invoice PDF | `OrganizationReconciliationExportController::invoicePdf`, `resources/views/pdf/organization-invoice.blade.php` | `GET /organizations/{id}/reconciliation/invoices/{invoiceId}/pdf` (`organizations.reconciliation.invoice_pdf`), throttled at 10 a minute. **Only a SETTLED invoice of that organisation**; anything else is a 404. It uses the journal export's locked-down dompdf (no network, scripts or PHP, only `resources/views/pdf`), with every value escaped. It is capped by lines and `PdfTextWeight` characters (`config/limits.php`: `invoice_pdf_max_lines`, `invoice_pdf_max_characters`). |
 | Page | `resources/js/Pages/Organization/Reconciliation.vue`, `Components/ReconciliationRefunds.vue` | Filter form, totals card, new columns, a "Download CSV" button per list, a "PDF" link on each settled invoice. Strings are in `lang/en/organizations.php` (`reconciliation.*`). |
@@ -45,7 +46,7 @@ It builds on the shared payment-history layer (`documentation/features/payment-h
 
 ### What never appears (page, CSV or PDF)
 
-- A member's name or username.
+- A member's username or email, and their name unless they consented (SCRUM-535) -- never for an anonymous therapy or group.
 - A therapy's or session's name: rows show "Therapy with {counsellor}" and "Session on {date}".
 - A refund's reason.
 - An organisation charge's breakdown.
@@ -63,7 +64,8 @@ It builds on the shared payment-history layer (`documentation/features/payment-h
      - a row in red, "A counsellor's share could not be reversed automatically";
      - "Refund in progress: GHS 70.00".
    - Retainer Invoices: four periods, with **PDF** on the two paid ones. Last month's shows a refund and reversed shares.
-   - The Member column says "Member"; invoices say "Members".
+   - The Member column says "Member", except "Recon Member2" (`org_recon_demo_member_two` consented, SCRUM-535) on
+     their rows other than their anonymous therapy's; invoices say "Members".
 4. **Filters:**
    - Choose Status **Failed or not completed** and apply. You get the failed and the abandoned charge, and the failed
      invoice. Totals say "Nothing was charged for these filters." The URL has `?status=failed`.
@@ -73,12 +75,13 @@ It builds on the shared payment-history layer (`documentation/features/payment-h
 5. **CSV:**
    - With a filter on, click **Download CSV** on Financed Sessions. The file has the table's columns plus Waived and
      Currency, one row per charge matching the filter.
-   - Open it in a spreadsheet. There are no member names, no "Reconciliation Demo -- private ..." text, and no
-     references.
+   - Open it in a spreadsheet. The only member name is "Recon Member2" (who consented); there is no "Reconciliation
+     Demo -- private ..." text, and no references.
 6. **PDF:** click **PDF** on a paid invoice. The statement shows:
    - "This is ... not a tax invoice";
    - the period, the amount and "Members";
-   - each session by date, as "Member", with its counsellor, net amount and fee.
+   - each session by date, as "Member" ("Recon Member2" for `org_recon_demo_member_two`'s, who consented), with its
+     counsellor, net amount and fee.
 7. **Refusals:**
    - Sign in as `org_recon_demo_member` and open the same `/organizations/{id}/reconciliation`: you are sent home.
    - The CSV URL (`/organizations/{id}/reconciliation/export/charges`) gives a 403.

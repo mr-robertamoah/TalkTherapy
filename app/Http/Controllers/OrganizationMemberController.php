@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\DTOs\EndOrganizationAffiliationDTO;
 use App\DTOs\OrganizationDTO;
 use App\DTOs\OrganizationMemberRequestDTO;
+use App\Http\Requests\ChangeOrganizationMemberNameSharingRequest;
 use App\Http\Requests\EndOrganizationAffiliationRequest;
 use App\Http\Requests\InviteOrganizationMemberRequest;
+use App\Http\Resources\MyOrganizationMembershipResource;
 use App\Http\Resources\OrganizationMemberResource;
 use App\Http\Resources\OrganizationRequestResource;
 use App\Models\Organization;
@@ -108,6 +110,22 @@ class OrganizationMemberController extends Controller
             );
 
             return $this->successResponse($request, ['member' => new OrganizationMemberResource($membership)]);
+        } catch (Throwable $th) {
+            return $this->failureResponse($request, $th);
+        }
+    }
+
+    // SCRUM-535: a member turns on or off their organisation seeing their name on what it pays for (their own only).
+    public function nameSharing(ChangeOrganizationMemberNameSharingRequest $request)
+    {
+        try {
+            $membership = OrganizationService::new()->changeMemberNameSharing(
+                $request->user(),
+                OrganizationMember::find($request->route('organizationMemberId')),
+                $request->boolean('share'),
+            );
+
+            return $this->successResponse($request, ['membership' => (new MyOrganizationMembershipResource($membership))->resolve($request)]);
         } catch (Throwable $th) {
             return $this->failureResponse($request, $th);
         }

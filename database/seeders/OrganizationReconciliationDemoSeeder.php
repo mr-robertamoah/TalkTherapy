@@ -3,6 +3,8 @@
 namespace Database\Seeders;
 
 use App\Actions\Transaction\ChargeOrganizationForModelAction;
+use App\Actions\Transaction\LoadTransactionSubjectsAction;
+use App\Actions\Transaction\ResolveTransactionSubjectAction;
 use App\Enums\CounsellorEarningStatusEnum;
 use App\Enums\CounsellorPayoutStatusEnum;
 use App\Enums\OrganizationAdminRoleEnum;
@@ -27,6 +29,7 @@ use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\OrganizationReconciliationMemberLabel;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -44,8 +47,11 @@ use Illuminate\Support\Str;
 //   progress.
 // - Retainer invoices: two settled (one with a refund and reversed shares) with PDFs, one failed, one open.
 // Every therapy and session carries a private name (THERAPY_NAME, SESSION_NAME) that must never appear on the page, in
-// a CSV or in a PDF; members are never named.
-// Safe to run again: skipped once org_recon_demo_owner exists.
+// a CSV or in a PDF.
+// SCRUM-535 (P7): org_recon_demo_member_two lets the Collective see their name -- their rows say "Recon Member2" -- and
+// has one more paid charge, for an ANONYMOUS therapy (ANONYMOUS_THERAPY_NAME), which still says "Member". The other
+// members haven't consented: "Member".
+// Safe to run again: skipped once org_recon_demo_owner exists, except the SCRUM-535 part, added if it is missing.
 class OrganizationReconciliationDemoSeeder extends Seeder
 {
     use RefusesOutsideLocal;
@@ -56,14 +62,25 @@ class OrganizationReconciliationDemoSeeder extends Seeder
 
     public const SESSION_NAME = 'Reconciliation Demo -- private session name (never on the reconciliation page)';
 
+    public const ANONYMOUS_THERAPY_NAME = 'Reconciliation Demo -- private anonymous therapy name (never on the reconciliation page)';
+
     private int $references = 0;
 
     public function run(): void
     {
-        if ($this->refusedHere() || User::query()->where('username', 'org_recon_demo_owner')->exists()) {
+        if ($this->refusedHere()) {
             return;
         }
 
+        if (! User::query()->where('username', 'org_recon_demo_owner')->exists()) {
+            $this->collective();
+        }
+
+        DB::transaction(fn () => $this->namingConsent());
+    }
+
+    private function collective(): void
+    {
         DB::transaction(function () {
             $owner = $this->person('org_recon_demo_owner', 'Recon', 'Owner');
             $admin = $this->person('org_recon_demo_admin', 'Recon', 'Admin');
@@ -86,6 +103,54 @@ class OrganizationReconciliationDemoSeeder extends Seeder
             $this->charges($organization, $owner, $members->all(), $ama, $kofi);
             $this->invoices($organization, $owner, $members->all(), $ama, $kofi);
         });
+    }
+
+    // SCRUM-535: org_recon_demo_member_two consents to the Collective naming them, and has a paid charge for an anonymous
+    // therapy (never named). Added to an existing demo too.
+    private function namingConsent(): void
+    {
+        $organization = Organization::query()->where('name', self::ORGANIZATION_NAME)->first();
+        $member = User::query()->where('username', 'org_recon_demo_member_two')->first();
+        $kofi = Counsellor::query()->where('name', 'Dr. Recon Kofi')->first();
+        $membership = $organization && $member ? $organization->members()->where('user_id', $member->id)->first() : null;
+
+        if (! $membership || ! $kofi) {
+            return;
+        }
+
+        if (! $membership->sharesNameWithOrganization()) {
+            $membership->forceFill(['name_shared_with_org_at' => now()])->save();
+        }
+
+        if (! Therapy::query()->where('name', self::ANONYMOUS_THERAPY_NAME)->exists()) {
+            $therapy = $this->therapy($member, $kofi, anonymous: true);
+            $charge = $this->charge($organization, $member, $therapy, 7500, 'GHS', TransactionStatusEnum::success, now()->subDays(4));
+            $this->earning($charge, $kofi, 6750, CounsellorEarningStatusEnum::pending);
+        }
+
+        // A demo seeded before the member_anonymous snapshot (whose rows default to anonymous): set it on the
+        // Collective's member rows as the charge and invoice actions would have.
+        $this->snapshotAnonymity($organization);
+    }
+
+    private function snapshotAnonymity(Organization $organization): void
+    {
+        $charges = Transaction::query()->with('user')->where('organization_id', $organization->id)
+            ->where('for_type', '!=', OrganizationInvoice::class)->where('member_anonymous', true)->get();
+        LoadTransactionSubjectsAction::new()->execute($charges);
+        foreach ($charges as $charge) {
+            if ($charge->user && ! OrganizationReconciliationMemberLabel::isAnonymousIn(ResolveTransactionSubjectAction::new()->forTransaction($charge), $charge->user)) {
+                $charge->forceFill(['member_anonymous' => false])->saveQuietly();
+            }
+        }
+
+        $lines = OrganizationInvoiceLine::query()->with(['session.for', 'user'])->where('member_anonymous', true)
+            ->whereIn('organization_invoice_id', OrganizationInvoice::query()->where('organization_id', $organization->id)->select('id'))->get();
+        foreach ($lines as $line) {
+            if ($line->user && ! OrganizationReconciliationMemberLabel::isAnonymousIn($line->session?->for, $line->user)) {
+                $line->forceFill(['member_anonymous' => false])->saveQuietly();
+            }
+        }
     }
 
     private function charges(Organization $organization, User $owner, array $members, Counsellor $ama, Counsellor $kofi): void
@@ -192,6 +257,8 @@ class OrganizationReconciliationDemoSeeder extends Seeder
                 'session_id' => $this->session($therapy, $start->copy()->addDays(3 + 4 * $index)->setTime(10, 0))->id,
                 'user_id' => $member->id, 'counsellor_id' => $counsellor->id,
                 'net_amount' => $net, 'fee_amount' => $fee, 'currency' => 'GHS',
+                // SCRUM-535: as RecordOrganizationInvoiceLineForSessionAction snapshots it.
+                'member_anonymous' => OrganizationReconciliationMemberLabel::isAnonymousIn($therapy, $member),
             ]);
         }
 
@@ -217,6 +284,8 @@ class OrganizationReconciliationDemoSeeder extends Seeder
         $transaction = Transaction::query()->create([
             'for_type' => $for::class, 'for_id' => $for->id, 'user_id' => $member->id, 'organization_id' => $organization->id,
             'reference' => $for instanceof OrganizationInvoice ? $this->reference('settlement') : ChargeOrganizationForModelAction::REFERENCE_PREFIX.Str::uuid(),
+            // SCRUM-535: as ChargeOrganizationForModelAction snapshots it.
+            'member_anonymous' => OrganizationReconciliationMemberLabel::isAnonymousIn(ResolveTransactionSubjectAction::new()->execute($for instanceof OrganizationInvoice ? null : $for), $member),
             'amount' => $amount, 'currency' => $currency, 'status' => $status->value,
         ]);
         $transaction->forceFill(['created_at' => $at, 'updated_at' => $at])->saveQuietly();
@@ -283,13 +352,13 @@ class OrganizationReconciliationDemoSeeder extends Seeder
         return $counsellor;
     }
 
-    private function therapy(User $member, Counsellor $counsellor, string $currency = 'GHS', string $per = 'PER_THERAPY'): Therapy
+    private function therapy(User $member, Counsellor $counsellor, string $currency = 'GHS', string $per = 'PER_THERAPY', bool $anonymous = false): Therapy
     {
         return $member->addedTherapies()->create([
-            'name' => self::THERAPY_NAME, 'background_story' => 'Seeded for the reconciliation demo (SCRUM-533).',
+            'name' => $anonymous ? self::ANONYMOUS_THERAPY_NAME : self::THERAPY_NAME, 'background_story' => 'Seeded for the reconciliation demo (SCRUM-533).',
             'counsellor_id' => $counsellor->id, 'session_type' => TherapySessionTypeEnum::once->value,
             'payment_type' => TherapyPaymentTypeEnum::paid->value, 'allow_in_person' => false,
-            'anonymous' => false, 'public' => false, 'status' => TherapyStatusEnum::in_session->value,
+            'anonymous' => $anonymous, 'public' => false, 'status' => TherapyStatusEnum::in_session->value,
             'payment_data' => ['amount' => 100, 'currency' => $currency, 'per' => $per],
         ]);
     }

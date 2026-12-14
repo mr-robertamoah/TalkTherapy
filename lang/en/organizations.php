@@ -303,6 +303,32 @@ return [
         'applied' => 'Application sent to :name.',
         'apply_failed' => 'Could not send the application.',
         'load_more' => 'load more',
+        'memberships' => [
+            'title' => 'My Memberships',
+            'intro' => 'Organizations you belong to as a member. To respond to a pending invite, use the "Requests" menu.',
+            'empty' => 'You\'re not a member of any organization yet.',
+            'active' => 'Active',
+            'ended' => 'Ended',
+            'no_billing' => 'No billing set up',
+            'retainer' => 'Retainer',
+            'pay_per_therapy' => 'Pay per use (per therapy)',
+            'pay_per_session' => 'Pay per use (per session)',
+            'deleted_organization' => 'Deleted organization',
+        ],
+        // SCRUM-535: a member letting their organisation see their name on what it pays for.
+        'name_sharing' => [
+            'label' => 'Let :name see my name on what it pays for',
+            'label_deleted' => 'Let this deleted organization see my name on what it paid for',
+            'help' => 'Your name will appear next to each payment it makes for you, including past ones, with the counsellor and date. Turning this off hides it from then on; copies already downloaded keep your name. While it is off, it sees "Member". Your name is never shown for an anonymous therapy or group.',
+            'minor_note' => 'Only adults can let an organization see their name on what it pays for. It sees "Member".',
+            'minor' => 'Only adults can let an organization see their name on what it pays for.',
+            'turned_on' => ':name can now see your name on what it pays for.',
+            'turned_off' => ':name no longer sees your name on what it pays for.',
+            'failed' => 'Could not save this. Try again.',
+            'too_many' => 'Too many changes. Try again in a minute.',
+            'not_found' => 'That membership was not found.',
+            'ended' => 'This membership has ended, or the organization no longer exists, so your name can no longer be shared with it.',
+        ],
     ],
     // SCRUM-520: the dashboard's own header and links.
     'dashboard' => [

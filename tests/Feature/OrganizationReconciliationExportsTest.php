@@ -651,7 +651,7 @@ test('the demo seeder gives the reconciliation page something in every state, an
     $this->actingAs($owner);
     $props = recxPage($this, $organization);
 
-    expect($props['financedTransactions']['meta']['total'])->toBe(12)
+    expect($props['financedTransactions']['meta']['total'])->toBe(13)
         ->and(collect($props['totals'])->pluck('currency')->all())->toBe(['GHS', 'USD'])
         ->and($props['counsellors'])->toHaveCount(2)
         ->and(collect($props['retainerInvoices']['data'])->where('hasPdf', true))->toHaveCount(2);
@@ -659,9 +659,22 @@ test('the demo seeder gives the reconciliation page something in every state, an
     $outcomes = collect(recxAllCharges($this, $organization))->pluck('refundOutcome')->filter();
     expect($outcomes->pluck('needsManualReview')->all())->toContain(true)->toContain(false);
 
+    // SCRUM-535: org_recon_demo_member_two consented -- named on their rows, except their anonymous therapy's charge.
+    $charges = collect(recxAllCharges($this, $organization));
+    $memberTwo = User::where('username', 'org_recon_demo_member_two')->firstOrFail();
+    $anonymousCharge = Transaction::query()->where('user_id', $memberTwo->id)->where('for_type', Therapy::class)
+        ->whereIn('for_id', Therapy::query()->where('name', OrganizationReconciliationDemoSeeder::ANONYMOUS_THERAPY_NAME)->select('id'))->sole();
+    expect($charges->pluck('memberLabel')->unique()->sort()->values()->all())->toBe(['Member', 'Recon Member2'])
+        ->and($charges->firstWhere('id', $anonymousCharge->id)['memberLabel'])->toBe('Member');
+
+    // Run again: nothing more is added.
+    $this->seed(OrganizationReconciliationDemoSeeder::class);
+    expect(Transaction::query()->where('organization_id', $organization->id)->where('for_type', '!=', OrganizationInvoice::class)->count())->toBe(13);
+
     $csv = $this->get(recxCsvUrl($organization, 'charges'))->assertOk()->getContent()
         .$this->get(recxCsvUrl($organization, 'invoices'))->assertOk()->getContent();
-    foreach ([OrganizationReconciliationDemoSeeder::THERAPY_NAME, OrganizationReconciliationDemoSeeder::SESSION_NAME, 'Recon Member1', 'org_recon_demo_member'] as $secret) {
+    expect($csv)->toContain('Recon Member2');
+    foreach ([OrganizationReconciliationDemoSeeder::THERAPY_NAME, OrganizationReconciliationDemoSeeder::SESSION_NAME, OrganizationReconciliationDemoSeeder::ANONYMOUS_THERAPY_NAME, 'Recon Member1', 'Recon Member3', 'org_recon_demo_member'] as $secret) {
         expect($csv)->not->toContain($secret)->and(json_encode($props))->not->toContain($secret);
     }
 

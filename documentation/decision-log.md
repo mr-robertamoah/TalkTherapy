@@ -18482,3 +18482,88 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   - `MAX_PER_PAGE` instead of a literal 50.
   - `GetOwnCounsellorForSettingsAction::own()` was renamed `ownCounsellorOrFail()`, with a neutral 403 message for
     pages other than settings.
+
+## SCRUM-535 (P7) -- members named only with their consent (2026-12-14)
+
+- **The user's decision (2026-12-12): by default an organisation's payment history never names the member; a member is
+  named only if they consent.** Consent is per membership: `organization_members.name_shared_with_org_at` (nullable
+  timestamp, reversible migration). Null, the default for every existing and new membership, means "Member" as before.
+- **Which name: the display name (`User::name`: first, last and other names).** Never the username or email: the
+  display name is what the member chose to be called, and the username/email are login identifiers that stay out of
+  the organisation's view. An anonymised account (`anonymised_at`) or a deleted (soft-deleted) one is "Member", consent
+  or not -- "Deleted user" on a statement would say something the member never agreed to.
+- **Still one place decides: `OrganizationReconciliationMemberLabel`.** `one()` now takes the row (a charge or an
+  invoice line) and names the member only if the listing action ran `loadForCharges()` / `loadForInvoices()` on it and
+  that found consent and no anonymity. A row nobody loaded is "Member" (fail closed). `several()` is unchanged: an
+  invoice row still says "Members", never a count and never names (the SCRUM-533 L2 decision stands).
+- **Consent is matched to the organisation the row is billed to** (a charge's `organization_id`, a line's invoice's), so
+  consent to one organisation never names the member to another. It is read fresh on every request -- no cache -- so
+  turning it off takes effect on the very next page load, CSV or PDF.
+- **Anonymity, fail closed.** A member is never named when what the row paid for is: an anonymous therapy; an anonymous
+  group; a group whose `group_therapy_user` row for that member is anonymous; or a group with **no** row for them (we
+  can't tell, so we don't name -- this also covers a group's creator who has no membership row, a case the
+  organisation-financed flow doesn't produce). A row whose subject can't be resolved is "Member" too. (Revised in the
+  review below: a snapshot taken when the row is written also counts, and a member who has left the group counts as
+  having no row.)
+- **Batch-loaded.** Per page (and per CSV/PDF): one query for the consenting memberships of the rows' (organisation,
+  member) pairs, one for their users, one for the consenting rows' group membership rows (if any group), and, for
+  invoice lines, one or two to load the lines' sessions' therapy/group. A test pins that the query count
+  doesn't grow with the rows.
+- **The toggle lives on My Organizations -> My Memberships** (the member's existing view of their memberships):
+  "Let <organisation> see my name on what it pays for", a checkbox per membership.
+  `POST /organization-members/{id}/name-sharing` (`organization_members.name_sharing`, body `share`: boolean), a web
+  route (CSRF), throttled 10 a minute. Only the membership's own member: anyone else, the organisation's admins
+  included, and a missing id get the same 404. Turning it on needs an active membership; turning it off is always
+  allowed (an ended member's past rows are still on the organisation's reconciliation). Turning it on again keeps the
+  first consent's time.
+- **Audit: a `Log::notice`** ("Organization member name sharing changed": organisation, membership, user, on/off), the
+  same as the reconciliation exports. The only consent-event tables in the codebase are feature-specific
+  (`counsellor_recognition_events`); a new table for one boolean wasn't worth it. If the organisation should be told
+  when someone changes it, or a history shown, that is its own follow-up.
+- **The organisation is not told about consent changes and doesn't see who consented** beyond the names appearing on
+  rows. No notification either way.
+- **My Memberships moved to translations** (`organizations.mine.memberships.*`, `organizations.mine.name_sharing.*`),
+  stacked rows rather than a table so it fits 390px, and is now in rawTextLint's ENFORCED list.
+- **Seed.** `org_recon_demo_member_two` ("Recon Member2") consents to "Reconciliation Demo Collective" and has a 13th
+  charge, a paid one for an anonymous therapy, which still says "Member". Added to an existing demo database too
+  (the seeder's P7 part runs even when the rest is skipped).
+
+### SCRUM-535 review and security fixes (2026-12-14)
+
+- **Anonymity is snapshotted when a row is written (security S-M1).** Checking it only live meant a therapy made
+  non-anonymous later, or a group left anonymously and rejoined under one's name, named the member on rows from when
+  they were anonymous. `transactions.member_anonymous` and `organization_invoice_lines.member_anonymous` (one migration,
+  `2026_12_27_000000_add_member_anonymous_to_organization_billed_rows`, reversible) are set by
+  `ChargeOrganizationForModelAction` and `RecordOrganizationInvoiceLineForSessionAction` from
+  `OrganizationReconciliationMemberLabel::isAnonymousIn()`: a therapy's flag; for a group, the group's flag OR the
+  member's own (active) membership row's, and no row counts as anonymous. The column **defaults to true**, so every
+  existing row, and any row written some other way, fails closed (never named) -- the same pattern as SCRUM-73's
+  `sender_anonymous`. A row is named only if the snapshot AND the live rule both say not anonymous. The live group rule
+  now reads only active membership rows (`left_at` null), matching the snapshot. The demo seeder sets the snapshot as
+  the actions would (also on a demo seeded before it).
+- **Rejoining clears consent (S-L2 / R-L1).** `OrganizationMember::rejoin()` sets `name_shared_with_org_at` back to
+  null: a membership that ended and starts again starts unnamed; the member can turn it back on.
+- **Minors (S-L3) -- the security engineer's decision, pending the user's confirmation.** A member who isn't an adult
+  (`User::isAdult()`, from the date of birth; none on record counts as not adult) can't turn consent on (422, "Only
+  adults can let an organization see their name on what it pays for.") and is never named even if a consent timestamp
+  exists (e.g. consent given while recorded as an adult, whose date of birth changed since). They can still turn it
+  off. On My Memberships a minor's active membership shows that sentence instead of the box.
+- **What the help text promises (S-L1):** "Your name will appear next to each payment it makes for you, including past
+  ones, with the counsellor and date. Turning this off hides it from then on; copies already downloaded keep your
+  name."
+- **Nothing about the member is put on the row's model (R-M1).** The label keeps the display name in a private static
+  `WeakMap` (row => name), so a row serialised anywhere carries nothing of the member; the user is loaded with only the
+  columns the name and the adult check read. A row not in the map is "Member".
+- **The label loads what it needs itself (R-M2).** `loadForCharges()` calls `LoadTransactionSubjectsAction`, which now
+  skips rows (and sessions) already loaded, so it is safe to call twice and the order doesn't matter. Invoice lines'
+  sessions share its new `loadSessionParents()` instead of a second copy. The rows are normalised to
+  [row, organisation, subject] entries and named in one pass.
+- **Deleted organisation (R-L5).** Consent can't be turned on for an organisation that no longer exists
+  (`OrganizationMember::canTurnOnNameSharing()`: active membership, organisation present). If it was on, the box
+  stays, worded "Let this deleted organization see my name on what it paid for", so it can be turned off.
+- **UI (R-L3, R-L4):** a plain checkbox, reset to the saved value when a change is refused; one always-present
+  `role="status"` line for the section's answers. The section's unused `alert` emit (and the page's listener for it)
+  was dropped.
+- **Logged only on an actual change (R-L6).** Turning on what is already on (or off what is off) writes nothing and
+  logs nothing. `nameSharedSince` was dropped from the membership JSON (unused); it now has `canShareName` and
+  `nameSharingMinor`.

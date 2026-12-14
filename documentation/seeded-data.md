@@ -1023,11 +1023,13 @@ Local and testing only; `DatabaseSeeder` calls it last. Every account is an adul
 |---|---|
 | `org_recon_demo_owner` | Owner of "Reconciliation Demo Collective": the page, the filters, the CSVs and the invoice PDFs. |
 | `org_recon_demo_admin` | A plain admin of the same organisation: the same access. |
-| `org_recon_demo_member` | A plain member (also `org_recon_demo_member_two`, `_three`): refused the page, the CSVs and the PDFs. Never named anywhere on the page. |
+| `org_recon_demo_member` | A plain member (also `org_recon_demo_member_three`): refused the page, the CSVs and the PDFs. Hasn't consented to be named, so their rows say "Member". |
+| `org_recon_demo_member_two` | A plain member (refused the same way) who **consented** to the Collective seeing their name (SCRUM-535): their rows say "Recon Member2" on the page, CSVs and PDFs -- except their charge for an anonymous therapy, which says "Member". Their consent checkbox is ticked under My Organizations -> My Memberships. |
 | `org_recon_demo_other_owner` | Owner of "Reconciliation Demo Other Org": refused the Collective's page and exports. |
 | `org_recon_demo_counsellor_ama` / `org_recon_demo_counsellor_kofi` | Dr. Recon Ama and Dr. Recon Kofi, the counsellors on every row (the counsellor filter's two options). |
 
-What's on the page: 12 pay-per-use charges over five months (two pages) -- paid, pending, failed, abandoned, one in USD;
+What's on the page: 13 pay-per-use charges over five months (two pages) -- paid, pending, failed, abandoned, one in USD,
+one (member two's, 4 days ago) for an anonymous therapy (`ANONYMOUS_THERAPY_NAME`);
 one refunded with the counsellor's share reversed, one refunded after the counsellor was paid ("A counsellor's share could not be reversed automatically"),
 one refund in progress. Four retainer invoices: settled two months ago (three members), settled last month and refunded
 (shares reversed), failed three months ago, open this month. Totals show GHS and USD. Every therapy and session carries a
@@ -1035,7 +1037,9 @@ private name (`OrganizationReconciliationDemoSeeder::THERAPY_NAME` / `SESSION_NA
 
 To add them to an existing local database:
 `docker compose exec -u www-data php php artisan db:seed --class=OrganizationReconciliationDemoSeeder` (skipped once
-`org_recon_demo_owner` exists). See `documentation/features/org-reconciliation-exports.md`.
+`org_recon_demo_owner` exists, except the SCRUM-535 consent, the anonymous charge and the rows' `member_anonymous`
+snapshots, added if missing -- run `migrate` first). See
+`documentation/features/org-reconciliation-exports.md` and `documentation/features/member-naming-consent.md`.
 
 ## Counsellor earnings and payouts history (SCRUM-532, `CounsellorEarningHistoryDemoSeeder`)
 

@@ -545,3 +545,19 @@ test('a duplicate-charge check inside the lock rejects an engagement already suc
         'organization' => $organization,
     ]));
 })->throws(TransactionException::class, 'This has already been paid for.');
+
+// SCRUM-535 (security S-M1): whether the member was anonymous in the therapy is kept on the charge, as it was then.
+test('the charge snapshots whether the member was anonymous in the therapy', function (bool $anonymous) {
+    [$organization, , $therapy, $member] = anOrgWithCounsellorAndInstrument(['type' => OrganizationCounsellorCompensationTypeEnum::free->value]);
+    $therapy->forceFill(['anonymous' => $anonymous])->save();
+    Http::fake(['*/transaction/charge_authorization' => Http::response([
+        'status' => true,
+        'data' => ['reference' => 'ref_snapshot', 'status' => 'success', 'amount' => 1000, 'currency' => 'GHS', 'gateway_response' => 'Approved'],
+    ], 200)]);
+
+    $transaction = ChargeOrganizationForModelAction::new()->execute(TransactionDTO::new()->fromArray([
+        'user' => $member, 'for' => $therapy, 'organization' => $organization,
+    ]));
+
+    expect($transaction->fresh()->member_anonymous)->toBe($anonymous);
+})->with([true, false]);
