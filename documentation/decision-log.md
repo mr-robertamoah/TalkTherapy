@@ -18300,6 +18300,7 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
     "Group session", "Therapy") are still hardcoded English, as before this ticket. Move them to lang lines.
   - Whether a non-anonymous therapy's receipt names the counsellor is unchanged ("Therapy with {counsellor}") and
     still waits on a product decision.
+
 ## SCRUM-536 (P8) -- provider organisations receive money: discovery (2026-12-14)
 
 - **Proposal written, no code.** `documentation/provider-organisation-payouts-proposal.md` covers the five discovery questions with options, a recommendation each, data model sketches and candidate tickets P8-0 to P8-8. The user's decisions (its section 11) are still open; they get their own entry here once made, and the follow-up epic is created only on a "go".
