@@ -28,6 +28,9 @@ class PaymentHistoryDTO extends BaseDTO
     // Counsellor history: `earnings` (default) or `payouts`.
     public ?string $kind = null;
 
+    // SCRUM-532: counsellor earnings only -- just those claimed by this payout (always within the counsellor's own).
+    public ?int $payoutId = null;
+
     public CarbonInterface|string|null $from = null;
 
     public CarbonInterface|string|null $to = null;

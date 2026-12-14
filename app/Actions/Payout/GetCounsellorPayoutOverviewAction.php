@@ -11,6 +11,7 @@ use App\Http\Resources\CounsellorPayoutResource;
 use App\Models\Counsellor;
 use App\Services\PlatformFeeWaiverService;
 use App\Services\SettingsService;
+use Illuminate\Database\Eloquent\Collection;
 
 // TT-7.6d/SCRUM-228: read-only aggregation for the counsellor's own payout screen -- deliberately
 // not itself an Ensure*/authorization action, since it's only ever called for the counsellor's
@@ -18,22 +19,24 @@ use App\Services\SettingsService;
 // their own dashboard.
 class GetCounsellorPayoutOverviewAction extends Action
 {
-    public function execute(Counsellor $counsellor): array
+    // SCRUM-532: `pendingBalances` (every currency's pending total) only when asked -- the settings page shows it; the
+    // dashboard and the admin overview don't, so they don't pay for the query.
+    public function execute(Counsellor $counsellor, bool $withPendingBalances = false): array
     {
         $payoutAccount = $counsellor->payoutAccount;
+        $pending = fn () => $counsellor->earnings()->where('status', CounsellorEarningStatusEnum::pending->value);
 
         // Only earnings in the payout destination's own currency are actually withdrawable
         // (TriggerCounsellorPayoutAction's own rule -- no cross-currency conversion exists).
         // Shown regardless of whether a destination exists yet, so a counsellor can see they have
-        // earnings waiting even before onboarding a payout destination.
-        $pendingEarnings = $counsellor->earnings()
-            ->where('status', CounsellorEarningStatusEnum::pending->value)
-            ->when($payoutAccount, fn ($query) => $query->where('currency', $payoutAccount->currency))
-            ->latest()
-            ->get();
+        // earnings waiting even before onboarding a payout destination. SCRUM-532: with no destination yet, that is the
+        // currency of their latest pending earning -- one currency, so the list and its total agree (GHS and USD were
+        // once added together). Every currency's own total is `pendingBalances`.
+        $currency = $payoutAccount?->currency ?? $pending()->latest()->latest('id')->value('currency');
+
+        $pendingEarnings = $currency ? $pending()->where('currency', $currency)->latest()->get() : new Collection;
 
         $availableAmount = (int) $pendingEarnings->sum('net_amount');
-        $currency = $payoutAccount?->currency ?? $pendingEarnings->first()?->currency;
 
         return [
             'payoutAccount' => $payoutAccount ? new CounsellorPayoutAccountResource($payoutAccount) : null,
@@ -43,6 +46,8 @@ class GetCounsellorPayoutOverviewAction extends Action
             'pendingEarnings' => CounsellorEarningResource::collection($pendingEarnings),
             'availableAmount' => $availableAmount,
             'currency' => $currency,
+            // SCRUM-532: the pending balance in every currency, not only the withdrawable one above.
+            ...($withPendingBalances ? ['pendingBalances' => GetCounsellorPendingBalancesAction::new()->execute($counsellor, $payoutAccount?->currency)] : []),
             'minimumPayoutAmount' => $currency ? SettingsService::new()->getMinimumPayoutAmount($currency) : null,
             'payoutHistory' => CounsellorPayoutResource::collection($counsellor->payouts()->latest()->limit(10)->get()),
             // TT-7.10b/SCRUM-468: a commission-free period running or coming up -- its dates only; TT-7.11e/SCRUM-475:

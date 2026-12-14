@@ -449,7 +449,8 @@ test('a counsellor sees their own earnings with the payment\'s refund and their 
         'feeAmount' => 1000,
         'currency' => 'GHS',
         'status' => CounsellorEarningStatusEnum::reversed->value,
-        'subjectLabel' => 'Therapy with Jane Counsellor',
+        // SCRUM-532: an earning names its therapy by number and start date, never the counsellor or client.
+        'subjectLabel' => 'Therapy #'.$therapy->id.', started '.$therapy->created_at->format('j M Y'),
     ]);
     expect($rows[0]['refunds'])->toHaveCount(1);
     expect($rows[0]['refunds'][0]['status'])->toBe(RefundStatusEnum::success->value);

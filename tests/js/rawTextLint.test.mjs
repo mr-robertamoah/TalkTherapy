@@ -214,6 +214,8 @@ export const ENFORCED = [
     'resources/js/Components/CalendarEvent.vue',
     'resources/js/Components/CalendarMonthView.vue',
     'resources/js/Components/CalendarWeekView.vue',
+    // SCRUM-532: a counsellor's earnings and payouts history.
+    'resources/js/Pages/Counsellor/Earnings.vue',
 ]
 
 export function rawText(vueSource) {
