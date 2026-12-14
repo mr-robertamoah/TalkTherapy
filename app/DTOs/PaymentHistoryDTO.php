@@ -34,6 +34,14 @@ class PaymentHistoryDTO extends BaseDTO
 
     public ?string $status = null;
 
+    // SCRUM-533: several statuses at once (the organisation reconciliation page's status codes, each covering one or
+    // more of a list's own statuses -- OrganizationReconciliationStatusEnum). An empty array matches nothing.
+    public ?array $statuses = null;
+
+    // SCRUM-533: organisation ledger only -- just the rows involving this counsellor. A filter on rows the viewer may
+    // already see (the organisation's own), never an access check, so it may come from validated input.
+    public ?int $counsellorId = null;
+
     public ?string $currency = null;
 
     public ?int $perPage = null;

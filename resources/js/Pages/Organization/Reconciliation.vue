@@ -7,10 +7,16 @@ import FeeWaivedBadge from '@/Components/FeeWaivedBadge.vue';
 import AdminTable from '@/Components/Admin/AdminTable.vue';
 import AdminRow from '@/Components/Admin/AdminRow.vue';
 import AdminCell from '@/Components/Admin/AdminCell.vue';
-import { Head, Link } from '@inertiajs/vue3';
-import { reactive, ref } from 'vue';
+import InputError from '@/Components/InputError.vue';
+import InputLabel from '@/Components/InputLabel.vue';
+import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SecondaryButton from '@/Components/SecondaryButton.vue';
+import TextInput from '@/Components/TextInput.vue';
+import ReconciliationRefunds from '@/Components/ReconciliationRefunds.vue';
+import { Head, Link, router, usePage } from '@inertiajs/vue3';
+import { computed, reactive, ref, useId } from 'vue';
 import useFormat from '@/Composables/useFormat';
-import { invoiceStatus, payoutStatus, transactionStatus } from '@/Support/organizationStatus';
+import { hasReconciliationFilters, invoiceStatus, payoutStatus, reconciliationFiltersQuery, transactionStatus } from '@/Support/organizationStatus';
 import { t } from '@/Support/i18n';
 
 // TT-7.3b-j/SCRUM-241: mirrors Admin/Payouts.vue's own dedicated-page-with-audit-table structure
@@ -18,6 +24,9 @@ import { t } from '@/Support/i18n';
 // read-only reporting surface, not an editable org-profile section.
 // SCRUM-520: both tables reflow into labelled cards on phones (the AdminTable layout), statuses read as words with a
 // one-line explanation, an invoice's sessions open from a real button, and a suspension says how to get out of it.
+// SCRUM-533: filters (dates, status, counsellor -- a visit to this page, so the lists, their paging, the totals and the
+// CSV links all use them), per-currency totals, a member column (never a name -- the server words it), a refunds and
+// reversals column, a CSV per list and a PDF per settled invoice. Below md every row is a stacked card (AdminTable).
 
 const props = defineProps({
     organization: {
@@ -37,9 +46,66 @@ const props = defineProps({
         type: Object,
         default: null,
     },
+    // SCRUM-533: the filters in force ({ from, to, status, counsellor }, only those given).
+    filters: {
+        type: Object,
+        default: () => ({}),
+    },
+    // The status codes the filter offers (OrganizationReconciliationStatusEnum).
+    statuses: {
+        type: Array,
+        default: () => [],
+    },
+    // The counsellors this organisation's ledger names: [{ id, name }].
+    counsellors: {
+        type: Array,
+        default: () => [],
+    },
+    // One entry per currency: { currency, payPerUse, retainer, refunded, net } (minor units).
+    totals: {
+        type: Array,
+        default: () => [],
+    },
 })
 
 const { formatDate: formatDateIn, formatMoneyOrDash: formatMoney } = useFormat()
+const page = usePage()
+const errors = computed(() => page.props.errors ?? {})
+
+// SCRUM-533: the filter form -- applying it visits this page with the filters as its query.
+const ids = { from: useId(), to: useId(), status: useId(), counsellor: useId() }
+const form = ref(formFrom(props.filters))
+const applying = ref(false)
+const filtered = computed(() => hasReconciliationFilters(props.filters))
+const query = computed(() => reconciliationFiltersQuery(props.filters))
+
+function formFrom(filters) {
+    return { from: filters?.from ?? '', to: filters?.to ?? '', status: filters?.status ?? '', counsellor: filters?.counsellor ?? '' }
+}
+
+function visitWith(data) {
+    router.get(route('organizations.reconciliation', { organizationId: props.organization.id }), data, {
+        preserveScroll: true,
+        onStart: () => { applying.value = true },
+        onFinish: () => { applying.value = false },
+    })
+}
+
+const applyFilters = () => visitWith(reconciliationFiltersQuery(form.value))
+const clearFilters = () => visitWith({})
+
+// Literal keys (greppable -- tests/js/i18n.test.mjs).
+const STATUS_FILTER_TEXT = {
+    paid: () => t('organizations.reconciliation.filters.status_paid'),
+    in_progress: () => t('organizations.reconciliation.filters.status_in_progress'),
+    failed: () => t('organizations.reconciliation.filters.status_failed'),
+}
+const statusFilterText = (code) => (STATUS_FILTER_TEXT[code] ?? (() => code))()
+
+// The exports, for the filters in force. Both lists' "Download CSV" links look like a secondary button.
+const CSV_LINK_CLASS = 'inline-flex min-h-[44px] shrink-0 items-center rounded-md border border-gray-300 bg-white px-4 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-1'
+const csvUrl = (section) => route('organizations.reconciliation.export', { organizationId: props.organization.id, section, ...query.value })
+const pdfUrl = (invoice) => route('organizations.reconciliation.invoice_pdf', { organizationId: props.organization.id, invoiceId: invoice.id })
 
 const transactions = reactive({ data: [...props.financedTransactions.data], meta: props.financedTransactions.meta })
 const loadingTransactionsPage = ref(false)
@@ -48,21 +114,26 @@ const invoices = reactive({ data: [...props.retainerInvoices.data], meta: props.
 const loadingInvoicesPage = ref(false)
 const expandedInvoiceIds = ref([])
 
+// The same order as each row's cells (the short ones pair up on a phone). The CSV has these columns too
+// (OrganizationReconciliationCsv::CHARGE_COLUMNS / INVOICE_COLUMNS) -- change both together.
 const transactionColumns = [
+    { label: t('organizations.reconciliation.column_date') },
+    { label: t('organizations.reconciliation.column_member') },
     { label: t('organizations.reconciliation.column_engagement') },
     { label: t('organizations.reconciliation.column_counsellor') },
     { label: t('organizations.reconciliation.column_total') },
     { label: t('organizations.reconciliation.column_share') },
     { label: t('organizations.reconciliation.column_fee') },
-    // The same order as each row's cells (the short ones pair up on a phone).
-    { label: t('organizations.reconciliation.column_date') },
+    { label: t('organizations.reconciliation.column_refunds') },
     { label: t('organizations.reconciliation.column_payout') },
     { label: t('organizations.reconciliation.column_status') },
 ]
 
 const invoiceColumns = [
     { label: t('organizations.reconciliation.column_period') },
+    { label: t('organizations.reconciliation.column_members') },
     { label: t('organizations.reconciliation.column_amount') },
+    { label: t('organizations.reconciliation.column_refunds') },
     { label: t('organizations.reconciliation.column_status') },
     { label: t('organizations.reconciliation.column_sessions'), srOnly: true, class: 'text-right' },
 ]
@@ -179,10 +250,86 @@ function invoiceStatusClass(code) {
 
             <CommissionFreeNotice :notice="commissionFreeNotice" />
 
+            <!-- SCRUM-533: filters -- the lists, their paging, the totals and the CSV links all follow them. -->
+            <Card as="form" :aria-label="t('organizations.reconciliation.filters.title')" @submit.prevent="applyFilters">
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div>
+                        <InputLabel :for="ids.from" :value="t('organizations.reconciliation.filters.from')" />
+                        <TextInput :id="ids.from" v-model="form.from" type="date" class="mt-1 block w-full" />
+                        <InputError class="mt-1" :message="errors.from" />
+                    </div>
+                    <div>
+                        <InputLabel :for="ids.to" :value="t('organizations.reconciliation.filters.to')" />
+                        <TextInput :id="ids.to" v-model="form.to" type="date" class="mt-1 block w-full" />
+                        <InputError class="mt-1" :message="errors.to" />
+                    </div>
+                    <div>
+                        <InputLabel :for="ids.status" :value="t('organizations.reconciliation.filters.status')" />
+                        <select :id="ids.status" v-model="form.status" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                            <option value="">{{ t('organizations.reconciliation.filters.any_status') }}</option>
+                            <option v-for="status in statuses" :key="status" :value="status">{{ statusFilterText(status) }}</option>
+                        </select>
+                        <InputError class="mt-1" :message="errors.status" />
+                    </div>
+                    <div>
+                        <InputLabel :for="ids.counsellor" :value="t('organizations.reconciliation.filters.counsellor')" />
+                        <select :id="ids.counsellor" v-model="form.counsellor" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                            <option value="">{{ t('organizations.reconciliation.filters.any_counsellor') }}</option>
+                            <option v-for="counsellor in counsellors" :key="counsellor.id" :value="String(counsellor.id)">{{ counsellor.name }}</option>
+                        </select>
+                        <InputError class="mt-1" :message="errors.counsellor" />
+                    </div>
+                </div>
+                <div class="mt-4 flex flex-wrap gap-3">
+                    <PrimaryButton type="submit" :busy="applying">{{ t('organizations.reconciliation.filters.apply') }}</PrimaryButton>
+                    <SecondaryButton v-if="filtered" :disabled="applying" @click="clearFilters">{{ t('organizations.reconciliation.filters.clear') }}</SecondaryButton>
+                </div>
+            </Card>
+
+            <p v-if="errors.export" role="alert" class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">{{ errors.export }}</p>
+
+            <!-- SCRUM-533: totals for the filters, one block per currency. -->
+            <Card as="section" aria-labelledby="reconciliation-totals-title">
+                <h2 id="reconciliation-totals-title" class="text-lg font-medium text-gray-900">{{ t('organizations.reconciliation.totals.title') }}</h2>
+                <p class="mt-1 text-sm text-gray-600">{{ t('organizations.reconciliation.totals.intro') }}</p>
+
+                <p v-if="!totals.length" class="mt-4 text-sm text-gray-500">{{ t('organizations.reconciliation.totals.empty') }}</p>
+                <div v-for="total in totals" v-else :key="total.currency" class="mt-4 rounded-md border border-gray-200 p-4">
+                    <h3 class="text-sm font-semibold text-gray-900">{{ t('organizations.reconciliation.totals.currency', { currency: total.currency }) }}</h3>
+                    <dl class="mt-2 grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:grid-cols-4">
+                        <div class="min-w-0">
+                            <dt class="text-xs text-gray-500">{{ t('organizations.reconciliation.totals.pay_per_use') }}</dt>
+                            <dd class="font-medium text-gray-900 break-words">{{ formatMoney(total.payPerUse, total.currency) }}</dd>
+                        </div>
+                        <div class="min-w-0">
+                            <dt class="text-xs text-gray-500">{{ t('organizations.reconciliation.totals.retainer') }}</dt>
+                            <dd class="font-medium text-gray-900 break-words">{{ formatMoney(total.retainer, total.currency) }}</dd>
+                        </div>
+                        <div class="min-w-0">
+                            <dt class="text-xs text-gray-500">{{ t('organizations.reconciliation.totals.refunded') }}</dt>
+                            <dd class="font-medium text-gray-900 break-words">{{ formatMoney(total.refunded, total.currency) }}</dd>
+                        </div>
+                        <div class="min-w-0">
+                            <dt class="text-xs text-gray-500">{{ t('organizations.reconciliation.totals.net') }}</dt>
+                            <dd class="font-semibold text-gray-900 break-words">{{ formatMoney(total.net, total.currency) }}</dd>
+                        </div>
+                    </dl>
+                </div>
+            </Card>
+
             <!-- Pay-Per-Use Financed Transactions -->
             <Card>
-                <h2 class="text-lg font-medium text-gray-900">{{ t('organizations.reconciliation.financed_title') }}</h2>
-                <p class="mt-1 text-sm text-gray-600">{{ t('organizations.reconciliation.financed_intro') }}</p>
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <h2 class="text-lg font-medium text-gray-900">{{ t('organizations.reconciliation.financed_title') }}</h2>
+                        <p class="mt-1 text-sm text-gray-600">{{ t('organizations.reconciliation.financed_intro') }}</p>
+                    </div>
+                    <a
+                        :href="csvUrl('charges')"
+                        :aria-label="t('organizations.reconciliation.export.charges_label')"
+                        :class="CSV_LINK_CLASS"
+                    >{{ t('organizations.reconciliation.export.csv') }}</a>
+                </div>
 
                 <div class="mt-4">
                     <div v-if="loadingTransactionsPage" class="text-center py-4 text-sm text-gray-500">{{ t('organizations.loading') }}</div>
@@ -192,16 +339,20 @@ function invoiceStatusClass(code) {
                         :columns="transactionColumns"
                         :caption="t('organizations.reconciliation.financed_title')"
                         :empty="!transactions.data.length"
-                        :empty-text="t('organizations.reconciliation.financed_empty')"
+                        :empty-text="filtered ? t('organizations.reconciliation.filters.filtered_empty') : t('organizations.reconciliation.financed_empty')"
                     >
                         <AdminRow v-for="transaction in transactions.data" :key="transaction.id">
+                            <AdminCell half :label="t('organizations.reconciliation.column_date')">{{ formatDate(transaction.createdAt) }}</AdminCell>
+                            <AdminCell half :label="t('organizations.reconciliation.column_member')">{{ transaction.memberLabel ?? '--' }}</AdminCell>
                             <AdminCell :label="t('organizations.reconciliation.column_engagement')">
-                                <span class="font-medium text-gray-900">{{ transaction.subjectLabel ?? '--' }}</span>
+                                <span class="font-medium text-gray-900 [overflow-wrap:anywhere]">{{ transaction.subjectLabel ?? '--' }}</span>
                             </AdminCell>
-                            <AdminCell :label="t('organizations.reconciliation.column_counsellor')">{{ transaction.counsellorName ?? '--' }}</AdminCell>
+                            <AdminCell :label="t('organizations.reconciliation.column_counsellor')">
+                                <span class="[overflow-wrap:anywhere]">{{ transaction.counsellorName ?? '--' }}</span>
+                            </AdminCell>
                             <AdminCell half :label="t('organizations.reconciliation.column_total')">{{ formatMoney(transaction.amount, transaction.currency) }}</AdminCell>
                             <AdminCell half :label="t('organizations.reconciliation.column_share')">{{ formatMoney(transaction.counsellorShare, transaction.currency) }}</AdminCell>
-                            <AdminCell half :label="t('organizations.reconciliation.column_fee')">
+                            <AdminCell :label="t('organizations.reconciliation.column_fee')">
                                 {{ formatMoney(transaction.platformFee, transaction.currency) }}
                                 <FeeWaivedBadge
                                     v-if="transaction.feeWaived"
@@ -211,7 +362,9 @@ function invoiceStatusClass(code) {
                                     :currency="transaction.currency"
                                 />
                             </AdminCell>
-                            <AdminCell half :label="t('organizations.reconciliation.column_date')">{{ formatDate(transaction.createdAt) }}</AdminCell>
+                            <AdminCell :label="t('organizations.reconciliation.column_refunds')">
+                                <ReconciliationRefunds :refunds="transaction.refunds ?? []" :outcome="transaction.refundOutcome" :currency="transaction.currency" />
+                            </AdminCell>
                             <AdminCell :label="t('organizations.reconciliation.column_payout')">
                                 <div class="font-medium">{{ words(PAYOUT_STATUS, payoutStatus(transaction.payoutStatus))[0] }}</div>
                                 <div class="text-xs text-gray-600">{{ words(PAYOUT_STATUS, payoutStatus(transaction.payoutStatus))[1] }}</div>
@@ -224,13 +377,24 @@ function invoiceStatusClass(code) {
                     </AdminTable>
 
                     <Pagination :meta="transactions.meta" @navigate="goToTransactionsPage" />
+                    <p class="mt-3 text-xs text-gray-500">{{ t('organizations.reconciliation.export.note') }}</p>
                 </div>
             </Card>
 
             <!-- Retainer Invoices -->
             <Card>
-                <h2 class="text-lg font-medium text-gray-900">{{ t('organizations.reconciliation.invoices_title') }}</h2>
-                <p class="mt-1 text-sm text-gray-600">{{ t('organizations.reconciliation.invoices_intro') }}</p>
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                    <div class="min-w-0">
+                        <h2 class="text-lg font-medium text-gray-900">{{ t('organizations.reconciliation.invoices_title') }}</h2>
+                        <p class="mt-1 text-sm text-gray-600">{{ t('organizations.reconciliation.invoices_intro') }}</p>
+                        <p v-if="filters.counsellor" class="mt-1 text-sm text-gray-600">{{ t('organizations.reconciliation.lines_filtered') }}</p>
+                    </div>
+                    <a
+                        :href="csvUrl('invoices')"
+                        :aria-label="t('organizations.reconciliation.export.invoices_label')"
+                        :class="CSV_LINK_CLASS"
+                    >{{ t('organizations.reconciliation.export.csv') }}</a>
+                </div>
 
                 <div class="mt-4">
                     <div v-if="loadingInvoicesPage" class="text-center py-4 text-sm text-gray-500">{{ t('organizations.loading') }}</div>
@@ -240,16 +404,20 @@ function invoiceStatusClass(code) {
                         :columns="invoiceColumns"
                         :caption="t('organizations.reconciliation.invoices_title')"
                         :empty="!invoices.data.length"
-                        :empty-text="t('organizations.reconciliation.invoices_empty')"
+                        :empty-text="filtered ? t('organizations.reconciliation.filters.filtered_empty') : t('organizations.reconciliation.invoices_empty')"
                     >
                         <template v-for="invoice in invoices.data" :key="invoice.id">
                             <AdminRow>
                                 <AdminCell :label="t('organizations.reconciliation.column_period')">
                                     <span class="font-medium text-gray-900">{{ t('organizations.reconciliation.period', { start: formatDate(invoice.periodStart), end: formatDate(invoice.periodEnd) }) }}</span>
                                 </AdminCell>
-                                <AdminCell :label="t('organizations.reconciliation.column_amount')">
+                                <AdminCell half :label="t('organizations.reconciliation.column_members')">{{ invoice.memberLabel ?? '--' }}</AdminCell>
+                                <AdminCell half :label="t('organizations.reconciliation.column_amount')">
                                     {{ formatMoney(invoice.amount ?? invoice.accruedAmount, invoice.currency) }}
                                     <span v-if="invoice.amount == null" class="text-xs text-gray-500 ml-1">{{ t('organizations.reconciliation.accrued_so_far') }}</span>
+                                </AdminCell>
+                                <AdminCell :label="t('organizations.reconciliation.column_refunds')">
+                                    <ReconciliationRefunds :refunds="invoice.refunds ?? []" :outcome="invoice.refundOutcome" :currency="invoice.currency" />
                                 </AdminCell>
                                 <AdminCell :label="t('organizations.reconciliation.column_status')">
                                     <div class="font-medium" :class="invoiceStatusClass(invoiceStatus(invoice.status))">{{ words(INVOICE_STATUS, invoiceStatus(invoice.status))[0] }}</div>
@@ -266,17 +434,27 @@ function invoiceStatusClass(code) {
                                         <span aria-hidden="true">{{ isExpanded(invoice.id) ? '−' : '+' }}</span>
                                         {{ isExpanded(invoice.id) ? t('organizations.reconciliation.hide_sessions') : t('organizations.reconciliation.show_sessions', { count: invoice.lines?.length ?? 0 }) }}
                                     </button>
+                                    <a
+                                        v-if="invoice.hasPdf"
+                                        :href="pdfUrl(invoice)"
+                                        :aria-label="t('organizations.reconciliation.export.pdf_label', { period: t('organizations.reconciliation.period', { start: formatDate(invoice.periodStart), end: formatDate(invoice.periodEnd) }) })"
+                                        class="inline-flex min-h-[44px] items-center rounded-md px-2 text-sm font-medium text-blue-700 hover:underline focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                    >{{ t('organizations.reconciliation.export.pdf') }}</a>
                                 </AdminCell>
                             </AdminRow>
                             <tr v-if="isExpanded(invoice.id)" :id="`invoice-lines-${invoice.id}`" class="block md:table-row bg-gray-50">
                                 <td :colspan="invoiceColumns.length" class="block md:table-cell px-4 py-3">
                                     <ul v-if="invoice.lines?.length" class="divide-y divide-gray-200 text-sm">
-                                        <li v-for="line in invoice.lines" :key="line.id" class="grid grid-cols-2 gap-x-4 gap-y-1 py-2 md:grid-cols-4">
-                                            <div class="col-span-2 md:col-span-1">
+                                        <li v-for="line in invoice.lines" :key="line.id" class="grid grid-cols-2 gap-x-4 gap-y-1 py-2 md:grid-cols-5">
+                                            <div>
                                                 <span class="block text-xs text-gray-500">{{ t('organizations.reconciliation.line_session') }}</span>
                                                 {{ line.sessionLabel ?? '--' }}
                                             </div>
-                                            <div class="col-span-2 md:col-span-1">
+                                            <div>
+                                                <span class="block text-xs text-gray-500">{{ t('organizations.reconciliation.column_member') }}</span>
+                                                {{ line.memberLabel ?? '--' }}
+                                            </div>
+                                            <div class="col-span-2 md:col-span-1 [overflow-wrap:anywhere]">
                                                 <span class="block text-xs text-gray-500">{{ t('organizations.reconciliation.column_counsellor') }}</span>
                                                 {{ line.counsellorName ?? '--' }}
                                             </div>

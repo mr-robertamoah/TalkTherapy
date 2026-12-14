@@ -2,8 +2,10 @@
 
 namespace App\Http\Resources;
 
+use App\Actions\Transaction\ReconcileOrgFinancedRefundAction;
 use App\Models\CounsellorEarning;
 use App\Models\Therapy;
+use App\Support\OrganizationReconciliationMemberLabel;
 use Illuminate\Http\Request;
 
 // TT-7.3b-j/SCRUM-241: one row per pay-per-use financed Transaction. Deliberately not the full
@@ -57,6 +59,13 @@ class OrganizationFinancedTransactionResource extends PaymentHistoryRowResource
             'waivedFeeAmount' => (int) $breakdownLines->sum(fn (array $line) => (int) ($line['waived_fee_amount'] ?? 0)),
             // One status when they all agree; "MIXED" when some counsellors have been paid out and others not.
             'payoutStatus' => $earnings->isEmpty() ? null : ($payoutStatuses->count() === 1 ? $payoutStatuses->first() : 'MIXED'),
+            // SCRUM-533: who the charge was for -- never their name (OrganizationReconciliationMemberLabel decides).
+            'memberLabel' => OrganizationReconciliationMemberLabel::one($this->user_id),
+            // SCRUM-533: what ReconcileOrgFinancedRefundAction did once a refund went through (the refunds column).
+            'refundOutcome' => ReconcileOrgFinancedRefundAction::outcome(
+                $earnings,
+                $this->relationLoaded('refunds') ? $this->refunds : collect(),
+            ),
         ];
     }
 

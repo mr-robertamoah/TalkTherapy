@@ -18307,3 +18307,83 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Recommended model:** a provider organisation takes an agreed revenue share (0-100%) of its counsellors' personal-payment earnings, split when the earning is created and stored as its own `organization_earnings` row, paid by Paystack transfer to an admin-approved organisation payout account. Organisation-to-organisation (sponsor/B2B) funding is left for a later discovery.
 - **Existing gap found:** refunding a personal (non-organisation) payment does not reverse the counsellor's earnings -- `RecordRefundStatusAction` calls `ReconcileOrgFinancedRefundAction` only when `transactions.organization_id` is set, so the earning stays PENDING and can still be paid out. Proposed as prerequisite ticket P8-0 (a bugfix), independent of whether the rest goes ahead.
 - **Tax treatment is not asserted.** The Ghana VAT/levy/withholding questions are listed for an accountant; statements and tax lines wait for that answer (P8-8).
+## SCRUM-533 (P5) -- organisation reconciliation filters, refunds, totals and exports (2026-12-14)
+
+- **The PDF is a statement, not a tax invoice.** `OrganizationInvoice` has no tax lines, no issuer details and no
+  sequential number. It doesn't treat itself as a tax invoice, so the PDF is titled "Retainer invoice statement" and says
+  "It is not a tax invoice." Only a SETTLED invoice has one. Anything else is a 404, including another organisation's
+  invoice through your own organisation's URL.
+- **One status filter for two lists.** Charges and invoices have different statuses, so the page offers three codes
+  (`OrganizationReconciliationStatusEnum`). Each covers some of each list's own statuses:
+  - **paid**: SUCCESS / SETTLED;
+  - **in_progress**: PENDING / OPEN or PENDING;
+  - **failed**: FAILED or ABANDONED / FAILED.
+
+  `PaymentHistoryDTO` gained `statuses` (several at once) rather than a new filter path.
+- **Invoices are dated by the day their period ends.** That is when they are charged, so consecutive date ranges never
+  count one invoice twice. Charges keep their own `created_at`, as the shared layer does.
+- **The counsellor filter matches the counsellor column.** A charge is included if the counsellor is the therapy's,
+  directly or through a session, or got an earning from it (a group). An invoice is included if it has a line for them,
+  and only their lines are listed. The invoice's amount stays the whole invoice, and a note on the page says so. The
+  options are every counsellor the organisation's own ledger names.
+- **Totals are only money that moved,** per currency, never added across currencies:
+  - paid charges and settled invoices;
+  - less SUCCESS refunds on those same rows.
+
+  A row with other counsellors besides the filtered one counts in full. The totals are aggregate queries over the lists'
+  own `query()`, so they cover every page.
+- **"Refunds and reversals" is read back, not stored.** `ReconcileOrgFinancedRefundAction::outcome()` derives it from
+  the charge's earnings and refunds:
+  - `reversedAmount` is the REVERSED shares; only that action sets REVERSED.
+  - `needsManualReview` is set when a refund succeeded but some earning still isn't reversed.
+
+  The second rule matches the action's own flag, and also catches a PROCESSING earning that a failed payout put back to
+  PENDING later. No migration.
+- **The export never shows more than the page.**
+  - The CSV and PDF are built from the resources' JSON, the rows the page receives, and only the columns the tables show,
+    in order, under the same lang lines.
+  - So payment references are left out: the page doesn't show them.
+  - Amounts are in major units with a Currency column; statuses are the page's words.
+  - The invoices CSV adds a row per session line under each invoice, since the page shows those too.
+  - The PHP side repeats the four small status-code maps of `Support/organizationStatus.js`. It's the server's copy of
+    the same lang lines (the CSV tests pin the server's words; nothing checks the two maps against each other).
+- **CSV safety.** Every cell starting with `= + - @`, tab or CR gets a leading apostrophe. The file has a UTF-8 BOM, is
+  `no-store`, and is capped at 5,000 rows (past that, a message asks for a shorter range).
+- **Limits.** Both exports are throttled at 10 a minute per user, against the page's 60, because each is built in memory.
+  The PDF uses the journal export's dompdf setup and is capped by lines and `PdfTextWeight` characters
+  (`limits.invoice_pdf_max_lines` / `_characters`).
+- **One place words a member: `App\Support\OrganizationReconciliationMemberLabel::for()`.** Today that is "Member" or
+  ":count members". Every row builder calls it and the exports copy the rows. P7 (SCRUM-535) adds per-membership consent
+  to be named there and nowhere else.
+- **The admin check for invoices moved into `GetOrganizationRetainerInvoicesAction`,** as SCRUM-529 did for charges, so
+  the totals, the CSV and the PDF can't skip it. `ApplyPaymentHistoryFiltersAction` was split into `filter()`, `order()`,
+  `paginate()` and `range()`. `execute()` is unchanged for the other callers.
+- **Resources are serialised with `json_encode`, not `->response()->getData()['data']`.** `HandleInertiaRequestsV2`
+  calls `withoutWrapping()`, which is process-wide, so `data` isn't there after an Inertia request in the same process.
+- **Not done:**
+  - No reference column and no settled-on date. The page doesn't show them; adding them is a page change first.
+  - No "refunded" status filter.
+
+### SCRUM-533 review and security fixes (2026-12-14)
+
+- **No member counts (security L2).** An invoice row, the invoices CSV and the PDF say "Members", never "N members": in a
+  small organisation a count, or a month-to-month change of one, points at a person. Charges and lines still say
+  "Member". `OrganizationReconciliationMemberLabel` (`one()`, `several()`) keeps the decision, so P7's consent-based
+  naming changes that class only.
+- **Refunds count by their charge's date.** A refund reduces the totals of the period its charge (or invoice) falls in,
+  not the period it was made in. This keeps a period's net equal to the net of the rows listed for it. The totals'
+  explanation says so. The refund subqueries are built from the same paid/settled queries as the sums they reduce, so a
+  refund of an unpaid charge can never count.
+- **Shared CSV writer `App\Support\Csv`.** It has a stricter guard: after leading whitespace or a BOM, `= + - @` or their
+  fullwidth forms, or a leading tab, CR or LF. Plain numbers, negative ones included, stay numbers. SCRUM-532's export
+  moves onto it when the branches meet. The PDF's display helpers moved to `OrganizationReconciliationFormat`. Its
+  status maps are public, and a Node test checks them against `organizationStatus.js`'s exported maps.
+- **Caps are checked before loading.** The CSV counts its rows first: a charge, an invoice, and each listed line of an
+  invoice (the filtered counsellor's only). The cap is `limits.reconciliation_csv_max_rows`. The PDF counts the invoice's
+  lines before loading its relations (L3), then checks characters.
+- **Wording.** "Needs manual follow-up: a counsellor had already been paid" became "A counsellor's share could not be
+  reversed automatically". The rule also covers a share a failed payout put back to pending, which was never paid.
+- **The JSON lists send `Cache-Control: no-store, private`,** errors included (a small `no_store` middleware, outermost: Laravel's `cache.headers` skips non-2xx responses).
+- **An invoice's refunds and `reversedAmount` cover the whole settlement under a counsellor filter.** A refund isn't
+  split by counsellor. The code says so at the relation.
+- **`index()` builds each list's query once** (one admin check per list) and passes it to the totals.

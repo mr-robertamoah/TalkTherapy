@@ -1012,3 +1012,27 @@ Local and testing only; `DatabaseSeeder` calls it last. Every account is an adul
 The admin area demo's "Verify Demo Organisation" (owner `admin_area_org_owner`) is waiting too: approve that one. To add
 them to an existing local database: `docker compose exec -u www-data php php artisan db:seed --class=AdminOrganizationDemoSeeder`
 (adds only what is missing). See `documentation/features/admin-organisation-page.md`.
+
+## Organisation reconciliation: filters, refunds, totals and exports (SCRUM-533, `OrganizationReconciliationDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Every account is an adult with a verified email and the password
+`password`. The organisation is **"Reconciliation Demo Collective"**; open its reconciliation page from My Organizations
+(Organizations I Administer, open dashboard, then "billing reconciliation") or at `/organizations/{id}/reconciliation`.
+
+| Username | Who |
+|---|---|
+| `org_recon_demo_owner` | Owner of "Reconciliation Demo Collective": the page, the filters, the CSVs and the invoice PDFs. |
+| `org_recon_demo_admin` | A plain admin of the same organisation: the same access. |
+| `org_recon_demo_member` | A plain member (also `org_recon_demo_member_two`, `_three`): refused the page, the CSVs and the PDFs. Never named anywhere on the page. |
+| `org_recon_demo_other_owner` | Owner of "Reconciliation Demo Other Org": refused the Collective's page and exports. |
+| `org_recon_demo_counsellor_ama` / `org_recon_demo_counsellor_kofi` | Dr. Recon Ama and Dr. Recon Kofi, the counsellors on every row (the counsellor filter's two options). |
+
+What's on the page: 12 pay-per-use charges over five months (two pages) -- paid, pending, failed, abandoned, one in USD;
+one refunded with the counsellor's share reversed, one refunded after the counsellor was paid ("A counsellor's share could not be reversed automatically"),
+one refund in progress. Four retainer invoices: settled two months ago (three members), settled last month and refunded
+(shares reversed), failed three months ago, open this month. Totals show GHS and USD. Every therapy and session carries a
+private name (`OrganizationReconciliationDemoSeeder::THERAPY_NAME` / `SESSION_NAME`) that must never appear.
+
+To add them to an existing local database:
+`docker compose exec -u www-data php php artisan db:seed --class=OrganizationReconciliationDemoSeeder` (skipped once
+`org_recon_demo_owner` exists). See `documentation/features/org-reconciliation-exports.md`.

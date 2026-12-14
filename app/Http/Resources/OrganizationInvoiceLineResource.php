@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\OrganizationReconciliationMemberLabel;
 use App\Support\PaymentSubjectLabel;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -33,6 +34,8 @@ class OrganizationInvoiceLineResource extends JsonResource
             // The counsellor's own name is professional/public information, not a client-anonymity
             // concern (see OrganizationFinancedTransactionResource's identical reasoning).
             'counsellorName' => $this->whenLoaded('counsellor', fn () => $this->counsellor?->name),
+            // SCRUM-533: never the member's name (OrganizationReconciliationMemberLabel decides).
+            'memberLabel' => OrganizationReconciliationMemberLabel::one($this->user_id),
             'netAmount' => $this->net_amount,
             'feeAmount' => $this->fee_amount,
             // TT-7.10b/SCRUM-468: the platform fee was waived (a commission-free period) -- waivedFeeAmount is what it
