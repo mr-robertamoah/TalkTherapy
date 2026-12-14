@@ -1006,3 +1006,19 @@ Local and testing only; `DatabaseSeeder` calls it last. Every account is an adul
 The admin area demo's "Verify Demo Organisation" (owner `admin_area_org_owner`) is waiting too: approve that one. To add
 them to an existing local database: `docker compose exec -u www-data php php artisan db:seed --class=AdminOrganizationDemoSeeder`
 (adds only what is missing). See `documentation/features/admin-organisation-page.md`.
+
+## Counsellor earnings and payouts history (SCRUM-532, `CounsellorEarningHistoryDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Every account is an adult with a verified email and the password
+`password`.
+
+| Username | Email | Who |
+|---|---|---|
+| `earnings_history_demo_counsellor` | earnings.history.demo.counsellor@example.com | Dr. EarningsHistory Counsellor (39), verified, with a GHS Mobile Money payout destination. 14 earnings over the last year (two pages): 6 paid out in two succeeded payouts (one from a group, one from an anonymous client, one commission-free), 2 being paid out in a processing payout, 1 back to pending after a failed payout, 4 more pending (2 in GHS, one paid by "Earnings History Demo Org"; 2 in USD). Pending balances: GHS 378.00 (3 earnings, withdrawable) and USD 72.00 (2 earnings, not withdrawable to a GHS destination), and 1 reversed after the organisation's refund. Four payouts: succeeded x2, failed, processing. |
+| `earnings_history_demo_client` | earnings.history.demo.client@example.com | EarningsHistory Client (30), the named client of most of the therapies above and a member of the group. |
+| `earnings_history_demo_anon_client` | earnings.history.demo.anon.client@example.com | EarningsHistory AnonClient (27), whose therapy is anonymous. Never named on an earning. |
+
+Every seeded therapy and group is named "Earnings History Demo -- private ... name": that text must never show on the
+earnings page or in its CSV. To add them to an existing local database, run
+`docker compose exec -u www-data php php artisan db:seed --class=CounsellorEarningHistoryDemoSeeder` (skipped once
+`earnings_history_demo_counsellor` exists). See `documentation/features/counsellor-earnings-history.md`.

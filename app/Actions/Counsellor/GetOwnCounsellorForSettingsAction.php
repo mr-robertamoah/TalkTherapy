@@ -18,6 +18,14 @@ class GetOwnCounsellorForSettingsAction extends Action
 
     public function execute(?User $user, string|int|null $counsellorId): Counsellor
     {
+        // What the settings page's CounsellorResource reads, in one go.
+        return self::own($user, $counsellorId)->loadMissing(['pricings', 'cases', 'languages', 'religions', 'profession']);
+    }
+
+    // SCRUM-532: the same 404/403 without loading the profile -- for the counsellor's other private pages (their
+    // earnings and payouts history).
+    public static function own(?User $user, string|int|null $counsellorId): Counsellor
+    {
         $counsellor = is_null($counsellorId) ? null : Counsellor::query()->find($counsellorId);
 
         if (is_null($counsellor)) {
@@ -28,7 +36,6 @@ class GetOwnCounsellorForSettingsAction extends Action
             throw new CannotUpdateCounsellorException(self::NOT_YOURS, 403);
         }
 
-        // What the settings page's CounsellorResource reads, in one go.
-        return $counsellor->loadMissing(['pricings', 'cases', 'languages', 'religions', 'profession']);
+        return $counsellor;
     }
 }

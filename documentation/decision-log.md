@@ -18248,3 +18248,52 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Contrast:** the name used to sit in white on a dark fade over the cover. On a light or missing cover it was hard to read, and the "No cover image" text sat under it. The cover is now only a banner. The photo overlaps its lower edge, and the name, profession and badges sit below in dark text on white. No cover gives a plain solid banner; no photo shows the initials instead of the word "avatar".
 - **Alignment:** both rows are the same scrolling row of 240px cards with equal heights, and "View profile" is a full-width button at the bottom of each card. Long names wrap to two lines instead of being cut off.
 - **Data:** the counsellor-of-the-month card now gets the counsellor's cover; the "Counsellors" card gets their profession. Both come from public profile data and are loaded with the list, with no query per card.
+
+## SCRUM-532 (P4) -- counsellor earnings and payouts history (2026-12-14)
+
+- **A dedicated page, linked from the settings Payouts section.** The full earnings list (every status), the full
+  payout list and the date filter are too much for one settings section. The section keeps its last-10 payouts, which
+  `payoutAvailability()` reads to know whether a payout is in flight. It gains a **See all earnings and payouts** link
+  and, when anything is pending in another currency, the pending balance per currency.
+- **Routes carry `{counsellorId}`, like `counsellor.settings`, and refuse the same way.** That is 404 for no such
+  counsellor and 403 for anyone else, administrators included. `GetOwnCounsellorForSettingsAction` gained a static
+  `own()` that does the check without loading the profile's relations. The request refuses before it validates
+  filters, so a bad filter tells a stranger nothing. `GetCounsellorEarningHistoryAction` still re-checks ownership,
+  and `counsellor`/`user` are set server-side, never from input.
+- **One list at a time (`?kind=earnings|payouts`)**, not two paginators on one page. The existing `Pagination` and
+  `ApplyPaymentHistoryFiltersAction` assume one `page`. The date filter carries across the switch.
+- **A payout's earnings load when it is opened**, from a JSON route, 50 at a time with "Load more". They are not
+  eager-loaded with the payout list, because one payout can claim any number of earnings. A payout that isn't yours
+  is a 404, the same as a missing one.
+- **A failed payout lists the earnings still pointing at it.** On failure, its earnings go back to pending and keep
+  `counsellor_payout_id` until a later payout re-claims them (`RecordCounsellorPayoutStatusAction`). So a failed
+  payout shows them as Pending, with a note, until they are re-claimed; then they appear under the new payout. We
+  don't rebuild exact past membership from status history; that would need a per-payout claim log.
+- **"Every status" means every status a row can hold.** `FAILED` on an earning is recorded only in its status history;
+  the row itself goes straight back to `PENDING`. It is listed and labelled if one exists (tests cover it), but the
+  demo seed has none.
+- **The CSV and the page have the same fields because they share one list.** `ExportCounsellorEarningHistoryAction`'s
+  `EARNING_COLUMNS`/`PAYOUT_COLUMNS` are sent to the page as `columns`, and the page renders exactly those. CSV cells
+  are computed from the same `PaymentHistoryRowResource` row the page receives. The JS test reads the PHP list to check
+  the page knows every column. One difference in form, not in field: the CSV writes amounts as plain numbers
+  (`90.00`), with the currency in its own column so a spreadsheet can sum them. The page writes `GHS 90.00` and also
+  shows the Currency field. Dates are `Y-m-d` in the CSV and the locale's short date on screen. Labels and statuses
+  use the same `lang/en/earnings.php` lines in both.
+- **The CSV exports the list being viewed** (earnings or payouts) with the date filter in force. It is not a combined
+  file. Payout rows include the earnings count shown on screen; the earnings inside each payout are not repeated in
+  the payouts file (they are in the earnings file).
+- **Rate limit: 5 CSVs a minute per user** (`throttle:5,1,counsellor.earnings.export`), separate from the page's 60.
+  It streams, reading 50 rows per query. The first page is read before the headers go out, so a refusal is a proper
+  error, not a half-written file.
+- **Formula injection:** any cell starting with `=`, `+`, `-`, `@`, a tab or a carriage return is prefixed with `'`
+  (OWASP). No client free text reaches the file. The counsellor's own name (inside "Therapy with ...") and payout
+  references are guarded anyway.
+- **Paid by:** "Organisation" for a retainer earning or a charge with `organization_id`, otherwise "Client". The
+  organisation is never named. SCRUM-530's known edge applies here too: a group "my organisation pays" checkout
+  carries `organization_id` and shows as Organisation.
+- **Anonymity:** labels are `PaymentSubjectLabel`'s only. A therapy reads "Therapy with {the counsellor's own name}".
+  That is less informative to the counsellor, but it never names or hints at the client, and it is the P1 rule every
+  role shares.
+- **Bug fixed on the way:** with no payout destination, `GetCounsellorPayoutOverviewAction` summed pending earnings
+  across currencies into one "Available Balance". It now sums only the currency it labels; `pendingBalances` gives
+  every currency's own total. No migration.

@@ -20,6 +20,7 @@ use App\Http\Controllers\AdminSafetyFlagController;
 use App\Http\Controllers\AdminSuspensionController;
 use App\Http\Controllers\CounsellorController;
 use App\Http\Controllers\CounsellorDashboardController;
+use App\Http\Controllers\CounsellorEarningHistoryController;
 use App\Http\Controllers\CounsellorOpenToOffersController;
 use App\Http\Controllers\CounsellorPricingController;
 use App\Http\Controllers\CounsellorRecognitionConsentController;
@@ -105,6 +106,13 @@ Route::middleware(['auth', 'throttle:60,1,counsellor.open_to_offers'])->get('/co
 Route::get('/counsellor/{counsellorId}', [CounsellorController::class, 'show'])->name('counsellor.show');
 // SCRUM-522 (UI-13): a counsellor's own settings page (profile and pricing, verification, payouts, account) -- the owner only.
 Route::middleware('auth')->get('/counsellor/{counsellorId}/settings', [CounsellorController::class, 'settings'])->name('counsellor.settings')->whereNumber('counsellorId')->middleware('throttle:60,1,counsellor.settings');
+// SCRUM-532: the counsellor's full earnings and payouts history, a payout's own earnings, and a CSV of either -- the
+// owner only, refused like the settings page (ShowCounsellorEarningHistoryRequest). The CSV is held to 5 a minute.
+Route::middleware('auth')->prefix('/counsellor/{counsellorId}')->whereNumber('counsellorId')->group(function () {
+    Route::get('/earnings', [CounsellorEarningHistoryController::class, 'index'])->name('counsellor.earnings')->middleware('throttle:60,1,counsellor.earnings');
+    Route::get('/earnings/export', [CounsellorEarningHistoryController::class, 'export'])->name('counsellor.earnings.export')->middleware('throttle:5,1,counsellor.earnings.export');
+    Route::get('/payouts/{payoutId}/earnings', [CounsellorEarningHistoryController::class, 'payoutEarnings'])->name('counsellor.payouts.earnings')->whereNumber('payoutId')->middleware('throttle:60,1,counsellor.payouts.earnings');
+});
 
 Route::get('/posts/{postId}', [PostController::class, 'getPost'])->name('posts.get');
 

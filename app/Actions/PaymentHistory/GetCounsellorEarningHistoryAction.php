@@ -37,8 +37,9 @@ class GetCounsellorEarningHistoryAction extends Action
 
         return match ($dto->kind ?? self::KIND_EARNINGS) {
             self::KIND_EARNINGS => $this->earnings($counsellor->id, $dto),
+            // SCRUM-532: with how many earnings each claims, for the payout's "show its earnings".
             self::KIND_PAYOUTS => ApplyPaymentHistoryFiltersAction::new()->execute(
-                CounsellorPayout::query()->where('counsellor_id', $counsellor->id),
+                CounsellorPayout::query()->where('counsellor_id', $counsellor->id)->withCount('earnings'),
                 $dto,
                 CounsellorPayoutStatusEnum::values(),
             ),
@@ -50,6 +51,8 @@ class GetCounsellorEarningHistoryAction extends Action
     {
         $query = CounsellorEarning::query()
             ->where('counsellor_id', $counsellorId)
+            // SCRUM-532: a payout's own earnings -- still only this counsellor's (the where above stays).
+            ->when($dto->payoutId, fn ($query) => $query->where('counsellor_payout_id', $dto->payoutId))
             ->with([
                 'transaction.refunds' => fn ($query) => $query->latest('id'),
                 // A retainer earning's subject is its invoice line's session (PaymentSubjectLabel::forSession) --

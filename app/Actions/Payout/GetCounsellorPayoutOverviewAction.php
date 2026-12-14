@@ -32,8 +32,10 @@ class GetCounsellorPayoutOverviewAction extends Action
             ->latest()
             ->get();
 
-        $availableAmount = (int) $pendingEarnings->sum('net_amount');
         $currency = $payoutAccount?->currency ?? $pendingEarnings->first()?->currency;
+        // SCRUM-532: one currency's total -- with no destination yet, the list above spans every currency, and adding
+        // GHS to USD made a meaningless sum. Every currency's own total is `pendingBalances`.
+        $availableAmount = (int) $pendingEarnings->where('currency', $currency)->sum('net_amount');
 
         return [
             'payoutAccount' => $payoutAccount ? new CounsellorPayoutAccountResource($payoutAccount) : null,
@@ -43,6 +45,8 @@ class GetCounsellorPayoutOverviewAction extends Action
             'pendingEarnings' => CounsellorEarningResource::collection($pendingEarnings),
             'availableAmount' => $availableAmount,
             'currency' => $currency,
+            // SCRUM-532: the pending balance in every currency, not only the withdrawable one above.
+            'pendingBalances' => GetCounsellorPendingBalancesAction::new()->execute($counsellor, $payoutAccount?->currency),
             'minimumPayoutAmount' => $currency ? SettingsService::new()->getMinimumPayoutAmount($currency) : null,
             'payoutHistory' => CounsellorPayoutResource::collection($counsellor->payouts()->latest()->limit(10)->get()),
             // TT-7.10b/SCRUM-468: a commission-free period running or coming up -- its dates only; TT-7.11e/SCRUM-475:

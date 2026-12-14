@@ -85,6 +85,10 @@ class PaymentHistoryRowResource extends JsonResource
             'grossAmount' => $earning->gross_amount,
             'feeAmount' => $earning->fee_amount,
             'commissionFree' => $earning->platform_fee_waiver_id !== null,
+            // SCRUM-532: what the fee would have been, had it not been waived (0 when it was taken).
+            'waivedFeeAmount' => (int) $earning->waived_fee_amount,
+            // SCRUM-532: an organisation paid -- a retainer invoice, or a charge made for the client -- never which one.
+            'paidByOrganization' => $fromRetainer || ! is_null($earning->transaction?->organization_id),
             'currency' => $earning->currency,
             'status' => $earning->status,
             ...($fromRetainer
@@ -111,6 +115,8 @@ class PaymentHistoryRowResource extends JsonResource
             'amount' => $payout->amount,
             'currency' => $payout->currency,
             'status' => $payout->status,
+            // SCRUM-532: how many earnings it claims, when the listing counted them (withCount).
+            'earningsCount' => array_key_exists('earnings_count', $payout->getAttributes()) ? (int) $payout->earnings_count : null,
             'subjectType' => null,
             'subjectLabel' => null,
             'refunds' => [],
