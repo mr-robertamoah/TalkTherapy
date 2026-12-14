@@ -18255,11 +18255,12 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   its amount is the organisation's terms, and the member never sees it (SCRUM-530). The known SCRUM-420 edge (a group's
   "my organisation pays" checkout that charged the member's own card but carries `organization_id`) therefore gets no
   receipt either. Conservative, same as the list; revisit with the reference-prefix test if members ask.
-- **Anonymous therapy: the counsellor isn't named.** AC4 says the receipt "names no one except the account holder", so an
-  anonymous therapy's label is just "Therapy" (`PaymentSubjectLabel::forReceipt()`), for therapy and session payments
-  alike. A receipt is a document that gets printed and forwarded; the counsellor's name would say whom the holder saw.
-  The on-screen list still says "Therapy with {counsellor}" (unchanged, the holder's own screen). Non-anonymous therapies
-  keep the shared label. Group labels never name anyone.
+- **A receipt never names the counsellor, for any therapy (the user's decision, 2026-12-14).** People send receipts
+  to employers and insurers, so a therapy or session payment reads just "Therapy" (`PaymentSubjectLabel::forReceipt()`,
+  lang line `payments.receipt.pdf.therapy`), anonymous or not. This replaces the first cut, which dropped the name for
+  anonymous therapies only (AC4). Group payments keep "Group therapy (started {date})", which names no one. The
+  on-screen "Your payments" list keeps "Therapy with {counsellor}" (also the user's decision): that is the holder's own
+  screen.
 - **The holder is named** (name, or username if none), on every receipt including anonymous ones: AC4 allows it, and a
   receipt with no payer is not much of a receipt.
 - **Guardians can't download a ward's receipt.** AC3 says only the account owner; the lookup is scoped to the signed-in
@@ -18292,14 +18293,12 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
     attachment` still makes the browser download the PDF.
   - **Each download logs an audit line** (`Payment receipt downloaded`, with the user and transaction ids only), as the
     journal export does.
-  - **"Issued on" appears once,** in the footer. The anonymous label "Therapy" is now `payments.receipt.pdf.anonymous_therapy`.
+  - **"Issued on" appears once,** in the footer. The receipt's "Therapy" label is a lang line (`payments.receipt.pdf.therapy`).
 - **Follow-ups (not done here).**
   - Five copies of `currency.' '.number_format(minor / 100, 2)`: the three refund/payout notifications, the
     refund-requested email and this receipt. Fold them into one `App\Support\Money::format()` as a chore.
   - `PaymentSubjectLabel`'s other labels ("Therapy with ...", "Group therapy (started ...)", "Session on ...",
     "Group session", "Therapy") are still hardcoded English, as before this ticket. Move them to lang lines.
-  - Whether a non-anonymous therapy's receipt names the counsellor is unchanged ("Therapy with {counsellor}") and
-    still waits on a product decision.
 
 ## SCRUM-536 (P8) -- provider organisations receive money: discovery (2026-12-14)
 

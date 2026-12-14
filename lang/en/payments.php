@@ -79,8 +79,8 @@ return [
             'refunded_total' => 'Total refunded',
             'net' => 'Amount paid after refunds',
             'unknown_subject' => 'A payment on TalkTherapy',
-            // An anonymous therapy's "Paid for": it names no one (PaymentSubjectLabel::forReceipt()).
-            'anonymous_therapy' => 'Therapy',
+            // A therapy's (or a session's) "Paid for": a receipt never names the counsellor (PaymentSubjectLabel::forReceipt()).
+            'therapy' => 'Therapy',
             'footer' => 'TalkTherapy payment receipt, issued on :date. Not a tax invoice.',
         ],
     ],
