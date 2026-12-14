@@ -1,62 +1,69 @@
 <script setup>
-// A counsellor's card on Home ("Counsellors"; CounsellorCardResource). SCRUM-476: was
-// StarredCounsellorComponent -- no star counts on a card any more (the user's decision: no public counts).
+// One counsellor card for both of Home's counsellor sections (CounsellorCardResource for "Counsellors",
+// RecognisedCounsellorResource for "Counsellors of the month"). SCRUM-476: no star counts on a card.
+// The cover is a banner only: the name and everything else sit below it, dark on white -- never white text on a photo,
+// whose colours we don't control. No cover: a plain, solid banner (no "no cover image" text). The card fills its
+// row's height and keeps "View profile" at the bottom, so cards side by side line up.
 import Avatar from './Avatar.vue';
 import CounsellorVerificationBadge from './CounsellorVerificationBadge.vue';
 import PreferenceMatchMark from './PreferenceMatchMark.vue';
+import RecognitionBadge from './RecognitionBadge.vue';
 import { Link } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import { t } from '@/Support/i18n';
 
-
-defineProps({
-    counsellor: {
-        default: null
-    },
+const props = defineProps({
+    // id, name, avatar, cover, profession; on "Counsellors" also verification and matchesPreferences; as a
+    // counsellor of the month also month and cases.
+    counsellor: { type: Object, required: true },
 })
 
+// No photo: their initials, not the word "avatar" ("Dr. Sarah Johnson" -> "SJ").
+const initials = computed(() => (props.counsellor.name ?? '')
+    .split(/\s+/)
+    .filter((word) => word && !/^(dr|mr|mrs|ms|prof)\.?$/i.test(word))
+    .slice(0, 2)
+    .map((word) => word[0].toUpperCase())
+    .join(''))
 </script>
 
 <template>
-    <div class="rounded-xl shadow-lg bg-white border border-gray-100 relative overflow-hidden hover:shadow-xl transition-all duration-300">
-        <div class="relative w-full h-[150px]">
-            <img 
-                :src="counsellor?.cover ?? ''" 
-                alt=""
-                v-if="counsellor?.cover"
-                class="w-full h-full object-cover"
-            >
-            <div v-else class="text-sm w-full h-full flex justify-center items-center text-gray-500 bg-gradient-to-br from-blue-50 to-indigo-100">{{ t('counsellors.card.no_cover') }}</div>
-            
-            <!-- Overlay -->
-            <div class="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent">
-                <!-- Profile Section -->
-                <div class="absolute bottom-4 left-4 flex items-center space-x-3">
-                    <Avatar :size="60" :src="counsellor?.avatar ?? ''" class="shrink-0 ring-2 ring-white" alt=""/>
-                    <div class="text-white">
-                        <div class="font-bold text-base capitalize truncate max-w-[120px]">{{ counsellor.name }}</div>
-                        <div class="text-xs text-gray-200 opacity-90">{{ t('counsellors.card.role') }}</div>
-                        <!-- SCRUM-30 -->
-                        <CounsellorVerificationBadge v-if="counsellor.verification" class="mt-1" :verification="counsellor.verification" />
-                        <!-- SCRUM-113 -->
-                        <PreferenceMatchMark v-if="counsellor.matchesPreferences" placement="above" class="ml-1 mt-1 align-middle" />
-                    </div>
-                </div>
-                
-                <!-- Visit Profile Button -->
-                <!-- Plain Link, not StyledLink -- StyledLink hardcodes its own bg/text classes on
-                     its root element, and Vue's class-fallthrough merge doesn't let a passed-in
-                     class reliably win over those (Tailwind's generated stylesheet order, not
-                     attribute order, decides the winner) -- that previously left this pill's text
-                     invisible. MiniTherapyComponent.vue/MiniGroupTherapyComponent.vue already use
-                     a plain Link for this same reason wherever a fully custom style is needed. -->
-                <div class="absolute top-3 right-3">
-                    <Link
-                        :href="route('counsellor.show', { counsellorId: counsellor.id })"
-                        :aria-label="t('counsellors.card.view_profile_label', { name: counsellor.name })"
-                        class="bg-white text-gray-800 px-3 py-1 rounded-full text-xs font-medium hover:bg-gray-100 transition-colors shadow-sm inline-block"
-                    >{{ t('counsellors.card.view') }}</Link>
-                </div>
+    <article class="flex flex-col overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm transition-shadow hover:shadow-md">
+        <div class="h-24 w-full shrink-0 bg-slate-200">
+            <img v-if="counsellor.cover" :src="counsellor.cover" alt="" class="h-full w-full object-cover">
+        </div>
+
+        <div class="flex flex-1 flex-col px-4 pb-4">
+            <Avatar :size="64" :src="counsellor.avatar ?? ''" :avatar-text="initials || undefined" alt="" class="-mt-8 shrink-0 self-start" />
+
+            <h3 class="mt-2 line-clamp-2 break-words font-semibold capitalize text-gray-900" :title="counsellor.name">{{ counsellor.name }}</h3>
+            <p class="truncate text-sm capitalize text-gray-600">{{ counsellor.profession ?? t('counsellors.card.role') }}</p>
+
+            <div v-if="counsellor.month || counsellor.verification || counsellor.matchesPreferences" class="mt-3 flex flex-wrap items-center gap-1.5">
+                <RecognitionBadge v-if="counsellor.month" :month="counsellor.month" />
+                <!-- SCRUM-30 -->
+                <CounsellorVerificationBadge v-if="counsellor.verification" :verification="counsellor.verification" />
+                <!-- SCRUM-113 -->
+                <PreferenceMatchMark v-if="counsellor.matchesPreferences" placement="above" />
+            </div>
+
+            <ul v-if="counsellor.cases?.length" class="mt-3 flex flex-wrap gap-1.5" :aria-label="t('counsellors.card.helps_with')">
+                <li
+                    v-for="name in counsellor.cases"
+                    :key="name"
+                    class="rounded border border-gray-200 bg-gray-50 px-2 py-0.5 text-xs capitalize text-gray-700"
+                >{{ name }}</li>
+            </ul>
+
+            <!-- Plain Link, not StyledLink: StyledLink hardcodes its own colours on its root, and a passed-in class
+                 doesn't reliably win over them (see .claude/skills/frontend-design). -->
+            <div class="mt-auto pt-4">
+                <Link
+                    :href="route('counsellor.show', { counsellorId: counsellor.id })"
+                    :aria-label="t('counsellors.card.view_profile_label', { name: counsellor.name })"
+                    class="flex min-h-[44px] w-full items-center justify-center rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-gray-800 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                >{{ t('counsellors.card.view_profile') }}</Link>
             </div>
         </div>
-    </div>
+    </article>
 </template>

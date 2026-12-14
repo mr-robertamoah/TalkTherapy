@@ -70,6 +70,7 @@ class GetVisibleRecognitionsAction extends Action
                 ->with([
                     'counsellor.user',
                     'counsellor.avatarFile',
+                    'counsellor.coverFile',
                     'counsellor.profession',
                     'counsellor.cases' => fn ($query) => $query->orderBy('therapy_cases.id')->limit(self::CASES_SHOWN),
                 ]))

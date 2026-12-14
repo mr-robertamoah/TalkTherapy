@@ -23,6 +23,8 @@ class CounsellorCardResource extends JsonResource
             'name' => $this->getName(),
             'avatar' => $this->avatar?->url,
             'cover' => $this->cover?->url,
+            // The shared card (CounsellorCard.vue) shows what they do under the name.
+            'profession' => $this->profession?->name,
             // SCRUM-30: the public state only.
             'verification' => CounsellorVerification::projection($this->resource),
             // SCRUM-113: whether it matched the viewer's preferences (never how).

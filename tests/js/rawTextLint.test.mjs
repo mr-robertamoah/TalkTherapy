@@ -79,7 +79,6 @@ export const ENFORCED = [
     'resources/js/Pages/Profile/Counsellor/Partials/CounsellorPreferencesCard.vue',
     'resources/js/Pages/Profile/Counsellor/Partials/CounsellorActivitiesCard.vue',
     'resources/js/Components/CounsellorCard.vue',
-    'resources/js/Components/RecognisedCounsellorCard.vue',
     'resources/js/Components/RecognitionBadge.vue',
     'resources/js/Components/OwnRecognitionsCard.vue',
     'resources/js/Components/CounsellorComponent.vue',

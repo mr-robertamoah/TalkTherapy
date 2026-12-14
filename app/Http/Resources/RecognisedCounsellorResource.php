@@ -20,6 +20,8 @@ class RecognisedCounsellorResource extends JsonResource
             'id' => $counsellor->id,
             'name' => $counsellor->getName(),
             'avatar' => $counsellor->avatar?->url,
+            // The same card as Home's "Counsellors" (CounsellorCard.vue), so the same cover.
+            'cover' => $counsellor->cover?->url,
             'profession' => $counsellor->profession?->name,
             'cases' => $counsellor->cases->take(GetVisibleRecognitionsAction::CASES_SHOWN)->map(fn (TherapyCase $case) => $case->name)->values()->all(),
             'month' => $this->resource->monthLabel(),

@@ -282,9 +282,9 @@ class CounsellorService extends Service
         });
 
         $query->whereNotSuspended();
-        // CounsellorCardResource reads ->avatar and ->cover. TT-7.11f/SCRUM-476: no star rows any more -- it sends no
-        // counts, so every star of every counsellor on the page is no longer loaded.
-        $query->with(['avatarFile', 'coverFile']);
+        // CounsellorCardResource reads ->avatar, ->cover and ->profession. TT-7.11f/SCRUM-476: no star rows any more --
+        // it sends no counts, so every star of every counsellor on the page is no longer loaded.
+        $query->with(['avatarFile', 'coverFile', 'profession']);
 
         PreferenceRanking::apply($query, PreferenceMatch::forUser($user), $seed);
 
