@@ -319,6 +319,14 @@ class DatabaseSeeder extends Seeder
         // SCRUM-526: "Reject Demo Organisation" waiting to be verified (org_review_owner / org_review_admin) and
         // "Rejected Demo Organisation" already rejected with a reason (org_review_rejected_owner).
         $this->call(AdminOrganizationDemoSeeder::class);
+
+        // SCRUM-533: "Reconciliation Demo Collective" (org_recon_demo_* accounts) -- the reconciliation page's filters,
+        // refunds and reversals, per-currency totals, CSV export and a settled invoice's PDF.
+        $this->call(OrganizationReconciliationDemoSeeder::class);
+
+        // SCRUM-532: earnings_history_demo_counsellor's full earnings and payouts history -- every status, pending in
+        // GHS and USD, a payout of each state with its earnings (/counsellor/{id}/earnings).
+        $this->call(CounsellorEarningHistoryDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:

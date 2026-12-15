@@ -81,7 +81,7 @@ const linkClass = 'inline-flex min-h-[44px] items-center rounded-md border borde
 
             <CounsellorProfileSettingsSection :counsellor="counsellor" @alert="showAlert" />
             <CounsellorVerificationSection :counsellor="counsellor" :counsellor-creation-step="counsellorCreationStep" @alert="showAlert" />
-            <CounsellorPayoutsSection :payout-overview="payoutOverview" @alert="showAlert" />
+            <CounsellorPayoutsSection :counsellor-id="counsellor.id" :payout-overview="payoutOverview" @alert="showAlert" />
             <CounsellorDeleteSection :counsellor-id="counsellor.id" />
         </div>
     </AuthenticatedLayout>

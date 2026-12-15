@@ -6,12 +6,17 @@ export const PAYMENT_STATUSES = ['SUCCESS', 'PENDING', 'FAILED', 'ABANDONED']
 export const REFUND_STATUSES = ['PENDING', 'PROCESSING', 'SUCCESS', 'FAILED']
 
 // A status pill's colours (solid, readable on white).
+// SCRUM-532: also a counsellor's earning (PAID_OUT, REVERSED) and payout (SUCCEEDED) statuses -- one map for every
+// money list (Support/counsellorEarnings.js).
 const TONES = {
     SUCCESS: 'bg-green-100 text-green-800',
+    PAID_OUT: 'bg-green-100 text-green-800',
+    SUCCEEDED: 'bg-green-100 text-green-800',
     PENDING: 'bg-amber-100 text-amber-900',
     PROCESSING: 'bg-amber-100 text-amber-900',
     FAILED: 'bg-red-100 text-red-800',
     ABANDONED: 'bg-gray-100 text-gray-700',
+    REVERSED: 'bg-gray-200 text-gray-800',
 }
 const NEUTRAL = 'bg-gray-100 text-gray-700'
 
@@ -44,6 +49,8 @@ export function paymentRowView(row, mode = 'own') {
         tone: statusTone(row?.status),
         reference: row?.reference || null,
         createdAt: row?.createdAt ?? null,
+        // SCRUM-531: a PDF receipt only for the payer's own page -- a guardian can't download a ward's.
+        receipt: mode === 'own' && !paidByOrganization && !!row?.receiptAvailable,
         refunds: (row?.refunds ?? []).map((refund) => ({
             id: refund.id,
             status: refundStatus(refund.status),

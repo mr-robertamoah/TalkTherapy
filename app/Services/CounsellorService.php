@@ -147,7 +147,7 @@ class CounsellorService extends Service
             'counsellor' => $counsellor,
             'counsellorCreationStep' => GetCounsellorCreationStepOfUserAction::new()->execute($counsellor->user),
             // TT-7.6d/SCRUM-228: private financial data -- only ever on the owner's own settings page.
-            'payoutOverview' => GetCounsellorPayoutOverviewAction::new()->execute($counsellor),
+            'payoutOverview' => GetCounsellorPayoutOverviewAction::new()->execute($counsellor, withPendingBalances: true),
         ];
     }
 

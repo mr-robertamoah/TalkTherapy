@@ -20,6 +20,7 @@ use App\Http\Controllers\AdminSafetyFlagController;
 use App\Http\Controllers\AdminSuspensionController;
 use App\Http\Controllers\CounsellorController;
 use App\Http\Controllers\CounsellorDashboardController;
+use App\Http\Controllers\CounsellorEarningHistoryController;
 use App\Http\Controllers\CounsellorOpenToOffersController;
 use App\Http\Controllers\CounsellorPricingController;
 use App\Http\Controllers\CounsellorRecognitionConsentController;
@@ -45,7 +46,9 @@ use App\Http\Controllers\OrganizationMemberBillingConfigController;
 use App\Http\Controllers\OrganizationMemberController;
 use App\Http\Controllers\OrganizationPaymentInstrumentController;
 use App\Http\Controllers\OrganizationReconciliationController;
+use App\Http\Controllers\OrganizationReconciliationExportController;
 use App\Http\Controllers\PaymentHistoryController;
+use App\Http\Controllers\PaymentReceiptController;
 use App\Http\Controllers\PayoutController;
 use App\Http\Controllers\PostController;
 use App\Http\Controllers\PreferenceController;
@@ -105,6 +108,13 @@ Route::middleware(['auth', 'throttle:60,1,counsellor.open_to_offers'])->get('/co
 Route::get('/counsellor/{counsellorId}', [CounsellorController::class, 'show'])->name('counsellor.show');
 // SCRUM-522 (UI-13): a counsellor's own settings page (profile and pricing, verification, payouts, account) -- the owner only.
 Route::middleware('auth')->get('/counsellor/{counsellorId}/settings', [CounsellorController::class, 'settings'])->name('counsellor.settings')->whereNumber('counsellorId')->middleware('throttle:60,1,counsellor.settings');
+// SCRUM-532: the counsellor's full earnings and payouts history, a payout's own earnings, and a CSV of either -- the
+// owner only, refused like the settings page (ShowCounsellorEarningHistoryRequest). The CSV is held to 5 a minute.
+Route::middleware('auth')->prefix('/counsellor/{counsellorId}')->whereNumber('counsellorId')->group(function () {
+    Route::get('/earnings', [CounsellorEarningHistoryController::class, 'index'])->name('counsellor.earnings')->middleware('throttle:60,1,counsellor.earnings');
+    Route::get('/earnings/export', [CounsellorEarningHistoryController::class, 'export'])->name('counsellor.earnings.export')->middleware('throttle:5,1,counsellor.earnings.export');
+    Route::get('/payouts/{payoutId}/earnings', [CounsellorEarningHistoryController::class, 'payoutEarnings'])->name('counsellor.payouts.earnings')->whereNumber('payoutId')->middleware('throttle:60,1,counsellor.payouts.earnings');
+});
 
 Route::get('/posts/{postId}', [PostController::class, 'getPost'])->name('posts.get');
 
@@ -448,8 +458,13 @@ Route::middleware('auth')->group(function () {
     // Inertia page, .transactions/.invoices are the dedicated JSON list endpoints its own
     // pagination continues against (mirrors organizations.dashboard's own page-plus-JSON split).
     Route::get('/organizations/{organizationId}/reconciliation', [OrganizationReconciliationController::class, 'index'])->name('organizations.reconciliation')->middleware('throttle:60,1,organizations.reconciliation');
-    Route::get('/organizations/{organizationId}/reconciliation/transactions', [OrganizationReconciliationController::class, 'transactions'])->name('organizations.reconciliation.transactions')->middleware('throttle:60,1,organizations.reconciliation.transactions');
-    Route::get('/organizations/{organizationId}/reconciliation/invoices', [OrganizationReconciliationController::class, 'invoices'])->name('organizations.reconciliation.invoices')->middleware('throttle:60,1,organizations.reconciliation.invoices');
+    Route::get('/organizations/{organizationId}/reconciliation/transactions', [OrganizationReconciliationController::class, 'transactions'])->name('organizations.reconciliation.transactions')->middleware(['no_store', 'throttle:60,1,organizations.reconciliation.transactions']);
+    Route::get('/organizations/{organizationId}/reconciliation/invoices', [OrganizationReconciliationController::class, 'invoices'])->name('organizations.reconciliation.invoices')->middleware(['no_store', 'throttle:60,1,organizations.reconciliation.invoices']);
+    // SCRUM-533: the two JSON lists (amounts, refunds) are never cached by a browser or proxy, errors included.
+    // The reconciliation page's exports, for the same admins -- either list as CSV (the filters in force) and a
+    // settled retainer invoice's PDF statement. Built in memory on each request, so throttled well below the page's rate.
+    Route::get('/organizations/{organizationId}/reconciliation/export/{section}', [OrganizationReconciliationExportController::class, 'csv'])->whereIn('section', ['charges', 'invoices'])->name('organizations.reconciliation.export')->middleware('throttle:10,1,organizations.reconciliation.export');
+    Route::get('/organizations/{organizationId}/reconciliation/invoices/{invoiceId}/pdf', [OrganizationReconciliationExportController::class, 'invoicePdf'])->whereNumber('invoiceId')->name('organizations.reconciliation.invoice_pdf')->middleware('throttle:10,1,organizations.reconciliation.invoice_pdf');
 
     // Org-admin payment-instrument onboarding UI (SCRUM-240/TT-7.3b-i) -- index is the
     // browser-navigable Inertia page (admin-gated, throttled like reconciliation above since it
@@ -484,6 +499,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/organization-members/{organizationMemberId}/billing-configs', [OrganizationMemberBillingConfigController::class, 'store'])->name('organization_members.billing_configs.store')->middleware('throttle:30,1,organization_members.billing_configs.store');
     // SCRUM-519: an owner or admin ends a membership or a counsellor's affiliation (EnsureUserCanEndOrganizationAffiliationAction).
     Route::post('/organization-members/{organizationMemberId}/end', [OrganizationMemberController::class, 'end'])->name('organization_members.end')->middleware('throttle:30,1,organization_members.end');
+    // SCRUM-535: a member lets their organisation see their name on what it pays for, or stops it (their own membership only).
+    Route::post('/organization-members/{organizationMemberId}/name-sharing', [OrganizationMemberController::class, 'nameSharing'])->name('organization_members.name_sharing')->whereNumber('organizationMemberId')->middleware('throttle:10,1,organization_members.name_sharing');
     Route::post('/organization-counsellors/{organizationCounsellorId}/end', [OrganizationCounsellorController::class, 'end'])->name('organization_counsellors.end')->middleware('throttle:30,1,organization_counsellors.end');
 
     Route::get('/preferences', [PreferenceController::class, 'show'])->name('preferences');
@@ -518,6 +535,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/profile/your-data/download', YourDataDownloadController::class)->name('profile.your-data.download')->middleware('throttle:3,60,profile.your-data.download');
     // SCRUM-530: "Your payments" -- the signed-in person's own only, so no user in the route.
     Route::get('/payments', [PaymentHistoryController::class, 'index'])->name('payments')->middleware('throttle:60,1,payments');
+    // SCRUM-531: a PDF receipt for one of the signed-in person's own successful payments -- anyone else's, or one with
+    // no receipt, is a 404 (GetPaymentReceiptAction decides).
+    Route::get('/payments/{transaction}/receipt', PaymentReceiptController::class)->name('payments.receipt')->where('transaction', '[0-9]{1,18}')->middleware('throttle:10,1,payments.receipt');
     // SCRUM-534: a guardian's read-only view of a minor ward's payments (GetUserTransactionHistoryAction decides; any
     // refusal is a 404).
     Route::get('/guardian/wards/{ward}/payments', [PaymentHistoryController::class, 'ward'])->name('guardian.wards.payments')->whereNumber('ward')->middleware('throttle:60,1,guardian.wards.payments');

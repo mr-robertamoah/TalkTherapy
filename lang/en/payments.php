@@ -60,6 +60,30 @@ return [
         'unknown' => 'Refund',
         'with_amount' => ':status: :amount',
     ],
+    // SCRUM-531: a PDF receipt for a payment the person made themselves (PaymentHistoryList.vue's link; the PDF is
+    // resources/views/pdf/receipt.blade.php). A receipt, never a tax invoice.
+    'receipt' => [
+        'download' => 'Download receipt',
+        'download_label' => 'Download the receipt for :label, :date (PDF)',
+        'pdf' => [
+            'title' => 'Payment receipt',
+            'not_invoice' => 'This is a receipt confirming a payment made on TalkTherapy. It is not a tax invoice.',
+            'issued_to' => 'Issued to',
+            'reference' => 'Reference',
+            'paid_on' => 'Date paid',
+            'paid_for' => 'Paid for',
+            'amount' => 'Amount paid',
+            'currency' => 'Currency',
+            'status' => 'Status',
+            'refunds' => 'Refunds',
+            'refunded_total' => 'Total refunded',
+            'net' => 'Amount paid after refunds',
+            'unknown_subject' => 'A payment on TalkTherapy',
+            // A therapy's (or a session's) "Paid for": a receipt never names the counsellor (PaymentSubjectLabel::forReceipt()).
+            'therapy' => 'Therapy',
+            'footer' => 'TalkTherapy payment receipt, issued on :date. Not a tax invoice.',
+        ],
+    ],
     'links' => [
         // TherapyPaymentDetails.vue, under a therapy's payment section.
         'all_payments' => 'See all your payments',

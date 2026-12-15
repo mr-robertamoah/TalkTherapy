@@ -28,11 +28,22 @@ class PaymentHistoryDTO extends BaseDTO
     // Counsellor history: `earnings` (default) or `payouts`.
     public ?string $kind = null;
 
+    // SCRUM-532: counsellor earnings only -- just those claimed by this payout (always within the counsellor's own).
+    public ?int $payoutId = null;
+
     public CarbonInterface|string|null $from = null;
 
     public CarbonInterface|string|null $to = null;
 
     public ?string $status = null;
+
+    // SCRUM-533: several statuses at once (the organisation reconciliation page's status codes, each covering one or
+    // more of a list's own statuses -- OrganizationReconciliationStatusEnum). An empty array matches nothing.
+    public ?array $statuses = null;
+
+    // SCRUM-533: organisation ledger only -- just the rows involving this counsellor. A filter on rows the viewer may
+    // already see (the organisation's own), never an access check, so it may come from validated input.
+    public ?int $counsellorId = null;
 
     public ?string $currency = null;
 

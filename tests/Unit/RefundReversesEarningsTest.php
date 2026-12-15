@@ -440,6 +440,29 @@ test('a payout claims, and the balance shows, no earning whose refund is in prog
         ->and($overview['heldForRefund']['count'])->toBe(0);
 });
 
+test('with no payout destination the held line uses the balance currency, and pending balances leave held money out', function () {
+    $counsellor = Counsellor::factory()->create(['user_id' => User::factory()->create()->id]);
+    $free = rreEarningFor($counsellor, 1000);
+    $refunding = rreEarningFor($counsellor, 2000);
+    rreRefund($refunding->transaction, RefundStatusEnum::processing->value);
+
+    $overview = GetCounsellorPayoutOverviewAction::new()->execute($counsellor, withPendingBalances: true);
+
+    expect($overview['currency'])->toBe('GHS')
+        ->and($overview['availableAmount'])->toBe(1000)
+        ->and($overview['heldForRefund'])->toBe(['count' => 1, 'amount' => 2000, 'currency' => 'GHS'])
+        ->and($overview['pendingBalances'])->toBe([['currency' => 'GHS', 'amount' => 1000, 'earnings' => 1, 'withdrawable' => false]]);
+
+    // Everything pending is held: the balance still names its currency and says why it is empty.
+    $free->update(['status' => CounsellorEarningStatusEnum::reversed->value]);
+    $overview = GetCounsellorPayoutOverviewAction::new()->execute($counsellor, withPendingBalances: true);
+
+    expect($overview['currency'])->toBe('GHS')
+        ->and($overview['availableAmount'])->toBe(0)
+        ->and($overview['heldForRefund']['amount'])->toBe(2000)
+        ->and($overview['pendingBalances'])->toBe([]);
+});
+
 function rreEarningFor(Counsellor $counsellor, int $netAmount): CounsellorEarning
 {
     $earning = rreClientPaidEarning();

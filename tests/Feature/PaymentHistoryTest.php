@@ -449,7 +449,8 @@ test('a counsellor sees their own earnings with the payment\'s refund and their 
         'feeAmount' => 1000,
         'currency' => 'GHS',
         'status' => CounsellorEarningStatusEnum::reversed->value,
-        'subjectLabel' => 'Therapy with Jane Counsellor',
+        // SCRUM-532: an earning names its therapy by number and start date, never the counsellor or client.
+        'subjectLabel' => 'Therapy #'.$therapy->id.', started '.$therapy->created_at->format('j M Y'),
     ]);
     expect($rows[0]['refunds'])->toHaveCount(1);
     expect($rows[0]['refunds'][0]['status'])->toBe(RefundStatusEnum::success->value);
@@ -582,6 +583,8 @@ test('the org ledger takes the shared filters and attaches refunds to their row'
     expect(json_encode($rows))->not->toContain('secret reason')->not->toContain(PHIST_THERAPY_NAME);
     // SCRUM-420: an organisation charge's split between counsellors never leaves the server.
     expect($rows[0])->not->toHaveKey('breakdown');
+    // SCRUM-531: a receipt is the payer's alone -- the ledger never says whether one exists.
+    expect($rows[0])->not->toHaveKey('receiptAvailable');
 });
 
 test('an admin listing their own organisation\'s ledger never gets another organisation\'s rows', function () {

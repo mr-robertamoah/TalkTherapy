@@ -17,6 +17,7 @@ use App\Models\OrganizationInvoice;
 use App\Models\OrganizationInvoiceLine;
 use App\Models\Session;
 use App\Models\User;
+use App\Support\OrganizationReconciliationMemberLabel;
 use App\Support\PlatformFeePolicy;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
@@ -181,6 +182,10 @@ class RecordOrganizationInvoiceLineForSessionAction extends Action
             'status' => OrganizationInvoiceStatusEnum::open->value,
         ]);
 
+        // SCRUM-535: whether the member was anonymous in the session's therapy or group, as it is now -- the
+        // organisation's reconciliation never names them on these lines if so, even if that changes later.
+        $memberAnonymous = OrganizationReconciliationMemberLabel::isAnonymousIn($session->therapy() ?? $session->groupTherapy(), $client);
+
         // Unique on (session_id, counsellor_id, user_id) at the DB level -- this hook's own
         // idempotency guard. ChangeSessionStatusAction's `held` branch is not guaranteed to fire
         // only once per session (a replayed confirm, a retried request), so this must be
@@ -196,6 +201,7 @@ class RecordOrganizationInvoiceLineForSessionAction extends Action
                 'platform_fee_waiver_id' => $line['platform_fee_waiver_id'],
                 'waived_fee_amount' => $line['waived_fee_amount'],
                 'currency' => $currency,
+                'member_anonymous' => $memberAnonymous,
             ]);
         }
     }

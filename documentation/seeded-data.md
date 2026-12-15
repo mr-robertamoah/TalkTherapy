@@ -941,6 +941,12 @@ on a payment page. To add them to an existing local database, run
 `docker compose exec -u www-data php php artisan db:seed --class=PaymentHistoryDemoSeeder` (skipped once
 `payment_history_demo_client` exists). See `documentation/features/payment-history-pages.md`.
 
+The same accounts cover PDF receipts (SCRUM-531). `payment_history_demo_client` has seven payments with a receipt: two
+therapy payments (one refunded), the anonymous therapy's, three session payments (one with a refund in progress) and a
+group's. Five have none: two failed, one abandoned, one pending, and the organisation-paid one. `payment_history_demo_ward`
+has two with a receipt, which their guardian can't download. No new seed data. See
+`documentation/features/payment-receipts.md`.
+
 ## Organisation lifecycle (SCRUM-519, `OrganizationLifecycleDemoSeeder`)
 
 Local and testing only; `DatabaseSeeder` calls it last. Every account is an adult with a verified email and the password
@@ -1006,3 +1012,47 @@ Local and testing only; `DatabaseSeeder` calls it last. Every account is an adul
 The admin area demo's "Verify Demo Organisation" (owner `admin_area_org_owner`) is waiting too: approve that one. To add
 them to an existing local database: `docker compose exec -u www-data php php artisan db:seed --class=AdminOrganizationDemoSeeder`
 (adds only what is missing). See `documentation/features/admin-organisation-page.md`.
+
+## Organisation reconciliation: filters, refunds, totals and exports (SCRUM-533, `OrganizationReconciliationDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Every account is an adult with a verified email and the password
+`password`. The organisation is **"Reconciliation Demo Collective"**; open its reconciliation page from My Organizations
+(Organizations I Administer, open dashboard, then "billing reconciliation") or at `/organizations/{id}/reconciliation`.
+
+| Username | Who |
+|---|---|
+| `org_recon_demo_owner` | Owner of "Reconciliation Demo Collective": the page, the filters, the CSVs and the invoice PDFs. |
+| `org_recon_demo_admin` | A plain admin of the same organisation: the same access. |
+| `org_recon_demo_member` | A plain member (also `org_recon_demo_member_three`): refused the page, the CSVs and the PDFs. Hasn't consented to be named, so their rows say "Member". |
+| `org_recon_demo_member_two` | A plain member (refused the same way) who **consented** to the Collective seeing their name (SCRUM-535): their rows say "Recon Member2" on the page, CSVs and PDFs -- except their charge for an anonymous therapy, which says "Member". Their consent checkbox is ticked under My Organizations -> My Memberships. |
+| `org_recon_demo_other_owner` | Owner of "Reconciliation Demo Other Org": refused the Collective's page and exports. |
+| `org_recon_demo_counsellor_ama` / `org_recon_demo_counsellor_kofi` | Dr. Recon Ama and Dr. Recon Kofi, the counsellors on every row (the counsellor filter's two options). |
+
+What's on the page: 13 pay-per-use charges over five months (two pages) -- paid, pending, failed, abandoned, one in USD,
+one (member two's, 4 days ago) for an anonymous therapy (`ANONYMOUS_THERAPY_NAME`);
+one refunded with the counsellor's share reversed, one refunded after the counsellor was paid ("A counsellor's share could not be reversed automatically"),
+one refund in progress. Four retainer invoices: settled two months ago (three members), settled last month and refunded
+(shares reversed), failed three months ago, open this month. Totals show GHS and USD. Every therapy and session carries a
+private name (`OrganizationReconciliationDemoSeeder::THERAPY_NAME` / `SESSION_NAME`) that must never appear.
+
+To add them to an existing local database:
+`docker compose exec -u www-data php php artisan db:seed --class=OrganizationReconciliationDemoSeeder` (skipped once
+`org_recon_demo_owner` exists, except the SCRUM-535 consent, the anonymous charge and the rows' `member_anonymous`
+snapshots, added if missing -- run `migrate` first). See
+`documentation/features/org-reconciliation-exports.md` and `documentation/features/member-naming-consent.md`.
+
+## Counsellor earnings and payouts history (SCRUM-532, `CounsellorEarningHistoryDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Every account is an adult with a verified email and the password
+`password`.
+
+| Username | Email | Who |
+|---|---|---|
+| `earnings_history_demo_counsellor` | earnings.history.demo.counsellor@example.com | Dr. EarningsHistory Counsellor (39), verified, with a GHS Mobile Money payout destination. 14 earnings over the last year (two pages): 6 paid out in two succeeded payouts (one from a group, one from an anonymous client, one commission-free), 2 being paid out in a processing payout, 1 back to pending after a failed payout, 4 more pending (2 in GHS, one paid by "Earnings History Demo Org"; 2 in USD). Pending balances: GHS 378.00 (3 earnings, withdrawable) and USD 72.00 (2 earnings, not withdrawable to a GHS destination), and 1 reversed after the organisation's refund. Four payouts: succeeded x2, failed, processing. |
+| `earnings_history_demo_client` | earnings.history.demo.client@example.com | EarningsHistory Client (30), the named client of most of the therapies above and a member of the group. |
+| `earnings_history_demo_anon_client` | earnings.history.demo.anon.client@example.com | EarningsHistory AnonClient (27), whose therapy is anonymous. Never named on an earning. |
+
+Every seeded therapy and group is named "Earnings History Demo -- private ... name": that text must never show on the
+earnings page or in its CSV. To add them to an existing local database, run
+`docker compose exec -u www-data php php artisan db:seed --class=CounsellorEarningHistoryDemoSeeder` (skipped once
+`earnings_history_demo_counsellor` exists). See `documentation/features/counsellor-earnings-history.md`.

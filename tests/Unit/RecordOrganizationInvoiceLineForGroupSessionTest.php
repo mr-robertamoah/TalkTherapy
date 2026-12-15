@@ -374,3 +374,24 @@ test('a group session that ended before, reopened and ended again, is never bill
 
     $this->assertDatabaseCount('organization_invoice_lines', 0);
 });
+
+// SCRUM-535 (security S-M1): whether each member was anonymous in the group is kept on their line, as it was then.
+test('each line snapshots whether its member was anonymous in the group', function () {
+    $organization = rgiOrganization();
+    $counsellor = rgiCounsellor($organization, ['type' => OrganizationCounsellorCompensationTypeEnum::fixed->value, 'amount' => 2000, 'currency' => 'GHS']);
+    $named = rgiMember($organization);
+    $anonymous = rgiMember($organization);
+    $session = rgiHeldGroupSession([$counsellor], [$named, $anonymous], ['anonymous' => false]);
+    $session->for->users()->updateExistingPivot($anonymous->id, ['anonymous' => true]);
+
+    RecordOrganizationInvoiceLineForSessionAction::new()->execute($session->fresh());
+
+    $lines = OrganizationInvoiceLine::query()->get()->keyBy('user_id');
+    expect($lines[$named->id]->member_anonymous)->toBeFalse()
+        ->and($lines[$anonymous->id]->member_anonymous)->toBeTrue();
+
+    // An anonymous group: every member's line.
+    $anonymousGroup = rgiHeldGroupSession([$counsellor], [$named], ['anonymous' => true]);
+    RecordOrganizationInvoiceLineForSessionAction::new()->execute($anonymousGroup);
+    expect(OrganizationInvoiceLine::query()->where('session_id', $anonymousGroup->id)->sole()->member_anonymous)->toBeTrue();
+});

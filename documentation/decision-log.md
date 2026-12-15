@@ -18249,6 +18249,325 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
 - **Alignment:** both rows are the same scrolling row of 240px cards with equal heights, and "View profile" is a full-width button at the bottom of each card. Long names wrap to two lines instead of being cut off.
 - **Data:** the counsellor-of-the-month card now gets the counsellor's cover; the "Counsellors" card gets their profession. Both come from public profile data and are loaded with the list, with no query per card.
 
+## SCRUM-531 (P3) -- client PDF receipts (2026-12-14)
+
+- **"Paid for themselves" means `organization_id` null.** A payment an organisation made for the person has no receipt:
+  its amount is the organisation's terms, and the member never sees it (SCRUM-530). The known SCRUM-420 edge (a group's
+  "my organisation pays" checkout that charged the member's own card but carries `organization_id`) therefore gets no
+  receipt either. Conservative, same as the list; revisit with the reference-prefix test if members ask.
+- **A receipt never names the counsellor, for any therapy (the user's decision, 2026-12-14).** People send receipts
+  to employers and insurers, so a therapy or session payment reads just "Therapy" (`PaymentSubjectLabel::forReceipt()`,
+  lang line `payments.receipt.pdf.therapy`), anonymous or not. This replaces the first cut, which dropped the name for
+  anonymous therapies only (AC4). Group payments keep "Group therapy (started {date})", which names no one. The
+  on-screen "Your payments" list keeps "Therapy with {counsellor}" (also the user's decision): that is the holder's own
+  screen.
+- **The holder is named** (name, or username if none), on every receipt including anonymous ones: AC4 allows it, and a
+  receipt with no payer is not much of a receipt.
+- **Guardians can't download a ward's receipt.** AC3 says only the account owner; the lookup is scoped to the signed-in
+  person's own `user_id`, so a guardian gets the same 404 as anyone. The ward page shows no link.
+- **Every refusal is one 404**, as on the ward page: not yours, not successful, organisation-paid, not a therapy/session/
+  group payment, missing, non-numeric. The route takes up to 18 digits (no overflow into a 500).
+- **Rate limit 10 a minute per person**, and misses count, so the limit slows id probing too. Not behind the password
+  check the journal export uses: a receipt holds only what the list page already shows.
+- **Receipt values.** Date paid is the transaction's `created_at` (what the list shows). Refunds are all listed with
+  their status; only `SUCCESS` ones count towards "Total refunded" and "Amount paid after refunds" (never below zero).
+  No currency filter: a refund is always raised in its payment's currency (`RespondToRefundRequestAction`), so the
+  listed rows and the total can't disagree. A refund that went through is dated by `updated_at` (when it completed),
+  any other by `created_at` (when it was approved). Amounts are formatted as `GHS 123.45`, like the refund and payout
+  emails. Dates use `translatedFormat`, and the PDF's `<html lang>` follows the app locale.
+- **PDF wording is in `lang/en/payments.php` (`receipt.pdf.*`)**, not raw English in the Blade as the journal PDF has.
+  The file is bundled to the browser too; the lines are short, and a separate server-only group would have meant changing
+  the vite lang loader and its tests.
+- **No new seed data.** `PaymentHistoryDemoSeeder` already has every case (paid, anonymous, refunded, refund in progress,
+  session, group, failed, abandoned, pending, organisation-paid, a guardian's ward).
+- **Tests read the HTML, not the PDF.** dompdf compresses its streams, so the text checks capture the view data of the
+  real request (a view composer) and render it, as the journal export tests render the template.
+- **Review fixes (same day).**
+  - **One subject resolver:** `ResolveTransactionSubjectAction::forTransaction()`, used by both the receipt and
+    `PaymentHistoryRowResource::subjectOf()`.
+  - **The eligibility rule is on the model:** `Transaction::hasClientReceipt()`. `Transaction::CLIENT_SUBJECT_TYPES` is
+    shared with `GetUserTransactionHistoryAction::SUBJECT_TYPES`.
+  - **`receiptAvailable` is sent only on "Your payments"** (`PaymentHistoryRowResource::ownPayments()`, from
+    `PaymentHistoryController::index`). The guardian's ward view and the organisation ledger never carry it.
+  - **The link has no `download` attribute,** so a 404 or 429 shows as a real error page. `Content-Disposition:
+    attachment` still makes the browser download the PDF.
+  - **Each download logs an audit line** (`Payment receipt downloaded`, with the user and transaction ids only), as the
+    journal export does.
+  - **"Issued on" appears once,** in the footer. The receipt's "Therapy" label is a lang line (`payments.receipt.pdf.therapy`).
+- **Follow-ups (not done here).**
+  - Five copies of `currency.' '.number_format(minor / 100, 2)`: the three refund/payout notifications, the
+    refund-requested email and this receipt. Fold them into one `App\Support\Money::format()` as a chore.
+  - `PaymentSubjectLabel`'s other labels ("Therapy with ...", "Group therapy (started ...)", "Session on ...",
+    "Group session", "Therapy") are still hardcoded English, as before this ticket. Move them to lang lines.
+
+## SCRUM-536 (P8) -- provider organisations receive money: discovery (2026-12-14)
+
+- **Proposal written, no code.** `documentation/provider-organisation-payouts-proposal.md` covers the five discovery questions with options, a recommendation each, data model sketches and candidate tickets P8-0 to P8-8. **The user accepted all ten recommendations in its section 11 (2026-12-14)**; the follow-up epic is SCRUM-540 (tickets SCRUM-541 to 548, P8-1 to P8-8, in the proposal's order; P8-8 waits for a Ghana accountant). P8-0, the refund gap below, is being fixed as its own bugfix.
+- **Recommended model:** a provider organisation takes an agreed revenue share (0-100%) of its counsellors' personal-payment earnings, split when the earning is created and stored as its own `organization_earnings` row, paid by Paystack transfer to an admin-approved organisation payout account. Organisation-to-organisation (sponsor/B2B) funding is left for a later discovery.
+- **Existing gap found:** refunding a personal (non-organisation) payment does not reverse the counsellor's earnings -- `RecordRefundStatusAction` calls `ReconcileOrgFinancedRefundAction` only when `transactions.organization_id` is set, so the earning stays PENDING and can still be paid out. Proposed as prerequisite ticket P8-0 (a bugfix), independent of whether the rest goes ahead.
+- **Tax treatment is not asserted.** The Ghana VAT/levy/withholding questions are listed for an accountant; statements and tax lines wait for that answer (P8-8).
+## SCRUM-533 (P5) -- organisation reconciliation filters, refunds, totals and exports (2026-12-14)
+
+- **The PDF is a statement, not a tax invoice.** `OrganizationInvoice` has no tax lines, no issuer details and no
+  sequential number. It doesn't treat itself as a tax invoice, so the PDF is titled "Retainer invoice statement" and says
+  "It is not a tax invoice." Only a SETTLED invoice has one. Anything else is a 404, including another organisation's
+  invoice through your own organisation's URL.
+- **One status filter for two lists.** Charges and invoices have different statuses, so the page offers three codes
+  (`OrganizationReconciliationStatusEnum`). Each covers some of each list's own statuses:
+  - **paid**: SUCCESS / SETTLED;
+  - **in_progress**: PENDING / OPEN or PENDING;
+  - **failed**: FAILED or ABANDONED / FAILED.
+
+  `PaymentHistoryDTO` gained `statuses` (several at once) rather than a new filter path.
+- **Invoices are dated by the day their period ends.** That is when they are charged, so consecutive date ranges never
+  count one invoice twice. Charges keep their own `created_at`, as the shared layer does.
+- **The counsellor filter matches the counsellor column.** A charge is included if the counsellor is the therapy's,
+  directly or through a session, or got an earning from it (a group). An invoice is included if it has a line for them,
+  and only their lines are listed. The invoice's amount stays the whole invoice, and a note on the page says so. The
+  options are every counsellor the organisation's own ledger names.
+- **Totals are only money that moved,** per currency, never added across currencies:
+  - paid charges and settled invoices;
+  - less SUCCESS refunds on those same rows.
+
+  A row with other counsellors besides the filtered one counts in full. The totals are aggregate queries over the lists'
+  own `query()`, so they cover every page.
+- **"Refunds and reversals" is read back, not stored.** `ReconcileOrgFinancedRefundAction::outcome()` derives it from
+  the charge's earnings and refunds:
+  - `reversedAmount` is the REVERSED shares; only that action sets REVERSED.
+  - `needsManualReview` is set when a refund succeeded but some earning still isn't reversed.
+
+  The second rule matches the action's own flag, and also catches a PROCESSING earning that a failed payout put back to
+  PENDING later. No migration.
+- **The export never shows more than the page.**
+  - The CSV and PDF are built from the resources' JSON, the rows the page receives, and only the columns the tables show,
+    in order, under the same lang lines.
+  - So payment references are left out: the page doesn't show them.
+  - Amounts are in major units with a Currency column; statuses are the page's words.
+  - The invoices CSV adds a row per session line under each invoice, since the page shows those too.
+  - The PHP side repeats the four small status-code maps of `Support/organizationStatus.js`. It's the server's copy of
+    the same lang lines (the CSV tests pin the server's words; nothing checks the two maps against each other).
+- **CSV safety.** Every cell starting with `= + - @`, tab or CR gets a leading apostrophe. The file has a UTF-8 BOM, is
+  `no-store`, and is capped at 5,000 rows (past that, a message asks for a shorter range).
+- **Limits.** Both exports are throttled at 10 a minute per user, against the page's 60, because each is built in memory.
+  The PDF uses the journal export's dompdf setup and is capped by lines and `PdfTextWeight` characters
+  (`limits.invoice_pdf_max_lines` / `_characters`).
+- **One place words a member: `App\Support\OrganizationReconciliationMemberLabel::for()`.** Today that is "Member" or
+  ":count members". Every row builder calls it and the exports copy the rows. P7 (SCRUM-535) adds per-membership consent
+  to be named there and nowhere else.
+- **The admin check for invoices moved into `GetOrganizationRetainerInvoicesAction`,** as SCRUM-529 did for charges, so
+  the totals, the CSV and the PDF can't skip it. `ApplyPaymentHistoryFiltersAction` was split into `filter()`, `order()`,
+  `paginate()` and `range()`. `execute()` is unchanged for the other callers.
+- **Resources are serialised with `json_encode`, not `->response()->getData()['data']`.** `HandleInertiaRequestsV2`
+  calls `withoutWrapping()`, which is process-wide, so `data` isn't there after an Inertia request in the same process.
+- **Not done:**
+  - No reference column and no settled-on date. The page doesn't show them; adding them is a page change first.
+  - No "refunded" status filter.
+
+### SCRUM-533 review and security fixes (2026-12-14)
+
+- **No member counts (security L2).** An invoice row, the invoices CSV and the PDF say "Members", never "N members": in a
+  small organisation a count, or a month-to-month change of one, points at a person. Charges and lines still say
+  "Member". `OrganizationReconciliationMemberLabel` (`one()`, `several()`) keeps the decision, so P7's consent-based
+  naming changes that class only.
+- **Refunds count by their charge's date.** A refund reduces the totals of the period its charge (or invoice) falls in,
+  not the period it was made in. This keeps a period's net equal to the net of the rows listed for it. The totals'
+  explanation says so. The refund subqueries are built from the same paid/settled queries as the sums they reduce, so a
+  refund of an unpaid charge can never count.
+- **Shared CSV writer `App\Support\Csv`.** It has a stricter guard: after leading whitespace or a BOM, `= + - @` or their
+  fullwidth forms, or a leading tab, CR or LF. Plain numbers, negative ones included, stay numbers. SCRUM-532's export
+  moves onto it when the branches meet. The PDF's display helpers moved to `OrganizationReconciliationFormat`. Its
+  status maps are public, and a Node test checks them against `organizationStatus.js`'s exported maps.
+- **Caps are checked before loading.** The CSV counts its rows first: a charge, an invoice, and each listed line of an
+  invoice (the filtered counsellor's only). The cap is `limits.reconciliation_csv_max_rows`. The PDF counts the invoice's
+  lines before loading its relations (L3), then checks characters.
+- **Wording.** "Needs manual follow-up: a counsellor had already been paid" became "A counsellor's share could not be
+  reversed automatically". The rule also covers a share a failed payout put back to pending, which was never paid.
+- **The JSON lists send `Cache-Control: no-store, private`,** errors included (a small `no_store` middleware, outermost: Laravel's `cache.headers` skips non-2xx responses).
+- **An invoice's refunds and `reversedAmount` cover the whole settlement under a counsellor filter.** A refund isn't
+  split by counsellor. The code says so at the relation.
+- **`index()` builds each list's query once** (one admin check per list) and passes it to the totals.
+
+## SCRUM-532 (P4) -- counsellor earnings and payouts history (2026-12-14)
+
+- **A dedicated page, linked from the settings Payouts section.** The full earnings list (every status), the full
+  payout list and the date filter are too much for one settings section. The section keeps its last-10 payouts, which
+  `payoutAvailability()` reads to know whether a payout is in flight. It gains a **See all earnings and payouts** link
+  and, when anything is pending in another currency, the pending balance per currency.
+- **Routes carry `{counsellorId}`, like `counsellor.settings`, and refuse the same way.** That is 404 for no such
+  counsellor and 403 for anyone else, administrators included. `GetOwnCounsellorForSettingsAction` gained a static
+  `own()` that does the check without loading the profile's relations. The request refuses before it validates
+  filters, so a bad filter tells a stranger nothing. `GetCounsellorEarningHistoryAction` still re-checks ownership,
+  and `counsellor`/`user` are set server-side, never from input.
+- **One list at a time (`?kind=earnings|payouts`)**, not two paginators on one page. The existing `Pagination` and
+  `ApplyPaymentHistoryFiltersAction` assume one `page`. The date filter carries across the switch.
+- **A payout's earnings load when it is opened**, from a JSON route, 50 at a time with "Load more". They are not
+  eager-loaded with the payout list, because one payout can claim any number of earnings. A payout that isn't yours
+  is a 404, the same as a missing one.
+- **A failed payout lists the earnings still pointing at it.** On failure, its earnings go back to pending and keep
+  `counsellor_payout_id` until a later payout re-claims them (`RecordCounsellorPayoutStatusAction`). So a failed
+  payout shows them as Pending, with a note, until they are re-claimed; then they appear under the new payout. We
+  don't rebuild exact past membership from status history; that would need a per-payout claim log.
+- **"Every status" means every status a row can hold.** `FAILED` on an earning is recorded only in its status history;
+  the row itself goes straight back to `PENDING`. It is listed and labelled if one exists (tests cover it), but the
+  demo seed has none.
+- **The CSV and the page have the same fields because they share one list.** `ExportCounsellorEarningHistoryAction`'s
+  `EARNING_COLUMNS`/`PAYOUT_COLUMNS` are sent to the page as `columns`, and the page renders exactly those. CSV cells
+  are computed from the same `PaymentHistoryRowResource` row the page receives. The JS test reads the PHP list to check
+  the page knows every column. One difference in form, not in field: the CSV writes amounts as plain numbers
+  (`90.00`), with the currency in its own column so a spreadsheet can sum them. The page writes `GHS 90.00` and also
+  shows the Currency field. Dates are `Y-m-d` in the CSV and the locale's short date on screen. Labels and statuses
+  use the same `lang/en/earnings.php` lines in both.
+- **The CSV exports the list being viewed** (earnings or payouts) with the date filter in force. It is not a combined
+  file. Payout rows include the earnings count shown on screen; the earnings inside each payout are not repeated in
+  the payouts file (they are in the earnings file).
+- **Rate limit: 5 CSVs a minute per user** (`throttle:5,1,counsellor.earnings.export`), separate from the page's 60.
+  It streams, reading 50 rows per query. The first page is read before the headers go out, so a refusal is a proper
+  error, not a half-written file.
+- **Formula injection:** any cell starting with `=`, `+`, `-`, `@`, a tab or a carriage return is prefixed with `'`
+  (OWASP). No client free text reaches the file. The counsellor's own name (inside "Therapy with ...") and payout
+  references are guarded anyway.
+- **Paid by:** "Organisation" for a retainer earning or a charge with `organization_id`, otherwise "Client". The
+  organisation is never named. SCRUM-530's known edge applies here too: a group "my organisation pays" checkout
+  carries `organization_id` and shows as Organisation.
+- **Anonymity:** labels are `PaymentSubjectLabel`'s only. A therapy reads "Therapy with {the counsellor's own name}".
+  That is less informative to the counsellor, but it never names or hints at the client, and it is the P1 rule every
+  role shares.
+- **Bug fixed on the way:** with no payout destination, `GetCounsellorPayoutOverviewAction` summed pending earnings
+  across currencies into one "Available Balance". It now sums only the currency it labels; `pendingBalances` gives
+  every currency's own total. No migration.
+
+### SCRUM-532 review and security fixes (2026-12-14)
+
+- **Earning labels are the counsellor's own (reviewer finding, adopted).** "Therapy with {counsellor}" told the
+  counsellor nothing. Earning rows now use `PaymentSubjectLabel::forCounsellorEarning()`:
+  - a whole-therapy payment: "Therapy #{id}, started {date}";
+  - a session payment or retainer line: "Session on {date}" or "Group session on {date}";
+  - a group place: unchanged.
+
+  These are system data only, worded in `lang/en/earnings.php`. Client and organisation rows keep the shared labels.
+  The therapy's id isn't client data: the counsellor already reaches the therapy by that id.
+- **The CSV walks the list by keyset** (`cursorPaginate` on created_at desc, id desc).
+  `ApplyPaymentHistoryFiltersAction` now has SCRUM-533's split, copied exactly so the two branches merge cleanly:
+  `filter()`/`order()`/`paginate()`/`range()`, plus the DTO's `statuses` and `counsellorId`. `execute()` is unchanged.
+  `GetCounsellorEarningHistoryAction` gained `query()` (`filter()` then `order()`) and `loadSubjects()`. The export no longer runs a COUNT per chunk,
+  and a row added mid-stream can no longer duplicate or drop one.
+- **CSV hardening.**
+  - The file starts with a UTF-8 BOM.
+  - The formula guard now also catches a formula behind leading whitespace or a BOM, full-width `= + - @`, and a
+    leading line feed.
+  - Amount, date and count columns are never quoted, so they stay numbers.
+- **Dates are UTC on the page**, as the filter counts days (app timezone UTC) and the CSV writes them. Without this, a
+  row near midnight could show a different day on screen than in the file.
+- **No stale download.** While the form holds dates not yet applied, the CSV link is replaced by a prompt to apply
+  them.
+- **`no-store, private` on the payout-earnings JSON** (security S1), matching the CSV.
+- **Suspensions (security S5): access was not widened.** `EnsureAccountIsNotSuspended::ALLOWED_ROUTES` is withdrawals
+  and crisis help only. A suspended account can't even download its own data (`profile.your-data*` isn't listed).
+  These pages also render the full signed-in layout, whose other requests would all be refused. So the three routes
+  were not added. Instead the action's comment now says what was meant: a counsellor whose **counsellor role** is
+  suspended (SCRUM-363) keeps access, and a test pins that. An **account** suspension keeps them on the suspended page,
+  like every other page. If suspended people should see their earnings, the suspended page should get that as its own
+  product decision.
+- **Shared code with P1.**
+  - JS: one status-colour map, with `statusTone`, `filtersQuery` and `hasFilters` imported from
+    `Support/paymentHistory.js`.
+  - PHP: the date rules, messages and "filters given" live in the trait `ValidatesPaymentHistoryDates`, used by both
+    page requests.
+  - Follow-up, not done here: extract the date-filter form into one Vue component.
+- **Smaller fixes.**
+  - With no destination, the overview's pending list is limited to the one currency it totals.
+  - `pendingBalances` is only worked out for the settings page (`withPendingBalances`), not for the dashboard or the
+    admin overview.
+  - "Try again" on a failed load.
+  - `MAX_PER_PAGE` instead of a literal 50.
+  - `GetOwnCounsellorForSettingsAction::own()` was renamed `ownCounsellorOrFail()`, with a neutral 403 message for
+    pages other than settings.
+
+## SCRUM-535 (P7) -- members named only with their consent (2026-12-14)
+
+- **The user's decision (2026-12-12): by default an organisation's payment history never names the member; a member is
+  named only if they consent.** Consent is per membership: `organization_members.name_shared_with_org_at` (nullable
+  timestamp, reversible migration). Null, the default for every existing and new membership, means "Member" as before.
+- **Which name: the display name (`User::name`: first, last and other names).** Never the username or email: the
+  display name is what the member chose to be called, and the username/email are login identifiers that stay out of
+  the organisation's view. An anonymised account (`anonymised_at`) or a deleted (soft-deleted) one is "Member", consent
+  or not -- "Deleted user" on a statement would say something the member never agreed to.
+- **Still one place decides: `OrganizationReconciliationMemberLabel`.** `one()` now takes the row (a charge or an
+  invoice line) and names the member only if the listing action ran `loadForCharges()` / `loadForInvoices()` on it and
+  that found consent and no anonymity. A row nobody loaded is "Member" (fail closed). `several()` is unchanged: an
+  invoice row still says "Members", never a count and never names (the SCRUM-533 L2 decision stands).
+- **Consent is matched to the organisation the row is billed to** (a charge's `organization_id`, a line's invoice's), so
+  consent to one organisation never names the member to another. It is read fresh on every request -- no cache -- so
+  turning it off takes effect on the very next page load, CSV or PDF.
+- **Anonymity, fail closed.** A member is never named when what the row paid for is: an anonymous therapy; an anonymous
+  group; a group whose `group_therapy_user` row for that member is anonymous; or a group with **no** row for them (we
+  can't tell, so we don't name -- this also covers a group's creator who has no membership row, a case the
+  organisation-financed flow doesn't produce). A row whose subject can't be resolved is "Member" too. (Revised in the
+  review below: a snapshot taken when the row is written also counts, and a member who has left the group counts as
+  having no row.)
+- **Batch-loaded.** Per page (and per CSV/PDF): one query for the consenting memberships of the rows' (organisation,
+  member) pairs, one for their users, one for the consenting rows' group membership rows (if any group), and, for
+  invoice lines, one or two to load the lines' sessions' therapy/group. A test pins that the query count
+  doesn't grow with the rows.
+- **The toggle lives on My Organizations -> My Memberships** (the member's existing view of their memberships):
+  "Let <organisation> see my name on what it pays for", a checkbox per membership.
+  `POST /organization-members/{id}/name-sharing` (`organization_members.name_sharing`, body `share`: boolean), a web
+  route (CSRF), throttled 10 a minute. Only the membership's own member: anyone else, the organisation's admins
+  included, and a missing id get the same 404. Turning it on needs an active membership; turning it off is always
+  allowed (an ended member's past rows are still on the organisation's reconciliation). Turning it on again keeps the
+  first consent's time.
+- **Audit: a `Log::notice`** ("Organization member name sharing changed": organisation, membership, user, on/off), the
+  same as the reconciliation exports. The only consent-event tables in the codebase are feature-specific
+  (`counsellor_recognition_events`); a new table for one boolean wasn't worth it. If the organisation should be told
+  when someone changes it, or a history shown, that is its own follow-up.
+- **The organisation is not told about consent changes and doesn't see who consented** beyond the names appearing on
+  rows. No notification either way.
+- **My Memberships moved to translations** (`organizations.mine.memberships.*`, `organizations.mine.name_sharing.*`),
+  stacked rows rather than a table so it fits 390px, and is now in rawTextLint's ENFORCED list.
+- **Seed.** `org_recon_demo_member_two` ("Recon Member2") consents to "Reconciliation Demo Collective" and has a 13th
+  charge, a paid one for an anonymous therapy, which still says "Member". Added to an existing demo database too
+  (the seeder's P7 part runs even when the rest is skipped).
+
+### SCRUM-535 review and security fixes (2026-12-14)
+
+- **Anonymity is snapshotted when a row is written (security S-M1).** Checking it only live meant a therapy made
+  non-anonymous later, or a group left anonymously and rejoined under one's name, named the member on rows from when
+  they were anonymous. `transactions.member_anonymous` and `organization_invoice_lines.member_anonymous` (one migration,
+  `2026_12_27_000000_add_member_anonymous_to_organization_billed_rows`, reversible) are set by
+  `ChargeOrganizationForModelAction` and `RecordOrganizationInvoiceLineForSessionAction` from
+  `OrganizationReconciliationMemberLabel::isAnonymousIn()`: a therapy's flag; for a group, the group's flag OR the
+  member's own (active) membership row's, and no row counts as anonymous. The column **defaults to true**, so every
+  existing row, and any row written some other way, fails closed (never named) -- the same pattern as SCRUM-73's
+  `sender_anonymous`. A row is named only if the snapshot AND the live rule both say not anonymous. The live group rule
+  now reads only active membership rows (`left_at` null), matching the snapshot. The demo seeder sets the snapshot as
+  the actions would (also on a demo seeded before it).
+- **Rejoining clears consent (S-L2 / R-L1).** `OrganizationMember::rejoin()` sets `name_shared_with_org_at` back to
+  null: a membership that ended and starts again starts unnamed; the member can turn it back on.
+- **Minors (S-L3) -- the security engineer's decision, pending the user's confirmation.** A member who isn't an adult
+  (`User::isAdult()`, from the date of birth; none on record counts as not adult) can't turn consent on (422, "Only
+  adults can let an organization see their name on what it pays for.") and is never named even if a consent timestamp
+  exists (e.g. consent given while recorded as an adult, whose date of birth changed since). They can still turn it
+  off. On My Memberships a minor's active membership shows that sentence instead of the box.
+- **What the help text promises (S-L1):** "Your name will appear next to each payment it makes for you, including past
+  ones, with the counsellor and date. Turning this off hides it from then on; copies already downloaded keep your
+  name."
+- **Nothing about the member is put on the row's model (R-M1).** The label keeps the display name in a private static
+  `WeakMap` (row => name), so a row serialised anywhere carries nothing of the member; the user is loaded with only the
+  columns the name and the adult check read. A row not in the map is "Member".
+- **The label loads what it needs itself (R-M2).** `loadForCharges()` calls `LoadTransactionSubjectsAction`, which now
+  skips rows (and sessions) already loaded, so it is safe to call twice and the order doesn't matter. Invoice lines'
+  sessions share its new `loadSessionParents()` instead of a second copy. The rows are normalised to
+  [row, organisation, subject] entries and named in one pass.
+- **Deleted organisation (R-L5).** Consent can't be turned on for an organisation that no longer exists
+  (`OrganizationMember::canTurnOnNameSharing()`: active membership, organisation present). If it was on, the box
+  stays, worded "Let this deleted organization see my name on what it paid for", so it can be turned off.
+- **UI (R-L3, R-L4):** a plain checkbox, reset to the saved value when a change is refused; one always-present
+  `role="status"` line for the section's answers. The section's unused `alert` emit (and the page's listener for it)
+  was dropped.
+- **Logged only on an actual change (R-L6).** Turning on what is already on (or off what is off) writes nothing and
+  logs nothing. `nameSharedSince` was dropped from the membership JSON (unused); it now has `canShareName` and
+  `nameSharingMinor`.
+
 ## Refunds always reverse counsellor earnings (bugfix, 2026-12-14)
 - **Bug A -- a client's own refunded payment was still paid out to the counsellor.** `RecordRefundStatusAction` reversed earnings on a successful refund only through `ReconcileOrgFinancedRefundAction`, and only called it when the transaction had an `organization_id` (that action throws otherwise). A client-paid refund left its `CounsellorEarning` rows `PENDING`, so the next payout sent them. **Fix:** the earnings half moved into a new `ReconcileRefundedTransactionEarningsAction`, called for every successful refund, still inside `RecordRefundStatusAction`'s DB transaction. The rules are the org flow's: `PENDING` -> `REVERSED` with a `REFUND_RECONCILIATION` status-history row; `PROCESSING`/`PAID_OUT` are never changed automatically. Those are **flagged**: a history row with the status unchanged, source `REFUND_RECONCILIATION`, message "Flagged for manual review -- transaction {ref} refunded after payout claim". 2 random platform admins also get the new `RefundedEarningNeedsManualReviewNotification` (mail), which lists each earning's id, status, payout reference and counsellor display name. It never includes the client, therapy/session names or the refund reason. `REVERSED` is final and an earning is flagged only once, so a replay changes nothing and notifies no one. `ReconcileOrgFinancedRefundAction` now calls the generic action and keeps its org part (notifying the org's admins with `needsManualReview`).
 - **Judgment calls:** platform admins are told about a flagged earning for org-financed refunds too (payouts are theirs to fix; org admins still get their own notice). And an org-financed refund whose org row is gone (hard-deleted) now still reverses its earnings; before, the action returned before reversing anything.
@@ -18265,3 +18584,12 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   - **Claiming earnings mid-refund.** `TriggerCounsellorPayoutAction` and `GetCounsellorPayoutOverviewAction` (the available balance) skip earnings whose transaction has a refund `PENDING`/`PROCESSING`/`SUCCESS` (`CounsellorEarning::whereNotBeingRefunded()`, built on the new `RefundStatusEnum::activeValues()`, which `EnsureTransactionIsRefundEligibleAction` now shares). A failed refund releases the earning. So the smaller balance is explained, the overview also returns `heldForRefund` (count, amount, currency). The settings page's Payouts section shows it under the available balance ("... is held while it is being refunded", `counsellors.profile.payouts.held_for_refund`).
   - **Follow-up (coordinator to file):** an alert for a refund stuck in `PENDING`/`PROCESSING`. Its earning is held out of the balance until the refund resolves, so a refund that never resolves holds the earning indefinitely.
 - **Still manual review, by design:** a payout already sent to Paystack before the refund landed. Its money has left, so the earning ends up `PAID_OUT` with its flag row, and the admins have been told. A refund created after `TriggerCounsellorPayoutAction`'s claim but before the job's first send is caught by the job's check. One that lands after the job's check, while the transfer is in flight, is in the same manual-review bucket. No other code sets earnings back to `PENDING` (`TriggerCounsellorPayoutAction` only claims `PENDING` -> `PROCESSING`; there is no admin retry that resets earnings).
+
+## Payments wave meets the refund bugfix -- merge choices (2026-12-15)
+- **Held-for-refund uses the one currency the balance shows.** The bugfix's held line and SCRUM-532's single-currency
+  Available Balance are combined: with no payout destination, the currency is the latest pending earning's (held ones
+  included, so a balance that is all held still says so), and both the withdrawable list and the held line use it.
+- **Pending balances leave held money out.** `GetCounsellorPendingBalancesAction` now skips earnings whose payment is
+  being refunded, so the per-currency totals on the settings and earnings pages agree with the Available Balance.
+- **Reconciliation wording.** `ReconcileOrgFinancedRefundAction::outcome()`'s comment no longer says REVERSED is only
+  set there, or that a failed payout puts a refunded earning back to pending -- both stopped being true with the bugfix.

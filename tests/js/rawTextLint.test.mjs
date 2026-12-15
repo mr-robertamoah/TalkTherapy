@@ -179,6 +179,8 @@ export const ENFORCED = [
     'resources/js/Pages/Organization/Partials/MyAdministeredOrganizationsSection.vue',
     'resources/js/Components/CompensationCounterOfferModal.vue',
     'resources/js/Pages/Organization/Reconciliation.vue',
+    // SCRUM-533: the reconciliation page's refunds-and-reversals cell.
+    'resources/js/Components/ReconciliationRefunds.vue',
     'resources/js/Pages/Organization/Show.vue',
     'resources/js/Pages/Organization/MyOrganizations.vue',
     // SCRUM-508: the one picker for attaching cases, languages, religions, professions, topics and sessions, and its
@@ -212,6 +214,10 @@ export const ENFORCED = [
     'resources/js/Components/CalendarEvent.vue',
     'resources/js/Components/CalendarMonthView.vue',
     'resources/js/Components/CalendarWeekView.vue',
+    // SCRUM-532: a counsellor's earnings and payouts history.
+    'resources/js/Pages/Counsellor/Earnings.vue',
+    // SCRUM-535: the person's own memberships, with the name-sharing consent.
+    'resources/js/Pages/Organization/Partials/MyMembershipsSection.vue',
 ]
 
 export function rawText(vueSource) {

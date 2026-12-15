@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Actions\Organization\ChangeOrganizationMemberNameSharingAction;
 use App\Actions\Organization\CreateOrganizationAction;
 use App\Actions\Organization\EndOrganizationCounsellorAffiliationAction;
 use App\Actions\Organization\EndOrganizationMembershipAction;
@@ -140,11 +141,10 @@ class OrganizationService extends Service
         return GetOrganizationFinancedTransactionsAction::new()->execute($dto, $filters);
     }
 
-    public function getOrganizationRetainerInvoices(OrganizationDTO $dto): LengthAwarePaginator
+    // SCRUM-533: the action checks the viewer is this organisation's admin itself (as the charges list does).
+    public function getOrganizationRetainerInvoices(OrganizationDTO $dto, ?PaymentHistoryDTO $filters = null): LengthAwarePaginator
     {
-        EnsureUserIsOrganizationAdminAction::new()->execute($dto);
-
-        return GetOrganizationRetainerInvoicesAction::new()->execute($dto);
+        return GetOrganizationRetainerInvoicesAction::new()->execute($dto, $filters);
     }
 
     // The "separate, deliberate product decision" flagged above -- any authenticated user (not
@@ -219,5 +219,11 @@ class OrganizationService extends Service
         EnsureUserIsOrganizationAdminAction::new()->execute(OrganizationDTO::new()->fromArray(['user' => $dto->user, 'organization' => $dto->organizationCounsellor?->organization]));
 
         return EndOrganizationCounsellorAffiliationAction::new()->execute($dto);
+    }
+
+    // SCRUM-535: the member's own -- ChangeOrganizationMemberNameSharingAction checks whose membership it is.
+    public function changeMemberNameSharing(User $user, ?OrganizationMember $membership, bool $share): OrganizationMember
+    {
+        return ChangeOrganizationMemberNameSharingAction::new()->execute($user, $membership, $share);
     }
 }

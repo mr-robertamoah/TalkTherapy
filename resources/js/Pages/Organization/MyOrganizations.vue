@@ -85,7 +85,7 @@ function onChildAlert(alert) {
             </div>
 
             <div class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8 mt-8">
-                <MyMembershipsSection :initial-memberships="memberships" @alert="onChildAlert" />
+                <MyMembershipsSection :initial-memberships="memberships" />
             </div>
 
             <div class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8 mt-8">

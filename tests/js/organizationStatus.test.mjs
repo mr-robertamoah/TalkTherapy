@@ -2,7 +2,8 @@
 // admin gets on it, and what the compensation-terms form sends.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { affiliationState, billingMode, compensationPayload, invoiceStatus, membershipState, payoutStatus, transactionStatus } from '../../resources/js/Support/organizationStatus.js'
+import { readFileSync } from 'node:fs'
+import { affiliationState, billingMode, compensationPayload, hasReconciliationFilters, INVOICE_STATUS_CODES, invoiceStatus, membershipState, PAYOUT_STATUS_CODES, payoutStatus, reconciliationFiltersQuery, TRANSACTION_STATUS_CODES, transactionStatus } from '../../resources/js/Support/organizationStatus.js'
 
 describe('affiliationState', () => {
     it('a pending affiliation with no negotiation: terms can be set, and it can be ended', () => {
@@ -91,5 +92,38 @@ describe('billingMode', () => {
 
     it('the billing form\'s own fields read the same way (the dialog explains the chosen mode)', () => {
         assert.equal(billingMode({ mode: 'PAY_PER_USE', per: 'PER_SESSION', includeGroupTherapies: true }), 'pay_per_use_session')
+    })
+})
+
+// SCRUM-533: the reconciliation page's filter query.
+describe('reconciliationFiltersQuery', () => {
+    it('keeps only the filters that are set, trimmed, with the counsellor id as a string', () => {
+        assert.deepEqual(reconciliationFiltersQuery({ from: '2026-11-01', to: ' ', status: 'paid', counsellor: 12, page: 3 }), { from: '2026-11-01', status: 'paid', counsellor: '12' })
+    })
+
+    it('is empty for no filters, a blank form or nothing at all', () => {
+        assert.deepEqual(reconciliationFiltersQuery({ from: '', to: '', status: '', counsellor: '' }), {})
+        assert.deepEqual(reconciliationFiltersQuery(null), {})
+        assert.equal(hasReconciliationFilters({}), false)
+        assert.equal(hasReconciliationFilters({ counsellor: 4 }), true)
+    })
+})
+
+// SCRUM-533: the CSV and invoice PDF word statuses on the server (OrganizationReconciliationFormat) -- its maps must stay
+// the page's.
+describe('the server\'s reconciliation status maps', () => {
+    const php = readFileSync(new URL('../../app/Support/OrganizationReconciliationFormat.php', import.meta.url), 'utf8')
+
+    function phpMap(name) {
+        const body = php.match(new RegExp(`public const ${name} = \\[([^\\]]*)\\];`))
+        assert.ok(body, `${name} not found in OrganizationReconciliationFormat.php`)
+
+        return Object.fromEntries([...body[1].matchAll(/'([A-Z_]+)'\s*=>\s*'([a-z_]+)'/g)].map(([, key, value]) => [key, value]))
+    }
+
+    it('equal organizationStatus.js\'s', () => {
+        assert.deepEqual(phpMap('TRANSACTION_STATUS'), TRANSACTION_STATUS_CODES)
+        assert.deepEqual(phpMap('PAYOUT_STATUS'), PAYOUT_STATUS_CODES)
+        assert.deepEqual(phpMap('INVOICE_STATUS'), INVOICE_STATUS_CODES)
     })
 })

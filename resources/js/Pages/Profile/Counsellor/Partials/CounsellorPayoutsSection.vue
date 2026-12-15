@@ -2,8 +2,10 @@
 // SCRUM-522 (UI-13): the counsellor settings page's Payouts section (#payouts -- the dashboard's "Payouts" link lands
 // here): the destination, the available balance and what makes it up, Withdraw, and the payout history. Withdraw asks
 // first (useConfirm), showing the amount and where it goes. What may be withdrawn is Support/counsellorPayouts.js.
+// SCRUM-532: the pending balance in every currency, and a link to the full earnings and payouts history
+// (Pages/Counsellor/Earnings.vue) -- this section keeps only the last 10 payouts.
 import { computed } from 'vue';
-import { useForm } from '@inertiajs/vue3';
+import { Link, useForm } from '@inertiajs/vue3';
 import PageSection from '@/Components/PageSection.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import WarningButton from '@/Components/WarningButton.vue';
@@ -19,6 +21,10 @@ import { payoutAvailability, payoutDestinationLabel } from '@/Support/counsellor
 import { t, tChoice } from '@/Support/i18n';
 
 const props = defineProps({
+    counsellorId: {
+        type: Number,
+        required: true,
+    },
     // GetCounsellorPayoutOverviewAction -- money in minor units.
     payoutOverview: {
         type: Object,
@@ -61,6 +67,10 @@ function payoutStatusLabel(status) {
         FAILED: () => t('counsellors.profile.payouts.status.failed'),
     }[status]?.() ?? status.toLowerCase();
 }
+
+// SCRUM-532: shown when anything is pending outside the withdrawable currency (one withdrawable line alone would
+// repeat the Available Balance above).
+const otherPendingBalances = computed(() => (props.payoutOverview?.pendingBalances ?? []).filter((balance) => !balance.withdrawable));
 
 const payoutForm = useForm({});
 
@@ -124,6 +134,21 @@ function askToWithdraw() {
             </ul>
         </div>
 
+        <div v-if="otherPendingBalances.length" class="mt-4">
+            <h3 class="mb-1 text-sm font-semibold text-gray-700">{{ t('earnings.pending.title') }}</h3>
+            <p class="text-xs text-gray-600">{{ t('earnings.pending.intro') }}</p>
+            <ul role="list" class="mt-2">
+                <li
+                    v-for="balance in payoutOverview.pendingBalances"
+                    :key="balance.currency"
+                    class="flex flex-wrap justify-between gap-2 border-b border-gray-200 py-1 text-xs text-gray-600 last:border-b-0"
+                >
+                    <span class="font-medium text-gray-900">{{ formatMoney(balance.amount, balance.currency) }}</span>
+                    <span>{{ balance.withdrawable ? t('earnings.pending.withdrawable') : t('earnings.pending.not_withdrawable') }}</span>
+                </li>
+            </ul>
+        </div>
+
         <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
             <p v-if="!availability.canWithdraw" id="payout-disabled-reason" class="max-w-md text-xs text-gray-600">{{ disabledReason }}</p>
             <span v-else></span>
@@ -165,6 +190,11 @@ function askToWithdraw() {
                 </li>
             </ul>
         </div>
+
+        <Link
+            :href="route('counsellor.earnings', { counsellorId })"
+            class="mt-4 inline-flex min-h-[44px] items-center rounded text-sm font-medium text-indigo-700 underline hover:text-indigo-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        >{{ t('earnings.section.see_all') }}</Link>
     </PageSection>
 
     <ConfirmDialog v-bind="dialog" @confirm="confirm" @cancel="cancel">

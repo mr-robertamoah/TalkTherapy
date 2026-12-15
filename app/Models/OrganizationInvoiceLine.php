@@ -11,13 +11,15 @@ class OrganizationInvoiceLine extends Model
 
     protected $fillable = [
         'organization_invoice_id', 'session_id', 'user_id', 'counsellor_id', 'net_amount', 'fee_amount', 'currency',
-        'platform_fee_waiver_id', 'waived_fee_amount',
+        'platform_fee_waiver_id', 'waived_fee_amount', 'member_anonymous',
     ];
 
     protected $casts = [
         'net_amount' => 'integer',
         'fee_amount' => 'integer',
         'waived_fee_amount' => 'integer',
+        // SCRUM-535: the member was anonymous in the session's therapy or group when the line was recorded (true unless set).
+        'member_anonymous' => 'boolean',
     ];
 
     public function organizationInvoice()
@@ -28,6 +30,12 @@ class OrganizationInvoiceLine extends Model
     public function session()
     {
         return $this->belongsTo(Session::class);
+    }
+
+    // The member the line is for.
+    public function user()
+    {
+        return $this->belongsTo(User::class);
     }
 
     public function counsellor()
