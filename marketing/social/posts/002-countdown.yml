@@ -10,6 +10,7 @@ caption: |
 
 # Leaves out config.yml's shared `about` scene: rendered and posted before it existed.
 about: false
+label: false
 
 scenes:
   - type: caption

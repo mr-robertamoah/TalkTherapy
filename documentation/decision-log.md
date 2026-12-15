@@ -18608,3 +18608,7 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   still cover in-person sessions (adults only).
 - **006's hook is "Feeling low, but not ready to tell anyone your name?"**, not "depressed" again, so consecutive posts
   don't repeat the same word. 005 and 006 were re-rendered (58 s and 49 s, -10 LUFS); 005 had not been posted yet.
+- **Corner label (follow-up the user asked for).** A small logo + "TalkTherapy" at the top-left of the safe area on
+  every scene except `title`/`cta` (they show the brand already), drawn as part of each scene so it cross-fades with
+  the background colour. `label: true` in `config.yml`; 001-004 set `label: false` so their re-renders match what
+  was posted. Placed inside the safe box (y 220), clear of TikTok's top tabs and the right-hand buttons.

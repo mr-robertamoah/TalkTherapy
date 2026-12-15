@@ -29,6 +29,11 @@ about:
     bg: plum
     tagline: Talk to a verified counsellor, by chat or call.
 
+# A small logo + "TalkTherapy" in the top-left corner of every scene but the title and CTA cards
+# (which show the brand already), so someone who joins halfway still sees whose video it is
+# (2026-12-15). A post turns it off with `label: false`.
+label: true
+
 # How long text stays fully on screen before the next scene starts fading it: `base` seconds to
 # find it plus one second per `words_per_second` words, never under `min_hold`. Every scene is
 # lengthened to fit; a scene's own `duration` only ever makes it longer. A post can override any

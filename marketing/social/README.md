@@ -108,6 +108,13 @@ so someone who finds one video on its own knows what it's about. Change the word
 every post picks it up. A post leaves it out with `about: false` (the intro, which is already about
 TalkTherapy, and 002-004, posted before it existed); `about.after` moves it.
 
+### The corner label
+
+With `label: true` in `config.yml`, every scene except `title` and `cta` (which show the brand
+already) has the small logo and "TalkTherapy" at the top-left of the safe area, so someone who joins
+halfway still sees whose video it is. A post turns it off with `label: false` (001-004 do: posted
+before it existed).
+
 ### Writing for this audience
 
 - Open with a hook that sells: the post's topic as the viewer's own question, tied to how they

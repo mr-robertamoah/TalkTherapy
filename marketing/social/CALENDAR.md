@@ -28,7 +28,8 @@ Two videos a week, every **Tuesday and Friday**, from the intro (posted Sunday 6
   **hook that sells**: the topic as the viewer's own question, tied to how they feel ("Who will I actually be talking
   to when I feel depressed?"). Then config.yml's shared **about** scene says what TalkTherapy is (logo, name, "Talk to a
   verified counsellor, by chat or call."), added automatically after the hook; only then the topic. Captions open the
-  same way: the hook, then one line on what TalkTherapy is.
+  same way: the hook, then one line on what TalkTherapy is. A small logo + "TalkTherapy" label sits in the top-left corner
+  throughout (`label:` in `config.yml`).
 - **Every caption must be readable without pausing.** The generator lengthens scenes to fit their words
   (README.md, "Reading time"); check with `--timing` and cut words if a video runs long.
 - Videos and stills stay on your machine (`output/` is gitignored); only the post files go in git.

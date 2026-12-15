@@ -89,7 +89,8 @@ class Post:
         self.xfade = float(data.get('crossfade', 0.8))
         self.end_fade = float(data.get('end_fade', 1.0))
         self.music = self._music(config.get('music') or {}, data.get('music') or {}, music_style)
-        ctx = {'config': config, 'post_dir': str(self.path.parent), **self.vars}
+        ctx = {'config': config, 'post_dir': str(self.path.parent), **self.vars,
+               'label': bool(config.get('label')) and data.get('label', True) is not False}
         self.scenes = [build_scene(s, i, ctx) for i, s in enumerate(with_about(data, config, self.vars))]
         self.reading = {**READING, **(config.get('reading') or {}), **(data.get('reading') or {})}
         self._fit_to_reading()
