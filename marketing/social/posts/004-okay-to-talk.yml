@@ -11,6 +11,9 @@ caption: |
 music:
   style: soft_guitar
 
+# Leaves out config.yml's shared `about` scene: rendered and posted before it existed.
+about: false
+
 scenes:
   - type: caption
     bg: cream

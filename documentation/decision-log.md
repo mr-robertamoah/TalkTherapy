@@ -18593,3 +18593,18 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   being refunded, so the per-currency totals on the settings and earnings pages agree with the Available Balance.
 - **Reconciliation wording.** `ReconcileOrgFinancedRefundAction::outcome()`'s comment no longer says REVERSED is only
   set there, or that a failed payout puts a refunded earning back to pending -- both stopped being true with the bugfix.
+
+## SCRUM-503 -- every video introduces TalkTherapy after a selling hook (2026-12-15)
+- **User request:** someone who sees one new video without the earlier ones only learns it's about counsellors or
+  anonymity, not what TalkTherapy is. The user wants each video to sell first ("Who will I actually be talking to when
+  I feel depressed?"), then introduce the platform, then the topic.
+- **Built as one shared scene, not copied into each post.** `config.yml` `about:` holds a `title` scene (logo, name,
+  "Talk to a verified counsellor, by chat or call."), inserted after each post's first scene. Same wording everywhere,
+  so regular viewers recognise and skip it; one place to change it. `about: false` opts a post out: 001 (it is the
+  introduction) and 002-004 (already posted -- left out so re-rendering them reproduces what went out).
+- **Hook first, about second.** Viewers decide in a second or two whether to keep watching, so the emotional question
+  opens the video and the brand comes straight after it, not before.
+- **"In person" left out of the about line** to keep the scene short (about 5 s readable); the intro and later posts
+  still cover in-person sessions (adults only).
+- **006's hook is "Feeling low, but not ready to tell anyone your name?"**, not "depressed" again, so consecutive posts
+  don't repeat the same word. 005 and 006 were re-rendered (58 s and 49 s, -10 LUFS); 005 had not been posted yet.

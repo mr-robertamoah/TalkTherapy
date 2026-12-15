@@ -17,6 +17,18 @@ dates:
   early_access: 2027-02-01   # a day
   full_launch: 2027-04       # a month
 
+# What TalkTherapy is, shown in every post straight after its hook (scene 1), for someone who
+# finds one video on its own and never saw the intro (user, 2026-12-15). One shared scene, so the
+# wording is the same everywhere and recognisable to regular viewers. A post leaves it out with
+# `about: false` (the intro, which is all about TalkTherapy, and posts rendered before this existed);
+# `after:` is how many of the post's own scenes come first.
+about:
+  after: 1
+  scene:
+    type: title
+    bg: plum
+    tagline: Talk to a verified counsellor, by chat or call.
+
 # How long text stays fully on screen before the next scene starts fading it: `base` seconds to
 # find it plus one second per `words_per_second` words, never under `min_hold`. Every scene is
 # lengthened to fit; a scene's own `duration` only ever makes it longer. A post can override any

@@ -5,7 +5,8 @@
 
 title: Who you'll talk to
 caption: |
-  Who will you actually be talking to? Every counsellor on TalkTherapy has their ID and licence
+  Who will you actually be talking to when you feel depressed? On TalkTherapy, a verified
+  counsellor, by chat or call. Every counsellor on TalkTherapy has their ID and licence
   checked by our team before they can take anyone on, and they renew it every year. Early access
   opens {early_access}. Follow {handle}.
   #mentalhealth #counselling #talktherapy
@@ -13,7 +14,7 @@ caption: |
 scenes:
   - type: caption
     bg: cream
-    text: Who will I actually be talking to?
+    text: Who will I actually be talking to when I feel depressed?
     sub: It's a fair question.
     still: true
 
