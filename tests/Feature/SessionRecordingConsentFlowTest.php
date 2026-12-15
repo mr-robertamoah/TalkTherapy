@@ -154,6 +154,8 @@ function srcfBroadcasts(Session $session, bool $withVersions = false): array
 
 test('the counsellor asks: a consenting request with an expiry, nobody\'s agreement yet, and its expiry queued', function () {
     Queue::fake([CopyInSessionRecordingJob::class, ExpireSessionRecordingRequestJob::class]);
+    // The expiry is compared to the second: frozen, so a second ticking over mid-test can't fail it.
+    $this->freezeTime();
     $f = srcfSession();
 
     $response = srcfAsk($f)->assertOk();
