@@ -28,11 +28,20 @@ class GetCounsellorPayoutOverviewAction extends Action
         // earnings waiting even before onboarding a payout destination.
         $pendingEarnings = $counsellor->earnings()
             ->where('status', CounsellorEarningStatusEnum::pending->value)
+            ->whereNotBeingRefunded()
             ->when($payoutAccount, fn ($query) => $query->where('currency', $payoutAccount->currency))
             ->latest()
             ->get();
 
         $availableAmount = (int) $pendingEarnings->sum('net_amount');
+
+        // Bugfix (2026-12-14): pending earnings held back while their payment is being refunded --
+        // shown so the smaller balance is explained. Released if the refund fails, reversed if not.
+        $heldForRefund = $counsellor->earnings()
+            ->where('status', CounsellorEarningStatusEnum::pending->value)
+            ->whereBeingRefunded()
+            ->when($payoutAccount, fn ($query) => $query->where('currency', $payoutAccount->currency))
+            ->get(['net_amount', 'currency']);
         $currency = $payoutAccount?->currency ?? $pendingEarnings->first()?->currency;
 
         return [
@@ -42,6 +51,11 @@ class GetCounsellorPayoutOverviewAction extends Action
             'onHoldUntil' => $counsellor->user?->activeSuspension(SuspensionScopeEnum::counsellor)?->ends_at,
             'pendingEarnings' => CounsellorEarningResource::collection($pendingEarnings),
             'availableAmount' => $availableAmount,
+            'heldForRefund' => [
+                'count' => $heldForRefund->count(),
+                'amount' => (int) $heldForRefund->sum('net_amount'),
+                'currency' => $payoutAccount?->currency ?? $heldForRefund->first()?->currency,
+            ],
             'currency' => $currency,
             'minimumPayoutAmount' => $currency ? SettingsService::new()->getMinimumPayoutAmount($currency) : null,
             'payoutHistory' => CounsellorPayoutResource::collection($counsellor->payouts()->latest()->limit(10)->get()),

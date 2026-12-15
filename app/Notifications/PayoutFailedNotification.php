@@ -17,7 +17,10 @@ class PayoutFailedNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 
-    public function __construct(private CounsellorPayout $payout, private ?string $reason = null)
+    // $reversedAmount (bugfix 2026-12-14): the part of this payout that came from refunded payments
+    // and was reversed rather than returned to the balance (RecordCounsellorPayoutStatusAction) --
+    // both the counsellor and the admins are told, so the smaller balance isn't a surprise.
+    public function __construct(private CounsellorPayout $payout, private ?string $reason = null, private int $reversedAmount = 0)
     {
         //
     }
@@ -50,9 +53,18 @@ class PayoutFailedNotification extends Notification implements ShouldQueue
             $message->line("Reason: {$this->reason}");
         }
 
-        return $message
-            ->line('The affected balance has been restored and is available for another payout attempt.')
-            ->line('Thank you for choosing to "TalkTherapy".');
+        if ($this->reversedAmount <= 0) {
+            $message->line('The affected balance has been restored and is available for another payout attempt.');
+        } else {
+            $reversed = $this->payout->currency.' '.number_format($this->reversedAmount / 100, 2);
+
+            $message->line("{$reversed} of it came from payments that were refunded, so it has been removed from the balance.")
+                ->line($this->reversedAmount >= $this->payout->amount
+                    ? 'Nothing else from this payout is waiting to be paid out.'
+                    : 'The rest has been restored to the balance -- a new payout can be requested for it.');
+        }
+
+        return $message->line('Thank you for choosing to "TalkTherapy".');
     }
 
     public function toArray(object $notifiable): array

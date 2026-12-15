@@ -21,4 +21,12 @@ enum RefundStatusEnum: string
     case processing = 'PROCESSING';
     case success = 'SUCCESS';
     case failed = 'FAILED';
+
+    // Every status but `failed`: the transaction's money is being, or has been, given back. Blocks
+    // another refund (EnsureTransactionIsRefundEligibleAction) and keeps the transaction's earnings
+    // out of a payout (bugfix 2026-12-14) -- a failed refund releases them.
+    public static function activeValues(): array
+    {
+        return [self::pending->value, self::processing->value, self::success->value];
+    }
 }

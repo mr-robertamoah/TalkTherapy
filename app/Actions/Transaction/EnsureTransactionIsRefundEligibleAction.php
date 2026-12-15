@@ -31,19 +31,13 @@ use App\Models\Transaction;
 // could both pass this check before either commits.
 class EnsureTransactionIsRefundEligibleAction extends Action
 {
-    private const ACTIVE_REFUND_STATUSES = [
-        RefundStatusEnum::pending->value,
-        RefundStatusEnum::processing->value,
-        RefundStatusEnum::success->value,
-    ];
-
     public function execute(Transaction $transaction): void
     {
         if (! $transaction->isSuccessful()) {
             throw new TransactionException('Only a successfully paid transaction can be refunded.', 422);
         }
 
-        if ($transaction->refunds()->whereIn('status', self::ACTIVE_REFUND_STATUSES)->exists()) {
+        if ($transaction->refunds()->whereIn('status', RefundStatusEnum::activeValues())->exists()) {
             throw new TransactionException('This transaction has already been refunded, or has a refund in progress.', 422);
         }
 

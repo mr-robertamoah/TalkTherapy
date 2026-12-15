@@ -71,8 +71,9 @@ class RecordRefundStatusAction extends Action
 
             // Reviewer finding: this used to run AFTER the transaction above committed, on the
             // (wrong) assumption it needed the same "queue connection's after_commit is false"
-            // treatment as a queued notification -- but ReconcileOrgFinancedRefundAction is a
-            // plain synchronous Action, not a queued job, so that reasoning never actually applied
+            // treatment as a queued notification -- but ReconcileOrgFinancedRefundAction (like
+            // ReconcileRefundedTransactionEarningsAction, which every successful refund now runs) is
+            // a plain synchronous Action, not a queued job, so that reasoning never actually applied
             // to it. Left outside the transaction, a transient failure inside it (its own
             // lockForUpdate() transaction deadlocking under contention, a momentary DB blip) would
             // permanently strand this transaction's CounsellorEarning row(s) in `pending` while
@@ -83,11 +84,16 @@ class RecordRefundStatusAction extends Action
             if ($status === RefundStatusEnum::success->value) {
                 $transaction = $refund->transaction;
 
-                // ReconcileOrgFinancedRefundAction (TT-7.3b-g/SCRUM-239) throws for a transaction
-                // with no organization_id -- only call it for an org-financed one, exactly as its
-                // own docblock anticipates this ticket doing.
+                // Bugfix (2026-12-14): EVERY successful refund reverses the transaction's still-
+                // pending counsellor earnings -- this used to happen only for an org-financed one,
+                // so a client's own refunded payment stayed in the counsellor's payable balance.
+                // An org-financed one also tells the financing org's admins (which in turn runs the
+                // same earnings reconciliation; ReconcileOrgFinancedRefundAction throws without an
+                // organization_id).
                 if ($transaction->organization_id) {
                     ReconcileOrgFinancedRefundAction::new()->execute($transaction);
+                } else {
+                    ReconcileRefundedTransactionEarningsAction::new()->execute($transaction);
                 }
 
                 // TT-7.11b/SCRUM-471: the refunded sessions' stars -- once the refund's status is committed, outside

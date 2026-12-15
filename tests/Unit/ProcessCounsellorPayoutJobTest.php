@@ -152,13 +152,14 @@ test('a redelivered dispatch after the first attempt already finished as process
 
 // SCRUM-376: a retry refused with a 4xx (typically "duplicate reference" because the earlier,
 // timed-out attempt actually went through) looks the real outcome up by the same reference.
-// handle() is called directly on a fake-queue job so attempts() can be set above 1.
+// Since 2026-12-14 "an earlier attempt called Paystack" is the payout's durable send_attempted_at
+// marker, not the queue's attempt count -- so a retry here is a plain, fresh dispatch (attempts() 1,
+// as after ResumeHeldPayoutsAction or queue:retry) of a payout whose marker is already set.
 function payoutJobRunAsRetry(int $payoutId): void
 {
-    $job = (new ProcessCounsellorPayoutJob($payoutId))->withFakeQueueInteractions();
-    $job->job->attempts = 2;
+    CounsellorPayout::query()->whereKey($payoutId)->update(['send_attempted_at' => now()->subMinutes(5)]);
 
-    $job->handle();
+    ProcessCounsellorPayoutJob::dispatchSync($payoutId);
 }
 
 test('a retry refused with a 4xx records success when Paystack reports the transfer by that reference succeeded', function () {
@@ -242,6 +243,43 @@ test('a first attempt refused with a 4xx is still a definite failure, with no lo
 
     expect($payout->fresh()->status)->toBe(CounsellorPayoutStatusEnum::failed->value);
     Http::assertSentCount(1);
+});
+
+// Bugfix (2026-12-14, security review): the marker is what later runs trust, so it has to be there
+// before Paystack ever sees the transfer.
+test('the first send writes the send-attempted marker before calling Paystack', function () {
+    [$payout] = aPendingPayoutWithClaimedEarning();
+    $markedWhenCalled = null;
+    Http::fake(function () use ($payout, &$markedWhenCalled) {
+        $markedWhenCalled = ! is_null($payout->fresh()->send_attempted_at);
+
+        return Http::response(['status' => true, 'data' => ['transfer_code' => 'TRF_M', 'status' => 'pending']], 200);
+    });
+
+    ProcessCounsellorPayoutJob::dispatchSync($payout->id);
+
+    expect($markedWhenCalled)->toBeTrue()
+        ->and($payout->fresh()->send_attempted_at)->not->toBeNull();
+});
+
+test('a 5xx leaves the marker set, so even a fresh dispatch of that payout then treats a 4xx as maybe-sent', function () {
+    [$payout, $earning] = aPendingPayoutWithClaimedEarning();
+    // Paystack did take the first one despite its 5xx: the fresh dispatch (attempts() back at 1) is
+    // refused as a duplicate, asks, and records success -- never a definite failure that would pay twice.
+    Http::fake([
+        '*/transfer/verify/*' => Http::response(['status' => true, 'data' => ['reference' => $payout->reference, 'amount' => $payout->amount, 'currency' => $payout->currency, 'status' => 'success']], 200),
+        '*/transfer' => Http::sequence()
+            ->push(['status' => false, 'message' => 'Internal server error'], 500)
+            ->push(['status' => false, 'message' => 'Duplicate Transfer Reference'], 400),
+    ]);
+
+    expect(fn () => ProcessCounsellorPayoutJob::dispatchSync($payout->id))->toThrow(RequestException::class);
+    expect($payout->fresh()->send_attempted_at)->not->toBeNull();
+
+    ProcessCounsellorPayoutJob::dispatchSync($payout->id);
+
+    expect($payout->fresh()->status)->toBe(CounsellorPayoutStatusEnum::succeeded->value)
+        ->and($earning->fresh()->status)->toBe(CounsellorEarningStatusEnum::paidOut->value);
 });
 
 // SCRUM-378: a status recorded from the lookup is audited as such, not as the transfer call's own answer.

@@ -21,10 +21,9 @@ class OrganizationFinancedTransactionRefundedNotification extends Notification i
     // $needsManualReview: true when at least one of the transaction's earnings was already
     // PAID_OUT, or already claimed by an in-flight payout (PROCESSING), by the time this
     // reconciliation ran -- neither can be safely auto-reversed (reviewer/security-engineer
-    // finding: PROCESSING is claimed by a specific CounsellorPayout whose own later resolution
-    // does a blanket, status-agnostic update that would silently clobber a reversal), so the org
-    // needs to know manual follow-up is required, distinct from the ordinary case where reversal
-    // fully covered it.
+    // finding: PROCESSING is claimed by a specific CounsellorPayout whose amount is fixed and whose
+    // transfer may already be in flight), so the org needs to know manual follow-up is required,
+    // distinct from the ordinary case where reversal fully covered it.
     public function __construct(private Transaction $transaction, private bool $needsManualReview)
     {
         $this->afterCommit();

@@ -18,12 +18,12 @@ enum CounsellorEarningStatusEnum: string
     // fails/reverses, but the row's own `status` immediately moves back to `pending` afterward
     // (TT-7.6c) -- money never silently disappears from a counsellor's available balance.
     case failed = 'FAILED';
-    // TT-7.3b-g/SCRUM-239: terminal -- an org-financed transaction's own refund reconciliation
-    // (ReconcileOrgFinancedRefundAction) moves a still-`pending` earning here, explicitly
-    // excluding it from future payout eligibility. Deliberately never applied to a `processing`
-    // or already-`paidOut` earning -- both are already claimed by a CounsellorPayout whose own
-    // later resolution (RecordCounsellorPayoutStatusAction) does a blanket, status-agnostic
-    // update that would silently clobber a reversal, so those are flagged for manual
-    // reconciliation instead, not auto-mutated.
+    // TT-7.3b-g/SCRUM-239: terminal -- a successful refund's reconciliation
+    // (ReconcileRefundedTransactionEarningsAction; every refund since the 2026-12-14 bugfix, not
+    // just org-financed ones) moves a still-`pending` earning here, excluding it from future payout
+    // eligibility. Never applied to a `processing` or already-`paidOut` earning by the refund itself
+    // -- those are flagged for manual reconciliation instead. A `processing` one whose payout later
+    // FAILS is reversed then by RecordCounsellorPayoutStatusAction, rather than returned to `pending`.
+    // Nothing ever moves an earning out of this status.
     case reversed = 'REVERSED';
 }
