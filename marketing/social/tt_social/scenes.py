@@ -20,6 +20,9 @@ from .render import (appear, circle, ease_in_out, fit_text, icon_tile, place, ri
 
 SCENES = {}
 RISE = 34  # px an element rises while it fades in
+# The corner label: left out of the scenes that already show the logo and name.
+NO_LABEL = ('title', 'cta')
+LABEL_SIZE = 56
 
 
 def scene(name):
@@ -80,7 +83,20 @@ class Scene:
         if cv not in self._layouts:
             self._layouts[cv] = self.layout(cv)
         self.draw(img, cv, t, self._layouts[cv])
+        if self.ctx.get('label') and self.type_name not in NO_LABEL:
+            place(img, self.label(), cv.safe[0], cv.safe[1], anchor='left')
         return img
+
+    def label(self):
+        """The small logo + "TalkTherapy" in the top-left corner (config.yml `label`), steady across
+        scenes so a viewer who joins halfway still sees whose video it is."""
+        if not hasattr(self, '_label'):
+            mark = _logo(LABEL_SIZE)
+            name = text_layer(wordmark_text(), tuple(self.th['text']), 600, LABEL_SIZE, 40, 40, 700, 'left')
+            self._label = Image.new('RGBA', (mark.width + 18 + name.width, max(mark.height, name.height)), (0, 0, 0, 0))
+            self._label.alpha_composite(mark, (0, (self._label.height - mark.height) // 2))
+            self._label.alpha_composite(name, (mark.width + 18, (self._label.height - name.height) // 2))
+        return self._label
 
     def layout(self, cv):
         return {}

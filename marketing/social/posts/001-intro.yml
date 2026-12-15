@@ -12,6 +12,10 @@ caption: |
   #mentalhealth #itsokaynottobeokay #talktherapy
 music: {style: warm_pads}   # the user picked this track for the intro (2026-12-06)
 
+# Leaves out config.yml's shared `about` scene: it is all about TalkTherapy already.
+about: false
+label: false
+
 scenes:
   - type: caption
     bg: cream

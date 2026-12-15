@@ -8,6 +8,10 @@ caption: |
   A safe place to talk with a verified counsellor. Follow {handle} to be one of the first.
   #mentalhealth #talktherapy
 
+# Leaves out config.yml's shared `about` scene: rendered and posted before it existed.
+about: false
+label: false
+
 scenes:
   - type: caption
     bg: cream

@@ -24,6 +24,12 @@ Two videos a week, every **Tuesday and Friday**, from the intro (posted Sunday 6
   keeps `warm_pads`). **Walkthrough and journey posts** -- the ones marked "App screenshots" below, starting with
   011 "Your journey: finding support" -- set `music: {style: walkthrough}` (or name `bright_walkthrough` or
   `uplift_pop`) for a brighter, upbeat track. See README.md, "Music".
+- **Every video stands on its own (from 005).** Most viewers find one video, not the series. So each one opens with a
+  **hook that sells**: the topic as the viewer's own question, tied to how they feel ("Who will I actually be talking
+  to when I feel depressed?"). Then config.yml's shared **about** scene says what TalkTherapy is (logo, name, "Talk to a
+  verified counsellor, by chat or call."), added automatically after the hook; only then the topic. Captions open the
+  same way: the hook, then one line on what TalkTherapy is. A small logo + "TalkTherapy" label sits in the top-left corner
+  throughout (`label:` in `config.yml`).
 - **Every caption must be readable without pausing.** The generator lengthens scenes to fit their words
   (README.md, "Reading time"); check with `--timing` and cut words if a video runs long.
 - Videos and stills stay on your machine (`output/` is gitignored); only the post files go in git.
@@ -37,8 +43,8 @@ Status: `posted`, `ready` (rendered, reviewed), `planned`.
 | 001 | Sun 6 Dec | **What is TalkTherapy?** The intro: hard to say out loud, verified counsellors, talk your way, you stay in control, help now, organisations, early access 1 Feb | Graphics | `posts/001-intro.yml` | posted |
 | 003 | Thu 10 Dec | **Why we built TalkTherapy.** Finding someone to talk to shouldn't feel this hard; a safe, private place to start | Graphics | Founder's voice, short; `posts/003-why-we-built.yml`. Moved from Tue 8 Dec (not posted then); re-rendered with the new reading time | ready |
 | 004 | Fri 11 Dec | **It's okay to talk.** Myth vs fact: talking to someone doesn't mean something is "wrong" with you | Graphics | Gentle, no statistics unless sourced; `posts/004-okay-to-talk.yml`; re-rendered with the new reading time | ready |
-| 005 | Tue 15 Dec | **Who you'll talk to.** Every counsellor is checked before they can take anyone on; verification is renewed | Graphics | Source: `scrum-31-counsellor-verification-renewal.md`; `posts/005-who-youll-talk-to.yml` | ready |
-| 006 | Fri 18 Dec | **Stay anonymous if you'd rather.** Your name stays hidden from others in your therapy if you choose | Graphics | Source: `scrum-71-anonymity-masking.md`; `posts/006-stay-anonymous.yml` | ready |
+| 005 | Tue 15 Dec | **Who you'll talk to.** Every counsellor is checked before they can take anyone on; verification is renewed | Graphics | Source: `scrum-31-counsellor-verification-renewal.md`; `posts/005-who-youll-talk-to.yml`; re-rendered 15 Dec with the selling hook and the about scene | ready |
+| 006 | Fri 18 Dec | **Stay anonymous if you'd rather.** Your name stays hidden from others in your therapy if you choose | Graphics | Source: `scrum-71-anonymity-masking.md`; `posts/006-stay-anonymous.yml`; re-rendered 15 Dec with the selling hook and the about scene | ready |
 | 007 | Tue 22 Dec | **When the holidays are hard.** It's okay if this season isn't joyful for you; you're not alone | Graphics | Include the emergency-number line | planned |
 | 008 | Fri 25 Dec | **A short Christmas card.** Warm, wordless-ish, "Thinking of you today" | Graphics | Very short (8–10 s) | planned |
 | 009 | Tue 29 Dec | **Talk your way.** Chat, video or audio calls, or meet in person (adults); one-to-one or in a group | Graphics | Build slice b (screenshots) this week | planned |

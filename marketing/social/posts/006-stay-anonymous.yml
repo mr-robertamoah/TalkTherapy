@@ -6,7 +6,8 @@
 
 title: Stay anonymous if you'd rather
 caption: |
-  Not ready to share your name? That's okay. On TalkTherapy you can start a therapy anonymously,
+  Feeling low, but not ready to tell anyone your name? That's okay. TalkTherapy lets you talk to
+  a verified counsellor, by chat or call, and you can start a therapy anonymously,
   stay anonymous in a group, or ask for help without your name. Early access opens {early_access}.
   Follow {handle}.
   #mentalhealth #privacy #talktherapy
@@ -14,7 +15,7 @@ caption: |
 scenes:
   - type: caption
     bg: cream
-    text: Not ready to share your name?
+    text: Feeling low, but not ready to tell anyone your name?
     sub: That's okay.
     still: true
 
