@@ -34,9 +34,15 @@ class GetCounsellorPayoutOverviewAction extends Action
         // once added together). Every currency's own total is `pendingBalances`.
         $currency = $payoutAccount?->currency ?? $pending()->latest()->latest('id')->value('currency');
 
-        $pendingEarnings = $currency ? $pending()->where('currency', $currency)->latest()->get() : new Collection;
+        $pendingEarnings = $currency ? $pending()->whereNotBeingRefunded()->where('currency', $currency)->latest()->get() : new Collection;
 
         $availableAmount = (int) $pendingEarnings->sum('net_amount');
+
+        // Bugfix (2026-12-14): pending earnings held back while their payment is being refunded --
+        // shown so the smaller balance is explained. Released if the refund fails, reversed if not.
+        $heldForRefund = $currency
+            ? $pending()->whereBeingRefunded()->where('currency', $currency)->get(['net_amount', 'currency'])
+            : new Collection;
 
         return [
             'payoutAccount' => $payoutAccount ? new CounsellorPayoutAccountResource($payoutAccount) : null,
@@ -45,6 +51,11 @@ class GetCounsellorPayoutOverviewAction extends Action
             'onHoldUntil' => $counsellor->user?->activeSuspension(SuspensionScopeEnum::counsellor)?->ends_at,
             'pendingEarnings' => CounsellorEarningResource::collection($pendingEarnings),
             'availableAmount' => $availableAmount,
+            'heldForRefund' => [
+                'count' => $heldForRefund->count(),
+                'amount' => (int) $heldForRefund->sum('net_amount'),
+                'currency' => $currency,
+            ],
             'currency' => $currency,
             // SCRUM-532: the pending balance in every currency, not only the withdrawable one above.
             ...($withPendingBalances ? ['pendingBalances' => GetCounsellorPendingBalancesAction::new()->execute($counsellor, $payoutAccount?->currency)] : []),

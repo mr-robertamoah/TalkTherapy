@@ -66,6 +66,7 @@ const NCH_ALWAYS_SENT = [
     Notifications\CounsellorVerificationEndingAdminNotification::class, Notifications\SuspensionAppealSubmittedNotification::class,
     Notifications\QueueJobFailedNotification::class, Notifications\ReportNotification::class,
     Notifications\RefundRequestedNotification::class, Notifications\RefundExecutionFailedNotification::class,
+    Notifications\RefundedEarningNeedsManualReviewNotification::class,
     Notifications\VisitorsStatusNotification::class, Notifications\OrganizationBillingSuspensionMayBeResolvedNotification::class,
 ];
 

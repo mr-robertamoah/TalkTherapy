@@ -26,9 +26,21 @@ credentials exist somewhere.
 - `App\Actions\Transaction\RecordRefundStatusAction` -- the single choke point both this job's own
   synchronous Paystack response and a later `refund.processed`/`refund.failed` webhook call into,
   so a refund's status can never be regressed once terminal (`success`/`failed`), and identical
-  calls are idempotent. On success for an org-financed transaction, triggers
-  `ReconcileOrgFinancedRefundAction` (TT-7.3b-g) in the same DB transaction as the status write. On
-  failure, notifies 2 random platform admins via the new `RefundExecutionFailedNotification`.
+  calls are idempotent. On success, reverses the transaction's still-`PENDING` counsellor earnings
+  in the same DB transaction as the status write -- via `ReconcileRefundedTransactionEarningsAction`
+  for every refund, plus (through `ReconcileOrgFinancedRefundAction`, TT-7.3b-g) a notification to
+  the financing org's admins for an org-financed one. Earnings already `PROCESSING`/`PAID_OUT` are
+  flagged (a status-history row with the status unchanged) and 2 random platform admins get
+  `RefundedEarningNeedsManualReviewNotification`. Since the 2026-12-14 bugfix (see
+  `documentation/decision-log.md`), a payout also never carries refunded money it hasn't sent yet:
+  earnings with a refund in progress or done can't be claimed or counted as available (the
+  counsellor's Payouts section shows the amount held), a never-sent queued or held payout that
+  includes one is recorded failed instead of sent, and a failed payout reverses refunded earnings
+  rather than returning them to the balance. A payout that may already have reached Paystack
+  (`counsellor_payouts.send_attempted_at` set) is never failed on a guess: Paystack is asked by
+  reference, and an inconclusive answer leaves it for manual follow-up. Before it, only org-financed refunds
+  reversed earnings at all. On failure, notifies 2 random platform admins via the new
+  `RefundExecutionFailedNotification`.
 - A new `refund.*` branch in the existing `ProcessPaystackWebhookJob` (mirrors the `transfer.*`
   branch added in TT-7.6c) -- correlates a refund webhook back to our system via the *original
   transaction's* reference (`data.transaction.reference`/`data.transaction_reference`), then finds

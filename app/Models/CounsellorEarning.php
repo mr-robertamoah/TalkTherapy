@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\CounsellorEarningStatusEnum;
+use App\Enums\RefundStatusEnum;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -69,5 +70,19 @@ class CounsellorEarning extends Model
     public function scopeWherePending($query)
     {
         return $query->where('status', CounsellorEarningStatusEnum::pending->value);
+    }
+
+    // Bugfix (2026-12-14, security review): an earning whose payment is being, or has been,
+    // refunded is not withdrawable -- a payout must not claim it (TriggerCounsellorPayoutAction) or
+    // count it as available (GetCounsellorPayoutOverviewAction). A failed refund releases it; a
+    // successful one reverses it (ReconcileRefundedTransactionEarningsAction).
+    public function scopeWhereNotBeingRefunded($query)
+    {
+        return $query->whereDoesntHave('transaction.refunds', fn ($query) => $query->whereIn('status', RefundStatusEnum::activeValues()));
+    }
+
+    public function scopeWhereBeingRefunded($query)
+    {
+        return $query->whereHas('transaction.refunds', fn ($query) => $query->whereIn('status', RefundStatusEnum::activeValues()));
     }
 }

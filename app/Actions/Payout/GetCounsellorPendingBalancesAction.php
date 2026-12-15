@@ -20,6 +20,9 @@ class GetCounsellorPendingBalancesAction extends Action
         return CounsellorEarning::query()
             ->where('counsellor_id', $counsellor->id)
             ->wherePending()
+            // Bugfix (2026-12-14): money whose payment is being refunded is held, not owed -- left out, so these totals
+            // agree with the Available Balance (the held amount is shown on its own).
+            ->whereNotBeingRefunded()
             ->selectRaw('currency, SUM(net_amount) as amount, COUNT(*) as earnings')
             ->groupBy('currency')
             ->orderBy('currency')

@@ -4,6 +4,7 @@ use App\Actions\Transaction\ReconcileOrgFinancedRefundAction;
 use App\Enums\CounsellorEarningStatusEnum;
 use App\Enums\OrganizationAdminRoleEnum;
 use App\Exceptions\TransactionException;
+use App\Models\Administrator;
 use App\Models\Counsellor;
 use App\Models\CounsellorEarning;
 use App\Models\GroupTherapy;
@@ -15,6 +16,7 @@ use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Notifications\OrganizationFinancedTransactionRefundedNotification;
+use App\Notifications\RefundedEarningNeedsManualReviewNotification;
 use Illuminate\Support\Facades\Notification;
 
 // TT-7.3b-g/SCRUM-239: callable-only refund-reconciliation hook -- independently testable via
@@ -75,6 +77,19 @@ test('never reverses a processing (in-flight payout) earning -- flags it for man
     Notification::assertSentTo($owner, OrganizationFinancedTransactionRefundedNotification::class, function ($notification) use ($owner) {
         return $notification->toArray($owner)['needsManualReview'] === true;
     });
+});
+
+// Bugfix (2026-12-14): the earning reconciliation is now shared with client-paid refunds, which tell
+// platform admins about a flagged earning -- an org-financed one does too, besides its own admins.
+test('a flagged earning is also reported to platform admins, not just the organization\'s', function () {
+    $platformAdmin = User::factory()->has(Administrator::factory())->create();
+    [$transaction, $earning, , $owner] = anOrgFinancedTransactionWithEarning(CounsellorEarningStatusEnum::processing->value);
+
+    ReconcileOrgFinancedRefundAction::new()->execute($transaction);
+
+    Notification::assertSentTo($platformAdmin, RefundedEarningNeedsManualReviewNotification::class);
+    Notification::assertSentTo($owner, OrganizationFinancedTransactionRefundedNotification::class);
+    Notification::assertNotSentTo($owner, RefundedEarningNeedsManualReviewNotification::class);
 });
 
 // Security/correctness-critical: money that's already left the platform must never be silently

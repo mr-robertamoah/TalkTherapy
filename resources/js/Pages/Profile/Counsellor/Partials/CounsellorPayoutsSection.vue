@@ -18,7 +18,7 @@ import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm';
 import useFormat from '@/Composables/useFormat';
 import useModal from '@/Composables/useModal';
 import { payoutAvailability, payoutDestinationLabel } from '@/Support/counsellorPayouts';
-import { t } from '@/Support/i18n';
+import { t, tChoice } from '@/Support/i18n';
 
 const props = defineProps({
     counsellorId: {
@@ -109,6 +109,9 @@ function askToWithdraw() {
         <div class="mt-4">
             <h3 class="mb-1 text-sm font-semibold text-gray-700">{{ t('counsellors.profile.payouts.available') }}</h3>
             <p class="text-lg font-semibold text-gray-900">{{ amountLabel }}</p>
+            <p v-if="payoutOverview?.heldForRefund?.count" class="mt-1 text-xs text-amber-700">
+                {{ tChoice('counsellors.profile.payouts.held_for_refund', payoutOverview.heldForRefund.count, { count: payoutOverview.heldForRefund.count, amount: formatMoney(payoutOverview.heldForRefund.amount, payoutOverview.heldForRefund.currency) }) }}
+            </p>
 
             <ul v-if="payoutOverview?.pendingEarnings?.length" class="mt-2 rounded bg-gray-100 p-3">
                 <li
