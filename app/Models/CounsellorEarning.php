@@ -14,7 +14,8 @@ class CounsellorEarning extends Model
     protected $fillable = [
         'transaction_id', 'counsellor_id', 'organization_invoice_line_id', 'counsellor_payout_id',
         'gross_amount', 'fee_amount', 'net_amount', 'currency', 'share_basis', 'share_percentage',
-        'status', 'platform_fee_waiver_id', 'waived_fee_amount',
+        'status', 'platform_fee_waiver_id', 'waived_fee_amount', 'organization_share_amount',
+        'revenue_share_organization_id',
     ];
 
     protected $casts = [
@@ -22,6 +23,7 @@ class CounsellorEarning extends Model
         'fee_amount' => 'integer',
         'net_amount' => 'integer',
         'waived_fee_amount' => 'integer',
+        'organization_share_amount' => 'integer',
     ];
 
     public function transaction()
@@ -52,6 +54,21 @@ class CounsellorEarning extends Model
     public function statusHistories()
     {
         return $this->hasMany(CounsellorEarningStatusHistory::class);
+    }
+
+    // SCRUM-542 (P8-2): the provider organisation that took a revenue share of this earning (organization_share_amount),
+    // or null when none did. Deliberately not `organization_id`: on the money path that means the organisation that PAID
+    // (transactions.organization_id); this one was paid. withTrashed: the share was taken before any later deletion, and
+    // the counsellor still sees who took it.
+    public function revenueShareOrganization()
+    {
+        return $this->belongsTo(Organization::class, 'revenue_share_organization_id')->withTrashed();
+    }
+
+    // SCRUM-542 (P8-2): that organisation's own claim on the share, with its own status -- at most one per earning.
+    public function organizationEarning()
+    {
+        return $this->hasOne(OrganizationEarning::class);
     }
 
     // TT-7.6c/SCRUM-227: which payout batch last claimed this row -- null until a payout is

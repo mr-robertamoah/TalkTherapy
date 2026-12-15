@@ -16,7 +16,7 @@ import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
 import TextInput from '@/Components/TextInput.vue'
 import useFormat from '@/Composables/useFormat'
-import { columnCell, formChanged, hasDateFilters, historyQuery, KIND_EARNINGS, KIND_PAYOUTS } from '@/Support/counsellorEarnings'
+import { columnCell, formChanged, hasDateFilters, historyQuery, KIND_EARNINGS, KIND_PAYOUTS, shownColumns } from '@/Support/counsellorEarnings'
 import { t, tChoice } from '@/Support/i18n'
 
 const props = defineProps({
@@ -42,6 +42,8 @@ const COLUMN_LABELS = {
     gross: () => t('earnings.columns.gross'),
     fee: () => t('earnings.columns.fee'),
     fee_waived: () => t('earnings.columns.fee_waived'),
+    organisation_share: () => t('earnings.columns.organisation_share'),
+    organisation: () => t('earnings.columns.organisation'),
     net: () => t('earnings.columns.net'),
     reference: () => t('earnings.columns.reference'),
     amount: () => t('earnings.columns.amount'),
@@ -91,7 +93,8 @@ const exportUrl = computed(() => route('counsellor.earnings.export', { counsello
 const tabUrl = (kind) => route('counsellor.earnings', { counsellorId: props.counsellor.id, ...historyQuery(props.filters, kind) })
 // The row's title is its description (an earning's "Therapy with ...") or, for a payout, its date; the rest are fields.
 const titleColumn = computed(() => (props.columns.includes('description') ? 'description' : 'date'))
-const fieldColumns = (columns, title) => columns.filter((column) => column !== title && column !== 'status')
+// SCRUM-542: an organisation's share (and who took it) only on a row that has one (shownColumns).
+const fieldColumns = (columns, title, row, kind = KIND_EARNINGS) => shownColumns(columns, row, kind).filter((column) => column !== title && column !== 'status')
 
 const emptyText = computed(() => {
     if (filtered.value) return t('earnings.empty.filtered')
@@ -279,7 +282,7 @@ function money(balance) {
                         </div>
 
                         <dl class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                            <div v-for="column in fieldColumns(columns, titleColumn)" :key="column" class="min-w-0">
+                            <div v-for="column in fieldColumns(columns, titleColumn, row, kind)" :key="column" class="min-w-0">
                                 <dt class="text-xs text-gray-500">{{ COLUMN_LABELS[column]() }}</dt>
                                 <dd
                                     class="[overflow-wrap:anywhere]"
@@ -309,7 +312,7 @@ function money(balance) {
                                             <span class="rounded-full px-2 py-0.5 font-semibold" :class="columnCell('status', earning).tone">{{ statusText(columnCell('status', earning), KIND_EARNINGS) }}</span>
                                         </div>
                                         <dl class="mt-1 grid grid-cols-2 gap-1 sm:grid-cols-4">
-                                            <div v-for="column in fieldColumns(earningColumns, 'description')" :key="column" class="min-w-0">
+                                            <div v-for="column in fieldColumns(earningColumns, 'description', earning)" :key="column" class="min-w-0">
                                                 <dt class="text-gray-500">{{ COLUMN_LABELS[column]() }}</dt>
                                                 <dd class="[overflow-wrap:anywhere]">{{ cellText(columnCell(column, earning)) }}</dd>
                                             </div>

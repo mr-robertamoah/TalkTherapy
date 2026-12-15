@@ -18678,3 +18678,95 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   English in the compensation notifications and the request-queue partials is unchanged (out of scope); only the new
   share lines are translated.
 - **No earning split, no payouts** -- those are later P8 tickets. Nothing reads `revenue_share_bps` yet.
+
+## SCRUM-542 (P8-2) -- splitting the organisation's share at earning time (2026-12-15)
+- **Where it happens.** A private step in `GenerateCounsellorEarningsAction::createEarning()`, asked for only by the two
+  personal branches (`generateForIndividual` -- a Therapy or a Session -- and `generateForGroup`) through a new
+  `personalPayment` argument; it also re-checks `transactions.organization_id` is null. It runs inside `execute()`'s
+  existing `DB::transaction` with the transaction row locked, so the counsellor earning (net already reduced), its
+  history row, the `organization_earnings` row and its GENERATION history row commit together or not at all. The
+  breakdown, legacy org-financed, retainer and payment-method branches never ask for it.
+- **The math lives in `ComputeOrganizationRevenueShareAction` only** and takes gross, fee taken, waived fee and bps
+  (not just base and bps), so the base rule (gross - un-waived fee), the rounding and the clamps are all in one place.
+  Base is never below 0, and with bps <= 10000 the share can't exceed base (<= gross - fee taken), so net is never
+  negative and fee + share + net is always gross. A `min(share, gross - fee)` cap stays as defence only -- unreachable
+  today (review). Out-of-range input (bps outside 0..10000, negative amounts, overflow) throws.
+- **Out-of-range terms never strand a payment.** If the compute action throws, the generation step logs an **error** (an
+  organisation lost a share it is owed; reconcile it by hand -- review) and writes the earning with no share (the counsellor keeps it whole) -- the same reasoning as
+  `generateForOrgFinancedIndividual`'s catch: an exception would roll back `RecordTransactionStatusAction`'s status
+  change and a webhook replay would hit it again. 0..10000 is validated at the negotiation, so this can't happen today.
+- **A share that rounds to 0 writes nothing.** No `organization_earnings` row and the counsellor earning keeps
+  `revenue_share_organization_id` null -- a zero row would be noise for payouts (P8-5) and reversals (P8-3). Only possible on tiny
+  amounts or tiny shares (e.g. GHS 1.00 at 0.01%).
+- **Which terms (`ResolveCounsellorRevenueShareTermsAction`).** For each of the counsellor's affiliations that is ACTIVE
+  *now* with an organisation that `canTakeRevenueShare()` *now*, the latest compensation row with
+  `effective_from <= transactions.created_at` (by effective_from, then id -- `latestCompensation`'s order). It applies
+  only if that row's `revenue_share_bps` is above 0, so newer terms without a share end an older share, and terms agreed
+  after checkout started don't reach back. Affiliation status and organisation eligibility are read at generation time,
+  which is moments after payment (an affiliation ended in between takes nothing).
+- **Never more than is agreed now (security review, adopted).** The share applied is the lower of the share in the
+  terms in effect at checkout and the share in the affiliation's current latest terms (`latestCompensation`); either
+  being null/0 means no share. The terms row with the lower share is the one recorded, so `share_bps` always equals its
+  terms row's. This closes the edge the first version accepted: `reaffiliate()` reuses an ended affiliation's row and
+  old terms, so a 20% share agreed before the ending would have been taken from a payment whose checkout started in the
+  gap, even after new terms without a share (or with 10%) were agreed. Now: no share, or 10%. A share raised after
+  checkout started still takes the lower share in effect at checkout.
+- **More than one qualifying organisation** shouldn't happen (SCRUM-541's one-share rule), but can in principle with
+  effective-dated terms since replaced. The most recently effective terms win (deterministic) and a warning is logged.
+- **Reads without locks.** The resolver doesn't lock terms rows: they are append-only and change through the
+  negotiation, which locks the counsellor; the earning copies the terms row id, so what was used is always auditable.
+- **Schema choices.**
+  - Amount columns are `unsignedBigInteger` (not unsigned int, as the brief said), the same as every sibling amount on
+    `counsellor_earnings`.
+  - **No `organization_payout_id` column yet:** the payouts table comes with P8-5, which adds the column with its
+    foreign key, rather than leaving an unconstrained column now.
+  - **`counsellor_earnings.revenue_share_organization_id`, not `organization_id`** (review): on the money path
+    `organization_id` means the organisation that paid (`transactions.organization_id`); on an earning it would have
+    meant the one that was paid. Relation `CounsellorEarning::revenueShareOrganization()`.
+    `organization_earnings.organization_id` keeps its name (there the organisation is the row's owner).
+    `Organization::organizationEarnings()` keeps its name too -- it reads clearly next to `invoices()`.
+  - **No table copy (devops).** The column and its index are added first; the foreign key is added in a second
+    `Schema::table` inside `Schema::withoutForeignKeyConstraints()`. Every value is NULL then, so there is nothing to
+    validate, and with checks off MySQL adds the key in place (metadata only) instead of copying `counsellor_earnings`
+    with writes blocked (devops measured 0.02 s vs an 8 s COPY at 250,000 rows on MySQL 8.0.46).
+  - Foreign keys are all **restrict** except the histories: `revenue_share_organization_id`, `organization_id` and the
+    compensation row (organisations are only soft-deleted; compensation rows are append-only), and -- changed after
+    devops review, from cascade -- `organization_earnings.counsellor_earning_id` and `transaction_id`: a manual DELETE
+    of an earning or a payment must never silently erase what an organisation is owed. History rows still cascade from
+    their organisation earning.
+  - `OrganizationEarningStatusEnum` mirrors the counsellor one without FAILED (a failed org payout will return its
+    earnings to PENDING and say so in the history, P8-5). The history table has timestamps (as its counsellor mirror)
+    plus a nullable `actor_id` (null for the system, `nullOnDelete`). `PAYOUT`, `REFUND_RECONCILIATION` and `ADMIN`
+    sources exist for P8-3/P8-5 but nothing writes them yet.
+- **Feature flag:** `payments.organization_revenue_share.enabled` from `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED`
+  (named like its `PAYMENTS_*` siblings -- review), default false, parsed with `filter_var(..., FILTER_VALIDATE_BOOL)` like `RECORDING_ENABLED`/`HELP_ENABLED`. Documented in
+  `.env.example`, `.env.docker.example` and the production checklist, which recommends keeping it off until P8-3
+  (refund reversal of the organisation's share) ships too. Off = today's behaviour exactly (no extra queries either:
+  terms aren't resolved).
+- **Seed data runs the real code.** `OrganizationRevenueShareSplitDemoSeeder` turns the flag on for itself only
+  (restored in `finally`) and generates its three earnings through `GenerateCounsellorEarningsAction`; the refund goes
+  through `ReconcileRefundedTransactionEarningsAction`. Chosen over writing rows directly so the seed proves what the code
+  writes on MySQL; the cost is that the figures follow the platform fee setting (documented as "default 10%, no
+  commission-free period running"). The refunded payment's organisation earning stays PENDING (P8-3).
+- **What the counsellor sees.** Earning rows (`PaymentHistoryRowResource`, `CounsellorEarningResource`) gained
+  `organizationShareAmount` and `organizationName` (name only with a share, only when the listing eager-loaded it --
+  `organization:id,name`, withTrashed, so a since-deleted clinic is still named). The earnings page and CSV share two
+  new columns, `organisation_share` ("Organisation share") and `organisation` ("Shared with") -- two, so the CSV amount
+  stays a plain number. On the page they are **optional fields** (`OPTIONAL_COLUMNS`/`shownColumns()` in
+  `Support/counsellorEarnings.js`): shown only on an earning with a share, so most counsellors see no new "--" cells;
+  in the CSV they are always there (empty when no share) so every file has the same header. The Payouts section's
+  pending line reads "gross X − fee Y − {organisation} share Z = net". Earning rows are only ever the counsellor's own,
+  so no one else sees the organisation's name or amount; "Paid by" is unchanged (it is about who paid, not who shares).
+- **Unchanged, checked:** payout totals, the available and pending balances and refund holds all sum `net_amount`, which
+  is now what the counsellor is owed -- correct. `ReconcileRefundedTransactionEarningsAction` is untouched (it reverses
+  counsellor earnings; the organisation's is P8-3). The client's payment row and PDF receipt read the transaction only
+  (gross). Admin stats' "platform fees" sum `fee_amount` only, so an organisation's share isn't counted as platform
+  revenue; a separate organisation-shares figure is left for the provider revenue work (P8-6).
+- **MySQL checked:** the three migrations were run, rolled back and re-run against a throwaway MySQL 8.0 container (not
+  the dev database), and the seeder run twice there (second run skipped).
+- **Review round (2026-12-15), also:** the CSV export's class comment now says the organisation name is text an
+  organisation admin typed, guarded by `Csv::cell` like every text cell, and must never join `NUMERIC_COLUMNS`. The
+  Payouts section falls back to a translated "organisation" when the name is missing. Reconciliation queries for ops are
+  in the feature doc and the production checklist. Left for P8-3/P8-5/P8-6 (coordinator's tickets): payout claim
+  filters for reversed or being-refunded shares, the client-anonymity rules for organisation-facing views, and the
+  manual-review notification wording.

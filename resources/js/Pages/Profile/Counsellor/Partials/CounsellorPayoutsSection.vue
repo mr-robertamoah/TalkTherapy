@@ -119,8 +119,11 @@ function askToWithdraw() {
                     :key="earning.id"
                     class="flex justify-between gap-2 border-b border-gray-200 py-1 text-xs text-gray-600 last:border-b-0"
                 >
-                    <span>
+                    <span class="min-w-0 break-words">
                         {{ t('counsellors.profile.payouts.earning', { gross: formatMoney(earning.grossAmount, earning.currency), fee: formatMoney(earning.feeAmount, earning.currency) }) }}
+                        <template v-if="earning.organizationShareAmount > 0">
+                            {{ t('counsellors.profile.payouts.organisation_share', { organisation: earning.organizationName || t('counsellors.profile.payouts.organisation_fallback'), amount: formatMoney(earning.organizationShareAmount, earning.currency) }) }}
+                        </template>
                         <FeeWaivedBadge
                             v-if="earning.commissionFree"
                             class="ml-1"
@@ -129,7 +132,7 @@ function askToWithdraw() {
                             :currency="earning.currency"
                         />
                     </span>
-                    <span class="font-medium">= {{ formatMoney(earning.netAmount, earning.currency) }}</span>
+                    <span class="shrink-0 whitespace-nowrap font-medium">= {{ formatMoney(earning.netAmount, earning.currency) }}</span>
                 </li>
             </ul>
         </div>

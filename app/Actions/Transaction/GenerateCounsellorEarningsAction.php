@@ -4,10 +4,14 @@ namespace App\Actions\Transaction;
 
 use App\Actions\Action;
 use App\Actions\Organization\ComputeCounsellorCompensationShareAction;
+use App\Actions\Organization\ComputeOrganizationRevenueShareAction;
 use App\Actions\Organization\GetActiveOrganizationCounsellorAction;
+use App\Actions\Organization\ResolveCounsellorRevenueShareTermsAction;
 use App\Enums\CounsellorEarningShareBasisEnum;
 use App\Enums\CounsellorEarningStatusEnum;
 use App\Enums\CounsellorEarningStatusSourceEnum;
+use App\Enums\OrganizationEarningStatusEnum;
+use App\Enums\OrganizationEarningStatusSourceEnum;
 use App\Models\Counsellor;
 use App\Models\CounsellorEarning;
 use App\Models\GroupTherapy;
@@ -217,7 +221,7 @@ class GenerateCounsellorEarningsAction extends Action
         // pays the fee even if it succeeds during one.
         $fee = $this->personalPaymentPolicy($transaction)->feeFor($transaction->amount, $therapy->counsellor);
 
-        $this->createEarning($transaction, $therapy->counsellor, $transaction->amount, $fee['fee'], $transaction->amount - $fee['fee'], waiver: $fee);
+        $this->createEarning($transaction, $therapy->counsellor, $transaction->amount, $fee['fee'], $transaction->amount - $fee['fee'], waiver: $fee, personalPayment: true);
     }
 
     // TT-7.3b-d/SCRUM-235: the collection side (TT-7.3b-b/-c) already computed and charged the
@@ -372,7 +376,9 @@ class GenerateCounsellorEarningsAction extends Action
                 $gross - $fee['fee'],
                 $shareBasis,
                 $shareEqually ? null : $poolPercentage,
-                waiver: $fee
+                waiver: $fee,
+                // SCRUM-542: each counsellor's earning is split by that counsellor's own revenue-share terms.
+                personalPayment: true
             );
         }
     }
@@ -431,14 +437,23 @@ class GenerateCounsellorEarningsAction extends Action
         ?int $organizationInvoiceLineId = null,
         // TT-7.10a/SCRUM-467: the fee-free period the fee was waived under and what it waived (PlatformFeePolicy::feeFor()'s
         // shape), or null when none applied.
-        ?array $waiver = null
+        ?array $waiver = null,
+        // SCRUM-542 (P8-2): a client's own payment (Therapy, Session or GroupTherapy, no organization_id) -- the only
+        // kind a provider organisation's revenue share is taken from. Never an organisation's card charge, retainer
+        // settlement or payment-method check: there the organisation is the payer.
+        bool $personalPayment = false
     ): void {
+        $share = $personalPayment ? $this->organizationRevenueShare($transaction, $counsellor, $grossAmount, $feeAmount, (int) ($waiver['waived'] ?? 0)) : null;
+
         $earning = $transaction->earnings()->create([
             'counsellor_id' => $counsellor->id,
             'organization_invoice_line_id' => $organizationInvoiceLineId,
             'gross_amount' => $grossAmount,
             'fee_amount' => $feeAmount,
-            'net_amount' => $netAmount,
+            // gross = fee + organisation share + net, on every earning.
+            'net_amount' => $share['netAmount'] ?? $netAmount,
+            'organization_share_amount' => $share['amount'] ?? 0,
+            'revenue_share_organization_id' => $share ? $share['terms']->organizationCounsellor->organization_id : null,
             'platform_fee_waiver_id' => $waiver['waiverId'] ?? null,
             'waived_fee_amount' => $waiver['waived'] ?? 0,
             'currency' => $transaction->currency,
@@ -450,6 +465,69 @@ class GenerateCounsellorEarningsAction extends Action
         $earning->statusHistories()->create([
             'status' => CounsellorEarningStatusEnum::pending->value,
             'source' => CounsellorEarningStatusSourceEnum::generation->value,
+        ]);
+
+        if ($share) {
+            $this->recordOrganizationEarning($earning, $share);
+        }
+    }
+
+    // SCRUM-542 (P8-2): the provider organisation's revenue share of this personal-payment earning, or null when none
+    // is taken -- the feature is off, no terms apply (ResolveCounsellorRevenueShareTermsAction), or the share rounds to
+    // nothing. Computed only by ComputeOrganizationRevenueShareAction. Runs inside execute()'s locked transaction, so
+    // the earning and the organisation's row are written together or not at all.
+    private function organizationRevenueShare(Transaction $transaction, Counsellor $counsellor, int $grossAmount, int $feeAmount, int $waivedFeeAmount): ?array
+    {
+        if (! config('payments.organization_revenue_share.enabled') || $transaction->organization_id !== null) {
+            return null;
+        }
+
+        $terms = ResolveCounsellorRevenueShareTermsAction::new()->execute($counsellor, $transaction->created_at);
+
+        if (! $terms) {
+            return null;
+        }
+
+        // Out-of-range terms can't come through the negotiation (0..10000 is validated there); if one ever did, the
+        // counsellor keeps the earning whole rather than the successful payment's status being rolled back with it
+        // (the same reasoning as generateForOrgFinancedIndividual's catch).
+        try {
+            $split = ComputeOrganizationRevenueShareAction::new()->execute($grossAmount, $feeAmount, $waivedFeeAmount, $terms->revenue_share_bps);
+        } catch (InvalidArgumentException $exception) {
+            // Error, not warning: the organisation is owed this share and didn't get it -- reconcile it by hand.
+            Log::error('Cannot take an organisation revenue share -- recording the counsellor earning without one. Needs manual reconciliation.', [
+                'transaction_id' => $transaction->id,
+                'counsellor_id' => $counsellor->id,
+                'organization_counsellor_compensation_id' => $terms->id,
+                'exception' => $exception->getMessage(),
+            ]);
+
+            return null;
+        }
+
+        return $split['amount'] > 0 ? [...$split, 'terms' => $terms] : null;
+    }
+
+    // SCRUM-542 (P8-2): the organisation's own claim on the share, PENDING until a payout claims it (P8-5), with the
+    // terms row, the base and the basis points copied so the amount can always be explained. counsellor_earning_id is
+    // unique, so a second share for the same earning can never be written.
+    private function recordOrganizationEarning(CounsellorEarning $earning, array $share): void
+    {
+        $organizationEarning = $earning->organizationEarning()->create([
+            'organization_id' => $earning->revenue_share_organization_id,
+            'transaction_id' => $earning->transaction_id,
+            'counsellor_id' => $earning->counsellor_id,
+            'organization_counsellor_compensation_id' => $share['terms']->id,
+            'base_amount' => $share['baseAmount'],
+            'share_bps' => $share['terms']->revenue_share_bps,
+            'amount' => $share['amount'],
+            'currency' => $earning->currency,
+            'status' => OrganizationEarningStatusEnum::pending->value,
+        ]);
+
+        $organizationEarning->statusHistories()->create([
+            'status' => OrganizationEarningStatusEnum::pending->value,
+            'source' => OrganizationEarningStatusSourceEnum::generation->value,
         ]);
     }
 }

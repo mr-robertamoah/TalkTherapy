@@ -106,6 +106,12 @@ class PaymentHistoryRowResource extends JsonResource
             'commissionFree' => $earning->platform_fee_waiver_id !== null,
             // SCRUM-532: what the fee would have been, had it not been waived (0 when it was taken).
             'waivedFeeAmount' => (int) $earning->waived_fee_amount,
+            // SCRUM-542: the provider organisation's revenue share taken from this earning, and that organisation's
+            // name (only with a share, and only when the listing loaded it). Earning rows are the counsellor's own.
+            'organizationShareAmount' => (int) $earning->organization_share_amount,
+            'organizationName' => $earning->organization_share_amount > 0 && $earning->relationLoaded('revenueShareOrganization')
+                ? $earning->revenueShareOrganization?->name
+                : null,
             // SCRUM-532: an organisation paid -- a retainer invoice, or a charge made for the client -- never which one.
             'paidByOrganization' => $fromRetainer || ! is_null($earning->transaction?->organization_id),
             'currency' => $earning->currency,

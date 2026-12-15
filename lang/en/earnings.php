@@ -45,6 +45,9 @@ return [
         'gross' => 'Gross',
         'fee' => 'Platform fee',
         'fee_waived' => 'Fee waived',
+        // SCRUM-542: a provider organisation's revenue share of the earning, and which organisation took it.
+        'organisation_share' => 'Organisation share',
+        'organisation' => 'Shared with',
         'net' => 'Net',
         'reference' => 'Reference',
         'amount' => 'Amount',

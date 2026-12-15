@@ -1074,3 +1074,21 @@ Local and testing only; `DatabaseSeeder` calls it last. Every account is an adul
 To add them to an existing local database (after `migrate`, which adds `revenue_share_bps`):
 `docker compose exec -u www-data php php artisan db:seed --class=RevenueShareTermsDemoSeeder` -- it adds only what is
 missing; it does not re-open a proposal you answered. See `documentation/features/revenue-share-terms.md`.
+
+## Revenue share split at earning time (SCRUM-542, `OrganizationRevenueShareSplitDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Every account is an adult with a verified email and the password
+`password`. The earnings are made by the real `GenerateCounsellorEarningsAction` with the split switched on **for this
+seeder only**, so they are split whatever `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED` says. Figures assume the default 10%
+platform fee and no commission-free period running when it was seeded.
+
+| Username | Who |
+|---|---|
+| `revshare_split_demo_owner` | Owner of **"Revenue Share Split Demo Clinic"** (verified, provider). |
+| `revshare_split_demo_counsellor` | Dr. RevShareSplit Counsellor -- **ACTIVE** with the clinic on free terms with a **20%** share (in effect from a month before seeding). Three earnings, all from the client's own card: **GHS 150.00** for a therapy (fee 15.00, clinic 27.00, net 108.00, pending), **GHS 80.00** for a session (fee 8.00, clinic 14.40, net 57.60, pending) and **GHS 100.00** refunded (fee 10.00, clinic 18.00, net 72.00, **reversed**). Available balance GHS 165.60 (no payout destination). |
+| `revshare_split_demo_client` | RevShareSplit Client -- paid all three, from "Revenue Share Split Demo Therapy". |
+
+The clinic has three `organization_earnings` rows, all **PENDING** -- including the refunded payment's GHS 18.00, since
+reversing an organisation's share on a refund is P8-3 (not built yet). To add them to an existing local database (after
+`migrate`): `docker compose exec -u www-data php php artisan db:seed --class=OrganizationRevenueShareSplitDemoSeeder`
+(skipped once `revshare_split_demo_counsellor` exists). See `documentation/features/organization-revenue-share-split.md`.

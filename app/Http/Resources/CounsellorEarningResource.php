@@ -26,6 +26,12 @@ class CounsellorEarningResource extends JsonResource
             // have been. Never which period, nor its reason.
             'commissionFree' => $this->platform_fee_waiver_id !== null,
             'waivedFeeAmount' => (int) $this->waived_fee_amount,
+            // SCRUM-542 (P8-2): a provider organisation's revenue share taken from this earning (0: none) and the
+            // organisation's name, when loaded. gross = fee + organisation share + net.
+            'organizationShareAmount' => (int) $this->organization_share_amount,
+            'organizationName' => $this->organization_share_amount > 0 && $this->relationLoaded('revenueShareOrganization')
+                ? $this->revenueShareOrganization?->name
+                : null,
             'currency' => $this->currency,
             'shareBasis' => $this->share_basis,
             'sharePercentage' => $this->share_percentage,

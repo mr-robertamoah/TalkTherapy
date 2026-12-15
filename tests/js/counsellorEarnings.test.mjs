@@ -3,7 +3,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { columnCell, formChanged, hasDateFilters, historyQuery, KNOWN_COLUMNS, knownStatus, statusTone } from '../../resources/js/Support/counsellorEarnings.js'
+import { columnCell, formChanged, hasDateFilters, historyQuery, KNOWN_COLUMNS, knownStatus, OPTIONAL_COLUMNS, shownColumns, statusTone } from '../../resources/js/Support/counsellorEarnings.js'
 import { statusTone as paymentStatusTone } from '../../resources/js/Support/paymentHistory.js'
 
 const ROOT = new URL('../../', import.meta.url).pathname
@@ -17,7 +17,8 @@ function phpColumns(name) {
 }
 
 const EARNING = {
-    id: 1, kind: 'earning', amount: 9000, grossAmount: 10000, feeAmount: 0, waivedFeeAmount: 1000, commissionFree: true,
+    id: 1, kind: 'earning', amount: 7200, grossAmount: 10000, feeAmount: 0, waivedFeeAmount: 1000, commissionFree: true,
+    organizationShareAmount: 1800, organizationName: 'Accra Clinic',
     paidByOrganization: true, currency: 'GHS', status: 'REVERSED', subjectLabel: 'Therapy with Jane', createdAt: '2026-03-01T10:00:00Z',
 }
 
@@ -38,7 +39,7 @@ describe('counsellor earnings history fields', () => {
         assert.deepEqual(columnCell('gross', EARNING), { type: 'money', minor: 10000, currency: 'GHS' })
         assert.deepEqual(columnCell('fee', EARNING), { type: 'money', minor: 0, currency: 'GHS' })
         assert.deepEqual(columnCell('fee_waived', EARNING), { type: 'money', minor: 1000, currency: 'GHS' })
-        assert.deepEqual(columnCell('net', EARNING), { type: 'money', minor: 9000, currency: 'GHS' })
+        assert.deepEqual(columnCell('net', EARNING), { type: 'money', minor: 7200, currency: 'GHS' })
         assert.deepEqual(columnCell('paid_by', EARNING), { type: 'paid_by', value: 'organisation' })
         assert.deepEqual(columnCell('paid_by', { ...EARNING, paidByOrganization: false }), { type: 'paid_by', value: 'client' })
         assert.equal(columnCell('status', EARNING).value, 'REVERSED')
@@ -50,6 +51,22 @@ describe('counsellor earnings history fields', () => {
         assert.equal(columnCell('description', { ...EARNING, subjectLabel: null }).value, null)
         assert.deepEqual(columnCell('gross', { ...EARNING, grossAmount: null }), { type: 'none' })
         assert.deepEqual(columnCell('nonsense', EARNING), { type: 'none' })
+    })
+
+    it('shows an organisation\'s revenue share and who took it, only on an earning that has one (SCRUM-542)', () => {
+        assert.deepEqual(columnCell('organisation_share', EARNING), { type: 'money', minor: 1800, currency: 'GHS' })
+        assert.deepEqual(columnCell('organisation', EARNING), { type: 'text', value: 'Accra Clinic' })
+
+        const unshared = { ...EARNING, organizationShareAmount: 0, organizationName: null }
+        assert.deepEqual(columnCell('organisation_share', unshared), { type: 'none' })
+        assert.deepEqual(columnCell('organisation', { ...unshared, organizationName: 'Accra Clinic' }), { type: 'none' })
+
+        const columns = phpColumns('EARNING_COLUMNS')
+        for (const column of OPTIONAL_COLUMNS) assert.ok(columns.includes(column), column)
+        assert.deepEqual(shownColumns(columns, EARNING), columns)
+        assert.deepEqual(shownColumns(columns, unshared), columns.filter((column) => !OPTIONAL_COLUMNS.includes(column)))
+        // Every other field still shows, even when empty (a fee that wasn't waived reads "--").
+        assert.ok(shownColumns(columns, { ...unshared, commissionFree: false }).includes('fee_waived'))
     })
 
     it('shows a payout\'s reference, amount and how many earnings it claims', () => {
