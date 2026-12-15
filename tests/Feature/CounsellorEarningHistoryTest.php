@@ -382,12 +382,12 @@ test('the earnings CSV has exactly the fields the page shows, row for row', func
     expect($response->headers->get('Content-Type'))->toContain('text/csv');
     expect($page['columns'])->toBe(ExportCounsellorEarningHistoryAction::EARNING_COLUMNS);
     expect($csv[0])->toBe(array_map(fn ($column) => __("earnings.columns.{$column}"), $page['columns']));
-    expect($csv[0])->toBe(['Date', 'For', 'Paid by', 'Currency', 'Gross', 'Platform fee', 'Fee waived', 'Net', 'Status']);
+    expect($csv[0])->toBe(['Date', 'For', 'Paid by', 'Currency', 'Gross', 'Platform fee', 'Fee waived', 'Organisation share', 'Shared with', 'Net', 'Status']);
     expect(count($csv) - 1)->toBe(count($page['rows']['data']));
     expect(array_slice($csv, 1))->toBe([
-        ['2026-03-04', ceh_label($byOrganization), 'Organisation', 'USD', '100.00', '10.00', '', '90.00', 'Pending'],
-        ['2026-03-03', ceh_label($waived), 'Client', 'GHS', '123.45', '0.00', '12.34', '123.45', 'Pending'],
-        ['2026-03-02', ceh_label($reversed), 'Client', 'GHS', '100.00', '10.00', '', '90.00', 'Reversed'],
+        ['2026-03-04', ceh_label($byOrganization), 'Organisation', 'USD', '100.00', '10.00', '', '', '', '90.00', 'Pending'],
+        ['2026-03-03', ceh_label($waived), 'Client', 'GHS', '123.45', '0.00', '12.34', '', '', '123.45', 'Pending'],
+        ['2026-03-02', ceh_label($reversed), 'Client', 'GHS', '100.00', '10.00', '', '', '', '90.00', 'Reversed'],
     ]);
     foreach ($page['rows']['data'] as $index => $row) {
         expect($csv[$index + 1])->toBe(ExportCounsellorEarningHistoryAction::cells($row, 'earnings'));

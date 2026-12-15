@@ -114,6 +114,8 @@ class GetCounsellorEarningHistoryAction extends Action
                 // A retainer earning's subject is its invoice line's session (PaymentSubjectLabel) -- withTrashed so a
                 // session deleted after settlement still shows its date.
                 'organizationInvoiceLine.session' => fn ($query) => $query->withTrashed(),
+                // SCRUM-542: who took a revenue share of it (deleted since or not -- the relation is withTrashed).
+                'revenueShareOrganization:id,name',
                 // When it was reversed (ReconcileRefundedTransactionEarningsAction records it).
                 'statusHistories' => fn ($query) => $query
                     ->where('status', CounsellorEarningStatusEnum::reversed->value)

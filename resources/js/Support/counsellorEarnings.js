@@ -12,7 +12,11 @@ export const PAYOUT_STATUSES = ['PENDING', 'PROCESSING', 'SUCCEEDED', 'FAILED']
 
 // Every field a row can have -- the same names as ExportCounsellorEarningHistoryAction's EARNING_COLUMNS and
 // PAYOUT_COLUMNS (the test checks they match).
-export const KNOWN_COLUMNS = ['date', 'description', 'paid_by', 'currency', 'gross', 'fee', 'fee_waived', 'net', 'reference', 'amount', 'status', 'earnings']
+export const KNOWN_COLUMNS = ['date', 'description', 'paid_by', 'currency', 'gross', 'fee', 'fee_waived', 'organisation_share', 'organisation', 'net', 'reference', 'amount', 'status', 'earnings']
+
+// SCRUM-542: fields a row shows only when it has them -- a provider organisation's revenue share and who took it. Most
+// earnings have none; the CSV keeps the columns (empty) so every file has the same header.
+export const OPTIONAL_COLUMNS = ['organisation_share', 'organisation']
 
 export const KIND_EARNINGS = 'earnings'
 export const KIND_PAYOUTS = 'payouts'
@@ -50,6 +54,10 @@ export function columnCell(column, row, kind = KIND_EARNINGS) {
             return money(row?.feeAmount, row?.currency)
         case 'fee_waived':
             return row?.commissionFree ? money(row?.waivedFeeAmount ?? 0, row?.currency) : { type: 'none' }
+        case 'organisation_share':
+            return Number(row?.organizationShareAmount) > 0 ? money(row.organizationShareAmount, row?.currency) : { type: 'none' }
+        case 'organisation':
+            return Number(row?.organizationShareAmount) > 0 ? text(row?.organizationName) : { type: 'none' }
         case 'net':
         case 'amount':
             return money(row?.amount, row?.currency)
@@ -62,6 +70,11 @@ export function columnCell(column, row, kind = KIND_EARNINGS) {
         default:
             return { type: 'none' }
     }
+}
+
+// The fields to show for one row, in order: every column but an optional one the row doesn't have.
+export function shownColumns(columns, row, kind = KIND_EARNINGS) {
+    return columns.filter((column) => !OPTIONAL_COLUMNS.includes(column) || columnCell(column, row, kind).type !== 'none')
 }
 
 // The query for a visit (or the CSV link): the date filters that are set (filtersQuery -- this page has no status

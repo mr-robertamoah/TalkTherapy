@@ -34,7 +34,8 @@ class GetCounsellorPayoutOverviewAction extends Action
         // once added together). Every currency's own total is `pendingBalances`.
         $currency = $payoutAccount?->currency ?? $pending()->latest()->latest('id')->value('currency');
 
-        $pendingEarnings = $currency ? $pending()->whereNotBeingRefunded()->where('currency', $currency)->latest()->get() : new Collection;
+        // SCRUM-542: with the organisation that took a revenue share of each, for the "gross - fee - share = net" line.
+        $pendingEarnings = $currency ? $pending()->whereNotBeingRefunded()->where('currency', $currency)->with('revenueShareOrganization:id,name')->latest()->get() : new Collection;
 
         $availableAmount = (int) $pendingEarnings->sum('net_amount');
 

@@ -75,6 +75,12 @@ class Organization extends Model
         return $this->hasMany(OrganizationInvoice::class);
     }
 
+    // SCRUM-542 (P8-2): the organisation's revenue shares of its counsellors' personal earnings.
+    public function organizationEarnings(): HasMany
+    {
+        return $this->hasMany(OrganizationEarning::class);
+    }
+
     // TT-7.3b-followup/SCRUM-245: lets the admin billing-suspension list eager-load "what actually
     // needs retrying" per org in one query rather than an N+1 per-row lookup -- same ofMany()
     // mechanism as OrganizationMember::latestBillingConfig()/OrganizationCounsellor::latestCompensation(),

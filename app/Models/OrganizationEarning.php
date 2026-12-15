@@ -1,0 +1,63 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\OrganizationEarningStatusEnum;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+// SCRUM-542 (P8-2): a provider organisation's revenue share of one counsellor earning from a personal payment. Written
+// once, with that earning (GenerateCounsellorEarningsAction), and never recomputed: base_amount and share_bps are
+// copied so the amount can always be explained (amount = intdiv(base_amount * share_bps, 10000), clamped).
+class OrganizationEarning extends Model
+{
+    use HasFactory;
+
+    protected $fillable = [
+        'organization_id', 'counsellor_earning_id', 'transaction_id', 'counsellor_id',
+        'organization_counsellor_compensation_id', 'base_amount', 'share_bps', 'amount', 'currency', 'status',
+    ];
+
+    protected $casts = [
+        'base_amount' => 'integer',
+        'share_bps' => 'integer',
+        'amount' => 'integer',
+    ];
+
+    // withTrashed: a share taken before the organisation was deleted is still its own.
+    public function organization()
+    {
+        return $this->belongsTo(Organization::class)->withTrashed();
+    }
+
+    public function counsellorEarning()
+    {
+        return $this->belongsTo(CounsellorEarning::class);
+    }
+
+    public function transaction()
+    {
+        return $this->belongsTo(Transaction::class);
+    }
+
+    public function counsellor()
+    {
+        return $this->belongsTo(Counsellor::class);
+    }
+
+    // The exact terms row the share was taken under.
+    public function compensation()
+    {
+        return $this->belongsTo(OrganizationCounsellorCompensation::class, 'organization_counsellor_compensation_id');
+    }
+
+    public function statusHistories()
+    {
+        return $this->hasMany(OrganizationEarningStatusHistory::class);
+    }
+
+    public function isPending(): bool
+    {
+        return $this->status === OrganizationEarningStatusEnum::pending->value;
+    }
+}

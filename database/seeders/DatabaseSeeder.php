@@ -331,6 +331,10 @@ class DatabaseSeeder extends Seeder
         // SCRUM-541 (P8-1): "Revenue Share Demo Clinic" (revshare_demo_* accounts) -- a counsellor with an agreed 15%
         // share, one with a pending proposal carrying a 12.5% share, and a second clinic refused a share for the first.
         $this->call(RevenueShareTermsDemoSeeder::class);
+
+        // SCRUM-542 (P8-2): "Revenue Share Split Demo Clinic" (revshare_split_demo_* accounts) -- a counsellor whose
+        // clinic takes 20% of their personal-payment earnings: two paid payments and a refunded one, split.
+        $this->call(OrganizationRevenueShareSplitDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:

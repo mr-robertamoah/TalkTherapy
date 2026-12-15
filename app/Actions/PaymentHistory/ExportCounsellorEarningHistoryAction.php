@@ -16,16 +16,20 @@ use Illuminate\Support\Carbon;
 // its columns from columns() below, so the two can't drift apart. Amounts are major units ("90.00") with their own
 // currency column, so a spreadsheet can add them up; the page shows them as "GHS 90.00".
 //
-// Every text cell is guarded against spreadsheet formula injection by App\Support\Csv (shared with the organisation
-// exports, SCRUM-533). Nothing here is free text anyone typed: labels are built from system data only.
+// Every text cell is guarded against spreadsheet formula injection by App\Support\Csv::cell (shared with the organisation
+// exports, SCRUM-533). Labels are built from system data only, but one cell is text a person typed: the organisation
+// name (`organisation`, SCRUM-542), entered by an organisation admin. It goes through Csv::cell like every text cell and
+// must never be added to NUMERIC_COLUMNS, which skip the guard.
 class ExportCounsellorEarningHistoryAction extends Action
 {
-    public const EARNING_COLUMNS = ['date', 'description', 'paid_by', 'currency', 'gross', 'fee', 'fee_waived', 'net', 'status'];
+    // SCRUM-542: `organisation_share` and `organisation` -- a provider organisation's revenue share of the earning and who
+    // took it; empty when none was taken (the page leaves them out then).
+    public const EARNING_COLUMNS = ['date', 'description', 'paid_by', 'currency', 'gross', 'fee', 'fee_waived', 'organisation_share', 'organisation', 'net', 'status'];
 
     public const PAYOUT_COLUMNS = ['date', 'reference', 'currency', 'amount', 'status', 'earnings'];
 
     // Built here from integers or a date only -- never text a person typed -- so left as they are (S3: numbers stay numbers).
-    private const NUMERIC_COLUMNS = ['date', 'gross', 'fee', 'fee_waived', 'net', 'amount', 'earnings'];
+    private const NUMERIC_COLUMNS = ['date', 'gross', 'fee', 'fee_waived', 'organisation_share', 'net', 'amount', 'earnings'];
 
     // A UTF-8 byte order mark, written first so spreadsheet programs read the file as UTF-8 (names with accents).
 
@@ -95,6 +99,8 @@ class ExportCounsellorEarningHistoryAction extends Action
             'gross' => self::money($row['grossAmount'] ?? null),
             'fee' => self::money($row['feeAmount'] ?? null),
             'fee_waived' => ($row['commissionFree'] ?? false) ? self::money($row['waivedFeeAmount'] ?? 0) : '',
+            'organisation_share' => self::hasOrganisationShare($row) ? self::money($row['organizationShareAmount']) : '',
+            'organisation' => self::hasOrganisationShare($row) ? (string) ($row['organizationName'] ?? '') : '',
             'net' => self::money($row['amount']),
             'amount' => self::money($row['amount']),
             'reference' => (string) ($row['reference'] ?? ''),
@@ -112,6 +118,11 @@ class ExportCounsellorEarningHistoryAction extends Action
     public static function safe(string $value): string
     {
         return Csv::cell($value);
+    }
+
+    private static function hasOrganisationShare(array $row): bool
+    {
+        return ($row['organizationShareAmount'] ?? 0) > 0;
     }
 
     private static function money(?int $minor): string

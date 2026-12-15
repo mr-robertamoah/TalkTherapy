@@ -218,6 +218,10 @@ return [
             'no_destination' => 'No payout destination set up yet.',
             'available' => 'Available Balance',
             'earning' => 'gross :gross − fee :fee',
+            // SCRUM-542: a provider organisation's revenue share taken from the earning, after the fee.
+            'organisation_share' => '− :organisation share :amount',
+            // When the organisation's name isn't available.
+            'organisation_fallback' => 'organisation',
             'commission_free' => 'Commission-free',
             'requesting' => 'requesting payout',
             'retry' => 'try payout again',
