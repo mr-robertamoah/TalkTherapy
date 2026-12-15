@@ -1056,3 +1056,21 @@ Every seeded therapy and group is named "Earnings History Demo -- private ... na
 earnings page or in its CSV. To add them to an existing local database, run
 `docker compose exec -u www-data php php artisan db:seed --class=CounsellorEarningHistoryDemoSeeder` (skipped once
 `earnings_history_demo_counsellor` exists). See `documentation/features/counsellor-earnings-history.md`.
+
+## Revenue-share terms (SCRUM-541, `RevenueShareTermsDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Every account is an adult with a verified email and the password
+`password`.
+
+| Username | Who |
+|---|---|
+| `revshare_demo_owner` | Owner of **"Revenue Share Demo Clinic"** (verified, provider). Its terms dialog offers the share field. |
+| `revshare_demo_agreed_counsellor` | Dr. RevShare Agreed -- **ACTIVE** with the clinic on free terms with a **15%** share ("Organization's share: 15%" on My Organizations). Also **ACTIVE** with the second clinic below, on free terms with no share. |
+| `revshare_demo_pending_counsellor` | Dr. RevShare Pending -- affiliated, **PENDING**, with the clinic's proposal waiting on them: GHS 5000 fixed plus a **12.5%** share. Accept, reject or counter it from My Organizations. |
+| `revshare_demo_new_counsellor` | Dr. RevShare New -- affiliated, **PENDING**, no terms and no negotiation: "set terms" with a share on their row. |
+| `revshare_demo_other_owner` | Owner of **"Revenue Share Demo Second Clinic"** (verified, provider). Proposing a share for Dr. RevShare Agreed is refused ("A revenue share can't be agreed for this counsellor right now." -- they already share with the first clinic); terms without a share go through. |
+| `revshare_demo_unverified_owner` | Owner of **"Revenue Share Demo Unverified Clinic"** (provider, **not verified**) -- no share field anywhere (it can't take a share). |
+
+To add them to an existing local database (after `migrate`, which adds `revenue_share_bps`):
+`docker compose exec -u www-data php php artisan db:seed --class=RevenueShareTermsDemoSeeder` -- it adds only what is
+missing; it does not re-open a proposal you answered. See `documentation/features/revenue-share-terms.md`.

@@ -1,6 +1,8 @@
 <script setup>
 import { ref } from 'vue';
 import PageSection from '@/Components/PageSection.vue';
+import { revenueSharePercent } from '@/Support/organizationStatus';
+import { t } from '@/Support/i18n';
 
 const props = defineProps({
     initialAffiliations: {
@@ -79,7 +81,11 @@ defineExpose({ reload })
                     <tr v-for="affiliation in affiliations" :key="affiliation.id" class="border-t border-gray-100">
                         <td class="py-3 pr-4">{{ affiliation.organization?.deleted ? 'Deleted organization' : affiliation.organization?.name }}</td>
                         <td class="py-3 pr-4">{{ statusLabel(affiliation) }}</td>
-                        <td class="py-3 pr-4">{{ compensationSummary(affiliation) }}</td>
+                        <td class="py-3 pr-4">
+                            <div>{{ compensationSummary(affiliation) }}</div>
+                            <!-- SCRUM-541 (P8-1): the agreed share of your personal earnings, from the latest accepted terms. -->
+                            <div v-if="revenueSharePercent(affiliation.compensation?.revenueShareBps)" class="mt-1 text-xs font-medium text-gray-900">{{ t('organizations.revenue_share.summary', { percentage: revenueSharePercent(affiliation.compensation.revenueShareBps) }) }}</div>
+                        </td>
                     </tr>
                 </tbody>
             </table>

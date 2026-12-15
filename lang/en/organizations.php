@@ -146,6 +146,39 @@ return [
         'cancel' => 'cancel',
         'sent' => 'Counter-offer sent.',
         'failed' => 'Could not send the terms.',
+        // SCRUM-541: a negotiation's proposed terms, one line (CompensationTermsSummary.vue).
+        'summary' => [
+            'proposed' => 'Proposed: :terms',
+            'fixed' => ':currency :amount',
+            'unknown' => '--',
+        ],
+    ],
+    // SCRUM-541 (P8-1): a share of the counsellor's personal earnings (what clients pay them directly) that a verified
+    // provider organization takes, agreed in the same negotiation as the terms above. Stored in basis points, shown as %.
+    'revenue_share' => [
+        'label' => 'Organization\'s share of the counsellor\'s personal earnings (%, optional)',
+        'hint' => 'What the organization keeps from payments clients make to the counsellor directly -- not from sessions the organization pays for. Leave it empty for no share. A counsellor shares with one organization at a time.',
+        'invalid' => 'Enter a percentage from 0 to 100, with at most two decimals.',
+        'summary' => 'Organization\'s share: :percentage%',
+        // Accepting terms that carry a share is confirmed first, the share stated.
+        'confirm_title' => 'Accept these terms?',
+        // Worded for whoever is accepting: the counsellor, or an admin of the organisation (a counsellor's counter-offer).
+        'confirm_message' => 'These terms give the organization :percentage% of your personal earnings (what clients pay you directly) for as long as they stand.',
+        'confirm_message_organization' => 'These terms give your organization :percentage% of the counsellor\'s personal earnings (what clients pay them directly) for as long as they stand.',
+        // Server-worded: why a share was refused (propose, counter-offer or accept).
+        'errors' => [
+            'out_of_range' => 'The organization\'s share must be between 0% and 100%.',
+            'not_allowed' => 'Only a verified organization that works with counsellors can agree a share of a counsellor\'s personal earnings.',
+            // One message for both "already shares with another organization" and "another organization's share is
+            // being negotiated" -- never reveal another organization's deal (security review).
+            'unavailable' => 'A revenue share can\'t be agreed for this counsellor right now.',
+            'not_whole_number' => 'The organization\'s share must be a whole number of basis points.',
+        ],
+        // Server-worded: the line the compensation emails add when the terms carry a share.
+        'mail' => [
+            'proposed' => 'The organization\'s share of the counsellor\'s personal earnings: :percentage%.',
+            'accepted' => 'The organization\'s agreed share of the counsellor\'s personal earnings: :percentage%.',
+        ],
     ],
     // SCRUM-520: the reconciliation page -- statuses as words, each with one line on what it means.
     'back_to_dashboard' => 'back to dashboard',

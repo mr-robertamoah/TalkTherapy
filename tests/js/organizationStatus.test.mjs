@@ -3,7 +3,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { affiliationState, billingMode, compensationPayload, hasReconciliationFilters, INVOICE_STATUS_CODES, invoiceStatus, membershipState, PAYOUT_STATUS_CODES, payoutStatus, reconciliationFiltersQuery, TRANSACTION_STATUS_CODES, transactionStatus } from '../../resources/js/Support/organizationStatus.js'
+import { affiliationState, billingMode, compensationPayload, hasReconciliationFilters, INVOICE_STATUS_CODES, invoiceStatus, membershipState, compensationTermsSummary, PAYOUT_STATUS_CODES, payoutStatus, reconciliationFiltersQuery, revenueShareBps, revenueSharePercent, TRANSACTION_STATUS_CODES, transactionStatus } from '../../resources/js/Support/organizationStatus.js'
 
 describe('affiliationState', () => {
     it('a pending affiliation with no negotiation: terms can be set, and it can be ended', () => {
@@ -44,6 +44,62 @@ describe('membershipState', () => {
     })
 })
 
+// SCRUM-541 (P8-1): the organisation's share of the counsellor's personal earnings -- typed as %, sent as basis points.
+describe('revenueShareBps', () => {
+    it('nothing typed is no share', () => {
+        assert.equal(revenueShareBps(''), null)
+        assert.equal(revenueShareBps('  '), null)
+        assert.equal(revenueShareBps(null), null)
+        assert.equal(revenueShareBps(undefined), null)
+    })
+
+    it('a percentage with up to two decimals becomes basis points', () => {
+        assert.equal(revenueShareBps('15'), 1500)
+        assert.equal(revenueShareBps(15), 1500)
+        assert.equal(revenueShareBps('12.5'), 1250)
+        assert.equal(revenueShareBps('0.25'), 25)
+        assert.equal(revenueShareBps('33.33'), 3333)
+        assert.equal(revenueShareBps('0'), 0)
+        assert.equal(revenueShareBps('100'), 10000)
+        assert.equal(revenueShareBps('.5'), 50)
+        assert.equal(revenueShareBps('0.05'), 5)
+    })
+
+    it('anything else is unreadable: over 100, negative, three decimals, not a number', () => {
+        for (const bad of ['100.01', '101', '-5', '12.345', 'abc', '1e2', '15%', '.', '5.', '.123', '1000']) {
+            assert.ok(Number.isNaN(revenueShareBps(bad)), bad)
+        }
+    })
+})
+
+describe('compensationTermsSummary', () => {
+    it('each type as a code with its values, and the share as a percentage', () => {
+        assert.deepEqual(compensationTermsSummary({ type: 'FIXED', amount: 5000, currency: 'GHS', revenueShareBps: 1250 }), { code: 'fixed', amount: 5000, currency: 'GHS', percentage: null, share: '12.5' })
+        assert.deepEqual(compensationTermsSummary({ type: 'FREE', revenueShareBps: null }), { code: 'free', amount: null, currency: null, percentage: null, share: null })
+        assert.equal(compensationTermsSummary({ type: 'PERCENTAGE', percentage: 40, basis: 'COUNSELLOR_RATE' }).code, 'percentage_of_counsellor_rate')
+        assert.equal(compensationTermsSummary({ type: 'PERCENTAGE', percentage: 40, basis: 'NEGOTIATED_RATE' }).code, 'percentage_of_negotiated_rate')
+    })
+
+    it('missing or unexpected terms are unknown, with no share', () => {
+        assert.deepEqual(compensationTermsSummary(null), { code: 'unknown', amount: null, currency: null, percentage: null, share: null })
+        assert.equal(compensationTermsSummary({ type: 'SOMETHING' }).code, 'unknown')
+    })
+})
+
+describe('revenueSharePercent', () => {
+    it('basis points as the percentage people see, no trailing zeros', () => {
+        assert.equal(revenueSharePercent(1500), '15')
+        assert.equal(revenueSharePercent(1250), '12.5')
+        assert.equal(revenueSharePercent(25), '0.25')
+        assert.equal(revenueSharePercent(10000), '100')
+    })
+
+    it('no share is null', () => {
+        assert.equal(revenueSharePercent(null), null)
+        assert.equal(revenueSharePercent(undefined), null)
+    })
+})
+
 describe('compensationPayload', () => {
     const base = { amount: '1500', currency: 'USD', percentage: '40', basis: 'COUNSELLOR_RATE', negotiatedRateAmount: '9000', expiryDays: '' }
 
@@ -57,6 +113,14 @@ describe('compensationPayload', () => {
 
     it('a percentage of a negotiated rate carries the rate', () => {
         assert.deepEqual(compensationPayload({ ...base, type: 'PERCENTAGE', basis: 'NEGOTIATED_RATE' }), { type: 'PERCENTAGE', percentage: '40', basis: 'NEGOTIATED_RATE', negotiatedRateAmount: '9000' })
+    })
+
+    it('a typed revenue share is sent in basis points, with any type; none typed sends none', () => {
+        assert.deepEqual(compensationPayload({ ...base, type: 'FREE', revenueSharePercent: '15.5' }), { type: 'FREE', revenueShareBps: 1550 })
+        assert.deepEqual(compensationPayload({ ...base, type: 'FIXED', revenueSharePercent: '0' }), { type: 'FIXED', amount: '1500', currency: 'USD', revenueShareBps: 0 })
+        assert.deepEqual(compensationPayload({ ...base, type: 'FREE', revenueSharePercent: '' }), { type: 'FREE' })
+        // Out of range is never sent -- CompensationCounterOfferModal's send() is what refuses it, with a message.
+        assert.deepEqual(compensationPayload({ ...base, type: 'FREE', revenueSharePercent: '150' }), { type: 'FREE' })
     })
 
     it('free: the type alone, plus an expiry when given', () => {

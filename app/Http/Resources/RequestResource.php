@@ -8,6 +8,7 @@ use App\Actions\User\AnonymiseClosedAccountAction;
 use App\Enums\ConstantsEnum;
 use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
+use App\Http\Resources\Concerns\PresentsCompensationProposal;
 use App\Models\CounsellorRecognition;
 use App\Models\Discussion;
 use App\Models\GroupTherapy;
@@ -25,6 +26,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class RequestResource extends JsonResource
 {
+    use PresentsCompensationProposal;
+
     // TT-7.11d1/SCRUM-473: who a request the platform itself sends is shown as coming from.
     public const PLATFORM_SENDER = 'TalkTherapy';
 
@@ -93,6 +96,10 @@ class RequestResource extends JsonResource
                     && ! $this->resource->isOwnRequestOf($viewer),
                 fn () => NarrowUserProjection::of($this->resource->respondedBy),
             ),
+            // SCRUM-541 (P8-1): a compensation-change negotiation in the organisation's request queue -- its proposed
+            // terms (whitelisted, PresentsCompensationProposal) and whether a counter-offer may carry a revenue share.
+            'proposedTerms' => $this->when($this->isCompensationProposal(), fn () => $this->proposedCompensationTerms()),
+            'revenueShareAllowed' => $this->when($this->isCompensationProposal(), fn () => $this->revenueShareAllowed()),
             // SCRUM-208 (TT-2.5c): only meaningful for a session-schedule proposal -- every other
             // type in this resource has no proposal terms/round/stale-state to show.
             // Explicitly whitelisted, not a raw spread of `data` -- mirrors

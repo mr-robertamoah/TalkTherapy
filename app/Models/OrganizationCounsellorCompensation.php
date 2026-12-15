@@ -20,6 +20,8 @@ class OrganizationCounsellorCompensation extends Model
         'percentage',
         'basis',
         'negotiated_rate_amount',
+        // SCRUM-541 (P8-1): the organisation's share of the counsellor's personal earnings, in basis points (null = none).
+        'revenue_share_bps',
         'effective_from',
     ];
 
@@ -27,6 +29,7 @@ class OrganizationCounsellorCompensation extends Model
         'amount' => 'integer',
         'percentage' => 'integer',
         'negotiated_rate_amount' => 'integer',
+        'revenue_share_bps' => 'integer',
         'effective_from' => 'datetime',
     ];
 

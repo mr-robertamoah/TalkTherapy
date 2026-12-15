@@ -23,6 +23,12 @@ class EnsureOrganizationCounsellorCompensationDataIsValidAction extends Action
             throw new OrganizationException('The expiry period must be between 1 and 30 days.', 422);
         }
 
+        // SCRUM-541 (P8-1): orthogonal to the compensation type too -- a share of the counsellor's personal earnings,
+        // in basis points (0..10000 = 0%..100%), allowed alongside any type.
+        if (! is_null($dto->revenueShareBps) && ($dto->revenueShareBps < 0 || $dto->revenueShareBps > 10000)) {
+            throw new OrganizationException(__('organizations.revenue_share.errors.out_of_range'), 422);
+        }
+
         if ($dto->type === OrganizationCounsellorCompensationTypeEnum::fixed->value) {
             if (is_null($dto->amount) || is_null($dto->currency)) {
                 throw new OrganizationException('A fixed compensation amount requires both an amount and a currency.', 422);

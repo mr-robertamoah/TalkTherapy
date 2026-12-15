@@ -327,6 +327,10 @@ class DatabaseSeeder extends Seeder
         // SCRUM-532: earnings_history_demo_counsellor's full earnings and payouts history -- every status, pending in
         // GHS and USD, a payout of each state with its earnings (/counsellor/{id}/earnings).
         $this->call(CounsellorEarningHistoryDemoSeeder::class);
+
+        // SCRUM-541 (P8-1): "Revenue Share Demo Clinic" (revshare_demo_* accounts) -- a counsellor with an agreed 15%
+        // share, one with a pending proposal carrying a 12.5% share, and a second clinic refused a share for the first.
+        $this->call(RevenueShareTermsDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:

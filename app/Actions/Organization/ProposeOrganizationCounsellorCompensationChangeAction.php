@@ -34,6 +34,8 @@ class ProposeOrganizationCounsellorCompensationChangeAction extends Action
                     'percentage' => $dto->percentage,
                     'basis' => $dto->basis,
                     'negotiatedRateAmount' => $dto->negotiatedRateAmount,
+                    // SCRUM-541 (P8-1): null = no revenue share.
+                    'revenueShareBps' => $dto->revenueShareBps,
                     // SCRUM-147: the accept step attributes the resulting compensation row's
                     // set_by_id to whoever actually proposed these terms, not whoever clicks
                     // accept -- record it here since `from` is the Organization, not a User.

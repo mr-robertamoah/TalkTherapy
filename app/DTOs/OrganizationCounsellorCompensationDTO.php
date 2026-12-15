@@ -30,6 +30,10 @@ class OrganizationCounsellorCompensationDTO extends BaseDTO
     // percentage compensation's "percentage of what" other than the counsellor's own listed rate.
     public ?int $negotiatedRateAmount = null;
 
+    // SCRUM-541 (P8-1): optional -- the share of the counsellor's personal earnings the organisation takes, in basis
+    // points (0..10000). Null = no share; 0 is normalised to null by OrganizationCounsellorCompensationService.
+    public ?int $revenueShareBps = null;
+
     // SCRUM-146 (TT-6.4c): optional override of config('organization.compensation_negotiation_default_expiry_days').
     public ?int $expiryDays = null;
 }

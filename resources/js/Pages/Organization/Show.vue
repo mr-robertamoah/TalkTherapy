@@ -103,6 +103,7 @@ function onChildAlert(alert) {
                 <CounsellorsSection
                     :organization-id="organization.id"
                     :initial-counsellors="counsellors"
+                    :can-take-revenue-share="!!organization.canTakeRevenueShare"
                     @alert="onChildAlert"
                     @invited="() => $refs.requestQueueSection?.reload()"
                     @proposed="() => $refs.requestQueueSection?.reload()"

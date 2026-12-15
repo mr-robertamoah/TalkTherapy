@@ -16,7 +16,7 @@ import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import CompensationCounterOfferModal from '@/Components/CompensationCounterOfferModal.vue';
 import useConfirm from '@/Composables/useConfirm';
 import useFormat from '@/Composables/useFormat';
-import { affiliationState } from '@/Support/organizationStatus';
+import { affiliationState, revenueSharePercent } from '@/Support/organizationStatus';
 import { t } from '@/Support/i18n';
 
 const props = defineProps({
@@ -27,6 +27,11 @@ const props = defineProps({
     initialCounsellors: {
         type: Object,
         required: true,
+    },
+    // SCRUM-541 (P8-1): a verified provider may propose a share of the counsellor's personal earnings.
+    canTakeRevenueShare: {
+        type: Boolean,
+        default: false,
     },
 })
 
@@ -178,7 +183,10 @@ function askEnd(affiliation) {
                     <div v-if="affiliationState(affiliation).negotiation" class="mt-1 text-xs text-amber-800">{{ negotiationLabel(affiliation) }}</div>
                     <div v-if="affiliation.endedAt" class="mt-1 text-xs text-gray-500">{{ t('organizations.counsellors.ended_on', { date: formatDate(affiliation.endedAt) }) }}</div>
                 </AdminCell>
-                <AdminCell :label="t('organizations.counsellors.column_compensation')">{{ compensationSummary(affiliation) }}</AdminCell>
+                <AdminCell :label="t('organizations.counsellors.column_compensation')">
+                    <div>{{ compensationSummary(affiliation) }}</div>
+                    <div v-if="revenueSharePercent(affiliation.compensation?.revenueShareBps)" class="mt-1 text-xs text-gray-600">{{ t('organizations.revenue_share.summary', { percentage: revenueSharePercent(affiliation.compensation.revenueShareBps) }) }}</div>
+                </AdminCell>
                 <AdminCell actions>
                     <SecondaryButton
                         v-if="affiliationState(affiliation).canSetTerms"
@@ -222,6 +230,7 @@ function askEnd(affiliation) {
     <CompensationCounterOfferModal
         :affiliation="termsFor"
         :counsellor-name="termsFor ? nameOf(termsFor) : ''"
+        :allow-revenue-share="canTakeRevenueShare"
         @close="() => termsFor = null"
         @sent="termsSent"
         @alert="(alert) => alert.type === 'failed' && emit('alert', alert)"

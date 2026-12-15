@@ -7,6 +7,7 @@ use App\Enums\OrganizationCounsellorCompensationTypeEnum;
 use App\Models\Counsellor;
 use App\Models\Organization;
 use App\Support\NotificationEntry;
+use App\Support\RevenueShare;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -46,6 +47,10 @@ class OrganizationCounsellorCompensationChangeProposedNotification extends Notif
             ->greeting("Hello {$this->notifiableName($notifiable)}!")
             ->line("New compensation terms have been proposed for your affiliation with {$this->organization->name}.")
             ->line($this->describeTerms())
+            // SCRUM-541 (P8-1): the organisation's share of the counsellor's personal earnings, when the terms carry one.
+            ->lineIf(! empty($this->terms['revenueShareBps']), __('organizations.revenue_share.mail.proposed', [
+                'percentage' => RevenueShare::percent((int) ($this->terms['revenueShareBps'] ?? 0)),
+            ]))
             ->line('Your current terms, if any, remain unchanged until you respond.')
             ->action('Go Home', url(''))
             ->line("Thank you for choosing to 'TalkTherapy'.");

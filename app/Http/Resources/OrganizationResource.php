@@ -27,6 +27,8 @@ class OrganizationResource extends JsonResource
             'isConsumer' => $this->is_consumer,
             'selfApplyEnabled' => $this->self_apply_enabled,
             'isVerified' => $this->isVerified(),
+            // SCRUM-541 (P8-1): whether it may agree a share of a counsellor's personal earnings (verified provider).
+            'canTakeRevenueShare' => $this->canTakeRevenueShare(),
             // TT-7.3b-f2/SCRUM-238: exposed here (not a separate resource) since it's a
             // first-class fact about the org, same as isVerified above -- read by the org-admin
             // dashboard AND the reconciliation view (TT-7.3b-j). billingSuspensionReason is an

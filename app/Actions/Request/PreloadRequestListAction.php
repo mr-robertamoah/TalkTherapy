@@ -7,6 +7,7 @@ use App\Actions\GroupTherapy\PreloadGroupTherapyListAction;
 use App\Enums\RequestTypeEnum;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
+use App\Models\OrganizationCounsellor;
 use App\Models\Request;
 use App\Models\Therapy;
 use App\Models\User;
@@ -36,6 +37,8 @@ class PreloadRequestListAction extends Action
             Counsellor::class => ['user', 'avatarFile'],
             // SCRUM-499: and its client (RequestResource's masking reads `addedby` on every therapy row).
             Therapy::class => ['addedby', 'counsellor.user', 'counsellor.avatarFile'],
+            // SCRUM-541: a compensation negotiation's organisation (RequestResource's revenueShareAllowed).
+            OrganizationCounsellor::class => ['organization'],
         ]);
         $rows->load(['from' => $withCounsellor, 'to' => $withCounsellor, 'for' => $withCounsellor]);
         $therapies = new Collection($rows->pluck('for')->filter(fn ($for) => $for instanceof Therapy)->unique(fn (Therapy $therapy) => spl_object_id($therapy))->values()->all());

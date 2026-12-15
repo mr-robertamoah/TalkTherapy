@@ -6,6 +6,7 @@ use App\Contracts\ShownInNotificationCenter;
 use App\Enums\OrganizationCounsellorCompensationTypeEnum;
 use App\Models\Request;
 use App\Support\NotificationEntry;
+use App\Support\RevenueShare;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -46,6 +47,10 @@ class OrganizationCounsellorCompensationChangeAcceptedNotification extends Notif
             ->greeting("Hello {$notifiable->name}!")
             ->line("Your proposed compensation terms for the affiliation with {$organization->name} have been accepted.")
             ->line($this->describeTerms())
+            // SCRUM-541 (P8-1): the organisation's agreed share of the counsellor's personal earnings, if any.
+            ->lineIf(! empty($this->request->data['revenueShareBps']), __('organizations.revenue_share.mail.accepted', [
+                'percentage' => RevenueShare::percent((int) ($this->request->data['revenueShareBps'] ?? 0)),
+            ]))
             ->action('Go Home', url(''))
             ->line("Thank you for choosing to 'TalkTherapy'.");
     }
