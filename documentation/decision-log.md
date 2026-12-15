@@ -18770,3 +18770,80 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   in the feature doc and the production checklist. Left for P8-3/P8-5/P8-6 (coordinator's tickets): payout claim
   filters for reversed or being-refunded shares, the client-anonymity rules for organisation-facing views, and the
   manual-review notification wording.
+
+## SCRUM-543 (P8-3) -- refunds reverse organisation earnings (2026-12-15)
+- **Where.** Inside `ReconcileRefundedTransactionEarningsAction`'s existing `DB::transaction`, after its counsellor-earnings
+  loop (a private `reconcileOrganizationEarnings()`), so every successful refund -- client-paid or org-financed, through
+  `RecordRefundStatusAction` -- reconciles both in one lock, rolling back together. Lock order, documented on the action:
+  refund row -> `counsellor_earnings` -> `organization_earnings` (FOR UPDATE, ordered by id). P8-5 must keep counsellor
+  earnings before organisation earnings if it ever locks both.
+- **Rules (proposal section 7).** PENDING -> REVERSED with a `REFUND_RECONCILIATION` history row (`actor_id` null).
+  PROCESSING/PAID_OUT are never changed: flagged by a history row with the status unchanged, written once (the same
+  "a `REFUND_RECONCILIATION` row exists" check as the counsellor flag), so a replay writes nothing and notifies no one.
+  REVERSED is final.
+- **History messages don't name the transaction reference** (deviation from the counsellor rows, which do): an
+  organisation-facing page may show these rows later, and SCRUM-546's rules keep the reference away from organisations.
+  The row keeps `transaction_id` for staff. "Reversed -- the payment was refunded." / "Flagged for manual review -- the
+  payment was refunded after a payout claim."
+- **Return value unchanged.** The action still returns whether a *counsellor* earning needs review -- that is what
+  `ReconcileOrgFinancedRefundAction` tells a financing organisation. Organisation shares only exist on personal payments
+  (no financing organisation), and their own review is notified by this action.
+- **Who is told, once, about a flagged share.**
+  - The organisation's owners and admins (`$organization->admins`, which holds both roles -- the same relation
+    `ReconcileOrgFinancedRefundAction` uses), via the new `OrganizationShareRefundedAfterPayoutNotification`
+    (database always, mail when the admin's email is verified -- like `OrganizationFinancedTransactionRefundedNotification`;
+    queued, `afterCommit()`). One notification per organisation, listing only its own shares, so in a group payment
+    another clinic's admins learn nothing (tested). A soft-deleted clinic's admins are still told (money was paid to it).
+    No admins: a warning is logged.
+  - The 2 random platform admins, via the existing `RefundedEarningNeedsManualReviewNotification`, now with a
+    `$shares` list: one email per refund covering flagged counsellor earnings and flagged shares together, rather than
+    a second admin notification.
+- **What the organisation is told** (SCRUM-546 constraints): that a payment from a client of one of its counsellors was
+  refunded after its share was paid out or claimed by a payout; each share's amount, status and the counsellor's display
+  name. Never the client or payer, a therapy/session name, the refund reason or the transaction reference (tested
+  across mail, saved data and the notification-center entry). Always sent (not switchable): it's a staff alert about
+  money, like its financed-refund sibling -- added to `NotificationChoicesTest`'s always-sent list and worded for the
+  notification center (link: My Organisations).
+- **Manual-review email names the organisation's share (from the P8-2 review).** A flagged counsellor earning with a
+  share now has a line "GHS 18.00 of this payment was the revenue share of the organisation X, not part of this earning
+  -- that share is {reversed | paid out to the organisation | in an organisation payout in progress}", snapshotted
+  after the shares are reconciled in the same call. Same privacy rules as before. `toArray()` gained
+  `organizationEarningIds` (the mail-only notification's array is never stored; one existing test's exact-array
+  assertion was updated).
+- **Holds (from the P8-2 security/devops reviews).** `OrganizationEarning::whereBeingRefunded()` /
+  `whereNotBeingRefunded()` mirror the counsellor scopes (a refund PENDING/PROCESSING/SUCCESS, via
+  `RefundStatusEnum::activeValues()`). Nothing claims organisation earnings yet, so nothing uses them: **P8-5's payout
+  claim must select through `whereNotBeingRefunded()` and leave out any share whose counsellor earning is REVERSED**,
+  and its failed-payout path must reverse a share whose payment was refunded while the payout held it (the counsellor
+  side's "Bug B"), never return it to PENDING. The manual-review email does not promise that automatic reversal for an
+  organisation payout (it only says so for counsellor payouts) until P8-5 builds it.
+- **Failed counsellor payouts need nothing new.** `RecordCounsellorPayoutStatusAction` reverses a refunded counsellor
+  earning when its payout fails; the organisation's share of that earning was already handled by the refund itself,
+  because organisation payouts are separate from counsellor payouts. So a refund that lands while the counsellor
+  earning is PROCESSING reverses the PENDING share at once and flags only the counsellor earning -- tested. Shares
+  aren't in any payout yet.
+- **Production flag.** The checklist now says `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED` stays off until this ships
+  **and** P8-5's payout filter exists, with a query to find any share left PENDING by a refund that succeeded before
+  this deploy.
+- **Seed data.** `OrganizationRevenueShareSplitDemoSeeder` already ran its refund through the action, so its refunded
+  payment's share is now REVERSED with no code change (comments, its test and the docs updated). No seeded flagged
+  share: nothing can mark a share PROCESSING/PAID_OUT until P8-5, so that path is covered by tests only.
+- **Review round (2026-12-15), applied:**
+  - The platform admins' email no longer always says the organisation was told. `notifyOrganization()` reports whether
+    anyone was told, the organisations are notified first, and each flagged share's line in the admins' email says
+    either "the organisation's admins have been told" or "the organisation has no admins to tell -- recover it
+    directly" (a warning is logged too).
+  - A flagged counsellor earning's share line carries "(organisation earning #N)" when that share is also listed as
+    flagged, so the two lines can be matched.
+  - The counsellor earnings are locked `orderBy('id')` too, so both locks take rows in a stable order.
+  - `OrganizationShareRefundedAfterPayoutNotification::toArray()` no longer stores organisation earning ids (stored
+    data an organisation admin can read, and sequential platform ids) -- only what `present()` needs.
+  - **P8-5 must also:** (a) inside its claim transaction, read the candidate shares' refunds with a locking read
+    (`sharedLock()`), in the order refunds -> counsellor_earnings -> organization_earnings, not rely only on the
+    `whereNotBeingRefunded()` subquery (a plain read under REPEATABLE READ can miss a refund committed meanwhile); and
+    (b) on a failed organisation payout, reverse (never return to PENDING) a share whose payment was refunded while the
+    payout held it.
+  - **Accepted privacy trade-off:** the clinic learns that a payment from one of its counsellor's (possibly private)
+    clients was refunded, roughly when (the notification's date), and its share amount. It never learns the client,
+    therapy/session, refund reason or payment reference. Accepted: the clinic is owed or has been paid that share, so it
+    has to know the share is in question.

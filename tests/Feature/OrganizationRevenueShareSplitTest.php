@@ -656,9 +656,9 @@ test('gross = fee + organisation share + net on every earning, whatever made it'
         ->and(OrganizationEarning::query()->count())->toBe(8);
 });
 
-// --- refunds (P8-3 reverses the organisation's share; until then it stays pending) ----------------------------------
+// --- refunds (SCRUM-543 / P8-3 reverses the organisation's share too: RefundReversesOrganizationEarningsTest) -------
 
-test('a refund reverses the counsellor earning and leaves the organisation earning untouched (P8-3)', function () {
+test('a refund reverses the counsellor earning and the organisation earning', function () {
     $counsellor = orss_counsellor();
     orss_terms($counsellor, orss_provider());
     $transaction = orss_paid(orss_therapy($counsellor));
@@ -666,7 +666,8 @@ test('a refund reverses the counsellor earning and leaves the organisation earni
     ReconcileRefundedTransactionEarningsAction::new()->execute($transaction);
 
     expect($transaction->earnings()->sole()->status)->toBe(CounsellorEarningStatusEnum::reversed->value)
-        ->and(OrganizationEarning::query()->sole()->status)->toBe(OrganizationEarningStatusEnum::pending->value);
+        ->and(OrganizationEarning::query()->sole()->status)->toBe(OrganizationEarningStatusEnum::reversed->value);
+    orss_expect_invariant();
 });
 
 // --- what the counsellor sees -------------------------------------------------------------------------------------------
@@ -784,8 +785,8 @@ test('the demo seeder splits its payments whatever the flag says, and runs again
     expect($clinic->organizationEarnings()->orderBy('id')->get()->map->only('amount', 'status')->all())->toBe([
         ['amount' => 2700, 'status' => OrganizationEarningStatusEnum::pending->value],
         ['amount' => 1440, 'status' => OrganizationEarningStatusEnum::pending->value],
-        // Reversing the clinic's share on a refund is P8-3.
-        ['amount' => 1800, 'status' => OrganizationEarningStatusEnum::pending->value],
+        // The refunded payment's share is reversed with the counsellor's earning (SCRUM-543).
+        ['amount' => 1800, 'status' => OrganizationEarningStatusEnum::reversed->value],
     ]);
     orss_expect_invariant();
 });

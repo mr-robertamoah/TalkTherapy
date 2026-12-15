@@ -1088,7 +1088,9 @@ platform fee and no commission-free period running when it was seeded.
 | `revshare_split_demo_counsellor` | Dr. RevShareSplit Counsellor -- **ACTIVE** with the clinic on free terms with a **20%** share (in effect from a month before seeding). Three earnings, all from the client's own card: **GHS 150.00** for a therapy (fee 15.00, clinic 27.00, net 108.00, pending), **GHS 80.00** for a session (fee 8.00, clinic 14.40, net 57.60, pending) and **GHS 100.00** refunded (fee 10.00, clinic 18.00, net 72.00, **reversed**). Available balance GHS 165.60 (no payout destination). |
 | `revshare_split_demo_client` | RevShareSplit Client -- paid all three, from "Revenue Share Split Demo Therapy". |
 
-The clinic has three `organization_earnings` rows, all **PENDING** -- including the refunded payment's GHS 18.00, since
-reversing an organisation's share on a refund is P8-3 (not built yet). To add them to an existing local database (after
+The clinic has three `organization_earnings` rows: GHS 27.00 and GHS 14.40 **PENDING**, and the refunded payment's
+GHS 18.00 **REVERSED** with a `REFUND_RECONCILIATION` history row (SCRUM-543 -- a refund reverses the organisation's
+share too; see `documentation/features/refund-reverses-organization-earnings.md`). A database seeded before SCRUM-543
+still has that share PENDING: re-seed from scratch to see it reversed. To add them to an existing local database (after
 `migrate`): `docker compose exec -u www-data php php artisan db:seed --class=OrganizationRevenueShareSplitDemoSeeder`
 (skipped once `revshare_split_demo_counsellor` exists). See `documentation/features/organization-revenue-share-split.md`.
