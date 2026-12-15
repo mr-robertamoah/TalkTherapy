@@ -22,6 +22,8 @@ class OrganizationCounsellorCompensationResource extends JsonResource
             'currency' => $this->currency,
             'percentage' => $this->percentage,
             'basis' => $this->basis,
+            // SCRUM-541 (P8-1): the organisation's agreed share of the counsellor's personal earnings (null = none).
+            'revenueShareBps' => $this->revenue_share_bps,
             'effectiveFrom' => $this->effective_from,
             // Accountability trail (SCRUM-123) -- who set these terms, not the admin's full
             // profile, which the counsellor viewing this has no other reason to see.

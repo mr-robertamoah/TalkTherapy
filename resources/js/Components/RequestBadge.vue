@@ -11,6 +11,8 @@ import SafeguardingExceptionApprovalForm from './SafeguardingExceptionApprovalFo
 import ConfirmDialog from './ConfirmDialog.vue';
 import useConfirm from '@/Composables/useConfirm';
 import useFormat from '@/Composables/useFormat';
+import CompensationTermsSummary from './CompensationTermsSummary.vue';
+import { revenueSharePercent } from '@/Support/organizationStatus';
 import { t } from '@/Support/i18n';
 
 
@@ -335,6 +337,21 @@ function clickedAccept() {
         return
     }
 
+    // SCRUM-541 (P8-1, security review): compensation terms carrying a revenue share are confirmed first, the share
+    // stated -- accepting them gives the organisation part of the counsellor's personal earnings.
+    const share = props.request.type == RequestTypeEnum.organizationCounsellorCompensationChange
+        ? revenueSharePercent(props.request.proposedTerms?.revenueShareBps)
+        : null
+    if (share) {
+        return ask({
+            title: t('organizations.revenue_share.confirm_title'),
+            message: props.request.to?.isCounsellor
+                ? t('organizations.revenue_share.confirm_message', { percentage: share })
+                : t('organizations.revenue_share.confirm_message_organization', { percentage: share }),
+            confirmLabel: t('requests.badge.accept'),
+        }, () => clickedResponse('accepted', {}, true))
+    }
+
     if (props.request.type != RequestTypeEnum.refund)
         return clickedResponse('accepted')
 
@@ -410,6 +427,14 @@ async function clickedResponse(response, extra = {}, inDialog = false) {
                 class="shrink-0 px-2.5 py-1 rounded-full text-xs font-medium"
             >{{ computedStatusLabel }}</span>
         </div>
+
+        <!-- SCRUM-541 (P8-1, security review): what accepting a compensation negotiation agrees to -- the terms and any
+             revenue share -- shown before the accept button, not only on My Organizations. -->
+        <CompensationTermsSummary
+            v-if="request.type == RequestTypeEnum.organizationCounsellorCompensationChange && request.proposedTerms"
+            class="mt-2"
+            :terms="request.proposedTerms"
+        />
 
         <div
             v-if="request.type == RequestTypeEnum.dobChange"

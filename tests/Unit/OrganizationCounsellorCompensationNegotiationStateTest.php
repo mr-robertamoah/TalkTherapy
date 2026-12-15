@@ -298,6 +298,7 @@ test('proposedTerms never exposes proposedById or any other internal bookkeeping
         'currency' => 'GHS',
         'percentage' => null,
         'basis' => null,
+        'revenueShareBps' => null,
     ]);
 });
 

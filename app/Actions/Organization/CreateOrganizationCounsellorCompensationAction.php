@@ -23,6 +23,7 @@ class CreateOrganizationCounsellorCompensationAction extends Action
             'percentage' => $dto->percentage,
             'basis' => $dto->basis,
             'negotiated_rate_amount' => $dto->negotiatedRateAmount,
+            'revenue_share_bps' => $dto->revenueShareBps,
             'effective_from' => now(),
         ]);
 

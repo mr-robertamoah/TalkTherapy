@@ -236,6 +236,7 @@ test('accepting a proposal never exposes proposedById via the response resource'
         'currency' => 'GHS',
         'percentage' => null,
         'basis' => null,
+        'revenueShareBps' => null,
     ]);
 });
 

@@ -4,11 +4,13 @@ namespace App\Actions\Request;
 
 use App\Actions\Action;
 use App\Actions\Organization\CreateOrganizationCounsellorCompensationAction;
+use App\Actions\Organization\EnsureRevenueShareTermsAreAllowedAction;
 use App\DTOs\OrganizationCounsellorCompensationDTO;
 use App\DTOs\RequestResponseDTO;
 use App\Enums\OrganizationCounsellorStatusEnum;
 use App\Enums\RequestStatusEnum;
 use App\Exceptions\OrganizationException;
+use App\Models\OrganizationCounsellor;
 use App\Models\Request;
 use App\Models\User;
 use App\Notifications\OrganizationCounsellorCompensationChangeAcceptedNotification;
@@ -23,16 +25,28 @@ class RespondToOrganizationCounsellorCompensationRequestAction extends Action
     // action needed here, mirroring RespondToOrganizationCounsellorRequestAction's shape.
     public function execute(RequestResponseDTO $requestResponseDTO)
     {
-        return DB::transaction(function () use ($requestResponseDTO) {
+        $status = is_null($requestResponseDTO->response)
+            ? RequestStatusEnum::rejected->value
+            : strtoupper($requestResponseDTO->response);
+
+        // SCRUM-541 (P8-1): accepting terms that carry a revenue share locks the counsellor first -- the transaction's
+        // first statement, before the request lock and every read (EnsureRevenueShareTermsAreAllowedAction). Resolved
+        // before the transaction: a request's `data` and `for`, and an affiliation's counsellor, never change.
+        $lockCounsellorId = null;
+        if ($status === RequestStatusEnum::accepted->value && ! is_null($requestResponseDTO->request->data['revenueShareBps'] ?? null)) {
+            $lockCounsellorId = OrganizationCounsellor::query()->whereKey($requestResponseDTO->request->for_id)->value('counsellor_id');
+        }
+
+        return DB::transaction(function () use ($requestResponseDTO, $status, $lockCounsellorId) {
+            if (! is_null($lockCounsellorId)) {
+                EnsureRevenueShareTermsAreAllowedAction::lockCounsellor($lockCounsellorId);
+            }
+
             $request = Request::query()->lockForUpdate()->findOrFail($requestResponseDTO->request->id);
 
             if ($request->status != RequestStatusEnum::pending->value) {
                 return $request;
             }
-
-            $status = is_null($requestResponseDTO->response)
-                ? RequestStatusEnum::rejected->value
-                : strtoupper($requestResponseDTO->response);
 
             $request->update(['status' => $status]);
             $request = $request->refresh();
@@ -57,6 +71,13 @@ class RespondToOrganizationCounsellorCompensationRequestAction extends Action
                     throw new OrganizationException('The original proposer of these terms no longer exists; this proposal can no longer be accepted.', 422);
                 }
 
+                // SCRUM-541 (P8-1): re-checked at accept time, under the counsellor lock taken first above -- since this
+                // was proposed, another organisation's share may have been agreed, or this organisation may have stopped
+                // being a verified provider. The locked request's own data.
+                $revenueShareBps = $request->data['revenueShareBps'] ?? null;
+
+                EnsureRevenueShareTermsAreAllowedAction::new()->execute($affiliation, $revenueShareBps);
+
                 CreateOrganizationCounsellorCompensationAction::new()->execute(
                     OrganizationCounsellorCompensationDTO::new()->fromArray([
                         'user' => $proposer,
@@ -67,6 +88,7 @@ class RespondToOrganizationCounsellorCompensationRequestAction extends Action
                         'percentage' => $request->data['percentage'] ?? null,
                         'basis' => $request->data['basis'] ?? null,
                         'negotiatedRateAmount' => $request->data['negotiatedRateAmount'] ?? null,
+                        'revenueShareBps' => $revenueShareBps,
                     ])
                 );
 

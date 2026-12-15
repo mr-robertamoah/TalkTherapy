@@ -151,6 +151,13 @@ class Organization extends Model
         return $this->isVerified() && $this->is_consumer && $this->self_apply_enabled;
     }
 
+    // SCRUM-541 (P8-1): THE rule for who may agree a revenue share with a counsellor (propose, counter and accept it) --
+    // a verified provider that hasn't been deleted (documentation/provider-organisation-payouts-proposal.md, Q2).
+    public function canTakeRevenueShare(): bool
+    {
+        return $this->isVerified() && $this->is_provider && ! $this->trashed();
+    }
+
     public function verify(): void
     {
         $this->verified_at = now()->utc();

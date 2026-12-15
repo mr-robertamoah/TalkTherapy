@@ -6,6 +6,7 @@ use App\Actions\Organization\CounterOfferOrganizationCounsellorCompensationChang
 use App\Actions\Organization\EnsureNoPendingOrganizationCounsellorCompensationRequestAction;
 use App\Actions\Organization\EnsureOrganizationCounsellorCompensationDataIsValidAction;
 use App\Actions\Organization\EnsureOrganizationCounsellorExistsAction;
+use App\Actions\Organization\EnsureRevenueShareTermsAreAllowedAction;
 use App\Actions\Organization\EnsureUserCanSetOrganizationCounsellorCompensationAction;
 use App\Actions\Organization\EnsureUserCanViewOrganizationCounsellorCompensationsAction;
 use App\Actions\Organization\ProposeOrganizationCounsellorCompensationChangeAction;
@@ -39,15 +40,29 @@ class OrganizationCounsellorCompensationService extends Service
 
         EnsureOrganizationCounsellorCompensationDataIsValidAction::new()->execute($dto);
 
+        $this->normaliseRevenueShare($dto);
+
+        // SCRUM-541 (P8-1): an organisation that can't take a share is refused before any lock.
+        EnsureRevenueShareTermsAreAllowedAction::ensureOrganizationCanTakeShare($dto->organizationCounsellor, $dto->revenueShareBps);
+
         // SCRUM-147 review: EnsureNoPendingOrganizationCounsellorCompensationRequestAction's
         // check-then-create was a TOCTOU race -- two concurrent proposals for the same
         // affiliation could both pass the "no pending" check before either committed. Locking
         // the affiliation row for the duration of the check+create serializes proposal creation
         // per affiliation, so at most one pending request can ever exist for it at a time.
         return DB::transaction(function () use ($dto) {
+            // SCRUM-541 (P8-1): a share is checked against the counsellor's OTHER affiliations too, so the counsellor row
+            // is locked as well -- as the transaction's first statement, before any plain read (REPEATABLE READ fixes the
+            // snapshot at the first one) and before the affiliation lock, the same order as every revenue-share path.
+            if (! is_null($dto->revenueShareBps)) {
+                EnsureRevenueShareTermsAreAllowedAction::lockCounsellor($dto->organizationCounsellor->counsellor_id);
+            }
+
             OrganizationCounsellor::query()->lockForUpdate()->findOrFail($dto->organizationCounsellor->id);
 
             EnsureNoPendingOrganizationCounsellorCompensationRequestAction::new()->execute($dto);
+
+            EnsureRevenueShareTermsAreAllowedAction::new()->execute($dto->organizationCounsellor, $dto->revenueShareBps);
 
             return ProposeOrganizationCounsellorCompensationChangeAction::new()->execute($dto);
         });
@@ -79,7 +94,18 @@ class OrganizationCounsellorCompensationService extends Service
 
         EnsureOrganizationCounsellorCompensationDataIsValidAction::new()->execute($dto);
 
+        $this->normaliseRevenueShare($dto);
+
         return CounterOfferOrganizationCounsellorCompensationChangeAction::new()->execute($dto);
+    }
+
+    // SCRUM-541 (P8-1): "0%" means no share -- stored as null, so the one-share-per-counsellor rule only ever counts
+    // real shares.
+    private function normaliseRevenueShare(OrganizationCounsellorCompensationDTO $dto): void
+    {
+        if ($dto->revenueShareBps === 0) {
+            $dto->revenueShareBps = null;
+        }
     }
 
     public function getCompensations(OrganizationCounsellorCompensationDTO $dto): Collection

@@ -178,6 +178,8 @@ export const ENFORCED = [
     'resources/js/Pages/Organization/Partials/BrowseOrganizationsSection.vue',
     'resources/js/Pages/Organization/Partials/MyAdministeredOrganizationsSection.vue',
     'resources/js/Components/CompensationCounterOfferModal.vue',
+    // SCRUM-541: the proposed-terms summary (organizations.terms.summary.*, organizations.revenue_share.*).
+    'resources/js/Components/CompensationTermsSummary.vue',
     'resources/js/Pages/Organization/Reconciliation.vue',
     // SCRUM-533: the reconciliation page's refunds-and-reversals cell.
     'resources/js/Components/ReconciliationRefunds.vue',

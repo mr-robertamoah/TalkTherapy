@@ -48,9 +48,52 @@ export function compensationPayload(form = {}) {
         if (form.basis === 'NEGOTIATED_RATE') payload.negotiatedRateAmount = form.negotiatedRateAmount
     }
 
+    // SCRUM-541 (P8-1): the organisation's share of the counsellor's personal earnings, typed as a percentage and sent in
+    // basis points -- only when one was typed (the form checks it first; an unreadable one is never sent).
+    const share = revenueShareBps(form.revenueSharePercent)
+    if (share !== null && !Number.isNaN(share)) payload.revenueShareBps = share
+
     if (form.expiryDays) payload.expiryDays = form.expiryDays
 
     return payload
+}
+
+// SCRUM-541 (P8-1): a revenue share as typed (a percentage, 0 to 100, at most two decimals) -> basis points (15.5 ->
+// 1550). null when nothing was typed (no share); NaN when it isn't such a percentage.
+export function revenueShareBps(percent) {
+    if (percent == null) return null
+
+    const text = String(percent).trim()
+    if (text === '') return null
+    if (!/^\d{0,3}(\.\d{1,2})?$/.test(text) || !/\d/.test(text)) return NaN
+
+    const bps = Math.round(Number(text) * 100)
+
+    return bps <= 10000 ? bps : NaN
+}
+
+// SCRUM-541: a compensation negotiation's proposed terms (a request's `proposedTerms`) as a code the components word --
+// free | fixed | percentage_of_counsellor_rate | percentage_of_negotiated_rate | unknown -- with the values they need,
+// and the organisation's share as a percentage (null for none). CompensationTermsSummary.vue words it.
+export function compensationTermsSummary(terms) {
+    const percentageCode = terms?.basis === 'NEGOTIATED_RATE' ? 'percentage_of_negotiated_rate' : 'percentage_of_counsellor_rate'
+    const code = { FREE: 'free', FIXED: 'fixed', PERCENTAGE: percentageCode }[terms?.type] ?? 'unknown'
+
+    return {
+        code,
+        amount: terms?.amount ?? null,
+        currency: terms?.currency ?? null,
+        percentage: terms?.percentage ?? null,
+        share: revenueSharePercent(terms?.revenueShareBps),
+    }
+}
+
+// Basis points -> the percentage people see, at most two decimals and no trailing zeros (1500 -> "15", 1250 -> "12.5")
+// -- the same as the server's App\Support\RevenueShare::percent(). null for no share.
+export function revenueSharePercent(bps) {
+    if (bps == null || bps === '' || Number.isNaN(Number(bps))) return null
+
+    return String(Number((Number(bps) / 100).toFixed(2)))
 }
 
 // SCRUM-520: the reconciliation page's statuses, as words rather than enum names. Each maps the server's value to a

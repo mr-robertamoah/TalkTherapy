@@ -74,6 +74,7 @@ class OrganizationCounsellorCompensationController extends Controller
                     'percentage' => $request->percentage,
                     'basis' => $request->basis,
                     'negotiatedRateAmount' => $request->negotiatedRateAmount,
+                    'revenueShareBps' => $request->revenueShareBps,
                     'expiryDays' => $request->expiryDays,
                 ])
             );
@@ -113,6 +114,7 @@ class OrganizationCounsellorCompensationController extends Controller
                     'percentage' => $request->percentage,
                     'basis' => $request->basis,
                     'negotiatedRateAmount' => $request->negotiatedRateAmount,
+                    'revenueShareBps' => $request->revenueShareBps,
                     'expiryDays' => $request->expiryDays,
                 ])
             );

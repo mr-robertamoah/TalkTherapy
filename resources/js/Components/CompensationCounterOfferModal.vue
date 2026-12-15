@@ -9,7 +9,7 @@ import TextInput from '@/Components/TextInput.vue';
 import InputError from '@/Components/InputError.vue';
 import Select from '@/Components/Select.vue';
 import useErrorHandler from '@/Composables/useErrorHandler';
-import { compensationPayload } from '@/Support/organizationStatus';
+import { compensationPayload, revenueShareBps, revenueSharePercent } from '@/Support/organizationStatus';
 import { t } from '@/Support/i18n';
 
 // Sourced from config('currencies.supported') (shared via Inertia), not a free-text field --
@@ -37,26 +37,38 @@ const props = defineProps({
         type: String,
         default: '',
     },
+    // SCRUM-541 (P8-1): proposing -- whether the organisation may agree a revenue share (a verified provider:
+    // OrganizationResource's canTakeRevenueShare). Countering reads the request's own revenueShareAllowed instead.
+    allowRevenueShare: {
+        type: Boolean,
+        default: false,
+    },
 })
 
 const emit = defineEmits(['close', 'sent', 'alert'])
 const { setErrorData } = useErrorHandler()
 
-const FIELDS = ['type', 'amount', 'currency', 'percentage', 'basis', 'negotiatedRateAmount', 'expiryDays']
+const FIELDS = ['type', 'amount', 'currency', 'percentage', 'basis', 'negotiatedRateAmount', 'revenueShareBps', 'expiryDays']
 const form = ref(defaultForm())
 const errors = ref({})
 const sending = ref(false)
 
 const proposing = computed(() => !props.request && !!props.affiliation)
 const open = computed(() => !!props.request || !!props.affiliation)
+// SCRUM-541: the share field only where the organisation could take one; the server re-checks either way.
+const showRevenueShare = computed(() => (proposing.value ? props.allowRevenueShare : !!props.request?.revenueShareAllowed))
 const title = computed(() => {
     if (!proposing.value) return t('organizations.terms.counter_title')
 
     return props.counsellorName ? t('organizations.counsellors.set_terms_for', { name: props.counsellorName }) : t('organizations.terms.propose_title')
 })
 
+// SCRUM-541: countering starts from the share on the table (if any), so it isn't dropped by accident -- clear it to
+// counter without one.
 function defaultForm() {
-    return { type: 'FIXED', amount: '', currency: defaultCurrency, percentage: '', basis: 'COUNSELLOR_RATE', negotiatedRateAmount: '', expiryDays: '' }
+    const share = props.request ? revenueSharePercent(props.request.proposedTerms?.revenueShareBps) : null
+
+    return { type: 'FIXED', amount: '', currency: defaultCurrency, percentage: '', basis: 'COUNSELLOR_RATE', negotiatedRateAmount: '', revenueSharePercent: share ?? '', expiryDays: '' }
 }
 
 watch(() => [props.request, props.affiliation], () => {
@@ -69,8 +81,15 @@ function close() {
 }
 
 async function send() {
-    sending.value = true
     errors.value = {}
+
+    if (!showRevenueShare.value) form.value.revenueSharePercent = ''
+    if (Number.isNaN(revenueShareBps(form.value.revenueSharePercent))) {
+        errors.value = { revenueShareBps: t('organizations.revenue_share.invalid') }
+        return
+    }
+
+    sending.value = true
 
     const url = proposing.value
         ? route('organization_counsellors.compensations.store', { organizationCounsellorId: props.affiliation.id })
@@ -142,6 +161,13 @@ async function send() {
                     <InputError class="mt-2" :message="errors.negotiatedRateAmount" />
                 </div>
             </template>
+
+            <div v-if="showRevenueShare">
+                <InputLabel for="compensation-revenue-share" :value="t('organizations.revenue_share.label')" />
+                <TextInput id="compensation-revenue-share" type="number" min="0" max="100" step="0.01" inputmode="decimal" class="mt-1 block w-full" aria-describedby="compensation-revenue-share-hint" v-model="form.revenueSharePercent" />
+                <p id="compensation-revenue-share-hint" class="mt-1 text-xs text-gray-500">{{ t('organizations.revenue_share.hint') }}</p>
+                <InputError class="mt-2" :message="errors.revenueShareBps" />
+            </div>
 
             <div>
                 <InputLabel for="compensation-expiry" :value="t('organizations.terms.expiry')" />

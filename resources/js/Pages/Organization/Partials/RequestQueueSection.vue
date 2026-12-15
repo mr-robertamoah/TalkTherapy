@@ -9,6 +9,7 @@ import useConfirm from '@/Composables/useConfirm';
 import Pagination from '@/Components/Pagination.vue';
 import useEnums from '@/Composables/useEnums';
 import PageSection from '@/Components/PageSection.vue';
+import CompensationTermsSummary from '@/Components/CompensationTermsSummary.vue';
 
 const props = defineProps({
     organizationId: {
@@ -146,9 +147,11 @@ function counterOfferSent() {
         <div v-else class="space-y-3">
             <div v-for="request in requests" :key="request.id" class="border border-gray-200 rounded-lg p-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div>
+                    <div class="min-w-0">
                         <div class="text-sm font-semibold text-gray-900">{{ TYPE_LABELS[request.type] ?? request.type }}</div>
                         <div class="text-xs text-gray-500 mt-1">from {{ partyLabel(request.from) }} to {{ partyLabel(request.to) }}</div>
+                        <!-- SCRUM-541 (P8-1): the proposed terms, and the share of the counsellor's personal earnings they carry. -->
+                        <CompensationTermsSummary v-if="isCompensationChange(request) && request.proposedTerms" class="mt-2" :terms="request.proposedTerms" />
                     </div>
                     <div v-if="!isActionable(request)" class="text-xs text-gray-500 italic">awaiting their response</div>
                 </div>

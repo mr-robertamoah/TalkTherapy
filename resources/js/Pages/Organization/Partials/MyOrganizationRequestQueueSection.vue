@@ -9,6 +9,9 @@ import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import useConfirm from '@/Composables/useConfirm';
 import useEnums from '@/Composables/useEnums';
 import PageSection from '@/Components/PageSection.vue';
+import CompensationTermsSummary from '@/Components/CompensationTermsSummary.vue';
+import { revenueSharePercent } from '@/Support/organizationStatus';
+import { t } from '@/Support/i18n';
 
 const props = defineProps({
     initialRequests: {
@@ -41,15 +44,6 @@ function partyLabel(party) {
     if (party.isOrganization) return party.name
     if (party.isCounsellor) return party.name
     return party.fullName ?? party.username
-}
-
-function proposedTermsSummary(request) {
-    const terms = request.proposedTerms
-    if (!terms) return '--'
-    if (terms.type === 'FREE') return 'Free'
-    if (terms.type === 'FIXED') return `${terms.currency} ${terms.amount}`
-    if (terms.type === 'PERCENTAGE') return `${terms.percentage}% of ${terms.basis === 'COUNSELLOR_RATE' ? "counsellor's rate" : 'negotiated rate'}`
-    return '--'
 }
 
 // The counsellor can act on a request exactly when it's currently awaiting THEIR decision --
@@ -111,6 +105,19 @@ function askReject(request) {
     }, (text) => respond(request, 'rejected', text, true))
 }
 
+// SCRUM-541 (P8-1): terms carrying a revenue share are confirmed first, the share stated; anything else is accepted
+// straight away, as before.
+function askAccept(request) {
+    const share = isCompensationChange(request) ? revenueSharePercent(request.proposedTerms?.revenueShareBps) : null
+    if (!share) return respond(request, 'accepted')
+
+    ask({
+        title: t('organizations.revenue_share.confirm_title'),
+        message: t('organizations.revenue_share.confirm_message', { percentage: share }),
+        confirmLabel: t('requests.badge.accept'),
+    }, () => respond(request, 'accepted', null, true))
+}
+
 // From the reject dialog (`inDialog`), a failure is returned for the dialog to show, with the reason still typed;
 // otherwise it's an alert.
 async function respond(request, response, reason = null, inDialog = false) {
@@ -157,11 +164,12 @@ function counterOfferSent() {
         <div v-else class="space-y-3">
             <div v-for="request in requests" :key="request.id" class="border border-gray-200 rounded-lg p-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div>
+                    <div class="min-w-0">
                         <div class="text-sm font-semibold text-gray-900">{{ TYPE_LABELS[request.type] ?? request.type }}</div>
                         <div class="text-xs text-gray-500 mt-1">from {{ partyLabel(request.from) }} to {{ partyLabel(request.to) }}</div>
                         <template v-if="isCompensationChange(request)">
-                            <div class="text-xs text-gray-700 mt-2">Proposed: {{ proposedTermsSummary(request) }}</div>
+                            <!-- SCRUM-541 (P8-1): the terms, and the share of your personal earnings the organization would take. -->
+                            <CompensationTermsSummary class="mt-2" :terms="request.proposedTerms" />
                             <div v-if="request.round" class="text-xs text-gray-500">Round {{ request.round }}</div>
                             <div v-if="request.expiresAt" class="text-xs text-gray-500">Expires {{ request.expiresAt }}</div>
                         </template>
@@ -170,7 +178,7 @@ function counterOfferSent() {
                 </div>
 
                 <div v-if="isActionable(request)" class="flex items-center justify-end space-x-2 mt-3">
-                    <PrimaryButton :disabled="respondingId === request.id" @click="() => respond(request, 'accepted')">accept</PrimaryButton>
+                    <PrimaryButton :disabled="respondingId === request.id" @click="() => askAccept(request)">accept</PrimaryButton>
                     <DangerButton :disabled="respondingId === request.id" @click="() => askReject(request)">reject</DangerButton>
                     <SecondaryButton v-if="isCompensationChange(request)" @click="() => openCounterOffer(request)">counter-offer</SecondaryButton>
                 </div>

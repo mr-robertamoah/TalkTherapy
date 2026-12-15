@@ -9,6 +9,7 @@ use App\DTOs\OrganizationCounsellorCompensationDTO;
 use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
 use App\Exceptions\OrganizationException;
+use App\Models\OrganizationCounsellor;
 use App\Models\Request;
 use App\Notifications\OrganizationCounsellorCompensationChangeProposedNotification;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,17 @@ class CounterOfferOrganizationCounsellorCompensationChangeAction extends Action
     // so a concurrent accept/reject/counter-offer on the same request can't race this one.
     public function execute(OrganizationCounsellorCompensationDTO $dto): Request
     {
-        return DB::transaction(function () use ($dto) {
+        // SCRUM-541 (P8-1): resolved before the transaction -- a request's `for` (the affiliation) and an affiliation's
+        // counsellor never change -- so the counsellor lock below can be the transaction's first statement
+        // (EnsureRevenueShareTermsAreAllowedAction). An organisation that can't take a share is refused before any lock.
+        $affiliation = OrganizationCounsellor::query()->findOrFail($dto->request->for_id);
+        EnsureRevenueShareTermsAreAllowedAction::ensureOrganizationCanTakeShare($affiliation, $dto->revenueShareBps);
+
+        return DB::transaction(function () use ($dto, $affiliation) {
+            if (! is_null($dto->revenueShareBps)) {
+                EnsureRevenueShareTermsAreAllowedAction::lockCounsellor($affiliation->counsellor_id);
+            }
+
             $current = Request::query()->lockForUpdate()->findOrFail($dto->request->id);
 
             if ($current->status !== RequestStatusEnum::pending->value) {
@@ -33,12 +44,16 @@ class CounterOfferOrganizationCounsellorCompensationChangeAction extends Action
                 throw new OrganizationException('This negotiation has reached its round limit; only accept or reject are available.', 422);
             }
 
+            // SCRUM-541 (P8-1): either side's counter may carry a revenue share -- checked under the counsellor lock taken
+            // above, so a concurrent proposal or accept elsewhere can't slip a second share in.
+            EnsureRevenueShareTermsAreAllowedAction::new()->execute($affiliation, $dto->revenueShareBps);
+
             // A counter-offer supersedes the current terms -- not a third status, the same
             // flat-decline semantics as an outright reject (SCRUM-131 decision: "dispute" IS
             // counter-offering, there is no separate mediation/reason-field path).
             $current->update(['status' => RequestStatusEnum::rejected->value]);
 
-            $organizationCounsellor = $current->for;
+            $organizationCounsellor = $affiliation;
             $expiryDays = $dto->expiryDays ?? config('organization.compensation_negotiation_default_expiry_days');
 
             $counterOffer = CreateRequestAction::new()->execute(
@@ -54,6 +69,7 @@ class CounterOfferOrganizationCounsellorCompensationChangeAction extends Action
                         'percentage' => $dto->percentage,
                         'basis' => $dto->basis,
                         'negotiatedRateAmount' => $dto->negotiatedRateAmount,
+                        'revenueShareBps' => $dto->revenueShareBps,
                         'proposedById' => $dto->user->id,
                     ],
                     'expiresAt' => now()->addDays($expiryDays),

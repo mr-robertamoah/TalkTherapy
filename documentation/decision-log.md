@@ -18612,3 +18612,69 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   every scene except `title`/`cta` (they show the brand already), drawn as part of each scene so it cross-fades with
   the background colour. `label: true` in `config.yml`; 001-004 set `label: false` so their re-renders match what
   was posted. Placed inside the safe box (y 220), clear of TikTok's top tabs and the right-hand buttons.
+
+## SCRUM-541 (P8-1) -- revenue-share terms in the compensation negotiation (2026-12-15)
+- **Optional, and 0% is no share.** `revenueShareBps` (basis points, 0..10000) is optional on propose and counter; null
+  means no share. 0 is normalised to null (`OrganizationCounsellorCompensationService::normaliseRevenueShare()`), so the
+  one-share-per-counsellor rule only ever counts real shares. Allowed alongside every compensation type (fixed,
+  percentage, free) -- it's about the counsellor's personal earnings, a separate thing from what the organisation pays.
+- **"Another active revenue-share affiliation"** = an affiliation of the same counsellor with a *different*
+  organisation, status **ACTIVE**, organisation not soft-deleted, whose *latest* compensation row (by effective_from,
+  id -- `latestCompensation`) has a non-null `revenue_share_bps`. PENDING was counted at first; the security review
+  found that `OrganizationCounsellor::reaffiliate()` puts an ENDED row back to PENDING with its old compensation rows,
+  so a stale share would block the organisation the counsellor now shares with. A PENDING affiliation must agree new
+  terms first, and those travel in a pending request, which the next rule covers (pending requests still count on
+  PENDING or ACTIVE affiliations). A soft-deleted organisation's affiliation doesn't count: it can never take its share again (proposal, section 5
+  step 1). The other organisation's verified/provider status is *not* checked -- a provider flag can be switched back
+  on, and the share would silently come back to life. Renegotiating with the same organisation is allowed.
+- **Pending proposals count too.** Also refused while another organisation has a PENDING negotiation whose `data`
+  carries a non-null `revenueShareBps`, so two clinics can't each get one accepted. Filtered in PHP rather than with a
+  JSON `whereNotNull`, since MySQL's `json_unquote(json_extract())` reads a JSON null as the string "null".
+- **Checked at propose, counter (either side) and accept, under a counsellor lock taken FIRST.**
+  `EnsureRevenueShareTermsAreAllowedAction` holds both rules. When the terms carry a share, the counsellor row is
+  locked (`Counsellor::withTrashed()->lockForUpdate()`) as the **first statement** of the transaction that checks and
+  writes, then the affiliation (propose) or the request (counter, accept). Review finding (all three reviewers): the
+  first version locked the request first and lazy-loaded `$current->for` / ran `refresh()` and `User::find` before the
+  counsellor lock; under MySQL REPEATABLE READ the first plain read fixes the snapshot, so the check could miss a share
+  committed while it waited. Now the affiliation, its counsellor id and the request's share are resolved *before* the
+  transaction (a request's `for`/`data` and an affiliation's `counsellor_id` never change), and accept only takes the
+  lock when the response is accept and the request carries a share. Same rule as `EnsureCounsellorOfferCapAction` /
+  `EnsureDiscussionCanAcceptCounsellorAction`. Every share path is now counsellor -> (affiliation | request), which also
+  removes a possible three-way deadlock (propose C->OC, counter/accept R->C, end-affiliation OC->R). **Pest can't
+  exercise this** (SQLite, one connection) -- it rests on review. The accept step re-checks because another
+  organisation's share (or a lost verified/provider status) may have appeared since the proposal; a refused accept
+  rolls back, and the proposal stays pending (it can still be rejected or countered).
+- **Ineligible organisation refused before any lock.** Propose and counter check `canTakeRevenueShare()` first, before
+  taking the counsellor lock; accept re-checks it under the lock.
+- **One refusal message for "already sharing" and "another share pending"** (security review):
+  `organizations.revenue_share.errors.unavailable` -- "A revenue share can't be agreed for this counsellor right now."
+  -- shown to both sides, so the proposing organisation isn't told about another organisation's deal. (That a refusal
+  for a verified provider is about another organisation can still be inferred; the wording just doesn't state it.)
+  No separate logging of the reason.
+- **Booleans refused.** JSON `true` passes Laravel's `integer` rule as 1, so `revenueShareBps` has a closure rule
+  refusing booleans before `integer` (`organizations.revenue_share.errors.not_whole_number`).
+- **"Verified provider organisation"** = `Organization::canTakeRevenueShare()`: `verified_at` set, `is_provider`, not
+  soft-deleted. Applied to propose, counter and accept (422 with
+  `organizations.revenue_share.errors.not_allowed`).
+- **The form flag.** `OrganizationResource.canTakeRevenueShare` decides whether the proposing form shows the share
+  field; each compensation request in both queues carries `revenueShareAllowed` for the counter form. Display only --
+  the server re-checks.
+- **Shared terms whitelist.** The org admin's request queue is rendered by `RequestResource`, which had no
+  `proposedTerms` at all (so the admin saw no terms before accepting a counter). The whitelist now lives in one
+  trait (`App\Http\Resources\Concerns\PresentsCompensationProposal`) used by `RequestResource`,
+  `OrganizationRequestResource` and `OrganizationCounsellorCompensationNegotiationStateResource`; it still never
+  exposes `proposedById`. `PreloadRequestListAction` now eager-loads an affiliation `for`'s organisation.
+- **What accepting agrees to is shown wherever it can be accepted** (security review). `RequestBadge.vue` (the
+  counsellor dashboard's "needs action" and the Requests dialog) let a counsellor accept a compensation offer without
+  seeing its terms. One component, `CompensationTermsSummary.vue` (on `compensationTermsSummary()` in
+  `organizationStatus.js`), now shows "Proposed: ..." plus the share line in `RequestBadge`, the counsellor's queue
+  (replacing its English-only summary) and the organisation's queue (which showed no terms at all). Accepting terms
+  with a share asks for confirmation first, stating the % (`organizations.revenue_share.confirm_*`) -- in
+  `RequestBadge` and, for consistency, the counsellor's My Organizations queue.
+- **The counter form starts from the share on the table.** When countering, the share field is pre-filled with the
+  proposal's share (other fields still start empty, as before), so a counter about the amount doesn't silently drop
+  the share. Clearing it counters without a share.
+- **Error and mail wording through `lang/en/organizations.php` (`revenue_share.*`).** Only `en` exists. The existing
+  English in the compensation notifications and the request-queue partials is unchanged (out of scope); only the new
+  share lines are translated.
+- **No earning split, no payouts** -- those are later P8 tickets. Nothing reads `revenue_share_bps` yet.
