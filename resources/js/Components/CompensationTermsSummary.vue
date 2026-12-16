@@ -32,5 +32,7 @@ const termsText = computed(() => {
     <div class="min-w-0 text-xs break-words">
         <div class="text-gray-700">{{ t('organizations.terms.summary.proposed', { terms: termsText }) }}</div>
         <div v-if="summary.share" class="font-medium text-gray-900">{{ t('organizations.revenue_share.summary', { percentage: summary.share }) }}</div>
+        <!-- SCRUM-547 (P8-7): the organisation is named to clients while the share applies (never the share). -->
+        <div v-if="summary.share" class="text-gray-600">{{ t('organizations.revenue_share.public_notice') }}</div>
     </div>
 </template>

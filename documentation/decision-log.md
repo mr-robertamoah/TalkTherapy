@@ -18847,3 +18847,54 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
     clients was refunded, roughly when (the notification's date), and its share amount. It never learns the client,
     therapy/session, refund reason or payment reference. Accepted: the clinic is owed or has been paid that share, so it
     has to know the share is in question.
+
+## SCRUM-547 (P8-7) -- telling clients "Practises with {organisation}" (2026-12-16)
+- **"Active" = what the split would use at checkout now (coordinator's decision, followed).**
+  `GetCounsellorPractisesWithAction` returns null unless `payments.organization_revenue_share.enabled` is on, then
+  calls `ResolveCounsellorRevenueShareTermsAction` with `now()` -- no second copy of the rules: ACTIVE affiliation,
+  verified non-deleted provider, a share above zero in the terms in effect now (and in the current latest terms). Flag
+  off: nothing is shown anywhere, because no share is taken. More than one qualifying organisation: the one the resolver
+  picks (its warning is logged, as at checkout).
+- **What is sent: the organisation's display name only** (`organizations.name`) -- never the legal name, registration
+  number, share, amount, percentage or compensation type. A test walks every prop key on the profile and checks the
+  payment rows have exactly `counsellorName` and `organizationName`. Plain text: there is no public organisation page
+  (`organizations.show` is a JSON endpoint and the dashboard is admin-only).
+- **Where "checkout" is.** Payment starts from a therapy's Payment section (`TherapyPaymentDetails.vue`: "pay now"),
+  so the line goes there, for individual therapies and groups. Groups too because P8-2 splits each group counsellor's
+  earning by their own terms; a group lists one line per active counsellor who shares ("{counsellor} practises with
+  {organisation}."), and the individual therapy uses the same wording (one key, no conditional i18n key). The
+  per-session "pay" button in the session dialog and Home's "payment required" banner were left without the line --
+  both sit on or lead to the same therapy page, whose Payment section shows it. Paystack's hosted page is not ours.
+- **Shown whenever the therapy is PAID**, paid already or not, and even when an organisation's retainer covers it: the
+  line describes the counsellor's practice, not this payment's split. Free therapies and group previews get an empty
+  list (and no resolver queries).
+- **Page prop, not a resource field.** `practisesWith` is a prop of the profile and the two therapy pages only, so no
+  listing ever computes it (no N+1). `TherapyPaymentDetails.vue` reads it with `usePage()` rather than threading a prop
+  through UnifiedTherapy -> BaseTherapyLayout -> TherapyInformation; any other page that renders the component gets an
+  empty list. A group costs one resolver call per active counsellor (a handful).
+- **No new seed data.** `revshare_split_demo_counsellor`/`revshare_split_demo_client` (and the SCRUM-541 accounts) already
+  give an active agreement; only the flag needs turning on to see it.
+- **Review round (2026-12-16), applied:**
+  - *Profile only while recommendable (security L2).* The profile's line (`practisesWithOrganization`, renamed from
+    `practisesWith` so the profile's string and the therapy pages' rows don't share a name) is sent only while the
+    counsellor is verified and not suspended -- the same condition as `shareable`. A therapy's payment section still
+    says it (the client is paying that counsellor either way).
+  - *Throttle (security L1).* `counsellor.show` -- public, unauthenticated, now resolving terms per view -- gets
+    `throttle:120,1,counsellor.show`. No test requests it anywhere near that often.
+  - *Consent wording (security L3).* `CompensationTermsSummary.vue` adds a line under the share
+    (`organizations.revenue_share.public_notice`), and both accept confirmations (`confirm_message`,
+    `confirm_message_organization`) say the organisation is named to clients on the profile and where they pay while the
+    share applies -- never the share. **Agreements accepted before this wording (SCRUM-541 shipped 2026-12-15, flag off
+    in production) are not re-consented:** accepted as low-sensitivity -- a counsellor's practice affiliation is public
+    business information, and only the name is shown, never the terms.
+  - *Lazy props (review S1).* The therapy and group pages' `practisesWith` is a closure, so a partial reload of
+    `therapy` (e.g. after a refund request) doesn't resolve terms again.
+  - *Log flood (review S3).* `ResolveCounsellorRevenueShareTermsAction`'s more-than-one-organisation warning is written
+    only when `Cache::add("revshare-multi:{counsellorId}", true, now()->addHour())` succeeds -- at most once an hour per
+    counsellor, on the money path too (the earning still records which terms it used, so nothing is lost for audit).
+  - Also: `v-for` keyed by index; the copy moved to `payments.details.practises_with`; tests added for a group preview
+    (former member) getting `[]`, the full therapy/group page props checked for term fields, the profile hidden for
+    unverified/suspended counsellors while the payment section still shows, and the warning's throttle.
+  - Browser QA found the public profile scrolling sideways at 390px (develop too): a long email address in the contact
+    card had no wrap. Fixed here because the profile is part of this ticket -- `break-all` on the address, `min-w-0` on
+    its column and `shrink-0` on the icon.

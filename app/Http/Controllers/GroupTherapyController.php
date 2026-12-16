@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Organization\GetCounsellorPractisesWithAction;
 use App\Actions\Therapy\ResolveTherapyCardStateAction;
 use App\Actions\Therapy\ResolveTherapySponsorAction;
 use App\DTOs\GetTherapyDTO;
 use App\DTOs\GroupTherapyDTO;
 use App\DTOs\JoinGroupTherapyDTO;
+use App\Enums\TherapyPaymentTypeEnum;
 use App\Exceptions\BadRequestException;
 use App\Exceptions\PaymentRequiredException;
 use App\Http\Requests\CreateGroupTherapyRequest;
@@ -277,6 +279,11 @@ class GroupTherapyController extends Controller
                 'pendingRequest' => $pendingRequest ? new RequestResource($pendingRequest) : null,
                 'pendingMembershipRequest' => $pendingMembershipRequest ? new RequestResource($pendingMembershipRequest) : null,
                 'linkInvitation' => $invitation ? ['uuid' => $invitation->uuid] : null,
+                // SCRUM-547 (P8-7): "{counsellor} practises with {organisation}" in the payment section -- names only.
+                // A closure, so a partial reload (`only: ['therapy']`) doesn't resolve terms again (review).
+                'practisesWith' => fn () => ! $preview && $therapy->payment_type === TherapyPaymentTypeEnum::paid->value
+                    ? GetCounsellorPractisesWithAction::new()->forPayable($therapy)
+                    : [],
                 'recentSessions' => $preview ? [] : SessionResource::collection($therapy->sessions()->with('latestTransaction')->latest()->take(5)->get()->each->setRelation('for', $therapy)),
                 'recentTopics' => $preview ? [] : TherapyTopicResource::collection($therapy->topics()->latest()->take(5)->get()),
             ]);

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Counsellor\GetCounsellorAccountForProfileViewAction;
+use App\Actions\Organization\GetCounsellorPractisesWithAction;
 use App\Actions\Recognition\GetVisibleRecognitionsAction;
 use App\Actions\User\GetCounsellorCreationStepOfUserAction;
 use App\DTOs\CreateCounsellorDTO;
@@ -134,18 +135,26 @@ class CounsellorController extends Controller
 
             $counsellorResource->withoutWrapping();
 
+            $shareable = $counsellor->isVerified() && ! $counsellor->isSuspended();
+
             $data = [
                 'counsellor' => $counsellorResource,
                 'counsellorCreationStep' => GetCounsellorCreationStepOfUserAction::new()->execute($counsellor->user),
                 // SCRUM-359: offered to nobody while suspended -- the profile says so, never why.
                 'counsellorUnavailable' => $counsellor->isSuspended(),
                 // SCRUM-51: the profile is offered for sharing only while it's one to recommend.
-                'shareable' => $counsellor->isVerified() && ! $counsellor->isSuspended(),
+                'shareable' => $shareable,
                 // TT-7.11f/SCRUM-476: "Counsellor of the month, <Month Year>" for each recognition this viewer may see.
                 'recognitionBadges' => GetVisibleRecognitionsAction::new()->execute($request->user(), $counsellor)
                     ->map(fn (CounsellorRecognition $recognition) => $recognition->monthLabel())
                     ->values()
                     ->all(),
+                // SCRUM-547 (P8-7): "Practises with {organisation}" while a revenue-share agreement is active -- the
+                // organisation's display name only, never the terms. Only on a profile that is one to recommend (the
+                // same condition as `shareable`, security review); a therapy's payment section still says it.
+                'practisesWithOrganization' => $shareable
+                    ? GetCounsellorPractisesWithAction::new()->execute($counsellor)
+                    : null,
             ];
 
             if ($counsellor->user->is($request->user())) {

@@ -1094,3 +1094,5 @@ share too; see `documentation/features/refund-reverses-organization-earnings.md`
 still has that share PENDING: re-seed from scratch to see it reversed. To add them to an existing local database (after
 `migrate`): `docker compose exec -u www-data php php artisan db:seed --class=OrganizationRevenueShareSplitDemoSeeder`
 (skipped once `revshare_split_demo_counsellor` exists). See `documentation/features/organization-revenue-share-split.md`.
+With `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true`, the counsellor's profile and the therapy's Payment section say
+"Practises with Revenue Share Split Demo Clinic" (SCRUM-547 -- `documentation/features/practises-with-organisation.md`).
