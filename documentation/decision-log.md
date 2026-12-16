@@ -19091,3 +19091,84 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
     mismatched amount stays PENDING); the flag-off job path; webhook mismatches on both payout kinds.
   - Checklist: a PENDING payout with `send_attempted_at` IS NULL is safe to `queue:retry`; the manual rollback is three
     separate ALTERs; the rollback wording describes the flag-off job behaviour.
+
+## SCRUM-554 -- admin lists 1/2: shared paging and filters, on Payouts and Refund requests (2026-12-16)
+
+The standard was the user's decision (20 a page, state in the URL, status/name/date filters, no currency filter, no CSV,
+no silent caps). Calls made while building it:
+
+- **Bad filter values are ignored, not refused.** A 302 back with errors on a page *load* can loop when the referrer is
+  the same bad URL (the reconciliation page needed its own redirect target for that). So `AdminListFilters` drops an
+  unreadable date, a `to` before `from` (only the `to`), an unknown status, a name under 2 or over 100 characters, or an
+  array, and echoes back only what it used. The **search** keeps `AdminSearch::term()`'s existing rule (over 100
+  characters is refused) -- unchanged behaviour on every admin page; `term()` now takes the parameter name so a
+  prefixed list can have its own (`history_search`).
+- **Parameter prefixes**: `history_`, `waivers_`, `accounts_`, `payable_`, `org_payouts_` on Payouts; on Refund requests
+  the waiting list keeps the plain names (`page`, `name`, `from`, `to`) and the failed list is `failed_`. Snake case to
+  match Laravel's `page`.
+- **The page-wide search on Refund requests** still applies to both lists (SCRUM-390); a new search sends both back to
+  page 1 (`resetPages`). It isn't in either list's filter bar, so neither "Clear filters" clears it.
+- **The JSON route `admin.payouts` (`GET /api/administrator/payouts`) was removed**: Payouts.vue was its only caller
+  (checked routes, JS, PHP and tests); its two tests now assert the same on the page, and that the route is gone.
+- **"Organisations to pay out" is paged in SQL**, not over the in-memory collection: organisations `whereIn` the payable
+  shares' `organization_id` subquery (`GetOrganizationPayableBalancesAction::payable()`, the same filters as before),
+  ordered by id; balances are read for the page's ids only. The hold and the pay-out button are unchanged.
+- **Commission-free status filter in SQL**: `PlatformFeeWaiver::scopeInStatus()` mirrors `status()` exactly (cancelled =
+  `ended_by_id` set; upcoming / active / ended by the half-open times). A test checks every seeded period agrees with
+  `status()`. One counsellor's own periods (the recognition page's JSON) keep their 50 cap -- not an admin list here;
+  left for SCRUM-555 to judge.
+- **Failed refunds' date filter is the day it failed, as the row shows it**: the failed status change, or the refund's
+  last update when none was recorded (a refund that failed more than once can match on an earlier failure). The
+  waiting list's is the day it was asked.
+- **"Recent organisation payouts" became "Organisation payout history"** (every payout, paged), to avoid two headings
+  both called "Organisation payouts" in the same card.
+- **No index migration.** Checked: `counsellor_payouts` and `refunds` already have `(status, created_at)`, `requests` has
+  `(status, type, to_id)` (the refund queue is narrowed by it first), `organization_payouts` has
+  `(organization_id, created_at)` and is small, and the failed-refund date filter goes through
+  `refund_status_histories.refund_id`. The unfiltered "all statuses" payout history sorts by `created_at` without an
+  index on it alone -- as it did before this ticket; payouts are a few per counsellor a month.
+- **Rapid changes don't lose each other**: the composable builds a second change on the first while the first visit is
+  still on its way (Inertia cancels the older GET), shared by every list on the page.
+- **Demo data**: `AdminListPagingDemoSeeder` (called by `DatabaseSeeder`, local/testing only) gives every list on both
+  pages a second page. It raises the admin overview's counts (22 refunds waiting, 22 failed refunds, 3 failed payouts) --
+  accepted for a local demo database; documented in seeded-data.md.
+- **Review round (2026-12-16), applied** (code and security reviews approved; these settle the shared API SCRUM-555
+  reuses on ~15 lists):
+  - **No duplicate name boxes**: where a search already matches the same names, the search is the name filter. Payout
+    history keeps its search (reference or counsellor name/username) and lost its counsellor-name box; Refund
+    requests keep the page-wide search and lost the per-list client-name boxes (the per-list date ranges stay). The
+    organisation lists (no search) keep their organisation-name box.
+  - **Options, not just status**: `fromRequest()` takes an allowlisted `options` map (`statuses:` is shorthand for
+    `options['status']`), read under the prefix and echoed in `filters()`. The allowed choices travel with the list --
+    the prop is `{ data, links, meta, filters, options }` (`toProp()`, renamed from `page()`, takes a resource collection
+    or a paginator) -- so the separate `payoutStatuses`/`feeWaiverStatuses` props are gone. `AdminFilterBar` renders any
+    option group as pills or a select.
+  - **Partial reloads**: each list is a closure prop; the filter bar and pager reload only `[prop]`, the URL still
+    carries every list's parameters. The two organisation lists became two props (`payableOrganizations`,
+    `organizationPayouts`) so each reloads alone.
+  - **Page resets are explicit**: `apply(changes, { resetPages: ['failed'] })` instead of passing `failed_page` as a
+    change. A page-wide parameter must not share a name with an unprefixed list's keys.
+  - **Clear filters drops what's pending**: the date inputs and their sent values reset directly, and
+    `AdminSearchBox.reset()` (new, exposed) cancels a pending pause, so nothing typed just before is re-applied.
+  - **Dates in UTC, exclusive end**: the range ends `< start of (to + 1 day)` (no 23:59:59); the filtered lists show
+    their dates with `formatUtc` (UTC/GMT, as commission-free periods), and the bar says the days are UTC.
+    `RefundRequestResource` gained `requestedAt` (ISO) for that; its `createdAt` ("x days ago") is unchanged.
+  - **The in-flight merge** moved to `Support/adminListFilters.js` (`createPendingQuery`), covered with node tests
+    (answered, failed, cancelled by a newer change).
+  - **Security note applied**: `AdminSearch::term()` reads the query string only (`$request->query($key)`), on every
+    admin page (all are GETs); no throttle added.
+  - **SCRUM-555 plan**: one URL-state system -- the 28 `useAdminSearch.searchPage()` call sites move to
+    `useAdminListFilters` and `searchPage` is removed; the duplicated `paginatedResource()` helpers in the admin
+    controllers are replaced by `AdminListFilters::toProp()`.
+  - **Paginator links aren't followed as they are** (browser QA): with partial reloads a list's links are built from the
+    URL as it was when that list last reloaded, so following one dropped another list's newer page (history_page=2
+    lost on clicking a waivers page). `goToPage(url)` on the list's `useAdminListFilters` takes only its own page number
+    (`pageName`, now in the list prop) and merges it into the current query, the same way a filter change does.
+  - **Payouts in tabs** (the user's request: one stacked page was too much scrolling). Grouped by who is paid and what
+    is reviewed: Counsellor payouts (trigger + history, the default), Organisation payouts (to pay out + history),
+    Payout accounts (the review queue, with a count badge so waiting work is visible from any tab) and Commission-free
+    periods. The tab is in the URL as `tab` (the default left out) with every list's parameters, so reload, Back and
+    links keep it. Only the active tab's lists are computed (the others are null); a switch is a partial reload of that
+    tab's props plus `tab`/`tabs`. Unknown tabs, and the organisation tabs while the revenue share is off, fall back to
+    the default. `AdminTabs.vue` (RequestModal's accessible tablist, horizontally scrolling on phones) and
+    `useAdminTabs()` are shared for SCRUM-555.

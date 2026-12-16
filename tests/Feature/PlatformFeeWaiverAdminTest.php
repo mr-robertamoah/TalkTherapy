@@ -77,30 +77,30 @@ test('any admin sees the platform-wide periods with their status, and only a sup
     pfwaWaiver('2026-09-01 00:00', '2026-09-08 00:00', ['reason' => 'Stopped early'])->forceFill(['ended_by_id' => pfwaAdmin()->id])->save();
     PlatformFeeWaiver::factory()->forCounsellor(Counsellor::factory()->create(['user_id' => User::factory()]))->create(['reason' => 'A counsellor\'s own']);
 
-    $this->actingAs(pfwaAdmin(super: false))->get(route('administrator.payouts'))
+    $this->actingAs(pfwaAdmin(super: false))->get(route('administrator.payouts', ['tab' => 'waivers']))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('Admin/Payouts')
             ->where('canManageFeeWaivers', false)
-            ->has('feeWaivers', 4)
-            ->where('feeWaivers.0.reason', 'Coming up')
-            ->where('feeWaivers.0.status', 'upcoming')
-            ->where('feeWaivers.0.canDelete', false)
-            ->where('feeWaivers.1.status', 'active')
-            ->where('feeWaivers.1.canEnd', false)
-            ->where('feeWaivers.2.status', 'ended')
-            ->where('feeWaivers.3.status', 'cancelled')
+            ->has('feeWaivers.data', 4)
+            ->where('feeWaivers.data.0.reason', 'Coming up')
+            ->where('feeWaivers.data.0.status', 'upcoming')
+            ->where('feeWaivers.data.0.canDelete', false)
+            ->where('feeWaivers.data.1.status', 'active')
+            ->where('feeWaivers.data.1.canEnd', false)
+            ->where('feeWaivers.data.2.status', 'ended')
+            ->where('feeWaivers.data.3.status', 'cancelled')
         );
 
-    $this->actingAs(pfwaAdmin())->get(route('administrator.payouts'))
+    $this->actingAs(pfwaAdmin())->get(route('administrator.payouts', ['tab' => 'waivers']))
         ->assertInertia(fn ($page) => $page
             ->where('canManageFeeWaivers', true)
-            ->where('feeWaivers.0.canDelete', true)
-            ->where('feeWaivers.0.canEnd', false)
-            ->where('feeWaivers.1.canEnd', true)
-            ->where('feeWaivers.1.canDelete', false)
-            ->where('feeWaivers.2.canEnd', false)
-            ->where('feeWaivers.2.canDelete', false)
+            ->where('feeWaivers.data.0.canDelete', true)
+            ->where('feeWaivers.data.0.canEnd', false)
+            ->where('feeWaivers.data.1.canEnd', true)
+            ->where('feeWaivers.data.1.canDelete', false)
+            ->where('feeWaivers.data.2.canEnd', false)
+            ->where('feeWaivers.data.2.canDelete', false)
         );
 });
 

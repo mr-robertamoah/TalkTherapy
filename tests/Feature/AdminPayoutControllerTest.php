@@ -13,6 +13,7 @@ use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Route;
 
 // TT-7.6e/SCRUM-229: the admin-facing payout HTTP boundary -- reuses TT-7.6c's already-reviewed
 // TriggerCounsellorPayoutAction/GetPayoutTargetCounsellorAction (payout.trigger route), so these
@@ -138,7 +139,8 @@ test('a normal (non-super) admin cannot update minimum payout amounts', function
     $this->assertDatabaseMissing('platform_settings', ['key' => 'MINIMUM_PAYOUT_AMOUNT']);
 });
 
-test('an admin can list all payouts across counsellors via the audit endpoint', function () {
+// SCRUM-554: the history is paged on the page itself (the JSON endpoint is gone).
+test('an admin can list all payouts across counsellors on the payouts page', function () {
     $admin = anAdminUserForPayoutController(super: true);
     $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
     CounsellorPayout::factory()->create(['counsellor_id' => $counsellor->id, 'status' => CounsellorPayoutStatusEnum::succeeded->value]);
@@ -149,24 +151,24 @@ test('an admin can list all payouts across counsellors via the audit endpoint', 
         'message' => 'Paystack could not initiate this transfer.',
     ]);
 
-    $response = $this->actingAs($admin)->getJson(route('admin.payouts'));
+    $response = $this->actingAs($admin)->get(route('administrator.payouts'));
 
     $response->assertOk();
-    $data = $response->json('data');
+    $data = $response->viewData('page')['props']['payoutHistory']['data'];
     expect($data)->toHaveCount(2);
     $failedRow = collect($data)->firstWhere('id', $failedPayout->id);
     expect($failedRow['failureMessage'])->toBe('Paystack could not initiate this transfer.');
 });
 
-test('a non-admin is refused (not silently shown an empty list) at the audit endpoint', function () {
+test('a non-admin is refused the payout history, and the old JSON endpoint is gone', function () {
     $user = User::factory()->create();
     $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
     CounsellorPayout::factory()->create(['counsellor_id' => $counsellor->id]);
 
-    $response = $this->actingAs($user)->getJson(route('admin.payouts'));
-
     // SCRUM-387: the `admin` middleware's JSON 403, before the action's own refusal.
-    $response->assertForbidden();
+    $this->actingAs($user)->getJson(route('administrator.payouts'))->assertForbidden();
+    expect(Route::has('admin.payouts'))->toBeFalse();
+    $this->actingAs(anAdminUserForPayoutController())->getJson('/api/administrator/payouts')->assertNotFound();
 });
 
 test('an admin can view a specific counsellor\'s payout overview', function () {

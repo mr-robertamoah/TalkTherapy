@@ -16,10 +16,12 @@ use App\Models\PlatformFeeWaiver;
 use App\Models\PlatformFeeWaiverEvent;
 use App\Models\User;
 use App\Notifications\CounsellorFeeWaiverGrantedNotification;
+use App\Support\AdminListFilters;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -47,21 +49,31 @@ class PlatformFeeWaiverService extends Service
 
     public const NOT_ELIGIBLE = 'This counsellor can\'t be given a commission-free period now: they must be verified, not suspended, not deleted, and not the subject of an open report.';
 
-    // How many periods the admin lists show (newest start first) -- a handful a year at most.
+    // How many of one counsellor's periods their admin list shows (newest start first) -- a handful a year at most. The
+    // platform-wide list is paged (SCRUM-554).
     public const LIST_LIMIT = 50;
 
     public const EVENTS_LIMIT = 100;
+
+    // The statuses the admin list can be filtered by (PlatformFeeWaiver::status()).
+    public const STATUSES = [PlatformFeeWaiver::UPCOMING, PlatformFeeWaiver::ACTIVE, PlatformFeeWaiver::ENDED, PlatformFeeWaiver::CANCELLED];
 
     // A period starting this soon can no longer be deleted, so a delete can't race the start (it can be ended instead,
     // once it is running).
     public const DELETE_CUTOFF_SECONDS = 60;
 
-    /**
-     * @return Collection<int, PlatformFeeWaiver>
-     */
-    public function getPlatformWideForAdmin(): Collection
+    // The platform-wide periods on Admin -> Payouts, newest start first, 20 a page (SCRUM-554: the `waivers` list,
+    // filtered by status).
+    public function getPlatformWideForAdmin(AdminListFilters $list): LengthAwarePaginator
     {
-        return $this->list(null);
+        return $list->paginate(
+            PlatformFeeWaiver::query()
+                ->platformWide()
+                ->when($list->status, fn ($query, $status) => $query->inStatus($status))
+                ->with(['createdBy', 'endedBy'])
+                ->orderByDesc('starts_at')
+                ->orderByDesc('id')
+        );
     }
 
     /**
@@ -513,16 +525,15 @@ class PlatformFeeWaiverService extends Service
     }
 
     /**
-     * One scope's periods, newest start first: platform-wide ($counsellorId null) or that counsellor's, with what
-     * the admin resources read.
+     * One counsellor's periods, newest start first, with what the admin resource reads.
      *
      * @return Collection<int, PlatformFeeWaiver>
      */
-    private function list(?int $counsellorId): Collection
+    private function list(int $counsellorId): Collection
     {
         return PlatformFeeWaiver::query()
             ->inScope($counsellorId)
-            ->with($counsellorId === null ? ['createdBy', 'endedBy'] : ['createdBy', 'endedBy', 'recognition'])
+            ->with(['createdBy', 'endedBy', 'recognition'])
             ->orderByDesc('starts_at')
             ->orderByDesc('id')
             ->limit(self::LIST_LIMIT)

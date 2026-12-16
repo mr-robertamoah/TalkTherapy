@@ -5,6 +5,7 @@ namespace App\Actions\Organization\Payout;
 use App\Actions\Action;
 use App\Enums\OrganizationEarningStatusEnum;
 use App\Models\OrganizationEarning;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 // SCRUM-545 (P8-5): what organisations could be paid now, by currency -- the sum of their PENDING shares a payout may
@@ -18,11 +19,8 @@ class GetOrganizationPayableBalancesAction extends Action
      */
     public function execute(?array $organizationIds = null): Collection
     {
-        return OrganizationEarning::query()
+        return self::payable()
             ->when(! is_null($organizationIds), fn ($query) => $query->whereIn('organization_id', $organizationIds))
-            ->where('status', OrganizationEarningStatusEnum::pending->value)
-            ->whereNotBeingRefunded()
-            ->whereCounsellorEarningNotReversed()
             ->groupBy('organization_id', 'currency')
             ->selectRaw('organization_id, currency, SUM(amount) as total')
             ->orderBy('organization_id')
@@ -31,5 +29,15 @@ class GetOrganizationPayableBalancesAction extends Action
             ->get()
             ->groupBy('organization_id')
             ->map(fn (Collection $rows) => $rows->mapWithKeys(fn ($row) => [$row->currency => (int) $row->total])->all());
+    }
+
+    // The shares a payout could claim now. SCRUM-554: the admin page pages the organisations having any
+    // (whereIn('id', payable()->select('organization_id'))) and reads the balances of one page only.
+    public static function payable(): Builder
+    {
+        return OrganizationEarning::query()
+            ->where('status', OrganizationEarningStatusEnum::pending->value)
+            ->whereNotBeingRefunded()
+            ->whereCounsellorEarningNotReversed();
     }
 }

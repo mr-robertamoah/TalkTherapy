@@ -46,6 +46,16 @@ function clear() {
     send()
 }
 
+// SCRUM-554: empties the box without searching -- a pending pause is dropped (AdminFilterBar's "Clear filters" clears
+// the URL itself, so nothing typed just before is applied after it).
+function reset() {
+    clearTimeout(timer)
+    text.value = ''
+    last = ''
+}
+
+defineExpose({ reset })
+
 onBeforeUnmount(() => clearTimeout(timer))
 
 const id = `admin-search-${Math.random().toString(36).slice(2, 8)}`

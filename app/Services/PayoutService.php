@@ -11,11 +11,11 @@ use App\DTOs\GetCounsellorPayoutOverviewForAdminDTO;
 use App\DTOs\GetModelsForAdminDTO;
 use App\DTOs\PayoutDestinationDTO;
 use App\DTOs\TriggerPayoutDTO;
-use App\Enums\PaginationEnum;
 use App\Exceptions\PayoutException;
 use App\Http\Resources\AdminCounsellorPayoutResource;
 use App\Models\CounsellorPayout;
 use App\Models\CounsellorPayoutAccount;
+use App\Support\AdminListFilters;
 
 class PayoutService extends Service
 {
@@ -37,21 +37,23 @@ class PayoutService extends Service
     // sensitive than that mirrored convention's own profile-field listing (security-engineer
     // finding: a silent empty array fails invisibly under a future refactor, with nothing to
     // catch or alert on if the guard is ever weakened or moved after the query).
-    public function getPayoutsForAdmin(GetModelsForAdminDTO $dto)
+    // SCRUM-554: 20 a page on the payouts page itself (history_page), filtered by status and the day it was made
+    // (AdminListFilters, `history` prefix), and searched as before -- the search is the counsellor-name filter too.
+    public function getPayoutsForAdmin(GetModelsForAdminDTO $dto, AdminListFilters $list)
     {
         EnsureIsAdminAction::new()->execute($dto, 'You must be an administrator to view payout history.');
 
-        return AdminCounsellorPayoutResource::collection(
-            CounsellorPayout::query()
-                // SCRUM-390: the counsellor's name or account, or the payout's reference.
-                ->when($dto->search, fn ($query, $term) => $query->where(fn ($query) => $query
-                    ->whereContains('reference', $term)
-                    ->orWhereHas('counsellor', fn ($query) => $query->whereName($term))))
-                ->with(['counsellor', 'initiatedBy', 'statusHistories'])
-                ->latest()
-                ->paginate(PaginationEnum::preferencesPagination->value)
-                ->withQueryString()
-        );
+        $query = CounsellorPayout::query()
+            // SCRUM-390: the counsellor's name or account, or the payout's reference.
+            ->when($list->search, fn ($query, $term) => $query->where(fn ($query) => $query
+                ->whereContains('reference', $term)
+                ->orWhereHas('counsellor', fn ($query) => $query->whereName($term))))
+            ->when($list->status, fn ($query, $status) => $query->where('status', $status))
+            ->with(['counsellor', 'initiatedBy', 'statusHistories'])
+            ->latest()
+            ->latest('id');
+
+        return AdminCounsellorPayoutResource::collection($list->paginate($list->whereDateBetween($query, 'created_at')));
     }
 
     // Unlike the listing above, this targets one specific counsellor's private financial data --

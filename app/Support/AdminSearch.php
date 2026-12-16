@@ -23,13 +23,14 @@ final class AdminSearch
     // How many matches the involvement check reads before asking for a narrower search.
     public const CAP = 200;
 
-    // The page's search text, or null for none. More than MAX characters is refused (422).
-    public static function term(Request $request): ?string
+    // The page's search text, or null for none. More than MAX characters is refused (422). SCRUM-554: $key is the query
+    // parameter, for a page with several lists each searched on its own (e.g. history_search; AdminListFilters).
+    public static function term(Request $request, string $key = 'search'): ?string
     {
-        $value = $request->input('search');
+        $value = $request->query($key);
 
         if (! is_null($value) && (! is_string($value) || mb_strlen($value) > self::MAX)) {
-            throw ValidationException::withMessages(['search' => 'Search for at most '.self::MAX.' characters.']);
+            throw ValidationException::withMessages([$key => 'Search for at most '.self::MAX.' characters.']);
         }
 
         $term = trim((string) $value);

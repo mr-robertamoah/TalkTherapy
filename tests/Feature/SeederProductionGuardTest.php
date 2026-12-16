@@ -2,6 +2,7 @@
 
 use App\Models\SessionRecording;
 use App\Models\User;
+use Database\Seeders\AdminListPagingDemoSeeder;
 use Database\Seeders\CounsellorSeeder;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\GoogleSignInSeeder;
@@ -55,6 +56,7 @@ test('seeding refuses anywhere but local and testing, and creates nobody', funct
     ['production', OrganizationRevenueShareSplitDemoSeeder::class],
     ['production', OrganizationPayoutAccountDemoSeeder::class],
     ['production', OrganizationPayoutDemoSeeder::class],
+    ['production', AdminListPagingDemoSeeder::class],
 ]);
 
 test('the override works outside production, but never in production', function () {

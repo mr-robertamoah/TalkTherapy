@@ -13,6 +13,7 @@ use App\Http\Resources\OrganizationPayoutResource;
 use App\Models\Organization;
 use App\Models\OrganizationPayout;
 use App\Models\OrganizationPayoutAccount;
+use App\Support\AdminListFilters;
 use MrRobertAmoah\DTO\BaseDTO;
 
 // SCRUM-545 (P8-5): payouts of a provider organisation's revenue share -- started by an owner, or a platform
@@ -23,11 +24,6 @@ class OrganizationPayoutService extends Service
 {
     // How many recent payouts the dashboard lists.
     public const DASHBOARD_LIMIT = 10;
-
-    // The admin payouts page: organisations with something to pay out, and recent organisation payouts.
-    public const ADMIN_ORGANIZATIONS_LIMIT = 50;
-
-    public const ADMIN_PAYOUTS_LIMIT = 20;
 
     public function trigger(OrganizationDTO $dto): OrganizationPayout
     {
@@ -61,38 +57,56 @@ class OrganizationPayoutService extends Service
         ];
     }
 
-    // The admin payouts page's organisation section: every organisation with PENDING shares (the first
-    // ADMIN_ORGANIZATIONS_LIMIT by id) -- not filtered on is_provider, so one that has stopped being a provider (or was
-    // deleted or unverified) is still listed, with its NOT_ELIGIBLE hold -- each with what can be paid and why it's
-    // held, and the latest organisation payouts. Null while the flag is off.
-    public function getAdminSection(BaseDTO $dto): ?array
+    // The admin payouts page's "Organisations to pay out" (SCRUM-554: 20 a page, filtered by name; null while the flag
+    // is off): every organisation with PENDING shares, by id -- not filtered on is_provider, so one that has stopped being
+    // a provider (or was deleted or unverified) is still listed, with its NOT_ELIGIBLE hold -- each with what can be paid
+    // and why it's held. Paged in SQL; only the page's balances are read.
+    public function getPayableOrganizationsForAdmin(BaseDTO $dto, AdminListFilters $list): ?array
     {
-        EnsureIsAdminAction::new()->execute($dto, 'You must be an administrator to view organisation payouts.');
-
-        if (! OrganizationPayoutAccountService::enabled()) {
+        if (! $this->adminSectionShown($dto)) {
             return null;
         }
 
-        $balances = GetOrganizationPayableBalancesAction::new()->execute();
-        $organizations = Organization::withTrashed()
-            ->whereIn('id', $balances->keys()->take(self::ADMIN_ORGANIZATIONS_LIMIT)->all())
-            ->with('payoutAccount')
-            ->orderBy('id')
-            ->get();
+        $organizations = $list->paginate(
+            Organization::withTrashed()
+                ->whereIn('id', GetOrganizationPayableBalancesAction::payable()->select('organization_id'))
+                ->when($list->name, fn ($query, $name) => $query->whereContains('name', $name))
+                ->with('payoutAccount')
+                ->orderBy('id')
+        );
+        $balances = GetOrganizationPayableBalancesAction::new()->execute($organizations->getCollection()->modelKeys());
 
-        return [
-            'organizations' => $organizations->map(fn (Organization $organization) => [
-                'id' => $organization->id,
-                'name' => $organization->name,
-                'isDeleted' => $organization->trashed(),
-                ...$this->summary($organization, $organization->payoutAccount, $balances->get($organization->id, [])),
-            ])->values()->all(),
-            'organizationsTotal' => $balances->count(),
-            'organizationsLimit' => self::ADMIN_ORGANIZATIONS_LIMIT,
-            'payouts' => AdminOrganizationPayoutResource::collection(
-                OrganizationPayout::query()->with(['organization', 'initiatedBy'])->latest()->latest('id')->limit(self::ADMIN_PAYOUTS_LIMIT)->get()
-            )->resolve(),
-        ];
+        return $list->toProp($organizations->through(fn (Organization $organization) => [
+            'id' => $organization->id,
+            'name' => $organization->name,
+            'isDeleted' => $organization->trashed(),
+            ...$this->summary($organization, $organization->payoutAccount, $balances->get($organization->id, [])),
+        ]));
+    }
+
+    // The admin payouts page's organisation payout history (SCRUM-554: 20 a page, newest first, filtered by status,
+    // organisation name and the day it was made; null while the flag is off).
+    public function getOrganizationPayoutsForAdmin(BaseDTO $dto, AdminListFilters $list): ?array
+    {
+        if (! $this->adminSectionShown($dto)) {
+            return null;
+        }
+
+        $payouts = OrganizationPayout::query()
+            ->when($list->name, fn ($query, $name) => $query->whereHas('organization', fn ($query) => $query->whereContains('name', $name)))
+            ->when($list->status, fn ($query, $status) => $query->where('status', $status))
+            ->with(['organization', 'initiatedBy'])
+            ->latest()
+            ->latest('id');
+
+        return $list->toProp(AdminOrganizationPayoutResource::collection($list->paginate($list->whereDateBetween($payouts, 'created_at'))));
+    }
+
+    private function adminSectionShown(BaseDTO $dto): bool
+    {
+        EnsureIsAdminAction::new()->execute($dto, 'You must be an administrator to view organisation payouts.');
+
+        return OrganizationPayoutAccountService::enabled();
     }
 
     /** @var array<string, int> the minimum per currency, read once per service instance (one page build). */

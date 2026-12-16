@@ -762,8 +762,9 @@ test('with the revenue share off, the routes are a 404 and the sections are hidd
     orgpAdminStart($this, $platformAdmin, $organization)->assertNotFound();
     $this->actingAs($owner)->get(route('organizations.dashboard', ['organizationId' => $organization->id]))
         ->assertInertia(fn ($page) => $page->where('payouts', null));
-    $this->actingAs($platformAdmin)->get(route('administrator.payouts'))
-        ->assertInertia(fn ($page) => $page->where('organizationPayouts', null));
+    // SCRUM-554: and the organisation tab isn't offered -- asking for it shows the default tab.
+    $this->actingAs($platformAdmin)->get(route('administrator.payouts', ['tab' => 'organisations']))
+        ->assertInertia(fn ($page) => $page->where('organizationPayouts', null)->where('payableOrganizations', null)->where('tab', 'counsellors'));
 
     expect(OrganizationPayout::query()->count())->toBe(0);
 });
@@ -815,15 +816,15 @@ test('the admin payouts page lists organisations with something to pay and recen
     orgpShare($held, 6000);
     $payout = OrganizationPayout::factory()->create(['organization_id' => $organization->id, 'status' => CounsellorPayoutStatusEnum::failed->value, 'failure_reason' => 'Account closed']);
 
-    $this->actingAs(orgpPlatformAdmin())->get(route('administrator.payouts'))
+    $this->actingAs(orgpPlatformAdmin())->get(route('administrator.payouts', ['tab' => 'organisations']))
         ->assertInertia(fn ($page) => $page
-            ->has('organizationPayouts.organizations', 2)
-            ->where('organizationPayouts.organizations.0.name', 'Orgp Listed Clinic')
-            ->where('organizationPayouts.organizations.0.canStart', true)
-            ->where('organizationPayouts.organizations.1.canStart', false)
-            ->where('organizationPayouts.organizations.1.hold', GetOrganizationPayoutHoldAction::NO_ACCOUNT)
-            ->where('organizationPayouts.payouts.0.reference', $payout->reference)
-            ->where('organizationPayouts.payouts.0.failureReason', 'Account closed'));
+            ->has('payableOrganizations.data', 2)
+            ->where('payableOrganizations.data.0.name', 'Orgp Listed Clinic')
+            ->where('payableOrganizations.data.0.canStart', true)
+            ->where('payableOrganizations.data.1.canStart', false)
+            ->where('payableOrganizations.data.1.hold', GetOrganizationPayoutHoldAction::NO_ACCOUNT)
+            ->where('organizationPayouts.data.0.reference', $payout->reference)
+            ->where('organizationPayouts.data.0.failureReason', 'Account closed'));
 });
 
 test('the hold rule, directly: the first hold that applies, or none', function () {

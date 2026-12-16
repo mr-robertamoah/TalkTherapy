@@ -1,7 +1,9 @@
 <script setup>
 import { ref, watch } from 'vue'
 import AdminSearchBox from '@/Components/Admin/AdminSearchBox.vue'
-import { searchPage } from '@/Composables/useAdminSearch'
+import AdminFilterBar from '@/Components/Admin/AdminFilterBar.vue'
+import useAdminListFilters from '@/Composables/useAdminListFilters'
+import { hasListFilters } from '@/Support/adminListFilters'
 import axios from 'axios'
 import Alert from '@/Components/Alert.vue'
 import Pagination from '@/Components/Pagination.vue'
@@ -17,7 +19,9 @@ import AdminLayout from '@/Layouts/AdminLayout.vue'
 import { Head } from '@inertiajs/vue3'
 import { t } from '@/Support/i18n'
 // SCRUM-525: the shared formatting (Support/format.js), English as before -- administration stays English.
-import { formatDateTime, formatMoneyOrDash as formatMoney, NO_VALUE } from '@/Support/format.js'
+import { formatMoneyOrDash as formatMoney } from '@/Support/format.js'
+// SCRUM-554: dates in UTC, the days the date filters use (as commission-free periods are shown).
+import { formatUtc } from '@/Support/commissionFree.js'
 
 // SCRUM-387: the admin area's shell (sidebar inside AuthenticatedLayout), kept across admin pages.
 defineOptions({ layout: AdminLayout })
@@ -28,20 +32,21 @@ defineOptions({ layout: AdminLayout })
 // RequestQueueSection.vue's own precedent) -- that endpoint returns a plain JSON response, not an
 // Inertia-compatible one, so useForm() isn't a fit here the way it is on OrganizationBilling.vue.
 
+// SCRUM-554: both lists are pages of 20 -- { data, links, meta, filters, options } (AdminListFilters::toProp()) -- each
+// paged and filtered by dates on its own through the URL, reloading only its own prop: the requests by page, from, to;
+// the failed refunds by failed_page, failed_from, failed_to. The search (above both) applies to both, and is their name
+// filter. Dates are shown in UTC, the days the filters use.
 const props = defineProps({
     search: { type: String, default: '' },
     refundRequests: { type: Object, required: true },
-    // SCRUM-387: refunds the provider failed (AdminFailedRefundResource), newest first, and how
-    // many there are in all. Nothing retries one, so they are only listed.
-    failedRefunds: { type: Array, default: () => [] },
-    failedRefundsTotal: { type: Number, default: 0 },
+    // SCRUM-387: refunds the provider failed (AdminFailedRefundResource), newest first. Nothing retries one, so they
+    // are only listed.
+    failedRefunds: { type: Object, required: true },
 })
 
 const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
 
 const requests = ref([...props.refundRequests.data])
-const meta = ref(props.refundRequests.meta)
-const loadingPage = ref(false)
 const respondingId = ref(null)
 // SCRUM-513: approving and rejecting are both confirmed, each with a required reason (kept on the request; a
 // rejection's reason is sent to the client).
@@ -67,7 +72,7 @@ function clientName(item) {
     return item.from?.fullName ?? item.from?.username ?? '--'
 }
 
-const formatDate = (value) => formatDateTime(value) || NO_VALUE
+const formatDate = (value) => formatUtc(value) || '--'
 
 // Answered: off this list, and the sidebar's badge drops (the server cleared its cached counts).
 function removeFromQueue(requestId) {
@@ -112,26 +117,19 @@ async function respond(request, response, reason, done) {
     }
 }
 
-async function goToPage(url) {
-    if (!url) return
-
-    loadingPage.value = true
-    await axios.get(url)
-        .then((res) => {
-            requests.value = [...res.data.data]
-            meta.value = res.data.meta
-        })
-        .finally(() => {
-            loadingPage.value = false
-        })
-}
-
-// A new search's list replaces this page's copy of it.
+// A new page, search or filter replaces this page's copy of the list.
 watch(() => props.refundRequests, (page) => { requests.value = [...page.data] })
 
-// SCRUM-390: the page's search, kept in the URL with its other filters.
+// SCRUM-390: the page's search, kept in the URL with the lists' filters. SCRUM-554: it changes both lists, so both
+// reload and start again from their first page. `search` is page-wide: the unprefixed list takes no search of its own.
+const pageFilters = useAdminListFilters('', { only: ['refundRequests', 'failedRefunds', 'search'] })
+
+// Each list's pager: only the link's page number, merged into the current URL; only that list reloads.
+const pendingPager = useAdminListFilters('', { only: ['refundRequests'] })
+const failedPager = useAdminListFilters('failed', { only: ['failedRefunds'] })
+
 function searchFor(term) {
-    searchPage('administrator.refund_requests', term, {})
+    pageFilters.apply({ search: term }, { replace: true, resetPages: ['failed'] })
 }
 </script>
 
@@ -150,8 +148,11 @@ function searchFor(term) {
             </div>
             <AdminSearchBox :model-value="search" label="Search by the payer's name or username, or the payment reference" @search="searchFor" />
 
-            <div class="space-y-4">
-                <AdminTable :columns="requestColumns" caption="Pending refund requests" :empty="requests.length === 0" empty-text="No refund requests are currently pending.">
+            <section aria-labelledby="pending-refunds-heading" class="space-y-4">
+                <h2 id="pending-refunds-heading" class="text-lg font-medium text-gray-900">Waiting for a decision</h2>
+                <AdminFilterBar prop="refundRequests" :list="refundRequests" dates date-label="Asked" label="Refund request filters" />
+
+                <AdminTable :columns="requestColumns" caption="Pending refund requests" :empty="requests.length === 0" :empty-text="hasListFilters(refundRequests.filters) ? 'No pending refund requests match these filters.' : 'No refund requests are currently pending.'">
                     <AdminRow v-for="request in requests" :key="request.id">
                         <AdminCell label="Client"><span class="font-medium text-gray-900">{{ clientName(request) }}</span></AdminCell>
                         <AdminCell label="Transaction">
@@ -162,7 +163,10 @@ function searchFor(term) {
                             <span v-else class="text-gray-400">--</span>
                         </AdminCell>
                         <AdminCell label="Reason"><div class="md:max-w-[240px] text-gray-600">{{ request.reason ?? '--' }}</div></AdminCell>
-                        <AdminCell label="Requested" half>{{ request.createdAt }}</AdminCell>
+                        <AdminCell label="Requested" half>
+                            <span class="whitespace-nowrap">{{ formatDate(request.requestedAt) }}</span>
+                            <div class="text-xs text-gray-500">{{ request.createdAt }}</div>
+                        </AdminCell>
                         <AdminCell actions>
                             <AdminActionButton
                                 tone="primary"
@@ -180,22 +184,21 @@ function searchFor(term) {
                     </AdminRow>
                 </AdminTable>
 
-                <div v-if="loadingPage" class="text-center mt-4 text-sm text-gray-500">loading...</div>
-                <Pagination v-else :meta="meta" @navigate="goToPage" />
-            </div>
+                <Pagination :meta="refundRequests.meta" label="Refund request pages" @navigate="pendingPager.goToPage" />
+            </section>
 
             <section aria-labelledby="failed-refunds-heading" class="space-y-4">
                 <div>
                     <h2 id="failed-refunds-heading" class="text-lg font-medium text-gray-900">Failed refunds</h2>
                     <p class="mt-1 text-sm text-gray-600">
                         Approved refunds the payment provider could not complete. Nothing retries these automatically --
-                        follow each one up with the client and the provider.
-                        <template v-if="failedRefundsTotal > failedRefunds.length">Showing the latest {{ failedRefunds.length }} of {{ failedRefundsTotal }}.</template>
+                        follow each one up with the client and the provider. Newest first.
                     </p>
                 </div>
+                <AdminFilterBar prefix="failed" prop="failedRefunds" :list="failedRefunds" dates date-label="Failed" label="Failed refund filters" />
 
-                <AdminTable :columns="failedColumns" caption="Failed refunds" :empty="failedRefunds.length === 0" empty-text="No refunds have failed.">
-                    <AdminRow v-for="refund in failedRefunds" :key="refund.id">
+                <AdminTable :columns="failedColumns" caption="Failed refunds" :empty="failedRefunds.data.length === 0" :empty-text="hasListFilters(failedRefunds.filters) ? 'No failed refunds match these filters.' : 'No refunds have failed.'">
+                    <AdminRow v-for="refund in failedRefunds.data" :key="refund.id">
                         <AdminCell label="Client"><span class="font-medium text-gray-900">{{ clientName(refund) }}</span></AdminCell>
                         <AdminCell label="Amount" half>{{ formatMoney(refund.amount, refund.currency) }}</AdminCell>
                         <AdminCell label="Why it failed"><div class="md:max-w-[280px] text-gray-600">{{ refund.failureReason ?? '--' }}</div></AdminCell>
@@ -203,6 +206,7 @@ function searchFor(term) {
                         <AdminCell label="Reference"><span class="text-gray-500 break-all">{{ refund.reference }}</span></AdminCell>
                     </AdminRow>
                 </AdminTable>
+                <Pagination :meta="failedRefunds.meta" label="Failed refund pages" @navigate="failedPager.goToPage" />
             </section>
         </div>
     </div>

@@ -1144,3 +1144,30 @@ shares go back to PENDING (GHS 63.00 available again) -- the failure path is the
 an existing local database (after `migrate`): `docker compose exec -u www-data php php artisan db:seed
 --class=OrganizationPayoutDemoSeeder` (skipped once `orgpayouts_demo_owner` exists). See
 `documentation/features/organization-payouts.md`.
+
+## Admin list paging and filters (SCRUM-554, `AdminListPagingDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Every account is an adult with a verified email and the password
+`password`. It exists so that **every list on Admin → Payouts and Admin → Refund requests has a second page** (21-24 rows
+each); log in as the super admin (`mr_robertamoah`) to see them. Rows are inserted directly (no Paystack call).
+
+| Username | Who |
+|---|---|
+| `listpaging_demo_owner` | Owner of "List Paging Demo Clinic 01" .. "21" (verified providers). |
+| `listpaging_demo_counsellor` | "Dr. ListPaging Counsellor" -- the counsellor whose 24 payouts fill the payout history. |
+| `listpaging_demo_client` | "ListPaging Client" -- asked for the 22 refunds waiting and owns the 22 failed refunds. |
+
+| List | Seeded rows |
+|---|---|
+| Payout history | 24 payouts of Dr. ListPaging Counsellor, one every two days back from seeding: 18 SUCCEEDED, 3 FAILED ("Seeded failure"), 3 PROCESSING. |
+| Commission-free periods | 22 platform-wide periods of 3 days, a week apart, from 6 Jan 2020 -- all ended, 2 "cancelled" (ended early). |
+| Organisation payout accounts | 21 waiting for review, one per "List Paging Demo Clinic NN". *(revenue share on)* |
+| Organisations to pay out | The same 21 clinics, each with a GHS 18.00 share waiting (held: their accounts aren't approved). *(revenue share on)* |
+| Organisation payout history | 22 payouts of "List Paging Demo Clinic 01", one every two days back, mixed SUCCEEDED/FAILED/PROCESSING. *(revenue share on)* |
+| Refund requests waiting | 22 from ListPaging Client, asked one a day over the 22 days before seeding. |
+| Failed refunds | 22 of ListPaging Client's, failed one every two days over the 44 days before seeding. |
+
+The rows marked *(revenue share on)* only show while `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true`. They also raise
+the admin overview's counts (refunds waiting, failed refunds, failed payouts). To add them to an existing local database
+(after `migrate`): `docker compose exec -u www-data php php artisan db:seed --class=AdminListPagingDemoSeeder` (skipped once
+`listpaging_demo_owner` exists). See `documentation/features/admin-list-paging-and-filters.md`.

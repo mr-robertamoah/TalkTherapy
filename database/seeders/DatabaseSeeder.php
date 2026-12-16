@@ -344,6 +344,10 @@ class DatabaseSeeder extends Seeder
         // organisation with GHS 63.00 to withdraw, a past payout and a share whose payment is being refunded, and a
         // second whose payout account is still inside its wait. Shown while PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true.
         $this->call(OrganizationPayoutDemoSeeder::class);
+
+        // SCRUM-554: more than 20 rows in every list on Admin -> Payouts and Admin -> Refund requests (listpaging_demo_*
+        // accounts, "List Paging Demo Clinic 01".."21"), to try their paging and filters.
+        $this->call(AdminListPagingDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:

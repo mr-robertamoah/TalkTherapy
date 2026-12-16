@@ -146,9 +146,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // SCRUM-424: stop a scheduled reset.
         Route::delete('/administrator/users/{userId}/two-factor/reset', [AdminTwoFactorController::class, 'cancel'])->name('admin.users.two_factor.reset.cancel')->whereNumber('userId')->middleware('throttle:10,1,admin.users.two_factor.reset.cancel');
 
-        // TT-7.6e/SCRUM-229: getPayoutsForAdmin's own guard also answers a non-admin with an empty
-        // result, behind the `admin` middleware's 403 above (SCRUM-387).
-        Route::get('/administrator/payouts', [AdminPayoutController::class, 'payouts'])->name('admin.payouts');
+        // SCRUM-554: the payout history is paged on the payouts page itself (administrator.payouts), no longer here.
         Route::get('/administrator/payouts/counsellors/{counsellorId}/overview', [AdminPayoutController::class, 'counsellorOverview'])->name('admin.payouts.counsellor-overview');
 
         Route::post('/administrator/how-tos', [HowToController::class, 'createHowTo'])->name('admin.how-tos.create');
