@@ -107,7 +107,7 @@ test('a processing or paid-out earning is left alone, flagged in its history, an
     Notification::assertSentTo($admin, RefundedEarningNeedsManualReviewNotification::class, function ($notification) use ($admin, $earning, $mentionsAutoReversal) {
         $mail = implode(' ', $notification->toMail($admin)->introLines);
 
-        return $notification->toArray($admin) === ['transactionId' => $earning->transaction_id, 'counsellorEarningIds' => [$earning->id]]
+        return $notification->toArray($admin) === ['transactionId' => $earning->transaction_id, 'counsellorEarningIds' => [$earning->id], 'organizationEarningIds' => []]
             && str_contains($mail, 'payout_rre_flag')
             && str_contains($mail, 'Dr. Ama Mensah')
             && str_contains($mail, 'If a payout in progress fails') === $mentionsAutoReversal;

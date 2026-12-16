@@ -62,7 +62,7 @@ const NCH_ALWAYS_SENT = [
     // An organisation ending someone's membership or affiliation: it changes who pays for their care (SCRUM-519)
     Notifications\OrganizationMembershipEndedNotification::class, Notifications\OrganizationCounsellorAffiliationEndedNotification::class,
     // Staff alerts (an organisation's refund that may need manual follow-up too)
-    Notifications\OrganizationFinancedTransactionRefundedNotification::class,
+    Notifications\OrganizationFinancedTransactionRefundedNotification::class, Notifications\OrganizationShareRefundedAfterPayoutNotification::class,
     Notifications\CounsellorVerificationEndingAdminNotification::class, Notifications\SuspensionAppealSubmittedNotification::class,
     Notifications\QueueJobFailedNotification::class, Notifications\ReportNotification::class,
     Notifications\RefundRequestedNotification::class, Notifications\RefundExecutionFailedNotification::class,

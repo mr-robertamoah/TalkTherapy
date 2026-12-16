@@ -37,12 +37,13 @@ use Illuminate\Support\Str;
 //   - GHS 150.00 for a therapy -- fee 15.00, clinic 27.00, counsellor 108.00;
 //   - GHS 80.00 for a session -- fee 8.00, clinic 14.40, counsellor 57.60;
 //   - GHS 100.00 for the therapy again, refunded -- fee 10.00, clinic 18.00, counsellor 72.00. The counsellor's
-//     earning is REVERSED; the clinic's share stays PENDING (reversing it is P8-3).
+//     earning and the clinic's share are both REVERSED (SCRUM-543 / P8-3), each with a REFUND_RECONCILIATION history row.
 //   (Figures at the default 10% platform fee with no commission-free period running when seeded.)
 //
 // The earnings are made by the real GenerateCounsellorEarningsAction with the split switched on for this seeder only
 // (whatever PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED says), so the seed shows what the code writes. The refund goes through
-// ReconcileRefundedTransactionEarningsAction, as a successful refund does. Skipped once the counsellor exists.
+// ReconcileRefundedTransactionEarningsAction, as a successful refund does (both shares were PENDING, so nobody is
+// notified). Skipped once the counsellor exists.
 class OrganizationRevenueShareSplitDemoSeeder extends Seeder
 {
     use RefusesOutsideLocal;

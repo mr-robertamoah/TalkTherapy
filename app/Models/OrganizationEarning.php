@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\OrganizationEarningStatusEnum;
+use App\Enums\RefundStatusEnum;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -59,5 +60,19 @@ class OrganizationEarning extends Model
     public function isPending(): bool
     {
         return $this->status === OrganizationEarningStatusEnum::pending->value;
+    }
+
+    // SCRUM-543 (P8-3), mirroring CounsellorEarning's: a share whose payment is being, or has been, refunded (a refund
+    // PENDING/PROCESSING/SUCCESS) is not payable. Nothing claims organisation earnings yet -- organisation payouts
+    // (P8-5) must claim through whereNotBeingRefunded(), and leave out any share whose counsellor earning is REVERSED.
+    // A failed refund releases the share; a successful one reverses it (ReconcileRefundedTransactionEarningsAction).
+    public function scopeWhereNotBeingRefunded($query)
+    {
+        return $query->whereDoesntHave('transaction.refunds', fn ($query) => $query->whereIn('status', RefundStatusEnum::activeValues()));
+    }
+
+    public function scopeWhereBeingRefunded($query)
+    {
+        return $query->whereHas('transaction.refunds', fn ($query) => $query->whereIn('status', RefundStatusEnum::activeValues()));
     }
 }

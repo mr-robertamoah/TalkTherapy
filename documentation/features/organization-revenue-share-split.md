@@ -67,8 +67,8 @@ it on affects earnings generated from then on; turning it off again leaves share
 
 ## Not in this ticket
 
-- **Refunds (P8-3):** a refund reverses the counsellor's earning (the 2026-12-14 bugfix) but leaves the organisation's
-  earning **PENDING**. Until P8-3, a refunded payment's organisation share is still listed as owed.
+- **Refunds (P8-3):** done in SCRUM-543 -- a successful refund now reverses the organisation's PENDING share with the
+  counsellor's earning, and flags one already paid out. See `documentation/features/refund-reverses-organization-earnings.md`.
 - **Payouts to organisations (P8-4/P8-5):** nothing pays an organisation yet; `organization_earnings` has no payout
   column until the payouts table exists.
 - **Admin platform stats** still report the platform fee only (organisation shares are not platform revenue, so the
@@ -94,7 +94,7 @@ it on affects earnings generated from then on; turning it off again leaves share
 |---|---|---|---|---|---|---|
 | Therapy | 150.00 | 15.00 | 27.00 | 108.00 | Pending | Pending |
 | Session | 80.00 | 8.00 | 14.40 | 57.60 | Pending | Pending |
-| Therapy, refunded | 100.00 | 10.00 | 18.00 | 72.00 | Reversed | Pending (P8-3) |
+| Therapy, refunded | 100.00 | 10.00 | 18.00 | 72.00 | Reversed | Reversed (SCRUM-543) |
 
 ## Test data
 

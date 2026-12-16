@@ -63,6 +63,7 @@ use App\Notifications\OrganizationCounsellorCompensationChangeRejectedNotificati
 use App\Notifications\OrganizationFinancedTransactionRefundedNotification;
 use App\Notifications\OrganizationMemberJoinedGuardianNotification;
 use App\Notifications\OrganizationMembershipEndedNotification;
+use App\Notifications\OrganizationShareRefundedAfterPayoutNotification;
 use App\Notifications\OrganizationVerificationRequestRejectedNotification;
 use App\Notifications\RefundFailedNotification;
 use App\Notifications\RefundRequestRejectedNotification;
@@ -224,6 +225,8 @@ dataset('ncent worded notifications', function () {
         'membership ended (no reason)' => [fn () => new OrganizationMembershipEndedNotification($organization()), $orgs, 'Org no longer pays'],
         'affiliation ended' => [fn () => new OrganizationCounsellorAffiliationEndedNotification($organization(), 'Programme closed'), $orgs, 'Programme closed'],
         'financed refund' => [fn () => new OrganizationFinancedTransactionRefundedNotification($transaction(), true), $orgs, 'manual follow-up'],
+        // SCRUM-543: a refunded payment's organisation share already paid out.
+        'organisation share refunded' => [fn () => new OrganizationShareRefundedAfterPayoutNotification(4255, [['id' => 4257, 'organizationId' => 4255, 'status' => 'PAID_OUT', 'amount' => 1800, 'currency' => 'GHS', 'organizationName' => 'Org', 'counsellorName' => 'Dr Osei']]), $orgs, 'client of Dr Osei was refunded after your organisation\'s share (GHS 18.00)'],
         'refund failed' => [fn () => new RefundFailedNotification($refund()), null, 'could not'],
         'refund declined' => [fn () => new RefundRequestRejectedNotification($forRequest($transaction(), ['rejectionReason' => 'x'])), null, 'declined'],
         'refund done' => [fn () => new RefundSucceededNotification($refund()), null, 'processed'],
