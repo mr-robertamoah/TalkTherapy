@@ -1,7 +1,7 @@
 // SCRUM-522 (UI-13): resources/js/Support/counsellorPayouts.js -- run with `npm run test:js`.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { payoutAvailability, payoutDestinationLabel } from '../../resources/js/Support/counsellorPayouts.js'
+import { otherPendingBalances, payoutAvailability, payoutDestinationLabel, pendingBalanceNote } from '../../resources/js/Support/counsellorPayouts.js'
 
 const account = { type: 'MOBILE_MONEY', maskedAccountNumber: '****1234', bankName: null, currency: 'GHS' }
 const overview = (extra = {}) => ({ payoutAccount: account, availableAmount: 5000, minimumPayoutAmount: 1000, payoutHistory: [], onHold: false, ...extra })
@@ -37,5 +37,30 @@ describe('payoutDestinationLabel', () => {
         assert.equal(payoutDestinationLabel(account, typeLabel), 'Mobile Money · ****1234 (GHS)')
         assert.equal(payoutDestinationLabel({ ...account, type: 'BANK', bankName: 'GCB' }, typeLabel), 'Bank Account · ****1234 · GCB (GHS)')
         assert.equal(payoutDestinationLabel(null, typeLabel), '')
+    })
+})
+
+// SCRUM-544: "Not in your payout currency" only once there is a payout currency.
+describe('pendingBalanceNote', () => {
+    it('says withdrawable or not only when a payout destination exists', () => {
+        assert.equal(pendingBalanceNote({ currency: 'GHS', withdrawable: true }, true), 'withdrawable')
+        assert.equal(pendingBalanceNote({ currency: 'USD', withdrawable: false }, true), 'not_withdrawable')
+        assert.equal(pendingBalanceNote({ currency: 'USD', withdrawable: false }, false), null)
+        assert.equal(pendingBalanceNote({ currency: 'GHS', withdrawable: false }, false), null)
+    })
+})
+
+describe('otherPendingBalances', () => {
+    const ghs = { currency: 'GHS', amount: 5000, withdrawable: true }
+    const usd = { currency: 'USD', amount: 2000, withdrawable: false }
+
+    it('lists the balances in any other currency than the one the Available Balance shows', () => {
+        assert.deepEqual(otherPendingBalances({ currency: 'GHS', pendingBalances: [ghs, usd] }), [usd])
+        assert.deepEqual(otherPendingBalances({ currency: 'GHS', pendingBalances: [ghs] }), [])
+    })
+
+    it('does not repeat a lone balance with no destination yet', () => {
+        assert.deepEqual(otherPendingBalances({ currency: 'GHS', pendingBalances: [{ ...ghs, withdrawable: false }] }), [])
+        assert.deepEqual(otherPendingBalances(null), [])
     })
 })

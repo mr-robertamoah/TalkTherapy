@@ -13,6 +13,7 @@ import MembersSection from './Partials/MembersSection.vue';
 import RequestQueueSection from './Partials/RequestQueueSection.vue';
 import AdminsSection from './Partials/AdminsSection.vue';
 import SelfApplyLinkPanel from './Partials/SelfApplyLinkPanel.vue';
+import PayoutAccountSection from './Partials/PayoutAccountSection.vue';
 import { t } from '@/Support/i18n';
 
 const props = defineProps({
@@ -35,6 +36,11 @@ const props = defineProps({
     admins: {
         type: Array,
         required: true,
+    },
+    // SCRUM-544 (P8-4): null unless the organisation revenue share is switched on and this is a provider.
+    payoutAccount: {
+        type: Object,
+        default: null,
     },
 })
 
@@ -107,6 +113,15 @@ function onChildAlert(alert) {
                     @alert="onChildAlert"
                     @invited="() => $refs.requestQueueSection?.reload()"
                     @proposed="() => $refs.requestQueueSection?.reload()"
+                />
+            </div>
+
+            <div v-if="payoutAccount" class="w-full sm:w-[90%] md:w-[85%] lg:w-[75%] mx-auto px-4 sm:px-6 lg:px-8 mt-8">
+                <PayoutAccountSection
+                    :organization-id="organization.id"
+                    :legal-name="organization.legalName"
+                    :section="payoutAccount"
+                    @alert="onChildAlert"
                 />
             </div>
 

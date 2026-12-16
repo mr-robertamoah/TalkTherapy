@@ -11,6 +11,7 @@ use App\Models\Counsellor;
 use App\Models\Discussion;
 use App\Models\GroupTherapy;
 use App\Models\Organization;
+use App\Models\OrganizationPayoutAccount;
 use App\Models\Refund;
 use App\Models\Report;
 use App\Models\Request;
@@ -63,6 +64,8 @@ use App\Notifications\OrganizationCounsellorCompensationChangeRejectedNotificati
 use App\Notifications\OrganizationFinancedTransactionRefundedNotification;
 use App\Notifications\OrganizationMemberJoinedGuardianNotification;
 use App\Notifications\OrganizationMembershipEndedNotification;
+use App\Notifications\OrganizationPayoutAccountAwaitingReviewNotification;
+use App\Notifications\OrganizationPayoutAccountChangedNotification;
 use App\Notifications\OrganizationShareRefundedAfterPayoutNotification;
 use App\Notifications\OrganizationVerificationRequestRejectedNotification;
 use App\Notifications\RefundFailedNotification;
@@ -157,6 +160,7 @@ dataset('ncent worded notifications', function () {
     $report = fn () => tap(new Report, fn (Report $report) => $report->forceFill(['id' => 4256]));
     $profile = fn () => route('profile.show');
     $orgs = fn () => route('organizations.mine.dashboard');
+    $payoutAccount = fn (array $extra = []) => tap(new OrganizationPayoutAccount, fn (OrganizationPayoutAccount $account) => $account->forceFill(['id' => 4258, 'organization_id' => 4255, 'masked_account_number' => '**** 6789', 'bank_name' => 'Opa Bank', 'status' => 'PENDING_REVIEW', ...$extra]));
 
     return [
         'client paused' => [fn () => new ClientAccessPausedNotification($therapy(), 'Ama', $ward()), fn () => route('therapies.get', ['therapyId' => 4243]), 'Ama'],
@@ -225,6 +229,11 @@ dataset('ncent worded notifications', function () {
         'membership ended (no reason)' => [fn () => new OrganizationMembershipEndedNotification($organization()), $orgs, 'Org no longer pays'],
         'affiliation ended' => [fn () => new OrganizationCounsellorAffiliationEndedNotification($organization(), 'Programme closed'), $orgs, 'Programme closed'],
         'financed refund' => [fn () => new OrganizationFinancedTransactionRefundedNotification($transaction(), true), $orgs, 'manual follow-up'],
+        // SCRUM-544: an organisation payout account's events, and one waiting for an administrator's review.
+        'payout account added' => [fn () => new OrganizationPayoutAccountChangedNotification($organization(), $payoutAccount(), 'created'), fn () => route('organizations.dashboard', ['organizationId' => 4255]), 'A payout account (**** 6789, Opa Bank) was added for Org'],
+        'payout account approved' => [fn () => new OrganizationPayoutAccountChangedNotification($organization(), $payoutAccount(['status' => 'APPROVED', 'usable_from' => now()->addDays(3)]), 'approved'), fn () => route('organizations.dashboard', ['organizationId' => 4255]), 'Payouts can be sent to it from'],
+        'payout account rejected' => [fn () => new OrganizationPayoutAccountChangedNotification($organization(), $payoutAccount(['status' => 'REJECTED', 'rejection_reason' => 'Name mismatch']), 'rejected'), fn () => route('organizations.dashboard', ['organizationId' => 4255]), 'not approved: Name mismatch'],
+        'payout account awaiting review' => [fn () => new OrganizationPayoutAccountAwaitingReviewNotification($organization(), $payoutAccount(), true), fn () => route('administrator.payouts'), 'Org changed its payout account (**** 6789, Opa Bank)'],
         // SCRUM-543: a refunded payment's organisation share already paid out.
         'organisation share refunded' => [fn () => new OrganizationShareRefundedAfterPayoutNotification(4255, [['id' => 4257, 'organizationId' => 4255, 'status' => 'PAID_OUT', 'amount' => 1800, 'currency' => 'GHS', 'organizationName' => 'Org', 'counsellorName' => 'Dr Osei']]), $orgs, 'client of Dr Osei was refunded after your organisation\'s share (GHS 18.00)'],
         'refund failed' => [fn () => new RefundFailedNotification($refund()), null, 'could not'],

@@ -17,6 +17,7 @@ use App\Http\Resources\OrganizationRequestResource;
 use App\Http\Resources\OrganizationResource;
 use App\Http\Resources\RequestResource;
 use App\Models\Organization;
+use App\Services\OrganizationPayoutAccountService;
 use App\Services\OrganizationService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -180,6 +181,8 @@ class OrganizationController extends Controller
                 'members' => $members,
                 'requestQueue' => $this->paginatedResource(RequestResource::collection($requestQueuePaginator)),
                 'admins' => $admins,
+                // SCRUM-544 (P8-4): null unless the revenue share is on and this is a provider.
+                'payoutAccount' => OrganizationPayoutAccountService::new()->getDashboardSection($dto),
             ]);
         } catch (Throwable $th) {
             $message = $this->messageFor($th, $this->statusFor($th));

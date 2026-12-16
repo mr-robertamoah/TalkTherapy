@@ -9,6 +9,7 @@ use App\Http\Controllers\AdminHelpRequestController;
 use App\Http\Controllers\AdministratorController;
 use App\Http\Controllers\AdminOrganizationBillingController;
 use App\Http\Controllers\AdminOrganizationController;
+use App\Http\Controllers\AdminOrganizationPayoutAccountController;
 use App\Http\Controllers\AdminPayoutController;
 use App\Http\Controllers\AdminPlatformFeeWaiverController;
 use App\Http\Controllers\AdminPlatformSettingsController;
@@ -45,6 +46,7 @@ use App\Http\Controllers\OrganizationJoinLinkController;
 use App\Http\Controllers\OrganizationMemberBillingConfigController;
 use App\Http\Controllers\OrganizationMemberController;
 use App\Http\Controllers\OrganizationPaymentInstrumentController;
+use App\Http\Controllers\OrganizationPayoutAccountController;
 use App\Http\Controllers\OrganizationReconciliationController;
 use App\Http\Controllers\OrganizationReconciliationExportController;
 use App\Http\Controllers\PaymentHistoryController;
@@ -243,6 +245,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/administrator/settings/platform-fee-waivers', [AdminPlatformFeeWaiverController::class, 'store'])->name('admin.settings.platform-fee-waivers.store')->middleware(['admin', 'throttle:10,1,admin.settings.platform-fee-waivers.store']);
     Route::post('/administrator/settings/platform-fee-waivers/{waiver}/end', [AdminPlatformFeeWaiverController::class, 'end'])->name('admin.settings.platform-fee-waivers.end')->whereNumber('waiver')->middleware(['admin', 'throttle:10,1,admin.settings.platform-fee-waivers.end']);
     Route::post('/administrator/settings/platform-fee-waivers/{waiver}/delete', [AdminPlatformFeeWaiverController::class, 'destroy'])->name('admin.settings.platform-fee-waivers.delete')->whereNumber('waiver')->middleware(['admin', 'throttle:10,1,admin.settings.platform-fee-waivers.delete']);
+    // SCRUM-544 (P8-4): approve or reject (with a reason) an organisation's payout account, listed on administrator.payouts.
+    // A 404 until PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED is on.
+    Route::post('/administrator/organization-payout-accounts/{accountId}/review', [AdminOrganizationPayoutAccountController::class, 'review'])->name('admin.organization_payout_accounts.review')->whereNumber('accountId')->middleware(['org_revenue_share', 'admin', 'throttle:30,1,admin.organization_payout_accounts.review']);
     // TT-7.11e/SCRUM-475: the platform-wide periods' history, and one counsellor's own periods (JSON list for the
     // SCRUM-474 recognition page; create, end now, delete) -- a super administrator only, a 403 before validation.
     Route::get('/administrator/settings/platform-fee-waivers/events', [AdminPlatformFeeWaiverController::class, 'events'])->name('admin.settings.platform-fee-waivers.events')->middleware(['admin', 'throttle:60,1,admin.settings.platform-fee-waivers.events']);
@@ -473,6 +478,11 @@ Route::middleware('auth')->group(function () {
     // real-money-movement transactions.initiate.* routes above, not reconciliation's read-only rate.
     Route::get('/organizations/{organizationId}/payment-instrument', [OrganizationPaymentInstrumentController::class, 'index'])->name('organizations.payment_instrument')->middleware('throttle:60,1,organizations.payment_instrument');
     Route::post('/organizations/{organizationId}/payment-instrument', [OrganizationPaymentInstrumentController::class, 'initiate'])->name('organizations.payment_instrument.initiate')->middleware('throttle:20,1,organizations.payment_instrument.initiate');
+
+    // SCRUM-544 (P8-4): an owner adds or changes the organisation's payout account (shown on organizations.dashboard).
+    // Each call resolves the account with Paystack, so it is throttled like payout.destination.store. A 404 until
+    // PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED is on.
+    Route::post('/organizations/{organizationId}/payout-account', [OrganizationPayoutAccountController::class, 'store'])->name('organizations.payout_account.store')->whereNumber('organizationId')->middleware(['org_revenue_share', 'throttle:10,1,organizations.payout_account.store']);
 
     // throttle: uncapped, either of these could be used to spam an org's admins with invites,
     // or spam every provider org on the platform with applications (SCRUM-120 security review).

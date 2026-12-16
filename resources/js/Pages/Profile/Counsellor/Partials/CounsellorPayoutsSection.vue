@@ -17,7 +17,7 @@ import UpdateCounsellorPayoutDestination from '@/Components/UpdateCounsellorPayo
 import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm';
 import useFormat from '@/Composables/useFormat';
 import useModal from '@/Composables/useModal';
-import { payoutAvailability, payoutDestinationLabel } from '@/Support/counsellorPayouts';
+import { otherPendingBalances as otherPendingBalancesOf, payoutAvailability, payoutDestinationLabel, pendingBalanceNote } from '@/Support/counsellorPayouts';
 import { t, tChoice } from '@/Support/i18n';
 
 const props = defineProps({
@@ -68,9 +68,11 @@ function payoutStatusLabel(status) {
     }[status]?.() ?? status.toLowerCase();
 }
 
-// SCRUM-532: shown when anything is pending outside the withdrawable currency (one withdrawable line alone would
-// repeat the Available Balance above).
-const otherPendingBalances = computed(() => (props.payoutOverview?.pendingBalances ?? []).filter((balance) => !balance.withdrawable));
+// SCRUM-532: shown when anything is pending outside the currency the Available Balance shows (one line alone would
+// repeat it). SCRUM-544: each line says whether it can be withdrawn only once a destination exists -- before that there
+// is no payout currency for a balance to be "not in".
+const otherPendingBalances = computed(() => otherPendingBalancesOf(props.payoutOverview));
+const balanceNote = (balance) => pendingBalanceNote(balance, availability.value.hasDestination);
 
 const payoutForm = useForm({});
 
@@ -147,13 +149,23 @@ function askToWithdraw() {
                     class="flex flex-wrap justify-between gap-2 border-b border-gray-200 py-1 text-xs text-gray-600 last:border-b-0"
                 >
                     <span class="font-medium text-gray-900">{{ formatMoney(balance.amount, balance.currency) }}</span>
-                    <span>{{ balance.withdrawable ? t('earnings.pending.withdrawable') : t('earnings.pending.not_withdrawable') }}</span>
+                    <span v-if="balanceNote(balance) === 'withdrawable'">{{ t('earnings.pending.withdrawable') }}</span>
+                    <span v-else-if="balanceNote(balance) === 'not_withdrawable'">{{ t('earnings.pending.not_withdrawable') }}</span>
                 </li>
             </ul>
         </div>
 
         <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
-            <p v-if="!availability.canWithdraw" id="payout-disabled-reason" class="max-w-md text-xs text-gray-600">{{ disabledReason }}</p>
+            <!-- SCRUM-544: with no destination yet, the reason is the way to set one up (the same form as Edit above). -->
+            <p v-if="!availability.canWithdraw" id="payout-disabled-reason" class="max-w-md text-xs text-gray-600">
+                <button
+                    v-if="availability.reason === 'no_destination_reason'"
+                    type="button"
+                    class="inline-flex min-h-[44px] items-center rounded text-left text-sm font-medium text-indigo-700 underline hover:text-indigo-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    @click="showModal('update payout destination')"
+                >{{ disabledReason }}</button>
+                <template v-else>{{ disabledReason }}</template>
+            </p>
             <span v-else></span>
 
             <WarningButton

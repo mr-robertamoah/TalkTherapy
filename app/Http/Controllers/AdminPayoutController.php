@@ -7,11 +7,13 @@ use App\DTOs\GetModelsForAdminDTO;
 use App\DTOs\SettingDTO;
 use App\Enums\SettingsEnum;
 use App\Http\Middleware\EnsureUserIsAdmin;
+use App\Http\Requests\ReviewOrganizationPayoutAccountRequest;
 use App\Http\Requests\StorePlatformFeeWaiverRequest;
 use App\Http\Requests\UpdateMinimumPayoutAmountsRequest;
 use App\Http\Requests\UpdatePlatformFeeRequest;
 use App\Http\Resources\AdminPlatformFeeWaiverResource;
 use App\Models\Counsellor;
+use App\Services\OrganizationPayoutAccountService;
 use App\Services\PayoutService;
 use App\Services\PlatformFeeWaiverService;
 use App\Services\SettingsService;
@@ -45,6 +47,12 @@ class AdminPayoutController extends Controller
             'feeWaivers' => AdminPlatformFeeWaiverResource::collection(PlatformFeeWaiverService::new()->getPlatformWideForAdmin())->resolve(),
             'canManageFeeWaivers' => $user->isSuperAdmin(),
             'feeWaiverReasonMax' => StorePlatformFeeWaiverRequest::REASON_MAX,
+            // SCRUM-544 (P8-4): organisation payout accounts waiting for review -- { accounts, total, limit }, null while the
+            // revenue share is off.
+            'organizationPayoutAccounts' => OrganizationPayoutAccountService::new()->getPendingForAdmin(
+                GetModelsForAdminDTO::new()->fromArray(['user' => $user])
+            ),
+            'organizationPayoutAccountReasonMax' => ReviewOrganizationPayoutAccountRequest::REASON_MAX,
         ]);
     }
 

@@ -220,6 +220,8 @@ export const ENFORCED = [
     'resources/js/Pages/Counsellor/Earnings.vue',
     // SCRUM-535: the person's own memberships, with the name-sharing consent.
     'resources/js/Pages/Organization/Partials/MyMembershipsSection.vue',
+    // SCRUM-544 (P8-4): the organisation payout account section.
+    'resources/js/Pages/Organization/Partials/PayoutAccountSection.vue',
 ]
 
 export function rawText(vueSource) {

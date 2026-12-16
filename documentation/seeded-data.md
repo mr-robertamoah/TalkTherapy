@@ -1094,3 +1094,26 @@ share too; see `documentation/features/refund-reverses-organization-earnings.md`
 still has that share PENDING: re-seed from scratch to see it reversed. To add them to an existing local database (after
 `migrate`): `docker compose exec -u www-data php php artisan db:seed --class=OrganizationRevenueShareSplitDemoSeeder`
 (skipped once `revshare_split_demo_counsellor` exists). See `documentation/features/organization-revenue-share-split.md`.
+
+## Organisation payout accounts (SCRUM-544, `OrganizationPayoutAccountDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Every account is an adult with a verified email and the password
+`password`. The section only shows while `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true`. Account rows are inserted
+directly (no Paystack call); the reviews are by the super admin. Each clinic has an accepted verification request whose
+`legalName` the admin review shows as the verified legal name.
+
+| Username | Who |
+|---|---|
+| `orgpayout_demo_owner` | Owner of the four verified provider clinics below. |
+| `orgpayout_demo_admin` | ADMIN (not an owner) of **"Payout Account Demo Clinic -- Pending"**: sees the account, can't change it, no tax number. |
+
+| Organisation | Payout account |
+|---|---|
+| "Payout Account Demo Clinic -- New" | None yet -- add one. |
+| "Payout Account Demo Clinic -- Pending" | GCB Bank `**** 4821`, **PENDING_REVIEW**, account name = the legal name, TIN `C0012345678` (shown as `**** 5678` to platform admins). Listed on `/administrator/payouts`. |
+| "Payout Account Demo Clinic -- Approved" | MTN Mobile Money `**** 3907`, **APPROVED** an hour before seeding, usable 72 hours after that. |
+| "Payout Account Demo Clinic -- Rejected" | GCB Bank `**** 1150`, account name "Kwame Mensah", **REJECTED** with a reason. |
+
+Each has its events in `organization_payout_account_events`. To add them to an existing local database (after
+`migrate`): `docker compose exec -u www-data php php artisan db:seed --class=OrganizationPayoutAccountDemoSeeder` (skipped
+once `orgpayout_demo_owner` exists). See `documentation/features/organization-payout-account.md`.

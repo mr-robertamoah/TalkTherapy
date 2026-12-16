@@ -512,6 +512,32 @@ Check every item before going live.
   `SELECT oe.id FROM organization_earnings oe JOIN refunds r ON r.transaction_id = oe.transaction_id AND r.status = 'SUCCESS' WHERE oe.status = 'PENDING';`
   (any rows are shares from refunds that succeeded before this deploy while the flag was on: reverse them by hand, with a
   history row). Rolling back is code-only; shares already REVERSED stay so (correctly).
+- [ ] **Organisation payout accounts (SCRUM-544, P8-4):**
+  - The deploy brings `2026_12_30_000000` (`organization_payout_accounts`) and `2026_12_30_000001`
+    (`organization_payout_account_events`, append-only with triggers `opae_no_update`/`opae_no_delete` -- MySQL with
+    binary logging needs `log_bin_trust_function_creators=1`, as for the other append-only tables). Both are new tables:
+    **online-safe (no locks on existing tables)**; `deploy.sh` still puts the site in maintenance mode for the deploy as
+    usual.
+  - If the deploy fails with error 1419 (creating the triggers without the flag): `SET PERSIST
+    log_bin_trust_function_creators=1;` as root, then re-run `php artisan migrate --force` (the migration skips the table
+    it already created and re-creates the triggers).
+  - `PAYMENTS_ORGANIZATION_PAYOUT_ACCOUNT_WAIT_HOURS` (default `72`, **never less than 24** -- lower values are raised to
+    24): hours after a platform admin approves an account (first or changed) before organisation payouts (P8-5) may use it.
+  - Rate limits (in code, no env): an organisation's account can be submitted at most **5 times an hour**, and each person
+    can resolve at most **30 accounts a day** with Paystack, counsellor payout destinations and organisation accounts
+    together (`payments.account_resolves_per_day`). Both use the default cache store; a refusal says to try later.
+  - Everything is behind `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED`: with it off, the routes are a 404 and owners
+    aren't asked for bank details. Turning it on also asks owners for accounts -- the platform team must then review them
+    on `/administrator/payouts`.
+  - `tax_identification_number` is encrypted with `APP_KEY`: rotating the key without `APP_PREVIOUS_KEYS` makes stored
+    tax numbers unreadable.
+  - Rolling back SCRUM-544: set the flag to `false` first, then roll back the code (older code ignores the tables).
+    Never roll the migrations back while an account exists unless you mean to lose the accounts and their audit trail:
+    dump `organization_payout_accounts organization_payout_account_events` first. `php artisan migrate:rollback
+    --path=...` (each file, newest first, never a bare rollback) only works while these two are in the **last migration
+    batch**; once a later deploy has migrated, drop them by hand instead -- `DROP TRIGGER IF EXISTS opae_no_update; DROP
+    TRIGGER IF EXISTS opae_no_delete; DROP TABLE organization_payout_account_events; DROP TABLE
+    organization_payout_accounts;` -- and delete their two rows from `migrations`.
 
 ## Existing uploads (SCRUM-506)
 

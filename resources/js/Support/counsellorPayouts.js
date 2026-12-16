@@ -39,3 +39,21 @@ export function payoutDestinationLabel(account, typeLabel) {
 
     return [typeLabel(account.type), account.maskedAccountNumber, account.bankName].filter(Boolean).join(' · ') + ` (${account.currency})`
 }
+
+// SCRUM-544: what a pending balance line says about withdrawing it -- 'withdrawable', 'not_withdrawable' (another
+// currency than the payout destination's), or null with no destination yet (nothing can be withdrawn, and "not in your
+// payout currency" would be wrong: there is no payout currency).
+export function pendingBalanceNote(balance, hasDestination) {
+    if (!hasDestination) return null
+
+    return balance?.withdrawable ? 'withdrawable' : 'not_withdrawable'
+}
+
+// SCRUM-532/544: the pending balances worth listing under the Available Balance -- any in another currency than the one
+// it shows (with a destination, that's the destination's; without, the latest earning's), so a lone balance in that
+// currency isn't repeated.
+export function otherPendingBalances(overview) {
+    const balances = overview?.pendingBalances ?? []
+
+    return balances.filter((balance) => balance.currency !== overview?.currency)
+}
