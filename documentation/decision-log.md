@@ -18848,6 +18848,101 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
     therapy/session, refund reason or payment reference. Accepted: the clinic is owed or has been paid that share, so it
     has to know the share is in question.
 
+## SCRUM-544 (P8-4) -- organisation payout account with admin approval (2026-12-16)
+- **Reuse, not a rewrite.** The Paystack resolve + Transfer Recipient calls moved out of
+  `CreateCounsellorPayoutDestinationAction` into `RegisterPaystackTransferRecipientAction` (same messages, same
+  masking), used by the counsellor action and the new `SetOrganizationPayoutAccountAction`. Nothing else in the
+  counsellor flow changed; its tests pass unchanged. `PayoutDestinationTypeEnum` is reused for the account type.
+- **Table (proposal 4.3).** `organization_payout_accounts`, one row per organisation (`organization_id` unique); a change
+  updates the row back to `PENDING_REVIEW`, clears `reviewed_by_id`/`reviewed_at`/`rejection_reason`/`usable_from`.
+  Added beyond 4.3: `rejection_reason` (the dashboard shows it) and `revision` (see below). `recipient_code` is
+  indexed, **not unique** (unlike counsellors): two organisations giving the same account should reach the admin's
+  review rather than fail on a constraint. `created_by_id` holds the owner who submitted the *current* details (set
+  again on each change; the events keep every submitter).
+- **Events** (`organization_payout_account_events`) mirror `organization_billing_suspension_events` (no foreign keys,
+  append-only by model and triggers) and also copy the masked number and bank name, because the account row itself is
+  overwritten by a change -- otherwise the audit couldn't say what an account was changed from. Never the full number
+  or the tax number.
+- **Who.** Owner only (`EnsureUserIsOrganizationOwnerAction`, the same 403 whether or not the organisation exists), of a
+  verified, non-deleted provider (`Organization::canTakeRevenueShare()`, the P8-1 rule). Org admins see the account
+  without the tax number; platform admins review, never edit, and also can't *set* it (refused like any non-owner).
+- **Lock-first.** Paystack is called before the transaction (no lock held over the network), then the organisation row
+  is locked first and the owner/eligibility check re-run before writing -- an owner demoted or an organisation
+  unverified while Paystack answered is refused. Reviews lock the organisation row, then the account row.
+- **Stale approvals (my addition).** The admin's decision carries the `revision` they were shown; a mismatch is a 409
+  ("changed after you opened it"), and only a `PENDING_REVIEW` account can be decided (so two admins can't both
+  decide it). Without this an admin could approve details an owner changed after the page loaded.
+- **Separation of duties (my addition).** A platform admin who is an owner/admin of the organisation, or who submitted
+  the account, can't review it (403); those admins are also left out of the "awaiting review" notification
+  (`NotifyUninvolvedAdminsAction`).
+- **Approve needs an eligible organisation; reject doesn't.** An organisation that lost verification (or was deleted)
+  after submitting can only be rejected; the admin list marks it.
+- **The wait.** `usable_from` = approval time + `payments.organization_payout_account.usable_after_hours`
+  (`PAYMENTS_ORGANIZATION_PAYOUT_ACCOUNT_WAIT_HOURS`, default 72). `isUsableForPayouts()` = APPROVED and
+  `usable_from <= now`, for P8-5. The other holds (organisation verified/not deleted, billing suspension) stay P8-5's own
+  checks.
+- **Tax identification number.** Optional, `encrypted` cast, `$hidden` on the model (and the recipient code too), shown
+  only to owners (dashboard) and platform admins (review list). It's sent with the account form, so changing only the
+  TIN means re-submitting the account (and another review) -- accepted for now; it doesn't change where money goes, so
+  a TIN-only edit without review could be split out later if owners ask.
+- **Notifications.** `OrganizationPayoutAccountChangedNotification` to every owner and admin on each event (database,
+  plus mail when the email is verified -- the channel pattern of `OrganizationShareRefundedAfterPayoutNotification`),
+  **always sent** (account-security class, beside `PayoutDestinationChangedNotification`); contents snapshotted when
+  sent (masked number, bank, status, reason, usable-from). `OrganizationPayoutAccountAwaitingReviewNotification` to
+  every uninvolved platform admin on created/changed (`SentOnlyToAdministrators`, hidden from non-admins in the center,
+  always sent). The account name is left out of notifications (not needed to spot an unexpected change).
+- **Flag.** Routes behind a new `org_revenue_share` middleware (404 while `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED` is
+  off); the dashboard and admin-page props are null then, so the sections are hidden.
+- **UI.** A "Payout account" section on the organisation dashboard (providers only); an "Organisation payout accounts"
+  section on `/administrator/payouts` listing pending accounts oldest first (capped at 50), legal name beside Paystack's
+  account name with a letters-and-digits "names match / differ" hint (the admin still decides), approve / reject (reason
+  required) through the shared confirm dialog. Admin pages stay English (SCRUM-525); the dashboard strings are in
+  `lang/en/organizations.php`.
+- **Deferred:** a count of pending accounts in the admin sidebar badges / to-do list (`GetAdminToDoCountsAction`) and an
+  admin view of the event history -- P8-6 ("the admin payouts page lists ... pending account approvals") can add them.
+- **Counsellor payouts section fixes (same PR).**
+  - "Set up a payout destination first." (the disabled Withdraw reason) is now a button opening the same destination
+    form as the Edit button.
+  - "Not in your payout currency" showed under the pending balance with no destination at all (every balance was
+    `withdrawable: false`). Now a balance is labelled only when a destination exists (`pendingBalanceNote()` in
+    `Support/counsellorPayouts.js`, JS-tested), and the "other balances" list shows balances in a currency other than
+    the one the Available Balance shows, so a lone balance isn't repeated. The full earnings page had the same label
+    and now gets `hasPayoutDestination` from its controller and uses the same helper (a small scope extension, for
+    consistency). The server's `withdrawable` flag is unchanged.
+- **Review round (2026-12-16), applied** (code, security, devops reviews):
+  - **Verified legal name (security H1, part a).** The admin row shows the legal name from the latest ACCEPTED
+    organisation verification request (`Organization::acceptedVerificationRequest()` / `verifiedLegalName()`, eager-loaded)
+    beside the current `legal_name`, flagged when they differ, and the "matches / differs" hint compares Paystack's name
+    with the *verified* one ("nothing verified to compare" when there's none, e.g. verified by hand). Making `legal_name`
+    owner-only or re-verified on change is a separate ticket.
+  - **Event snapshots.** `organization_payout_account_events` (unreleased, edited in place) gained `revision`,
+    `account_name` and `legal_name` (the organisation's at that moment, read from the locked row).
+  - **Contact email (M1).** On created/changed the organisation's own `email`, when set, gets the same email as an
+    on-demand mail notification (same safe content; never on approve/reject).
+  - **Limits (M2, L1).** Per organisation, 5 submissions an hour (`RateLimiter` in `SetOrganizationPayoutAccountAction`,
+    counted after the owner check so an outsider can't spend it, before Paystack), on top of the per-person route
+    throttle. Per person, 30 Paystack resolves a day across counsellor destinations and organisation accounts, counted
+    in the shared `RegisterPaystackTransferRecipientAction` (so only real Paystack calls count, after validation and
+    authorisation) rather than as a route middleware; refusals are a 429 with a friendly message.
+  - **No duplicate admin alerts (M2).** A re-submission while the account is still PENDING_REVIEW notifies the owners and
+    admins (an event) but not the platform admins again; after a decision, a change notifies them again.
+  - **No flashing (L2).** `dontFlash(['accountNumber', 'taxIdentificationNumber'])` in `bootstrap/app.php`.
+  - **500s reported (L3).** Both new controllers answer through `failureResponse()` (FailureResponse reports a 500).
+  - **Submitter must still be an owner (L4).** Approval is refused (reject allowed) when `created_by` is no longer an
+    owner (demoted, removed or deleted); the admin row shows it.
+  - **TIN masked for platform admins (L5).** Admins see `**** ` + last 4; owners see it in full on the dashboard. (Supersedes
+    the earlier "shown to platform admins" bullet above.)
+  - **24-hour minimum (L6).** The wait is clamped to at least 24 hours in `config/payments.php` and again in
+    `OrganizationPayoutAccount::waitHours()` (so a runtime config change can't go below it).
+  - **Admin row flags (code review).** Each row carries `canReview` / `canApprove` and a reason; buttons are disabled with
+    the reason shown. The list returns `{ accounts, total, limit }` and says "Showing the oldest 50 of N" past the cap.
+    A soft-deleted organisation renders as plain text, not a link. `OrganizationPayoutAccountRequest` now extends
+    `PayoutDestinationRequest` instead of duplicating its rules.
+  - **Kept:** the `recipient_code` index (P8-5 webhook lookups).
+  - **Docs (devops).** The trigger inventory in `deployment-options.md` and `README.md` now counts 23 triggers on 12
+    tables (adds `src_*` and `opae_*`); the restore drill checks a payout account's tax number decrypts; the checklist
+    entry says online-safe, gives the 1419 recovery and the "last batch only" rollback caveat, and the limits.
+
 ## SCRUM-547 (P8-7) -- telling clients "Practises with {organisation}" (2026-12-16)
 - **"Active" = what the split would use at checkout now (coordinator's decision, followed).**
   `GetCounsellorPractisesWithAction` returns null unless `payments.organization_revenue_share.enabled` is on, then

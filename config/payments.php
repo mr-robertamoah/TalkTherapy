@@ -14,4 +14,21 @@ return [
     'organization_revenue_share' => [
         'enabled' => filter_var(env('PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED', false), FILTER_VALIDATE_BOOL),
     ],
+
+    // SCRUM-544 (P8-4): a provider organisation's payout account (OrganizationPayoutAccount). After a platform
+    // administrator approves an account -- the first one and every change -- organisation payouts (P8-5) wait this many
+    // hours before using it (usable_from), so the organisation's owners and admins, who are all told of every change,
+    // have time to object to one they didn't expect. Never less than 24 hours (security review): a shorter wait would leave
+    // too little time to notice a hijacked account. The routes and the dashboard section are behind the revenue-share
+    // flag above.
+    'organization_payout_account' => [
+        'usable_after_hours' => max(24, (int) env('PAYMENTS_ORGANIZATION_PAYOUT_ACCOUNT_WAIT_HOURS', 72)),
+        // Per organisation: how many times an hour its payout account may be submitted (each one calls Paystack and
+        // notifies every owner and admin).
+        'submissions_per_hour' => 5,
+    ],
+
+    // SCRUM-544 (security review): Paystack account resolves per person per day, counsellor payout destinations and
+    // organisation payout accounts together -- stops anyone using the forms to look up whose account a number is.
+    'account_resolves_per_day' => 30,
 ];

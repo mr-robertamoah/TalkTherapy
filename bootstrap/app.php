@@ -5,6 +5,7 @@ use App\Http\Middleware\EndStaleSessions;
 use App\Http\Middleware\EnsureAccountIsNotSuspended;
 use App\Http\Middleware\EnsureCheckInsAreEnabled;
 use App\Http\Middleware\EnsureGoogleSignInIsEnabled;
+use App\Http\Middleware\EnsureOrganizationRevenueShareIsEnabled;
 use App\Http\Middleware\EnsureSafetyFlagsAreEnabled;
 use App\Http\Middleware\EnsureTwoFactorIsEnabled;
 use App\Http\Middleware\EnsureUserIsAdmin;
@@ -74,9 +75,14 @@ return Application::configure(basePath: dirname(__DIR__))
         // SCRUM-32: and the safety flag routes, hidden until SAFETY_FLAGS_ENABLED. One call: alias() replaces.
         // SCRUM-452: google_sign_in, for the Google sign-in routes (SCRUM-454/455), hidden until GOOGLE_SIGN_IN_ENABLED.
         // SCRUM-533: no_store, Cache-Control: no-store on every response of a route (errors too) -- the reconciliation lists.
-        $middleware->alias(['admin' => EnsureUserIsAdmin::class, 'safety_flags' => EnsureSafetyFlagsAreEnabled::class, 'check_ins' => EnsureCheckInsAreEnabled::class, 'two_factor' => EnsureTwoFactorIsEnabled::class, 'google_sign_in' => EnsureGoogleSignInIsEnabled::class, 'no_store' => NoStore::class]);
+        // SCRUM-544: org_revenue_share, for the organisation payout account routes, hidden until PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED.
+        $middleware->alias(['admin' => EnsureUserIsAdmin::class, 'org_revenue_share' => EnsureOrganizationRevenueShareIsEnabled::class, 'safety_flags' => EnsureSafetyFlagsAreEnabled::class, 'check_ins' => EnsureCheckInsAreEnabled::class, 'two_factor' => EnsureTwoFactorIsEnabled::class, 'google_sign_in' => EnsureGoogleSignInIsEnabled::class, 'no_store' => NoStore::class]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        // SCRUM-544 (security review): a failed payout account or destination form must never flash the account number
+        // or the tax number back into the session.
+        $exceptions->dontFlash(['accountNumber', 'taxIdentificationNumber']);
+
         // SCRUM-374: the app's own refusals (AppException) answer the same way wherever they are
         // thrown -- the base Controller's failureResponse() for the controllers that catch them, this
         // for anything that doesn't (middleware, a controller with no try/catch). Both are

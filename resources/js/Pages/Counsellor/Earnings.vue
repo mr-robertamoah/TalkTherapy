@@ -17,6 +17,7 @@ import SecondaryButton from '@/Components/SecondaryButton.vue'
 import TextInput from '@/Components/TextInput.vue'
 import useFormat from '@/Composables/useFormat'
 import { columnCell, formChanged, hasDateFilters, historyQuery, KIND_EARNINGS, KIND_PAYOUTS, shownColumns } from '@/Support/counsellorEarnings'
+import { pendingBalanceNote } from '@/Support/counsellorPayouts'
 import { t, tChoice } from '@/Support/i18n'
 
 const props = defineProps({
@@ -31,6 +32,8 @@ const props = defineProps({
     filters: { type: Object, default: () => ({}) },
     // [{ currency, amount, earnings, withdrawable }], minor units.
     pendingBalances: { type: Array, default: () => [] },
+    // SCRUM-544: whether a payout destination exists -- before one does, no balance is "not in your payout currency".
+    hasPayoutDestination: { type: Boolean, default: false },
 })
 
 // Literal keys (greppable -- tests/js/i18n.test.mjs).
@@ -211,9 +214,13 @@ function money(balance) {
                             <span class="font-semibold text-gray-900">{{ money(balance) }}</span>
                             <span class="text-xs text-gray-600">{{ tChoice('earnings.pending.earnings', balance.earnings, { count: balance.earnings }) }}</span>
                             <span
-                                class="rounded-full px-2.5 py-0.5 text-xs font-semibold"
-                                :class="balance.withdrawable ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'"
-                            >{{ balance.withdrawable ? t('earnings.pending.withdrawable') : t('earnings.pending.not_withdrawable') }}</span>
+                                v-if="pendingBalanceNote(balance, hasPayoutDestination) === 'withdrawable'"
+                                class="rounded-full bg-green-100 px-2.5 py-0.5 text-xs font-semibold text-green-800"
+                            >{{ t('earnings.pending.withdrawable') }}</span>
+                            <span
+                                v-else-if="pendingBalanceNote(balance, hasPayoutDestination) === 'not_withdrawable'"
+                                class="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-semibold text-gray-700"
+                            >{{ t('earnings.pending.not_withdrawable') }}</span>
                         </li>
                     </ul>
                     <p v-else class="mt-3 text-sm text-gray-700">{{ t('earnings.pending.none') }}</p>

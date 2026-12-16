@@ -39,6 +39,10 @@ const props = defineProps({
     feeWaivers: { type: Array, default: () => [] },
     canManageFeeWaivers: { type: Boolean, default: false },
     feeWaiverReasonMax: { type: Number, default: 500 },
+    // SCRUM-544 (P8-4): organisation payout accounts waiting for review -- { accounts, total, limit }; null while the
+    // organisation revenue share is switched off (the section is hidden).
+    organizationPayoutAccounts: { type: Object, default: null },
+    organizationPayoutAccountReasonMax: { type: Number, default: 1000 },
 })
 
 // SCRUM-527: the platform fee and the minimum payouts are on their own page now (Admin/PlatformSettings.vue).
@@ -108,6 +112,73 @@ const waiverColumns = [
     { label: 'Created by' },
     { label: 'Actions' },
 ]
+
+
+// ---- Organisation payout accounts (SCRUM-544 / P8-4) ----
+
+// Review only: approve, or reject with a reason. The account name came from Paystack; it should be the legal name the
+// platform VERIFIED (security review: the current one can be edited after verification). The hint compares letters and
+// digits only, ignoring case -- the administrator still decides.
+const normalisedName = (name) => (name ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
+// 'match' | 'differ' | 'unverified' (no verified legal name on record to compare with).
+function nameCheck(account) {
+    const verified = normalisedName(account.organization.verifiedLegalName)
+    if (!verified) return 'unverified'
+
+    return verified === normalisedName(account.accountName) ? 'match' : 'differ'
+}
+const pendingAccounts = computed(() => props.organizationPayoutAccounts?.accounts ?? [])
+// Why approve is unavailable, if it is (reject stays available unless the admin can't review at all).
+function approveBlockedReason(account) {
+    if (!account.canReview) return account.reviewBlockedReason
+    if (!account.organization.canTakeRevenueShare) return 'No longer a verified provider -- it can only be rejected.'
+    if (!account.submitterIsOwner) return 'Submitted by someone who is no longer an owner -- it can only be rejected.'
+
+    return null
+}
+const accountTypeLabel = (type) => (type === 'MOBILE_MONEY' ? 'Mobile money' : 'Bank account')
+const reviewingAccount = ref(null)
+
+const accountColumns = [
+    { label: 'Organisation' },
+    { label: 'Legal name (verified / now)' },
+    { label: 'Account name (Paystack)' },
+    { label: 'Account' },
+    { label: 'Tax number' },
+    { label: 'Submitted' },
+    { label: 'Actions' },
+]
+
+function askReviewAccount(account, approve) {
+    const organization = account.organization.name
+    const options = approve
+        ? {
+            title: `Approve ${organization}'s payout account?`,
+            message: `Paystack's account name "${account.accountName}" should match the verified legal name "${account.organization.verifiedLegalName ?? 'none on record'}". Once approved, payouts can use it after the waiting period. Every owner and admin is told.`,
+            confirmLabel: 'approve',
+            variant: 'primary',
+        }
+        : {
+            title: `Reject ${organization}'s payout account?`,
+            message: 'The owners and admins see your reason, and an owner can add a corrected account.',
+            confirmLabel: 'reject',
+            reason: 'required',
+            reasonLabel: 'Reason (shown to the organisation)',
+            reasonMax: props.organizationPayoutAccountReasonMax,
+        }
+
+    ask(options, (reason) => {
+        reviewingAccount.value = account.id
+
+        return inertiaAsPromise(router, route('admin.organization_payout_accounts.review', { accountId: account.id }), {
+            data: { decision: approve ? 'approve' : 'reject', reason, revision: account.revision },
+            preserveScroll: true,
+            errorKeys: ['alert', 'reason', 'decision', 'revision'],
+            onSuccess: () => setSuccessAlertData({ message: approve ? 'Payout account approved.' : 'Payout account rejected.' }),
+            onFinish: () => { reviewingAccount.value = null },
+        })
+    })
+}
 
 
 // ---- Trigger payout on a counsellor's behalf ----
@@ -278,7 +349,7 @@ function statusTone(status) {
                 <h1 class="text-2xl font-bold text-gray-900">Payouts</h1>
                 <div class="w-16 h-1 bg-blue-600 mt-2"></div>
                 <p class="mt-2 text-sm text-gray-600">
-                    Commission-free periods, paying a counsellor out on their behalf, and every payout made. The platform
+                    Commission-free periods, organisation payout accounts to review, paying a counsellor out on their behalf, and every payout made. The platform
                     fee and the minimum payouts are on
                     <Link :href="route('administrator.platform_settings')" class="text-blue-700 underline underline-offset-2 hover:text-blue-900">Platform settings</Link>.
                 </p>
@@ -336,6 +407,60 @@ function statusTone(status) {
                             <AdminCell actions>
                                 <SecondaryButton v-if="waiver.canEnd" :disabled="waiverAction === waiver.id" @click="askWaiverAction(waiver, 'end')">end now</SecondaryButton>
                                 <SecondaryButton v-if="waiver.canDelete" :disabled="waiverAction === waiver.id" @click="askWaiverAction(waiver, 'delete')">delete</SecondaryButton>
+                            </AdminCell>
+                        </AdminRow>
+                    </AdminTable>
+                </div>
+            </Card>
+
+            <!-- Organisation payout accounts waiting for review (SCRUM-544 / P8-4) -->
+            <Card v-if="organizationPayoutAccounts" as="section" aria-labelledby="org-payout-accounts-heading">
+                <h2 id="org-payout-accounts-heading" class="text-lg font-medium text-gray-900">Organisation payout accounts</h2>
+                <div class="mt-1 text-sm text-gray-600">
+                    New and changed payout accounts of provider organisations, oldest first. Check that the account name
+                    Paystack returned matches the legal name the platform verified, then approve, or reject with a reason. You can't
+                    review an organisation you help run, and nobody here can edit an account.
+                </div>
+                <p v-if="organizationPayoutAccounts.total > pendingAccounts.length" class="mt-2 text-sm font-medium text-amber-900">
+                    Showing the oldest {{ pendingAccounts.length }} of {{ organizationPayoutAccounts.total }}.
+                </p>
+
+                <div class="mt-6">
+                    <AdminTable :columns="accountColumns" caption="Organisation payout accounts waiting for review" :empty="!pendingAccounts.length" empty-text="No payout accounts are waiting for review.">
+                        <AdminRow v-for="account in pendingAccounts" :key="account.id">
+                            <AdminCell label="Organisation">
+                                <span v-if="account.organization.isDeleted" class="font-medium text-gray-900">{{ account.organization.name }} <span class="text-xs font-normal text-red-700">(deleted)</span></span>
+                                <Link v-else :href="route('administrator.organizations.show', { organization: account.organization.id })" class="font-medium text-blue-700 underline underline-offset-2 hover:text-blue-900">{{ account.organization.name }}</Link>
+                                <div v-if="account.organization.registrationNumber" class="text-xs text-gray-500">{{ account.organization.registrationNumber }}</div>
+                                <div v-if="account.isChange" class="mt-1"><AdminStatusPill label="changed" tone="amber" /></div>
+                            </AdminCell>
+                            <AdminCell label="Legal name (verified / now)">
+                                <span class="break-words font-medium text-gray-900">{{ account.organization.verifiedLegalName ?? 'no verified legal name on record' }}</span>
+                                <div class="break-words text-xs text-gray-500">now: {{ account.organization.legalName ?? 'not set' }}</div>
+                                <div v-if="account.organization.legalNameChangedSinceVerification" class="mt-1"><AdminStatusPill label="changed since verification" tone="red" /></div>
+                            </AdminCell>
+                            <AdminCell label="Account name (Paystack)">
+                                <span class="break-words font-medium text-gray-900">{{ account.accountName }}</span>
+                                <div class="mt-1">
+                                    <AdminStatusPill v-if="nameCheck(account) === 'match'" label="matches verified name" tone="green" />
+                                    <AdminStatusPill v-else-if="nameCheck(account) === 'differ'" label="differs from verified name" tone="red" />
+                                    <AdminStatusPill v-else label="nothing verified to compare" tone="amber" />
+                                </div>
+                            </AdminCell>
+                            <AdminCell label="Account">
+                                {{ accountTypeLabel(account.type) }} · {{ account.maskedAccountNumber }}
+                                <div class="text-xs text-gray-500">{{ account.bankName || '--' }} ({{ account.currency }})</div>
+                            </AdminCell>
+                            <AdminCell label="Tax number" half><span class="break-all">{{ account.maskedTaxIdentificationNumber ?? '--' }}</span></AdminCell>
+                            <AdminCell label="Submitted" half>
+                                <span class="whitespace-nowrap">{{ formatDate(account.submittedAt) }}</span>
+                                <div v-if="account.submittedBy" class="text-xs text-gray-500">by {{ account.submittedBy }}</div>
+                                <div v-if="!account.submitterIsOwner" class="text-xs text-red-700">no longer an owner</div>
+                            </AdminCell>
+                            <AdminCell actions>
+                                <PrimaryButton :disabled="reviewingAccount === account.id || !account.canApprove" @click="askReviewAccount(account, true)">approve</PrimaryButton>
+                                <SecondaryButton :disabled="reviewingAccount === account.id || !account.canReview" @click="askReviewAccount(account, false)">reject</SecondaryButton>
+                                <p v-if="approveBlockedReason(account)" class="w-full text-xs text-gray-600 md:max-w-[14rem] md:ml-auto">{{ approveBlockedReason(account) }}</p>
                             </AdminCell>
                         </AdminRow>
                     </AdminTable>

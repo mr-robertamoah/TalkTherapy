@@ -4,14 +4,8 @@ namespace App\Actions\Payout;
 
 use App\Actions\Action;
 use App\DTOs\PayoutDestinationDTO;
-use App\Exceptions\PayoutException;
 use App\Models\CounsellorPayoutAccount;
 use App\Notifications\PayoutDestinationChangedNotification;
-use App\Services\Paystack\PaystackClient;
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\HttpClientException;
-use Illuminate\Http\Client\RequestException;
-use Illuminate\Support\Str;
 
 // TT-7.6a/SCRUM-225: verify-then-register, mirroring InitiatePaystackChargeAction's shape (one
 // action owning both the Paystack call(s) and the resulting persistence) -- not split across
@@ -29,38 +23,8 @@ class CreateCounsellorPayoutDestinationAction extends Action
 
         $counsellor = $dto->user->counsellor;
 
-        try {
-            $resolved = PaystackClient::new()->resolveAccountNumber($dto->accountNumber, $dto->bankCode);
-        } catch (RequestException $exception) {
-            throw new PayoutException('Could not verify that account number. Please double-check the details and try again.', 422);
-        } catch (ConnectionException $exception) {
-            // SCRUM-272: Paystack unreachable -- not a bad account number.
-            throw new PayoutException('Unable to verify that account right now. Please try again shortly.', 502, $exception);
-        }
-
-        $accountName = $resolved['data']['account_name'] ?? null;
-
-        if (! $accountName) {
-            throw new PayoutException('Could not verify that account number. Please double-check the details and try again.', 422);
-        }
-
-        try {
-            $recipient = PaystackClient::new()->createTransferRecipient([
-                'type' => $dto->type->paystackValue(),
-                'name' => $accountName,
-                'account_number' => $dto->accountNumber,
-                'bank_code' => $dto->bankCode,
-                'currency' => $dto->currency,
-            ]);
-        } catch (HttpClientException $exception) { // SCRUM-272: an error response or no response at all
-            throw new PayoutException('Unable to set up this payout destination right now. Please try again shortly.', 502, $exception);
-        }
-
-        $recipientCode = $recipient['data']['recipient_code'] ?? null;
-
-        if (! $recipientCode) {
-            throw new PayoutException('Unable to set up this payout destination right now. Please try again shortly.', 502);
-        }
+        // SCRUM-544: the Paystack resolve + Transfer Recipient calls are shared with organisation payout accounts.
+        $registered = RegisterPaystackTransferRecipientAction::new()->execute($dto->user, $dto->type, $dto->accountNumber, $dto->bankCode, $dto->currency);
 
         // A direct query, not $counsellor->payoutAccount -- a null-result relation is cached on
         // the model instance, so a caller who checks eligibility (EnsureCanOnboardPayoutDestinationAction,
@@ -76,14 +40,10 @@ class CreateCounsellorPayoutDestinationAction extends Action
             [
                 'type' => $dto->type->value,
                 'bank_code' => $dto->bankCode,
-                // Paystack's real /bank/resolve response doesn't include bank_name (only
-                // account_number/account_name) -- the recipient-creation response's
-                // details.bank_name is the actual source; the first branch is a defensive
-                // no-op kept only in case that ever changes.
-                'bank_name' => $resolved['data']['bank_name'] ?? ($recipient['data']['details']['bank_name'] ?? ''),
-                'account_name' => $accountName,
-                'masked_account_number' => $this->mask($dto->accountNumber),
-                'recipient_code' => $recipientCode,
+                'bank_name' => $registered['bankName'],
+                'account_name' => $registered['accountName'],
+                'masked_account_number' => $registered['maskedAccountNumber'],
+                'recipient_code' => $registered['recipientCode'],
                 'currency' => $dto->currency,
             ]
         );
@@ -95,10 +55,5 @@ class CreateCounsellorPayoutDestinationAction extends Action
         }
 
         return $payoutAccount;
-    }
-
-    private function mask(string $accountNumber): string
-    {
-        return '**** '.Str::substr($accountNumber, -4);
     }
 }
