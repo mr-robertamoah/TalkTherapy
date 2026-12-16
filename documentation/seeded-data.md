@@ -1119,3 +1119,28 @@ directly (no Paystack call); the reviews are by the super admin. Each clinic has
 Each has its events in `organization_payout_account_events`. To add them to an existing local database (after
 `migrate`): `docker compose exec -u www-data php php artisan db:seed --class=OrganizationPayoutAccountDemoSeeder` (skipped
 once `orgpayout_demo_owner` exists). See `documentation/features/organization-payout-account.md`.
+
+## Organisation payouts (SCRUM-545, `OrganizationPayoutDemoSeeder`)
+
+Local and testing only; `DatabaseSeeder` calls it last. Every account is an adult with a verified email and the password
+`password`. The Payouts sections only show while `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true`. Rows are inserted
+directly (no Paystack call). Every share is 20% of a GHS payment by `orgpayouts_demo_client`'s own card, after a 10% fee.
+
+| Username | Who |
+|---|---|
+| `orgpayouts_demo_owner` | Owner of both verified provider clinics below -- can withdraw. |
+| `orgpayouts_demo_admin` | ADMIN (not an owner) of **"Organisation Payouts Demo Clinic -- Ready"**: sees the Payouts section, no Withdraw. |
+| `orgpayouts_demo_counsellor` | Counsellor at the Ready clinic (ACTIVE, free terms with a 20% share). |
+| `orgpayouts_demo_counsellor2` | Counsellor at the Waiting clinic (same terms). |
+| `orgpayouts_demo_client` | The client who paid. |
+
+| Organisation | Payout account | Shares |
+|---|---|---|
+| "Organisation Payouts Demo Clinic -- Ready" | GCB Bank, GHS, **APPROVED** and past its wait. | GHS 27.00 + GHS 36.00 PENDING (**GHS 63.00 available**, above the GHS 50.00 minimum); GHS 18.00 PENDING whose payment has a refund in progress (never claimable); GHS 45.00 + GHS 27.00 PAID_OUT by a **SUCCEEDED** payout of GHS 72.00 a week ago. |
+| "Organisation Payouts Demo Clinic -- Waiting" | GCB Bank, GHS, **APPROVED** an hour before seeding -- still inside its wait, so payouts are held. | GHS 54.00 PENDING. |
+
+There is no Paystack key in development, so withdrawing from the Ready clinic makes a payout that **fails**, and its two
+shares go back to PENDING (GHS 63.00 available again) -- the failure path is the expected result locally. To add them to
+an existing local database (after `migrate`): `docker compose exec -u www-data php php artisan db:seed
+--class=OrganizationPayoutDemoSeeder` (skipped once `orgpayouts_demo_owner` exists). See
+`documentation/features/organization-payouts.md`.

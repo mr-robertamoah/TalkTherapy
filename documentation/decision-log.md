@@ -18993,3 +18993,101 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   - Browser QA found the public profile scrolling sideways at 390px (develop too): a long email address in the contact
     card had no wrap. Fixed here because the profile is part of this ticket -- `break-all` on the address, `min-w-0` on
     its column and `shrink-0` on the icon.
+
+## SCRUM-545 (P8-5) -- organisation payouts (2026-12-16)
+- **Statuses and sources reused.** `organization_payouts.status` uses `CounsellorPayoutStatusEnum` (PENDING, PROCESSING,
+  SUCCEEDED, FAILED -- the same lifecycle), and `organization_payout_status_histories.source` uses
+  `CounsellorPayoutStatusSourceEnum` (INITIATE, WEBHOOK, RETRY_LOOKUP), so the shared transfer code returns one kind of
+  outcome (`App\Support\PaystackTransferOutcome`) for both. The "Counsellor" in their names is historical.
+- **Columns beyond 4.4.** `send_attempted_at` (the shared transfer code's "may already have reached Paystack" marker, as on
+  `counsellor_payouts`), `failure_reason` (the admin list shows it; the history keeps every message) and an index on
+  `(organization_id, created_at)` for the lists. `recipient_code` is `$hidden` on the model, like the account's.
+- **The shared transfer code** is `SendPaystackTransferAction` (`execute()` sends; `lookUpFinalOutcome()` asks Paystack
+  about a reference). It never records a status: each job records the outcome with its own Record*PayoutStatusAction.
+  The counsellor job's suspension hold and refunded-earnings check stay in that job; the log lines gained a `kind`.
+  The counsellor path is **not** byte-for-byte unchanged (code review asked for the exact differences): (1)
+  `ProcessCounsellorPayoutJob` now reads `$counsellor->payoutAccount->recipient_code` *before* the `send_attempted_at`
+  marker is written (it's an argument to `execute()`), where it used to be read after -- a counsellor with no payout
+  account now errors before the marker rather than after, so a retry still treats the payout as never sent; (2)
+  `ProcessPaystackWebhookJob`'s transfer branch now ignores a reference that isn't a non-empty string (`is_string`,
+  not just truthy), so a numeric reference is no longer coerced and looked up; and (3, review round below) a
+  `transfer.*` webhook must match the payout's amount and currency.
+- **Billing-suspension hold = `billing_suspended_at` is set.** Only a failed retainer invoice settlement sets it
+  (`UpdateOrganizationInvoiceStatusAction`) and only a platform admin lifts it, so "billing-suspended with a failed
+  invoice" is that flag. A failed invoice whose suspension an admin has lifted does not hold payouts (the admin decided).
+- **Held at transfer time = FAILED, not left pending.** Unlike a counsellor's suspension (held PENDING and resent by
+  `ResumeHeldPayoutsAction`), a queued organisation payout that meets a hold, a changed account or a refunded share is
+  recorded FAILED and its shares released (PENDING, or REVERSED if refunded), and the owners and admins told -- as the
+  ticket says. No resume machinery. If Paystack may already have been called (the marker is set), nothing is guessed:
+  Paystack is asked about the reference, and an inconclusive answer fails the job for manual follow-up.
+- **The transfer-time check runs under locks but the Paystack call doesn't.** The organisation row then the account row
+  (the order their own writers use) are locked, the holds, revision and recipient re-checked, and the transaction
+  committed before Paystack is called (no lock over the network, as P8-4 chose). The transfer goes to the payout's
+  stored `recipient_code`, which was just checked equal to the approved account's; a change landing in the
+  milliseconds between can only ever send to the account that was approved and past its wait a moment before.
+- **The transfer-time refunded check** covers a refund PENDING/PROCESSING/SUCCESS on a share's payment *or* a REVERSED
+  counsellor earning (the same two filters as the claim). After the security review (L2) it runs inside the same
+  transaction as the hold check, after the organisation and account locks, reading the refunds and then the counsellor
+  earnings with shared locks ordered by id. **Residual window, accepted:** a refund recorded after that transaction
+  commits and while Paystack is being called can't stop the transfer; the refund reconciliation then finds the share
+  PROCESSING and flags it for manual review (P8-3), and if the transfer fails, `RecordOrganizationPayoutStatusAction`
+  reverses it rather than returning it to PENDING.
+- **No block on a second payout while one is in flight** (as for counsellors): the claim lock means a second request
+  finds nothing left and is refused by the minimum; a zero amount is refused even when a minimum is configured as 0.
+- **Who.** An owner, or a platform admin on either route (the admin route looks a soft-deleted organisation up too, so
+  the admin gets the hold rather than "not found"). No separation-of-duties rule for a platform admin who also runs the
+  organisation: the money can only go to an account another admin approved.
+- **Notifications.** One class, `OrganizationPayoutStatusNotification`, for sent and failed, to every owner and admin
+  (`admins`), database + mail when verified, **always sent** (in `NotificationChoicesTest`'s always-sent list, beside
+  the payout-account one). Amount, currency, status and the payout's date only -- not Paystack's reason. Platform admins
+  are not emailed about an organisation payout failure (the admin payouts page lists it with its reason, and an
+  unknown outcome raises the failed-job alert). A replay or ignored event notifies no one.
+- **Webhook.** An `org_payout_` reference with no organisation payout is ignored -- never tried as a counsellor payout,
+  and a counsellor reference is never looked up among organisation payouts.
+- **History rows** name no reference (P8-3's rule for organisation-facing rows): "Claimed by a payout.", "Paid out.",
+  "Returned to the balance -- the payout failed.", "Reversed -- the payout failed and the payment had been refunded."
+  The claim's row carries the initiator as `actor_id`; the system's rows carry null.
+- **Read side kept small (P8-6 builds the revenue page).** The dashboard lists the last 10 payouts (date, amount, status
+  -- no reference); the admin page lists the first 50 organisations (by id) with PENDING shares, each with its
+  available amount, other currencies, minimum and hold, and the last 20 organisation payouts with reference and failure
+  reason. No pagination yet. The balance figure is `GetOrganizationPayableBalancesAction` (display only; the claim
+  re-reads under locks).
+- **The manual-review email** (`RefundedEarningNeedsManualReviewNotification`) now says that a refunded share in an
+  organisation payout that fails or isn't sent yet is reversed automatically, which P8-3 held back until this existed.
+- **Seed data.** Rows are inserted directly; the Waiting clinic's share is GHS 54.00 (20% of a GHS 300.00 payment after
+  the 10% fee). In development the Ready clinic's withdrawal fails at Paystack (no key) -- documented as the expected
+  local result.
+- **MySQL checked.** The three migrations were run, rolled back one by one with `--path` (newest first) and re-run against a
+  throwaway MySQL 8.0 container (not the dev database); the foreign key is `organization_earnings_organization_payout_id_foreign`
+  (named in the checklist's manual rollback). The seeder ran twice there (second skipped), and a real claim took the two
+  payable shares (GHS 63.00) and left the one being refunded.
+- **Review round (2026-12-16), applied** (code, security, devops reviews):
+  - **Switched off = not sent (security L1).** `ProcessOrganizationPayoutJob` checks
+    `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED` first: off, and Paystack never called, the payout is recorded FAILED
+    ("Not sent: organisation payouts are switched off."), shares released (PENDING / REVERSED if refunded) and the owners
+    and admins told; off, and it may already have reached Paystack, it is only looked up, never sent again (my
+    choice -- the review named only the first case). The webhook is never gated, so in-flight payouts still settle.
+  - **Webhook amount and currency (security L3).** `SendPaystackTransferAction::ensureTransferMatchesPayout()` is the one
+    check for a lookup by reference *and* a `transfer.*` webhook, counsellor and organisation payouts alike: same
+    reference, amount (minor units) and currency, or it logs and throws (failed-job alert) and nothing is recorded. A
+    webhook with no amount is treated as a mismatch. The two counsellor webhook tests now send the amount and currency,
+    as Paystack does.
+  - **Shared lock on counsellor earnings in the claim (security I1)** -- read, never written there; order unchanged.
+  - **Backoff (devops).** `ProcessOrganizationPayoutJob::$backoff = [30, 120]`. `ProcessCounsellorPayoutJob` still has
+    none -- left alone in this ticket; **follow-up:** give it the same backoff.
+  - **Fixed English failure reasons per hold (code review)** -- `GetOrganizationPayoutHoldAction::failureReason()`, e.g.
+    "Not sent: the organisation's billing is suspended.", instead of the translated dashboard sentence glued to English.
+  - **One bulk history insert** -- `OrganizationEarningStatusHistory::recordMany()`, used by the claim and by settling.
+  - **The admin page reads each currency's minimum once per page build** (memoised in `OrganizationPayoutService`).
+  - **The admin list isn't filtered on `is_provider`**: an organisation that stopped being a provider (or was deleted or
+    unverified) but still has PENDING shares is listed, with its NOT_ELIGIBLE hold; the service comment says so.
+  - **Lock tests assert the locks.** SQLite drops lock clauses, so the tests swap in a grammar that writes each lock as an
+    SQL comment and assert the exact sequence: the claim takes `organizations` (FOR UPDATE, its first statement),
+    `refunds` (shared), `counsellor_earnings` (shared), `organization_earnings` (FOR UPDATE); the job takes
+    `organizations`, `organization_payout_accounts` (FOR UPDATE), `refunds`, `counsellor_earnings` (shared), then
+    settling takes `organization_payouts` and `organization_earnings` (FOR UPDATE). What MySQL does with them still rests
+    on review.
+  - Tests added for: another organisation's owner refused; the 4xx-after-send lookup (match settles via RETRY_LOOKUP,
+    mismatched amount stays PENDING); the flag-off job path; webhook mismatches on both payout kinds.
+  - Checklist: a PENDING payout with `send_attempted_at` IS NULL is safe to `queue:retry`; the manual rollback is three
+    separate ALTERs; the rollback wording describes the flag-off job behaviour.

@@ -43,6 +43,9 @@ const props = defineProps({
     // organisation revenue share is switched off (the section is hidden).
     organizationPayoutAccounts: { type: Object, default: null },
     organizationPayoutAccountReasonMax: { type: Number, default: 1000 },
+    // SCRUM-545 (P8-5): { organizations, organizationsTotal, organizationsLimit, payouts }; null while the organisation
+    // revenue share is switched off (the sections are hidden).
+    organizationPayouts: { type: Object, default: null },
 })
 
 // SCRUM-527: the platform fee and the minimum payouts are on their own page now (Admin/PlatformSettings.vue).
@@ -179,6 +182,63 @@ function askReviewAccount(account, approve) {
         })
     })
 }
+
+
+// ---- Organisation payouts (SCRUM-545 / P8-5) ----
+
+// A payout on an organisation's behalf: the same holds and minimum as an owner's withdrawal (no bypass); the server
+// checks it all again. Confirmed first, with the amount.
+const payableOrganizations = computed(() => props.organizationPayouts?.organizations ?? [])
+const recentOrganizationPayouts = computed(() => props.organizationPayouts?.payouts ?? [])
+const startingOrganizationPayout = ref(null)
+
+function organizationPayoutBlockedReason(organization) {
+    if (organization.holdMessage) return organization.holdMessage
+    if (!(organization.available > 0)) return 'Nothing in the payout account\'s currency to pay out.'
+    if (organization.minimum != null && organization.available < organization.minimum) {
+        return `Below the minimum payout of ${formatMoney(organization.minimum, organization.currency)}.`
+    }
+
+    return null
+}
+
+function askStartOrganizationPayout(organization) {
+    const amount = formatMoney(organization.available, organization.currency)
+
+    ask({
+        title: `Pay out ${amount} to ${organization.name}?`,
+        message: "The organisation's whole available balance is sent to its approved payout account, on its behalf. Every owner and admin is told when it is sent, or if it fails.",
+        confirmLabel: `pay out ${amount}`,
+        variant: 'primary',
+    }, () => {
+        startingOrganizationPayout.value = organization.id
+
+        return inertiaAsPromise(router, route('admin.organization_payouts.store', { organizationId: organization.id }), {
+            preserveScroll: true,
+            errorKeys: ['alert'],
+            onSuccess: () => setSuccessAlertData({ message: `Payout requested for ${organization.name}.` }),
+            onFinish: () => { startingOrganizationPayout.value = null },
+        })
+    })
+}
+
+const payableOrganizationColumns = [
+    { label: 'Organisation' },
+    { label: 'Available' },
+    { label: 'Other currencies' },
+    { label: 'Minimum' },
+    { label: 'Actions' },
+]
+
+const organizationPayoutColumns = [
+    { label: 'Organisation' },
+    { label: 'Amount' },
+    { label: 'Status' },
+    { label: 'Initiated by' },
+    { label: 'Reference' },
+    { label: 'Failure reason' },
+    { label: 'Date' },
+]
 
 
 // ---- Trigger payout on a counsellor's behalf ----
@@ -349,7 +409,7 @@ function statusTone(status) {
                 <h1 class="text-2xl font-bold text-gray-900">Payouts</h1>
                 <div class="w-16 h-1 bg-blue-600 mt-2"></div>
                 <p class="mt-2 text-sm text-gray-600">
-                    Commission-free periods, organisation payout accounts to review, paying a counsellor out on their behalf, and every payout made. The platform
+                    Commission-free periods, organisation payout accounts to review, paying an organisation or a counsellor out on their behalf, and every payout made. The platform
                     fee and the minimum payouts are on
                     <Link :href="route('administrator.platform_settings')" class="text-blue-700 underline underline-offset-2 hover:text-blue-900">Platform settings</Link>.
                 </p>
@@ -462,6 +522,57 @@ function statusTone(status) {
                                 <SecondaryButton :disabled="reviewingAccount === account.id || !account.canReview" @click="askReviewAccount(account, false)">reject</SecondaryButton>
                                 <p v-if="approveBlockedReason(account)" class="w-full text-xs text-gray-600 md:max-w-[14rem] md:ml-auto">{{ approveBlockedReason(account) }}</p>
                             </AdminCell>
+                        </AdminRow>
+                    </AdminTable>
+                </div>
+            </Card>
+
+            <!-- Organisation payouts (SCRUM-545 / P8-5) -->
+            <Card v-if="organizationPayouts" as="section" aria-labelledby="org-payouts-heading">
+                <h2 id="org-payouts-heading" class="text-lg font-medium text-gray-900">Organisation payouts</h2>
+                <div class="mt-1 text-sm text-gray-600">
+                    Provider organisations with revenue share waiting to be paid. You can pay one out on its behalf -- the same
+                    holds and minimum apply as when an owner withdraws. Only the balance in the payout account's currency can be paid.
+                </div>
+                <p v-if="organizationPayouts.organizationsTotal > payableOrganizations.length" class="mt-2 text-sm font-medium text-amber-900">
+                    Showing {{ payableOrganizations.length }} of {{ organizationPayouts.organizationsTotal }}.
+                </p>
+
+                <div class="mt-6">
+                    <AdminTable :columns="payableOrganizationColumns" caption="Organisations with revenue share to pay out" :empty="!payableOrganizations.length" empty-text="No organisation has revenue share waiting.">
+                        <AdminRow v-for="organization in payableOrganizations" :key="organization.id">
+                            <AdminCell label="Organisation">
+                                <span v-if="organization.isDeleted" class="font-medium text-gray-900">{{ organization.name }} <span class="text-xs font-normal text-red-700">(deleted)</span></span>
+                                <Link v-else :href="route('administrator.organizations.show', { organization: organization.id })" class="font-medium text-blue-700 underline underline-offset-2 hover:text-blue-900">{{ organization.name }}</Link>
+                            </AdminCell>
+                            <AdminCell label="Available" half>{{ organization.currency ? formatMoney(organization.available, organization.currency) : 'no payout account' }}</AdminCell>
+                            <AdminCell label="Other currencies" half>
+                                <span v-if="!organization.otherBalances.length">--</span>
+                                <div v-for="balance in organization.otherBalances" :key="balance.currency">{{ formatMoney(balance.amount, balance.currency) }}</div>
+                            </AdminCell>
+                            <AdminCell label="Minimum" half>{{ organization.minimum != null ? formatMoney(organization.minimum, organization.currency) : '--' }}</AdminCell>
+                            <AdminCell actions>
+                                <PrimaryButton :disabled="startingOrganizationPayout === organization.id || !organization.canStart" @click="askStartOrganizationPayout(organization)">pay out</PrimaryButton>
+                                <p v-if="organizationPayoutBlockedReason(organization)" class="w-full text-xs text-gray-600 md:max-w-[14rem] md:ml-auto">{{ organizationPayoutBlockedReason(organization) }}</p>
+                            </AdminCell>
+                        </AdminRow>
+                    </AdminTable>
+                </div>
+
+                <h3 class="mt-8 text-base font-medium text-gray-900">Recent organisation payouts</h3>
+                <div class="mt-3">
+                    <AdminTable :columns="organizationPayoutColumns" caption="Recent organisation payouts" :empty="!recentOrganizationPayouts.length" empty-text="No organisation payouts yet.">
+                        <AdminRow v-for="payout in recentOrganizationPayouts" :key="payout.id">
+                            <AdminCell label="Organisation">
+                                <span class="font-medium text-gray-900">{{ payout.organization.name }}</span>
+                                <span v-if="payout.organization.isDeleted" class="text-xs text-red-700"> (deleted)</span>
+                            </AdminCell>
+                            <AdminCell label="Amount" half>{{ formatMoney(payout.amount, payout.currency) }}</AdminCell>
+                            <AdminCell label="Status" half><AdminStatusPill :label="payout.status.toLowerCase()" :tone="statusTone(payout.status)" /></AdminCell>
+                            <AdminCell label="Initiated by" half>{{ payout.initiatedBy ?? '--' }}</AdminCell>
+                            <AdminCell label="Reference"><span class="break-all">{{ payout.reference }}</span></AdminCell>
+                            <AdminCell :label="payout.failureReason ? 'Failure reason' : ''"><span class="text-red-700">{{ payout.failureReason }}</span></AdminCell>
+                            <AdminCell label="Date" half><span class="whitespace-nowrap">{{ formatDate(payout.createdAt) }}</span></AdminCell>
                         </AdminRow>
                     </AdminTable>
                 </div>

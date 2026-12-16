@@ -9,6 +9,7 @@ use Database\Seeders\LocaleDemoSeeder;
 use Database\Seeders\NotificationCenterSeeder;
 use Database\Seeders\OrganizationLifecycleDemoSeeder;
 use Database\Seeders\OrganizationPayoutAccountDemoSeeder;
+use Database\Seeders\OrganizationPayoutDemoSeeder;
 use Database\Seeders\OrganizationRevenueShareSplitDemoSeeder;
 use Database\Seeders\PaymentHistoryDemoSeeder;
 use Database\Seeders\RevenueShareTermsDemoSeeder;
@@ -53,6 +54,7 @@ test('seeding refuses anywhere but local and testing, and creates nobody', funct
     ['production', RevenueShareTermsDemoSeeder::class],
     ['production', OrganizationRevenueShareSplitDemoSeeder::class],
     ['production', OrganizationPayoutAccountDemoSeeder::class],
+    ['production', OrganizationPayoutDemoSeeder::class],
 ]);
 
 test('the override works outside production, but never in production', function () {

@@ -538,6 +538,46 @@ Check every item before going live.
     batch**; once a later deploy has migrated, drop them by hand instead -- `DROP TRIGGER IF EXISTS opae_no_update; DROP
     TRIGGER IF EXISTS opae_no_delete; DROP TABLE organization_payout_account_events; DROP TABLE
     organization_payout_accounts;` -- and delete their two rows from `migrations`.
+- [ ] **Organisation payouts (SCRUM-545, P8-5):**
+  - **`PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED` stays `false` in production until SCRUM-553.** This ticket is the last
+    piece the earlier entries waited for (payouts claim through `OrganizationEarning::whereNotBeingRefunded()` and leave
+    out shares whose counsellor earning is REVERSED), but the flag must not be turned on before SCRUM-553 says so.
+  - The deploy brings `2026_12_31_000000` (`organization_payouts`) and `000001` (`organization_payout_status_histories`),
+    both new tables, and `000002`, which adds a nullable, indexed `organization_payout_id` to `organization_earnings`,
+    then its foreign key with foreign key checks off (every value is NULL), the way SCRUM-542 added its key -- MySQL 8
+    adds it in place, **online, no maintenance mode** (the index build still reads the table: check
+    `SELECT COUNT(*) FROM organization_earnings;`, which is empty while the flag has never been on). No triggers.
+  - Restart the queue workers after deploying (`php artisan queue:restart`): the Paystack webhook job now routes
+    `transfer.*` events by reference (`org_payout_` -> organisation payouts), and the new `ProcessOrganizationPayoutJob`
+    sends the transfers (retried after 30 s, then 2 minutes). The counsellor payout job was refactored onto the shared
+    `SendPaystackTransferAction`; its only changes are listed in the decision log (SCRUM-545). **New for both kinds of
+    payout:** a `transfer.*` webhook whose `amount` or `currency` isn't the payout's is not recorded -- the job fails, the
+    failed-job alert fires, and the payout is left as it was for a manual check at Paystack.
+  - Money checks once the flag is on (each should return no rows): a share PROCESSING without a payout in flight --
+    `SELECT oe.id FROM organization_earnings oe LEFT JOIN organization_payouts op ON op.id = oe.organization_payout_id WHERE oe.status = 'PROCESSING' AND (op.id IS NULL OR op.status NOT IN ('PENDING','PROCESSING'));`
+    -- and a payout whose amount isn't the sum of its shares --
+    `SELECT op.id FROM organization_payouts op JOIN organization_earnings oe ON oe.organization_payout_id = op.id WHERE op.status IN ('PENDING','PROCESSING','SUCCEEDED') AND oe.status IN ('PROCESSING','PAID_OUT') GROUP BY op.id, op.amount HAVING SUM(oe.amount) <> op.amount;`
+    A payout left PENDING with `send_attempted_at` set (a failed job and its alert) needs a manual look at Paystack by
+    its `reference`, never a new payout. A PENDING payout whose `send_attempted_at` IS NULL never reached Paystack and
+    is safe to re-run: `php artisan queue:failed` to find the job's UUID, then `php artisan queue:retry <uuid>` (it
+    re-checks every hold, the account and refunds before sending, under the same reference).
+  - Rolling back SCRUM-545: set the flag to `false` first. From then on the job sends nothing: a payout still queued
+    that never reached Paystack is recorded FAILED ("Not sent: organisation payouts are switched off."), its shares go
+    back to PENDING (REVERSED if refunded) and the owners and admins are told; one that may already have reached
+    Paystack is only looked up, never sent again. The webhook is never gated, so payouts already PROCESSING still
+    settle. Wait until no `organization_payouts` row is PENDING or PROCESSING, then roll back the code. Older code
+    ignores the tables, but its webhook job would send an `org_payout_` event to the counsellor payouts (no match,
+    ignored), so a payout still in flight would never settle.
+    Never roll the migrations back while any `organization_payouts` row exists unless you mean to lose the record of what
+    was paid: dump `organization_payouts organization_payout_status_histories organization_earnings
+    organization_earning_status_histories` first. `php artisan migrate:rollback --path=...` (each file, newest first:
+    `000002`, `000001`, `000000`; never a bare rollback) only works while they are in the **last migration batch**; once a
+    later deploy has migrated, undo them by hand instead, in this order --
+    `ALTER TABLE organization_earnings DROP FOREIGN KEY organization_earnings_organization_payout_id_foreign;`
+    `ALTER TABLE organization_earnings DROP INDEX organization_earnings_organization_payout_id_index;`
+    `ALTER TABLE organization_earnings DROP COLUMN organization_payout_id;`
+    `DROP TABLE organization_payout_status_histories; DROP TABLE organization_payouts;` -- and delete their three rows
+    from `migrations`.
 
 ## Existing uploads (SCRUM-506)
 

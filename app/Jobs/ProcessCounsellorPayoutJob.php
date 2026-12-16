@@ -3,23 +3,21 @@
 namespace App\Jobs;
 
 use App\Actions\Payout\RecordCounsellorPayoutStatusAction;
+use App\Actions\Payout\SendPaystackTransferAction;
 use App\Enums\CounsellorEarningStatusEnum;
 use App\Enums\CounsellorPayoutStatusEnum;
 use App\Enums\CounsellorPayoutStatusSourceEnum;
 use App\Enums\RefundStatusEnum;
 use App\Models\CounsellorPayout;
-use App\Services\Paystack\PaystackClient;
+use App\Support\PaystackTransferOutcome;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
-use Illuminate\Http\Client\HttpClientException;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
-use Throwable;
 
 // TT-7.6c/SCRUM-227: the real Paystack Transfer call, isolated here rather than inline in
 // TriggerCounsellorPayoutAction -- dispatched only after that action's DB transaction commits
@@ -87,7 +85,7 @@ class ProcessCounsellorPayoutJob implements ShouldQueue
         // transfer may already exist at Paystack (a timeout after Paystack accepted it), so nothing
         // below may record a failure without Paystack saying so: that would release the earnings for
         // a new payout and pay them twice.
-        $mayHaveReachedPaystack = ! is_null($payout->send_attempted_at);
+        $mayHaveReachedPaystack = SendPaystackTransferAction::mayHaveReachedPaystack($payout);
 
         // A payout's amount is fixed when it claims its earnings, so one queued -- or held through a
         // suspension -- while a payment behind it is refunded would send the refunded money too.
@@ -97,7 +95,7 @@ class ProcessCounsellorPayoutJob implements ShouldQueue
             if (! $mayHaveReachedPaystack) {
                 // Never sent: not sent now either. Recorded failed, which reverses the refunded
                 // earnings and returns the rest to the balance for a new payout. If this throws, the
-                // marker below was never written, so a retry runs this check again.
+                // marker was never written, so a retry runs this check again.
                 RecordCounsellorPayoutStatusAction::new()->execute(
                     $payout,
                     CounsellorPayoutStatusEnum::failed->value,
@@ -111,99 +109,36 @@ class ProcessCounsellorPayoutJob implements ShouldQueue
             // Maybe sent: neither failed on a guess nor sent again with the refunded money in it.
             // Paystack's own answer for the reference is recorded; anything inconclusive is left
             // pending for manual follow-up (the job fails, and the failed-job alert fires).
-            $response = $this->finalOutcomeOrRethrow($payout, new RuntimeException(
+            $outcome = SendPaystackTransferAction::new()->lookUpFinalOutcome($payout, new RuntimeException(
                 "Payout {$payout->id} includes refunded earnings and may already have reached Paystack -- left for manual follow-up."
             ));
 
-            $this->recordResponse($payout, $response, CounsellorPayoutStatusSourceEnum::retryLookup->value);
+            $this->record($payout, $outcome);
 
             return;
         }
 
-        if (! $mayHaveReachedPaystack) {
-            // Written and committed (no transaction is open here) BEFORE Paystack is called.
-            $payout->forceFill(['send_attempted_at' => now()])->save();
-        }
+        // SCRUM-545 (P8-5): the transfer itself -- the marker, the call, and what a 4xx/5xx means -- is
+        // SendPaystackTransferAction now, shared with organisation payouts. Behaviour unchanged (TT-7.6c/SCRUM-227,
+        // SCRUM-272, SCRUM-376 and the 2026-12-14 bugfix; their reasoning is on that action). Paystack's test-mode
+        // transfers commonly answer synchronously ('success'), live ones asynchronously ('pending'/'otp', settled by
+        // a transfer.* webhook): a final answer is recorded now, anything else leaves the payout processing.
+        $outcome = SendPaystackTransferAction::new()->execute(
+            $payout,
+            $counsellor->payoutAccount->recipient_code,
+            'TalkTherapy counsellor payout'
+        );
 
-        $payoutAccount = $counsellor->payoutAccount;
-        $source = CounsellorPayoutStatusSourceEnum::initiate->value;
-
-        try {
-            $response = PaystackClient::new()->initiateTransfer([
-                'source' => 'balance',
-                'reason' => 'TalkTherapy counsellor payout',
-                'amount' => $payout->amount,
-                'currency' => $payout->currency,
-                'reference' => $payout->reference,
-                'recipient' => $payoutAccount->recipient_code,
-            ]);
-        } catch (RequestException $exception) {
-            // Reviewer finding: a 5xx from Paystack means we genuinely don't know whether the
-            // transfer was actually processed despite the error -- recording it as a definite
-            // failure would release the claimed earnings for a fresh TriggerCounsellorPayoutAction
-            // attempt, which mints a NEW CounsellorPayout with a NEW reference, risking a real
-            // double-payment if the original transfer did go through. Rethrowing instead fails
-            // this queued job and lets its own retry (this app's default queue backoff/attempts)
-            // re-attempt the SAME payout/reference Paystack would recognize as a duplicate --
-            // never a fresh one. Only a genuine 4xx (Paystack rejecting the request outright --
-            // bad recipient, insufficient platform balance, etc.) is a real, definite failure.
-            // A connection-level failure (Paystack unreachable) throws ConnectionException, which
-            // this catch never even sees, and already propagates/retries the same way.
-            if ($exception->response->serverError()) {
-                throw $exception;
-            }
-
-            // SCRUM-272 (security review): when an earlier run already called Paystack, a 4xx isn't a
-            // definite rejection either -- that attempt may have timed out AFTER Paystack processed
-            // it, and this one is then refused as a duplicate. Recording "failed" would invite a
-            // second, new transfer. SCRUM-376: so ask Paystack what actually became of this reference
-            // instead, and record that below exactly as if the first attempt had answered -- or
-            // rethrow (record left as it is for follow-up and the failed-job alert) when the answer
-            // isn't final. Decided by the durable marker since 2026-12-14, not the attempt count.
-            if (! $mayHaveReachedPaystack) {
-                RecordCounsellorPayoutStatusAction::new()->execute(
-                    $payout,
-                    CounsellorPayoutStatusEnum::failed->value,
-                    CounsellorPayoutStatusSourceEnum::initiate->value,
-                    'Paystack could not initiate this transfer.'
-                );
-
-                return;
-            }
-
-            $response = $this->finalOutcomeOrRethrow($payout, $exception);
-            $source = CounsellorPayoutStatusSourceEnum::retryLookup->value;
-        }
-
-        $this->recordResponse($payout, $response, $source);
+        $this->record($payout, $outcome);
     }
 
-    private function recordResponse(CounsellorPayout $payout, array $response, string $source): void
+    private function record(CounsellorPayout $payout, PaystackTransferOutcome $outcome): void
     {
-        $transferCode = $response['data']['transfer_code'] ?? null;
-
-        if ($transferCode) {
-            $payout->update(['transfer_code' => $transferCode]);
-        }
-
-        // Paystack's test-mode Transfers commonly resolve synchronously ('success'), while
-        // live-mode Transfers are typically asynchronous (a 'pending'/'otp' response, resolved
-        // later by a transfer.success/transfer.failed/transfer.reversed webhook) -- this dev
-        // environment has no live Paystack credentials to confirm either behavior directly
-        // (same limitation noted on TT-7.4b's Playwright verification), so both paths are
-        // handled: a terminal response here is recorded immediately, and the webhook
-        // (ProcessPaystackWebhookJob) is also wired for the async case regardless.
-        $status = match ($response['data']['status'] ?? null) {
-            'success' => CounsellorPayoutStatusEnum::succeeded->value,
-            'failed', 'reversed' => CounsellorPayoutStatusEnum::failed->value,
-            default => CounsellorPayoutStatusEnum::processing->value,
-        };
-
         RecordCounsellorPayoutStatusAction::new()->execute(
             $payout->fresh(),
-            $status,
-            $source,
-            $response['data']['reason'] ?? null
+            $outcome->status,
+            $outcome->source,
+            $outcome->message
         );
     }
 
@@ -213,43 +148,5 @@ class ProcessCounsellorPayoutJob implements ShouldQueue
             ->where('status', CounsellorEarningStatusEnum::processing->value)
             ->whereHas('transaction.refunds', fn ($query) => $query->whereIn('status', RefundStatusEnum::activeValues()))
             ->exists();
-    }
-
-    // SCRUM-376: only a definite answer comes back -- success, or failed/reversed (money never
-    // left, or came back). Anything else (no record of the reference yet, still pending/otp/
-    // processing, Paystack unreachable) is ambiguous, so $exception (the original 4xx, or why the
-    // lookup was needed) is thrown: never a
-    // failure guessed from an inconclusive lookup, never a success Paystack didn't state.
-    private function finalOutcomeOrRethrow(CounsellorPayout $payout, Throwable $exception): array
-    {
-        try {
-            $response = PaystackClient::new()->verifyTransfer($payout->reference);
-        } catch (HttpClientException) {
-            throw $exception;
-        }
-
-        if (! in_array($response['data']['status'] ?? null, ['success', 'failed', 'reversed'], true)) {
-            throw $exception;
-        }
-
-        // Security review: a new source of data on the money path, so it has to be this payout's own
-        // transfer. Anything that doesn't match stays pending for someone to check by hand.
-        $data = $response['data'];
-        if (($data['reference'] ?? null) !== $payout->reference
-            || (int) ($data['amount'] ?? -1) !== $payout->amount
-            || strtoupper((string) ($data['currency'] ?? '')) !== strtoupper((string) $payout->currency)) {
-            Log::warning('A payout lookup returned a transfer that does not match the payout; left for manual follow-up.', [
-                'payout' => $payout->id,
-            ]);
-
-            throw $exception;
-        }
-
-        Log::info('A payout that may already have reached Paystack was looked up by its reference; recorded the outcome Paystack reports.', [
-            'payout' => $payout->id,
-            'status' => $response['data']['status'],
-        ]);
-
-        return $response;
     }
 }

@@ -339,6 +339,11 @@ class DatabaseSeeder extends Seeder
         // SCRUM-544 (P8-4): "Payout Account Demo Clinic -- New/Pending/Approved/Rejected" (orgpayout_demo_* accounts) --
         // organisation payout accounts in each state, shown while PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true.
         $this->call(OrganizationPayoutAccountDemoSeeder::class);
+
+        // SCRUM-545 (P8-5): "Organisation Payouts Demo Clinic -- Ready/Waiting" (orgpayouts_demo_* accounts) -- an
+        // organisation with GHS 63.00 to withdraw, a past payout and a share whose payment is being refunded, and a
+        // second whose payout account is still inside its wait. Shown while PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true.
+        $this->call(OrganizationPayoutDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:
