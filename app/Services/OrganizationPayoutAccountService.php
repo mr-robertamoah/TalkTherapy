@@ -12,6 +12,7 @@ use App\DTOs\ReviewOrganizationPayoutAccountDTO;
 use App\Http\Resources\AdminOrganizationPayoutAccountResource;
 use App\Http\Resources\OrganizationPayoutAccountResource;
 use App\Models\OrganizationPayoutAccount;
+use App\Support\AdminListFilters;
 use MrRobertAmoah\DTO\BaseDTO;
 
 // SCRUM-544 (P8-4): an organisation's payout account -- set by an owner, reviewed by a platform administrator, seen by
@@ -19,9 +20,6 @@ use MrRobertAmoah\DTO\BaseDTO;
 // routes' org_revenue_share middleware, and the two read methods below).
 class OrganizationPayoutAccountService extends Service
 {
-    // How many accounts waiting for review the admin payouts page lists (oldest first).
-    public const ADMIN_PENDING_LIMIT = 50;
-
     public function set(OrganizationPayoutAccountDTO $dto): OrganizationPayoutAccount
     {
         return SetOrganizationPayoutAccountAction::new()->execute($dto);
@@ -63,9 +61,10 @@ class OrganizationPayoutAccountService extends Service
         ];
     }
 
-    // The admin payouts page's review list: the oldest ADMIN_PENDING_LIMIT accounts waiting for review, and how many
-    // wait in all ({ accounts, total }); null when the flag is off. Each row says whether this administrator may decide it.
-    public function getPendingForAdmin(BaseDTO $dto): ?array
+    // The admin payouts page's review list: the accounts waiting for review, oldest first, 20 a page (SCRUM-554; the
+    // `accounts` list), as { data, links, meta, filters, options }; null when the flag is off. Each row says whether this
+    // administrator may decide it.
+    public function getPendingForAdmin(BaseDTO $dto, AdminListFilters $list): ?array
     {
         EnsureIsAdminAction::new()->execute($dto, 'You must be an administrator to review organisation payout accounts.');
 
@@ -73,18 +72,12 @@ class OrganizationPayoutAccountService extends Service
             return null;
         }
 
-        $accounts = OrganizationPayoutAccount::query()
+        $accounts = $list->paginate(OrganizationPayoutAccount::query()
             ->wherePendingReview()
             ->with(['organization.admins', 'organization.acceptedVerificationRequest', 'createdBy'])
             ->oldest('updated_at')
-            ->oldest('id')
-            ->limit(self::ADMIN_PENDING_LIMIT)
-            ->get();
+            ->oldest('id'));
 
-        return [
-            'accounts' => $accounts->map(fn (OrganizationPayoutAccount $account) => (new AdminOrganizationPayoutAccountResource($account))->forViewer($dto->user)->resolve())->all(),
-            'total' => $accounts->count() < self::ADMIN_PENDING_LIMIT ? $accounts->count() : OrganizationPayoutAccount::query()->wherePendingReview()->count(),
-            'limit' => self::ADMIN_PENDING_LIMIT,
-        ];
+        return $list->toProp($accounts->through(fn (OrganizationPayoutAccount $account) => (new AdminOrganizationPayoutAccountResource($account))->forViewer($dto->user)->resolve()));
     }
 }

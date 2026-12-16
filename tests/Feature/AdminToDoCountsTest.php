@@ -179,8 +179,8 @@ test('the counts match the lists they link to', function () {
         ->assertInertia(fn ($page) => $page
             ->where('refundRequests.meta.total', $counts['refundRequests'])
             // Failed refunds are listed on the same page (SCRUM-387 review).
-            ->where('failedRefundsTotal', $counts['failedRefunds'])
-            ->has('failedRefunds', $counts['failedRefunds']));
+            ->where('failedRefunds.meta.total', $counts['failedRefunds'])
+            ->has('failedRefunds.data', $counts['failedRefunds']));
     $this->actingAs($admin)->get(route('administrator.reports'))
         ->assertInertia(fn ($page) => $page->where('reports.meta.total', $counts['reports']));
     // Billing-suspended organisations and ones with a failed invoice, both listed.

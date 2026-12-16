@@ -444,11 +444,11 @@ test('the tax number is encrypted at rest and shown to owners and platform admin
 
     // Platform admins see the last 4 only.
     $adminList = $this->actingAs(opaPlatformAdmin())->get(route('administrator.payouts'))->assertInertia(fn ($page) => $page
-        ->has('organizationPayoutAccounts.accounts', 1)
-        ->where('organizationPayoutAccounts.accounts.0.maskedTaxIdentificationNumber', '**** 7766')
-        ->missing('organizationPayoutAccounts.accounts.0.taxIdentificationNumber')
-        ->where('organizationPayoutAccounts.accounts.0.accountName', 'Opa Clinic Ltd')
-        ->where('organizationPayoutAccounts.accounts.0.organization.legalName', 'Opa Clinic Ltd'));
+        ->has('organizationPayoutAccounts.data', 1)
+        ->where('organizationPayoutAccounts.data.0.maskedTaxIdentificationNumber', '**** 7766')
+        ->missing('organizationPayoutAccounts.data.0.taxIdentificationNumber')
+        ->where('organizationPayoutAccounts.data.0.accountName', 'Opa Clinic Ltd')
+        ->where('organizationPayoutAccounts.data.0.organization.legalName', 'Opa Clinic Ltd'));
     expect($adminList->getContent())->not->toContain(OPA_TIN)->not->toContain(OPA_ACCOUNT_NUMBER);
 });
 
@@ -461,18 +461,25 @@ test('the admin list holds only accounts waiting for review', function () {
     OrganizationPayoutAccount::factory()->create(['organization_id' => $rejected->id, 'status' => OrganizationPayoutAccountStatusEnum::rejected->value]);
 
     $this->actingAs(opaPlatformAdmin())->get(route('administrator.payouts'))->assertInertia(fn ($page) => $page
-        ->has('organizationPayoutAccounts.accounts', 1)
-        ->where('organizationPayoutAccounts.total', 1)
-        ->where('organizationPayoutAccounts.accounts.0.organization.id', $pending->id));
+        ->has('organizationPayoutAccounts.data', 1)
+        ->where('organizationPayoutAccounts.meta.total', 1)
+        ->where('organizationPayoutAccounts.data.0.organization.id', $pending->id));
 });
 
-test('past the oldest 50, the admin list says how many wait in all', function () {
-    OrganizationPayoutAccount::factory()->count(51)->create();
+// SCRUM-554: no cap -- 20 a page, oldest first, on its own page parameter (accounts_page).
+test('the admin list pages every account waiting, oldest first, 20 at a time', function () {
+    $accounts = OrganizationPayoutAccount::factory()->count(21)->create();
+    $oldest = $accounts->first();
+    $oldest->forceFill(['updated_at' => now()->subWeek()])->saveQuietly();
 
     $this->actingAs(opaPlatformAdmin())->get(route('administrator.payouts'))->assertInertia(fn ($page) => $page
-        ->has('organizationPayoutAccounts.accounts', 50)
-        ->where('organizationPayoutAccounts.total', 51)
-        ->where('organizationPayoutAccounts.limit', 50));
+        ->has('organizationPayoutAccounts.data', 20)
+        ->where('organizationPayoutAccounts.data.0.id', $oldest->id)
+        ->where('organizationPayoutAccounts.meta.total', 21)
+        ->where('organizationPayoutAccounts.meta.last_page', 2));
+    $this->actingAs(opaPlatformAdmin())->get(route('administrator.payouts', ['accounts_page' => 2]))->assertInertia(fn ($page) => $page
+        ->has('organizationPayoutAccounts.data', 1)
+        ->where('organizationPayoutAccounts.meta.current_page', 2));
 });
 
 test('the admin row compares with the legal name as verified, and flags a legal name changed since', function () {
@@ -485,9 +492,9 @@ test('the admin row compares with the legal name as verified, and flags a legal 
     $organization->forceFill(['legal_name' => 'Somebody Else'])->save();
 
     $this->actingAs(opaPlatformAdmin())->get(route('administrator.payouts'))->assertInertia(fn ($page) => $page
-        ->where('organizationPayoutAccounts.accounts.0.organization.verifiedLegalName', 'Opa Clinic Ltd')
-        ->where('organizationPayoutAccounts.accounts.0.organization.legalName', 'Somebody Else')
-        ->where('organizationPayoutAccounts.accounts.0.organization.legalNameChangedSinceVerification', true));
+        ->where('organizationPayoutAccounts.data.0.organization.verifiedLegalName', 'Opa Clinic Ltd')
+        ->where('organizationPayoutAccounts.data.0.organization.legalName', 'Somebody Else')
+        ->where('organizationPayoutAccounts.data.0.organization.legalNameChangedSinceVerification', true));
 
     expect(OrganizationPayoutAccount::query()->sole()->organization->verifiedLegalName())->toBe('Opa Clinic Ltd');
 });
@@ -500,17 +507,17 @@ test('each admin row says whether this administrator may review it, and a delete
     $organization->admins()->attach($insider->id, ['role' => OrganizationAdminRoleEnum::admin->value]);
 
     $this->actingAs($outsider)->get(route('administrator.payouts'))->assertInertia(fn ($page) => $page
-        ->where('organizationPayoutAccounts.accounts.0.canReview', true)
-        ->where('organizationPayoutAccounts.accounts.0.canApprove', true)
-        ->where('organizationPayoutAccounts.accounts.0.organization.isDeleted', false));
+        ->where('organizationPayoutAccounts.data.0.canReview', true)
+        ->where('organizationPayoutAccounts.data.0.canApprove', true)
+        ->where('organizationPayoutAccounts.data.0.organization.isDeleted', false));
     $this->actingAs($insider)->get(route('administrator.payouts'))->assertInertia(fn ($page) => $page
-        ->where('organizationPayoutAccounts.accounts.0.canReview', false)
-        ->where('organizationPayoutAccounts.accounts.0.canApprove', false));
+        ->where('organizationPayoutAccounts.data.0.canReview', false)
+        ->where('organizationPayoutAccounts.data.0.canApprove', false));
 
     $organization->delete();
     $this->actingAs($outsider)->get(route('administrator.payouts'))->assertInertia(fn ($page) => $page
-        ->where('organizationPayoutAccounts.accounts.0.organization.isDeleted', true)
-        ->where('organizationPayoutAccounts.accounts.0.canApprove', false));
+        ->where('organizationPayoutAccounts.data.0.organization.isDeleted', true)
+        ->where('organizationPayoutAccounts.data.0.canApprove', false));
 });
 
 test('an account whose submitter is no longer an owner can be rejected, not approved', function () {
@@ -520,9 +527,9 @@ test('an account whose submitter is no longer an owner can be rejected, not appr
     $platformAdmin = opaPlatformAdmin();
 
     $this->actingAs($platformAdmin)->get(route('administrator.payouts'))->assertInertia(fn ($page) => $page
-        ->where('organizationPayoutAccounts.accounts.0.submitterIsOwner', false)
-        ->where('organizationPayoutAccounts.accounts.0.canApprove', false)
-        ->where('organizationPayoutAccounts.accounts.0.canReview', true));
+        ->where('organizationPayoutAccounts.data.0.submitterIsOwner', false)
+        ->where('organizationPayoutAccounts.data.0.canApprove', false)
+        ->where('organizationPayoutAccounts.data.0.canReview', true));
 
     opaReview($this, $platformAdmin, $account, 'approve')->assertSessionHasErrors('alert');
     expect($account->fresh()->status)->toBe(OrganizationPayoutAccountStatusEnum::pendingReview->value);

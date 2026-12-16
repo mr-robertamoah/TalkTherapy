@@ -82,25 +82,25 @@ test('any admin sees the platform-wide periods with their status, and only a sup
         ->assertInertia(fn ($page) => $page
             ->component('Admin/Payouts')
             ->where('canManageFeeWaivers', false)
-            ->has('feeWaivers', 4)
-            ->where('feeWaivers.0.reason', 'Coming up')
-            ->where('feeWaivers.0.status', 'upcoming')
-            ->where('feeWaivers.0.canDelete', false)
-            ->where('feeWaivers.1.status', 'active')
-            ->where('feeWaivers.1.canEnd', false)
-            ->where('feeWaivers.2.status', 'ended')
-            ->where('feeWaivers.3.status', 'cancelled')
+            ->has('feeWaivers.data', 4)
+            ->where('feeWaivers.data.0.reason', 'Coming up')
+            ->where('feeWaivers.data.0.status', 'upcoming')
+            ->where('feeWaivers.data.0.canDelete', false)
+            ->where('feeWaivers.data.1.status', 'active')
+            ->where('feeWaivers.data.1.canEnd', false)
+            ->where('feeWaivers.data.2.status', 'ended')
+            ->where('feeWaivers.data.3.status', 'cancelled')
         );
 
     $this->actingAs(pfwaAdmin())->get(route('administrator.payouts'))
         ->assertInertia(fn ($page) => $page
             ->where('canManageFeeWaivers', true)
-            ->where('feeWaivers.0.canDelete', true)
-            ->where('feeWaivers.0.canEnd', false)
-            ->where('feeWaivers.1.canEnd', true)
-            ->where('feeWaivers.1.canDelete', false)
-            ->where('feeWaivers.2.canEnd', false)
-            ->where('feeWaivers.2.canDelete', false)
+            ->where('feeWaivers.data.0.canDelete', true)
+            ->where('feeWaivers.data.0.canEnd', false)
+            ->where('feeWaivers.data.1.canEnd', true)
+            ->where('feeWaivers.data.1.canDelete', false)
+            ->where('feeWaivers.data.2.canEnd', false)
+            ->where('feeWaivers.data.2.canDelete', false)
         );
 });
 

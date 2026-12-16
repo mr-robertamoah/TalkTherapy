@@ -46,6 +46,8 @@ class RefundRequestResource extends JsonResource
                 'subjectName' => $transaction->for?->name ?? null,
             ] : null,
             'createdAt' => $this->created_at->diffForHumans(),
+            // SCRUM-554: the moment, for the admin list's date filter (shown in UTC, the days it filters by).
+            'requestedAt' => $this->created_at->toIso8601ZuluString(),
         ];
     }
 }

@@ -91,6 +91,21 @@ class PlatformFeeWaiver extends Model
         };
     }
 
+    // SCRUM-554: the periods whose status() is $status at $at -- the same rules, in SQL (the admin list's filter).
+    public function scopeInStatus(Builder $query, string $status, ?CarbonInterface $at = null): Builder
+    {
+        $at ??= now();
+
+        return match ($status) {
+            self::CANCELLED => $query->whereNotNull('ended_by_id'),
+            self::UPCOMING => $query->whereNull('ended_by_id')->where('starts_at', '>', $at),
+            self::ACTIVE => $query->whereNull('ended_by_id')->where('starts_at', '<=', $at)
+                ->where(fn (Builder $query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', $at)),
+            self::ENDED => $query->whereNull('ended_by_id')->where('starts_at', '<=', $at)->whereNotNull('ends_at')->where('ends_at', '<=', $at),
+            default => $query,
+        };
+    }
+
     public function scopePlatformWide(Builder $query): Builder
     {
         return $query->whereNull('counsellor_id');

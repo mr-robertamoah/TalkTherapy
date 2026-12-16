@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\DTOs\GetCounsellorPayoutOverviewForAdminDTO;
 use App\DTOs\GetModelsForAdminDTO;
 use App\DTOs\SettingDTO;
+use App\Enums\CounsellorPayoutStatusEnum;
 use App\Enums\SettingsEnum;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Requests\ReviewOrganizationPayoutAccountRequest;
@@ -18,15 +19,18 @@ use App\Services\OrganizationPayoutService;
 use App\Services\PayoutService;
 use App\Services\PlatformFeeWaiverService;
 use App\Services\SettingsService;
-use App\Support\AdminSearch;
+use App\Support\AdminListFilters;
 use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Redirect;
 use Inertia\Inertia;
 use Throwable;
 
 class AdminPayoutController extends Controller
 {
+    // SCRUM-554: every list on the page is paged (20 at a time) and filtered on its own, its page and filters in the URL
+    // under its prefix (AdminListFilters): history_* (counsellor payouts: status, dates, search), waivers_* (status),
+    // accounts_*, payable_* (organisation name), org_payouts_* (status, organisation name, dates). Each list is a closure,
+    // so a partial reload of one (`only: [prop]`, as the filter bar and pager ask) computes only that one.
     public function index(Request $request)
     {
         $user = $request->user();
@@ -34,46 +38,30 @@ class AdminPayoutController extends Controller
             return Redirect::route('home')->with('message', EnsureUserIsAdmin::MESSAGE);
         }
 
-        $search = AdminSearch::term($request);
-        $payouts = PayoutService::new()->getPayoutsForAdmin(
-            GetModelsForAdminDTO::new()->fromArray(['user' => $user, 'search' => $search])
-        );
+        $dto = GetModelsForAdminDTO::new()->fromArray(['user' => $user]);
+        $payoutStatuses = CounsellorPayoutStatusEnum::values();
+        $historyList = AdminListFilters::fromRequest($request, 'history', statuses: $payoutStatuses, search: true);
+        $waiversList = AdminListFilters::fromRequest($request, 'waivers', statuses: PlatformFeeWaiverService::STATUSES);
+        $accountsList = AdminListFilters::fromRequest($request, 'accounts');
+        $payableList = AdminListFilters::fromRequest($request, 'payable');
+        $organizationPayoutsList = AdminListFilters::fromRequest($request, 'org_payouts', statuses: $payoutStatuses);
 
         return Inertia::render('Admin/Payouts', [
             // SCRUM-527: the platform fee and minimum payouts are on their own page (AdminPlatformSettingsController).
-            'payoutHistory' => $this->paginatedResource($payouts),
-            'search' => $search ?? '',
+            'payoutHistory' => fn () => $historyList->toProp(PayoutService::new()->getPayoutsForAdmin($dto, $historyList)),
             // TT-7.10b/SCRUM-468: platform-wide commission-free periods -- every admin sees them, a super admin changes
             // them (AdminPlatformFeeWaiverController).
-            'feeWaivers' => AdminPlatformFeeWaiverResource::collection(PlatformFeeWaiverService::new()->getPlatformWideForAdmin())->resolve(),
+            'feeWaivers' => fn () => $waiversList->toProp(AdminPlatformFeeWaiverResource::collection(PlatformFeeWaiverService::new()->getPlatformWideForAdmin($waiversList))),
             'canManageFeeWaivers' => $user->isSuperAdmin(),
             'feeWaiverReasonMax' => StorePlatformFeeWaiverRequest::REASON_MAX,
-            // SCRUM-544 (P8-4): organisation payout accounts waiting for review -- { accounts, total, limit }, null while the
-            // revenue share is off.
-            'organizationPayoutAccounts' => OrganizationPayoutAccountService::new()->getPendingForAdmin(
-                GetModelsForAdminDTO::new()->fromArray(['user' => $user])
-            ),
+            // SCRUM-544 (P8-4): organisation payout accounts waiting for review -- null while the revenue share is off.
+            'organizationPayoutAccounts' => fn () => OrganizationPayoutAccountService::new()->getPendingForAdmin($dto, $accountsList),
             'organizationPayoutAccountReasonMax' => ReviewOrganizationPayoutAccountRequest::REASON_MAX,
-            // SCRUM-545 (P8-5): organisations with revenue share to pay out, and recent organisation payouts -- null while the
-            // revenue share is off.
-            'organizationPayouts' => OrganizationPayoutService::new()->getAdminSection(
-                GetModelsForAdminDTO::new()->fromArray(['user' => $user])
-            ),
+            // SCRUM-545 (P8-5): organisations with revenue share to pay out, and organisation payouts -- each null while
+            // the revenue share is off.
+            'payableOrganizations' => fn () => OrganizationPayoutService::new()->getPayableOrganizationsForAdmin($dto, $payableList),
+            'organizationPayouts' => fn () => OrganizationPayoutService::new()->getOrganizationPayoutsForAdmin($dto, $organizationPayoutsList),
         ]);
-    }
-
-    public function payouts(Request $request)
-    {
-        try {
-            return PayoutService::new()->getPayoutsForAdmin(
-                GetModelsForAdminDTO::new()->fromArray(['user' => $request->user(), 'search' => AdminSearch::term($request)])
-            );
-        } catch (Throwable $th) {
-            $status = $this->statusFor($th);
-            $message = $this->messageFor($th, $status);
-
-            return response()->json(['message' => $message], $status);
-        }
     }
 
     public function counsellorOverview(Request $request, $counsellorId)
@@ -136,10 +124,5 @@ class AdminPayoutController extends Controller
 
             return Redirect::back()->withErrors(['alert' => $message]);
         }
-    }
-
-    private function paginatedResource(AnonymousResourceCollection $resource): array
-    {
-        return $resource->response()->getData(true);
     }
 }

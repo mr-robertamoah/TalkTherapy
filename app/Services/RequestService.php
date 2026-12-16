@@ -26,6 +26,7 @@ use App\Models\Organization;
 use App\Models\Request;
 use App\Models\Therapy;
 use App\Models\User;
+use App\Support\AdminListFilters;
 use Illuminate\Database\Eloquent\Builder;
 
 class RequestService extends Service
@@ -158,9 +159,9 @@ class RequestService extends Service
     }
 
     // TT-7.7c/SCRUM-251
-    public function getPendingRefundRequestsForAdmin(?User $user, ?string $search = null)
+    public function getPendingRefundRequestsForAdmin(?User $user, ?string $search, AdminListFilters $list)
     {
-        return GetPendingRefundRequestsForAdminAction::new()->execute($user, $search);
+        return GetPendingRefundRequestsForAdminAction::new()->execute($user, $search, $list);
     }
 
     public function respondToRequest(RequestResponseDTO $requestResponseDTO)

@@ -130,7 +130,7 @@ test('payouts are searched by reference or counsellor; organisations by name; th
     $counsellor = fn () => Counsellor::factory()->create(['user_id' => asrPerson('Payee')->id]);
     $payout = CounsellorPayout::factory()->create(['counsellor_id' => $counsellor()->id, 'reference' => 'payout_findme_123']);
     CounsellorPayout::factory()->create(['counsellor_id' => $counsellor()->id]);
-    expect(collect($this->actingAs($admin)->getJson(route('admin.payouts', ['search' => 'findme']))->assertOk()->json('data'))->pluck('id')->all())->toBe([$payout->id]);
+    expect(asrPageIds($this->actingAs($admin)->get(route('administrator.payouts', ['history_search' => 'findme'])), 'payoutHistory'))->toBe([$payout->id]);
 
     $suspendedOrg = Organization::factory()->create(['name' => 'Findable Org', 'billing_suspended_at' => now()]);
     Organization::factory()->create(['name' => 'Findable Fine Org']);
