@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\CounsellorEarningStatusEnum;
 use App\Enums\OrganizationEarningStatusEnum;
 use App\Enums\RefundStatusEnum;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -17,6 +18,7 @@ class OrganizationEarning extends Model
     protected $fillable = [
         'organization_id', 'counsellor_earning_id', 'transaction_id', 'counsellor_id',
         'organization_counsellor_compensation_id', 'base_amount', 'share_bps', 'amount', 'currency', 'status',
+        'organization_payout_id',
     ];
 
     protected $casts = [
@@ -57,18 +59,30 @@ class OrganizationEarning extends Model
         return $this->hasMany(OrganizationEarningStatusHistory::class);
     }
 
+    // SCRUM-545 (P8-5): the payout that claimed it (or last claimed it, if that payout failed).
+    public function organizationPayout()
+    {
+        return $this->belongsTo(OrganizationPayout::class);
+    }
+
     public function isPending(): bool
     {
         return $this->status === OrganizationEarningStatusEnum::pending->value;
     }
 
     // SCRUM-543 (P8-3), mirroring CounsellorEarning's: a share whose payment is being, or has been, refunded (a refund
-    // PENDING/PROCESSING/SUCCESS) is not payable. Nothing claims organisation earnings yet -- organisation payouts
-    // (P8-5) must claim through whereNotBeingRefunded(), and leave out any share whose counsellor earning is REVERSED.
+    // PENDING/PROCESSING/SUCCESS) is not payable. Organisation payouts (SCRUM-545, TriggerOrganizationPayoutAction)
+    // claim through whereNotBeingRefunded() and whereCounsellorEarningNotReversed(), and re-check both under locks.
     // A failed refund releases the share; a successful one reverses it (ReconcileRefundedTransactionEarningsAction).
     public function scopeWhereNotBeingRefunded($query)
     {
         return $query->whereDoesntHave('transaction.refunds', fn ($query) => $query->whereIn('status', RefundStatusEnum::activeValues()));
+    }
+
+    // SCRUM-545 (P8-5): a share whose counsellor earning was reversed (its payment refunded) is never payable.
+    public function scopeWhereCounsellorEarningNotReversed($query)
+    {
+        return $query->whereHas('counsellorEarning', fn ($query) => $query->where('status', '!=', CounsellorEarningStatusEnum::reversed->value));
     }
 
     public function scopeWhereBeingRefunded($query)

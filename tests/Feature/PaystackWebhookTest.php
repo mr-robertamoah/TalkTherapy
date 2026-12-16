@@ -393,7 +393,7 @@ test('a correctly signed transfer.success webhook marks the payout succeeded and
 
     $response = postSignedPaystackWebhook([
         'event' => 'transfer.success',
-        'data' => ['reference' => 'payout_webhook_ref_1'],
+        'data' => ['reference' => 'payout_webhook_ref_1', 'amount' => $payout->amount, 'currency' => $payout->currency],
     ], $secret);
 
     $response->assertOk();
@@ -418,7 +418,7 @@ test('a correctly signed transfer.failed webhook marks the payout failed and ret
 
     $response = postSignedPaystackWebhook([
         'event' => 'transfer.failed',
-        'data' => ['reference' => 'payout_webhook_ref_2', 'failure_reason' => 'Invalid account details'],
+        'data' => ['reference' => 'payout_webhook_ref_2', 'amount' => $payout->amount, 'currency' => $payout->currency, 'failure_reason' => 'Invalid account details'],
     ], $secret);
 
     $response->assertOk();

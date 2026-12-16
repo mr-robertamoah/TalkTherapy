@@ -1,0 +1,112 @@
+<?php
+
+namespace App\Notifications;
+
+use App\Contracts\ShownInNotificationCenter;
+use App\Enums\CounsellorPayoutStatusEnum;
+use App\Models\OrganizationPayout;
+use App\Support\NotificationEntry;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Notifications\Notification;
+
+// SCRUM-545 (P8-5): to every owner and admin of a provider organisation when one of its payouts succeeds or fails
+// (RecordOrganizationPayoutStatusAction, once per payout). Database, plus mail when the email is verified. Always sent
+// (money leaving, or not leaving, the platform for the organisation -- like PayoutFailedNotification).
+// Says only the amount, the currency, the status and the date (snapshotted when sent) -- never a client, a therapy, a
+// counsellor, the payout's reference or Paystack's reason.
+class OrganizationPayoutStatusNotification extends Notification implements ShouldQueue, ShownInNotificationCenter
+{
+    use Queueable;
+
+    private int $organizationId;
+
+    private ?string $organizationName;
+
+    private int $amount;
+
+    private string $currency;
+
+    private string $status;
+
+    private ?string $date;
+
+    public function __construct(OrganizationPayout $payout)
+    {
+        $this->organizationId = $payout->organization_id;
+        $this->organizationName = $payout->organization?->name;
+        $this->amount = (int) $payout->amount;
+        $this->currency = (string) $payout->currency;
+        $this->status = (string) $payout->status;
+        $this->date = $payout->created_at?->toJSON();
+        $this->afterCommit();
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function via(object $notifiable): array
+    {
+        $via = ['database'];
+
+        if ($notifiable->email_verified_at) {
+            $via[] = 'mail';
+        }
+
+        return $via;
+    }
+
+    public function toMail(object $notifiable): MailMessage
+    {
+        $entry = self::present($this->toArray($notifiable));
+
+        $mail = (new MailMessage)
+            ->subject($entry->title)
+            ->greeting("Hello {$notifiable->name}!");
+
+        if ($this->status !== CounsellorPayoutStatusEnum::succeeded->value) {
+            $mail->error();
+        }
+
+        return $mail
+            ->line($entry->message)
+            ->action('Open the organisation dashboard', route('organizations.dashboard', ['organizationId' => $this->organizationId]))
+            ->line("Thank you for choosing to 'TalkTherapy'.");
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function toArray(object $notifiable): array
+    {
+        return [
+            'organizationId' => $this->organizationId,
+            'organizationName' => $this->organizationName,
+            'amount' => $this->amount,
+            'currency' => $this->currency,
+            'status' => $this->status,
+            'date' => $this->date,
+        ];
+    }
+
+    // In the notification center -- from the saved data only, never more than the email.
+    public static function present(array $data): NotificationEntry
+    {
+        $organization = NotificationEntry::text($data, 'organizationName', 'your organisation');
+        $amount = is_int($data['amount'] ?? null) && is_string($data['currency'] ?? null)
+            ? $data['currency'].' '.number_format($data['amount'] / 100, 2)
+            : 'a payout';
+        $date = NotificationEntry::date($data['date'] ?? null);
+        $started = $date ? " started on {$date}" : '';
+        $succeeded = ($data['status'] ?? null) === CounsellorPayoutStatusEnum::succeeded->value;
+
+        return new NotificationEntry(
+            $succeeded ? 'An organisation payout was sent' : 'An organisation payout failed',
+            $succeeded
+                ? "The payout of {$amount} for {$organization}{$started} was sent to its payout account."
+                : "The payout of {$amount} for {$organization}{$started} could not be sent. The money is back in the organisation's available balance, except any share of a payment that was refunded meanwhile.",
+            NotificationEntry::link('organizations.dashboard', ['organizationId' => $data['organizationId'] ?? null]),
+        );
+    }
+}

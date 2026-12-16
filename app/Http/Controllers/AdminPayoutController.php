@@ -14,6 +14,7 @@ use App\Http\Requests\UpdatePlatformFeeRequest;
 use App\Http\Resources\AdminPlatformFeeWaiverResource;
 use App\Models\Counsellor;
 use App\Services\OrganizationPayoutAccountService;
+use App\Services\OrganizationPayoutService;
 use App\Services\PayoutService;
 use App\Services\PlatformFeeWaiverService;
 use App\Services\SettingsService;
@@ -53,6 +54,11 @@ class AdminPayoutController extends Controller
                 GetModelsForAdminDTO::new()->fromArray(['user' => $user])
             ),
             'organizationPayoutAccountReasonMax' => ReviewOrganizationPayoutAccountRequest::REASON_MAX,
+            // SCRUM-545 (P8-5): organisations with revenue share to pay out, and recent organisation payouts -- null while the
+            // revenue share is off.
+            'organizationPayouts' => OrganizationPayoutService::new()->getAdminSection(
+                GetModelsForAdminDTO::new()->fromArray(['user' => $user])
+            ),
         ]);
     }
 

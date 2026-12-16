@@ -222,6 +222,8 @@ export const ENFORCED = [
     'resources/js/Pages/Organization/Partials/MyMembershipsSection.vue',
     // SCRUM-544 (P8-4): the organisation payout account section.
     'resources/js/Pages/Organization/Partials/PayoutAccountSection.vue',
+    // SCRUM-545 (P8-5): the organisation payouts section.
+    'resources/js/Pages/Organization/Partials/PayoutsSection.vue',
 ]
 
 export function rawText(vueSource) {

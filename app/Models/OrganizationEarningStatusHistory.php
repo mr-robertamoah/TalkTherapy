@@ -17,6 +17,26 @@ class OrganizationEarningStatusHistory extends Model
         return $this->belongsTo(OrganizationEarning::class);
     }
 
+    // SCRUM-545 (P8-5): one row per earning, for a status change made to many at once (an organisation payout claiming,
+    // paying out or releasing its shares). actor_id null for the system.
+    public static function recordMany(array $earningIds, string $status, string $source, string $message, ?int $actorId = null): void
+    {
+        if ($earningIds === []) {
+            return;
+        }
+
+        $now = now();
+        self::query()->insert(array_map(fn (int $id) => [
+            'organization_earning_id' => $id,
+            'status' => $status,
+            'source' => $source,
+            'message' => $message,
+            'actor_id' => $actorId,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ], array_values($earningIds)));
+    }
+
     public function actor()
     {
         return $this->belongsTo(User::class, 'actor_id');

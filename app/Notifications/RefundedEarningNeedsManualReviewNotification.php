@@ -95,6 +95,12 @@ class RefundedEarningNeedsManualReviewNotification extends Notification implemen
             ));
         }
 
+        // SCRUM-545 (P8-5): a failed or not-yet-sent organisation payout reverses its refunded shares too
+        // (ProcessOrganizationPayoutJob, RecordOrganizationPayoutStatusAction).
+        if (collect($this->shares)->contains('status', OrganizationEarningStatusEnum::processing->value)) {
+            $mail->line('If an organisation payout in progress fails or has not been sent yet, its refunded share is reversed automatically.');
+        }
+
         return $mail
             ->line('Please decide how to recover any amount that has already been paid out.')
             ->line('Thank you for choosing to "TalkTherapy".');

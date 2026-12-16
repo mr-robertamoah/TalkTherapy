@@ -10,6 +10,7 @@ use App\Http\Controllers\AdministratorController;
 use App\Http\Controllers\AdminOrganizationBillingController;
 use App\Http\Controllers\AdminOrganizationController;
 use App\Http\Controllers\AdminOrganizationPayoutAccountController;
+use App\Http\Controllers\AdminOrganizationPayoutController;
 use App\Http\Controllers\AdminPayoutController;
 use App\Http\Controllers\AdminPlatformFeeWaiverController;
 use App\Http\Controllers\AdminPlatformSettingsController;
@@ -47,6 +48,7 @@ use App\Http\Controllers\OrganizationMemberBillingConfigController;
 use App\Http\Controllers\OrganizationMemberController;
 use App\Http\Controllers\OrganizationPaymentInstrumentController;
 use App\Http\Controllers\OrganizationPayoutAccountController;
+use App\Http\Controllers\OrganizationPayoutController;
 use App\Http\Controllers\OrganizationReconciliationController;
 use App\Http\Controllers\OrganizationReconciliationExportController;
 use App\Http\Controllers\PaymentHistoryController;
@@ -249,6 +251,9 @@ Route::middleware('auth')->group(function () {
     // SCRUM-544 (P8-4): approve or reject (with a reason) an organisation's payout account, listed on administrator.payouts.
     // A 404 until PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED is on.
     Route::post('/administrator/organization-payout-accounts/{accountId}/review', [AdminOrganizationPayoutAccountController::class, 'review'])->name('admin.organization_payout_accounts.review')->whereNumber('accountId')->middleware(['org_revenue_share', 'admin', 'throttle:30,1,admin.organization_payout_accounts.review']);
+    // SCRUM-545 (P8-5): start a payout of an organisation's revenue share on its behalf (listed on administrator.payouts).
+    // A 404 until PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED is on.
+    Route::post('/administrator/organizations/{organizationId}/payouts', [AdminOrganizationPayoutController::class, 'store'])->name('admin.organization_payouts.store')->whereNumber('organizationId')->middleware(['org_revenue_share', 'admin', 'throttle:6,1,admin.organization_payouts.store']);
     // TT-7.11e/SCRUM-475: the platform-wide periods' history, and one counsellor's own periods (JSON list for the
     // SCRUM-474 recognition page; create, end now, delete) -- a super administrator only, a 403 before validation.
     Route::get('/administrator/settings/platform-fee-waivers/events', [AdminPlatformFeeWaiverController::class, 'events'])->name('admin.settings.platform-fee-waivers.events')->middleware(['admin', 'throttle:60,1,admin.settings.platform-fee-waivers.events']);
@@ -484,6 +489,9 @@ Route::middleware('auth')->group(function () {
     // Each call resolves the account with Paystack, so it is throttled like payout.destination.store. A 404 until
     // PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED is on.
     Route::post('/organizations/{organizationId}/payout-account', [OrganizationPayoutAccountController::class, 'store'])->name('organizations.payout_account.store')->whereNumber('organizationId')->middleware(['org_revenue_share', 'throttle:10,1,organizations.payout_account.store']);
+    // SCRUM-545 (P8-5): an owner withdraws the organisation's available revenue share (shown on organizations.dashboard).
+    // Throttled like payout.trigger. A 404 until PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED is on.
+    Route::post('/organizations/{organizationId}/payouts', [OrganizationPayoutController::class, 'store'])->name('organizations.payouts.store')->whereNumber('organizationId')->middleware(['org_revenue_share', 'throttle:6,1,organizations.payouts.store']);
 
     // throttle: uncapped, either of these could be used to spam an org's admins with invites,
     // or spam every provider org on the platform with applications (SCRUM-120 security review).

@@ -89,6 +89,12 @@ class Organization extends Model
         return $this->hasOne(OrganizationPayoutAccount::class);
     }
 
+    // SCRUM-545 (P8-5): payouts of its revenue share.
+    public function organizationPayouts(): HasMany
+    {
+        return $this->hasMany(OrganizationPayout::class);
+    }
+
     public function payoutAccountEvents(): HasMany
     {
         return $this->hasMany(OrganizationPayoutAccountEvent::class);

@@ -2,7 +2,9 @@
 
 namespace App\Jobs;
 
+use App\Actions\Organization\Payout\RecordOrganizationPayoutStatusAction;
 use App\Actions\Payout\RecordCounsellorPayoutStatusAction;
+use App\Actions\Payout\SendPaystackTransferAction;
 use App\Actions\Transaction\FindTransactionByReferenceAction;
 use App\Actions\Transaction\RecordPaystackChargeOutcomeAction;
 use App\Actions\Transaction\RecordRefundStatusAction;
@@ -13,11 +15,13 @@ use App\Enums\RefundStatusSourceEnum;
 use App\Enums\TransactionStatusEnum;
 use App\Enums\TransactionStatusSourceEnum;
 use App\Models\CounsellorPayout;
+use App\Models\OrganizationPayout;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use RuntimeException;
 
 // Signature verification happens synchronously in the controller before this is ever dispatched
 // -- this job only does the (potentially slower) status-recording work, so a sluggish handler
@@ -104,7 +108,29 @@ class ProcessPaystackWebhookJob implements ShouldQueue
             default => null,
         };
 
-        if (! $status || ! $reference) {
+        if (! $status || ! is_string($reference) || $reference === '') {
+            return;
+        }
+
+        $message = $this->payload['data']['reason'] ?? $this->payload['data']['failure_reason'] ?? null;
+
+        // SCRUM-545 (P8-5): routed by the reference's prefix -- `org_payout_` is an organisation payout
+        // (TriggerOrganizationPayoutAction), anything else the counsellor payouts as before. An unknown reference is
+        // ignored either way.
+        if (OrganizationPayout::isOrganizationReference($reference)) {
+            $organizationPayout = OrganizationPayout::query()->whereReference($reference)->first();
+
+            if ($organizationPayout) {
+                $this->ensureTransferMatches($organizationPayout);
+
+                RecordOrganizationPayoutStatusAction::new()->execute(
+                    $organizationPayout,
+                    $status,
+                    CounsellorPayoutStatusSourceEnum::webhook->value,
+                    $message
+                );
+            }
+
             return;
         }
 
@@ -114,11 +140,25 @@ class ProcessPaystackWebhookJob implements ShouldQueue
             return;
         }
 
+        $this->ensureTransferMatches($payout);
+
         RecordCounsellorPayoutStatusAction::new()->execute(
             $payout,
             $status,
             CounsellorPayoutStatusSourceEnum::webhook->value,
-            $this->payload['data']['reason'] ?? $this->payload['data']['failure_reason'] ?? null
+            $message
+        );
+    }
+
+    // SCRUM-545 security review (L3): a transfer event whose amount or currency isn't the payout's is never recorded --
+    // logged and thrown (the failed-job alert), the payout left as it was. The same check as a lookup by reference.
+    private function ensureTransferMatches(CounsellorPayout|OrganizationPayout $payout): void
+    {
+        SendPaystackTransferAction::ensureTransferMatchesPayout(
+            $payout,
+            $this->payload['data'] ?? [],
+            new RuntimeException("A transfer webhook does not match payout {$payout->id} (amount or currency) -- not recorded, left for manual follow-up."),
+            'A transfer webhook does not match the payout; not recorded, left for manual follow-up.'
         );
     }
 
