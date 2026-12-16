@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Organization\GetCounsellorPractisesWithAction;
 use App\Actions\Recording\ListSessionRecordingsAction;
 use App\Actions\Therapy\GetTherapiesOpenToOffersAction;
 use App\Actions\Therapy\ResolveTherapyCardStateAction;
 use App\DTOs\AssistTherapyDTO;
 use App\DTOs\CreateTherapyDTO;
 use App\DTOs\GetTherapyDTO;
+use App\Enums\TherapyPaymentTypeEnum;
 use App\Exceptions\PaymentRequiredException;
 use App\Http\Requests\CreateTherapyRequest;
 use App\Http\Requests\TherapyAssistanceRequest;
@@ -311,6 +313,11 @@ class TherapyController extends Controller
                 'transactionStatus' => session('transactionStatus'),
                 'pendingRequest' => $pendingRequest ? new RequestResource($pendingRequest) : null,
                 'pendingSessionScheduleProposal' => $pendingSessionScheduleProposal ? new RequestResource($pendingSessionScheduleProposal) : null,
+                // SCRUM-547 (P8-7): "{counsellor} practises with {organisation}" in the payment section -- names only.
+                // A closure, so a partial reload (`only: ['therapy']`) doesn't resolve terms again (review).
+                'practisesWith' => fn () => $therapy->payment_type === TherapyPaymentTypeEnum::paid->value
+                    ? GetCounsellorPractisesWithAction::new()->forPayable($therapy)
+                    : [],
                 // SCRUM-491 (security review M1): the delete dialog's "recordings now" box -- only for an administrator
                 // the therapy doesn't involve in oversight (DeleteTherapyAction ignores it from anyone else).
                 'canDeleteRecordingsNow' => (bool) $request->user()?->isAdmin() && ! $therapy->involvesInOversight($request->user()),

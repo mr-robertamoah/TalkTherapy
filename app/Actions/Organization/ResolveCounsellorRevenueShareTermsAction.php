@@ -8,6 +8,7 @@ use App\Models\Counsellor;
 use App\Models\OrganizationCounsellor;
 use App\Models\OrganizationCounsellorCompensation;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 // SCRUM-542 (P8-2): the revenue-share terms that apply to a counsellor's personal payment made at $at (the payment's
@@ -48,7 +49,9 @@ class ResolveCounsellorRevenueShareTermsAction extends Action
             ])
             ->values();
 
-        if ($candidates->count() > 1) {
+        // SCRUM-547 (review): logged at most once an hour per counsellor -- public pages (the profile, a therapy's payment
+        // section) resolve terms on every view and mustn't flood the log.
+        if ($candidates->count() > 1 && Cache::add("revshare-multi:{$counsellor->id}", true, now()->addHour())) {
             Log::warning('More than one organisation has revenue-share terms for this counsellor -- taking the most recently effective one.', [
                 'counsellor_id' => $counsellor->id,
                 'organization_counsellor_compensation_ids' => $candidates->pluck('id')->all(),

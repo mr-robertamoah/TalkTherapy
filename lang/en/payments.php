@@ -84,6 +84,12 @@ return [
             'footer' => 'TalkTherapy payment receipt, issued on :date. Not a tax invoice.',
         ],
     ],
+    // TherapyPaymentDetails.vue -- a therapy's or group's payment section.
+    'details' => [
+        // SCRUM-547 (P8-7): one line per counsellor whose provider organisation shares their earnings. The
+        // organisation's name only, never the terms.
+        'practises_with' => ':counsellor practises with :organisation.',
+    ],
     'links' => [
         // TherapyPaymentDetails.vue, under a therapy's payment section.
         'all_payments' => 'See all your payments',

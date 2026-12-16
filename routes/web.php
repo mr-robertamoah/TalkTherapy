@@ -107,7 +107,8 @@ Route::middleware('auth')->get('/counsellor/calendar', [SessionController::class
 Route::middleware('auth')->get('/counsellor/dashboard', CounsellorDashboardController::class)->name('counsellor.dashboard');
 // SCRUM-501: private therapies open to offers, for a counsellor who may take on clients (JSON, paged).
 Route::middleware(['auth', 'throttle:60,1,counsellor.open_to_offers'])->get('/counsellor/open-to-offers', CounsellorOpenToOffersController::class)->name('counsellor.open_to_offers');
-Route::get('/counsellor/{counsellorId}', [CounsellorController::class, 'show'])->name('counsellor.show');
+// SCRUM-547 (security review): public and unauthenticated, and each view now resolves revenue-share terms -- bounded.
+Route::get('/counsellor/{counsellorId}', [CounsellorController::class, 'show'])->name('counsellor.show')->middleware('throttle:120,1,counsellor.show');
 // SCRUM-522 (UI-13): a counsellor's own settings page (profile and pricing, verification, payouts, account) -- the owner only.
 Route::middleware('auth')->get('/counsellor/{counsellorId}/settings', [CounsellorController::class, 'settings'])->name('counsellor.settings')->whereNumber('counsellorId')->middleware('throttle:60,1,counsellor.settings');
 // SCRUM-532: the counsellor's full earnings and payouts history, a payout's own earnings, and a CSV of either -- the

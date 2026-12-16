@@ -121,6 +121,8 @@ return [
         'cover_alt' => 'counsellor cover',
         'avatar_alt' => 'counsellor avatar',
         'no_profession' => 'No profession added',
+        // SCRUM-547 (P8-7): under the profession while a provider organisation shares this counsellor's earnings.
+        'practises_with' => 'Practises with :organisation',
         // The account's stage, in the status chip and the steps a visitor sees.
         'status' => [
             'registered' => 'Registered',

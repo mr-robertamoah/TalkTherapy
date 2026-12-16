@@ -2,6 +2,12 @@
   <!-- SCRUM-515: the "Payment" section's content (the page's disclosure is its card and heading). -->
   <div class="w-full" id="therapy_payment_details">
     <h4 class="text-base font-semibold text-gray-900 capitalize">Payment per {{ therapy.per }}</h4>
+    <!-- SCRUM-547 (P8-7): the page's practisesWith prop (TherapyController / GroupTherapyController) -- names only. -->
+    <p
+      v-for="(row, index) in practisesWith"
+      :key="index"
+      class="mt-1 text-sm text-gray-600"
+    >{{ t('payments.details.practises_with', { counsellor: row.counsellorName, organisation: row.organizationName }) }}</p>
     <div class="my-4">
       <div class="flex justify-start items-center mb-4">
         <div
@@ -175,7 +181,7 @@
 
 <script setup>
 import { computed, ref, toRef, watch } from 'vue'
-import { Link, router } from '@inertiajs/vue3'
+import { Link, router, usePage } from '@inertiajs/vue3'
 import FormLoader from '@/Components/FormLoader.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import WarningButton from '@/Components/WarningButton.vue'
@@ -200,6 +206,11 @@ const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = u
 const { initiating, requestingRefund, canPayForTherapy, canRequestRefund, payForTherapy, requestRefund, paymentStatusLabel, isRetryStatus, viewerScopedPaymentStatus } = usePayment(toRef(props, 'therapy'), props.therapyType)
 
 const canPay = computed(() => canPayForTherapy(props.computedIsParticipant, props.computedIsCounsellor))
+
+// SCRUM-547 (P8-7): a page prop rather than one threaded through UnifiedTherapy/BaseTherapyLayout/TherapyInformation --
+// only the therapy pages send it, so anywhere else this is empty.
+const page = usePage()
+const practisesWith = computed(() => page.props.practisesWith ?? [])
 
 // TT-7.5b-b5/SCRUM-269 (reviewer suggestion): factored out of what were four inline ternaries
 // repeated across the strict-gate toggle's copy below, purely for readability.

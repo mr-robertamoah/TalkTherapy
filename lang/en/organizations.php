@@ -163,8 +163,11 @@ return [
         // Accepting terms that carry a share is confirmed first, the share stated.
         'confirm_title' => 'Accept these terms?',
         // Worded for whoever is accepting: the counsellor, or an admin of the organisation (a counsellor's counter-offer).
-        'confirm_message' => 'These terms give the organization :percentage% of your personal earnings (what clients pay you directly) for as long as they stand.',
-        'confirm_message_organization' => 'These terms give your organization :percentage% of the counsellor\'s personal earnings (what clients pay them directly) for as long as they stand.',
+        // SCRUM-547 (P8-7, security review): each also says the organisation is named to clients while the share applies.
+        'confirm_message' => 'These terms give the organization :percentage% of your personal earnings (what clients pay you directly) for as long as they stand. While the share applies, your public profile and the payment section of your therapies say you practise with the organization (its name only, never the share).',
+        'confirm_message_organization' => 'These terms give your organization :percentage% of the counsellor\'s personal earnings (what clients pay them directly) for as long as they stand. While the share applies, the counsellor\'s public profile and the payment section of their therapies say they practise with your organization (its name only, never the share).',
+        // SCRUM-547 (P8-7): under the share in CompensationTermsSummary.vue.
+        'public_notice' => 'While the share applies, the organization\'s name is shown to clients on the counsellor\'s public profile and where they pay. The share itself is never shown.',
         // Server-worded: why a share was refused (propose, counter-offer or accept).
         'errors' => [
             'out_of_range' => 'The organization\'s share must be between 0% and 100%.',
