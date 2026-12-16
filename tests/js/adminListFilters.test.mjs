@@ -9,6 +9,7 @@ import {
     listKey,
     listQuery,
     pageQuery,
+    tabQuery,
     pathOf,
     queryOf,
 } from '../../resources/js/Support/adminListFilters.js'
@@ -162,5 +163,25 @@ describe('pageQuery', () => {
 
     it('works for a page\'s only list (plain `page`)', () => {
         assert.deepEqual(pageQuery({ search: 'ama', failed_page: '2' }, 'page', '/x?page=4&failed_page=1'), { search: 'ama', failed_page: '2', page: '4' })
+    })
+})
+
+describe('tabQuery', () => {
+    const current = { history_page: '2', waivers_status: 'active' }
+
+    it('sets the tab and keeps every list\'s page and filters', () => {
+        assert.deepEqual(tabQuery(current, 'waivers', 'counsellors'), { ...current, tab: 'waivers' })
+    })
+
+    it('leaves the default tab out of the URL', () => {
+        assert.deepEqual(tabQuery({ ...current, tab: 'waivers' }, 'counsellors', 'counsellors'), current)
+        assert.deepEqual(tabQuery({ ...current, tab: 'waivers' }, '', 'counsellors'), current)
+    })
+
+    it('takes another parameter name, and never changes the caller\'s object', () => {
+        const before = { ...current }
+
+        assert.deepEqual(tabQuery(current, 'b', 'a', 'section'), { ...current, section: 'b' })
+        assert.deepEqual(current, before)
     })
 })

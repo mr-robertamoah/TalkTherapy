@@ -104,6 +104,24 @@ return Inertia::render('Admin/Payouts', [
   visit is still on its way builds on that one instead of losing it), tested in `tests/js/adminListFilters.test.mjs`.
 - **`AdminSearchBox`** now exposes `reset()` (drops a pending pause and empties the box without searching).
 
+- **`resources/js/Components/Admin/AdminTabs.vue`** -- the admin area's tabs (RequestModal.vue's accessible pattern):
+  `role` tablist/tab/tabpanel, `aria-selected`, `aria-controls`, a roving tabindex, Arrow keys / Home / End move between
+  and select tabs. A solid segment control; on a narrow screen the row scrolls sideways instead of wrapping.
+
+  ```vue
+  <AdminTabs :tabs="tabs" :active="selectedTab" label="Payout sections" @change="selectTab">
+      <!-- the active tab's content (the slot is the tabpanel) -->
+  </AdminTabs>
+  ```
+
+  Props: `tabs` -- `[{ key, label, count?, countLabel? }]` (`count` is a badge, `0` shown, null/absent hidden;
+  `countLabel` is what a screen reader hears after it), `active` (the key), `label` (the tablist's name). Emits
+  `change(key)`; the page decides what that does.
+- **`useAdminTabs(defaultKey, onlyByTab, { param = 'tab', always })`** (in `useAdminListFilters.js`) -- keeps the tab in
+  the URL (`?tab=`, the default left out; `tabQuery()` in Support) with every list's parameters, and switches with a
+  partial reload of that tab's props plus `always`. Same pending-query base as the lists, so quick clicks don't lose each
+  other.
+
 ### SCRUM-555 (part 2) moves the rest onto this
 
 - One URL-state system: the 28 `useAdminSearch.searchPage()` call sites move to `useAdminListFilters`, and
@@ -115,6 +133,21 @@ return Inertia::render('Admin/Payouts', [
 ## What changed on the two pages
 
 ### Admin → Payouts (`AdminPayoutController`, `Pages/Admin/Payouts.vue`)
+
+**Tabs** (`?tab=`; `AdminPayoutController::TABS`), so the page isn't one long scroll:
+
+| Tab (`tab=`) | Shows | Notes |
+|---|---|---|
+| Counsellor payouts (`counsellors`, the default -- no `tab` in the URL) | Trigger a payout; Payout history | |
+| Organisation payouts (`organisations`) | Organisations to pay out; Organisation payout history | only while the organisation revenue share is on |
+| Payout accounts (`accounts`) | Organisation payout accounts waiting for review | badge: how many wait (one count query); only while the revenue share is on |
+| Commission-free periods (`waivers`) | Commission-free periods | |
+
+- Only the active tab's lists are computed; the others come back `null` (closures not run). An unknown `tab`, or an
+  organisation tab while the revenue share is off, shows the default tab.
+- The `tabs` prop is `[{ key, label, props, count? }]` -- `props` are the lists the tab shows, so the page knows what to
+  reload when switching (that tab's props, plus `tab` and `tabs` for the badge). Switching keeps every list's page and
+  filters in the URL; the tab shows at once with "Loading…" until its lists arrive.
 
 | List (prop) | URL parameters | Filters | Before |
 |---|---|---|---|
@@ -160,13 +193,16 @@ On an existing local database: `docker compose exec -u www-data php php artisan 
 
 ### Steps
 
-1. Open `http://localhost:8000/administrator/payouts`. Each list shows 20 rows and a numbered pager under it, named for
+1. Open `http://localhost:8000/administrator/payouts`. It opens on **Counsellor payouts**; the other tabs are
+   **Organisation payouts**, **Payout accounts** (badge: 21) and **Commission-free periods**. Arrow keys move between
+   tabs; the URL gets `?tab=…` (none for the first); reload and Back keep the tab. Each list shows 20 rows and a numbered pager under it, named for
    the list ("Payout history pages" ...).
 2. **Payout history**: click page 2 -- the URL gets `history_page=2`. Click **failed** -- three FAILED payouts of
    Dr. ListPaging Counsellor, URL `history_status=FAILED`, back on page 1. Type `ListPaging` in the search, then pick a
    "Made from" date a week back -- the list narrows; reload the page and the same filters and rows come back.
    **Clear filters** resets the bar.
-3. **Independence**: go to page 2 of "Organisation payout history", then page 2 of "Payout history" -- the URL has both
+3. **Independence**: go to page 2 of "Organisation payout history" (Organisation payouts tab), then page 2 of "Payout
+   history" (Counsellor payouts tab) -- the URL has both
    `org_payouts_page=2` and `history_page=2`, and each list stays on its page. In the browser's network panel each
    click asks only for its own list (`X-Inertia-Partial-Data`). Back undoes the last one.
 4. **Commission-free periods**: click **cancelled** -- the two periods ended early.
@@ -176,7 +212,7 @@ On an existing local database: `docker compose exec -u www-data php php artisan 
    page 2 now works. Search `ListPaging` and set **Asked from/to**; both apply. "Failed refunds" pages separately
    (`failed_page`) with its own **Failed from/to**.
 7. Bad values in the URL (e.g. `?history_from=yesterday&history_status=NOPE`) show the whole list, with no error.
-8. At 390 px wide the filter controls stack full width, the date pair sits side by side, and each row is a card.
+8. At 390 px wide the tab row scrolls sideways, the filter controls stack full width, the date pair sits side by side, and each row is a card.
 
 A successful result: every list pages 20 at a time, filters and pages survive reload, Back and a copied link, and no
 list says "showing X of Y" any more.
@@ -185,10 +221,11 @@ list says "showing X of Y" any more.
 
 - `tests/Feature/AdminListPagingTest.php` -- the helper (prefixes, options and their labels, echo, bad values
   ignored), 20 a page and independent page parameters (including `accounts_page`), every filter on both pages, the
-  page-wide search with a list's dates, a partial reload computing one list, the refund page-2 regression, and the
+  page-wide search with a list's dates, a partial reload computing one list, the Payouts tabs (only the active tab's
+  lists computed, each tab, unknown and flag-off fallback, the badge count, a tab switch as a partial reload), the refund page-2 regression, and the
   demo seeder.
 - Updated (not removed): `AdminPayoutControllerTest`, `AdminSearchTest`, `OrganizationPayoutAccountTest` (the cap test is
   now a paging test), `OrganizationPayoutTest`, `PlatformFeeWaiverAdminTest`, `AdminToDoCountsTest`,
   `SeederProductionGuardTest`.
-- `tests/js/adminListFilters.test.mjs` -- the query helpers, page resets, and the in-flight merge (answered, failed,
+- `tests/js/adminListFilters.test.mjs` -- the query helpers, page resets, tab queries, and the in-flight merge (answered, failed,
   cancelled by a newer change).

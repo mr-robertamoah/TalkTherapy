@@ -77,7 +77,7 @@ test('any admin sees the platform-wide periods with their status, and only a sup
     pfwaWaiver('2026-09-01 00:00', '2026-09-08 00:00', ['reason' => 'Stopped early'])->forceFill(['ended_by_id' => pfwaAdmin()->id])->save();
     PlatformFeeWaiver::factory()->forCounsellor(Counsellor::factory()->create(['user_id' => User::factory()]))->create(['reason' => 'A counsellor\'s own']);
 
-    $this->actingAs(pfwaAdmin(super: false))->get(route('administrator.payouts'))
+    $this->actingAs(pfwaAdmin(super: false))->get(route('administrator.payouts', ['tab' => 'waivers']))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('Admin/Payouts')
@@ -92,7 +92,7 @@ test('any admin sees the platform-wide periods with their status, and only a sup
             ->where('feeWaivers.data.3.status', 'cancelled')
         );
 
-    $this->actingAs(pfwaAdmin())->get(route('administrator.payouts'))
+    $this->actingAs(pfwaAdmin())->get(route('administrator.payouts', ['tab' => 'waivers']))
         ->assertInertia(fn ($page) => $page
             ->where('canManageFeeWaivers', true)
             ->where('feeWaivers.data.0.canDelete', true)

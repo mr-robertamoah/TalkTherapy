@@ -15,7 +15,7 @@
 //
 // <AdminFilterBar> uses it; a page only needs it directly for a control of its own.
 import { router, usePage } from '@inertiajs/vue3'
-import { clearedListQuery, createPendingQuery, listKey, listQuery, pageQuery, pathOf } from '@/Support/adminListFilters'
+import { clearedListQuery, createPendingQuery, listKey, listQuery, pageQuery, pathOf, tabQuery } from '@/Support/adminListFilters'
 
 // preserveState keeps what else is open on the page (a form being filled in, a search being typed).
 const VISIT = { preserveScroll: true, preserveState: true }
@@ -25,28 +25,44 @@ const pending = createPendingQuery()
 
 const partial = (only) => (only?.length ? { only } : {})
 
+// One visit for every list and tab on the page: built on the pending query, a partial reload when `only` is given.
+function visit(page, query, { replace = false, only = [] } = {}) {
+    const ticket = pending.asked(page.url, query)
+
+    router.get(pathOf(page.url), query, {
+        ...VISIT,
+        ...partial(only),
+        replace,
+        onFinish: () => pending.finished(ticket),
+    })
+}
+
 export default function useAdminListFilters(prefix = '', { only = [] } = {}) {
     const page = usePage()
-
-    function visit(query, replace) {
-        const ticket = pending.asked(page.url, query)
-
-        router.get(pathOf(page.url), query, {
-            ...VISIT,
-            ...partial(only),
-            replace,
-            onFinish: () => pending.finished(ticket),
-        })
-    }
+    const base = () => pending.base(page.url)
 
     return {
         key: (name) => listKey(prefix, name),
-        apply: (changes, { replace = false, resetPages = [] } = {}) => visit(listQuery(pending.base(page.url), prefix, changes, resetPages), replace),
-        clear: (names, { replace = false, resetPages = [] } = {}) => visit(clearedListQuery(pending.base(page.url), prefix, names, resetPages), replace),
+        apply: (changes, { replace = false, resetPages = [] } = {}) => visit(page, listQuery(base(), prefix, changes, resetPages), { replace, only }),
+        clear: (names, { replace = false, resetPages = [] } = {}) => visit(page, clearedListQuery(base(), prefix, names, resetPages), { replace, only }),
         // A paginator link: only this list's page is taken from it (its `pageName`, AdminListFilters::toProp() -- the
         // same as `{prefix}_page`), merged into the current query, never followed as it is (Support: pageQuery()).
         goToPage: (url) => {
-            if (url) visit(pageQuery(pending.base(page.url), listKey(prefix, 'page'), url), false)
+            if (url) visit(page, pageQuery(base(), listKey(prefix, 'page'), url), { only })
         },
+    }
+}
+
+// SCRUM-554: a page's tabs (AdminTabs) kept in the URL (`?tab=`, left out for the default) with every list's page and
+// filters. `onlyByTab` names the props each tab shows: switching reloads just those (and `always`, e.g. the tab itself
+// and its badges); the server computes only the active tab's lists.
+//
+//   const tabs = useAdminTabs('counsellors', { counsellors: ['payoutHistory'], waivers: ['feeWaivers'] }, { always: ['tab', 'tabs'] })
+//   tabs.select('waivers')   // -> ?tab=waivers&history_page=2 (other params kept)
+export function useAdminTabs(defaultKey, onlyByTab = {}, { param = 'tab', always = [] } = {}) {
+    const page = usePage()
+
+    return {
+        select: (key) => visit(page, tabQuery(pending.base(page.url), key, defaultKey, param), { only: [...(onlyByTab[key] ?? []), ...always] }),
     }
 }

@@ -56,6 +56,17 @@ export function pageQuery(current, pageName, url) {
     return query
 }
 
+// The query for another tab of a page (SCRUM-554, AdminTabs): every list's page and filters kept, the tab set -- or
+// removed for the default tab, so the page's plain URL is its default.
+export function tabQuery(current, key, defaultKey, param = 'tab') {
+    const query = { ...current }
+
+    if (!key || key === defaultKey) delete query[param]
+    else query[param] = key
+
+    return query
+}
+
 // The same, with the named filters (those the list's filter bar shows) all removed.
 export function clearedListQuery(current, prefix, names = LIST_FILTERS, resetPages = []) {
     return listQuery(current, prefix, Object.fromEntries(names.map((name) => [name, ''])), resetPages)

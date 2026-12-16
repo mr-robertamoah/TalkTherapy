@@ -61,6 +61,14 @@ class OrganizationPayoutAccountService extends Service
         ];
     }
 
+    // SCRUM-554: how many accounts wait for review (the Payouts page's tab badge) -- one count; null while the flag is off.
+    public function countPendingForAdmin(BaseDTO $dto): ?int
+    {
+        EnsureIsAdminAction::new()->execute($dto, 'You must be an administrator to review organisation payout accounts.');
+
+        return self::enabled() ? OrganizationPayoutAccount::query()->wherePendingReview()->count() : null;
+    }
+
     // The admin payouts page's review list: the accounts waiting for review, oldest first, 20 a page (SCRUM-554; the
     // `accounts` list), as { data, links, meta, filters, options }; null when the flag is off. Each row says whether this
     // administrator may decide it.

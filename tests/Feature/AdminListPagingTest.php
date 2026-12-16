@@ -163,7 +163,7 @@ test('payout history is 20 a page on its own page parameter, and the old cap and
     expect($second['payoutHistory']['data'])->toHaveCount(1)
         ->and($second['payoutHistory']['meta']['current_page'])->toBe(2)
         ->and($second['payoutHistory']['pageName'])->toBe('history_page')
-        ->and($second['feeWaivers']['pageName'])->toBe('waivers_page')
+        ->and(alpProps($this->actingAs($admin)->get(route('administrator.payouts', ['tab' => 'waivers'])))['feeWaivers']['pageName'])->toBe('waivers_page')
         // Another list's page parameter doesn't move this one.
         ->and(alpProps($this->actingAs($admin)->get(route('administrator.payouts', ['org_payouts_page' => 2])))['payoutHistory']['meta']['current_page'])->toBe(1);
 
@@ -210,7 +210,7 @@ test('organisation payouts are paged and filtered by status, organisation name a
     $failed->forceFill(['created_at' => now()->setDate(2026, 12, 2)])->saveQuietly();
     OrganizationPayout::factory()->count(20)->create(['organization_id' => $other->id, 'status' => CounsellorPayoutStatusEnum::succeeded->value]);
     $admin = alpAdmin();
-    $payouts = fn (array $query = []) => alpProps($this->actingAs($admin)->get(route('administrator.payouts', $query)))['organizationPayouts'];
+    $payouts = fn (array $query = []) => alpProps($this->actingAs($admin)->get(route('administrator.payouts', ['tab' => 'organisations', ...$query])))['organizationPayouts'];
 
     expect($payouts()['data'])->toHaveCount(20)
         ->and($payouts()['meta']['total'])->toBe(21)
@@ -234,7 +234,7 @@ test('organisations to pay out are paged by id, filtered by name, and each page 
     // Nothing payable: never listed.
     Organization::factory()->create(['name' => 'Alpine Empty Clinic']);
     $admin = alpAdmin();
-    $list = fn (array $query = []) => alpProps($this->actingAs($admin)->get(route('administrator.payouts', $query)))['payableOrganizations'];
+    $list = fn (array $query = []) => alpProps($this->actingAs($admin)->get(route('administrator.payouts', ['tab' => 'organisations', ...$query])))['payableOrganizations'];
 
     $first = $list();
     expect($first['data'])->toHaveCount(20)
@@ -259,7 +259,7 @@ test('commission-free periods are paged and filtered by their status', function 
         PlatformFeeWaiver::factory()->create(['starts_at' => now()->subYears(3 + $year), 'ends_at' => now()->subYears(3 + $year)->addDay()]);
     }
     $admin = alpAdmin();
-    $waivers = fn (array $query = []) => alpProps($this->actingAs($admin)->get(route('administrator.payouts', $query)))['feeWaivers'];
+    $waivers = fn (array $query = []) => alpProps($this->actingAs($admin)->get(route('administrator.payouts', ['tab' => 'waivers', ...$query])))['feeWaivers'];
 
     expect($waivers()['data'])->toHaveCount(20)
         ->and($waivers()['meta']['total'])->toBe(21)
@@ -348,7 +348,7 @@ test('failed refunds are paged on failed_page and filtered by the day they faile
 test('the organisation payout accounts list is 20 a page on accounts_page, apart from the other lists', function () {
     OrganizationPayoutAccount::factory()->count(21)->create();
     $admin = alpAdmin();
-    $accounts = fn (array $query = []) => alpProps($this->actingAs($admin)->get(route('administrator.payouts', $query)))['organizationPayoutAccounts'];
+    $accounts = fn (array $query = []) => alpProps($this->actingAs($admin)->get(route('administrator.payouts', ['tab' => 'accounts', ...$query])))['organizationPayoutAccounts'];
 
     expect($accounts()['data'])->toHaveCount(20)
         ->and($accounts()['meta']['per_page'])->toBe(20)
@@ -374,6 +374,63 @@ test('a partial reload computes and sends only the list asked for', function () 
         ->and($response->json('url'))->toContain('history_page=2')->toContain('waivers_status=active');
 });
 
+// ---- Tabs ----
+
+test('the payouts page is in tabs, and only the active tab\'s lists are computed', function () {
+    OrganizationPayoutAccount::factory()->count(3)->create();
+    $admin = alpAdmin();
+    $props = fn (array $query = []) => alpProps($this->actingAs($admin)->get(route('administrator.payouts', $query)));
+    $lists = ['payoutHistory', 'organizationPayoutAccounts', 'payableOrganizations', 'organizationPayouts', 'feeWaivers'];
+    $computed = fn (array $page) => collect($lists)->reject(fn ($name) => is_null($page[$name]))->values()->all();
+
+    $default = $props();
+    expect($default['tab'])->toBe('counsellors')
+        ->and($computed($default))->toBe(['payoutHistory'])
+        ->and(collect($default['tabs'])->pluck('key')->all())->toBe(['counsellors', 'organisations', 'accounts', 'waivers'])
+        ->and(collect($default['tabs'])->pluck('label')->all())->toBe(['Counsellor payouts', 'Organisation payouts', 'Payout accounts', 'Commission-free periods'])
+        // The badge: how many accounts wait for review, on every tab.
+        ->and(collect($default['tabs'])->firstWhere('key', 'accounts')['count'])->toBe(3)
+        ->and(collect($default['tabs'])->firstWhere('key', 'waivers'))->not->toHaveKey('count')
+        // Page-level props stay.
+        ->and($default['canManageFeeWaivers'])->toBeTrue();
+
+    expect($computed($props(['tab' => 'organisations'])))->toBe(['payableOrganizations', 'organizationPayouts'])
+        ->and($computed($props(['tab' => 'accounts'])))->toBe(['organizationPayoutAccounts'])
+        ->and($computed($props(['tab' => 'waivers'])))->toBe(['feeWaivers'])
+        // Unknown (or not a string): the default.
+        ->and($props(['tab' => 'nope'])['tab'])->toBe('counsellors')
+        ->and($props(['tab' => ['waivers']])['tab'])->toBe('counsellors')
+        // Each list keeps its own parameters across tabs.
+        ->and($props(['tab' => 'waivers', 'waivers_status' => 'active', 'history_page' => 2])['feeWaivers']['filters'])->toEqual((object) ['status' => 'active']);
+});
+
+test('with the revenue share off, the organisation tabs aren\'t offered and asking for one shows the default', function () {
+    config(['payments.organization_revenue_share.enabled' => false]);
+    $admin = alpAdmin();
+    $props = fn (array $query = []) => alpProps($this->actingAs($admin)->get(route('administrator.payouts', $query)));
+
+    expect(collect($props()['tabs'])->pluck('key')->all())->toBe(['counsellors', 'waivers'])
+        ->and($props(['tab' => 'accounts'])['tab'])->toBe('counsellors')
+        ->and($props(['tab' => 'organisations'])['payoutHistory'])->not->toBeNull()
+        ->and($props(['tab' => 'waivers'])['tab'])->toBe('waivers');
+});
+
+test('switching tabs is a partial reload of the tab\'s lists and the tabs', function () {
+    $admin = alpAdmin();
+    $version = $this->actingAs($admin)->get(route('administrator.payouts'))->viewData('page')['version'];
+
+    $response = $this->actingAs($admin)->get(route('administrator.payouts', ['tab' => 'waivers', 'history_page' => 2]), [
+        'X-Inertia' => 'true',
+        'X-Inertia-Version' => $version,
+        'X-Inertia-Partial-Component' => 'Admin/Payouts',
+        'X-Inertia-Partial-Data' => 'feeWaivers,tab,tabs',
+    ])->assertOk();
+
+    expect(array_keys($response->json('props')))->toEqualCanonicalizing(['feeWaivers', 'tab', 'tabs', 'errors'])
+        ->and($response->json('props.tab'))->toBe('waivers')
+        ->and($response->json('url'))->toContain('history_page=2');
+});
+
 // ---- The demo data ----
 
 test('the demo seeder gives every list on both pages a second page, once', function () {
@@ -381,12 +438,12 @@ test('the demo seeder gives every list on both pages a second page, once', funct
     $this->seed(AdminListPagingDemoSeeder::class);
     $admin = alpAdmin();
 
-    $payouts = alpProps($this->actingAs($admin)->get(route('administrator.payouts')));
+    $tab = fn (string $tab) => alpProps($this->actingAs($admin)->get(route('administrator.payouts', ['tab' => $tab])));
     $refunds = alpProps($this->actingAs($admin)->get(route('administrator.refund_requests')));
 
     foreach ([
-        $payouts['payoutHistory'], $payouts['feeWaivers'], $payouts['organizationPayoutAccounts'],
-        $payouts['payableOrganizations'], $payouts['organizationPayouts'],
+        $tab('counsellors')['payoutHistory'], $tab('waivers')['feeWaivers'], $tab('accounts')['organizationPayoutAccounts'],
+        $tab('organisations')['payableOrganizations'], $tab('organisations')['organizationPayouts'],
         $refunds['refundRequests'], $refunds['failedRefunds'],
     ] as $list) {
         expect($list['meta']['last_page'])->toBe(2)->and($list['data'])->toHaveCount(20);

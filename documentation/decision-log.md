@@ -19164,3 +19164,11 @@ no silent caps). Calls made while building it:
     URL as it was when that list last reloaded, so following one dropped another list's newer page (history_page=2
     lost on clicking a waivers page). `goToPage(url)` on the list's `useAdminListFilters` takes only its own page number
     (`pageName`, now in the list prop) and merges it into the current query, the same way a filter change does.
+  - **Payouts in tabs** (the user's request: one stacked page was too much scrolling). Grouped by who is paid and what
+    is reviewed: Counsellor payouts (trigger + history, the default), Organisation payouts (to pay out + history),
+    Payout accounts (the review queue, with a count badge so waiting work is visible from any tab) and Commission-free
+    periods. The tab is in the URL as `tab` (the default left out) with every list's parameters, so reload, Back and
+    links keep it. Only the active tab's lists are computed (the others are null); a switch is a partial reload of that
+    tab's props plus `tab`/`tabs`. Unknown tabs, and the organisation tabs while the revenue share is off, fall back to
+    the default. `AdminTabs.vue` (RequestModal's accessible tablist, horizontally scrolling on phones) and
+    `useAdminTabs()` are shared for SCRUM-555.
