@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\FileTagEnum;
+use App\Enums\OrganizationAdminRoleEnum;
 use App\Enums\OrganizationInvoiceStatusEnum;
 use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\DB;
@@ -81,6 +83,34 @@ class Organization extends Model
         return $this->hasMany(OrganizationEarning::class);
     }
 
+    // SCRUM-544 (P8-4): where its revenue share is paid -- at most one (unique organization_id).
+    public function payoutAccount(): HasOne
+    {
+        return $this->hasOne(OrganizationPayoutAccount::class);
+    }
+
+    public function payoutAccountEvents(): HasMany
+    {
+        return $this->hasMany(OrganizationPayoutAccountEvent::class);
+    }
+
+    // SCRUM-544 (security review): the latest ACCEPTED verification request -- its data.legalName is the legal name the
+    // platform verified (CreateOrganizationVerificationRequestAction), which an admin may later edit away from.
+    public function acceptedVerificationRequest(): MorphOne
+    {
+        return $this->morphOne(Request::class, 'from')->ofMany(['id' => 'max'], fn ($query) => $query
+            ->where('type', RequestTypeEnum::organization->value)
+            ->where('status', RequestStatusEnum::accepted->value));
+    }
+
+    // The legal name as verified, or null when there's no accepted verification request with one (e.g. verified by hand).
+    public function verifiedLegalName(): ?string
+    {
+        $legalName = $this->acceptedVerificationRequest?->data['legalName'] ?? null;
+
+        return is_string($legalName) && $legalName !== '' ? $legalName : null;
+    }
+
     // TT-7.3b-followup/SCRUM-245: lets the admin billing-suspension list eager-load "what actually
     // needs retrying" per org in one query rather than an N+1 per-row lookup -- same ofMany()
     // mechanism as OrganizationMember::latestBillingConfig()/OrganizationCounsellor::latestCompensation(),
@@ -137,6 +167,12 @@ class Organization extends Model
     public function isAdministeredBy(User $user): bool
     {
         return $this->admins()->whereKey($user->id)->exists();
+    }
+
+    // SCRUM-544 (P8-4): an OWNER, not just any admin (EnsureUserIsOrganizationOwnerAction is the gate for actions).
+    public function isOwnedBy(User $user): bool
+    {
+        return $this->admins()->whereKey($user->id)->wherePivot('role', OrganizationAdminRoleEnum::owner->value)->exists();
     }
 
     public function isVerified(): bool

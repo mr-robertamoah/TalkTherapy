@@ -9,6 +9,7 @@ use App\Models\DatabaseNotification;
 use App\Models\User;
 use App\Notifications\CounsellorVerificationEndingAdminNotification;
 use App\Notifications\HelpRequestWaitingNotification;
+use App\Notifications\OrganizationPayoutAccountAwaitingReviewNotification;
 use App\Notifications\SafeguardingExceptionEndingSoonNotification;
 use App\Notifications\SafeguardingExceptionRequestedNotification;
 use App\Notifications\SafetyFlagRaisedNotification;
@@ -35,6 +36,7 @@ final class NotificationCenter
         SafetyFlagRaisedNotification::class,
         SafetyFlagWithdrawnNotification::class,
         CounsellorVerificationEndingAdminNotification::class,
+        OrganizationPayoutAccountAwaitingReviewNotification::class,
         ...self::SUPER_ADMIN_ONLY,
     ];
 

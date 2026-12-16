@@ -42,6 +42,8 @@ class CounsellorEarningHistoryController extends Controller
             'earningColumns' => ExportCounsellorEarningHistoryAction::EARNING_COLUMNS,
             'filters' => (object) $filters,
             'pendingBalances' => GetCounsellorPendingBalancesAction::new()->execute($counsellor, $counsellor->payoutAccount?->currency),
+            // SCRUM-544: with none, no balance is labelled "not in your payout currency" (there is no payout currency).
+            'hasPayoutDestination' => ! is_null($counsellor->payoutAccount),
         ]);
     }
 

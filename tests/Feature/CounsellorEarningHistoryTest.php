@@ -332,6 +332,18 @@ test('without a payout destination, the available balance is one currency\'s, ne
     expect(collect($overview['pendingBalances'])->pluck('withdrawable')->unique()->all())->toBe([false]);
 });
 
+// SCRUM-544: the earnings page labels a balance withdrawable or not only once a payout destination exists.
+test('the earnings page says whether a payout destination exists', function () {
+    $counsellor = ceh_counsellor();
+    ceh_earning($counsellor, ['net_amount' => 9000, 'currency' => 'GHS']);
+
+    expect(ceh_props($this->actingAs($counsellor->user)->get(ceh_url($counsellor)))['hasPayoutDestination'])->toBeFalse();
+
+    CounsellorPayoutAccount::factory()->create(['counsellor_id' => $counsellor->id, 'currency' => 'GHS']);
+
+    expect(ceh_props($this->actingAs($counsellor->user)->get(ceh_url($counsellor)))['hasPayoutDestination'])->toBeTrue();
+});
+
 // --- the date filter -------------------------------------------------------------------------------------------------
 
 test('the date filter narrows earnings and payouts to the days chosen, inclusive', function () {

@@ -25,6 +25,8 @@ const NCH_ALWAYS_SENT = [
     Notifications\AccountEmailChangedByTeamNotification::class, Notifications\DataCopyDownloadedNotification::class,
     Notifications\JournalExportedNotification::class, Notifications\TherapyNotesExportedNotification::class, Notifications\AccountDeletedNotification::class,
     Notifications\CounsellorAccountDeletedNotification::class, Notifications\PayoutDestinationChangedNotification::class,
+    // Where an organisation's money goes (SCRUM-544): every owner and admin is told of every change
+    Notifications\OrganizationPayoutAccountChangedNotification::class,
     // Safety and urgent help
     Notifications\SafetyNoticeNotification::class, Notifications\GuardianSafetyNoticeNotification::class,
     Notifications\SafetyFlagRaisedNotification::class, Notifications\SafetyFlagReAlertNotification::class,
@@ -66,7 +68,7 @@ const NCH_ALWAYS_SENT = [
     Notifications\CounsellorVerificationEndingAdminNotification::class, Notifications\SuspensionAppealSubmittedNotification::class,
     Notifications\QueueJobFailedNotification::class, Notifications\ReportNotification::class,
     Notifications\RefundRequestedNotification::class, Notifications\RefundExecutionFailedNotification::class,
-    Notifications\RefundedEarningNeedsManualReviewNotification::class,
+    Notifications\RefundedEarningNeedsManualReviewNotification::class, Notifications\OrganizationPayoutAccountAwaitingReviewNotification::class,
     Notifications\VisitorsStatusNotification::class, Notifications\OrganizationBillingSuspensionMayBeResolvedNotification::class,
 ];
 
