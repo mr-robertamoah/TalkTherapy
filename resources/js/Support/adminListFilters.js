@@ -114,3 +114,20 @@ export function createPendingQuery() {
         },
     }
 }
+
+// SCRUM-555: an option with a default (AdminListFilters' `defaults`, e.g. a queue that opens on its pending rows) is in
+// force when the URL has none, so it has no separate "All" -- its own choices say what "all" is, where it has one.
+// The choices a group offers: "All" ('') first only for an option with no default.
+export function optionChoices(choices = [], defaultValue = null) {
+    return defaultValue == null || defaultValue === '' ? [{ value: '', label: 'All' }, ...choices] : [...choices]
+}
+
+// The option's value in force: the one asked for, else its default, else '' ("All").
+export function currentOption(filters = {}, defaults = {}, name = '') {
+    return filters?.[name] ?? defaults?.[name] ?? ''
+}
+
+// What a choice sends: nothing for the default, so the URL stays clean and the list echoes no filter to clear.
+export function optionValue(value, defaultValue = null) {
+    return defaultValue != null && value === defaultValue ? '' : value
+}

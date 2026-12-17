@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -20,6 +21,9 @@ use InvalidArgumentException;
 //   search  -- the list's own search, only where it takes one (AdminSearch::term(): longer than MAX is refused, as on
 //              every admin page)
 //   options -- any allowlisted choice (status, type, role ...): ['status' => ['PENDING' => 'pending', ...]]
+//   defaults -- SCRUM-555: an option's value when the URL has none (a queue that opens on its pending rows): it is in
+//              force then, but not echoed in filters() (nothing to clear), and travels in toProp()'s `defaults` so the
+//              page offers no separate "All" for it (an 'all' choice of the list's own does that, where it has one)
 // A filter that can't be read (not a string, a bad date, a choice not on its list, a name too short or too long) is
 // ignored, never an error -- the list is shown without it, and filters() (echoed back to the page) leaves it out.
 //
@@ -28,10 +32,13 @@ use InvalidArgumentException;
 //   $list = AdminListFilters::fromRequest($request, 'history', statuses: CounsellorPayoutStatusEnum::values(), search: true);
 //   $query->when($list->status, fn ($q, $status) => $q->where('status', $status));
 //   $list->whereDateBetween($query, 'created_at');
-//   return $list->toProp(SomeResource::collection($list->paginate($query))); // { data, links, meta, pageName, filters, options }
+//   return $list->toProp(SomeResource::collection($list->paginate($query))); // { data, links, meta, pageName, filters, defaults, options }
 final class AdminListFilters
 {
     public const PER_PAGE = 20;
+
+    // SCRUM-555: a list's own "everything" choice, where its option has a default (the queues open on pending rows).
+    public const ALL = 'all';
 
     // Dates outside these years are ignored (a typo like 0202-01-01 or 20260-01-01).
     public const MIN_YEAR = 2000;
@@ -54,6 +61,7 @@ final class AdminListFilters
         private readonly array $options,
         public readonly array $chosen,
         public readonly ?string $status,
+        private readonly array $defaults = [],
     ) {}
 
     /**
@@ -62,8 +70,9 @@ final class AdminListFilters
      *                                                                            shown in lower case)
      * @param  array<string, string>|array<int, string>  $statuses  shorthand for $options['status']
      * @param  bool  $search  whether this list takes its own search (`{prefix}_search`)
+     * @param  array<string, string>  $defaults  SCRUM-555: an option's value when none (or a bad one) is asked for
      */
-    public static function fromRequest(Request $request, string $prefix = '', array $options = [], array $statuses = [], bool $search = false): self
+    public static function fromRequest(Request $request, string $prefix = '', array $options = [], array $statuses = [], bool $search = false, array $defaults = []): self
     {
         $read = fn (string $name) => self::text($request->query(self::key($prefix, $name)));
 
@@ -92,6 +101,13 @@ final class AdminListFilters
             }
         }
 
+        foreach ($defaults as $option => $value) {
+            if (! array_key_exists($value, $options[$option] ?? [])) {
+                throw new InvalidArgumentException("An admin list default must be one of its option's choices: {$option}.");
+            }
+            $chosen[$option] ??= $value;
+        }
+
         return new self(
             $prefix,
             $from,
@@ -101,7 +117,31 @@ final class AdminListFilters
             $options,
             $chosen,
             $chosen['status'] ?? null,
+            $defaults,
         );
+    }
+
+    // SCRUM-555: an enum's cases as an option's choices, value => label -- the case's own label() where it has one (or
+    // $label's), else its name in lower case.
+    /**
+     * @param  array<int, \BackedEnum>  $cases
+     * @return array<string, string>
+     */
+    public static function enumOptions(array $cases, ?Closure $label = null): array
+    {
+        return collect($cases)->mapWithKeys(fn (\BackedEnum $case) => [(string) $case->value => match (true) {
+            ! is_null($label) => $label($case),
+            method_exists($case, 'label') => $case->label(),
+            default => strtolower($case->name),
+        }])->all();
+    }
+
+    // Whether an option is narrowing the list: set, and not its "all" choice.
+    public function narrows(string $option): bool
+    {
+        $value = $this->option($option);
+
+        return ! is_null($value) && $value !== self::ALL;
     }
 
     // A filter's query parameter: `name`, or `{prefix}_name`.
@@ -149,6 +189,7 @@ final class AdminListFilters
             ...$resource->response()->getData(true),
             'pageName' => $this->pageName(),
             'filters' => (object) $this->filters(),
+            'defaults' => (object) $this->defaults,
             'options' => (object) array_map(
                 fn (array $choices) => array_map(fn ($value, $label) => ['value' => (string) $value, 'label' => $label], array_keys($choices), $choices),
                 $this->options,
@@ -157,6 +198,7 @@ final class AdminListFilters
     }
 
     // The filters in force, under their plain names (no prefix), only those set: { from, to, name, search, ...options }.
+    // An option on its default is left out (it was not asked for).
     public function filters(): array
     {
         return array_filter([
@@ -164,7 +206,7 @@ final class AdminListFilters
             'to' => $this->to?->format('Y-m-d'),
             'name' => $this->name,
             'search' => $this->search,
-            ...$this->chosen,
+            ...array_diff_assoc($this->chosen, $this->defaults),
         ], fn ($value) => ! is_null($value));
     }
 

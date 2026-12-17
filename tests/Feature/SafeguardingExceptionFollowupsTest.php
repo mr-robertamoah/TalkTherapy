@@ -176,7 +176,7 @@ test('the preloaded list still names an anonymous member "Anonymous" to the coun
 
 // -- 2. The admin page -----------------------------------------------------------------------------
 
-test('"Paused now" is paged on pausedPage, and the exceptions keep page', function () {
+test('"Paused now" is paged on paused_page, and the exceptions keep page', function () {
     [, $counsellor] = sgfCounsellor();
     foreach (range(1, 21) as $i) {
         sgfTherapy($counsellor);
@@ -189,11 +189,11 @@ test('"Paused now" is paged on pausedPage, and the exceptions keep page', functi
             ->where('pausedMinors.meta.current_page', 1)
             ->where('safeguardingExceptionMaxDays', SafeguardingException::MAX_DAYS));
 
-    $this->actingAs($super)->get(route('administrator.safeguarding_exceptions', ['pausedPage' => 2]))->assertOk()
+    $this->actingAs($super)->get(route('administrator.safeguarding_exceptions', ['paused_page' => 2]))->assertOk()
         ->assertInertia(fn ($page) => $page->has('pausedMinors.data', 1)
             ->where('pausedMinors.meta.current_page', 2)
             ->where('exceptions.meta.current_page', 1)
-            ->where('pausedMinors.meta.links', fn ($links) => collect($links)->filter(fn ($link) => $link['url'])->every(fn ($link) => str_contains($link['url'], 'pausedPage='))));
+            ->where('pausedMinors.meta.links', fn ($links) => collect($links)->filter(fn ($link) => $link['url'])->every(fn ($link) => str_contains($link['url'], 'paused_page='))));
 });
 
 test('"Requests no longer needed" lists pending requests whose minor isn\'t paused any more, and the super administrator can reject them', function () {

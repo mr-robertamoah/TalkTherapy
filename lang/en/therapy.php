@@ -27,6 +27,9 @@ return [
         'intro' => 'Every individual and group therapy. Open one to look at it, or delete it.',
         'search' => 'Search by a public therapy\'s name, or a client\'s or counsellor\'s name or username',
         'empty' => 'No therapies here.',
+        'no_match' => 'No therapies match these filters.',
+        'filters' => 'Therapy filters',
+        'pages' => 'Therapy pages',
         'types' => [
             'individual' => 'individual',
             'group' => 'group',

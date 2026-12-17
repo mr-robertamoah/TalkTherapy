@@ -13,8 +13,10 @@ use App\Actions\Safety\SendSafetyFlagNoticeAction;
 use App\Enums\SafetyFlagActionEnum;
 use App\Enums\SafetyFlagOutcomeEnum;
 use App\Enums\SafetyFlagStatusEnum;
+use App\Enums\SafetyFlagUrgencyEnum;
 use App\Models\SafetyFlag;
 use App\Models\User;
+use App\Support\AdminListFilters;
 use App\Support\FailureResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -25,20 +27,30 @@ use Throwable;
 // action checks again (involved administrators get the same answer as for a missing one).
 class AdminSafetyFlagController extends Controller
 {
+    // SCRUM-555: the live queue (`flags`, the default view, open or being handled) as before; a closed status
+    // (withdrawn, resolved) is paged instead (`closedFlags`: page, urgency, from/to -- the day raised).
     public function index(Request $request)
     {
+        $status = SafetyFlagStatusEnum::tryFrom((string) $request->query('status'));
+        $closed = GetSafetyFlagsAction::isClosed($status);
+        $list = AdminListFilters::fromRequest($request, options: [
+            'urgency' => AdminListFilters::enumOptions(SafetyFlagUrgencyEnum::cases()),
+        ]);
+
         return Inertia::render('Admin/SafetyFlags', [
-            ...GetSafetyFlagsAction::new()->execute($request->user(), $this->status($request)),
+            'flags' => fn () => $closed ? [] : GetSafetyFlagsAction::new()->execute($request->user(), $status?->value)['flags'],
+            'closedFlags' => fn () => $closed ? $list->toProp(GetSafetyFlagsAction::new()->closed($request->user(), $status, $list)) : null,
             // For a super administrator handing one on (only on the page, not each refresh).
             'admins' => $request->user()->isSuperAdmin() ? GetSafetyFlagsAction::new()->admins() : [],
-            'status' => $this->status($request) ?? '',
+            'status' => $status?->value ?? '',
             'label' => SafetyFlag::label(),
             'outcomes' => collect(SafetyFlagOutcomeEnum::cases())->map(fn ($case) => ['value' => $case->value, 'label' => $case->label()])->all(),
             'actions' => collect(SafetyFlagActionEnum::cases())->map(fn ($case) => ['value' => $case->value, 'label' => $case->label()])->all(),
         ]);
     }
 
-    // The list again, for the page's live refresh.
+    // The live queue again, for the page's live refresh (a closed status lists the default: closed ones are paged on the
+    // page itself).
     public function list(Request $request)
     {
         return response()->json(GetSafetyFlagsAction::new()->execute($request->user(), $this->status($request)));

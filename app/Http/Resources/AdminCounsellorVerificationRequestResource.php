@@ -26,8 +26,9 @@ class AdminCounsellorVerificationRequestResource extends JsonResource
         // request misrouted to this resource with a non-Counsellor `from` degrades to a null
         // counsellor instead of silently returning an unrelated Counsellor row that happens to
         // share the same numeric id.
+        // SCRUM-555: as the admin list loaded it (GetVerificationRequestsForAdminAction), else read here.
         $counsellor = $this->from_type === Counsellor::class
-            ? Counsellor::withTrashed()->find($this->from_id)
+            ? ($this->relationLoaded('from') ? $this->from : Counsellor::withTrashed()->find($this->from_id))
             : null;
 
         return [
@@ -50,8 +51,18 @@ class AdminCounsellorVerificationRequestResource extends JsonResource
             'createdAt' => $this->created_at?->diffForHumans(),
             // SCRUM-526: why it was rejected, as the administrator gave it (the counsellor is told it too).
             'rejectionReason' => $this->status === RequestStatusEnum::rejected->value ? ($this->data['rejectionReason'] ?? null) : null,
-            'nationalIdLicense' => new LicenseResource(License::find($this->data['nationalIdLicense'] ?? null)),
-            'otherLicense' => new LicenseResource(License::find($this->data['otherLicense'] ?? null)),
+            'nationalIdLicense' => new LicenseResource($this->licence('nationalIdLicense')),
+            'otherLicense' => new LicenseResource($this->licence('otherLicense')),
         ];
+    }
+
+    // A licence the request names: as the admin list loaded it for the page (SCRUM-555), else read here.
+    private function licence(string $key): ?License
+    {
+        if ($this->resource->relationLoaded($key)) {
+            return $this->resource->getRelation($key);
+        }
+
+        return License::find($this->data[$key] ?? null);
     }
 }

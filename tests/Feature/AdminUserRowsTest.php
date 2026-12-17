@@ -41,7 +41,7 @@ function aurCounsellor(): User
 
 function aurRows($test, User $viewer): Collection
 {
-    return collect($test->actingAs($viewer)->getJson(route('admin.users'))->assertOk()->json('data'))->keyBy('id');
+    return collect($test->actingAs($viewer)->get(route('administrator.users'))->assertOk()->viewData('page')['props']['users']['data'])->keyBy('id');
 }
 
 test('each row says the person\'s role', function () {
@@ -86,7 +86,7 @@ test('the list\'s queries don\'t grow with its rows', function () {
     $count = function () use ($viewer) {
         DB::flushQueryLog();
         DB::enableQueryLog();
-        expect($this->actingAs($viewer)->getJson(route('admin.users', ['search' => 'Qcountable']))->assertOk()->json('data'))->not->toBeEmpty();
+        expect($this->actingAs($viewer)->get(route('administrator.users', ['search' => 'Qcountable']))->assertOk()->viewData('page')['props']['users']['data'])->not->toBeEmpty();
 
         return count(DB::getQueryLog());
     };
@@ -103,6 +103,7 @@ test('the list\'s queries don\'t grow with its rows', function () {
 });
 
 // Security review: the suspensions list keeps who was suspended from an administrator involved in it -- so does this.
+// SCRUM-555 (security review): as not suspended (false), not as unknown (null) -- a missing pill said it.
 test('an administrator involved in a suspension isn\'t told the account is suspended', function () {
     $guardian = aurAdmin();
     $ward = User::factory()->adult()->create();
@@ -113,7 +114,7 @@ test('an administrator involved in a suspension isn\'t told the account is suspe
     $reported = User::factory()->adult()->create();
     aurSuspend($reported, SuspensionScopeEnum::account, $reporter);
 
-    expect(aurRows($this, $guardian)[$ward->id]['accountSuspended'])->toBeNull()
-        ->and(aurRows($this, $reporter)[$reported->id]['accountSuspended'])->toBeNull()
+    expect(aurRows($this, $guardian)[$ward->id]['accountSuspended'])->toBeFalse()
+        ->and(aurRows($this, $reporter)[$reported->id]['accountSuspended'])->toBeFalse()
         ->and(aurRows($this, aurAdmin())[$ward->id]['accountSuspended'])->toBeTrue();
 });

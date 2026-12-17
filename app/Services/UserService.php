@@ -21,13 +21,11 @@ use App\Actions\User\SubmitAgeVerificationAction;
 use App\Actions\User\UpdateUserAction;
 use App\DTOs\CreateRequestDTO;
 use App\DTOs\GetGuardianshipDTO;
-use App\DTOs\GetModelsForAdminDTO;
 use App\DTOs\GetUsersDTO;
 use App\DTOs\SubmitAgeVerificationDTO;
 use App\DTOs\UpdateUserDTO;
 use App\Enums\PaginationEnum;
 use App\Enums\SuspensionScopeEnum;
-use App\Http\Resources\AdminUserResource;
 use App\Http\Resources\GuardianshipResource;
 use App\Http\Resources\UserMiniResource;
 use App\Models\Counsellor;
@@ -35,8 +33,12 @@ use App\Models\Guardianship;
 use App\Models\HelpRequest;
 use App\Models\Session;
 use App\Models\User;
+use App\Support\AdminInvolvement;
+use App\Support\AdminListFilters;
 use App\Support\AdminSearch;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 class UserService extends Service
 {
@@ -111,33 +113,51 @@ class UserService extends Service
         DeleteUserAction::new()->execute($updateUserDTO);
     }
 
-    public function getUsersForAdmin(GetModelsForAdminDTO $getModelsForAdminDTO)
+    // SCRUM-555: Admin > People > Users -- every account but the viewer's own, newest first (by id: the order they
+    // joined, and the primary key's index), 20 a page (AdminListFilters). Searched by names, username and email (all
+    // shown on the page), and filtered by the role the row shows (an administrator first, then a counsellor), a
+    // verified email, an account suspension in force, and being under 18 (a date of birth under 18 years ago; "18 or
+    // over" needs one too). A suspension the viewer is involved in doesn't count, as on the row (AdminUserResource):
+    // someone suspended only by those is "not suspended" to them (AdminInvolvement::suspensionIds()).
+    public const ADMIN_LIST_OPTIONS = [
+        'role' => ['admin' => 'administrator', 'counsellor' => 'counsellor', 'user' => 'user'],
+        'verified' => ['yes' => 'verified', 'no' => 'not verified'],
+        'suspended' => ['yes' => 'suspended', 'no' => 'not suspended'],
+        'minor' => ['yes' => 'under 18', 'no' => '18 or over'],
+    ];
+
+    public function getUsersForAdmin(?User $viewer, AdminListFilters $list): LengthAwarePaginator
     {
-        if (is_null($getModelsForAdminDTO->user) || $getModelsForAdminDTO->user?->isNotAdmin()) {
-            return [];
+        if (is_null($viewer) || $viewer->isNotAdmin()) {
+            throw new AuthorizationException('You are not authorized to list users.');
         }
 
-        $query = User::query();
+        $adultsFrom = now()->subYearsNoOverflow(18)->toDateString();
+        $accountSuspension = fn ($query) => $query->active()->covering(SuspensionScopeEnum::account)
+            ->whereNotIn('suspensions.id', AdminInvolvement::suspensionIds($viewer));
 
-        $query->whereNot('id', $getModelsForAdminDTO->user->id);
+        $query = User::query()
+            ->whereNot('id', $viewer->id)
+            ->when($list->search, fn ($query, $term) => AdminSearch::person($query, $term, withEmail: true))
+            ->when($list->option('role'), fn ($query, $role) => match ($role) {
+                'admin' => $query->whereHas('administrator'),
+                'counsellor' => $query->whereDoesntHave('administrator')->whereHas('counsellor'),
+                default => $query->whereDoesntHave('administrator')->whereDoesntHave('counsellor'),
+            })
+            ->when($list->option('verified'), fn ($query, $verified) => $verified === 'yes'
+                ? $query->whereNotNull('email_verified_at')
+                : $query->whereNull('email_verified_at'))
+            ->when($list->option('suspended'), fn ($query, $suspended) => $suspended === 'yes'
+                ? $query->whereHas('suspensions', $accountSuspension)
+                : $query->whereDoesntHave('suspensions', $accountSuspension))
+            ->when($list->option('minor'), fn ($query, $minor) => $query->whereNotNull('dob')
+                ->whereDate('dob', $minor === 'yes' ? '>' : '<=', $adultsFrom))
+            ->orderByDesc('id');
 
-        $query->when($getModelsForAdminDTO->name, fn ($query) => $query->whereContains(['firstName', 'lastName', 'otherNames'], $getModelsForAdminDTO->name));
-        $query->when($getModelsForAdminDTO->username, fn ($query) => $query->whereContains('username', $getModelsForAdminDTO->username));
-        // SCRUM-390: names, username and email (all shown on the page).
-        $query->when($getModelsForAdminDTO->search, fn ($query, $term) => AdminSearch::person($query, $term, withEmail: true));
-
-        $query->when($getModelsForAdminDTO->age, function ($query) use ($getModelsForAdminDTO) {
-            $query->where(function ($query) use ($getModelsForAdminDTO) {
-                $query
-                    ->whereNotNull('dob')
-                    ->where('dob', '<', now()->subYears($getModelsForAdminDTO->age));
-            });
-        });
-
-        $users = $query->paginate(PaginationEnum::preferencesPagination->value)->withQueryString();
+        $users = $list->paginate($query);
         self::loadForAdminRows($users->getCollection());
 
-        return AdminUserResource::collection($users);
+        return $users;
     }
 
     // SCRUM-430: everything a row of the admin users list shows (AdminUserResource), loaded for a page of them at once --

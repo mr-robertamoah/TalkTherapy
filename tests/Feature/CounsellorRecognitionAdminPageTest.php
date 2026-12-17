@@ -20,9 +20,11 @@ use App\Models\Therapy;
 use App\Models\User;
 use App\Services\CounsellorRecognitionService;
 use App\Services\SettingsService;
+use App\Support\AdminListFilters;
 use App\Support\AdminNavigation;
 use App\Support\StarCapPolicy;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -121,7 +123,7 @@ test('any admin opens the page for last month by default, with the suggestions, 
             ->where('recognition.suggestions.0.stars', 3)
             ->has('recognition.others', 0)
             ->has('recognition.unattributedOpenReportsNote')
-            ->where('events', [])
+            ->where('events.data', [])
             ->where('caps', rapCaps())
             ->where('capsMax', rapCaps(['session' => 100, 'help_chat' => 100, 'discussion' => 100, 'post' => 100, 'session_per_client' => 10, 'session_per_group' => 10, 'interaction_per_post' => 100, 'interaction_per_day' => 100, 'interaction_per_client' => 10]))
             ->has('adminNavigation'));
@@ -311,18 +313,18 @@ test('the page lists the month\'s recognition events, most recent first, with wh
 
     $this->actingAs(rapAdmin(super: false))->get(route('administrator.recognition'))
         ->assertInertia(fn ($page) => $page
-            ->has('events', 3)
-            ->where('events.0.event', CounsellorRecognitionEventEnum::skipped->value)
-            ->where('events.0.counsellorId', $first->id)
-            ->where('events.0.counsellorName', 'First Counsellor')
-            ->where('events.0.from', 'approved')
-            ->where('events.0.actorName', $super->name)
-            ->where('events.0.at', '2026-11-20T12:02:00Z')
-            ->where('events.1.event', 'skipped')
-            ->where('events.1.counsellorName', 'Second Counsellor')
-            ->where('events.1.from', null)
-            ->where('events.2.event', 'approved')
-            ->where('events.2.at', '2026-11-20T12:00:00Z')
+            ->has('events.data', 3)
+            ->where('events.data.0.event', CounsellorRecognitionEventEnum::skipped->value)
+            ->where('events.data.0.counsellorId', $first->id)
+            ->where('events.data.0.counsellorName', 'First Counsellor')
+            ->where('events.data.0.from', 'approved')
+            ->where('events.data.0.actorName', $super->name)
+            ->where('events.data.0.at', '2026-11-20T12:02:00Z')
+            ->where('events.data.1.event', 'skipped')
+            ->where('events.data.1.counsellorName', 'Second Counsellor')
+            ->where('events.data.1.from', null)
+            ->where('events.data.2.event', 'approved')
+            ->where('events.data.2.at', '2026-11-20T12:00:00Z')
             ->where('recognition.approvedCount', 0)
             ->has('recognition.suggestions', 2));
 });
@@ -378,10 +380,10 @@ test('an admin who is also a counsellor sees no stars, rank, report flag or acto
             ->where('recognition.suggestions.0.decision', 'approved')
             ->where('recognition.suggestions.1.stars', 3)
             ->where('recognition.suggestions.1.rank', 2)
-            ->where('events.0.counsellorId', $other->id)
-            ->where('events.0.actorName', $super->name)
-            ->where('events.1.counsellorId', $own->id)
-            ->where('events.1.actorName', null));
+            ->where('events.data.0.counsellorId', $other->id)
+            ->where('events.data.0.actorName', $super->name)
+            ->where('events.data.1.counsellorId', $own->id)
+            ->where('events.data.1.actorName', null));
     $this->actingAs(rapAdmin(super: false))->getJson(route('admin.recognition.suggestions'))
         ->assertJsonPath('suggestions.0.stars', 4)
         ->assertJsonPath('suggestions.0.rank', 1);
@@ -400,7 +402,7 @@ test('the service refuses the suggestions and events to anyone who isn\'t an adm
     $dto = CounsellorRecognitionDTO::new()->fromArray(['user' => $signedIn ? User::factory()->adult()->create() : null, 'month' => '2026-10']);
 
     foreach (['getSuggestions', 'getEvents'] as $method) {
-        expect(fn () => CounsellorRecognitionService::new()->{$method}($dto))
+        expect(fn () => CounsellorRecognitionService::new()->{$method}($dto, AdminListFilters::fromRequest(Request::create('/'), 'events')))
             ->toThrow(fn (CounsellorRecognitionException $e) => expect($e->getCode())->toBe(403)
                 ->and($e->getMessage())->toBe(CounsellorRecognitionService::NOT_ALLOWED_TO_VIEW));
     }

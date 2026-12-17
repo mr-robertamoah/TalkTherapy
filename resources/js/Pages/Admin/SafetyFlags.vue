@@ -4,11 +4,20 @@
 // and becomes the one handling it, and only they can see who it's about and why (each look is
 // recorded). Flags an administrator is involved in aren't shown to them at all. A super administrator
 // can hand one on. Kept live: a ping (no id, only to administrators not involved) refetches the list.
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+// SCRUM-555: the live queue (open, being handled) is as it was. Withdrawn and resolved flags are paged instead -- 20 a
+// page, newest first, filtered by urgency and the day raised (`closedFlags`; page, urgency, from, to in the URL); a
+// ping reloads that page.
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import axios from 'axios'
 import { Head, router, usePage } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import Card from '@/Components/Card.vue'
+import Pagination from '@/Components/Pagination.vue'
+import AdminFilterBar from '@/Components/Admin/AdminFilterBar.vue'
+import useAdminListFilters from '@/Composables/useAdminListFilters'
+import { hasListFilters } from '@/Support/adminListFilters'
+// SCRUM-554: dates in UTC, the days the date filters use.
+import { formatUtc } from '@/Support/commissionFree.js'
 import Alert from '@/Components/Alert.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
@@ -20,6 +29,8 @@ defineOptions({ layout: AdminLayout, inheritAttrs: false })
 
 const props = defineProps({
     flags: { type: Array, default: () => [] },
+    // SCRUM-555: a page of withdrawn or resolved flags (AdminListFilters::toProp()); null on the live queue.
+    closedFlags: { type: Object, default: null },
     admins: { type: Array, default: () => [] },
     status: { type: String, default: '' },
     label: { type: String, default: 'Safety flag' },
@@ -30,7 +41,8 @@ const props = defineProps({
 
 const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
 
-const rows = ref([...props.flags])
+const closed = computed(() => !!props.closedFlags)
+const rows = ref([...(props.closedFlags?.data ?? props.flags)])
 const who = ref({}) // id -> what RevealSafetyFlagAction::who returned
 const why = ref({}) // id -> what RevealSafetyFlagAction::reason returned
 const handTo = ref({}) // id -> admin id
@@ -63,7 +75,7 @@ const handled = (row) => row.isMine && beingHandled(row)
 const urgencyMark = { IMMINENT: '!!!', URGENT: '!!', NON_URGENT: '!' }
 const discussedLabel = { YES: 'Yes', NO: 'No', NOT_POSSIBLE: 'It wasn\'t possible' }
 
-watch(() => props.flags, (flags) => { rows.value = [...flags] })
+watch(() => [props.flags, props.closedFlags], () => { rows.value = [...(props.closedFlags?.data ?? props.flags)] })
 
 function formatWhen(value) {
     return value ? new Date(value).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''
@@ -71,13 +83,26 @@ function formatWhen(value) {
 
 const refusal = (err) => err.response?.data?.message ?? 'Something went wrong. Please try again.'
 
+// The page's own `status`; a new one starts the closed list from its first page.
+const statusFilter = useAdminListFilters('', { only: ['flags', 'closedFlags', 'status'] })
+const closedPager = useAdminListFilters('', { only: ['closedFlags'] })
+
+// The closed list's urgency and days belong to the status they were picked on: a new status drops them (review).
 function changeFilter() {
-    router.get(route('administrator.safety_flags'), filter.value ? { status: filter.value } : {}, { preserveScroll: true, preserveState: true })
+    statusFilter.apply({ status: filter.value, urgency: '', from: '', to: '' })
 }
+
+// Back/Forward (or any visit) brings another status: the select, and the live refresh (reload() reads it), follow.
+watch(() => props.status, (status) => { filter.value = status ?? '' })
 
 // Refetched on each ping -- bursts are gathered (300 ms), and only the latest answer is shown.
 function reload() {
     clearTimeout(reloadTimer)
+    // A closed list: this page again, as the URL has it.
+    if (closed.value) {
+        reloadTimer = setTimeout(() => router.reload({ only: ['closedFlags'], preserveScroll: true }), 300)
+        return
+    }
     reloadTimer = setTimeout(async () => {
         const ticket = ++latest
         await axios.get(route('admin.safety_flags.list', filter.value ? { status: filter.value } : {}))
@@ -189,7 +214,16 @@ onBeforeUnmount(() => {
             </div>
         </div>
 
-        <Card as="p" v-if="!rows.length" class="text-sm text-gray-600">No safety alerts here.</Card>
+        <AdminFilterBar
+            v-if="closedFlags"
+            prop="closedFlags"
+            :list="closedFlags"
+            dates
+            date-label="Raised"
+            label="Closed safety alert filters"
+        />
+
+        <Card as="p" v-if="!rows.length" class="text-sm text-gray-600">{{ closedFlags && hasListFilters(closedFlags.filters) ? 'No safety alerts match these filters.' : 'No safety alerts here.' }}</Card>
 
         <ul v-else class="space-y-3">
             <Card as="li" v-for="row in rows" :key="row.id">
@@ -205,7 +239,7 @@ onBeforeUnmount(() => {
                             <template v-if="row.country"> · {{ row.country }}</template>
                         </p>
                         <p class="mt-0.5 text-xs text-gray-600">
-                            Raised {{ formatWhen(row.createdAt) }} · {{ statusLabel[row.status] ?? row.status }}<template v-if="row.handler"> · handled by {{ row.isMine ? 'you' : row.handler.name }}</template>
+                            Raised {{ closed ? formatUtc(row.createdAt) : formatWhen(row.createdAt) }} · {{ statusLabel[row.status] ?? row.status }}<template v-if="row.handler"> · handled by {{ row.isMine ? 'you' : row.handler.name }}</template>
                             <template v-if="row.outcome"> · {{ row.outcome }}</template>
                         </p>
                     </div>
@@ -340,6 +374,8 @@ onBeforeUnmount(() => {
                 </div>
             </Card>
         </ul>
+
+        <Pagination v-if="closedFlags" :meta="closedFlags.meta" label="Closed safety alert pages" @navigate="closedPager.goToPage" />
     </div>
 
     <Alert :show="alertData.show" :type="alertData.type" :message="alertData.message" :time="alertData.time" @close="clearAlertData" />

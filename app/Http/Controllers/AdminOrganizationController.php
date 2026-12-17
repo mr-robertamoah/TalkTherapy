@@ -8,7 +8,7 @@ use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Resources\AdminOrganizationListResource;
 use App\Http\Resources\AdminOrganizationResource;
 use App\Models\Organization;
-use App\Support\AdminSearch;
+use App\Support\AdminListFilters;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
@@ -26,18 +26,13 @@ class AdminOrganizationController extends Controller
             return $redirect;
         }
 
-        $search = AdminSearch::term($request);
-        $status = in_array($request->query('status'), GetOrganizationsForAdminAction::STATUSES, true)
-            ? $request->query('status')
-            : GetOrganizationsForAdminAction::ALL;
+        // SCRUM-555: 20 a page, filtered by status and searched (AdminListFilters).
+        $list = AdminListFilters::fromRequest($request, statuses: GetOrganizationsForAdminAction::STATUSES, search: true);
 
         return Inertia::render('Admin/People/Organizations', [
-            'organizations' => AdminOrganizationListResource::collection(
-                GetOrganizationsForAdminAction::new()->execute($request->user(), $search, $status)
-            )->response()->getData(true),
-            'search' => $search ?? '',
-            'status' => $status,
-            'statuses' => GetOrganizationsForAdminAction::STATUSES,
+            'organizations' => fn () => $list->toProp(AdminOrganizationListResource::collection(
+                GetOrganizationsForAdminAction::new()->execute($request->user(), $list)
+            )),
         ]);
     }
 

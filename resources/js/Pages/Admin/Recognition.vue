@@ -15,6 +15,8 @@ import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm'
 import ConfirmDialog from '@/Components/ConfirmDialog.vue'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import Card from '@/Components/Card.vue'
+import Pagination from '@/Components/Pagination.vue'
+import useAdminListFilters from '@/Composables/useAdminListFilters'
 import { formatUtc } from '@/Support/commissionFree.js'
 import { recognitionAlerts, recognitionEventLabel, STAR_CAP_FIELDS, waiverOptionErrors, waiverPrefill } from '@/Support/recognition.js'
 import { Head, Link, router, useForm, usePage } from '@inertiajs/vue3'
@@ -35,7 +37,8 @@ const props = defineProps({
     months: { type: Array, required: true },
     // GetRecognitionSuggestionsAction's payload.
     recognition: { type: Object, required: true },
-    events: { type: Array, default: () => [] },
+    // SCRUM-555: a page of the month's history (events_page, 20 a page; AdminListFilters::toProp()).
+    events: { type: Object, required: true },
     caps: { type: Object, required: true },
     // Each cap's name => the most it may be set to.
     capsMax: { type: Object, required: true },
@@ -46,6 +49,9 @@ const props = defineProps({
     // PlatformFeeWaiver::REASON_MAX.
     waiverReasonMax: { type: Number, required: true },
 })
+
+// SCRUM-555: the history's pager -- only its page in the URL (events_page); only the history reloads.
+const eventPager = useAdminListFilters('events', { only: ['events'] })
 
 const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
 const page = usePage()
@@ -485,14 +491,15 @@ const eventColumns = [
                     <h2 id="events-heading" class="text-lg font-medium text-gray-900">What happened in {{ monthLabel }}</h2>
                     <p class="mt-1 text-sm text-gray-600">Every decision and consent change on this month's recognitions, most recent first.</p>
                 </div>
-                <AdminTable :columns="eventColumns" :caption="`Recognition history for ${monthLabel}`" :empty="!events.length" empty-text="Nothing decided for this month yet.">
-                    <AdminRow v-for="event in events" :key="event.id">
+                <AdminTable :columns="eventColumns" :caption="`Recognition history for ${monthLabel}`" :empty="!events.data.length" empty-text="Nothing decided for this month yet.">
+                    <AdminRow v-for="event in events.data" :key="event.id">
                         <AdminCell label="When (GMT)" half><span class="whitespace-nowrap">{{ formatUtc(event.at) }}</span></AdminCell>
                         <AdminCell label="Counsellor" half>{{ event.counsellorName ?? 'Deleted counsellor' }}</AdminCell>
                         <AdminCell label="What" half>{{ recognitionEventLabel(event) }}</AdminCell>
                         <AdminCell label="By" half>{{ event.actorName ?? '--' }}</AdminCell>
                     </AdminRow>
                 </AdminTable>
+                <Pagination :meta="events.meta" label="Recognition history pages" @navigate="eventPager.goToPage" />
             </section>
 
             <!-- Star limits -->

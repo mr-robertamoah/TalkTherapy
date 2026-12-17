@@ -405,10 +405,12 @@ test('administrators get the renewals list, the history (no licence numbers) and
     $fine = cvrCounsellor();
     Counsellor::factory()->unverified()->create(['user_id' => User::factory()->create()->id]);
 
-    $rows = collect($this->actingAs($admin)->getJson(route('admin.counsellors.verification.renewals'))->assertOk()->json('data'))->keyBy('id');
+    // SCRUM-555: listed on the page itself (view=renewals; renewals_state=ended for the ended ones).
+    $renewals = fn (array $query = []) => $this->actingAs($admin)->get(route('administrator.counsellor_verification', ['view' => 'renewals', ...$query]))->assertOk()->viewData('page')['props']['renewals']['data'];
+    $rows = collect($renewals())->keyBy('id');
     expect($rows->keys()->sort()->values()->all())->toBe(collect([$due->id, $dueAsked->id])->sort()->values()->all())
         ->and($rows[$dueAsked->id]['hasPendingRequest'])->toBeTrue();
-    $endedRows = $this->actingAs($admin)->getJson(route('admin.counsellors.verification.renewals', ['filter' => 'ended']))->assertOk()->json('data');
+    $endedRows = $renewals(['renewals_state' => 'ended']);
     expect(collect($endedRows)->pluck('id')->all())->toBe([$ended->id])
         ->and($endedRows[0]['verification']['state'])->toBe('lapsed');
 
@@ -422,7 +424,7 @@ test('administrators get the renewals list, the history (no licence numbers) and
     expect(GetAdminToDoCountsAction::new()->counts($admin)['counsellorVerificationRenewals'])->toBe(1);
 
     $user = User::factory()->create();
-    $this->actingAs($user)->getJson(route('admin.counsellors.verification.renewals'))->assertForbidden();
+    $this->actingAs($user)->get(route('administrator.counsellor_verification', ['view' => 'renewals']))->assertRedirect(route('home'));
     $this->actingAs($user)->getJson(route('admin.counsellors.verification.events', ['counsellorId' => $fine->id]))->assertForbidden();
 });
 

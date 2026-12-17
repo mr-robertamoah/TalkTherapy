@@ -3,24 +3,28 @@
 // Inertia visit (useAdminListFilters: the filters and page in the URL, the list back on its page 1, and only the list's
 // own prop reloaded):
 //   list.options  -> one group per option the server allows (AdminListFilters::toProp(): { status: [{ value, label }] }),
-//                    as pills (aria-pressed, "All" first) or, with options-as="select", a select
+//                    as pills (aria-pressed, "All" first) or, with options-as="select", a select. SCRUM-555: an option
+//                    with a default (list.defaults) has no "All": its default is shown chosen when the URL has none
 //   name-label    -> a name box (2 to 100 characters; AdminSearchBox's pause) -- only for a list with no search over
 //                    the same names (the search IS the name filter there)
 //   dates         -> from / to days, in UTC (date-label names them: "Made from", "Made to")
 //   search-label  -> the list's own search (AdminSearchBox)
 // and "Clear filters" while any of them is set. `list` is the list's prop ({ data, meta, filters, options }), `prop` its
-// name (the partial reload), `prefix` its name in the URL when a page has several.
+// name (the partial reload; `also` names any other prop to reload with it), `prefix` its name in the URL when a page has
+// several.
 //
 //   <AdminFilterBar prefix="history" prop="payoutHistory" :list="payoutHistory" dates date-label="Made"
 //       search-label="Search by reference" label="Payout history filters" />
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import AdminSearchBox from '@/Components/Admin/AdminSearchBox.vue'
 import useAdminListFilters from '@/Composables/useAdminListFilters'
-import { hasListFilters, isSendableDate } from '@/Support/adminListFilters'
+import { currentOption, hasListFilters, isSendableDate, optionChoices, optionValue } from '@/Support/adminListFilters'
 
 const props = defineProps({
     list: { type: Object, required: true },
     prop: { type: String, required: true },
+    // SCRUM-555: other props a change reloads with the list (e.g. `searchTooMany`, or rows sent beside it).
+    also: { type: Array, default: () => [] },
     prefix: { type: String, default: '' },
     // The group's accessible name, e.g. "Payout history filters".
     label: { type: String, default: 'Filters' },
@@ -31,19 +35,23 @@ const props = defineProps({
     dates: { type: Boolean, default: false },
     dateLabel: { type: String, default: 'Date' },
     searchLabel: { type: String, default: '' },
+    // SCRUM-555: the search's "more than 200 matches" note (AdminSearch::withoutInvolved(): a list that hides the rows
+    // the viewer is involved in from a search reads at most that many).
+    searchTooMany: { type: Boolean, default: false },
 })
 
-const visits = useAdminListFilters(props.prefix, { only: [props.prop] })
+const visits = useAdminListFilters(props.prefix, { only: [props.prop, ...props.also] })
 const uid = useId()
 
 const filters = computed(() => props.list?.filters ?? {})
+const defaults = computed(() => props.list?.defaults ?? {})
 const optionGroups = computed(() => Object.entries(props.list?.options ?? {})
     .filter(([, choices]) => Array.isArray(choices) && choices.length)
     .map(([name, choices]) => ({
         name,
         id: `${uid}-${name}`,
         heading: props.optionLabels[name] ?? name.charAt(0).toUpperCase() + name.slice(1),
-        choices,
+        choices: optionChoices(choices, defaults.value?.[name]),
     })))
 
 // The filters this bar shows -- "Clear filters" clears only these (a page-wide search, say, is left alone).
@@ -56,11 +64,12 @@ const shown = computed(() => [
 const filtered = computed(() => hasListFilters(filters.value, shown.value))
 
 const current = (name) => filters.value?.[name] ?? ''
+const currentChoice = (name) => currentOption(filters.value, defaults.value, name)
 
-const choose = (name, value) => visits.apply({ [name]: value })
+const choose = (name, value) => visits.apply({ [name]: optionValue(value, defaults.value?.[name]) })
 
 // Typed text replaces the history entry rather than adding one per pause.
-const typed = (name) => (term) => visits.apply({ [name]: term }, { replace: true })
+const typed = (name, term) => visits.apply({ [name]: term }, { replace: true })
 
 // A date input reports each partial year while one is typed (0002, 0020, 0202, 2026): only a whole day the server
 // reads, or nothing, is sent, after a short pause. What was typed is kept until the page echoes something else back.
@@ -119,14 +128,14 @@ const INPUT = 'block w-full min-h-[44px] rounded-md border-gray-300 text-sm shad
                 <legend class="block text-sm font-medium text-gray-700">{{ group.heading }}</legend>
                 <div class="mt-1 flex flex-wrap gap-2">
                     <button
-                        v-for="choice in [{ value: '', label: 'All' }, ...group.choices]"
+                        v-for="choice in group.choices"
                         :key="choice.value"
                         type="button"
                         class="min-h-[44px] px-3 text-sm rounded-md border transition duration-75 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-1"
-                        :class="current(group.name) === choice.value
+                        :class="currentChoice(group.name) === choice.value
                             ? 'bg-gray-800 text-white border-gray-800'
                             : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'"
-                        :aria-pressed="current(group.name) === choice.value ? 'true' : 'false'"
+                        :aria-pressed="currentChoice(group.name) === choice.value ? 'true' : 'false'"
                         @click="() => choose(group.name, choice.value)"
                     >{{ choice.label }}</button>
                 </div>
@@ -134,16 +143,15 @@ const INPUT = 'block w-full min-h-[44px] rounded-md border-gray-300 text-sm shad
 
             <div v-else class="w-full sm:w-56">
                 <label :for="group.id" class="block text-sm font-medium text-gray-700">{{ group.heading }}</label>
-                <select :id="group.id" :class="['mt-1', INPUT]" :value="current(group.name)" @change="(event) => choose(group.name, event.target.value)">
-                    <option value="">All</option>
+                <select :id="group.id" :class="['mt-1', INPUT]" :value="currentChoice(group.name)" @change="(event) => choose(group.name, event.target.value)">
                     <option v-for="choice in group.choices" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
                 </select>
             </div>
         </template>
 
-        <AdminSearchBox v-if="nameLabel" ref="nameBox" :model-value="current('name')" :label="nameLabel" @search="typed('name')" />
+        <AdminSearchBox v-if="nameLabel" ref="nameBox" :model-value="current('name')" :label="nameLabel" @search="(term) => typed('name', term)" />
 
-        <AdminSearchBox v-if="searchLabel" ref="searchBox" :model-value="current('search')" :label="searchLabel" @search="typed('search')" />
+        <AdminSearchBox v-if="searchLabel" ref="searchBox" :model-value="current('search')" :label="searchLabel" :too-many="searchTooMany" @search="(term) => typed('search', term)" />
 
         <div v-if="dates" class="sm:w-80">
             <div class="grid grid-cols-2 gap-3">

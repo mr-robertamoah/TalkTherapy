@@ -1,11 +1,11 @@
 <script setup>
 // SCRUM-387: the old /administrator "others > howTos" tab as its own page.
-// SCRUM-527: like the other admin lists -- server-paged (?page=), searched by name or page (?search=, AdminSearchBox),
-// a table (AdminTable / AdminHowToRow) with each how-to's actions in its row.
+// SCRUM-527: like the other admin lists -- server-paged (?page=), searched by name or page (?search=), a table
+// (AdminTable / AdminHowToRow) with each how-to's actions in its row. SCRUM-555: 20 a page, the shared filter bar.
 import { Head, router } from '@inertiajs/vue3'
 import { ref } from 'vue'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
-import AdminSearchBox from '@/Components/Admin/AdminSearchBox.vue'
+import AdminFilterBar from '@/Components/Admin/AdminFilterBar.vue'
 import AdminTable from '@/Components/Admin/AdminTable.vue'
 import AdminHowToRow from '@/Components/Admin/AdminHowToRow.vue'
 import AdminHowToCreateModal from '@/Components/AdminHowToCreateModal.vue'
@@ -13,14 +13,16 @@ import Alert from '@/Components/Alert.vue'
 import Pagination from '@/Components/Pagination.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import useAlert from '@/Composables/useAlert'
-import { searchPage } from '@/Composables/useAdminSearch'
+import useAdminListFilters from '@/Composables/useAdminListFilters'
+import { hasListFilters } from '@/Support/adminListFilters'
 
 defineOptions({ layout: AdminLayout })
 
 defineProps({
     howTos: { type: Object, required: true },
-    search: { type: String, default: '' },
 })
+
+const pager = useAdminListFilters('', { only: ['howTos'] })
 
 const { alertData, clearAlertData, setSuccessAlertData } = useAlert()
 
@@ -33,14 +35,6 @@ const columns = [
     { label: 'Created' },
     { label: 'Actions', srOnly: true },
 ]
-
-function searchFor(term) {
-    searchPage('administrator.how_tos', term)
-}
-
-function goToPage(url) {
-    if (url) router.get(url, {}, { preserveScroll: true })
-}
 
 // After a create, edit or delete: what's listed now.
 function changed(message) {
@@ -65,16 +59,16 @@ function created() {
         </div>
 
         <div class="flex flex-wrap items-end justify-between gap-4">
-            <AdminSearchBox class="grow" :model-value="search" label="Search by name or page" @search="searchFor" />
+            <AdminFilterBar class="grow" prop="howTos" :list="howTos" search-label="Search by name or page" label="How-to filters" />
             <PrimaryButton @click="creating = true">create how-to</PrimaryButton>
         </div>
 
         <div class="space-y-4">
-            <AdminTable :columns="columns" caption="How-tos" :empty="howTos.data.length === 0" :empty-text="search ? 'No how-tos match.' : 'No how-tos yet.'">
+            <AdminTable :columns="columns" caption="How-tos" :empty="howTos.data.length === 0" :empty-text="hasListFilters(howTos.filters) ? 'No how-tos match.' : 'No how-tos yet.'">
                 <AdminHowToRow v-for="howTo in howTos.data" :key="howTo.id" :how-to="howTo" @changed="changed" />
             </AdminTable>
 
-            <Pagination :meta="howTos.meta" label="How-to pages" @navigate="goToPage" />
+            <Pagination :meta="howTos.meta" label="How-to pages" @navigate="pager.goToPage" />
         </div>
     </div>
 

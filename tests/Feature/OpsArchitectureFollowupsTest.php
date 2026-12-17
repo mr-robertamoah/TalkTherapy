@@ -157,7 +157,7 @@ test('the admin users list includes each user\'s avatar', function () {
     $admin = User::factory()->has(Administrator::factory())->create();
     User::factory()->adult()->create();
 
-    $first = $this->actingAs($admin)->getJson(route('admin.users'))->assertOk()->json('data.0');
+    $first = $this->actingAs($admin)->get(route('administrator.users'))->assertOk()->viewData('page')['props']['users']['data'][0];
 
     expect($first)->toHaveKey('avatar');
 });

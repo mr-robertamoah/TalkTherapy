@@ -1,6 +1,6 @@
 // SCRUM-554: applies an admin list's filters with an Inertia visit to the current page, so the page and filters live in
-// the URL (reload, Back and a shared link keep them) -- the one URL-state system for admin lists (SCRUM-555 moves the
-// pages still on useAdminSearch.searchPage() here). `prefix` names the list when a page has several
+// the URL (reload, Back and a shared link keep them) -- the one URL-state system for admin lists (SCRUM-555 moved every
+// admin page onto it and removed useAdminSearch.searchPage()). `prefix` names the list when a page has several
 // (Support/adminListFilters.js); the other lists' pages and filters are kept in the URL.
 //
 // `only` (the list's prop names) makes the visit a partial reload: the server computes just those lists, the rest of

@@ -12,6 +12,7 @@ use App\Actions\Help\RingHelpRequestAgainAction;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Models\Counsellor;
 use App\Models\HelpRequest;
+use App\Support\AdminListFilters;
 use App\Support\AdminSearch;
 use App\Support\FailureResponse;
 use Illuminate\Http\Request;
@@ -30,9 +31,23 @@ class AdminHelpRequestController extends Controller
         }
 
         $search = AdminSearch::term($request);
+        // SCRUM-555: the archive of older requests, paged under the live queue (archive_page, archive_status,
+        // archive_from, archive_to -- the day asked). The page's search applies to both.
+        $archive = AdminListFilters::fromRequest($request, 'archive', statuses: GetHelpQueueAction::archiveStatuses());
+
+        // The live queue, read once and only when asked for (paging the archive reloads just `archive`).
+        $live = null;
+        $queue = function (string $key) use (&$live, $request, $search) {
+            $live ??= GetHelpQueueAction::new()->execute($request->user(), $search);
+
+            return $live[$key];
+        };
 
         return Inertia::render('Admin/HelpRequests', [
-            ...GetHelpQueueAction::new()->execute($request->user(), $search),
+            'requests' => fn () => $queue('requests'),
+            'onCall' => fn () => $queue('onCall'),
+            'searchTooMany' => fn () => $queue('searchTooMany'),
+            'archive' => fn () => $archive->toProp(GetHelpQueueAction::new()->archive($request->user(), $archive, $search)),
             'search' => $search ?? '',
             'expireAfterMinutes' => (int) config('help.expire_after_minutes'),
         ]);

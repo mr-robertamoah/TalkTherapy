@@ -63,7 +63,7 @@ test('before the date, an administrator without it gets a reminder and nothing i
 
     $this->actingAs($admin)->get(route('administrator'))->assertOk()
         ->assertInertia(fn ($page) => $page->where('twoFactorRequirement.from', now()->addDays(10)->toDateString())->where('twoFactorRequirement.required', false));
-    $this->getJson(route('admin.users'))->assertOk();
+    $this->getJson(route('admin.counsellors'))->assertOk();
 });
 
 test('from the date, their pages send them to the profile, which still opens and says why', function () {
@@ -80,7 +80,7 @@ test('from the date, admin actions and their JSON are refused until it is set up
     tarRequiredFrom(now()->subDay()->toDateString());
     $admin = tarAdmin(super: true);
 
-    $this->actingAs($admin)->getJson(route('admin.users'))->assertForbidden()->assertJsonPath('message', fn ($message) => str_contains($message, 'required for administrators'));
+    $this->actingAs($admin)->getJson(route('admin.counsellors'))->assertForbidden()->assertJsonPath('message', fn ($message) => str_contains($message, 'required for administrators'));
     $this->getJson(route('admin.badges'))->assertForbidden();
     $this->post(route('admin.settings.platform-fee.update'))->assertRedirect(route('profile.show'));
     // An Inertia PATCH from a page that was already open: the 303 Inertia needs.
@@ -141,7 +141,7 @@ test('once it is on, everything opens again', function () {
 
     expect(TwoFactorRequirement::for($admin))->toBeNull();
     $this->actingAs($admin)->get(route('administrator'))->assertOk()->assertInertia(fn ($page) => $page->where('twoFactorRequirement', null));
-    $this->getJson(route('admin.users'))->assertOk();
+    $this->getJson(route('admin.counsellors'))->assertOk();
 });
 
 test('it is only for platform administrators', function () {

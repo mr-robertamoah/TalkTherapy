@@ -13,12 +13,10 @@ use App\Actions\Request\GetRequestResourceAction;
 use App\Actions\Request\PreloadRequestListAction;
 use App\Actions\Request\RespondToRequestAction;
 use App\Actions\Suspension\EnsureCanActAsCounsellorAction;
-use App\DTOs\GetVerificationRequestsDTO;
 use App\DTOs\RequestResponseDTO;
 use App\Enums\PaginationEnum;
 use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
-use App\Http\Resources\AdminCounsellorVerificationRequestResource;
 use App\Http\Resources\RequestResource;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
@@ -129,33 +127,6 @@ class RequestService extends Service
                 $query->orWhere(fn ($query) => $query->awaitingAdmin($user, Request::ADMIN_PERSONAL_LIST_TYPES));
             }
         });
-    }
-
-    public function getVerificationRequestsForCounsellors(GetVerificationRequestsDTO $getVerificationRequestsDTO, ?string $search = null)
-    {
-        if (is_null($getVerificationRequestsDTO->user) || $getVerificationRequestsDTO->user?->isNotAdmin()) {
-            return [];
-        }
-
-        $query = Request::query();
-
-        $query->where('type', RequestTypeEnum::counsellor->value);
-
-        if ($getVerificationRequestsDTO->filterType == 'validated') {
-            $query->where($getVerificationRequestsDTO->filterType, $getVerificationRequestsDTO->filterValue);
-        }
-
-        // SCRUM-387: the admin area's Counsellor verification page lists one status at a time.
-        $status = $getVerificationRequestsDTO->filterType == 'status'
-            ? RequestStatusEnum::tryFrom((string) $getVerificationRequestsDTO->filterValue)
-            : null;
-        $query->when($status, fn ($query) => $query->where('status', $status->value));
-        // SCRUM-390: the counsellor asking -- their name, or their account's names and username.
-        $query->when($search, fn ($query, $term) => $query->whereHasMorph('from', [Counsellor::class], fn ($query) => $query->whereName($term)));
-
-        return AdminCounsellorVerificationRequestResource::collection($query->latest('id')->paginate(
-            PaginationEnum::preferencesPagination->value
-        )->withQueryString());
     }
 
     // TT-7.7c/SCRUM-251

@@ -2,6 +2,7 @@
 
 namespace App\Enums;
 
+use App\Support\AdminListFilters;
 use App\Traits\EnumTrait;
 
 enum RequestStatusEnum: string
@@ -19,4 +20,22 @@ enum RequestStatusEnum: string
     // dobChange approval never supersedes a pending ageVerification (a self-report is never
     // "verified"). See SupersedePendingDobChangeRequestsAction.
     case superseded = 'SUPERSEDED';
+
+    // SCRUM-555: as the admin lists' status filters show it (useEnums.js RequestStatusLabels' wording).
+    public function label(): string
+    {
+        return match ($this) {
+            self::pending => 'Pending',
+            self::rejected => 'Rejected',
+            self::accepted => 'Accepted',
+            self::inconsequencial => 'Closed',
+            self::superseded => 'Superseded',
+        };
+    }
+
+    // Every status => its label, then 'all' => 'All' (an admin queue's own "everything": it opens on the pending ones).
+    public static function adminFilterChoices(): array
+    {
+        return [...AdminListFilters::enumOptions(self::cases()), AdminListFilters::ALL => 'All'];
+    }
 }

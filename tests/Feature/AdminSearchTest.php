@@ -70,7 +70,7 @@ test('users are searched by names, username and email; wildcards are literal; sh
     $percent = asrPerson('Percent', 'Sign', ['username' => '100%_sure']);
     asrPerson('Other', 'Someone', ['username' => 'other_someone', 'email' => 'other.someone@example.test']);
 
-    $ids = fn (string $search) => collect($this->actingAs($admin)->getJson(route('admin.users', ['search' => $search]))->assertOk()->json('data'))->pluck('id')->all();
+    $ids = fn (string $search) => collect($this->actingAs($admin)->get(route('administrator.users', ['search' => $search]))->assertOk()->viewData('page')['props']['users']['data'])->pluck('id')->all();
 
     expect($ids('Zelda'))->toBe([$zelda->id])
         ->and($ids('zq_us'))->toBe([$zelda->id])
@@ -78,8 +78,8 @@ test('users are searched by names, username and email; wildcards are literal; sh
         ->and($ids('0%_'))->toBe([$percent->id])
         ->and(count($ids('z')))->toBeGreaterThan(1);
 
-    $this->actingAs($admin)->getJson(route('admin.users', ['search' => str_repeat('a', 101)]))->assertStatus(422);
-    $this->actingAs($admin)->getJson(route('admin.users', ['search' => ['x']]))->assertStatus(422);
+    $this->actingAs($admin)->getJson(route('administrator.users', ['search' => str_repeat('a', 101)]))->assertStatus(422);
+    $this->actingAs($admin)->getJson(route('administrator.users', ['search' => ['x']]))->assertStatus(422);
 });
 
 test('the requests queue is searched by who sent it, without escaping its status filter', function () {
@@ -93,7 +93,7 @@ test('the requests queue is searched by who sent it, without escaping its status
     $response = $this->actingAs($admin)->get(route('administrator.requests', ['search' => 'Searchable']));
 
     expect(asrPageIds($response, 'requests'))->toBe([$pending->id])
-        ->and($response->viewData('page')['props']['search'])->toBe('Searchable');
+        ->and((array) $response->viewData('page')['props']['requests']['filters'])->toBe(['search' => 'Searchable']);
     expect(asrPageIds($this->actingAs($admin)->get(route('administrator.requests', ['search' => 'Searchable', 'status' => 'all'])), 'requests'))
         ->toBe(collect([$pending->id, $answered->id])->sort()->values()->all());
 });
@@ -150,11 +150,11 @@ test('counsellor verification requests and renewals are searched by the counsell
     $request = asrRequest(RequestTypeEnum::counsellor->value, $match, asrAdmin('SUPER'), $match);
     asrRequest(RequestTypeEnum::counsellor->value, $other, asrAdmin('SUPER'), $other);
 
-    expect(collect($this->actingAs($admin)->getJson(route('admin.verification.requests', ['search' => 'Verifyable']))->json('data'))->pluck('id')->all())->toBe([$request->id]);
+    expect(collect($this->actingAs($admin)->get(route('administrator.counsellor_verification', ['search' => 'Verifyable']))->viewData('page')['props']['requests']['data'])->pluck('id')->all())->toBe([$request->id]);
 
     $due = Counsellor::factory()->verificationEndingIn(10)->create(['user_id' => asrPerson('Renewable')->id, 'name' => 'Dr. Renewable']);
     Counsellor::factory()->verificationEndingIn(10)->create(['user_id' => asrPerson('Plain')->id]);
-    expect(collect($this->actingAs($admin)->getJson(route('admin.counsellors.verification.renewals', ['search' => 'Renewable']))->json('data'))->pluck('id')->all())->toBe([$due->id]);
+    expect(collect($this->actingAs($admin)->get(route('administrator.counsellor_verification', ['view' => 'renewals', 'search' => 'Renewable']))->viewData('page')['props']['renewals']['data'])->pluck('id')->all())->toBe([$due->id]);
 });
 
 test('a safeguarding exception for a minor the super administrator counsels never matches their search', function () {

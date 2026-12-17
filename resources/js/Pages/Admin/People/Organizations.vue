@@ -1,33 +1,26 @@
 <script setup>
 // SCRUM-526: Admin > People > Organisations -- every organisation, searchable by name, legal name or registration
-// number, one verification state at a time (?status=, in the URL). Each opens the organisation's own page, where its
-// verification is decided.
-import { Head, Link, router } from '@inertiajs/vue3'
+// number, one verification state at a time. Each opens the organisation's own page, where its verification is decided.
+// SCRUM-555: 20 a page, the shared filter bar (page, status, search in the URL; AdminListFilters).
+import { Head, Link } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
-import AdminSearchBox from '@/Components/Admin/AdminSearchBox.vue'
+import AdminFilterBar from '@/Components/Admin/AdminFilterBar.vue'
 import AdminTable from '@/Components/Admin/AdminTable.vue'
 import AdminRow from '@/Components/Admin/AdminRow.vue'
 import AdminCell from '@/Components/Admin/AdminCell.vue'
 import AdminStatusPill from '@/Components/Admin/AdminStatusPill.vue'
 import AdminActionButton from '@/Components/Admin/AdminActionButton.vue'
 import Pagination from '@/Components/Pagination.vue'
-import { searchPage } from '@/Composables/useAdminSearch'
+import useAdminListFilters from '@/Composables/useAdminListFilters'
+import { hasListFilters } from '@/Support/adminListFilters'
 
 defineOptions({ layout: AdminLayout })
 
-const props = defineProps({
+defineProps({
     organizations: { type: Object, required: true },
-    search: { type: String, default: '' },
-    status: { type: String, default: 'all' },
-    statuses: { type: Array, required: true },
 })
 
-const labels = {
-    all: 'All',
-    pending: 'Waiting for verification',
-    verified: 'Verified',
-    unverified: 'Not verified',
-}
+const pager = useAdminListFilters('', { only: ['organizations'] })
 
 const columns = [
     { label: 'Organisation' },
@@ -56,17 +49,6 @@ function formatDate(value) {
     return value ? new Date(value).toLocaleDateString() : '--'
 }
 
-function filterBy(status) {
-    searchPage('administrator.organizations', props.search, { status: status === 'all' ? undefined : status }, false)
-}
-
-function searchFor(term) {
-    searchPage('administrator.organizations', term, { status: props.status === 'all' ? undefined : props.status })
-}
-
-function goToPage(url) {
-    if (url) router.get(url, {}, { preserveScroll: true })
-}
 </script>
 
 <template>
@@ -79,22 +61,16 @@ function goToPage(url) {
             <p class="mt-2 text-sm text-gray-600">Every organisation on the platform. Open one to see its legal details and the people who run it, and to decide its verification.</p>
         </div>
 
-        <AdminSearchBox :model-value="search" label="Search by name, legal name or registration number" @search="searchFor" />
-
-        <div class="flex flex-wrap gap-2" role="group" aria-label="Verification">
-            <button
-                v-for="option in statuses"
-                :key="option"
-                type="button"
-                class="min-h-[44px] px-3 text-sm rounded-md border transition duration-75"
-                :class="status === option ? 'bg-gray-800 text-white border-gray-800' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'"
-                :aria-pressed="status === option ? 'true' : 'false'"
-                @click="() => filterBy(option)"
-            >{{ labels[option] ?? option }}</button>
-        </div>
+        <AdminFilterBar
+            prop="organizations"
+            :list="organizations"
+            :option-labels="{ status: 'Verification' }"
+            search-label="Search by name, legal name or registration number"
+            label="Organisation filters"
+        />
 
         <div class="space-y-4">
-            <AdminTable :columns="columns" caption="Organisations" :empty="organizations.data.length === 0" empty-text="No organisations match.">
+            <AdminTable :columns="columns" caption="Organisations" :empty="organizations.data.length === 0" :empty-text="hasListFilters(organizations.filters) ? 'No organisations match.' : 'No organisations yet.'">
                 <AdminRow v-for="organization in organizations.data" :key="organization.id">
                     <AdminCell label="Organisation">
                         <Link :href="organization.url" class="font-medium text-gray-900 underline underline-offset-2 decoration-gray-300 hover:decoration-gray-700">{{ organization.name }}</Link>
@@ -118,7 +94,7 @@ function goToPage(url) {
                 </AdminRow>
             </AdminTable>
 
-            <Pagination :meta="organizations.meta" @navigate="goToPage" />
+            <Pagination :meta="organizations.meta" label="Organisation pages" @navigate="pager.goToPage" />
         </div>
     </div>
 </template>

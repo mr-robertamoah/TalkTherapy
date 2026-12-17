@@ -1,113 +1,74 @@
 <script setup>
 import { failureMessage } from '@/Support/confirm'
 // SCRUM-387: the old /administrator "counsellors > verification requests" tab as its own page --
-// counsellors' verification requests, pending ones by default, one status at a time (?status=, in
-// the URL). Each opens the licence review modal, answered through requests.respond. The same
-// requests are in "Requests to resolve" too.
-// SCRUM-31: ?view=renewals lists verifications ending soon, ended or revoked instead, each with its
-// history and (while current) a revoke action.
+// counsellors' verification requests. Each opens the licence review modal, answered through requests.respond. The
+// same requests are in "Requests to resolve" too.
+// SCRUM-31: the renewals -- verifications ending soon, ended or revoked, each with its history and (while current) a
+// revoke action.
+// SCRUM-555: two tabs (`view`: requests, the default, or renewals), each a list of 20 paged and filtered in the URL
+// (AdminListFilters): the requests by status (pending unless another, or "All", is picked) and the day sent (page,
+// status, from, to); the renewals by ending soon or ended (renewals_page, renewals_state). The search above applies to
+// whichever is shown. Only the shown tab's list is sent (the other is null).
 import { Head, router } from '@inertiajs/vue3'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import Alert from '@/Components/Alert.vue'
-import FormLoader from '@/Components/FormLoader.vue'
-import PrimaryButton from '@/Components/PrimaryButton.vue'
 import Modal from '@/Components/Modal.vue'
+import Pagination from '@/Components/Pagination.vue'
 import AdminTable from '@/Components/Admin/AdminTable.vue'
+import AdminTabs from '@/Components/Admin/AdminTabs.vue'
+import AdminFilterBar from '@/Components/Admin/AdminFilterBar.vue'
 import AdminVerificationRequestRow from '@/Components/Admin/AdminVerificationRequestRow.vue'
 import AdminRenewalRow from '@/Components/Admin/AdminRenewalRow.vue'
 import CounsellorVerificationPanel from '@/Components/Admin/CounsellorVerificationPanel.vue'
 import AdminSearchBox from '@/Components/Admin/AdminSearchBox.vue'
-import { searchPage } from '@/Composables/useAdminSearch'
 import useAlert from '@/Composables/useAlert'
-import useEnums from '@/Composables/useEnums'
+import useAdminListFilters, { useAdminTabs } from '@/Composables/useAdminListFilters'
+import { hasListFilters } from '@/Support/adminListFilters'
 import { refreshAdminBadges } from '@/Composables/useAdminBadges'
 
 defineOptions({ layout: AdminLayout })
 
 const props = defineProps({
-    status: { type: String, required: true },
-    statuses: { type: Array, required: true },
     view: { type: String, default: 'requests' },
+    requests: { type: Object, default: null },
+    renewals: { type: Object, default: null },
     renewalWindowDays: { type: Number, default: 30 },
-    renewalFilter: { type: String, default: 'due' },
     search: { type: String, default: '' },
 })
 
 const { alertData, clearAlertData, setAlertData, setFailedAlertData } = useAlert()
 
-const { RequestStatusLabels } = useEnums()
-const filters = [
-    ...props.statuses.map((value) => ({ value, label: RequestStatusLabels[value] ?? value })),
-    { value: 'all', label: 'All' },
+// The tabs, in the URL as `view` (left out for the requests).
+const tabs = [
+    { key: 'requests', label: 'Verification requests' },
+    { key: 'renewals', label: 'Renewals' },
 ]
+const selectedTab = ref(props.view)
+watch(() => props.view, (view) => { selectedTab.value = view })
+const tabLoading = computed(() => selectedTab.value !== props.view)
+const pageTabs = useAdminTabs('requests', { requests: ['requests'], renewals: ['renewals'] }, { param: 'view', always: ['view'] })
 
-const requests = ref([])
-const nextPage = ref(1)
-const loading = ref(false)
-
-// A newer load (a new search or filter) wins over one still on its way (review): "load more" waits,
-// a first page always goes, and only the latest answer is shown.
-let latestRequests = 0
-let latestRenewals = 0
-
-async function getRequests() {
-    if (!nextPage.value || (loading.value && nextPage.value > 1)) return
-
-    const ticket = ++latestRequests
-    const page = nextPage.value
-    const query = { page, ...(props.search ? { search: props.search } : {}) }
-    if (props.status !== 'all') {
-        query.filterType = 'status'
-        query.filterValue = props.status
-    }
-
-    loading.value = true
-    await axios.get(route('admin.verification.requests', query))
-        .then((res) => {
-            if (ticket !== latestRequests) return
-            requests.value = page > 1 ? [...requests.value, ...res.data.data] : [...res.data.data]
-            nextPage.value = res.data?.links?.next ? page + 1 : 0
-        })
-        .catch(() => setFailedAlertData({ message: 'Something unfortunate happened. Please try again later.' }))
-        .finally(() => {
-            if (ticket === latestRequests) loading.value = false
-        })
+function selectTab(key) {
+    selectedTab.value = key
+    pageTabs.select(key)
 }
 
-// From the first page again (what's shown is stale).
+// SCRUM-390: the page's search, kept in the URL; a new one sends both lists back to their first page.
+const pageSearch = useAdminListFilters('', { only: ['requests', 'renewals', 'search'] })
+const requestPager = useAdminListFilters('', { only: ['requests'] })
+const renewalPager = useAdminListFilters('renewals', { only: ['renewals'] })
+
+function searchFor(term) {
+    pageSearch.apply({ search: term }, { replace: true, resetPages: ['renewals'] })
+}
+
+// This page of requests; an answer replaces its row here.
+const rows = ref([...(props.requests?.data ?? [])])
+watch(() => props.requests, (requests) => { rows.value = [...(requests?.data ?? [])] })
+
 function reloadRequests() {
-    nextPage.value = 1
-    getRequests()
-}
-
-function filterBy(status) {
-    searchPage('administrator.counsellor_verification', props.search, { status: status === 'PENDING' ? undefined : status }, false)
-}
-
-function showRenewals(filter = 'due') {
-    searchPage('administrator.counsellor_verification', props.search, { view: 'renewals', filter: filter === 'ended' ? filter : undefined }, false)
-}
-
-// SCRUM-31: the renewals list.
-const renewals = ref([])
-const renewalsNextPage = ref(1)
-const renewalsLoading = ref(false)
-
-async function getRenewals() {
-    if (!renewalsNextPage.value || (renewalsLoading.value && renewalsNextPage.value > 1)) return
-
-    const ticket = ++latestRenewals
-    const page = renewalsNextPage.value
-    renewalsLoading.value = true
-    await axios.get(route('admin.counsellors.verification.renewals', { page, filter: props.renewalFilter, ...(props.search ? { search: props.search } : {}) }))
-        .then((res) => {
-            if (ticket !== latestRenewals) return
-            renewals.value = page > 1 ? [...renewals.value, ...res.data.data] : [...res.data.data]
-            renewalsNextPage.value = res.data?.links?.next ? page + 1 : 0
-        })
-        .catch(() => setFailedAlertData({ message: 'Something unfortunate happened. Please try again later.' }))
-        .finally(() => { if (ticket === latestRenewals) renewalsLoading.value = false })
+    router.reload({ only: ['requests'], preserveScroll: true })
 }
 
 // SCRUM-526: a rejection carries the administrator's reason (required; the counsellor is told it). Resolves with
@@ -120,7 +81,8 @@ function respond(requestId, response, reason = null) {
                 return res.data.error
             }
 
-            requests.value.splice(requests.value.findIndex((request) => request.id == res.data.request.id), 1, res.data.request)
+            const index = rows.value.findIndex((request) => request.id == res.data.request.id)
+            if (index !== -1) rows.value.splice(index, 1, res.data.request)
             // The sidebar's badge (the server cleared its cached counts).
             refreshAdminBadges({ force: true })
         })
@@ -138,8 +100,6 @@ function respond(requestId, response, reason = null) {
         })
 }
 
-onMounted(() => props.view === 'renewals' ? getRenewals() : getRequests())
-
 // SCRUM-430: both lists are tables; a renewal's history and revoke open in a dialog.
 const requestColumns = [
     { label: 'Counsellor' },
@@ -154,28 +114,13 @@ const renewalColumns = [
     { label: 'Actions', srOnly: true },
 ]
 const openRenewalId = ref(null)
-const openRenewal = computed(() => renewals.value.find((c) => c.id === openRenewalId.value) ?? null)
+const openRenewal = computed(() => props.renewals?.data.find((c) => c.id === openRenewalId.value) ?? null)
 
 function revoked(verification) {
     if (openRenewal.value) openRenewal.value.verification = verification
 }
 
-// SCRUM-390: a new search (in the URL) lists from the first page again.
-function searchFor(term) {
-    const keep = props.view === 'renewals'
-        ? { view: 'renewals', filter: props.renewalFilter === 'ended' ? 'ended' : undefined }
-        : { status: props.status === 'PENDING' ? undefined : props.status }
-    searchPage('administrator.counsellor_verification', term, keep)
-}
-
-watch(() => props.search, () => {
-    if (props.view === 'renewals') {
-        renewalsNextPage.value = 1
-        getRenewals()
-    } else {
-        reloadRequests()
-    }
-})
+const renewalsEnded = computed(() => props.renewals?.filters?.state === 'ended')
 </script>
 
 <template>
@@ -191,86 +136,49 @@ watch(() => props.search, () => {
 
         <AdminSearchBox :model-value="search" label="Search by the counsellor's name or username" @search="searchFor" />
 
-        <div class="flex flex-wrap gap-2" role="group" aria-label="Status">
-            <button
-                v-for="filter in filters"
-                :key="filter.value"
-                type="button"
-                class="min-h-[44px] px-3 text-sm rounded-md border transition duration-75"
-                :class="view !== 'renewals' && status === filter.value
-                    ? 'bg-gray-800 text-white border-gray-800'
-                    : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'"
-                :aria-pressed="view !== 'renewals' && status === filter.value ? 'true' : 'false'"
-                @click="() => filterBy(filter.value)"
-            >{{ filter.label }}</button>
-            <button
-                type="button"
-                class="min-h-[44px] px-3 text-sm rounded-md border transition duration-75"
-                :class="view === 'renewals'
-                    ? 'bg-gray-800 text-white border-gray-800'
-                    : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'"
-                :aria-pressed="view === 'renewals' ? 'true' : 'false'"
-                @click="() => showRenewals()"
-            >Renewals</button>
-        </div>
+        <AdminTabs :tabs="tabs" :active="selectedTab" label="Counsellor verification sections" @change="selectTab">
+            <p v-if="tabLoading" class="text-sm text-gray-600" role="status">Loading…</p>
 
-        <div v-if="view === 'renewals'" class="flex flex-wrap gap-2" role="group" aria-label="Renewals">
-            <button
-                v-for="option in [{ value: 'due', label: 'Ending soon' }, { value: 'ended', label: 'Ended or revoked' }]"
-                :key="option.value"
-                type="button"
-                class="min-h-[44px] px-3 text-sm rounded-md border transition duration-75"
-                :class="renewalFilter === option.value
-                    ? 'bg-blue-700 text-white border-blue-700'
-                    : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'"
-                :aria-pressed="renewalFilter === option.value ? 'true' : 'false'"
-                @click="() => showRenewals(option.value)"
-            >{{ option.label }}</button>
-        </div>
+            <div v-if="selectedTab === 'renewals' && renewals" class="space-y-4">
+                <AdminFilterBar prefix="renewals" prop="renewals" :list="renewals" :option-labels="{ state: 'Show' }" label="Renewal filters" />
 
-        <div v-if="view === 'renewals'" class="relative space-y-4">
-            <FormLoader class="mx-auto" :show="renewalsLoading" :text="'getting renewals'" />
+                <AdminTable
+                    :columns="renewalColumns"
+                    caption="Verification renewals"
+                    :empty="renewals.data.length === 0"
+                    :empty-text="search ? 'No renewals match this search.' : (renewalsEnded ? 'No verifications have ended or been revoked.' : `No verifications end in the next ${renewalWindowDays} days.`)"
+                >
+                    <AdminRenewalRow
+                        v-for="counsellor in renewals.data"
+                        :key="counsellor.id"
+                        :counsellor="counsellor"
+                        @open="(c) => openRenewalId = c.id"
+                    />
+                </AdminTable>
 
-            <AdminTable
-                :columns="renewalColumns"
-                caption="Verification renewals"
-                :empty="!renewalsLoading && renewals.length === 0"
-                :empty-text="renewalFilter === 'ended' ? 'No verifications have ended or been revoked.' : `No verifications end in the next ${renewalWindowDays} days.`"
-            >
-                <AdminRenewalRow
-                    v-for="counsellor in renewals"
-                    :key="counsellor.id"
-                    :counsellor="counsellor"
-                    @open="(c) => openRenewalId = c.id"
-                />
-            </AdminTable>
-
-            <div v-if="renewalsNextPage && renewals.length && !renewalsLoading" class="flex justify-center pt-2">
-                <PrimaryButton @click="getRenewals">get more</PrimaryButton>
+                <Pagination :meta="renewals.meta" label="Renewal pages" @navigate="renewalPager.goToPage" />
             </div>
-        </div>
 
-        <div v-else class="relative space-y-4">
-            <FormLoader class="mx-auto" :show="loading" :text="'getting verification requests'" />
+            <div v-else-if="selectedTab === 'requests' && requests" class="space-y-4">
+                <AdminFilterBar prop="requests" :list="requests" dates date-label="Sent" label="Verification request filters" />
 
-            <AdminTable
-                :columns="requestColumns"
-                caption="Counsellor verification requests"
-                :empty="!loading && requests.length === 0"
-                empty-text="Nothing here."
-            >
-                <AdminVerificationRequestRow
-                    v-for="request in requests"
-                    :key="request.id"
-                    :request="request"
-                    :respond-with="(response, reason) => respond(request.id, response, reason)"
-                />
-            </AdminTable>
+                <AdminTable
+                    :columns="requestColumns"
+                    caption="Counsellor verification requests"
+                    :empty="rows.length === 0"
+                    :empty-text="search || hasListFilters(requests.filters) ? 'No verification requests match these filters.' : 'No verification requests are waiting.'"
+                >
+                    <AdminVerificationRequestRow
+                        v-for="request in rows"
+                        :key="request.id"
+                        :request="request"
+                        :respond-with="(response, reason) => respond(request.id, response, reason)"
+                    />
+                </AdminTable>
 
-            <div v-if="nextPage && requests.length && !loading" class="flex justify-center pt-2">
-                <PrimaryButton @click="getRequests">get more</PrimaryButton>
+                <Pagination :meta="requests.meta" label="Verification request pages" @navigate="requestPager.goToPage" />
             </div>
-        </div>
+        </AdminTabs>
     </div>
 
     <Modal :show="!!openRenewal" :title="openRenewal ? `${openRenewal.name}'s verification` : ''" size="lg" @close="() => openRenewalId = null">

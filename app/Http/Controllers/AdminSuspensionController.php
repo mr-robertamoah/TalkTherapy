@@ -16,6 +16,8 @@ use App\Models\HelpRequest;
 use App\Models\Report;
 use App\Models\Session;
 use App\Models\Suspension;
+use App\Support\AdminInvolvement;
+use App\Support\AdminListFilters;
 use App\Support\AdminSearch;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
@@ -29,38 +31,60 @@ use Throwable;
 // the right gets the same answer whatever they send.
 class AdminSuspensionController extends Controller
 {
+    // SCRUM-555: the list's `state` filter.
+    public const STATES = ['active' => 'in force', 'lifted' => 'lifted', 'appeal' => 'appeal waiting'];
+
     public function index(Request $request)
     {
         if ($request->user()?->isNotAdmin() ?? true) {
             return Redirect::route('home')->with('message', EnsureUserIsAdmin::MESSAGE);
         }
 
+        // SCRUM-555: 20 a page with the shared filter bar (AdminListFilters): `state` (in force, lifted early, an appeal
+        // waiting), `scope`, the day it was applied, and the search.
+        $list = AdminListFilters::fromRequest($request, options: [
+            'state' => self::STATES,
+            'scope' => AdminListFilters::enumOptions(SuspensionScopeEnum::cases()),
+        ], search: true);
+
         // SCRUM-390: the suspended person's names and username; one the viewer is involved in (shown
         // only as "involved") never matches.
-        $search = AdminSearch::term($request);
+        $search = $list->search;
         $query = Suspension::query()
             // SCRUM-398: never by name for a suspension over an urgent help request -- a match would say who asked.
             ->when($search, fn ($query, $term) => $query->whereHas('user', fn ($query) => AdminSearch::person($query, $term))
                 ->whereDoesntHave('report', fn ($query) => $query->where('reportable_type', HelpRequest::class)))
+            ->when($list->option('state'), fn ($query, $state) => match ($state) {
+                'active' => $query->active(),
+                'lifted' => $query->whereNotNull('lifted_at'),
+                default => $query->whereNotNull('appealed_at')->whereNull('appeal_decided_at'),
+            })
+            ->when($list->option('scope'), fn ($query, $scope) => $query->where('scope', $scope))
             ->with([
                 'user', 'createdBy', 'liftedBy', 'appealDecidedBy',
                 'report.addedby' => fn ($morph) => $morph->morphWith([Counsellor::class => ['user']]),
                 'report.reportable' => fn ($morph) => $morph->morphWith([Session::class => ['for'], HelpRequest::class => ['user']]),
             ]);
+        $list->whereDateBetween($query, 'created_at');
+        // A row the viewer is involved in shows only that it exists and its status (AdminSuspensionResource), so a
+        // filter by what it hides (its scope, a waiting appeal) never matches it. Those are left out in SQL before
+        // paging (AdminInvolvement: a superset, checked exactly with Suspension::involves()), so pages stay full and
+        // the total isn't capped. The free-text search keeps AdminSearch::withoutInvolved() (searchTooMany).
+        $query->when(
+            $list->option('scope') || $list->option('state') === 'appeal',
+            fn ($query) => $query->whereNotIn('suspensions.id', AdminInvolvement::suspensionIds($request->user())),
+        );
         $tooMany = $search ? AdminSearch::withoutInvolved($query, $request->user(), fn (Suspension $suspension, $viewer) => $suspension->involves($viewer)) : false;
 
-        $suspensions = $query
+        $suspensions = $list->paginate($query
             ->orderByRaw('appealed_at is not null and appeal_decided_at is null desc')
             ->orderByRaw('case when appealed_at is not null and appeal_decided_at is null then appealed_at end')
             ->orderByRaw('lifted_at is null desc')
-            ->latest('id')
-            ->paginate(20)
-            ->withQueryString();
+            ->latest('id'));
 
         return Inertia::render('Admin/Suspensions', [
-            'search' => $search ?? '',
             'searchTooMany' => $tooMany,
-            'suspensions' => AdminSuspensionResource::collection($suspensions)->response()->getData(true),
+            'suspensions' => $list->toProp(AdminSuspensionResource::collection($suspensions)),
             'canManage' => $request->user()->isSuperAdmin(),
         ]);
     }

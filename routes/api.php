@@ -126,11 +126,11 @@ Route::middleware('auth:sanctum')->group(function () {
     // SCRUM-387 (security review): the `admin` middleware answers a non-admin with a JSON 403 before
     // any of these run; each keeps its own check too.
     Route::middleware('admin')->group(function () {
-        Route::get('/administrator/verification/requests', [AdministratorController::class, 'getVerificationRequests'])->name('admin.verification.requests');
+        // SCRUM-555: the users, counsellors, verification requests and renewals lists are paged on their pages
+        // (administrator.*), no longer here. admin.counsellors stays for the payouts page's "Trigger a payout" typeahead.
         Route::get('/administrator/counsellors', [AdministratorController::class, 'getCounsellors'])->name('admin.counsellors');
         Route::get('/administrator/counsellors/{counsellorId}/stats', [AdministratorController::class, 'getCounsellorStats'])->name('admin.counsellors.stats');
-        // SCRUM-31: renewals due, ended and revoked verifications; a counsellor's history; revoking.
-        Route::get('/administrator/counsellors/verification-renewals', [AdminCounsellorVerificationController::class, 'renewals'])->name('admin.counsellors.verification.renewals');
+        // SCRUM-31: a counsellor's verification history; revoking.
         Route::get('/administrator/counsellors/{counsellorId}/verification-events', [AdminCounsellorVerificationController::class, 'events'])->name('admin.counsellors.verification.events')->whereNumber('counsellorId');
         Route::post('/administrator/counsellors/{counsellorId}/verification/revoke', [AdminCounsellorVerificationController::class, 'revoke'])->name('admin.counsellors.verification.revoke')->whereNumber('counsellorId')->middleware('throttle:10,1,admin.counsellors.verification.revoke');
         // SCRUM-134: admin-triggered counsellor deletion (e.g. revoking a counsellor found practicing
@@ -138,7 +138,6 @@ Route::middleware('auth:sanctum')->group(function () {
         // EnsureCanDeleteCounsellorAction chain as self-service deletion, which already requires
         // isSuperAdmin() for the admin branch, mirroring admin.users.delete's super-admin gate below.
         Route::delete('/administrator/counsellors/{counsellorId}', [AdministratorController::class, 'deleteCounsellor'])->name('admin.counsellors.delete');
-        Route::get('/administrator/users', [AdministratorController::class, 'getUsers'])->name('admin.users');
         Route::post('/administrator/users/{userId}', [AdministratorController::class, 'updateUser'])->name('admin.users.update')->middleware('throttle:30,1,admin.users.update'); // SCRUM-425
         Route::delete('/administrator/users/{userId}', [AdministratorController::class, 'deleteUser'])->name('admin.users.delete');
         // SCRUM-34c: a super administrator turns off someone's two-factor sign-in (lost phone and codes).

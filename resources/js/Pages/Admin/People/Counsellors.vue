@@ -1,76 +1,30 @@
 <script setup>
-// SCRUM-387: the old /administrator "counsellors > show" tab as its own page -- the admin.counsellors
-// list with "get more" paging and a name search (SCRUM-390: the shared admin search). The search is
-// in the URL (?search=), so a search can be shared or reloaded.
-import { Head } from '@inertiajs/vue3'
-import { onMounted, ref, watch } from 'vue'
+// SCRUM-387: the old /administrator "counsellors > show" tab as its own page. SCRUM-555: paged and filtered on the page
+// itself -- 20 a page, the page, search and filters in the URL (page, search, verification, suspended, organisation;
+// AdminListFilters), no longer "get more" over the admin.counsellors API.
+import { Head, router } from '@inertiajs/vue3'
+import { ref } from 'vue'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
-import FormLoader from '@/Components/FormLoader.vue'
-import PrimaryButton from '@/Components/PrimaryButton.vue'
 import ConfirmDialog from '@/Components/ConfirmDialog.vue'
 import CounsellorModal from '@/Components/CounsellorModal.vue'
 import Alert from '@/Components/Alert.vue'
-import AdminSearchBox from '@/Components/Admin/AdminSearchBox.vue'
+import Pagination from '@/Components/Pagination.vue'
+import AdminFilterBar from '@/Components/Admin/AdminFilterBar.vue'
 import AdminTable from '@/Components/Admin/AdminTable.vue'
 import AdminCounsellorRow from '@/Components/Admin/AdminCounsellorRow.vue'
 import useAlert from '@/Composables/useAlert'
 import useConfirm from '@/Composables/useConfirm'
+import useAdminListFilters from '@/Composables/useAdminListFilters'
+import { hasListFilters } from '@/Support/adminListFilters'
 
 defineOptions({ layout: AdminLayout })
 
-const props = defineProps({
-    search: { type: String, default: '' },
+defineProps({
+    counsellors: { type: Object, required: true },
 })
 
-// SCRUM-390: the shared admin search (AdminSearchBox, ?search= on admin.counsellors).
-const term = ref(props.search)
-const counsellors = ref([])
-const nextPage = ref(1)
-const loading = ref(false)
-let latest = 0
-
-async function getCounsellors({ reset = false } = {}) {
-    if (reset) nextPage.value = 1
-    if (!nextPage.value) return
-
-    const ticket = ++latest
-    const page = nextPage.value
-    const query = { page }
-    if (term.value) query.search = term.value
-
-    loading.value = true
-    await axios.get(route('admin.counsellors', query))
-        .then((res) => {
-            if (ticket !== latest) return
-            counsellors.value = page > 1 ? [...counsellors.value, ...res.data.data] : [...res.data.data]
-            nextPage.value = res.data?.links?.next ? page + 1 : 0
-        })
-        .catch((err) => console.error(err))
-        .finally(() => {
-            if (ticket === latest) loading.value = false
-        })
-}
-
-// Keep the URL in step without a server round trip (the list is fetched over the API): the
-// history entry Inertia saved stays, with its URL and its `search` prop changed, so coming back to
-// it (back/forward, a restored tab) shows this search, not the one the page was first opened with.
-function searchFor(search) {
-    term.value = search
-    const url = route('administrator.counsellors', search ? { search } : {})
-    const state = window.history.state ?? {}
-    window.history.replaceState({ ...state, url, props: { ...(state.props ?? {}), search } }, '', url)
-    getCounsellors({ reset: true })
-}
-
-// And the other way: a visit that brings a different ?search= shows it.
-watch(() => props.search, (search) => {
-    if ((search ?? '') !== term.value) {
-        term.value = search ?? ''
-        getCounsellors({ reset: true })
-    }
-})
-
-onMounted(() => getCounsellors({ reset: true }))
+const pager = useAdminListFilters('', { only: ['counsellors'] })
+const optionLabels = { verification: 'Verification', suspended: 'Suspension', organisation: 'Organisation' }
 
 // SCRUM-430: a table; the delete confirmation is the page's (one for the list).
 const columns = [
@@ -95,7 +49,8 @@ function askDelete(counsellor) {
     }, async () => {
         await axios.delete(route('admin.counsellors.delete', { counsellorId: counsellor.id }))
         setSuccessAlertData({ message: `${counsellor.name}'s counsellor account has been deleted.` })
-        counsellors.value = counsellors.value.filter((c) => c.id !== counsellor.id)
+        // This page again, so it fills up from the next one.
+        router.reload({ only: ['counsellors'], preserveScroll: true })
     })
 }
 </script>
@@ -107,22 +62,27 @@ function askDelete(counsellor) {
         <div>
             <h1 class="text-2xl font-bold text-gray-900">Counsellors</h1>
             <div class="w-16 h-1 bg-blue-600 mt-2"></div>
-            <p class="mt-2 text-sm text-gray-600">Every counsellor profile. A super administrator can remove one that has nothing in progress.</p>
+            <p class="mt-2 text-sm text-gray-600">Every counsellor profile, newest first. A super administrator can remove one that has nothing in progress.</p>
         </div>
 
-        <AdminSearchBox :model-value="term" label="Search by name or username" @search="searchFor" />
+        <AdminFilterBar
+            prop="counsellors"
+            :list="counsellors"
+            options-as="select"
+            :option-labels="optionLabels"
+            search-label="Search by name or username"
+            label="Counsellor filters"
+        />
 
-        <div class="relative">
-            <FormLoader class="mx-auto" :show="loading" :text="'getting counsellors'" />
-
+        <div>
             <AdminTable
                 :columns="columns"
                 caption="Counsellors"
-                :empty="!loading && counsellors.length === 0"
-                empty-text="No counsellors found."
+                :empty="counsellors.data.length === 0"
+                :empty-text="hasListFilters(counsellors.filters) ? 'No counsellors match these filters.' : 'No counsellors found.'"
             >
                 <AdminCounsellorRow
-                    v-for="counsellor in counsellors"
+                    v-for="counsellor in counsellors.data"
                     :key="counsellor.id"
                     :counsellor="counsellor"
                     @view="(c) => { viewing = c; lastViewed = c }"
@@ -130,9 +90,7 @@ function askDelete(counsellor) {
                 />
             </AdminTable>
 
-            <div v-if="nextPage && counsellors.length && !loading" class="flex justify-center pt-6">
-                <PrimaryButton @click="() => getCounsellors()">get more</PrimaryButton>
-            </div>
+            <Pagination :meta="counsellors.meta" label="Counsellor pages" @navigate="pager.goToPage" />
         </div>
     </div>
 

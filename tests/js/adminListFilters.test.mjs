@@ -4,10 +4,13 @@ import assert from 'node:assert/strict'
 import {
     clearedListQuery,
     createPendingQuery,
+    currentOption,
     hasListFilters,
     isSendableDate,
     listKey,
     listQuery,
+    optionChoices,
+    optionValue,
     pageQuery,
     tabQuery,
     pathOf,
@@ -183,5 +186,35 @@ describe('tabQuery', () => {
 
         assert.deepEqual(tabQuery(current, 'b', 'a', 'section'), { ...current, section: 'b' })
         assert.deepEqual(current, before)
+    })
+})
+
+// SCRUM-555: an option with a default (a queue that opens on its pending rows).
+describe('option defaults', () => {
+    const statuses = [{ value: 'PENDING', label: 'pending' }, { value: 'all', label: 'All' }]
+
+    it('offers "All" first only for an option with no default', () => {
+        assert.deepEqual(optionChoices(statuses), [{ value: '', label: 'All' }, ...statuses])
+        assert.deepEqual(optionChoices(statuses, ''), [{ value: '', label: 'All' }, ...statuses])
+        assert.deepEqual(optionChoices(statuses, 'PENDING'), statuses)
+        assert.deepEqual(optionChoices(undefined, 'PENDING'), [])
+    })
+
+    it('shows the value asked for, else the default, else "All"', () => {
+        assert.equal(currentOption({ status: 'all' }, { status: 'PENDING' }, 'status'), 'all')
+        assert.equal(currentOption({}, { status: 'PENDING' }, 'status'), 'PENDING')
+        assert.equal(currentOption({}, {}, 'status'), '')
+        assert.equal(currentOption(undefined, undefined, 'status'), '')
+    })
+
+    it('sends nothing for the default, and any other choice as it is', () => {
+        assert.equal(optionValue('PENDING', 'PENDING'), '')
+        assert.equal(optionValue('all', 'PENDING'), 'all')
+        assert.equal(optionValue('REJECTED'), 'REJECTED')
+        assert.equal(optionValue('', null), '')
+    })
+
+    it('a default choice clears the parameter from the URL', () => {
+        assert.deepEqual(listQuery({ status: 'all', page: '3' }, '', { status: optionValue('PENDING', 'PENDING') }), {})
     })
 })

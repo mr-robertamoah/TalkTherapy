@@ -1,15 +1,13 @@
 <template>
     <div v-bind="$attrs">
-        <FormLoader class="mx-auto" :show="loading" :text="'getting users'"/>
-
         <AdminTable
             :columns="columns"
             caption="Users"
-            :empty="!loading && !users.data.length"
-            empty-text="No users found."
+            :empty="!rows.length"
+            :empty-text="hasListFilters(users.filters) ? 'No users match these filters.' : 'No users found.'"
         >
             <AdminUserRow
-                v-for="user in users.data"
+                v-for="user in rows"
                 :key="user.id"
                 :user="user"
                 :busy="busyId === user.id"
@@ -20,8 +18,8 @@
             />
         </AdminTable>
 
-        <!-- SCRUM-527: numbered pages, like every other admin list (was "get more"). -->
-        <Pagination v-if="users.meta" :meta="users.meta" label="Users pages" @navigate="goToPage" />
+        <!-- SCRUM-555: numbered pages in the URL (useAdminListFilters), like every other admin list. -->
+        <Pagination :meta="users.meta" label="Users pages" @navigate="pager.goToPage" />
     </div>
 
     <!-- SCRUM-538: deleting an account, on the shared confirmation. -->
@@ -109,8 +107,9 @@
 
 <script setup>
 // SCRUM-430: the admin users list as a table (AdminTable / AdminUserRow) with each person's actions
-// in their row. This component owns the paging (numbered pages, SCRUM-527), the modals and the requests; one set of
-// modals for the whole list, opened for the person picked.
+// in their row. SCRUM-555: the page sends the list (`users`: AdminListFilters::toProp(), paged and filtered in the
+// URL); this component shows it and owns the modals and the actions -- one set of modals for the whole list, opened
+// for the person picked.
 import useAuth from "@/Composables/useAuth"
 import useAlert from "@/Composables/useAlert"
 import useModal from "@/Composables/useModal"
@@ -118,8 +117,10 @@ import Alert from "@/Components/Alert.vue"
 import AdminTable from "@/Components/Admin/AdminTable.vue"
 import AdminUserRow from "@/Components/Admin/AdminUserRow.vue"
 import AdminUserUpdateModal from "@/Components/AdminUserUpdateModal.vue"
-import { computed, onBeforeMount, ref, watch } from "vue"
-import { usePage } from "@inertiajs/vue3"
+import { computed, ref, watch } from "vue"
+import { router, usePage } from "@inertiajs/vue3"
+import useAdminListFilters from "@/Composables/useAdminListFilters"
+import { hasListFilters } from "@/Support/adminListFilters"
 import Pagination from "./Pagination.vue"
 import SecondaryButton from "./SecondaryButton.vue"
 import DangerButton from "./DangerButton.vue"
@@ -137,16 +138,18 @@ const { modalData, closeModal, showModal } = useModal()
 const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
 const props = defineProps({
-    show: {
-        type: Boolean,
-        default: false
-    },
-    // SCRUM-390: the page's search (names, username, email).
-    search: {
-        type: String,
-        default: '',
+    // { data, meta, filters, options } -- one page of the list.
+    users: {
+        type: Object,
+        required: true,
     },
 })
+
+const pager = useAdminListFilters('', { only: ['users'] })
+
+// This page's rows; an edit or reset replaces its row here, a new page or filter replaces them all.
+const rows = ref([...props.users.data])
+watch(() => props.users, (users) => { rows.value = [...users.data] })
 
 const columns = computed(() => [
     { label: 'User' },
@@ -158,35 +161,10 @@ const columns = computed(() => [
     { label: 'Actions', srOnly: true },
 ])
 
-watch(() => props.search, () => {
-    users.value.page = 1
-    getUsers()
-})
-
-// SCRUM-527: a page link's number, fetched with the page's own search (the link's other query isn't trusted).
-function goToPage(url) {
-    const page = Number(new URL(url, window.location.origin).searchParams.get('page'))
-    if (!page || loading.value) return
-
-    users.value.page = page
-    getUsers()
-}
-
-const loading = ref(false)
 const busyId = ref(null)
-// The modals' own requests (delete, reset) -- separate from loading the list.
+// The modals' own requests (delete, reset).
 const saving = ref(false)
 const selected = ref(null)
-const users = ref({
-    data: [],
-    page: 1,
-    meta: null,
-})
-
-onBeforeMount(() => {
-    if (props.show && users.value.page == 1)
-        getUsers()
-})
 
 function open(type, user) {
     selected.value = user
@@ -195,42 +173,13 @@ function open(type, user) {
 
 // The update and reset routes send the row back as the list shows it (UserService::forAdminRow).
 function updateUser(user) {
-    const index = users.value.data.findIndex((u) => u.id == user.id)
-    if (index !== -1) users.value.data.splice(index, 1, user)
+    const index = rows.value.findIndex((u) => u.id == user.id)
+    if (index !== -1) rows.value.splice(index, 1, user)
 }
 
-function removeUser(user) {
-    const index = users.value.data.findIndex((u) => u.id == user.id)
-    if (index !== -1) users.value.data.splice(index, 1)
-}
-
-// Only the latest load's answer is shown, so a slow older search can't mix into a newer one (review).
-let latestLoad = 0
-
-async function getUsers() {
-    const ticket = ++latestLoad
-    loading.value = true
-
-    await axios.get(route('admin.users', {
-        page: users.value.page,
-        ...(props.search ? { search: props.search } : {}),
-    }))
-        .then((res) => {
-            if (ticket !== latestLoad) return
-            // SCRUM-527: one page at a time.
-            users.value.data = [...res.data.data]
-            users.value.meta = res.data.meta ?? null
-        })
-        .catch((err) => {
-            console.error(err)
-            setFailedAlertData({
-                message: "Something unfortunate happened. Please try again in a short while."
-            })
-            goToLogin(err)
-        })
-        .finally(() => {
-            if (ticket === latestLoad) loading.value = false
-        })
+// Gone: this page is fetched again, so it fills up from the next one.
+function removeUser() {
+    router.reload({ only: ['users'], preserveScroll: true })
 }
 
 // SCRUM-34c
@@ -307,7 +256,7 @@ async function deleteUser(user) {
         setSuccessAlertData({
             message: `${user.username}'s account has been deleted.`,
         })
-        removeUser(user)
+        removeUser()
     } catch (err) {
         goToLogin(err)
         throw err

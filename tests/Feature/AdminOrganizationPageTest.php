@@ -21,9 +21,11 @@ use App\Models\Request;
 use App\Models\User;
 use App\Notifications\CounsellorVerificationRequestRejectedNotification;
 use App\Notifications\OrganizationVerificationRequestRejectedNotification;
+use App\Support\AdminListFilters;
 use App\Support\AdminNavigation;
 use App\Support\AdminRequestQueue;
 use Database\Seeders\AdminOrganizationDemoSeeder;
+use Illuminate\Http\Request as HttpRequest;
 use Illuminate\Support\Facades\Notification;
 
 // SCRUM-526: Admin > People > Organisations and an organisation's admin page (administrators only), and a reason
@@ -108,7 +110,7 @@ test('the actions refuse anyone who isn\'t an administrator, however they are ca
     $organization = aopOrganization();
 
     foreach ([null, User::factory()->adult()->create()] as $viewer) {
-        expect(fn () => GetOrganizationsForAdminAction::new()->execute($viewer, null))->toThrow(OrganizationException::class)
+        expect(fn () => GetOrganizationsForAdminAction::new()->execute($viewer, AdminListFilters::fromRequest(HttpRequest::create('/'))))->toThrow(OrganizationException::class)
             ->and(fn () => GetOrganizationForAdminAction::new()->execute($viewer, $organization))->toThrow(OrganizationException::class)
             ->and(fn () => EnsureCanReviewOrganizationsAction::new()->execute($viewer))->toThrow(OrganizationException::class);
     }
@@ -127,7 +129,7 @@ test('an administrator lists organisations -- waiting ones first -- and searches
         ->where('organizations.data.0.pendingVerification', true)
         ->where('organizations.data.0.registrationNumber', 'CS-0042')
         ->where('organizations.data.1.id', $verified->id)
-        ->where('status', 'all'));
+        ->where('organizations.filters', []));
 
     foreach (['Harbour', 'Trust Ltd', 'CS-0042'] as $term) {
         $this->get(route('administrator.organizations', ['search' => $term]))->assertInertia(fn ($page) => $page
@@ -135,12 +137,12 @@ test('an administrator lists organisations -- waiting ones first -- and searches
     }
 
     $this->get(route('administrator.organizations', ['status' => 'pending']))->assertInertia(fn ($page) => $page
-        ->has('organizations.data', 1)->where('organizations.data.0.id', $waiting->id)->where('status', 'pending'));
+        ->has('organizations.data', 1)->where('organizations.data.0.id', $waiting->id)->where('organizations.filters.status', 'pending'));
     $this->get(route('administrator.organizations', ['status' => 'verified']))->assertInertia(fn ($page) => $page
         ->has('organizations.data', 1)->where('organizations.data.0.id', $verified->id));
     // Anything else lists them all.
     $this->get(route('administrator.organizations', ['status' => 'nonsense']))->assertInertia(fn ($page) => $page
-        ->has('organizations.data', 2)->where('status', 'all'));
+        ->has('organizations.data', 2)->where('organizations.filters', []));
 });
 
 test('an organisation\'s page has what is needed to verify it, its admins by name only', function () {
@@ -253,8 +255,8 @@ test('rejecting a counsellor\'s verification needs a reason, which is kept, show
         return in_array('The licence photo is unreadable.', $notification->toMail($counsellor)->introLines, true);
     });
 
-    $this->getJson(route('admin.verification.requests', ['filterType' => 'status', 'filterValue' => 'REJECTED']))
-        ->assertOk()->assertJsonPath('data.0.rejectionReason', 'The licence photo is unreadable.');
+    $this->get(route('administrator.counsellor_verification', ['status' => 'REJECTED']))
+        ->assertInertia(fn ($page) => $page->where('requests.data.0.rejectionReason', 'The licence photo is unreadable.'));
 });
 
 test('a reason in an email can\'t become a heading or a list', function () {

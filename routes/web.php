@@ -190,21 +190,23 @@ Route::middleware('auth')->group(function () {
     Route::get('/administrator', [AdministratorController::class, 'show'])->name('administrator')->middleware('admin');
     // SCRUM-387: the admin area's own pages -- the old /administrator tabs, each with a URL now, and
     // the "requests to resolve" queue. The `admin` middleware refuses a non-admin (the controllers
-    // check again).
+    // check again). SCRUM-555 (security review): every paged admin list page is throttled like the admin JSON routes
+    // (60 a minute each) -- paging and filtering are partial reloads of the same GET. 120 for the pages that reload
+    // several lists, or reload on websocket events, through that same route (devops review).
     Route::middleware('admin')->group(function () {
-        Route::get('/administrator/requests', [AdminRequestController::class, 'index'])->name('administrator.requests');
-        Route::get('/administrator/users', [AdministratorController::class, 'users'])->name('administrator.users');
-        Route::get('/administrator/counsellors', [AdministratorController::class, 'counsellors'])->name('administrator.counsellors');
+        Route::get('/administrator/requests', [AdminRequestController::class, 'index'])->name('administrator.requests')->middleware('throttle:60,1,administrator.requests');
+        Route::get('/administrator/users', [AdministratorController::class, 'users'])->name('administrator.users')->middleware('throttle:60,1,administrator.users');
+        Route::get('/administrator/counsellors', [AdministratorController::class, 'counsellors'])->name('administrator.counsellors')->middleware('throttle:60,1,administrator.counsellors');
         // SCRUM-491: every therapy, to delete one from here (the delete itself is therapies.delete / group.therapies.delete).
-        Route::get('/administrator/therapies', [AdministratorController::class, 'therapies'])->name('administrator.therapies');
-        Route::get('/administrator/counsellor-verification', [AdministratorController::class, 'counsellorVerification'])->name('administrator.counsellor_verification');
+        Route::get('/administrator/therapies', [AdministratorController::class, 'therapies'])->name('administrator.therapies')->middleware('throttle:60,1,administrator.therapies');
+        Route::get('/administrator/counsellor-verification', [AdministratorController::class, 'counsellorVerification'])->name('administrator.counsellor_verification')->middleware('throttle:120,1,administrator.counsellor_verification');
         // SCRUM-526: every organisation, and one organisation's page (where its verification is decided).
-        Route::get('/administrator/organizations', [AdminOrganizationController::class, 'index'])->name('administrator.organizations');
+        Route::get('/administrator/organizations', [AdminOrganizationController::class, 'index'])->name('administrator.organizations')->middleware('throttle:60,1,administrator.organizations');
         Route::get('/administrator/organizations/{organization}', [AdminOrganizationController::class, 'show'])->name('administrator.organizations.show')->whereNumber('organization');
-        Route::get('/administrator/testimonials', [AdministratorController::class, 'testimonials'])->name('administrator.testimonials');
-        Route::get('/administrator/how-tos', [AdministratorController::class, 'howTos'])->name('administrator.how_tos');
+        Route::get('/administrator/testimonials', [AdministratorController::class, 'testimonials'])->name('administrator.testimonials')->middleware('throttle:60,1,administrator.testimonials');
+        Route::get('/administrator/how-tos', [AdministratorController::class, 'howTos'])->name('administrator.how_tos')->middleware('throttle:60,1,administrator.how_tos');
         // SCRUM-33 (TT-4.4b): the urgent help queue.
-        Route::get('/administrator/help-requests', [AdminHelpRequestController::class, 'index'])->name('administrator.help_requests');
+        Route::get('/administrator/help-requests', [AdminHelpRequestController::class, 'index'])->name('administrator.help_requests')->middleware('throttle:120,1,administrator.help_requests');
         Route::get('/administrator/help-requests/queue', [AdminHelpRequestController::class, 'queue'])->name('admin.help_requests.queue')->middleware('throttle:60,1,admin.help_requests.queue');
         Route::post('/administrator/help-requests/{helpRequest}/ring', [AdminHelpRequestController::class, 'ringAgain'])->name('admin.help_requests.ring')->whereNumber('helpRequest')->middleware('throttle:20,1,admin.help_requests.ring');
         Route::post('/administrator/help-requests/{helpRequest}/ring-counsellor', [AdminHelpRequestController::class, 'ringCounsellor'])->name('admin.help_requests.ring_counsellor')->whereNumber('helpRequest')->middleware('throttle:20,1,admin.help_requests.ring_counsellor');
@@ -214,7 +216,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/administrator/help-requests/{helpRequest}/counsellors', [AdminHelpRequestController::class, 'counsellors'])->name('admin.help_requests.counsellors')->whereNumber('helpRequest')->middleware('throttle:60,1,admin.help_requests.counsellors');
         // SCRUM-32: the safety alerts (hidden until SAFETY_FLAGS_ENABLED).
         Route::middleware('safety_flags')->group(function () {
-            Route::get('/administrator/safety-flags', [AdminSafetyFlagController::class, 'index'])->name('administrator.safety_flags');
+            Route::get('/administrator/safety-flags', [AdminSafetyFlagController::class, 'index'])->name('administrator.safety_flags')->middleware('throttle:120,1,administrator.safety_flags');
             Route::get('/administrator/safety-flags/list', [AdminSafetyFlagController::class, 'list'])->name('admin.safety_flags.list')->middleware('throttle:60,1,admin.safety_flags.list');
             Route::post('/administrator/safety-flags/{flag}/acknowledge', [AdminSafetyFlagController::class, 'acknowledge'])->name('admin.safety_flags.acknowledge')->where('flag', '[0-9A-Za-z]{26}')->middleware('throttle:30,1,admin.safety_flags.acknowledge');
             Route::post('/administrator/safety-flags/{flag}/reassign', [AdminSafetyFlagController::class, 'reassign'])->name('admin.safety_flags.reassign')->where('flag', '[0-9A-Za-z]{26}')->middleware('throttle:30,1,admin.safety_flags.reassign');
@@ -239,7 +241,7 @@ Route::middleware('auth')->group(function () {
     // admin-on-behalf-of trigger UI, payout audit table. Settings updates return Redirect::back()
     // (Inertia's native response shape), so they live here rather than routes/api.php, matching
     // payout.trigger/payout.destination.store's own precedent (SCRUM-228).
-    Route::get('/administrator/payouts', [AdminPayoutController::class, 'index'])->name('administrator.payouts')->middleware('admin');
+    Route::get('/administrator/payouts', [AdminPayoutController::class, 'index'])->name('administrator.payouts')->middleware('admin')->middleware('throttle:120,1,administrator.payouts');
     // SCRUM-527: the platform fee and minimum payouts, on their own page (saved through the two routes below).
     Route::get('/administrator/platform-settings', [AdminPlatformSettingsController::class, 'index'])->name('administrator.platform_settings')->middleware('admin');
     Route::post('/administrator/settings/platform-fee', [AdminPayoutController::class, 'updatePlatformFee'])->name('admin.settings.platform-fee.update')->middleware(['admin', 'throttle:10,1,admin.settings.platform-fee.update']);
@@ -264,7 +266,7 @@ Route::middleware('auth')->group(function () {
     // TT-7.11d1/SCRUM-473: counsellor recognition -- decisions by a super administrator only (the FormRequests answer
     // 403 first); every decision is throttled. TT-7.11d2/SCRUM-474: the page and the suggestions JSON are for any
     // administrator; the "add a counsellor" search and the daily star caps are super-admin only.
-    Route::get('/administrator/recognition', [AdminCounsellorRecognitionController::class, 'index'])->name('administrator.recognition')->middleware('admin');
+    Route::get('/administrator/recognition', [AdminCounsellorRecognitionController::class, 'index'])->name('administrator.recognition')->middleware('admin')->middleware('throttle:120,1,administrator.recognition');
     Route::get('/administrator/recognition/counsellors', [AdminCounsellorRecognitionController::class, 'counsellors'])->name('admin.recognition.counsellors')->middleware(['admin', 'throttle:60,1,admin.recognition.counsellors']);
     Route::post('/administrator/settings/recognition-caps', [AdminCounsellorRecognitionController::class, 'updateCaps'])->name('admin.settings.recognition-caps.update')->middleware(['admin', 'throttle:10,1,admin.settings.recognition-caps.update']);
     Route::get('/administrator/recognition/suggestions', [AdminCounsellorRecognitionController::class, 'suggestions'])->name('admin.recognition.suggestions')->middleware(['admin', 'throttle:60,1,admin.recognition.suggestions']);
@@ -275,32 +277,32 @@ Route::middleware('auth')->group(function () {
     // TT-7.3b-followup/SCRUM-245: the manual "resolve this" surface SCRUM-238 left unbuilt --
     // platform-admin only (mirrors administrator.payouts' own convention exactly). Write routes
     // throttled to match admin.settings.*'s real-effect rate, not the read-only page's default.
-    Route::get('/administrator/organization-billing', [AdminOrganizationBillingController::class, 'index'])->name('administrator.organization_billing')->middleware('admin');
+    Route::get('/administrator/organization-billing', [AdminOrganizationBillingController::class, 'index'])->name('administrator.organization_billing')->middleware('admin')->middleware('throttle:60,1,administrator.organization_billing');
     Route::post('/administrator/organization-invoices/{organizationInvoiceId}/retry-settlement', [AdminOrganizationBillingController::class, 'retrySettlement'])->name('admin.organization_invoices.retry_settlement')->middleware(['admin', 'throttle:10,1,admin.organization_invoices.retry_settlement']);
     Route::post('/administrator/organizations/{organizationId}/lift-billing-suspension', [AdminOrganizationBillingController::class, 'liftSuspension'])->name('admin.organizations.lift_billing_suspension')->middleware(['admin', 'throttle:10,1,admin.organizations.lift_billing_suspension']);
 
     // TT-7.7c/SCRUM-251: read-only list page -- approve/reject post directly to the existing
     // generic requests.respond endpoint (routes/api.php), not a route here.
-    Route::get('/administrator/refund-requests', [AdminRefundRequestController::class, 'index'])->name('administrator.refund_requests')->middleware('admin');
+    Route::get('/administrator/refund-requests', [AdminRefundRequestController::class, 'index'])->name('administrator.refund_requests')->middleware('admin')->middleware('throttle:120,1,administrator.refund_requests');
 
     // SCRUM-340: the complaint-review queue and per-report page. Status/party changes are Inertia
     // form posts; reading the reported conversation is a JSON route in routes/api.php.
-    Route::get('/administrator/reports', [AdminReportController::class, 'index'])->name('administrator.reports')->middleware('admin');
+    Route::get('/administrator/reports', [AdminReportController::class, 'index'])->name('administrator.reports')->middleware('admin')->middleware('throttle:60,1,administrator.reports');
     Route::get('/administrator/reports/{report}', [AdminReportController::class, 'show'])->name('administrator.reports.show')->whereNumber('report')->middleware('admin');
     Route::post('/administrator/reports/{report}/status', [AdminReportController::class, 'transition'])->name('admin.reports.status')->whereNumber('report')->middleware(['admin', 'throttle:30,1,admin.reports.status']);
     Route::post('/administrator/reports/{report}/party', [AdminReportController::class, 'recordParty'])->name('admin.reports.party')->whereNumber('report')->middleware(['admin', 'throttle:30,1,admin.reports.party']);
     // SCRUM-398: who asked for urgent help, on a report about their request (logged every time).
     Route::post('/administrator/reports/{report}/help-requester', [AdminReportController::class, 'revealHelpRequester'])->name('admin.reports.help_requester')->whereNumber('report')->middleware(['admin', 'throttle:20,1,admin.reports.help_requester']);
     // SCRUM-360: the admin content-read log (super admins only).
-    Route::get('/administrator/content-accesses', [AdminContentAccessController::class, 'index'])->name('administrator.content-accesses')->middleware('admin');
+    Route::get('/administrator/content-accesses', [AdminContentAccessController::class, 'index'])->name('administrator.content-accesses')->middleware('admin')->middleware('throttle:60,1,administrator.content-accesses');
     // SCRUM-359: suspensions -- applied from a resolved report, lifted early, appeals decided.
-    Route::get('/administrator/suspensions', [AdminSuspensionController::class, 'index'])->name('administrator.suspensions')->middleware('admin');
+    Route::get('/administrator/suspensions', [AdminSuspensionController::class, 'index'])->name('administrator.suspensions')->middleware('admin')->middleware('throttle:60,1,administrator.suspensions');
     Route::post('/administrator/reports/{report}/suspensions', [AdminSuspensionController::class, 'apply'])->name('admin.suspensions.apply')->whereNumber('report')->middleware(['admin', 'throttle:30,1,admin.suspensions.apply']);
     Route::post('/administrator/suspensions/{suspension}/lift', [AdminSuspensionController::class, 'lift'])->name('admin.suspensions.lift')->whereNumber('suspension')->middleware(['admin', 'throttle:30,1,admin.suspensions.lift']);
     Route::post('/administrator/suspensions/{suspension}/appeal', [AdminSuspensionController::class, 'decideAppeal'])->name('admin.suspensions.appeal')->whereNumber('suspension')->middleware(['admin', 'throttle:30,1,admin.suspensions.appeal']);
     // SCRUM-381: safeguarding exceptions for minors paused for a missing guardian -- every admin
     // sees them; only the super administrator grants, renews (the same route) or ends one.
-    Route::get('/administrator/safeguarding-exceptions', [AdminSafeguardingExceptionController::class, 'index'])->name('administrator.safeguarding_exceptions')->middleware('admin');
+    Route::get('/administrator/safeguarding-exceptions', [AdminSafeguardingExceptionController::class, 'index'])->name('administrator.safeguarding_exceptions')->middleware('admin')->middleware('throttle:120,1,administrator.safeguarding_exceptions');
     Route::post('/administrator/safeguarding-exceptions/wards/{ward}', [AdminSafeguardingExceptionController::class, 'grant'])->name('admin.safeguarding_exceptions.grant')->whereNumber('ward')->middleware(['admin', 'throttle:30,1,admin.safeguarding_exceptions.grant']);
     Route::post('/administrator/safeguarding-exceptions/{exception}/end', [AdminSafeguardingExceptionController::class, 'end'])->name('admin.safeguarding_exceptions.end')->whereNumber('exception')->middleware(['admin', 'throttle:30,1,admin.safeguarding_exceptions.end']);
     // SCRUM-359: the only pages a suspended account can reach (EnsureAccountIsNotSuspended).

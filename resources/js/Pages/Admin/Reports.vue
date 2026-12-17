@@ -1,37 +1,33 @@
 <script setup>
-import { Head, router } from '@inertiajs/vue3'
-import AdminSearchBox from '@/Components/Admin/AdminSearchBox.vue'
-import { searchPage } from '@/Composables/useAdminSearch'
+import { Head } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import Pagination from '@/Components/Pagination.vue'
 import ReportStatusBadge from '@/Components/ReportStatusBadge.vue'
+import AdminFilterBar from '@/Components/Admin/AdminFilterBar.vue'
 import AdminTable from '@/Components/Admin/AdminTable.vue'
 import AdminRow from '@/Components/Admin/AdminRow.vue'
 import AdminCell from '@/Components/Admin/AdminCell.vue'
 import AdminActionButton from '@/Components/Admin/AdminActionButton.vue'
+import useAdminListFilters from '@/Composables/useAdminListFilters'
+import { hasListFilters } from '@/Support/adminListFilters'
+// SCRUM-554: dates in UTC, the days the date filters use.
+import { formatUtc } from '@/Support/commissionFree.js'
 
 // SCRUM-387: the admin area's shell (sidebar inside AuthenticatedLayout), kept across admin pages.
 defineOptions({ layout: AdminLayout })
 
 // SCRUM-340: the complaint-review queue. Active reports (open, then under review, oldest first) by
 // default; each status can be listed on its own. Reviewing happens on the per-report page.
+// SCRUM-555: 20 a page with the shared filter bar (AdminListFilters): status (the active ones unless another is
+// picked; resolved and dismissed ones newest first), the day reported, and the search -- page, status, from, to,
+// search in the URL.
 
-const props = defineProps({
-    search: { type: String, default: '' },
+defineProps({
     searchTooMany: { type: Boolean, default: false },
     reports: { type: Object, required: true },
-    status: { type: String, default: null },
-    statuses: { type: Array, required: true },
 })
 
-const filters = [
-    { value: null, label: 'active' },
-    ...props.statuses.map((value) => ({ value, label: value.replace('_', ' ') })),
-]
-
-function filterBy(status) {
-    router.get(route('administrator.reports'), status ? { status } : {}, { preserveScroll: true })
-}
+const pager = useAdminListFilters('', { only: ['reports'] })
 
 // SCRUM-430: the shared admin table.
 const columns = [
@@ -44,18 +40,7 @@ const columns = [
     { label: 'Actions', srOnly: true },
 ]
 
-function goToPage(url) {
-    if (url) router.get(url, {}, { preserveScroll: true })
-}
-
-function formatDate(value) {
-    return value ? new Date(value).toLocaleDateString() : '--'
-}
-
-// SCRUM-390: the page's search, kept in the URL with its other filters.
-function searchFor(term) {
-    searchPage('administrator.reports', term, { status: props.status ?? undefined })
-}
+const formatDate = (value) => formatUtc(value) || '--'
 </script>
 
 <template>
@@ -71,23 +56,19 @@ function searchFor(term) {
                     about and, when needed, read the reported conversation.
                 </div>
             </div>
-            <AdminSearchBox :model-value="search" label="Search by the reporter's name or username, or the therapy's name" :too-many="searchTooMany" @search="searchFor" />
-
-            <div class="flex flex-wrap gap-2">
-                <button
-                    v-for="filter in filters"
-                    :key="filter.label"
-                    type="button"
-                    class="px-3 py-1 text-sm rounded-md border capitalize transition duration-75"
-                    :class="status === filter.value
-                        ? 'bg-gray-800 text-white border-gray-800'
-                        : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'"
-                    @click="() => filterBy(filter.value)"
-                >{{ filter.label }}</button>
-            </div>
+            <AdminFilterBar
+                prop="reports"
+                :also="['searchTooMany']"
+                :list="reports"
+                dates
+                date-label="Reported"
+                search-label="Search by the reporter's name or username, or the therapy's name"
+                :search-too-many="searchTooMany"
+                label="Report filters"
+            />
 
             <div class="space-y-4">
-                <AdminTable :columns="columns" caption="Reports" :empty="reports.data.length === 0" empty-text="No reports here.">
+                <AdminTable :columns="columns" caption="Reports" :empty="reports.data.length === 0" :empty-text="hasListFilters(reports.filters) ? 'No reports match these filters.' : 'No reports here.'">
                     <AdminRow v-for="report in reports.data" :key="report.id">
                         <AdminCell label="#" half><span class="text-gray-500">{{ report.id }}</span></AdminCell>
                         <template v-if="report.involved">
@@ -125,7 +106,7 @@ function searchFor(term) {
                     </AdminRow>
                 </AdminTable>
 
-                <Pagination :meta="reports.meta" @navigate="goToPage" />
+                <Pagination :meta="reports.meta" label="Report pages" @navigate="pager.goToPage" />
             </div>
         </div>
     </div>

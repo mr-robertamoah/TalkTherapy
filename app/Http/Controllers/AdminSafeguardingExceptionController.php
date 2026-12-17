@@ -15,10 +15,10 @@ use App\Models\GroupTherapy;
 use App\Models\Request as ModelsRequest;
 use App\Models\SafeguardingException;
 use App\Models\User;
+use App\Support\AdminListFilters;
 use App\Support\AdminSearch;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Redirect;
 use Inertia\Inertia;
@@ -29,7 +29,8 @@ use Throwable;
 // (the actions check, before validating anything else).
 class AdminSafeguardingExceptionController extends Controller
 {
-    private const PAUSED_PER_PAGE = 20;
+    // SCRUM-555: the exceptions list's `state` filter (SafeguardingException::status(): in force, or not).
+    public const STATES = ['active' => 'in force', 'ended' => 'ended'];
 
     public function index(Request $request)
     {
@@ -37,44 +38,69 @@ class AdminSafeguardingExceptionController extends Controller
             return Redirect::route('home')->with('message', EnsureUserIsAdmin::MESSAGE);
         }
 
-        // SCRUM-390: the minor's names and username; one the viewer is involved in (shown only as
-        // "involved") never matches.
-        $search = AdminSearch::term($request);
-        $query = SafeguardingException::query()
-            ->when($search, fn ($query, $term) => $query->whereHas('ward', fn ($query) => AdminSearch::person($query, $term)))
-            ->with(['ward', 'grantedBy', 'endedBy', 'request']);
+        // SCRUM-555: both lists are pages of 20 (AdminListFilters): the exceptions (page, state, search) and "Paused now"
+        // (paused_page).
+        $list = AdminListFilters::fromRequest($request, options: ['state' => self::STATES], search: true);
+        $pausedList = AdminListFilters::fromRequest($request, 'paused');
+
         // SCRUM-384: one instance for the whole page (read-only), so "do they counsel this minor"
         // is read once per minor across the search and both lists.
         $manage = EnsureCanManageSafeguardingExceptionAction::new()->remembering();
-        $tooMany = $search
-            ? AdminSearch::withoutInvolved($query, $request->user(), fn (SafeguardingException $exception, User $viewer) => $manage->involves($viewer, $exception->ward, $exception->request))
-            : false;
+        $viewer = $request->user();
 
-        $exceptions = $query
-            ->orderByRaw('case when ended_at is null and ends_at > ? then 0 else 1 end', [now()])
-            ->latest('id')
-            ->paginate(20)
-            ->withQueryString();
-
-        $pending = ModelsRequest::query()
-            ->pendingSafeguardingException()
-            ->with(['for', 'from' => fn ($morph) => $morph->morphWith([Counsellor::class => ['user']])])
-            ->latest('id')
-            ->get();
-
-        $paused = $this->pausedMinors($request, $manage, $pending->groupBy(fn (ModelsRequest $request) => (int) $request->safeguardingWardId()));
+        // SCRUM-555 (review): each list is computed only when asked for (a partial reload of one leaves the others).
+        // The exceptions and their search's "too many" note are one computation; "Paused now" and "no longer needed"
+        // share the pending requests.
+        $exceptions = null;
+        $exceptionList = function () use (&$exceptions, $list, $manage, $viewer) {
+            return $exceptions ??= $this->exceptions($list, $manage, $viewer);
+        };
+        $pending = null;
+        $pendingRequests = function () use (&$pending) {
+            return $pending ??= ModelsRequest::query()
+                ->pendingSafeguardingException()
+                ->with(['for', 'from' => fn ($morph) => $morph->morphWith([Counsellor::class => ['user']])])
+                ->latest('id')
+                ->get();
+        };
 
         return Inertia::render('Admin/SafeguardingExceptions', [
-            'exceptions' => AdminSafeguardingExceptionResource::collection($exceptions)->response()->getData(true),
-            'pausedMinors' => ['data' => $paused->items(), 'meta' => Arr::except($paused->toArray(), 'data')],
-            'noLongerNeeded' => $this->noLongerNeeded($request->user(), $manage, $pending),
+            'exceptions' => fn () => $list->toProp(AdminSafeguardingExceptionResource::collection($exceptionList()['page'])),
+            'searchTooMany' => fn () => $exceptionList()['tooMany'],
+            'pausedMinors' => fn () => $pausedList->toProp($this->pausedMinors(
+                $request, $pausedList, $manage, $pendingRequests()->groupBy(fn (ModelsRequest $request) => (int) $request->safeguardingWardId())
+            )),
+            'noLongerNeeded' => fn () => $this->noLongerNeeded($viewer, $manage, $pendingRequests()),
             // The page's wording only; each row says whether its buttons show (canManage).
-            'canManage' => $request->user()->isSuperAdmin(),
+            'canManage' => $viewer->isSuperAdmin(),
             // SCRUM-384: the terms form's limit, from the model rather than a copy in the UI.
             'safeguardingExceptionMaxDays' => SafeguardingException::MAX_DAYS,
-            'search' => $search ?? '',
-            'searchTooMany' => $tooMany,
         ]);
+    }
+
+    // The exceptions list: in force first, then the newest. SCRUM-390: searched by the minor's names and username; one
+    // the viewer is involved in (shown only as "involved") never matches.
+    /** @return array{page: LengthAwarePaginator, tooMany: bool} */
+    private function exceptions(AdminListFilters $list, EnsureCanManageSafeguardingExceptionAction $manage, User $viewer): array
+    {
+        $search = $list->search;
+        $query = SafeguardingException::query()
+            ->when($search, fn ($query, $term) => $query->whereHas('ward', fn ($query) => AdminSearch::person($query, $term)))
+            // Its status shows on every row, an involved one's too.
+            ->when($list->option('state'), fn ($query, $state) => $state === 'active'
+                ? $query->active()
+                : $query->whereNot(fn ($query) => $query->active()))
+            ->with(['ward', 'grantedBy', 'endedBy', 'request']);
+        $tooMany = $search
+            ? AdminSearch::withoutInvolved($query, $viewer, fn (SafeguardingException $exception, User $viewer) => $manage->involves($viewer, $exception->ward, $exception->request))
+            : false;
+
+        return [
+            'page' => $list->paginate($query
+                ->orderByRaw('case when ended_at is null and ends_at > ? then 0 else 1 end', [now()])
+                ->latest('id')),
+            'tooMany' => $tooMany,
+        ];
     }
 
     public function grant(Request $request, int $ward)
@@ -112,14 +138,14 @@ class AdminSafeguardingExceptionController extends Controller
     // help), with any counsellor's request for one that is waiting. SCRUM-382 review (SCRUM-362's
     // rule for reports): a minor $admin counsels, or asked for an exception for, shows only as a row
     // they are involved in -- no name, no reasons, no therapy -- and keyed by position, not user id.
-    // SCRUM-384: paged (`pausedPage`, so the exceptions keep `page`); only the page's rows are built.
-    private function pausedMinors(Request $request, EnsureCanManageSafeguardingExceptionAction $manage, Collection $pending): LengthAwarePaginator
+    // SCRUM-384: paged (SCRUM-555: `paused_page`, so the exceptions keep `page`); only the page's rows are built.
+    private function pausedMinors(Request $request, AdminListFilters $list, EnsureCanManageSafeguardingExceptionAction $manage, Collection $pending): LengthAwarePaginator
     {
         $admin = $request->user();
         $rows = FindMinorsWithoutActiveGuardianAction::new()->withOpenTherapy();
 
-        $perPage = self::PAUSED_PER_PAGE;
-        $page = LengthAwarePaginator::resolveCurrentPage('pausedPage');
+        $perPage = AdminListFilters::PER_PAGE;
+        $page = LengthAwarePaginator::resolveCurrentPage($list->pageName());
         $offset = ($page - 1) * $perPage;
         $onPage = $rows->slice($offset, $perPage)->values();
         // A row whose account went in the meantime is left out.
@@ -155,7 +181,7 @@ class AdminSafeguardingExceptionController extends Controller
 
         return new LengthAwarePaginator($items, $rows->count(), $perPage, $page, [
             'path' => $request->url(),
-            'pageName' => 'pausedPage',
+            'pageName' => $list->pageName(),
             'query' => $request->query(),
         ]);
     }
