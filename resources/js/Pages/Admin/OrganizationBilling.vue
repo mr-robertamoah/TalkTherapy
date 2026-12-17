@@ -1,7 +1,8 @@
 <script setup>
 import Alert from '@/Components/Alert.vue';
-import AdminSearchBox from '@/Components/Admin/AdminSearchBox.vue'
-import { searchPage } from '@/Composables/useAdminSearch'
+import AdminFilterBar from '@/Components/Admin/AdminFilterBar.vue'
+import useAdminListFilters from '@/Composables/useAdminListFilters'
+import { hasListFilters } from '@/Support/adminListFilters'
 import Pagination from '@/Components/Pagination.vue';
 import AdminTable from '@/Components/Admin/AdminTable.vue'
 import AdminRow from '@/Components/Admin/AdminRow.vue'
@@ -27,7 +28,6 @@ defineOptions({ layout: AdminLayout });
 // self-service for the org's own admin.
 
 const props = defineProps({
-    search: { type: String, default: '' },
     organizations: { type: Object, required: true },
 })
 
@@ -86,18 +86,8 @@ function askLiftSuspension(organization) {
     }, (reason) => submit(`lift-${organization.id}`, route('admin.organizations.lift_billing_suspension', { organizationId: organization.id }), { reason }, 'Billing suspension lifted.'))
 }
 
-// No separate JSON list endpoint exists for this (low-volume, exception-only) list -- a page
-// number is just a full Inertia visit back to this same route, unlike Reconciliation.vue's own
-// axios-based "load more" against a dedicated JSON endpoint.
-function goToPage(url) {
-    if (!url) return
-    router.visit(url, { preserveScroll: true })
-}
-
-// SCRUM-390: the page's search, kept in the URL with its other filters.
-function searchFor(term) {
-    searchPage('administrator.organization_billing', term, {})
-}
+// SCRUM-555: 20 a page, the page and search in the URL (AdminListFilters); a page reloads only the list.
+const pager = useAdminListFilters('', { only: ['organizations'] })
 </script>
 
 <template>
@@ -114,10 +104,10 @@ function searchFor(term) {
                     suspension -- review the organisation's standing first.
                 </div>
             </div>
-            <AdminSearchBox :model-value="search" label="Search by organisation name" @search="searchFor" />
+            <AdminFilterBar prop="organizations" :list="organizations" search-label="Search by organisation name" label="Organisation billing filters" />
 
             <div class="space-y-4">
-                <AdminTable :columns="columns" caption="Organisations with a billing problem" :empty="organizations.data.length === 0" empty-text="No organisations are billing-suspended or have a failed invoice.">
+                <AdminTable :columns="columns" caption="Organisations with a billing problem" :empty="organizations.data.length === 0" :empty-text="hasListFilters(organizations.filters) ? 'No organisations match this search.' : 'No organisations are billing-suspended or have a failed invoice.'">
                     <AdminRow v-for="organization in organizations.data" :key="organization.id">
                         <AdminCell label="Organisation">
                             <!-- SCRUM-526: the organisation's own admin page. -->
@@ -160,7 +150,7 @@ function searchFor(term) {
                     </AdminRow>
                 </AdminTable>
 
-                <Pagination :meta="organizations.meta" @navigate="goToPage" />
+                <Pagination :meta="organizations.meta" label="Organisation billing pages" @navigate="pager.goToPage" />
             </div>
         </div>
     </div>

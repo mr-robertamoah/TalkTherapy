@@ -17,7 +17,7 @@ use App\Models\Message;
 use App\Models\Report;
 use App\Models\Session;
 use App\Services\ReportService;
-use App\Support\AdminSearch;
+use App\Support\AdminListFilters;
 use App\Support\FailureResponse;
 use App\Support\RecordingComplaintHold;
 use App\Traits\StreamsPrivateDocuments;
@@ -43,16 +43,14 @@ class AdminReportController extends Controller
             return Redirect::route('home')->with('message', EnsureUserIsAdmin::MESSAGE);
         }
 
-        $status = ReportStatusEnum::tryFrom((string) $request->query('status'));
-        $search = AdminSearch::term($request);
-        [$reports, $tooMany] = ReportService::new()->getReportsForAdmin($status, $search, $request->user());
+        // SCRUM-555: 20 a page with the shared filter bar -- status (the active ones unless another is asked for), the
+        // day it was reported, and the search (AdminListFilters).
+        $list = AdminListFilters::fromRequest($request, statuses: ReportService::adminStatuses(), search: true, defaults: ['status' => ReportService::ADMIN_ACTIVE]);
+        [$reports, $tooMany] = ReportService::new()->getReportsForAdmin($list, $request->user());
 
         return Inertia::render('Admin/Reports', [
-            'reports' => AdminReportResource::collection($reports)->response()->getData(true),
-            'status' => $status?->value,
-            'search' => $search ?? '',
+            'reports' => $list->toProp(AdminReportResource::collection($reports)),
             'searchTooMany' => $tooMany,
-            'statuses' => ReportStatusEnum::values(),
         ]);
     }
 

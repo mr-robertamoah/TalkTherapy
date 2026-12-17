@@ -1,8 +1,8 @@
-# Admin lists: shared paging and filters (SCRUM-554)
+# Admin lists: shared paging and filters (SCRUM-554, SCRUM-555)
 
-Part 1 of 2. Every list on **Admin → Payouts** (`/administrator/payouts`) and **Admin → Refund requests**
-(`/administrator/refund-requests`) is now paged and filtered the same way, with pieces SCRUM-555 (part 2) reuses for
-the remaining admin lists.
+Part 1 (SCRUM-554) paged and filtered every list on **Admin → Payouts** (`/administrator/payouts`) and **Admin → Refund
+requests** (`/administrator/refund-requests`) the same way, and built the shared pieces. Part 2 (SCRUM-555) moved every
+other admin list onto them. See "SCRUM-555: the rest of the admin area" below.
 
 ## The standard
 
@@ -122,13 +122,24 @@ return Inertia::render('Admin/Payouts', [
   partial reload of that tab's props plus `always`. Same pending-query base as the lists, so quick clicks don't lose each
   other.
 
-### SCRUM-555 (part 2) moves the rest onto this
+### Option defaults (SCRUM-555)
 
-- One URL-state system: the 28 `useAdminSearch.searchPage()` call sites move to `useAdminListFilters`, and
-  `searchPage` is removed.
-- The duplicated `paginatedResource()` helpers in the admin controllers are replaced by `AdminListFilters::toProp()`.
-- One counsellor's own commission-free periods (the recognition page's JSON, `PlatformFeeWaiverService::LIST_LIMIT`)
-  are still capped at 50 -- for part 2 to judge.
+A queue that opens on its pending rows has an option **default**:
+`fromRequest(..., statuses: [...], defaults: ['status' => 'PENDING'])`.
+
+- The default is in force when the URL has no value, or a bad one (`$list->status` is `PENDING`).
+- `filters()` leaves it out, because nothing was asked for and there is nothing to clear.
+- `toProp()` sends `defaults: { status: 'PENDING' }`.
+- `AdminFilterBar` then offers no separate "All" for that option and shows the default as chosen. The list's own `all`
+  choice is "everything", where it has one. Choosing the default removes the parameter from the URL. The helpers are
+  `optionChoices`, `currentOption` and `optionValue` in `Support/adminListFilters.js`, tested in
+  `tests/js/adminListFilters.test.mjs`.
+- A default that isn't one of the option's choices throws `InvalidArgumentException` (a coding mistake).
+
+`AdminFilterBar` also takes:
+
+- `also`: other props to reload with the list, e.g. `searchTooMany` or rows sent beside it.
+- `search-too-many`: passes the "more than 200 matches" note to its search box.
 
 ## What changed on the two pages
 
@@ -181,6 +192,93 @@ return Inertia::render('Admin/Payouts', [
 - The failed list was the latest 50 with a "showing X of Y" note; it now pages. It shows no more of the client than
   before (name and username). Both lists show their dates in UTC/GMT (the waiting list keeps "x days ago" under it).
 
+## SCRUM-555: the rest of the admin area
+
+Every admin list under `/administrator/*` now works the same way. Each one has numbered pages of 20, and its page,
+search and filters are in the URL. A list on its own uses no prefix; a page with several lists gives each one its own
+prefix. Each list has a `<AdminFilterBar>`, a labelled `<Pagination>` and a `goToPage` pager. The old
+`useAdminSearch.searchPage()` and its file are **removed**: all 14 callers were admin pages.
+
+Not paged, as decided: Emergency numbers, Overview, Platform settings.
+
+| Page (route) | Prop | URL parameters | Filters | Before |
+|---|---|---|---|---|
+| People → Users (`administrator.users`) | `users` | `page`, `search`, `role`, `verified`, `suspended`, `minor` | role (administrator / counsellor / user, as the row shows it), verified email, an account suspension in force, under 18 / 18 or over (needs a date of birth); search: names, username, email. Newest first (by id). | axios over `GET /api/administrator/users`, URL kept only the search |
+| People → Counsellors (`administrator.counsellors`) | `counsellors` | `page`, `search`, `verification`, `suspended`, `organisation` | verification (verified / not verified / ended / revoked, `Counsellor::verificationState()` in SQL), a suspension in force (either scope), an organisation affiliation in force; search: name/username. Newest first. | "get more" over `admin.counsellors` |
+| People → Counsellor verification (`administrator.counsellor_verification`) | `requests` / `renewals` (only the shown tab's; the other is `null`) | `view` (tab: requests, the default, or `renewals`), `search` (both); requests: `page`, `status`, `from`, `to`; renewals: `renewals_page`, `renewals_state` | requests: status (**pending by default**, every status, "All"), day sent; renewals: ending soon (**default**) / ended or revoked | two "get more" lists over two JSON routes; status pills + renewals buttons |
+| People → Organisations (`administrator.organizations`) | `organizations` | `page`, `status`, `search` | waiting for verification / verified / not verified | 15 a page, own status pills |
+| Content → Testimonials (`administrator.testimonials`) | `testimonials` | `page`, `status`, `search`, `from`, `to` | shown on the site / not shown, day written; search: what it says, or who wrote it | "get more" over the **public** `api.testimonials` (unchanged for public pages) |
+| Content → How-tos (`administrator.how_tos`) | `howTos` | `page`, `search` | search: name or page | 15 a page |
+| Therapies (`administrator.therapies`) | `therapies` | `type` (the page's own: individual / group), `page`, `status`, `search` | status (pending / in session / ended) | 15 a page, no status filter |
+| Requests to resolve (`administrator.requests`) | `requests` | `page`, `type`, `status`, `from`, `to`, `search` | type (only the types the viewer may see), status (**pending by default**, "All"), day sent | own selects/pills; an unknown status was a validation error |
+| Reports (`administrator.reports`) | `reports` | `page`, `status`, `from`, `to`, `search` | status (**open or under review by default**, or one status); day reported. Resolved/dismissed are **newest first**; the active ones keep open-first, oldest first. | own pills; closed ones oldest first |
+| Suspensions (`administrator.suspensions`) | `suspensions` | `page`, `state`, `scope`, `from`, `to`, `search` | state (in force / lifted / appeal waiting), scope (whole account / counsellor role), day applied | search only |
+| Safeguarding exceptions (`administrator.safeguarding_exceptions`) | `exceptions`, `pausedMinors` | exceptions: `page`, `state`, `search`; paused: `paused_page` | in force / ended | `pausedPage` (renamed `paused_page`), unlabelled pagers |
+| Read log (`administrator.content-accesses`, super admin) | `accesses` | `page`, `resource`, `from`, `to`, `search` (+ the page's own `admin`, `subject`, `subject_id`, picked from a row) | what was read, day read | 30 a page, a raw paginator prop; a bad `resource` was a validation error |
+| Safety alerts (`administrator.safety_flags`) | `flags` (live) / `closedFlags` (paged) | `status` (the page's own); closed: `page`, `urgency`, `from`, `to` | urgency, day raised -- on **Withdrawn** and **Resolved** | the newest 200, silently |
+| Urgent help (`administrator.help_requests`) | `archive` (new) | `archive_page`, `archive_status`, `archive_from`, `archive_to` (+ the page's `search`, both lists) | how it ended (ended / expired / cancelled / closed by an administrator), day asked | not listed after a day |
+| Recognition (`administrator.recognition`) | `events` | `events_page` (with the page's `month`) | -- | the month's newest 200, silently |
+| Organisation billing (`administrator.organization_billing`) | `organizations` | `page`, `search` | search: name | `preferencesPagination` a page |
+
+What changed beyond the table:
+
+- **Removed JSON routes**: `GET /api/administrator/users` (`admin.users`), `GET /api/administrator/verification/requests`
+  (`admin.verification.requests`), `GET /api/administrator/counsellors/verification-renewals`
+  (`admin.counsellors.verification.renewals`). Their pages were the only callers. Tests that used them now read the
+  pages. `admin.counsellors` **stays**, because the Payouts page's "Trigger a payout" typeahead uses it. Dead code removed
+  with them: `RequestService::getVerificationRequestsForCounsellors`, `GetVerificationRequestsDTO`,
+  `AdministratorController::getUsers/getVerificationRequests`, `AdminCounsellorVerificationController::renewals`, and
+  `AdminOrganizationBillingController::paginatedResource()`. The non-admin `paginatedResource()` helpers
+  (`OrganizationController`, `OrganizationReconciliationController`) are left alone.
+- **Pages that lost props**: `search`, `status`, `statuses`, `filters` and `resources`, wherever the list now carries
+  them (`list.filters`, `list.options`, `list.defaults`). Help requests, Counsellor verification and Refund requests keep
+  a page-wide `search`.
+- **Involvement stays hidden** (security). `App\Support\AdminInvolvement` finds, in SQL, a superset of what an
+  administrator might be involved in: the people (them and their wards), their counsellor profiles, therapies, groups,
+  reports and suspensions. Each caller checks those candidates exactly with the model's own rule and leaves them out
+  **before paging**, so pages are full and totals say nothing. Its lookups are memoised once per HTTP request only,
+  never in the console (workers, scheduler). A report on a session also counts sessions the viewer, a ward or their
+  counsellor profile added. When the session's therapy is deleted, `Report::involves()` falls back to the session's
+  addedby, so the superset keeps those sessions too.
+  - *Users and Counsellors.* A suspension the viewer is involved in doesn't count. Someone suspended only by those
+    is "not suspended" to them, both in the filter and on the Users row (`accountSuspended` false, no longer null: a
+    missing pill used to give it away). Anyone else sees the account as suspended.
+  - *Suspensions.* Filtering by scope or "appeal waiting" (what an involved row hides) leaves out the suspensions the
+    viewer is involved in, in SQL, with no cap. The free-text search keeps `AdminSearch::withoutInvolved()` and its
+    "more than 200" note.
+  - *Closed safety alerts.* The candidates are flags about them or a ward, raised by their counsellor profile, or on a
+    therapy or group of theirs. Each is checked with `SafetyFlag::involvesAdmin()`. Each row on the page is checked
+    again, and `closed()` refuses a non-admin.
+  - *Requests to resolve.* With a day range set, a safeguarding request the viewer is involved in is left out (it
+    shows no date). Those requests are few, and each is checked exactly.
+  - *Urgent help archive.* The ended request is excluded in SQL (who asked is them or a ward; they were its counsellor
+    or the one rung). "On call while it waits" can't apply to an ended request. Each row is checked again. The archive
+    offers no "Invite" (that stays on the live queue's last day). It also leaves out the person's note and the closing
+    note (data minimisation).
+- **Throttled**: every paged admin list page is throttled per route name, like the admin JSON routes. Paging and
+  filtering are partial reloads of that GET.
+  - **120 a minute**: the pages that reload several lists, or reload on websocket events, through the same route
+    (Payouts, Refund requests, Counsellor verification, Recognition, Urgent help, Safeguarding exceptions, Safety
+    alerts).
+  - **60 a minute**: every other list page.
+- **Shared helpers**: `AdminListFilters::ALL` (a list's own "everything" choice) with `$list->narrows('status')`, and
+  `AdminListFilters::enumOptions($cases, ?$label)`, which turns enum cases into choices using each case's `label()`.
+  The read log's kinds aren't an enum and keep their label map.
+- **Verification requests** load each page's counsellors (deleted ones too, with account, profession and avatar) and
+  their licences (authority and files) at once, instead of a few queries per row.
+- **Unchanged**: the live safety-alert queue and its polling (`admin.safety_flags.list` now ignores a closed status and
+  returns the live queue; closed lists reload their page on a ping), the live 24-hour urgent help queue and its
+  polling, authorisation on every route, and the public testimonials endpoint.
+- **Dates in UTC** on the lists that gained a date filter: Reports, Read log, closed Safety alerts, urgent help
+  archive. Testimonials, Suspensions, Requests and verification requests show no full date column, or keep their own
+  "x ago".
+- **Indexes**: one migration, `2027_01_01_000000_add_created_at_index_to_admin_content_accesses_table`, adds
+  `(created_at, id)` to the append-only read log. The log now sorts newest first by `created_at, id`, so that index
+  serves both its day range and its order. On MySQL 8 adding it is online, and `down()` drops it. The other date and
+  status filters use existing indexes: `safety_flags (status, created_at)` and `help_requests (status, created_at)`,
+  and both lists sort by `created_at`. `reports.status` and `requests (status, type, to_id)` narrow first. Users and
+  Counsellors sort by the primary key. Testimonials, suspensions, exceptions and how-tos are small.
+
 ## How to try it
 
 ### Test data
@@ -217,6 +315,39 @@ On an existing local database: `docker compose exec -u www-data php php artisan 
 A successful result: every list pages 20 at a time, filters and pages survive reload, Back and a copied link, and no
 list says "showing X of Y" any more.
 
+### SCRUM-555 steps
+
+Log in as the super admin **`mr_robertamoah`** (seeded by `AdminListPagingDemoSeeder`, see `documentation/seeded-data.md`,
+"SCRUM-555: the rest of the admin lists"). Each URL below has a second page:
+
+1. `http://localhost:8000/administrator/users`: pick Role **counsellor** → `?role=counsellor`. Then Age **under 18** →
+   `listpaging_demo_minor` among them. Reload: the same.
+2. `http://localhost:8000/administrator/counsellors`: Verification **not verified** → the 22 "ListPaging Unverified NN"
+   over two pages. Search `Renewal` → the 22 renewals.
+3. `http://localhost:8000/administrator/counsellor-verification`: opens on **Pending** (no `status` in the URL), with 22
+   requests over two pages. Pick **All** → `?status=all`. Set "Sent from" to a week back. Switch to the **Renewals** tab
+   → `?view=renewals` (keeps your requests filters in the URL) with 22 "ending soon". **ended or revoked** →
+   `renewals_state=ended`.
+4. `http://localhost:8000/administrator/therapies`: Status **ended** → 11 of the List Paging therapies among others.
+   Switching to **group** starts the list again without filters.
+5. `http://localhost:8000/administrator/reports?status=resolved`: 22 over two pages, newest first. "Reported from/to"
+   narrows them.
+6. `http://localhost:8000/administrator/suspensions`: State **lifted** → 22 over two pages. Scope **counsellor role**.
+7. `http://localhost:8000/administrator/safety-flags`: the live queue as before. Pick **Resolved** in "Show" → 22 over
+   two pages (`page=2`), then Urgency and "Raised from/to".
+8. `http://localhost:8000/administrator/help-requests`: under the live queue, **Earlier requests** has 22 over two pages
+   (`archive_page=2`). "How it ended" **expired** → 11.
+9. `http://localhost:8000/administrator/safeguarding-exceptions`: Show **ended** → 22 for ListPaging Minor, pager
+   "Safeguarding exception pages". "Paused now" pages on `paused_page`.
+10. `http://localhost:8000/administrator/content-accesses`: 22+ reads, 20 a page. "Show" **therapy page**, "Read
+    from/to" today.
+11. `http://localhost:8000/administrator/testimonials`: 22 over two pages. On the site **shown** → 7. Search `helped`.
+12. `http://localhost:8000/administrator/how-tos`, `/administrator/organizations`, `/administrator/organization-billing`,
+    `/administrator/requests`: 20 a page with the filter bar.
+13. `http://localhost:8000/administrator/recognition`: "What happened in <last month>" pages on `events_page`.
+14. Bad values (`?role=god&minor=maybe&from=yesterday`) show the whole list with no error. At 390 px wide the filter
+    controls stack full width and each row is a card.
+
 ## Tests
 
 - `tests/Feature/AdminListPagingTest.php` -- the helper (prefixes, options and their labels, echo, bad values
@@ -228,4 +359,23 @@ list says "showing X of Y" any more.
   now a paging test), `OrganizationPayoutTest`, `PlatformFeeWaiverAdminTest`, `AdminToDoCountsTest`,
   `SeederProductionGuardTest`.
 - `tests/js/adminListFilters.test.mjs` -- the query helpers, page resets, tab queries, and the in-flight merge (answered, failed,
-  cancelled by a newer change).
+  cancelled by a newer change). SCRUM-555: option defaults (`optionChoices`, `currentOption`, `optionValue`).
+- SCRUM-555: `tests/Feature/AdminListPagingPeopleTest.php` covers option defaults, Users (paging, every filter, the
+  involved-suspension rule, the removed route), Counsellors (every filter, the typeahead JSON kept), verification
+  requests and renewals (defaults, status "all", dates, `renewals_page`, only the shown tab computed, removed routes) and
+  Organisations. `AdminListPagingSafetyTest.php` covers closed safety alerts (paging, urgency, dates, the live queue and
+  its JSON unchanged, involved flags neither listed nor counted), the urgent help archive (paging, status, dates,
+  involvement), Reports (default, newest first when closed, dates), Suspensions (state, scope, dates, the involved
+  rule) and Safeguarding exceptions (state, `paused_page`). `AdminListPagingContentTest.php` covers Testimonials (the
+  public list unchanged), the Read log (standard shape, kind, dates, bad kind ignored), Recognition history, Therapies
+  status, Requests (dates, the viewer's types) and Organisation billing, plus the demo seeder (every list has a second
+  page, once). `AdminListPagingReviewTest.php` covers the review fixes: involvement in the Counsellors and Users
+  suspended filter and row, the Suspensions scope filter past 200, the Requests day range, the archive notes, the
+  throttles, the verification requests' query count, `AdminInvolvement` and the shared helpers.
+  `tests/js/curriedHandlers.test.mjs` guards against a curried helper being used as a template event handler. That
+  pattern silently dropped every typed search and name term in `AdminFilterBar` (fixed: `(term) => typed('search',
+  term)`). Updated: `AdminAreaTest`, `AdminConsistencyTest`, `AdminOrganizationPageTest`, `AdminRequestQueueTest`
+  (an unknown status is now ignored), `AdminSearchTest`, `AdminTherapiesPageTest`, `AdminToDoCountsTest`,
+  `AdminTwoFactorResetTest`, `AdminUserRowsTest`, `CounsellorRecognitionAdminPageTest`,
+  `CounsellorVerificationRenewalTest`, `GoogleFollowUpsTest`, `OpsArchitectureFollowupsTest`,
+  `SafeguardingExceptionFollowupsTest`, `TwoFactorAdminRequirementTest`.

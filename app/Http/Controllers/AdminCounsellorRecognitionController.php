@@ -17,6 +17,7 @@ use App\Models\PlatformFeeWaiver;
 use App\Services\CounsellorRecognitionService;
 use App\Services\PlatformFeeWaiverService;
 use App\Services\SettingsService;
+use App\Support\AdminListFilters;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Validation\ValidationException;
@@ -39,6 +40,8 @@ class AdminCounsellorRecognitionController extends Controller
         $dto = CounsellorRecognitionDTO::new()->fromArray(['user' => $user, 'month' => $month]);
         $service = CounsellorRecognitionService::new();
         $ownCounsellorId = $service->ownCounsellorId($dto);
+        // SCRUM-555: the month's history is paged (events_page, 20 a page).
+        $events = AdminListFilters::fromRequest($request, 'events');
 
         return Inertia::render('Admin/Recognition', [
             'month' => $month,
@@ -47,7 +50,7 @@ class AdminCounsellorRecognitionController extends Controller
                 ->map(fn (CarbonImmutable $value) => ['value' => $value->format('Y-m'), 'label' => $value->format('F Y')])
                 ->all(),
             'recognition' => $service->getSuggestions($dto),
-            'events' => $service->getEvents($dto),
+            'events' => fn () => $events->toProp($service->getEvents($dto, $events)),
             'caps' => SettingsService::new()->getRecognitionCaps(),
             // Each cap's name => the most it may be set to.
             'capsMax' => UpdateRecognitionCapsRequest::maxima(),

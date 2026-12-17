@@ -21,8 +21,10 @@ use App\Models\Counsellor;
 use App\Models\CounsellorRecognition;
 use App\Models\Request;
 use App\Notifications\CounsellorRecognisedNotification;
+use App\Support\AdminListFilters;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -71,16 +73,16 @@ class CounsellorRecognitionService extends Service
         return $result;
     }
 
-    public function getEvents(CounsellorRecognitionDTO $dto): array
+    // SCRUM-555: a page of them (AdminListFilters).
+    public function getEvents(CounsellorRecognitionDTO $dto, AdminListFilters $list): LengthAwarePaginator
     {
         $this->ensureCanView($dto);
 
-        $events = GetRecognitionEventsAction::new()->execute($this->month($dto));
+        $events = GetRecognitionEventsAction::new()->execute($this->month($dto), $list);
         $ownId = $this->ownCounsellorId($dto);
 
-        return $ownId === null ? $events : array_map(
+        return $ownId === null ? $events : $events->through(
             fn (array $event) => $event['counsellorId'] === $ownId ? [...$event, 'actorName' => null] : $event,
-            $events,
         );
     }
 

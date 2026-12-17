@@ -160,7 +160,7 @@ test('every admin route -- pages, writes and the /api/administrator JSON routes 
 test('a non-admin gets a JSON 403 from an admin JSON route, and is sent home from an admin form post', function () {
     $user = User::factory()->adult()->create();
 
-    $this->actingAs($user)->getJson(route('admin.users'))
+    $this->actingAs($user)->getJson(route('admin.counsellors'))
         ->assertForbidden()
         ->assertJsonPath('message', EnsureUserIsAdmin::MESSAGE);
     $this->actingAs($user)->postJson(route('admin.how-tos.create'), ['name' => 'x'])->assertForbidden();
@@ -170,16 +170,17 @@ test('a non-admin gets a JSON 403 from an admin JSON route, and is sent home fro
         ->assertSessionHas('message', EnsureUserIsAdmin::MESSAGE);
 
     // An admin gets through to the controller.
-    $this->actingAs(aarAdmin())->getJson(route('admin.users'))->assertOk();
+    $this->actingAs(aarAdmin())->getJson(route('admin.counsellors'))->assertOk();
 });
 
 test('the counsellor verification page falls back to pending for an unknown status', function () {
     $admin = aarAdmin();
 
+    // SCRUM-555: the list's default (pending) is in force, and not echoed as a filter.
     $this->actingAs($admin)->get(route('administrator.counsellor_verification', ['status' => 'nonsense']))
-        ->assertInertia(fn ($page) => $page->where('status', 'PENDING'));
+        ->assertInertia(fn ($page) => $page->missing('requests.filters.status')->where('requests.defaults.status', 'PENDING'));
     $this->actingAs($admin)->get(route('administrator.counsellor_verification', ['status' => 'all']))
-        ->assertInertia(fn ($page) => $page->where('status', 'all'));
+        ->assertInertia(fn ($page) => $page->where('requests.filters.status', 'all'));
     $this->actingAs($admin)->get(route('administrator.counsellors', ['search' => 'Ama']))
-        ->assertInertia(fn ($page) => $page->where('search', 'Ama'));
+        ->assertInertia(fn ($page) => $page->where('counsellors.filters.search', 'Ama'));
 });

@@ -19172,3 +19172,103 @@ no silent caps). Calls made while building it:
     tab's props plus `tab`/`tabs`. Unknown tabs, and the organisation tabs while the revenue share is off, fall back to
     the default. `AdminTabs.vue` (RequestModal's accessible tablist, horizontally scrolling on phones) and
     `useAdminTabs()` are shared for SCRUM-555.
+
+## SCRUM-555 -- admin lists 2/2: every other admin list on the shared paging and filters (2026-12-17)
+
+The standard is SCRUM-554's (the user's decision). These were the judgment calls made while applying it everywhere:
+
+- **Option defaults in `AdminListFilters`** (`defaults: ['status' => 'PENDING']`). Three queues open on their pending
+  or active rows: Requests to resolve, verification requests and Reports. With no default, the bar's "All" would have
+  meant "pending". With a default, the value is in force when the URL has none, it isn't echoed (nothing to clear), and
+  it travels in `toProp()['defaults']`. The bar then shows it chosen and offers no separate "All". A list's own `all`
+  choice means everything. Verification renewals use the same mechanism (`due` by default).
+- **Bad values are ignored, not refused, on the pages that used to validate**. Requests to resolve's `status` and the read
+  log's `resource` were `Rule::in` errors (a 302 back). They now follow the standard (ignored, not echoed). The read
+  log's `admin`, `subject` and `subject_id` are row links, not filter-bar filters, so they keep their validation.
+  `AdminRequestQueueTest` was changed to match.
+- **Removed JSON routes**: `admin.users`, `admin.verification.requests` and `admin.counsellors.verification.renewals`. I
+  checked routes, JS, PHP and tests: only their pages used them, and the affected tests now read the pages. Dead code
+  went with them (`RequestService::getVerificationRequestsForCounsellors`, `GetVerificationRequestsDTO`, two controller
+  methods). **Kept**: `admin.counsellors`, because the Payouts typeahead uses it. Also kept, still capped: the GET JSON
+  of one counsellor's fee waivers (`PlatformFeeWaiverService::LIST_LIMIT` 50) and of platform waiver events
+  (`EVENTS_LIMIT` 100). No page calls them, they are not admin lists, and Platform settings is out of scope.
+- **Order**: Users and Counsellors are newest first by id (the primary key) rather than `created_at desc, id desc`. It's
+  the same order for rows created by the app, and the index serves it (`users.created_at` has none). Closed safety
+  alerts and the urgent help archive sort by `created_at` (their `(status, created_at)` indexes). Reports in a closed
+  status are newest first; the active queue keeps open-first, oldest first.
+- **Users and Counsellors**: only the filters the ticket names (role, verified email, suspended, minor; verification,
+  suspended, organisation), with no date range. "Role" matches what the row shows: an administrator first, then a
+  counsellor, then a user. "Under 18" and "18 or over" both need a date of birth, using `User::isAdult()`'s no-overflow
+  rule.
+- **Involvement never leaks through a new filter** (security):
+  - *Suspended (Users, Counsellors).* Anyone whose suspension in force involves the viewer is left out of both
+    "suspended" and "not suspended", because their row already hides it.
+  - *Suspensions.* Scope and "appeal waiting" (hidden on an involved row) go through `AdminSearch::withoutInvolved()`
+    like the search: the newest 200, then the existing "more than 200" note. State "in force" and "lifted" are shown on
+    involved rows, so they need nothing.
+  - *Closed safety alerts.* The viewer's possible flags are found with a SQL superset of `SafetyFlag::involvesAdmin()`,
+    checked exactly, and excluded **before paging**, so pages are full and the total says nothing. Each page's rows are
+    checked again.
+  - *Urgent help archive.* Excluded in SQL by who asked (the viewer or a ward) and its counsellors. "On call while
+    waiting" can't apply to an ended request. Each row is checked again.
+- **Safety alerts**: only Withdrawn and Resolved are paged (`closedFlags`). The live queue, its `flags` prop, its LIMIT
+  and its polling are unchanged. `admin.safety_flags.list` now treats a closed status as the default view, since the
+  page reloads the closed page itself on a ping.
+- **Urgent help archive** = the live queue's exact complement among ended requests: not waiting or connected, and ended
+  more than a day ago (or with no end recorded). Its date filter is the day **asked** (`created_at`, on the
+  `(status, created_at)` index), not the day ended. It offers no "Invite"; that stays on the live queue's last day.
+- **Counsellor verification in tabs** (`view`: requests, default / renewals, using `AdminTabs` + `useAdminTabs(param:
+  'view')`). Only the shown tab's list is computed. The renewals list moved from `filter=ended` to
+  `renewals_state=ended`; notification links use `view=renewals`, which still works.
+- **Safeguarding exceptions**: "Paused now" moved from `pausedPage` to `paused_page` (snake case, like every other list).
+  The active/ended filter follows `SafeguardingException::status()`; an involved row shows its status, so the filter
+  needs no exclusion.
+- **Therapies**: `type` (individual or group) stays the page's own parameter, outside the filter bar. Switching it
+  clears the list's status and search.
+- **Read log**: the kind labels moved to the server (`resourceLabel` on each row, labels in the filter's options).
+- **Demo data**: the SCRUM-555 rows have their own guard (`listpaging_demo_minor`), so they also seed onto a database
+  that already ran the part-1 seeder. They raise the overview's verification and renewal counts. The renewals can get
+  reminder emails, and Mailpit catches those. Documented in seeded-data.md.
+- **No index migration**: see "Indexes" in `documentation/features/admin-list-paging-and-filters.md`. The read log's
+  date-only filter is the one to watch.
+- **Not browser-verified in this pass**: Playwright MCP wasn't available to the implementing agent. The build and every
+  Pest and node test pass; browser QA (including 390 px) is still to do.
+- **Review round, applied** (security and code reviews):
+  - *An involved administrator sees "not suspended"* (the product call). A suspension the viewer is involved in
+    doesn't count for them. Someone suspended only by such suspensions reads as not suspended (`accountSuspended`
+    false) and is listed under "not suspended" on Users and Counsellors. Before, the row said null, so the missing
+    "active" pill gave it away, and the filter dropped them from both answers (an oracle). They can't act on that
+    suspension anyway. Other administrators see it as it is.
+  - *Involvement is excluded in SQL before paging* through `App\Support\AdminInvolvement`: a superset in SQL
+    (people, counsellor profiles, therapies, groups, reports, suspensions), checked exactly with the models' own
+    rules, once a request. It's used by the suspended filters, the Suspensions scope and appeal filters (no more 200
+    cap there; the free-text search keeps `withoutInvolved()`), and closed safety alerts. The superset keeps every
+    report on a reportable type it has no rule for, so the exact check decides.
+  - *The Requests day range* leaves out safeguarding requests the viewer is involved in, which show no date.
+  - *The help archive* drops the person's note and the closing note (data minimisation). The live queue keeps them.
+  - *Throttles*: `throttle:60,1,<route>` on every paged admin list page (Payouts and Refund requests too).
+    `Report::involves()` now passes the admin's ward ids to the help rule instead of a query per report.
+    `GetSafetyFlagsAction::closed()` refuses a non-admin itself.
+  - *Read log index*: `(created_at, id)`, migration dated 2027-01-01, online on MySQL 8 and reversible. The list sorts
+    by `created_at, id` (the same order as by id on an append-only table).
+  - *Shared helpers*: `AdminListFilters::ALL` with `narrows()`, and `AdminListFilters::enumOptions()` in place of the
+    hand-written maps for request statuses, therapy statuses, urgency and scope. The read log's kinds aren't an enum
+    and keep their map. The help archive's "how it ended" wording differs from the enum's, so it stays hand-written.
+  - *Smaller*: the Safeguarding exceptions props are closures, so a partial reload computes one list. Safety alerts
+    follow Back/Forward and clear urgency and dates on a new status. The verification requests load a page's
+    counsellors and licences at once. The dead `GetModelsForAdminDTO` fields (`name`, `username`, `age`) are gone, and
+    `getUsersForAdmin` refuses a non-admin like the new actions do.
+  - *Security re-check*: the involvement superset also keeps sessions the viewer (or a ward, or their counsellor
+    profile) added. `Report::involves()` falls back to a session's addedby once its therapy is soft-deleted, and the
+    superset missed that case. A regression test covers a reassigned-then-deleted therapy. The memo is request-only and
+    skipped in the console, because a long-lived worker has no request boundary.
+  - *Throttle levels* (devops review): 120 a minute for pages that reload several lists or reload on websocket events
+    through the same route (Payouts, Refund requests, Counsellor verification, Recognition, Urgent help, Safeguarding
+    exceptions, Safety alerts), and 60 for the rest.
+  - *Accepted (devops)*: a 429 on an admin page shows Inertia's default error page. That's unlikely at these limits
+    and accepted. During a deploy, an admin tab still open on the old JS may get a 404 from a removed JSON list route
+    (`admin.users`, `admin.verification.requests`, `admin.counsellors.verification.renewals`) until it is reloaded.
+    That's also accepted.
+  - *The search box bug* (fixed by the coordinator): `@search="typed('search')"` called a curried helper and dropped
+    the term, so no admin filter-bar search ever reached the URL. That came from SCRUM-554's bar. A node test now
+    fails on that pattern in any .vue file.

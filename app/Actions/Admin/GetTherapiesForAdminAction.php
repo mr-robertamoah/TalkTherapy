@@ -8,12 +8,14 @@ use App\Models\Counsellor;
 use App\Models\GroupTherapy;
 use App\Models\Therapy;
 use App\Models\User;
+use App\Support\AdminListFilters;
 use App\Support\AdminSearch;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 // SCRUM-491 (the user's decision 2026-12-04): the administrator's therapies list, so a therapy can be deleted from the
-// admin area. One kind at a time (individual or group), newest first, 15 a page. Only what the People pages already
+// admin area. One kind at a time (individual or group), newest first, 20 a page (SCRUM-555: AdminListFilters, with a
+// status filter). Only what the People pages already
 // show of a person -- their username -- and never anything said in the therapy. Masked the way the therapy's own page
 // masks it (security review):
 // - a private therapy's name isn't shown (a neutral "Private therapy #id" instead) and name search only finds public
@@ -24,17 +26,21 @@ use Illuminate\Database\Eloquent\Builder;
 // Quick help chats aren't listed (they are only ever handled as help chats, and can't be deleted as therapies).
 class GetTherapiesForAdminAction extends Action
 {
-    public const PER_PAGE = 15;
-
     public const INDIVIDUAL = 'individual';
 
     public const GROUP = 'group';
 
-    public function execute(User $viewer, string $type, ?string $search): LengthAwarePaginator
+    // SCRUM-555: each status => its label (the same for both kinds).
+    public static function statuses(): array
     {
-        $query = $type === self::GROUP ? $this->groups($search) : $this->individuals($search);
+        return AdminListFilters::enumOptions(TherapyStatusEnum::cases(), fn (TherapyStatusEnum $status) => self::statusLabel($status->value));
+    }
 
-        return $query->latest('id')->paginate(self::PER_PAGE)->withQueryString()
+    public function execute(User $viewer, string $type, AdminListFilters $list): LengthAwarePaginator
+    {
+        $query = $type === self::GROUP ? $this->groups($list->search) : $this->individuals($list->search);
+
+        return $list->paginate($query->when($list->status, fn ($query, $status) => $query->where('status', $status))->latest('id'))
             ->through(fn (Therapy|GroupTherapy $therapy) => $this->row($therapy, $viewer));
     }
 
@@ -85,7 +91,7 @@ class GetTherapiesForAdminAction extends Action
             'name' => $therapy->public ? $therapy->name : null,
             'nameHidden' => ! $therapy->public,
             'status' => $therapy->status,
-            'statusLabel' => $this->statusLabel($therapy->status),
+            'statusLabel' => self::statusLabel($therapy->status),
             'createdAt' => $therapy->created_at?->toIso8601String(),
             // Individual: the client (hidden when anonymous) and the counsellor. Group: whoever created it (hidden when
             // the group page hides them).
@@ -101,7 +107,7 @@ class GetTherapiesForAdminAction extends Action
         ];
     }
 
-    private function statusLabel(?string $status): string
+    private static function statusLabel(?string $status): string
     {
         return match (TherapyStatusEnum::tryFrom((string) $status)) {
             TherapyStatusEnum::pending => __('therapy.admin.statuses.pending'),

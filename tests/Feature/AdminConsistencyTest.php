@@ -7,7 +7,9 @@ use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Models\Administrator;
 use App\Models\HowTo;
 use App\Models\User;
+use App\Support\AdminListFilters;
 use App\Support\AdminNavigation;
+use Illuminate\Http\Request;
 
 // SCRUM-527: admin consistency -- one <h1> on every admin page, the platform settings page (fee and minimum payouts,
 // moved off Payouts), and the How-tos list server-paged and searched like the others.
@@ -73,15 +75,15 @@ test('the settings are no longer on the Payouts page, and the sidebar has Platfo
 
 test('the How-tos page lists how-tos a page at a time, searched by name or page', function () {
     $admin = acsAdmin();
-    HowTo::factory()->count(16)->create(['page' => 'Home', 'user_id' => $admin->id]);
+    HowTo::factory()->count(AdminListFilters::PER_PAGE + 1)->create(['page' => 'Home', 'user_id' => $admin->id]);
     HowTo::factory()->create(['name' => 'Booking a session', 'page' => 'Therapy', 'user_id' => $admin->id]);
 
     $this->actingAs($admin)->get(route('administrator.how_tos'))->assertOk()->assertInertia(fn ($page) => $page
         ->component('Admin/Content/HowTos')
-        ->has('howTos.data', GetHowTosForAdminAction::PER_PAGE)
+        ->has('howTos.data', AdminListFilters::PER_PAGE)
         ->where('howTos.meta.last_page', 2)
         ->where('howTos.data.0.name', 'Booking a session')
-        ->where('search', ''));
+        ->where('howTos.filters', []));
 
     $this->get(route('administrator.how_tos', ['page' => 2]))->assertInertia(fn ($page) => $page->has('howTos.data', 2));
 
@@ -89,7 +91,7 @@ test('the How-tos page lists how-tos a page at a time, searched by name or page'
         $this->get(route('administrator.how_tos', ['search' => $term]))->assertInertia(fn ($page) => $page
             ->has('howTos.data', 1)
             ->where('howTos.data.0.name', 'Booking a session')
-            ->where('search', $term));
+            ->where('howTos.filters.search', $term));
     }
 });
 
@@ -100,6 +102,6 @@ test('the How-tos page and its list refuse anyone who isn\'t an administrator', 
         ->assertRedirect(route('home'))->assertSessionHas('message', EnsureUserIsAdmin::MESSAGE);
 
     foreach ([null, User::factory()->adult()->create()] as $viewer) {
-        expect(fn () => GetHowTosForAdminAction::new()->execute($viewer, null))->toThrow(HowToException::class);
+        expect(fn () => GetHowTosForAdminAction::new()->execute($viewer, AdminListFilters::fromRequest(Request::create('/'))))->toThrow(HowToException::class);
     }
 });

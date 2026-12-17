@@ -3,51 +3,18 @@
 namespace App\Http\Controllers;
 
 use App\Actions\CounsellorVerification\RevokeCounsellorVerificationAction;
-use App\Enums\RequestTypeEnum;
-use App\Http\Resources\AdminCounsellorVerificationRenewalResource;
 use App\Http\Resources\CounsellorVerificationEventResource;
 use App\Models\Counsellor;
-use App\Support\AdminSearch;
 use App\Support\CounsellorVerification;
 use Illuminate\Http\Request;
 use Throwable;
 
-// SCRUM-31: the admin side of counsellor verification renewals -- who is due, ended or revoked, each
-// counsellor's history, and revoking. Behind the `admin` middleware (routes/api.php); revoking checks
-// again (EnsureCanRevokeCounsellorVerificationAction).
+// SCRUM-31: the admin side of counsellor verification renewals -- each counsellor's history, and revoking. Who is
+// due, ended or revoked is listed on the page itself (SCRUM-555: GetVerificationRenewalsForAdminAction). Behind the
+// `admin` middleware (routes/api.php); revoking checks again (EnsureCanRevokeCounsellorVerificationAction).
 class AdminCounsellorVerificationController extends Controller
 {
     private const PER_PAGE = 20;
-
-    public const FILTERS = ['due', 'ended'];
-
-    // ?filter=due (the default): ending within the renewal window, soonest first -- asked to
-    // re-verify or not (the overview's count is the ones not asked yet). ?filter=ended: ended or
-    // revoked, most recent first.
-    public function renewals(Request $request)
-    {
-        $ended = $request->query('filter') === 'ended';
-        $search = AdminSearch::term($request);
-
-        $counsellors = Counsellor::query()
-            ->when(
-                $ended,
-                fn ($query) => $query->whereVerificationNotCurrent()->orderByDesc('verification_revoked_at')->orderByDesc('verification_expires_at'),
-                fn ($query) => $query->whereVerificationEndingWithin(CounsellorVerification::renewalWindowDays())->orderBy('verification_expires_at'),
-            )
-            // SCRUM-390
-            ->when($search, fn ($query, $term) => $query->where(fn ($query) => $query
-                ->whereContains('counsellors.name', $term)
-                ->orWhereHas('user', fn ($query) => AdminSearch::person($query, $term))))
-            ->withExists(['sentRequests as pending_verification_request_exists' => fn ($query) => $query
-                ->where('type', RequestTypeEnum::counsellor->value)->wherePending()])
-            ->with(['user', 'avatarFile'])
-            ->orderBy('id')
-            ->paginate(self::PER_PAGE)
-            ->withQueryString();
-
-        return AdminCounsellorVerificationRenewalResource::collection($counsellors);
-    }
 
     public function events(Request $request, int $counsellorId)
     {

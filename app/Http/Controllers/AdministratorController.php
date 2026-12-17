@@ -3,26 +3,32 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Admin\GetAdminToDoCountsAction;
+use App\Actions\Admin\GetCounsellorsForAdminAction;
 use App\Actions\Admin\GetHowTosForAdminAction;
 use App\Actions\Admin\GetPlatformStatsAction;
+use App\Actions\Admin\GetTestimonialsForAdminAction;
 use App\Actions\Admin\GetTherapiesForAdminAction;
+use App\Actions\Admin\GetVerificationRenewalsForAdminAction;
+use App\Actions\Admin\GetVerificationRequestsForAdminAction;
 use App\DTOs\DeleteCounsellorDTO;
 use App\DTOs\GetCounsellorStatsForAdminDTO;
 use App\DTOs\GetModelsForAdminDTO;
-use App\DTOs\GetVerificationRequestsDTO;
 use App\DTOs\UpdateUserDTO;
 use App\Enums\RequestStatusEnum;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Requests\AdminUpdateUserRequest;
 use App\Http\Resources\AdminCounsellorResource;
+use App\Http\Resources\AdminCounsellorVerificationRenewalResource;
+use App\Http\Resources\AdminCounsellorVerificationRequestResource;
 use App\Http\Resources\AdministratorResource;
 use App\Http\Resources\AdminUserResource;
 use App\Http\Resources\HowToResource;
+use App\Http\Resources\TestimonialResource;
 use App\Models\Counsellor;
 use App\Models\User;
 use App\Services\CounsellorService;
-use App\Services\RequestService;
 use App\Services\UserService;
+use App\Support\AdminListFilters;
 use App\Support\AdminSearch;
 use App\Support\CounsellorVerification;
 use Illuminate\Http\JsonResponse;
@@ -52,15 +58,23 @@ class AdministratorController extends Controller
         ]);
     }
 
-    // SCRUM-387: the old /administrator tabs, each a page now. Each hosts the component the tab did,
-    // which keeps fetching its own list (routes/api.php); what the page itself filters by is in the
-    // query string.
+    // SCRUM-387: the old /administrator tabs, each a page now. SCRUM-555: each list is paged and filtered on the page
+    // itself (AdminListFilters: 20 a page, the page and filters in the URL), no longer over a JSON API.
     public function users(Request $request)
     {
-        return $this->refuseNonAdmin($request) ?? Inertia::render('Admin/People/Users', ['search' => AdminSearch::term($request) ?? '']);
+        if ($redirect = $this->refuseNonAdmin($request)) {
+            return $redirect;
+        }
+
+        $list = AdminListFilters::fromRequest($request, options: UserService::ADMIN_LIST_OPTIONS, search: true);
+
+        return Inertia::render('Admin/People/Users', [
+            'users' => fn () => $list->toProp(AdminUserResource::collection(UserService::new()->getUsersForAdmin($request->user(), $list))),
+        ]);
     }
 
     // SCRUM-491: every therapy, to delete one from the admin area (GetTherapiesForAdminAction). ?type=group for groups.
+    // SCRUM-555: 20 a page, filtered by status; `type` is the page's own (it isn't one of the list's filters).
     public function therapies(Request $request)
     {
         if ($redirect = $this->refuseNonAdmin($request)) {
@@ -68,60 +82,83 @@ class AdministratorController extends Controller
         }
 
         $type = $request->query('type') === GetTherapiesForAdminAction::GROUP ? GetTherapiesForAdminAction::GROUP : GetTherapiesForAdminAction::INDIVIDUAL;
-        $search = AdminSearch::term($request);
+        $list = AdminListFilters::fromRequest($request, statuses: GetTherapiesForAdminAction::statuses(), search: true);
 
         return Inertia::render('Admin/Therapies', [
-            'therapies' => GetTherapiesForAdminAction::new()->execute($request->user(), $type, $search),
+            'therapies' => fn () => $list->toProp(GetTherapiesForAdminAction::new()->execute($request->user(), $type, $list)),
             'type' => $type,
-            'search' => $search ?? '',
         ]);
     }
 
     public function counsellors(Request $request)
     {
-        return $this->refuseNonAdmin($request) ?? Inertia::render('Admin/People/Counsellors', [
-            'search' => AdminSearch::term($request) ?? '',
+        if ($redirect = $this->refuseNonAdmin($request)) {
+            return $redirect;
+        }
+
+        $list = AdminListFilters::fromRequest($request, options: GetCounsellorsForAdminAction::OPTIONS, search: true);
+
+        return Inertia::render('Admin/People/Counsellors', [
+            'counsellors' => fn () => $list->toProp(AdminCounsellorResource::collection(GetCounsellorsForAdminAction::new()->execute($request->user(), $list))),
         ]);
     }
 
+    // SCRUM-387: counsellors' verification requests (`view` requests, the default) or, SCRUM-31, their renewals
+    // (`view` renewals). SCRUM-555: each a list of 20 on the page -- the requests (no prefix: page, status -- pending
+    // unless another or "all" is asked for -- and from/to, the day sent) and the renewals (renewals_page,
+    // renewals_state: due, the default, or ended). The page's search applies to whichever is shown; only that one is
+    // computed.
     public function counsellorVerification(Request $request)
     {
         if ($redirect = $this->refuseNonAdmin($request)) {
             return $redirect;
         }
 
-        $status = (string) $request->query('status', RequestStatusEnum::pending->value);
+        $view = $request->query('view') === 'renewals' ? 'renewals' : 'requests';
+        $search = AdminSearch::term($request);
+        $requests = AdminListFilters::fromRequest($request, statuses: RequestStatusEnum::adminFilterChoices(), defaults: ['status' => RequestStatusEnum::pending->value]);
+        $renewals = AdminListFilters::fromRequest($request, 'renewals', options: ['state' => GetVerificationRenewalsForAdminAction::STATES], defaults: ['state' => GetVerificationRenewalsForAdminAction::DUE]);
 
         return Inertia::render('Admin/People/CounsellorVerification', [
-            // 'all', or one of the statuses; anything else lists the pending ones.
-            'status' => $status === 'all' || RequestStatusEnum::tryFrom($status) ? $status : RequestStatusEnum::pending->value,
-            'statuses' => RequestStatusEnum::values(),
-            // SCRUM-31: the renewals list (due, ended, revoked) instead of the requests.
-            'view' => $request->query('view') === 'renewals' ? 'renewals' : 'requests',
+            'view' => $view,
+            'requests' => fn () => $view === 'requests' ? $requests->toProp(AdminCounsellorVerificationRequestResource::collection(
+                GetVerificationRequestsForAdminAction::new()->execute($request->user(), $requests, $search)
+            )) : null,
+            'renewals' => fn () => $view === 'renewals' ? $renewals->toProp(AdminCounsellorVerificationRenewalResource::collection(
+                GetVerificationRenewalsForAdminAction::new()->execute($request->user(), $renewals, $search)
+            )) : null,
             'renewalWindowDays' => CounsellorVerification::renewalWindowDays(),
-            'renewalFilter' => $request->query('filter') === 'ended' ? 'ended' : 'due',
             // SCRUM-390
-            'search' => AdminSearch::term($request) ?? '',
+            'search' => $search ?? '',
         ]);
     }
 
+    // SCRUM-555: paged, searched and filtered here (GetTestimonialsForAdminAction), no longer over the public list.
     public function testimonials(Request $request)
     {
-        return $this->refuseNonAdmin($request) ?? Inertia::render('Admin/Content/Testimonials');
+        if ($redirect = $this->refuseNonAdmin($request)) {
+            return $redirect;
+        }
+
+        $list = AdminListFilters::fromRequest($request, statuses: GetTestimonialsForAdminAction::STATUSES, search: true);
+
+        return Inertia::render('Admin/Content/Testimonials', [
+            'testimonials' => fn () => $list->toProp(TestimonialResource::collection(GetTestimonialsForAdminAction::new()->execute($request->user(), $list))),
+        ]);
     }
 
-    // SCRUM-527: server-paged and searched, like the other admin lists (GetHowTosForAdminAction).
+    // SCRUM-527: server-paged and searched, like the other admin lists (GetHowTosForAdminAction). SCRUM-555: 20 a page,
+    // the shared filter bar.
     public function howTos(Request $request)
     {
         if ($redirect = $this->refuseNonAdmin($request)) {
             return $redirect;
         }
 
-        $search = AdminSearch::term($request);
+        $list = AdminListFilters::fromRequest($request, search: true);
 
         return Inertia::render('Admin/Content/HowTos', [
-            'howTos' => HowToResource::collection(GetHowTosForAdminAction::new()->execute($request->user(), $search))->response()->getData(true),
-            'search' => $search ?? '',
+            'howTos' => fn () => $list->toProp(HowToResource::collection(GetHowTosForAdminAction::new()->execute($request->user(), $list))),
         ]);
     }
 
@@ -143,25 +180,13 @@ class AdministratorController extends Controller
         return null;
     }
 
+    // The "Trigger a payout" typeahead on the payouts page (admin.counsellors). The counsellors list itself is paged on
+    // its page (counsellors(), SCRUM-555).
     public function getCounsellors(Request $request)
     {
         $search = AdminSearch::term($request);
 
         return CounsellorService::new()->geCounsellorsForAdmin(
-            GetModelsForAdminDTO::new()->fromArray([
-                'user' => $request->user(),
-                'filterType' => $request->filterType,
-                'filterValue' => $request->filterValue,
-                'search' => $search,
-            ])
-        );
-    }
-
-    public function getUsers(Request $request)
-    {
-        $search = AdminSearch::term($request);
-
-        return UserService::new()->getUsersForAdmin(
             GetModelsForAdminDTO::new()->fromArray([
                 'user' => $request->user(),
                 'filterType' => $request->filterType,
@@ -251,18 +276,6 @@ class AdministratorController extends Controller
                 'user' => $request->user(),
                 'counsellor' => Counsellor::find($request->route('counsellorId')),
             ])
-        );
-    }
-
-    public function getVerificationRequests(Request $request)
-    {
-        return RequestService::new()->getVerificationRequestsForCounsellors(
-            GetVerificationRequestsDTO::new()->fromArray([
-                'user' => $request->user(),
-                'filterType' => $request->filterType,
-                'filterValue' => $request->filterValue,
-            ]),
-            AdminSearch::term($request),
         );
     }
 }

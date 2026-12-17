@@ -10,19 +10,36 @@ use App\Models\Guardianship;
 use App\Models\HelpRequest;
 use App\Models\Suspension;
 use App\Models\User;
+use App\Support\AdminListFilters;
 use App\Support\AdminSearch;
 use App\Support\Countries;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Arr;
 
 // SCRUM-33 (TT-4.4b): the administrators' urgent help queue -- every request waiting or in a chat, then
 // the last day's closed ones. Each row: the short summary a counsellor sees (never who asked -- that's
 // revealed one at a time and logged), plus a suspended account, how long it's waited, the alerts, who
 // was rung directly, the counsellor in it. A row the viewer is involved in isn't shown.
 // Searched by the counsellor's name (never the person's).
+//
+// SCRUM-555: and the archive (archive()) -- every ended request the queue no longer shows (ended more than a day ago),
+// newest first, 20 a page, filtered by how it ended and the day it was asked (AdminListFilters).
 class GetHelpQueueAction extends Action
 {
+    // How an archived request ended, for the archive's filter.
+    public static function archiveStatuses(): array
+    {
+        return [
+            HelpRequestStatusEnum::ended->value => 'ended',
+            HelpRequestStatusEnum::expired->value => 'expired',
+            HelpRequestStatusEnum::cancelled->value => 'cancelled',
+            HelpRequestStatusEnum::closed->value => 'closed by an administrator',
+        ];
+    }
+
     public function execute(User $admin, ?string $search = null): array
     {
-        $wardIds = Guardianship::query()->where('guardian_id', $admin->id)->pluck('ward_id')->map(fn ($id) => (int) $id)->all();
+        $wardIds = $this->wardIds($admin);
 
         $query = HelpRequest::query()
             ->where(fn ($query) => $query
@@ -59,7 +76,49 @@ class GetHelpQueueAction extends Action
         ];
     }
 
-    private function row(HelpRequest $request, array $suspendedCounsellorUserIds): array
+    // SCRUM-555: the requests the queue above no longer lists -- not waiting or connected, and ended more than a day ago
+    // (or with no end recorded) -- newest first. A request the viewer is involved in is left out in SQL, before paging,
+    // so it is neither shown nor counted: an ended request involves them only through who asked (them or a ward) or
+    // its counsellors (HelpRequest::involvesAdmin(); "on call while it waits" can't apply any more). Each row on the
+    // page is checked once more. Searched by the counsellor's name, as the queue is.
+    public function archive(User $admin, AdminListFilters $list, ?string $search = null): LengthAwarePaginator
+    {
+        $wardIds = $this->wardIds($admin);
+        $people = [...$wardIds, (int) $admin->id];
+        $counsellorIds = Counsellor::withTrashed()->where('user_id', $admin->id)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $notTheirs = fn (string $column) => fn ($query) => $query->whereNull($column)->orWhereNotIn($column, $counsellorIds);
+
+        $query = HelpRequest::query()
+            ->whereIn('status', array_keys(self::archiveStatuses()))
+            ->where(fn ($query) => $query->whereNull('ended_at')->orWhere('ended_at', '<', now()->subDay()))
+            ->whereNotIn('user_id', $people)
+            ->where($notTheirs('counsellor_id'))
+            ->where($notTheirs('pulled_counsellor_id'))
+            ->when($list->status, fn ($query, $status) => $query->where('status', $status))
+            ->when($search, fn ($query, $term) => $query->whereHas('counsellor', fn ($query) => $query->whereName($term)))
+            ->with(['user', 'counsellor.user', 'pulledCounsellor.user'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+
+        $page = $list->paginate($list->whereDateBetween($query, 'created_at'));
+        // "Invite" is offered only on the live queue's ended chats (TT-4.4c), so no suspension lookup here.
+        $page->setCollection($page->getCollection()
+            ->reject(fn (HelpRequest $request) => $request->involvesAdmin($admin, $wardIds))
+            // Data minimisation (review): the person's note and the closing note stay on the live queue's last day.
+            ->map(fn (HelpRequest $request) => Arr::except($this->row($request, null), ['note', 'closedNote']))
+            ->values());
+
+        return $page;
+    }
+
+    /** @return array<int, int> */
+    private function wardIds(User $admin): array
+    {
+        return Guardianship::query()->where('guardian_id', $admin->id)->pluck('ward_id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    // $suspendedCounsellorUserIds: null for the archive, which offers no "Invite" (nor asks what it needs).
+    private function row(HelpRequest $request, ?array $suspendedCounsellorUserIds): array
     {
         $person = $request->user;
 
@@ -85,7 +144,7 @@ class GetHelpQueueAction extends Action
             'closedNote' => $request->closed_note,
             // TT-4.4c: invited to a regular therapy with the counsellor -- or, for an ended chat, could be.
             'invitedAt' => $request->invited_at?->toIso8601String(),
-            'canInvite' => $request->canInviteToTherapy($suspendedCounsellorUserIds),
+            'canInvite' => $suspendedCounsellorUserIds !== null && $request->canInviteToTherapy($suspendedCounsellorUserIds),
         ];
     }
 }

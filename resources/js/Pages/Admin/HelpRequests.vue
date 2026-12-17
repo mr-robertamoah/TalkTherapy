@@ -3,6 +3,9 @@
 // last day's closed ones, kept live. Administrators coordinate: ring the counsellors on call again, ring
 // one counsellor directly (who still accepts), or close a request. They never chat, and never read a
 // chat from here. Who asked is shown only on request, and every look is recorded.
+// SCRUM-555: and, under the live queue (unchanged), the archive of older ended requests -- 20 a page, newest first,
+// filtered by how it ended and the day asked (archive_page, archive_status, archive_from, archive_to). The search
+// applies to both.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import axios from 'axios'
 import { Head } from '@inertiajs/vue3'
@@ -18,7 +21,12 @@ import SecondaryButton from '@/Components/SecondaryButton.vue'
 import DangerButton from '@/Components/DangerButton.vue'
 import TextInput from '@/Components/TextInput.vue'
 import { acquireChannel } from '@/Composables/sharedChannel'
-import { searchPage } from '@/Composables/useAdminSearch'
+import Pagination from '@/Components/Pagination.vue'
+import AdminFilterBar from '@/Components/Admin/AdminFilterBar.vue'
+import useAdminListFilters from '@/Composables/useAdminListFilters'
+import { hasListFilters } from '@/Support/adminListFilters'
+// SCRUM-554: dates in UTC, the days the date filters use.
+import { formatUtc } from '@/Support/commissionFree.js'
 import useAlert from '@/Composables/useAlert'
 
 // Shared Inertia props aren't page attributes, and the page has several root nodes (QA).
@@ -30,7 +38,17 @@ const props = defineProps({
     search: { type: String, default: '' },
     searchTooMany: { type: Boolean, default: false },
     expireAfterMinutes: { type: Number, default: 10 },
+    // SCRUM-555: a page of the archive (AdminListFilters::toProp()).
+    archive: { type: Object, required: true },
 })
+
+// The search: both the queue and the archive, the archive back to its first page.
+const pageSearch = useAdminListFilters('', { only: ['requests', 'onCall', 'searchTooMany', 'archive', 'search'] })
+const archivePager = useAdminListFilters('archive', { only: ['archive'] })
+
+function searchFor(term) {
+    pageSearch.apply({ search: term }, { replace: true, resetPages: ['archive'] })
+}
 
 const { alertData, clearAlertData, setAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
 
@@ -218,7 +236,7 @@ onBeforeUnmount(() => {
             </p>
         </div>
 
-        <AdminSearchBox :model-value="search" label="Search by the counsellor's name" :too-many="searchTooMany" @search="(term) => searchPage('administrator.help_requests', term, {})" />
+        <AdminSearchBox :model-value="search" label="Search by the counsellor's name" :too-many="searchTooMany" @search="searchFor" />
 
         <!-- Waiting -->
         <Card as="section" aria-labelledby="help-waiting">
@@ -286,6 +304,27 @@ onBeforeUnmount(() => {
                         </div>
                 </li>
             </ul>
+        </Card>
+
+        <!-- SCRUM-555: older requests, paged. -->
+        <Card as="section" aria-labelledby="help-archive" class="space-y-4">
+            <div>
+                <h2 id="help-archive" class="text-lg font-medium text-gray-900">Earlier requests</h2>
+                <p class="mt-1 text-sm text-gray-600">Requests that ended more than a day ago, newest first.</p>
+            </div>
+            <AdminFilterBar prefix="archive" prop="archive" :list="archive" options-as="select" :option-labels="{ status: 'How it ended' }" dates date-label="Asked" label="Earlier request filters" />
+            <p v-if="!archive.data.length" class="text-sm text-gray-600">{{ search || hasListFilters(archive.filters) ? 'No earlier requests match.' : 'No earlier requests.' }}</p>
+            <ul v-else class="divide-y divide-gray-100">
+                <li v-for="row in archive.data" :key="row.id" class="py-2 text-sm">
+                    <div class="flex flex-wrap items-baseline justify-between gap-2">
+                        <span class="text-gray-900">{{ row.name }} · {{ statusLabel[row.status] ?? row.status }}<template v-if="row.endedBy && row.status === 'ENDED'"> by {{ ending[row.endedBy] ?? row.endedBy }}</template></span>
+                        <span class="text-xs text-gray-600">Asked {{ formatUtc(row.createdAt) }}</span>
+                    </div>
+                    <p v-if="row.counsellor" class="text-xs text-gray-600">With {{ row.counsellor }}</p>
+                    <p v-if="row.invitedAt" class="text-xs text-gray-600">Invited to a regular therapy with {{ row.counsellor ?? 'the counsellor' }}</p>
+                </li>
+            </ul>
+            <Pagination :meta="archive.meta" label="Earlier request pages" @navigate="archivePager.goToPage" />
         </Card>
     </div>
 

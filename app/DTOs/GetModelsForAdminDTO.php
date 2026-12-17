@@ -12,12 +12,6 @@ class GetModelsForAdminDTO extends BaseDTO
 
     public ?string $filterType = null;
 
-    public ?string $username = null;
-
-    public ?string $name = null;
-
-    public ?string $age = null;
-
     public string|bool|null $filterValue = null;
 
     // SCRUM-390: the page's search (App\Support\AdminSearch::term()).

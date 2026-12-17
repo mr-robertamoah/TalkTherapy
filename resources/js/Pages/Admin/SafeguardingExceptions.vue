@@ -1,7 +1,8 @@
 <script setup>
 import { ref } from 'vue'
-import AdminSearchBox from '@/Components/Admin/AdminSearchBox.vue'
-import { searchPage } from '@/Composables/useAdminSearch'
+import AdminFilterBar from '@/Components/Admin/AdminFilterBar.vue'
+import useAdminListFilters from '@/Composables/useAdminListFilters'
+import { hasListFilters } from '@/Support/adminListFilters'
 import { Head, router, useForm } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import Card from '@/Components/Card.vue'
@@ -21,11 +22,12 @@ defineOptions({ layout: AdminLayout })
 // a safeguarding exception, and every exception granted (the audit trail). Every administrator sees
 // this page; only the super administrator grants, renews or ends an exception.
 
+// SCRUM-555: both lists are pages of 20 (AdminListFilters), each with its own page in the URL: the exceptions (page,
+// state -- in force or ended -- and search) and "Paused now" (paused_page).
 const props = defineProps({
-    search: { type: String, default: '' },
     searchTooMany: { type: Boolean, default: false },
     exceptions: { type: Object, required: true },
-    // SCRUM-384: paged ({ data, meta }, `pausedPage`), like the exceptions (`page`).
+    // SCRUM-384: paged, like the exceptions.
     pausedMinors: { type: Object, required: true },
     // SCRUM-384: counsellors' requests still waiting although the minor is no longer paused.
     noLongerNeeded: { type: Array, default: () => [] },
@@ -102,14 +104,8 @@ async function respond(request, response) {
     responding.value = false
 }
 
-function goToPage(url) {
-    if (url) router.get(url, {}, { preserveScroll: true })
-}
-
-// SCRUM-390: the page's search, kept in the URL with its other filters.
-function searchFor(term) {
-    searchPage('administrator.safeguarding_exceptions', term, {})
-}
+const exceptionPager = useAdminListFilters('', { only: ['exceptions'] })
+const pausedPager = useAdminListFilters('paused', { only: ['pausedMinors'] })
 </script>
 
 <template>
@@ -191,7 +187,7 @@ function searchFor(term) {
                     </template>
                 </div>
 
-                <Pagination :meta="pausedMinors.meta" @navigate="goToPage" />
+                <Pagination :meta="pausedMinors.meta" label="Paused minors pages" @navigate="pausedPager.goToPage" />
             </Card>
 
             <Card as="section" v-if="noLongerNeeded.length" class="space-y-3">
@@ -226,8 +222,16 @@ function searchFor(term) {
 
             <Card as="section" class="space-y-3">
                 <div class="text-lg font-medium text-gray-900">Exceptions</div>
-                <AdminSearchBox :model-value="search" label="Search exceptions by the minor's name or username" :too-many="searchTooMany" @search="searchFor" />
-                <div v-if="exceptions.data.length === 0" class="text-sm text-gray-500 italic">{{ search ? 'No exceptions match your search.' : 'No safeguarding exceptions yet.' }}</div>
+                <AdminFilterBar
+                    prop="exceptions"
+                    :also="['searchTooMany']"
+                    :list="exceptions"
+                    :option-labels="{ state: 'Show' }"
+                    search-label="Search exceptions by the minor's name or username"
+                    :search-too-many="searchTooMany"
+                    label="Safeguarding exception filters"
+                />
+                <div v-if="exceptions.data.length === 0" class="text-sm text-gray-500 italic">{{ hasListFilters(exceptions.filters) ? 'No exceptions match these filters.' : 'No safeguarding exceptions yet.' }}</div>
 
                 <div v-for="exception in exceptions.data" :key="exception.id" class="border border-gray-200 rounded-md p-4 text-sm space-y-3">
                     <div v-if="exception.involved" class="flex flex-wrap items-center gap-2">
@@ -287,7 +291,7 @@ function searchFor(term) {
                     </template>
                 </div>
 
-                <Pagination :meta="exceptions.meta" @navigate="goToPage" />
+                <Pagination :meta="exceptions.meta" label="Safeguarding exception pages" @navigate="exceptionPager.goToPage" />
             </Card>
         </div>
     </div>

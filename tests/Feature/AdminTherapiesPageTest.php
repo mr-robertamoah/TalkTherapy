@@ -75,16 +75,16 @@ test('only administrators reach the therapies page', function () {
     expect(atpRows($this, atpAdmin())['data'])->toBe([]);
 });
 
-test('it lists individual therapies with only the client\'s and counsellor\'s usernames, newest first, 15 a page', function () {
+test('it lists individual therapies with only the client\'s and counsellor\'s usernames, newest first, 20 a page', function () {
     $client = User::factory()->adult()->create(['username' => 'atp_client']);
     $counsellorUser = User::factory()->adult()->create(['username' => 'atp_counsellor']);
     $first = atpTherapy(['name' => 'Oldest'], $client, $counsellorUser);
-    Therapy::factory()->count(15)->create(['anonymous' => false, 'public' => true]);
+    Therapy::factory()->count(20)->create(['anonymous' => false, 'public' => true]);
 
     $rows = atpRows($this, atpAdmin());
 
-    expect($rows['total'])->toBe(16)
-        ->and($rows['data'])->toHaveCount(15)
+    expect($rows['meta']['total'])->toBe(21)
+        ->and($rows['data'])->toHaveCount(20)
         ->and(atpRows($this, atpAdmin(), ['page' => 2])['data'][0])->toMatchArray([
             'id' => $first->id, 'type' => 'individual', 'name' => 'Oldest', 'nameHidden' => false, 'client' => 'atp_client', 'counsellor' => 'atp_counsellor',
             'clientHidden' => false, 'owner' => null, 'ownerHidden' => false, 'viewerTakesPart' => false,

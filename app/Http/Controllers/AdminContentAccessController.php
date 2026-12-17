@@ -14,6 +14,7 @@ use App\Models\SafetyFlag;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\TherapyTopic;
+use App\Support\AdminListFilters;
 use App\Support\AdminSearch;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -41,23 +42,46 @@ class AdminContentAccessController extends Controller
         // administrator mustn't be able to pick out the flag about someone close to them).
     ];
 
+    // SCRUM-555: what each kind of read is called (the filter and each row; was in the page).
+    private const RESOURCE_LABELS = [
+        'therapy' => 'therapy page',
+        'session' => 'session details',
+        'session_messages' => 'session messages',
+        'session_attendance' => 'session attendance',
+        'topic_messages' => 'topic messages',
+        'message' => 'a message',
+        'message_replies' => 'message replies',
+        'message_attachment' => 'message attachment',
+        'discussion_messages' => 'discussion messages',
+        'license_document' => 'licence document',
+        'identity_document' => 'identity document',
+        'help_request_identity' => 'who asked for urgent help',
+        'safety_flag_identity' => 'who a safety flag is about',
+        'safety_flag_reason' => "a safety flag's reason",
+        'session_recording' => 'a session recording (complaint review)',
+    ];
+
+    // SCRUM-555: 20 a page with the shared filter bar (AdminListFilters): the kind of read (`resource`), the day it
+    // happened (from/to) and the search. `admin` and `subject`/`subject_id` stay the page's own (links from a row and
+    // other pages), checked as before.
     public function index(Request $request)
     {
         if (! $request->user()?->isSuperAdmin()) {
             return Redirect::route('home')->with('message', EnsureUserIsAdmin::MESSAGE);
         }
 
+        $list = AdminListFilters::fromRequest($request, options: ['resource' => self::resourceLabels()], search: true);
+
         $filters = $request->validate([
-            'resource' => ['nullable', Rule::in(AdminContentAccess::RESOURCES)],
             'admin' => ['nullable', 'integer'],
             // SCRUM-366: everything read about one therapy, session, message or document.
             'subject' => ['nullable', Rule::in(array_keys(self::SUBJECTS))],
             'subject_id' => ['nullable', 'integer', 'required_with:subject'],
         ]);
 
-        $search = AdminSearch::term($request);
+        $search = $list->search;
 
-        $accesses = AdminContentAccess::query()
+        $query = AdminContentAccess::query()
             // SCRUM-385: the subject (and a message's session or discussion) and the file, for their
             // names -- eager-loaded so the labels below cost no query per row.
             ->with([
@@ -65,18 +89,22 @@ class AdminContentAccessController extends Controller
                 'file',
                 'subject' => fn (MorphTo $morphTo) => $morphTo->morphWith([Message::class => ['for']]),
             ])
-            ->when($filters['resource'] ?? null, fn ($q, $resource) => $q->where('resource', $resource))
+            ->when($list->option('resource'), fn ($q, $resource) => $q->where('resource', $resource))
             ->when($filters['admin'] ?? null, fn ($q, $admin) => $q->where('admin_user_id', $admin))
             // SCRUM-390: the administrator's names and username.
             ->when($search, fn ($q, $term) => $q->whereHas('admin', fn ($q) => AdminSearch::person($q, $term)))
             ->when($filters['subject'] ?? null, fn ($q, $subject) => $q->where('subject_type', self::SUBJECTS[$subject])->where('subject_id', $filters['subject_id']))
-            ->latest('id')
-            ->paginate(30)
-            ->withQueryString()
+            // Newest first -- the (created_at, id) index serves this order and the day range (append-only: the same order
+            // as by id).
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+
+        $accesses = $list->paginate($list->whereDateBetween($query, 'created_at'))
             ->through(fn (AdminContentAccess $access) => [
                 'id' => $access->id,
                 'admin' => ['id' => $access->admin_user_id, 'name' => $access->admin?->name ?? 'a deleted account'],
                 'resource' => $access->resource,
+                'resourceLabel' => self::RESOURCE_LABELS[$access->resource] ?? $access->resource,
                 'subject' => $this->subjectLabel($access->subject_type, $access->subject),
                 'subjectKey' => array_search($access->subject_type, self::SUBJECTS, true) ?: null,
                 'subjectId' => $access->subject_type === SafetyFlag::class ? null : $access->subject_id,
@@ -88,18 +116,21 @@ class AdminContentAccessController extends Controller
             ]);
 
         return Inertia::render('Admin/ContentAccesses', [
-            // SCRUM-390
-            'search' => $search ?? '',
-            'accesses' => $accesses,
+            'accesses' => $list->toProp($accesses),
+            // The page's own filters (above the list's).
             'filters' => [
-                'resource' => $filters['resource'] ?? null,
                 'admin' => $filters['admin'] ?? null,
                 'subject' => $filters['subject'] ?? null,
                 'subject_id' => $filters['subject_id'] ?? null,
                 'subjectLabel' => isset($filters['subject']) ? $this->filteredSubjectLabel($filters['subject'], $filters['subject_id']) : null,
             ],
-            'resources' => AdminContentAccess::RESOURCES,
         ]);
+    }
+
+    /** @return array<string, string> every kind of read => its label */
+    private static function resourceLabels(): array
+    {
+        return collect(AdminContentAccess::RESOURCES)->mapWithKeys(fn (string $resource) => [$resource => self::RESOURCE_LABELS[$resource] ?? $resource])->all();
     }
 
     private function filteredSubjectLabel(string $subject, int $subjectId): string

@@ -39,6 +39,7 @@ use App\Models\OrganizationInvoice;
 use App\Models\OrganizationMember;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\AdminListFilters;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 class OrganizationService extends Service
@@ -190,9 +191,9 @@ class OrganizationService extends Service
     // read-side check lives inline in the controller (matching AdminPayoutController's own
     // convention), the two write actions below each re-check via
     // EnsureCanManageOrganizationBillingSuspensionAction independently.
-    public function getBillingSuspendedOrganizationsForAdmin(?User $user, ?string $search = null): LengthAwarePaginator
+    public function getBillingSuspendedOrganizationsForAdmin(?User $user, AdminListFilters $list): LengthAwarePaginator
     {
-        return GetBillingSuspendedOrganizationsForAdminAction::new()->execute($user, $search);
+        return GetBillingSuspendedOrganizationsForAdminAction::new()->execute($user, $list);
     }
 
     public function retryOrganizationInvoiceSettlement(?User $user, ?OrganizationInvoice $invoice): ?Transaction

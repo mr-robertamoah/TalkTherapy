@@ -1,12 +1,15 @@
 <script setup>
-import { Head, router } from '@inertiajs/vue3'
-import AdminSearchBox from '@/Components/Admin/AdminSearchBox.vue'
-import { searchPage } from '@/Composables/useAdminSearch'
+import { Head } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import Pagination from '@/Components/Pagination.vue'
+import AdminFilterBar from '@/Components/Admin/AdminFilterBar.vue'
 import AdminTable from '@/Components/Admin/AdminTable.vue'
 import AdminRow from '@/Components/Admin/AdminRow.vue'
 import AdminCell from '@/Components/Admin/AdminCell.vue'
+import useAdminListFilters from '@/Composables/useAdminListFilters'
+import { hasListFilters } from '@/Support/adminListFilters'
+// SCRUM-554: dates in UTC, the days the date filters use.
+import { formatUtc } from '@/Support/commissionFree.js'
 
 // SCRUM-387: the admin area's shell (sidebar inside AuthenticatedLayout), kept across admin pages.
 defineOptions({ layout: AdminLayout })
@@ -14,37 +17,20 @@ defineOptions({ layout: AdminLayout })
 // SCRUM-360: every time an administrator read content they could only reach as an administrator
 // (a private therapy's or discussion's messages and files, a licence or identity document).
 // Super administrators only. Rows can't be changed or deleted.
+// SCRUM-555: 20 a page with the shared filter bar (AdminListFilters): what was read (`resource`), the day, and the
+// search -- page, resource, from, to, search in the URL. One administrator (`admin`) or one thing read (`subject`,
+// `subject_id`) are the page's own filters, picked from a row.
 
 const props = defineProps({
-    search: { type: String, default: '' },
     accesses: { type: Object, required: true },
     filters: { type: Object, required: true },
-    resources: { type: Array, required: true },
 })
 
-const labels = {
-    therapy: 'therapy page',
-    session: 'session details',
-    session_messages: 'session messages',
-    session_attendance: 'session attendance',
-    topic_messages: 'topic messages',
-    message: 'a message',
-    message_replies: 'message replies',
-    message_attachment: 'message attachment',
-    discussion_messages: 'discussion messages',
-    license_document: 'licence document',
-    identity_document: 'identity document',
-    help_request_identity: 'who asked for urgent help',
-    safety_flag_identity: 'who a safety flag is about',
-    safety_flag_reason: "a safety flag's reason",
-    session_recording: 'a session recording (complaint review)',
-}
+const list = useAdminListFilters('', { only: ['accesses', 'filters'] })
 
+// One of the page's own filters (they keep the list's; the list goes back to its first page).
 function filter(changes) {
-    const { subjectLabel, ...current } = props.filters
-    const query = { ...current, ...changes }
-    Object.keys(query).forEach((key) => (query[key] === null || query[key] === '') && delete query[key])
-    router.get(route('administrator.content-accesses'), query, { preserveScroll: true })
+    list.apply(changes)
 }
 
 // SCRUM-430: the shared admin table.
@@ -56,18 +42,7 @@ const columns = [
     { label: 'From' },
 ]
 
-function goToPage(url) {
-    if (url) router.get(url, {}, { preserveScroll: true })
-}
-
-function formatDate(value) {
-    return value ? new Date(value).toLocaleString() : '--'
-}
-
-// SCRUM-390: the page's search, kept in the URL with its other filters.
-function searchFor(term) {
-    searchPage('administrator.content-accesses', term, { resource: props.filters.resource ?? undefined, admin: props.filters.admin ?? undefined, subject: props.filters.subject ?? undefined, subject_id: props.filters.subject_id ?? undefined })
-}
+const formatDate = (value) => formatUtc(value) || '--'
 </script>
 
 <template>
@@ -84,19 +59,18 @@ function searchFor(term) {
                     read during a complaint review are recorded on the report itself.
                 </div>
             </div>
-            <AdminSearchBox :model-value="search" label="Search by the administrator's name or username" @search="searchFor" />
+            <AdminFilterBar
+                prop="accesses"
+                :list="accesses"
+                options-as="select"
+                :option-labels="{ resource: 'Show' }"
+                dates
+                date-label="Read"
+                search-label="Search by the administrator's name or username"
+                label="Read log filters"
+            />
 
-            <div class="flex flex-wrap items-center gap-3">
-                <label for="resource_filter" class="text-sm text-gray-700">Show</label>
-                <select
-                    id="resource_filter"
-                    :value="filters.resource ?? ''"
-                    class="border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm text-sm"
-                    @change="(event) => filter({ resource: event.target.value })"
-                >
-                    <option value="">everything</option>
-                    <option v-for="resource in resources" :key="resource" :value="resource">{{ labels[resource] ?? resource }}</option>
-                </select>
+            <div v-if="filters.admin || filters.subject" class="flex flex-wrap items-center gap-3">
                 <button
                     v-if="filters.admin"
                     type="button"
@@ -112,7 +86,7 @@ function searchFor(term) {
             </div>
 
             <div class="space-y-4">
-                <AdminTable :columns="columns" caption="Admin read log" :empty="accesses.data.length === 0" empty-text="Nothing recorded.">
+                <AdminTable :columns="columns" caption="Admin read log" :empty="accesses.data.length === 0" :empty-text="hasListFilters(accesses.filters) || filters.admin || filters.subject ? 'Nothing recorded matches these filters.' : 'Nothing recorded.'">
                     <AdminRow v-for="access in accesses.data" :key="access.id">
                         <AdminCell label="When" half><span class="whitespace-nowrap">{{ formatDate(access.at) }}</span></AdminCell>
                         <AdminCell label="Administrator">
@@ -124,7 +98,7 @@ function searchFor(term) {
                             >{{ access.admin.name }}</button>
                         </AdminCell>
                         <AdminCell label="Read">
-                            {{ labels[access.resource] ?? access.resource }}
+                            {{ access.resourceLabel ?? access.resource }}
                             <span v-if="access.page && access.page > 1" class="text-gray-500">(page {{ access.page }})</span>
                         </AdminCell>
                         <AdminCell label="Of">
@@ -142,7 +116,7 @@ function searchFor(term) {
                     </AdminRow>
                 </AdminTable>
 
-                <Pagination :meta="accesses" @navigate="goToPage" />
+                <Pagination :meta="accesses.meta" label="Read log pages" @navigate="list.goToPage" />
             </div>
         </div>
     </div>

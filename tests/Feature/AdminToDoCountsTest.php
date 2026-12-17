@@ -198,8 +198,8 @@ test('the counts match the lists they link to', function () {
             ->assertInertia(fn ($page) => $page->where('requests.meta.total', $counts[$key]));
     }
 
-    $this->actingAs($admin)->getJson(route('admin.verification.requests', ['filterType' => 'status', 'filterValue' => 'PENDING']))
-        ->assertJsonPath('meta.total', $counts['counsellorVerifications']);
+    $this->actingAs($admin)->get(route('administrator.counsellor_verification'))
+        ->assertInertia(fn ($page) => $page->where('requests.meta.total', $counts['counsellorVerifications']));
 
     // The badge for the queue is everything pending in it.
     $badges = GetAdminToDoCountsAction::new()->badges($super);

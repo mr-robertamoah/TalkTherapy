@@ -1,8 +1,9 @@
 <script setup>
-import { Head, router } from '@inertiajs/vue3'
+import { Head } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
-import AdminSearchBox from '@/Components/Admin/AdminSearchBox.vue'
-import { searchPage } from '@/Composables/useAdminSearch'
+import AdminFilterBar from '@/Components/Admin/AdminFilterBar.vue'
+import useAdminListFilters from '@/Composables/useAdminListFilters'
+import { hasListFilters } from '@/Support/adminListFilters'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import Alert from '@/Components/Alert.vue'
 import Pagination from '@/Components/Pagination.vue'
@@ -17,9 +18,10 @@ defineOptions({ layout: AdminLayout })
 
 // SCRUM-359: every suspension, appeals waiting first, then those in force. Suspensions are applied
 // from a report's page; lifting one and deciding an appeal need a super administrator.
+// SCRUM-555: 20 a page with the shared filter bar (AdminListFilters): state (in force, lifted, appeal waiting), scope,
+// the day applied, and the search -- page, state, scope, from, to, search in the URL.
 
 const props = defineProps({
-    search: { type: String, default: '' },
     searchTooMany: { type: Boolean, default: false },
     suspensions: { type: Object, required: true },
     canManage: { type: Boolean, default: false },
@@ -27,9 +29,7 @@ const props = defineProps({
 
 const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
 
-function goToPage(url) {
-    if (url) router.get(url, {}, { preserveScroll: true })
-}
+const pager = useAdminListFilters('', { only: ['suspensions'] })
 
 // SCRUM-430: a table; a row's details and actions open in a dialog holding the suspension's card,
 // looked up by id so it shows the page's fresh copy after an action reloads it.
@@ -48,11 +48,6 @@ function done(message) {
     openId.value = null
     setSuccessAlertData({ message })
 }
-
-// SCRUM-390: the page's search, kept in the URL with its other filters.
-function searchFor(term) {
-    searchPage('administrator.suspensions', term, {})
-}
 </script>
 
 <template>
@@ -68,10 +63,20 @@ function searchFor(term) {
                     <template v-if="!canManage"> Only a super administrator can lift a suspension or decide an appeal.</template>
                 </div>
             </div>
-            <AdminSearchBox :model-value="search" label="Search by the suspended person's name or username" :too-many="searchTooMany" @search="searchFor" />
+            <AdminFilterBar
+                prop="suspensions"
+                :also="['searchTooMany']"
+                :list="suspensions"
+                :option-labels="{ state: 'State', scope: 'Scope' }"
+                dates
+                date-label="Applied"
+                search-label="Search by the suspended person's name or username"
+                :search-too-many="searchTooMany"
+                label="Suspension filters"
+            />
 
             <div class="space-y-4">
-                <AdminTable :columns="columns" caption="Suspensions" :empty="suspensions.data.length === 0" empty-text="No suspensions.">
+                <AdminTable :columns="columns" caption="Suspensions" :empty="suspensions.data.length === 0" :empty-text="hasListFilters(suspensions.filters) ? 'No suspensions match these filters.' : 'No suspensions.'">
                     <AdminSuspensionRow
                         v-for="suspension in suspensions.data"
                         :key="suspension.id"
@@ -79,7 +84,7 @@ function searchFor(term) {
                         @open="(s) => openId = s.id"
                     />
                 </AdminTable>
-                <Pagination :meta="suspensions.meta" @navigate="goToPage" />
+                <Pagination :meta="suspensions.meta" label="Suspension pages" @navigate="pager.goToPage" />
             </div>
         </div>
     </div>

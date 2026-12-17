@@ -10,8 +10,11 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class AdminUserResource extends JsonResource
 {
-    // SCRUM-430: whether the account is suspended -- null when not loaded, and (security review) for an administrator
-    // involved in that suspension: the suspensions list keeps who was suspended from them (AdminSuspensionResource).
+    // SCRUM-430: whether the account is suspended -- null when not loaded. Security review: a suspension the viewer is
+    // involved in doesn't count -- the suspensions list keeps who was suspended from them (AdminSuspensionResource).
+    // SCRUM-555 (security review): suspended only by those reads as not suspended (false), never as null -- a missing
+    // pill beside the others' "active" said exactly that (the product call: they can't act on it anyway). The users
+    // list's "suspended" filter follows the same rule.
     private function accountSuspendedFor(?User $viewer): ?bool
     {
         if (! array_key_exists('account_suspended', $this->getAttributes())) {
@@ -22,11 +25,11 @@ class AdminUserResource extends JsonResource
             return false;
         }
 
-        if (! $viewer || ! $this->relationLoaded('suspensions') || $this->suspensions->contains(fn ($suspension) => $suspension->involves($viewer))) {
+        if (! $viewer || ! $this->relationLoaded('suspensions')) {
             return null;
         }
 
-        return true;
+        return $this->suspensions->contains(fn ($suspension) => ! $suspension->involves($viewer));
     }
 
     /**

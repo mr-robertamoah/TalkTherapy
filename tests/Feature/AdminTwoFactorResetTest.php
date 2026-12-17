@@ -99,8 +99,8 @@ test('not their own, and not an account without it', function () {
 test('the admin list tells only a super administrator whether two-factor is on', function () {
     $user = atrWithTwoFactor();
 
-    $super = collect($this->actingAs(atrAdmin())->getJson(route('admin.users'))->assertOk()->json('data'))->firstWhere('id', $user->id);
-    $normal = collect($this->actingAs(atrAdmin(super: false))->getJson(route('admin.users'))->assertOk()->json('data'))->firstWhere('id', $user->id);
+    $super = collect($this->actingAs(atrAdmin())->get(route('administrator.users'))->assertOk()->viewData('page')['props']['users']['data'])->firstWhere('id', $user->id);
+    $normal = collect($this->actingAs(atrAdmin(super: false))->get(route('administrator.users'))->assertOk()->viewData('page')['props']['users']['data'])->firstWhere('id', $user->id);
 
     expect($super['twoFactorEnabled'])->toBeTrue()
         ->and($normal['twoFactorEnabled'])->toBeNull();

@@ -208,8 +208,8 @@ test('the admin list says what a reset means for an account Google is the only w
     $admin = gfuSuper();
     $user = gfuGoogleOnlyWithTwoFactor();
 
-    $this->actingAs($admin)->getJson(route('admin.users', ['search' => $user->username]))
-        ->assertOk()->assertJsonFragment(['googleOnlyNotice' => ResetTwoFactorByAdminAction::GOOGLE_ONLY.' '.ResetTwoFactorByAdminAction::GOOGLE_ONLY_ON_SERVER]);
+    $this->actingAs($admin)->get(route('administrator.users', ['search' => $user->username]))
+        ->assertInertia(fn ($page) => $page->where('users.data.0.googleOnlyNotice', ResetTwoFactorByAdminAction::GOOGLE_ONLY.' '.ResetTwoFactorByAdminAction::GOOGLE_ONLY_ON_SERVER));
 
     $this->actingAs($admin)->postJson(route('admin.users.two_factor.reset', ['userId' => $user->id]), ['current_password' => 'password'])
         ->assertUnprocessable();

@@ -5,15 +5,16 @@ namespace App\Http\Controllers;
 use App\Actions\Request\PreloadRequestListAction;
 use App\Actions\SafeguardingException\EnsureCanManageSafeguardingExceptionAction;
 use App\Enums\RequestStatusEnum;
+use App\Enums\RequestTypeEnum;
 use App\Http\Resources\RequestResource;
 use App\Models\Counsellor;
 use App\Models\Organization;
 use App\Models\Request as ModelsRequest;
 use App\Models\User;
+use App\Support\AdminListFilters;
 use App\Support\AdminRequestQueue;
 use App\Support\AdminSearch;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 
 // SCRUM-387: "Requests to resolve" -- one queue of everything waiting on an administrator, of the
@@ -23,27 +24,27 @@ use Inertia\Inertia;
 // requests.respond. The `admin` route middleware refuses a non-admin.
 class AdminRequestController extends Controller
 {
-    private const PER_PAGE = 20;
-
+    // SCRUM-555: 20 a page with the shared filter bar (AdminListFilters): `type` (only the types the viewer may see;
+    // another is ignored, so the list and the filter shown agree), `status` (pending unless another, or "all", is
+    // asked for), the day it was sent (from/to), and the search.
     public function index(Request $request)
     {
         $viewer = $request->user();
         $types = AdminRequestQueue::typesFor($viewer);
 
-        $filters = $request->validate([
-            'type' => ['nullable', 'string'],
-            'status' => ['nullable', Rule::in([...RequestStatusEnum::values(), 'all'])],
-        ]);
-        // A type the viewer can't filter by (not a queue type, or one they may not see) is ignored,
-        // so the list and the filter shown always agree.
-        $type = in_array($filters['type'] ?? null, $types, true) ? $filters['type'] : null;
-        $status = $filters['status'] ?? RequestStatusEnum::pending->value;
-
-        $search = AdminSearch::term($request);
+        $list = AdminListFilters::fromRequest(
+            $request,
+            options: ['type' => array_combine($types, array_map(fn (string $type) => AdminRequestQueue::label($type) ?? $type, $types))],
+            statuses: RequestStatusEnum::adminFilterChoices(),
+            search: true,
+            defaults: ['status' => RequestStatusEnum::pending->value],
+        );
+        $type = $list->option('type');
+        $search = $list->search;
 
         $query = ModelsRequest::query()
             ->awaitingAdmin($viewer, $type ? [$type] : null)
-            ->when($status !== 'all', fn ($query) => $query->where('status', $status))
+            ->when($list->narrows('status'), fn ($query) => $query->where('status', $list->status))
             // SCRUM-390: who sent it -- a person's names and username, a counsellor's name, an
             // organisation's name. A safeguarding request the viewer is involved in (shown only as
             // "involved") never matches.
@@ -51,27 +52,32 @@ class AdminRequestController extends Controller
                 ->whereHasMorph('from', [User::class], fn ($query) => AdminSearch::person($query, $term))
                 ->orWhereHasMorph('from', [Counsellor::class], fn ($query) => $query->whereName($term))
                 ->orWhereHasMorph('from', [Organization::class], fn ($query) => $query->whereContains('name', $term))));
+        $list->whereDateBetween($query, 'requests.created_at');
+        $manage = EnsureCanManageSafeguardingExceptionAction::new()->remembering();
+        $masks = fn (ModelsRequest $row, User $viewer) => $manage->masksRequestFrom($viewer, $row);
 
-        $tooMany = false;
-        if ($search) {
-            $manage = EnsureCanManageSafeguardingExceptionAction::new()->remembering();
-            $tooMany = AdminSearch::withoutInvolved($query, $viewer, fn (ModelsRequest $row, User $viewer) => $manage->masksRequestFrom($viewer, $row));
+        // SCRUM-555 (security review): a safeguarding request the viewer is involved in shows only as "involved" (no
+        // date), so a day range mustn't narrow it to its day either. Left out in SQL before paging: safeguarding
+        // requests are few, each checked exactly.
+        if (($list->from || $list->to) && in_array(RequestTypeEnum::safeguardingException->value, $types, true)) {
+            $masked = (clone $query)->where('requests.type', RequestTypeEnum::safeguardingException->value)->get()
+                ->filter(fn (ModelsRequest $row) => $masks($row, $viewer))->pluck('id')->all();
+            $query->whereNotIn('requests.id', $masked);
         }
 
-        $requests = $query->latest('id')->paginate(self::PER_PAGE)->withQueryString();
+        $tooMany = $search ? AdminSearch::withoutInvolved($query, $viewer, $masks) : false;
+
+        $requests = $list->paginate($query->latest('id'));
 
         PreloadRequestListAction::new()->execute($requests);
         // Before the resource collection, which swaps the paginator's models for resources.
         $rows = $this->rows($viewer, $requests->getCollection());
 
         return Inertia::render('Admin/Requests', [
-            'requests' => RequestResource::collection($requests)->response()->getData(true),
+            'requests' => $list->toProp(RequestResource::collection($requests)),
             'rows' => $rows,
-            'filters' => ['type' => $type, 'status' => $status],
-            'search' => $search ?? '',
             'searchTooMany' => $tooMany,
             'types' => AdminRequestQueue::optionsFor($viewer),
-            'statuses' => RequestStatusEnum::values(),
         ]);
     }
 

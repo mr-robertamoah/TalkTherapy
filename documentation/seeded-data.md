@@ -1171,3 +1171,33 @@ The rows marked *(revenue share on)* only show while `PAYMENTS_ORGANIZATION_REVE
 the admin overview's counts (refunds waiting, failed refunds, failed payouts). To add them to an existing local database
 (after `migrate`): `docker compose exec -u www-data php php artisan db:seed --class=AdminListPagingDemoSeeder` (skipped once
 `listpaging_demo_owner` exists). See `documentation/features/admin-list-paging-and-filters.md`.
+
+### SCRUM-555: the rest of the admin lists
+
+The same seeder also gives **every other paged admin list a second page**. This part has its own guard, so it runs on a
+database that already has the SCRUM-554 rows too: it's skipped once `listpaging_demo_minor` exists. Same command.
+
+| Username | Who |
+|---|---|
+| `listpaging_demo_minor` | "ListPaging Minor", 15. Has the 22 ended safeguarding exceptions. No therapy, so never "paused". |
+
+| List (page) | Seeded rows |
+|---|---|
+| Counsellors | 44 new counsellor profiles: "ListPaging Unverified 01".."22" (never verified) and "ListPaging Renewal 01".."22" (verified, ending in 11-19 days). Accounts are "ListPaging Counsellor", password `password`. |
+| Counsellor verification -- requests | 22 pending requests, one from each "ListPaging Unverified NN", sent one a day over the 22 days before seeding. |
+| Counsellor verification -- renewals | The 22 "ListPaging Renewal NN" (ending soon). |
+| Therapies | 22 "List Paging Therapy 01".."22" of ListPaging Client with Dr. ListPaging Counsellor: free, private, half ended and half in session. |
+| Reports | 22 resolved reports by ListPaging Client about those therapies, one every two days over the 44 days before seeding. Pick the "resolved" status. |
+| Suspensions | 22 lifted counsellor-role suspensions of ListPaging Client (applied by the first super administrator). The account isn't suspended now. |
+| Safety alerts | 22 resolved flags on those therapies (mixed urgency), one every two days back. Pick "Resolved". Needs `SAFETY_FLAGS_ENABLED=true` (on in `.env.docker`). |
+| Urgent help -- earlier requests | 22 ended or expired requests of ListPaging Client, one every two days back (all more than a day old). |
+| Safeguarding exceptions | 22 ended exceptions for `listpaging_demo_minor`. |
+| Testimonials | 22 by ListPaging Client, a third shown on the site. |
+| How-tos | 22 "List Paging How-to 01".."22" on the Home page. |
+| Read log | 22 reads of those therapies by the first super administrator, at seeding time. |
+| Recognition -- history | Last month: Dr. ListPaging Counsellor's recognition (skipped), with 22 history entries. |
+| Organisation billing | 21 "List Paging Demo Clinic Billing 01".."21", billing-suspended. |
+
+Users, Organisations and Requests to resolve already have more than 20 rows with the rest of the seed. These rows raise a
+few overview counts (verification requests waiting, renewals due). The 22 renewals can get re-verification reminder
+emails from the scheduler, and Mailpit catches those.

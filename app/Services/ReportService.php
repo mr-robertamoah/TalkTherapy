@@ -32,6 +32,7 @@ use App\Models\Report;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\User;
+use App\Support\AdminListFilters;
 use App\Support\AdminSearch;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Facades\DB;
@@ -130,8 +131,27 @@ class ReportService extends Service
     // SCRUM-390: [page, more than AdminSearch::CAP matches]. $search: the reporter's names and
     // username, or the reported therapy's or group's name; a report the viewer is involved in
     // (shown only as "involved") never matches.
-    public function getReportsForAdmin(?ReportStatusEnum $status, ?string $search = null, ?User $viewer = null): array
+    // SCRUM-555: the admin queue's filter by status -- the active ones (open and under review, the default), or one status.
+    public const ADMIN_ACTIVE = 'active';
+
+    public static function adminStatuses(): array
     {
+        return [
+            self::ADMIN_ACTIVE => 'open or under review',
+            ReportStatusEnum::open->value => 'open',
+            ReportStatusEnum::under_review->value => 'under review',
+            ReportStatusEnum::resolved->value => 'resolved',
+            ReportStatusEnum::dismissed->value => 'dismissed',
+        ];
+    }
+
+    // SCRUM-555: 20 a page (AdminListFilters). Active ones: open before under review, the oldest first (the queue). A
+    // closed status (resolved, dismissed): the newest first. Each narrowed by the day it was reported (from/to).
+    public function getReportsForAdmin(AdminListFilters $list, ?User $viewer = null): array
+    {
+        $search = $list->search;
+        $status = ReportStatusEnum::tryFrom((string) $list->status);
+
         // A search must know who is looking, or it could match reports they're involved in.
         if ($search && ! $viewer) {
             throw new \InvalidArgumentException('A report search needs the viewer.');
@@ -154,14 +174,16 @@ class ReportService extends Service
                 'addedby' => fn (MorphTo $morph) => $morph->morphWith([Counsellor::class => ['user']]),
                 'reportable' => fn (MorphTo $morph) => $morph->morphWith([Session::class => ['for'], HelpRequest::class => ['user']]),
             ]);
+        $list->whereDateBetween($query, 'created_at');
 
         $tooMany = $search ? AdminSearch::withoutInvolved($query, $viewer, fn (Report $report, User $viewer) => $report->involves($viewer)) : false;
 
+        $closed = $status && ! $status->isActive();
+
         return [
-            $query->orderByRaw("status = 'open' desc")
-                ->orderBy('created_at')
-                ->paginate(PaginationEnum::homePagination->value)
-                ->withQueryString(),
+            $list->paginate($closed
+                ? $query->orderByDesc('created_at')->orderByDesc('id')
+                : $query->orderByRaw("status = 'open' desc")->orderBy('created_at')->orderBy('id')),
             $tooMany,
         ];
     }

@@ -3,7 +3,6 @@ import { computed, ref, watch } from 'vue'
 import axios from 'axios'
 import { Head, router } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
-import AdminSearchBox from '@/Components/Admin/AdminSearchBox.vue'
 import AdminTable from '@/Components/Admin/AdminTable.vue'
 import AdminRow from '@/Components/Admin/AdminRow.vue'
 import AdminCell from '@/Components/Admin/AdminCell.vue'
@@ -13,7 +12,9 @@ import Checkbox from '@/Components/Checkbox.vue'
 import ConfirmDialog from '@/Components/ConfirmDialog.vue'
 import Pagination from '@/Components/Pagination.vue'
 import useAlert from '@/Composables/useAlert'
-import { searchPage } from '@/Composables/useAdminSearch'
+import AdminFilterBar from '@/Components/Admin/AdminFilterBar.vue'
+import useAdminListFilters from '@/Composables/useAdminListFilters'
+import { hasListFilters } from '@/Support/adminListFilters'
 import { t } from '@/Support/i18n'
 
 defineOptions({ layout: AdminLayout })
@@ -22,11 +23,15 @@ defineOptions({ layout: AdminLayout })
 // Deleting goes through the therapy's own delete route (therapies.delete / group.therapies.delete) over axios, so the
 // server's rules all apply: an administrator who takes part can't have the recordings deleted "now", and a session
 // under an open complaint keeps its recordings for a while -- the server's message says so.
+// SCRUM-555: 20 a page, filtered by status and searched (AdminListFilters: page, status, search in the URL). `type`
+// is the page's own: a new kind starts the list again, without its filters.
 const props = defineProps({
     therapies: { type: Object, required: true },
     type: { type: String, default: 'individual' },
-    search: { type: String, default: '' },
 })
+
+const list = useAdminListFilters('', { only: ['therapies'] })
+const pageWide = useAdminListFilters('', { only: ['therapies', 'type'] })
 
 const { alertData, clearAlertData, setSuccessAlertData } = useAlert()
 
@@ -44,15 +49,7 @@ const types = [
 ]
 
 function showType(type) {
-    searchPage('administrator.therapies', '', { type }, false)
-}
-
-function searchFor(term) {
-    searchPage('administrator.therapies', term, { type: props.type })
-}
-
-function goToPage(url) {
-    if (url) router.get(url, {}, { preserveScroll: true })
+    pageWide.apply({ type: type === 'individual' ? '' : type, status: '', search: '' })
 }
 
 // Security review L2: a private therapy's name isn't listed -- open it to see it (recorded as an admin read).
@@ -119,14 +116,15 @@ async function confirmDelete() {
                 type="button"
                 class="px-3 py-1 text-sm rounded-md border transition duration-75"
                 :class="type === option.value ? 'bg-gray-800 text-white border-gray-800' : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'"
+                :aria-pressed="type === option.value ? 'true' : 'false'"
                 @click="() => showType(option.value)"
             >{{ option.label() }}</button>
         </div>
 
-        <AdminSearchBox :model-value="search" :label="t('therapy.admin.search')" @search="searchFor" />
+        <AdminFilterBar :key="type" prop="therapies" :list="therapies" :option-labels="{ status: t('therapy.admin.columns.status') }" :search-label="t('therapy.admin.search')" :label="t('therapy.admin.filters')" />
 
         <div class="space-y-4">
-            <AdminTable :columns="columns" :caption="t('therapy.admin.title')" :empty="therapies.data.length === 0" :empty-text="t('therapy.admin.empty')">
+            <AdminTable :columns="columns" :caption="t('therapy.admin.title')" :empty="therapies.data.length === 0" :empty-text="hasListFilters(therapies.filters) ? t('therapy.admin.no_match') : t('therapy.admin.empty')">
                 <AdminRow v-for="therapy in therapies.data" :key="`${therapy.type}-${therapy.id}`">
                     <AdminCell :label="t('therapy.admin.columns.name')">
                         <div class="font-medium" :class="therapy.nameHidden ? 'text-gray-600 italic' : 'text-gray-900'">{{ displayName(therapy) }}</div>
@@ -154,7 +152,7 @@ async function confirmDelete() {
                 </AdminRow>
             </AdminTable>
 
-            <Pagination :meta="therapies" @navigate="goToPage" />
+            <Pagination :meta="therapies.meta" :label="t('therapy.admin.pages')" @navigate="list.goToPage" />
         </div>
     </div>
 

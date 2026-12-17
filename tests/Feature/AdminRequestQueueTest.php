@@ -136,7 +136,7 @@ test('the queue lists every queue type for a super admin, and all but safeguardi
     $response = $this->actingAs($admin)->get(route('administrator.requests'));
     expect(arqQueueIds($response))->toBe($queueTypes(['counsellor', 'organization', 'ageVerification', 'dobChange', 'refund']));
     $response->assertInertia(fn ($page) => $page
-        ->where('filters', ['type' => null, 'status' => 'PENDING'])
+        ->where('requests.filters', [])->where('requests.defaults', ['status' => 'PENDING'])
         ->where('types', fn ($types) => ! collect($types)->contains('value', RequestTypeEnum::safeguardingException->value)));
     // Addressed to the super admin, but this admin may answer it (the user's decision).
     expect(arqQueueRow($response, $rows['organization']->id)['isRespondent'])->toBeTrue()
@@ -149,7 +149,7 @@ test('the queue lists every queue type for a super admin, and all but safeguardi
         ->and(arqQueueType($response, RequestTypeEnum::dobChange->value)['label'])->toBe('Date-of-birth change (no guardian)');
 });
 
-test('a type the viewer cannot filter by is ignored, so the list and the filter shown agree; an unknown status is refused', function () {
+test('a type the viewer cannot filter by is ignored, so the list and the filter shown agree; so is an unknown status', function () {
     $super = arqSuperAdmin();
     $rows = arqOneOfEach($super);
     $everything = collect(['counsellor', 'organization', 'ageVerification', 'dobChange', 'refund'])->map(fn ($key) => $rows[$key]->id)->sort()->values()->all();
@@ -158,11 +158,13 @@ test('a type the viewer cannot filter by is ignored, so the list and the filter 
     foreach ([RequestTypeEnum::safeguardingException->value, RequestTypeEnum::therapy->value, 'NOT_A_TYPE'] as $type) {
         $response = $this->actingAs(arqAdmin())->get(route('administrator.requests', ['type' => $type]));
         expect(arqQueueIds($response))->toBe($everything);
-        $response->assertInertia(fn ($page) => $page->where('filters.type', null));
+        $response->assertInertia(fn ($page) => $page->missing('requests.filters.type'));
     }
 
-    $this->actingAs(arqAdmin())->get(route('administrator.requests', ['status' => 'NOPE']))
-        ->assertSessionHasErrors('status');
+    // SCRUM-555: an unknown status is ignored too (the pending ones, as with none), never an error.
+    $response = $this->actingAs(arqAdmin())->get(route('administrator.requests', ['status' => 'NOPE']))->assertOk();
+    expect(arqQueueIds($response))->toBe($everything);
+    $response->assertInertia(fn ($page) => $page->missing('requests.filters.status'));
 });
 
 test('the type and status filters, and answered rows show when', function () {

@@ -7,9 +7,8 @@ use App\Http\Resources\AdminBillingSuspendedOrganizationResource;
 use App\Models\Organization;
 use App\Models\OrganizationInvoice;
 use App\Services\OrganizationService;
-use App\Support\AdminSearch;
+use App\Support\AdminListFilters;
 use Illuminate\Http\Request;
-use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\Redirect;
 use Inertia\Inertia;
 use Throwable;
@@ -27,13 +26,13 @@ class AdminOrganizationBillingController extends Controller
             return Redirect::route('home')->with('message', EnsureUserIsAdmin::MESSAGE);
         }
 
-        $search = AdminSearch::term($request);
+        // SCRUM-555: 20 a page, searched by name with the shared filter bar (AdminListFilters).
+        $list = AdminListFilters::fromRequest($request, search: true);
 
         return Inertia::render('Admin/OrganizationBilling', [
-            'organizations' => $this->paginatedResource(AdminBillingSuspendedOrganizationResource::collection(
-                OrganizationService::new()->getBillingSuspendedOrganizationsForAdmin($user, $search)
+            'organizations' => fn () => $list->toProp(AdminBillingSuspendedOrganizationResource::collection(
+                OrganizationService::new()->getBillingSuspendedOrganizationsForAdmin($user, $list)
             )),
-            'search' => $search ?? '',
         ]);
     }
 
@@ -76,10 +75,5 @@ class AdminOrganizationBillingController extends Controller
 
             return Redirect::back()->withErrors(['alert' => $message]);
         }
-    }
-
-    private function paginatedResource(AnonymousResourceCollection $resource): array
-    {
-        return $resource->response()->getData(true);
     }
 }

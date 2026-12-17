@@ -170,7 +170,8 @@ class Report extends Model
         // SCRUM-398: for an urgent help request, the help rule -- who asked, their guardian, the counsellor
         // who answered or was rung for it (HelpRequest::involvesAdmin) -- and the reporter.
         if ($help = $this->helpRequest()) {
-            return $this->isReportedBy($user) || $help->involvesAdmin($user);
+            // The admin's wards, read once for them (User::wardIds()) rather than a query per report (SCRUM-555 review).
+            return $this->isReportedBy($user) || $help->involvesAdmin($user, $user->wardIds()->map(fn ($id) => (int) $id)->all());
         }
 
         if ($this->isReportedBy($user) || $this->reportedUser()?->is($user)) {
