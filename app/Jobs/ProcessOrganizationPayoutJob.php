@@ -82,7 +82,8 @@ class ProcessOrganizationPayoutJob implements ShouldQueue
             if (! SendPaystackTransferAction::mayHaveReachedPaystack($payout)) {
                 Log::info('An organisation payout was not sent.', ['organization_payout_id' => $payout->id, 'reason' => $notSentBecause]);
 
-                $this->record($payout, PaystackTransferOutcome::failed($notSentBecause));
+                // SCRUM-553: a hold or refund refusal before sending isn't emailed to administrators; a changed account is.
+                $this->record($payout, PaystackTransferOutcome::failed($notSentBecause), tellAdmins: $notSentBecause === self::NOT_SENT_ACCOUNT_CHANGED);
 
                 return;
             }
@@ -97,9 +98,9 @@ class ProcessOrganizationPayoutJob implements ShouldQueue
         $this->record($payout, SendPaystackTransferAction::new()->execute($payout, $payout->recipient_code, self::TRANSFER_REASON));
     }
 
-    private function record(OrganizationPayout $payout, PaystackTransferOutcome $outcome): void
+    private function record(OrganizationPayout $payout, PaystackTransferOutcome $outcome, bool $tellAdmins = true): void
     {
-        RecordOrganizationPayoutStatusAction::new()->execute($payout->fresh(), $outcome->status, $outcome->source, $outcome->message);
+        RecordOrganizationPayoutStatusAction::new()->execute($payout->fresh(), $outcome->status, $outcome->source, $outcome->message, $tellAdmins);
     }
 
     // Why the payout can't be sent now, or null -- all read in one transaction, with locks in this order: the

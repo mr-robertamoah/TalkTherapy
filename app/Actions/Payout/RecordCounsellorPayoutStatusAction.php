@@ -10,7 +10,6 @@ use App\Enums\RefundStatusEnum;
 use App\Models\CounsellorEarning;
 use App\Models\CounsellorPayout;
 use App\Models\Refund;
-use App\Models\User;
 use App\Notifications\PayoutFailedNotification;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
@@ -167,8 +166,9 @@ class RecordCounsellorPayoutStatusAction extends Action
     {
         $payout->counsellor->notify(new PayoutFailedNotification($payout, $reason, $reversedAmount));
 
-        $admins = User::query()->whereAdmin()->inRandomOrder()->limit(2)->get();
+        // SCRUM-553: the shared choice of two administrators, never the counsellor paid.
+        $admins = GetPayoutFailureAdminsAction::new()->execute(array_filter([$payout->counsellor?->user_id]));
 
-        Notification::send($admins->unique(), new PayoutFailedNotification($payout, $reason, $reversedAmount));
+        Notification::send($admins, new PayoutFailedNotification($payout, $reason, $reversedAmount));
     }
 }

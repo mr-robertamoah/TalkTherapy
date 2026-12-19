@@ -6,6 +6,7 @@ use App\Contracts\SentOnlyToAdministrators;
 use App\Contracts\ShownInNotificationCenter;
 use App\Models\Organization;
 use App\Models\OrganizationPayoutAccount;
+use App\Models\OrganizationPayoutAccountEvent;
 use App\Support\NotificationEntry;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -13,7 +14,8 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 // SCRUM-544 (P8-4): to the platform administrators (each one who doesn't help run the organisation) when an
-// organisation's payout account is added or changed and waits for review on the admin payouts page. Snapshotted when
+// organisation's payout account is added or changed -- or (SCRUM-553) sent back because its legal name or registration
+// number changed -- and waits for review on the admin payouts page. Snapshotted when
 // sent; the masked number and bank only -- never the full account number or the tax identification number.
 class OrganizationPayoutAccountAwaitingReviewNotification extends Notification implements SentOnlyToAdministrators, ShouldQueue, ShownInNotificationCenter
 {
@@ -27,7 +29,9 @@ class OrganizationPayoutAccountAwaitingReviewNotification extends Notification i
 
     private ?string $bankName;
 
-    public function __construct(Organization $organization, OrganizationPayoutAccount $account, private bool $changed)
+    // SCRUM-553: $sentBackBecause -- an OrganizationPayoutAccountEvent action (IDENTITY_CHANGED, ROSTER_CHANGED) when it
+    // went back to review without an owner changing it.
+    public function __construct(Organization $organization, OrganizationPayoutAccount $account, private bool $changed, private ?string $sentBackBecause = null)
     {
         $this->organizationId = $organization->id;
         $this->organizationName = $organization->name;
@@ -63,6 +67,7 @@ class OrganizationPayoutAccountAwaitingReviewNotification extends Notification i
             'organizationId' => $this->organizationId,
             'organizationName' => $this->organizationName,
             'changed' => $this->changed,
+            'sentBackBecause' => $this->sentBackBecause,
             'maskedAccountNumber' => $this->maskedAccountNumber,
             'bankName' => $this->bankName,
         ];
@@ -81,6 +86,14 @@ class OrganizationPayoutAccountAwaitingReviewNotification extends Notification i
             ->filter(fn ($part) => is_string($part) && $part !== '')
             ->implode(', ');
         $account = $account !== '' ? " ({$account})" : '';
+
+        if (($data['sentBackBecause'] ?? null) === OrganizationPayoutAccountEvent::IDENTITY_CHANGED) {
+            return "{$organization} changed its legal name or registration number, so its payout account{$account} waits for review again.";
+        }
+
+        if (($data['sentBackBecause'] ?? null) === OrganizationPayoutAccountEvent::ROSTER_CHANGED) {
+            return "An owner or admin of {$organization} was removed or demoted, so its payout account{$account} waits for review again.";
+        }
 
         return ($data['changed'] ?? false)
             ? "{$organization} changed its payout account{$account}. It waits for review."

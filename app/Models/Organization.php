@@ -100,6 +100,46 @@ class Organization extends Model
         return $this->hasMany(OrganizationPayoutAccountEvent::class);
     }
 
+    // SCRUM-553: who was added, removed, promoted or demoted as an owner or admin, and by whom.
+    public function adminEvents(): HasMany
+    {
+        return $this->hasMany(OrganizationAdminEvent::class);
+    }
+
+    public function contactEmailEvents(): HasMany
+    {
+        return $this->hasMany(OrganizationContactEmailEvent::class);
+    }
+
+    // SCRUM-553 (security review M3): how many days back a former contact email still hears of security events.
+    public const CONTACT_EMAIL_MEMORY_DAYS = 30;
+
+    // SCRUM-553: every contact email this organisation has had in the last 30 days -- the current one first, then the
+    // ones it was changed from or to -- once each (case-insensitive). Security notices go to all of them, so an admin
+    // who changes the address can't also silence the old one.
+    /** @return array<int, string> */
+    public function recentContactEmails(): array
+    {
+        $history = $this->contactEmailEvents()
+            ->where('created_at', '>=', now()->subDays(self::CONTACT_EMAIL_MEMORY_DAYS))
+            ->latest('id')
+            ->get(['from_email', 'to_email'])
+            ->flatMap(fn (OrganizationContactEmailEvent $event) => [$event->to_email, $event->from_email]);
+
+        return collect([$this->email])->merge($history)
+            ->filter(fn ($email) => is_string($email) && trim($email) !== '')
+            ->map(fn (string $email) => trim($email))
+            ->unique(fn (string $email) => strtolower($email))
+            ->values()
+            ->all();
+    }
+
+    // SCRUM-553: the role $user holds here (OWNER | ADMIN), or null.
+    public function adminRoleOf(User $user): ?string
+    {
+        return $this->admins()->whereKey($user->id)->first()?->pivot?->role;
+    }
+
     // SCRUM-544 (security review): the latest ACCEPTED verification request -- its data.legalName is the legal name the
     // platform verified (CreateOrganizationVerificationRequestAction), which an admin may later edit away from.
     public function acceptedVerificationRequest(): MorphOne

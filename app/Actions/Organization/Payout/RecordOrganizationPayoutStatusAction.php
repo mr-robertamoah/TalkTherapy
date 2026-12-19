@@ -3,6 +3,7 @@
 namespace App\Actions\Organization\Payout;
 
 use App\Actions\Action;
+use App\Actions\Payout\GetPayoutFailureAdminsAction;
 use App\Enums\CounsellorPayoutStatusEnum;
 use App\Enums\OrganizationEarningStatusEnum;
 use App\Enums\OrganizationEarningStatusSourceEnum;
@@ -11,6 +12,7 @@ use App\Models\OrganizationEarning;
 use App\Models\OrganizationEarningStatusHistory;
 use App\Models\OrganizationPayout;
 use App\Models\Refund;
+use App\Notifications\OrganizationPayoutFailedAdminNotification;
 use App\Notifications\OrganizationPayoutStatusNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -32,6 +34,10 @@ use Illuminate\Support\Facades\Notification;
 // Lock order: payout -> refunds (shared) -> organization_earnings (by id), the refund reconciliation's order.
 //
 // The organisation's owners and admins are told when THIS call recorded a success or a failure (after commit).
+// SCRUM-553: a failure is also emailed to two platform administrators (RecordCounsellorPayoutStatusAction's convention),
+// (never one who helps run the organisation), with what came back to the balance, what was reversed, and what they can
+// do -- unless $tellAdmins is false: the job passes false for a payout it refused to send because of a hold or a refund
+// (expected, and already explained to the organisation). A changed account is still emailed (security review L4).
 class RecordOrganizationPayoutStatusAction extends Action
 {
     private const TERMINAL_STATUSES = [
@@ -39,11 +45,12 @@ class RecordOrganizationPayoutStatusAction extends Action
         CounsellorPayoutStatusEnum::failed->value,
     ];
 
-    public function execute(OrganizationPayout $payout, string $status, string $source, ?string $message = null): OrganizationPayout
+    public function execute(OrganizationPayout $payout, string $status, string $source, ?string $message = null, bool $tellAdmins = true): OrganizationPayout
     {
         $recorded = false;
+        $amounts = ['returned' => 0, 'reversed' => 0];
 
-        $payout = DB::transaction(function () use ($payout, $status, $source, $message, &$recorded) {
+        $payout = DB::transaction(function () use ($payout, $status, $source, $message, &$recorded, &$amounts) {
             $payout = OrganizationPayout::query()->lockForUpdate()->findOrFail($payout->id);
 
             if ($payout->status === $status) {
@@ -79,14 +86,18 @@ class RecordOrganizationPayoutStatusAction extends Action
             }
 
             if ($status === CounsellorPayoutStatusEnum::failed->value) {
-                $this->releaseClaimedEarnings($payout);
+                $amounts = $this->releaseClaimedEarnings($payout);
             }
 
             return $payout->refresh();
         });
 
         if ($recorded && in_array($status, self::TERMINAL_STATUSES, true)) {
-            $this->notifyOrganization($payout);
+            $organizationTold = $this->notifyOrganization($payout);
+
+            if ($status === CounsellorPayoutStatusEnum::failed->value) {
+                $this->notifyAdminsOfFailure($payout, $amounts, $organizationTold, $tellAdmins);
+            }
         }
 
         return $payout;
@@ -102,7 +113,10 @@ class RecordOrganizationPayoutStatusAction extends Action
         OrganizationEarningStatusHistory::recordMany($earnings->modelKeys(), OrganizationEarningStatusEnum::paidOut->value, OrganizationEarningStatusSourceEnum::payout->value, 'Paid out.');
     }
 
-    private function releaseClaimedEarnings(OrganizationPayout $payout): void
+    /**
+     * @return array{returned: int, reversed: int} the amounts (minor units) returned to the balance and reversed
+     */
+    private function releaseClaimedEarnings(OrganizationPayout $payout): array
     {
         // Each share's payment never changes, so a plain read finds which ones.
         $transactionIds = $this->claimed($payout)->pluck('transaction_id')->unique()->values();
@@ -118,7 +132,7 @@ class RecordOrganizationPayoutStatusAction extends Action
             ->map(fn (Refund $refund) => (int) $refund->transaction_id)
             ->all();
 
-        [$reversed, $released] = $this->claimed($payout)->orderBy('id')->lockForUpdate()->get(['id', 'transaction_id'])
+        [$reversed, $released] = $this->claimed($payout)->orderBy('id')->lockForUpdate()->get(['id', 'transaction_id', 'amount'])
             ->partition(fn (OrganizationEarning $earning) => in_array((int) $earning->transaction_id, $refunded, true));
 
         OrganizationEarning::query()->whereIn('id', $reversed->modelKeys())
@@ -136,6 +150,8 @@ class RecordOrganizationPayoutStatusAction extends Action
                 'organization_earning_ids' => $reversed->modelKeys(),
             ]);
         }
+
+        return ['returned' => (int) $released->sum('amount'), 'reversed' => (int) $reversed->sum('amount')];
     }
 
     // The shares this payout still holds.
@@ -147,16 +163,39 @@ class RecordOrganizationPayoutStatusAction extends Action
     }
 
     // Every owner and admin (`admins` holds both roles). A soft-deleted organisation's too: it is its money.
-    private function notifyOrganization(OrganizationPayout $payout): void
+    // Whether anyone was told.
+    private function notifyOrganization(OrganizationPayout $payout): bool
     {
         $recipients = $payout->organization?->admins()->get() ?? collect();
 
         if ($recipients->isEmpty()) {
             Log::warning('An organisation payout settled, but the organisation has no owners or admins to tell.', ['organization_payout_id' => $payout->id]);
 
-            return;
+            return false;
         }
 
         Notification::send($recipients, new OrganizationPayoutStatusNotification($payout));
+
+        return true;
+    }
+
+    // SCRUM-553: two platform administrators, as for a counsellor payout (RecordCounsellorPayoutStatusAction).
+    private function notifyAdminsOfFailure(OrganizationPayout $payout, array $amounts, bool $organizationTold, bool $tellAdmins): void
+    {
+        if (! $tellAdmins) {
+            Log::info('An organisation payout was not sent (a hold or a refund); administrators were not emailed.', ['organization_payout_id' => $payout->id]);
+
+            return;
+        }
+
+        $admins = GetPayoutFailureAdminsAction::new()->execute($payout->organization?->admins()->pluck('users.id')->all() ?? []);
+
+        if ($admins->isEmpty()) {
+            Log::critical('An organisation payout failed, but there is no administrator to tell.', ['organization_payout_id' => $payout->id]);
+
+            return;
+        }
+
+        Notification::send($admins, new OrganizationPayoutFailedAdminNotification($payout, $amounts['returned'], $amounts['reversed'], $organizationTold));
     }
 }

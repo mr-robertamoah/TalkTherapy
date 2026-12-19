@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Actions\EnsureIsAdminAction;
 use App\Actions\Organization\EnsureUserIsOrganizationAdminAction;
+use App\Actions\Organization\PayoutAccount\EnsureCanSetOrganizationPayoutAccountAction;
+use App\Actions\Organization\PayoutAccount\GetPayoutAccountReviewWarningsAction;
 use App\Actions\Organization\PayoutAccount\ReviewOrganizationPayoutAccountAction;
 use App\Actions\Organization\PayoutAccount\SetOrganizationPayoutAccountAction;
 use App\DTOs\OrganizationDTO;
@@ -11,6 +13,7 @@ use App\DTOs\OrganizationPayoutAccountDTO;
 use App\DTOs\ReviewOrganizationPayoutAccountDTO;
 use App\Http\Resources\AdminOrganizationPayoutAccountResource;
 use App\Http\Resources\OrganizationPayoutAccountResource;
+use App\Models\OrganizationAdminEvent;
 use App\Models\OrganizationPayoutAccount;
 use App\Support\AdminListFilters;
 use MrRobertAmoah\DTO\BaseDTO;
@@ -51,11 +54,16 @@ class OrganizationPayoutAccountService extends Service
         $isOwner = $organization->isOwnedBy($dto->user);
         $canTakeRevenueShare = $organization->canTakeRevenueShare();
         $account = $organization->payoutAccount()->first();
+        // SCRUM-553: an owner or admin removed or demoted in the last 72 hours -- no change until then (shown to owners).
+        $blockedUntil = $isOwner && $canTakeRevenueShare ? OrganizationAdminEvent::payoutAccountChangeBlockedUntil($organization->id) : null;
 
         return [
             'account' => $account ? (new OrganizationPayoutAccountResource($account))->withTaxIdentificationNumber($isOwner)->resolve() : null,
             'isOwner' => $isOwner,
-            'canEdit' => $isOwner && $canTakeRevenueShare,
+            'canEdit' => $isOwner && $canTakeRevenueShare && is_null($blockedUntil),
+            'changeBlockedUntil' => $blockedUntil?->toJSON(),
+            // The same "21 Dec 2026, 09:04 UTC" as the refusal message.
+            'changeBlockedUntilLabel' => $blockedUntil ? EnsureCanSetOrganizationPayoutAccountAction::utcLabel($blockedUntil) : null,
             'canTakeRevenueShare' => $canTakeRevenueShare,
             'waitHours' => OrganizationPayoutAccount::waitHours(),
         ];
@@ -86,6 +94,12 @@ class OrganizationPayoutAccountService extends Service
             ->oldest('updated_at')
             ->oldest('id'));
 
-        return $list->toProp($accounts->through(fn (OrganizationPayoutAccount $account) => (new AdminOrganizationPayoutAccountResource($account))->forViewer($dto->user)->resolve()));
+        // SCRUM-553: recent roster changes and accounts shared with other organisations or counsellors, for the page.
+        $warnings = GetPayoutAccountReviewWarningsAction::new()->execute($accounts->getCollection());
+
+        return $list->toProp($accounts->through(fn (OrganizationPayoutAccount $account) => (new AdminOrganizationPayoutAccountResource($account))
+            ->forViewer($dto->user)
+            ->withWarnings($warnings[$account->id] ?? null)
+            ->resolve()));
     }
 }

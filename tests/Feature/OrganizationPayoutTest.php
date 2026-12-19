@@ -32,6 +32,7 @@ use App\Models\Suspension;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Notifications\OrganizationPayoutFailedAdminNotification;
 use App\Notifications\OrganizationPayoutStatusNotification;
 use Database\Seeders\OrganizationPayoutDemoSeeder;
 use Illuminate\Database\Events\TransactionBeginning;
@@ -866,4 +867,103 @@ test('the demo seed: a clinic that can withdraw GHS 63.00 (not the share being r
     expect($payout->amount)->toBe(6300)
         ->and($payout->status)->toBe(CounsellorPayoutStatusEnum::failed->value)
         ->and($ready->organizationEarnings()->where('status', 'PENDING')->whereNotBeingRefunded()->sum('amount'))->toEqual(6300);
+});
+
+// ---- SCRUM-553: platform administrators emailed when an organisation payout fails ----
+
+test('a failed organisation payout emails two platform administrators once -- not on success, not on a repeat webhook', function () {
+    orgpFakeTransfer('pending');
+    [$organization, $owner] = orgpClinic(['name' => 'Orgp Failing Clinic']);
+    $kept = orgpShare($organization, 6000);
+    $refunded = orgpShare($organization, 3000);
+    $admins = collect([orgpPlatformAdmin(), orgpPlatformAdmin(), orgpPlatformAdmin()]);
+    orgpWithdraw($this, $owner, $organization);
+    $payout = OrganizationPayout::query()->sole();
+    $refund = Refund::factory()->create(['transaction_id' => $refunded->transaction_id, 'amount' => 10000, 'status' => RefundStatusEnum::pending->value]);
+    RecordRefundStatusAction::new()->execute($refund, RefundStatusEnum::success->value, RefundStatusSourceEnum::webhook->value);
+
+    orgpWebhook('transfer.failed', $payout, ['reason' => 'Account closed']);
+    orgpWebhook('transfer.failed', $payout, ['reason' => 'Account closed']);
+
+    $mailed = $admins->filter(fn (User $admin) => Notification::sent($admin, OrganizationPayoutFailedAdminNotification::class)->isNotEmpty());
+    expect($mailed)->toHaveCount(2);
+    $mailed->each(fn (User $admin) => Notification::assertSentToTimes($admin, OrganizationPayoutFailedAdminNotification::class, 1));
+    Notification::assertNotSentTo($owner, OrganizationPayoutFailedAdminNotification::class);
+
+    $notification = Notification::sent($mailed->first(), OrganizationPayoutFailedAdminNotification::class)->first();
+    $mail = json_encode($notification->toMail($mailed->first())->toArray());
+    expect($notification->via($mailed->first()))->toBe(['mail'])
+        ->and($mail)->toContain('Orgp Failing Clinic')
+        ->toContain('GHS 90.00')
+        ->toContain($payout->reference)
+        ->toContain('GHS 60.00 went back')
+        ->toContain('GHS 30.00 was reversed')
+        ->toContain('owners and admins have been told')
+        ->toContain('Reject its payout account')
+        ->toContain('org_payouts_status=FAILED')
+        ->not->toContain(ORGP_RECIPIENT);
+});
+
+test('a successful organisation payout emails no platform administrator', function () {
+    orgpFakeTransfer();
+    [$organization, $owner] = orgpClinic();
+    orgpShare($organization, 6000);
+    orgpPlatformAdmin();
+
+    orgpWithdraw($this, $owner, $organization)->assertSessionHasNoErrors();
+
+    expect(OrganizationPayout::query()->sole()->status)->toBe(CounsellorPayoutStatusEnum::succeeded->value);
+    Notification::assertNotSentTo(User::query()->whereAdmin()->get(), OrganizationPayoutFailedAdminNotification::class);
+});
+
+test('a payout not sent because of a hold is not emailed to administrators (the organisation is still told)', function () {
+    orgpFakeTransfer();
+    [$organization, $owner] = orgpClinic();
+    orgpShare($organization, 6000);
+    $platformAdmin = orgpPlatformAdmin();
+    $payout = orgpQueuedPayout($organization, $owner);
+    $organization->fresh()->suspendBilling('Retainer invoice settlement failed.');
+
+    orgpRunJob($payout);
+
+    expect($payout->fresh()->status)->toBe(CounsellorPayoutStatusEnum::failed->value);
+    Notification::assertSentTo($owner, OrganizationPayoutStatusNotification::class);
+    Notification::assertNotSentTo($platformAdmin, OrganizationPayoutFailedAdminNotification::class);
+});
+
+test('a transfer Paystack refuses when the job sends it emails administrators, never one who helps run the organisation', function () {
+    orgpFakeTransfer('failed');
+    [$organization, $owner, $admin] = orgpClinic();
+    orgpShare($organization, 6000);
+    // A platform administrator who is also an admin of this organisation: never chosen.
+    $admin->administrator()->create(['type' => AdministratorTypeEnum::super->value]);
+    $outsider = orgpPlatformAdmin();
+
+    orgpWithdraw($this, $owner, $organization);
+
+    expect(OrganizationPayout::query()->sole()->status)->toBe(CounsellorPayoutStatusEnum::failed->value);
+    Notification::assertSentToTimes($outsider, OrganizationPayoutFailedAdminNotification::class, 1);
+    Notification::assertNotSentTo($admin, OrganizationPayoutFailedAdminNotification::class);
+});
+
+test('a payout not sent because its account changed is emailed to administrators', function () {
+    orgpFakeTransfer();
+    [$organization, $owner] = orgpClinic();
+    orgpShare($organization, 6000);
+    $platformAdmin = orgpPlatformAdmin();
+    $payout = orgpQueuedPayout($organization, $owner);
+    $organization->payoutAccount()->update(['revision' => 4]);
+
+    orgpRunJob($payout);
+
+    expect($payout->fresh()->failure_reason)->toBe(ProcessOrganizationPayoutJob::NOT_SENT_ACCOUNT_CHANGED);
+    Notification::assertSentTo($platformAdmin, OrganizationPayoutFailedAdminNotification::class);
+});
+
+test('the failure reason in the administrators\' email is cleaned and cut short', function () {
+    expect(OrganizationPayoutFailedAdminNotification::cleanReason("Bad\x00\x07 account\r\n<b>".str_repeat('x', 400)))
+        ->toStartWith('Bad account <b>')
+        ->not->toContain("\x00")->not->toContain("\n")
+        ->and(mb_strlen(OrganizationPayoutFailedAdminNotification::cleanReason(str_repeat('y', 400))))->toBeLessThanOrEqual(OrganizationPayoutFailedAdminNotification::REASON_MAX + 3)
+        ->and(OrganizationPayoutFailedAdminNotification::cleanReason("  \x01 "))->toBeNull();
 });

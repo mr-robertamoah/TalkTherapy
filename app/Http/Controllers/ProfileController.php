@@ -7,6 +7,7 @@ use App\Actions\EnsureNameStaysRetrievableAction;
 use App\Actions\Guardianship\HandleGuardianLossAction;
 use App\Actions\Guardianship\RemoveGuardianFromWardAction;
 use App\Actions\Notification\PruneNotificationsAction;
+use App\Actions\Organization\RecordAccountDeletionRosterChangesAction;
 use App\Actions\Suspension\EnsureCanDeleteOwnAccountWhileSuspendedAction;
 use App\Actions\User\EnsureDobChangeIsAllowedAction;
 use App\Actions\User\GetCounsellorCreationStepOfUserAction;
@@ -265,7 +266,12 @@ class ProfileController extends Controller
             // SCRUM-399: none of their devices is alerted again (anonymisation would remove them much later).
             PushSubscription::query()->where('user_id', $user->id)->delete();
 
+            // SCRUM-553: leaving every organisation they helped run is recorded as a removal (and its effects).
+            $organizationRoles = RecordAccountDeletionRosterChangesAction::rolesOf($user);
+
             $user->delete();
+
+            RecordAccountDeletionRosterChangesAction::new()->execute($user, $organizationRoles);
         });
 
         Auth::logout();

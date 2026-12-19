@@ -146,7 +146,7 @@ governs each one.
 | Variable | Value / note |
 |---|---|
 | `APP_ENV` | `production` (staging: `staging`). Never `local` or `testing`, because TrustHosts would be off. |
-| `APP_KEY` | Secret. Required; the container exits without it. |
+| `APP_KEY` | Secret. Required; the container exits without it. Rotating it changes the payout recipient fingerprints: run `php artisan payouts:backfill-recipient-fingerprints --refresh` afterwards (SCRUM-553, production checklist). |
 | `APP_DEBUG` | `false` |
 | `APP_URL` | The public https URL. The web role refuses to start without a valid host in it. |
 | `LOG_CHANNEL` / `LOG_LEVEL` | `stderr` (the image default) / e.g. `info` |
@@ -164,6 +164,20 @@ governs each one.
 | `MAIL_*`, `MAILGUN_*`, `PAYSTACK_*`, video provider, web push (VAPID), Google sign-in, ... | As in `.env.docker.example` and the checklist. |
 | `PHP_FPM_MAX_CHILDREN` | php-fpm workers in the web role (default 10). Size it to RAM: up to `PHP_MEMORY_LIMIT` each, usually much less. |
 | `PHP_MEMORY_LIMIT` | Default `384M` (the journal PDF export needs at least that). |
+
+## One-off commands after a deploy
+
+Run them in a container of the image, with the role's environment, e.g.
+`docker run --rm --env-file <prod env> <image> php artisan ...`:
+
+- **SCRUM-553:** `payouts:backfill-recipient-fingerprints`.
+  1. Run it with `--dry-run` first, then for real.
+  2. It needs the production `APP_KEY` and the live `PAYSTACK_SECRET_KEY` that created the recipients.
+  3. It exits non-zero while any row is skipped; read the counts and re-run it later, until it exits 0 or only
+     no-recipient rows remain.
+  4. Run it with `--refresh` after an `APP_KEY` rotation.
+
+  Its migrations must have run before `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED` is turned on.
 
 ## What nginx serves
 

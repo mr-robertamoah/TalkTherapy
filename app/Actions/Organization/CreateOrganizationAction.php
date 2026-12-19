@@ -6,6 +6,7 @@ use App\Actions\Action;
 use App\DTOs\OrganizationDTO;
 use App\Enums\OrganizationAdminRoleEnum;
 use App\Models\Organization;
+use App\Models\OrganizationAdminEvent;
 
 class CreateOrganizationAction extends Action
 {
@@ -23,6 +24,7 @@ class CreateOrganizationAction extends Action
         ]);
 
         $organization->admins()->attach($dto->user->id, ['role' => OrganizationAdminRoleEnum::owner->value]);
+        RecordOrganizationRosterChangeAction::new()->execute($organization, OrganizationAdminEvent::ADDED, $dto->user, $dto->user, null, OrganizationAdminRoleEnum::owner->value);
 
         CreateOrganizationVerificationRequestAction::new()->execute($organization);
 

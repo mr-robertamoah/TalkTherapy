@@ -27,6 +27,13 @@ const NCH_ALWAYS_SENT = [
     Notifications\CounsellorAccountDeletedNotification::class, Notifications\PayoutDestinationChangedNotification::class,
     // Where an organisation's money goes (SCRUM-544): every owner and admin is told of every change
     Notifications\OrganizationPayoutAccountChangedNotification::class,
+    // An organisation's legal name or registration number changed (SCRUM-553): what its payout account is checked against
+    Notifications\OrganizationIdentityChangedNotification::class,
+    // Roster removals and contact email changes (SCRUM-553): how a takeover is noticed
+    Notifications\OrganizationRosterChangedNotification::class, Notifications\OrganizationContactEmailChangedNotification::class,
+    Notifications\OrganizationPayoutAccountChangedForFormerContactNotification::class,
+    // An organisation payout failed, to administrators (SCRUM-553; as PayoutFailedNotification)
+    Notifications\OrganizationPayoutFailedAdminNotification::class,
     // An organisation payout sent or failed (SCRUM-545): money leaving, or not leaving, for the organisation
     Notifications\OrganizationPayoutStatusNotification::class,
     // Safety and urgent help

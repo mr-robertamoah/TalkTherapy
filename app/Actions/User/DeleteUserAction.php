@@ -4,6 +4,7 @@ namespace App\Actions\User;
 
 use App\Actions\Action;
 use App\Actions\Guardianship\RemoveGuardianFromWardAction;
+use App\Actions\Organization\RecordAccountDeletionRosterChangesAction;
 use App\DTOs\UpdateUserDTO;
 use App\Models\BlockedGoogleIdentity;
 use App\Models\User;
@@ -29,8 +30,14 @@ class DeleteUserAction extends Action
 
             RemoveGuardianFromWardAction::new()->forAllWardsOf($updateUserDTO->updatedUser, RemoveGuardianFromWardAction::GUARDIAN_DELETED);
 
+            // SCRUM-553 (N2): leaving every organisation they helped run is recorded as a removal (and its effects), as
+            // when someone deletes their own account.
+            $organizationRoles = RecordAccountDeletionRosterChangesAction::rolesOf($updateUserDTO->updatedUser);
+
             $updateUserDTO->updatedUser->counsellor()->delete();
             $updateUserDTO->updatedUser->delete();
+
+            RecordAccountDeletionRosterChangesAction::new()->execute($updateUserDTO->updatedUser, $organizationRoles, $updateUserDTO->user);
         });
 
         if ($updateUserDTO->updatedUser->email && $updateUserDTO->updatedUser->email_verified_at) {

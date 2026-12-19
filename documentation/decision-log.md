@@ -19272,3 +19272,135 @@ The standard is SCRUM-554's (the user's decision). These were the judgment calls
   - *The search box bug* (fixed by the coordinator): `@search="typed('search')"` called a curried helper and dropped
     the term, so no admin filter-bar search ever reached the URL. That came from SCRUM-554's bar. A node test now
     fails on that pattern in any .vue file.
+
+## SCRUM-553 -- organisation identity hardening (2026-12-19)
+
+The coordinator made the product calls listed below. The rest were judgment calls made during implementation.
+
+- **No re-verification of the organisation** (coordinator). When an owner changes the legal name or registration number
+  of a verified organisation, only its payout account goes back to review: PENDING_REVIEW, a new revision, the last
+  decision cleared. Payouts are held through the existing rules (`GetOrganizationPayoutHoldAction`: not approved), and
+  `ProcessOrganizationPayoutJob` re-checks the status and the revision under the organisation and account locks. A
+  REJECTED account stays rejected, because it can't be paid to anyway.
+- **What counts as a change**: only a value that differs from the stored one. The edit form sends every field, so an
+  admin who saves other fields with the legal name unchanged isn't refused. A non-owner who sends a different value is
+  refused with a 403 and nothing in that save is applied. The form doesn't strip those fields first.
+- **The event reuses `organization_payout_account_events`** (coordinator: prefer reuse). The new action
+  `identity_changed` keeps the old and new values in `reason` and the new legal name in `legal_name`. It is recorded even
+  when the organisation has no account yet; the account snapshot columns are then null. Nothing is recorded on an
+  unverified organisation unless an account had to be sent back, because its identity isn't settled yet.
+- **Who is told**: every owner and admin (in-app and email, always sent), and the organisation's contact email. That
+  means the address it had before the save, and the new one if the same save changed it. A takeover that also changes
+  the contact email is still heard of. The platform administrators are told the account waits for review again, unless
+  it was already waiting.
+- **Other paths that write the legal identity**: creating an organisation (the creator is its owner, so the rule holds)
+  and the profile update. Nothing else writes them: platform admin tools only read them, the verification request keeps
+  its own snapshot, and there is no API route. No change was needed elsewhere.
+- **Roster history is new: `organization_admin_events`** (append-only, with triggers). The `organization_admins` pivot
+  changes in place and kept no history, so recording starts with this change. Nothing is backfilled. Creating an
+  organisation records its first owner as "added". Setting a role someone already has is not recorded.
+- **What starts the 72-hour lock** (coordinator: removed or demoted): a removal of either role, or a change of role from
+  OWNER to something else. Adding someone or promoting an admin does not. The lock is checked by
+  `EnsureCanSetOrganizationPayoutAccountAction`, before Paystack is called and again under the organisation's lock.
+  Roster changes take the same lock. The message gives the time to try again, in UTC.
+- **Matching the same account**: neither table ever stored the full account number. A new `recipient_fingerprint`
+  column holds an HMAC-SHA256 hash of the uppercased bank code and the account number with separators removed. The key
+  is derived from APP_KEY. Matching on the same Paystack `recipient_code` also counts, which covers rows made before the
+  fingerprint if Paystack returned the same recipient. Mobile numbers aren't converted between local and international
+  formats, because Paystack takes the local format the owner typed.
+- **Backfill through Paystack**: with no stored number, old rows can only be filled by asking Paystack for each
+  recipient (`payouts:backfill-recipient-fingerprints`). It runs in chunks and can be run again safely. It uses a guarded
+  update (still null, same recipient code), never changes `updated_at`, and never logs or stores the details. Rotating
+  APP_KEY changes every fingerprint, so `--refresh` is provided for that.
+- **Counts, never links, for a shared account** (the coordinator allowed a link only where the admin could already see
+  it). The row shows "also used by N other organisations / N counsellors" and nothing about who. A platform
+  administrator can already investigate through the admin people pages. Leaving identities off the review row keeps it
+  to the minimum. A counsellor who also owns the organisation is still counted: it's worth a look, not a refusal.
+- **Failed organisation payouts emailed to administrators** (user decision, added to this PR). Two random
+  administrators, as for counsellor payouts. Email only, so it isn't listed in the notification center (as with
+  `PayoutFailedNotification`). It is sent only by the call that recorded the failure, so a repeated webhook doesn't send
+  it twice.
+  - **Not for a payout the job refused to send** because of a hold or a refund (the "Not sent: ..." path). *Revised
+    in the review round below: a changed account is emailed.* Those are expected, and the organisation is already told. A line is logged instead. A payout that may already
+    have reached Paystack still emails, because its outcome is a real one.
+  - The steps in the email are conditional ("if temporary ... / if it's the account ..."). The code doesn't guess from
+    the reason text.
+- **Lifting a billing suspension restarts payouts, even with the invoice unpaid** (user decision, 2026-12-19; no code
+  change). Suppose the platform charged an organisation's saved card for its members' invoice, the card was declined,
+  and the organisation's billing was suspended. If an administrator later lifts the suspension while that invoice is
+  still unpaid, the organisation's payouts start again. That is how it already works: the `BILLING_SUSPENDED` hold in
+  `GetOrganizationPayoutHoldAction` depends on the suspension flag only, not on whether invoices are paid. This is kept
+  as it is.
+- **Wording**: user-facing copy and docs say "organisation", never "clinic". This change's seeded records are named
+  "Identity Demo Organisation -- ...". Records that earlier seeders named "... Clinic" keep those names, because they
+  are real record names.
+- **Review round (2026-12-19), applied.** These are the code, security, devops and QA reviews. The decisions behind
+  each fix:
+  - *M1, setting an account then removing everyone.* A removal, or an owner's demotion, is treated like an identity
+    change, through the shared `SendPayoutAccountBackForReviewAction`. It runs in the same locked transaction:
+    organisation first, then account. It sends an APPROVED or PENDING account back to review with revision +1 and
+    records a `roster_changed` event.
+    Approval is refused while the 72-hour lock is on. It is also refused when any removal or demotion is at or after
+    the account's last CREATED/CHANGED event, so an owner must submit the account again once the lock is over. This is
+    deliberately strict: a takeover can't keep details entered before it. Same-second ties count as "after".
+  - *M2.* The notice names the role, never the person (the notification center's rule). The person affected is told
+    "you". "How to contact support" points to `config('mail.from.address')`, because the app has no support page.
+  - *M3.* Admins can still change the contact email, as decided. Changes are kept in a new append-only table,
+    `organization_contact_email_events`. Neither existing events table had a sensible place for two addresses.
+    Security notices go to every address of the last 30 days. An address that belongs to someone already told by
+    account is skipped (case-insensitive), which also covers code-review item 9.
+  - *L1.* The roster window is `min(last APPROVED event, or else verified_at, now - 90 days)`. The "since" date is shown.
+  - *L4.* Only hold and refund refusals are kept from administrators, along with the "switched off" refusal, which is
+    a hold too. Admins who help run the organisation are excluded. The counsellor path now uses the same helper and
+    excludes the counsellor being paid. The reason is cleaned, and limited to 200 characters plus an ellipsis.
+  - *Info, created_at.* It is never mass-assigned on either new events table. On MySQL a BEFORE INSERT trigger sets
+    `created_at = GREATEST(given, UTC_TIMESTAMP())`, so a row can be dated later than now but never earlier. SQLite
+    (the tests) can't change NEW in a trigger, so there only the model rule applies. Because of this the demo seeder
+    dates its roster events at seeding time, not in the past.
+  - *Code review 1.* Registration hashes the `bank_code` and `account_number` from Paystack's recipient `details`,
+    falling back to what was typed. This is the same value the backfill reads back. If Paystack ever returns a masked
+    number in `details`, the fingerprint would only match other rows registered the same way. That is accepted: the
+    recipient code still matches.
+  - *Code review 6.* Deleting your own account is recorded as a removal from every organisation you helped run, with
+    the same effects. It is recorded after the soft delete, so the person leaving isn't notified. The pivot row is kept,
+    as before, and a soft-deleted user already drops out of `admins()`. A role change is recorded even when the
+    previous role was somehow null.
+  - *Code review 7.* The logo is now stored only after the profile transaction commits. A refused save stores nothing.
+    If the upload then fails, the rest of the profile is already saved. That is accepted.
+  - *Code review 10.* After an identity change the organisation is **not** re-verified. The reviewer approves the
+    account against the new legal name, which nobody has verified. This is deliberate (coordinator decision). The
+    review row still shows the verified legal name and flags "changed since verification", so the reviewer can see
+    the difference.
+  - *QA.* The dashboard lock note now uses the server's label, e.g. "21 Dec 2026, 09:04 UTC", the same as the refusal
+    message and the roster notice. Before, it showed local time with seconds.
+  - *Devops.*
+    - The backfill exits non-zero whenever any row isn't filled, and prints the counts.
+    - On a 429 it backs off exponentially, from `--backoff` up to a 30 s cap, and retries `--retries` times. After 3
+      rows in a row stay throttled, it stops.
+    - Rows with no recipient code get their own counter.
+    - The deploy steps (both migrations before the flag, the backfill on the production host, `--refresh` after an
+      APP_KEY rotation) are in the production checklist, `README.md` and `docker/prod/README.md`. The new triggers are
+      added to the README trigger list.
+- **Security re-check round (2026-12-19), applied.**
+  - *N1.* A contact address is skipped only when it is the **verified** email of someone already notified by account.
+    Only then does their own notice include mail. Otherwise someone could set an unverified account email to the
+    organisation's address, get the notice in-app only, and suppress the mail. The same rule applies to the previous
+    address in the contact-email-change notice.
+  - *N2.* A super administrator's deletion (`DeleteUserAction`) records the removals the same way as deleting your own
+    account. The roles are read before the delete and the removals recorded after it, in the same transaction. The
+    actor is the super administrator.
+  - *N3.* A **former** contact address gets `OrganizationPayoutAccountChangedForFormerContactNotification` when the
+    payout account is added or changed. It only says the account was changed, with no bank, masked number or status.
+    The current address, owners and admins get the full notice as before. Former addresses still get the full identity
+    and roster notices. Those carry no account details, and the legal name isn't secret from someone who was the
+    organisation's contact.
+  - *Devops.*
+    - A `mysql-triggers` test checks on MySQL that both new events tables refuse UPDATE and DELETE, and that a
+      backdated `created_at` is clamped to now.
+    - Running that group on a throwaway MySQL 8 found a real bug: Laravel's default index name on
+      `organization_contact_email_events` is longer than MySQL's 64-character limit. It is now named
+      `ocee_organization_id_created_at_index`. It is also created in its own step (checked with `Schema::hasIndex`),
+      so a database where the earlier version created the table and then failed gets the index on the next
+      `migrate`.
+    - The triggers assume `APP_TIMEZONE=UTC`. This is noted beside them and in the production checklist.
+    - The README now says "re-run until it exits 0, or only no-recipient rows remain".

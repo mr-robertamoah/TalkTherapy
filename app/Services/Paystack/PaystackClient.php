@@ -52,6 +52,16 @@ class PaystackClient extends Service
             ->json();
     }
 
+    // SCRUM-553: a Transfer Recipient's details (data.details.account_number / bank_code) -- used only by the one-off
+    // fingerprint backfill (BackfillPayoutRecipientFingerprints), never stored or logged.
+    public function fetchTransferRecipient(string $recipientCode): array
+    {
+        return $this->request()
+            ->get('/transferrecipient/'.rawurlencode($recipientCode))
+            ->throw()
+            ->json();
+    }
+
     // TT-7.6c/SCRUM-227: the actual money-movement call -- always dispatched from a queued job
     // (ProcessCounsellorPayoutJob), never inline in a request/response cycle, mirroring TT-7.7d's
     // isolation-from-dispatcher precedent for the identical class of external, money-moving call.

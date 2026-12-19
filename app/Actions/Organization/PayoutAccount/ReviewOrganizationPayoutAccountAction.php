@@ -8,6 +8,7 @@ use App\DTOs\ReviewOrganizationPayoutAccountDTO;
 use App\Enums\OrganizationPayoutAccountStatusEnum;
 use App\Exceptions\PayoutException;
 use App\Models\Organization;
+use App\Models\OrganizationAdminEvent;
 use App\Models\OrganizationPayoutAccount;
 use App\Models\OrganizationPayoutAccountEvent;
 use App\Models\User;
@@ -66,6 +67,12 @@ class ReviewOrganizationPayoutAccountAction extends Action
                 throw new PayoutException('This payout account was submitted by someone who is no longer an owner of the organisation, so it can only be rejected.', 422);
             }
 
+            // SCRUM-553 (security review M1): not while an owner or admin's removal or demotion is recent, nor when one
+            // happened after these details were submitted -- an owner must submit them again once the lock is over.
+            if ($dto->approve && ($message = self::rosterRefusal($organization, $account))) {
+                throw new PayoutException($message, 422);
+            }
+
             $now = now();
             $account->fill([
                 'status' => $dto->approve ? OrganizationPayoutAccountStatusEnum::approved->value : OrganizationPayoutAccountStatusEnum::rejected->value,
@@ -81,6 +88,30 @@ class ReviewOrganizationPayoutAccountAction extends Action
 
             return $account;
         });
+    }
+
+    public const ROSTER_CHANGED_SINCE_SUBMISSION = 'An owner or admin of this organisation was removed or demoted after this payout account was submitted, so it can only be rejected. An owner must submit it again.';
+
+    // Why approval is refused because of the roster, or null.
+    public static function rosterRefusal(Organization $organization, OrganizationPayoutAccount $account): ?string
+    {
+        if ($until = OrganizationAdminEvent::payoutAccountChangeBlockedUntil($organization->id)) {
+            return 'An owner or admin of this organisation was removed or demoted recently, so its payout account can\'t be approved until '
+                .EnsureCanSetOrganizationPayoutAccountAction::utcLabel($until).'.';
+        }
+
+        $submittedAt = OrganizationPayoutAccountEvent::query()
+            ->where('organization_id', $organization->id)
+            ->whereIn('action', [OrganizationPayoutAccountEvent::CREATED, OrganizationPayoutAccountEvent::CHANGED])
+            ->max('created_at');
+
+        $removedSince = OrganizationAdminEvent::query()
+            ->where('organization_id', $organization->id)
+            ->whereRemovalOrDemotion()
+            ->when($submittedAt, fn ($query) => $query->where('created_at', '>=', $submittedAt))
+            ->exists();
+
+        return $submittedAt && $removedSince ? self::ROSTER_CHANGED_SINCE_SUBMISSION : null;
     }
 
     public static function submitterIsOwner(Organization $organization, OrganizationPayoutAccount $account): bool

@@ -3,9 +3,11 @@
 namespace App\Actions\Organization\PayoutAccount;
 
 use App\Actions\Action;
+use App\Actions\Organization\NotifyOrganizationSecurityContactsAction;
 use App\Models\Organization;
 use App\Models\OrganizationPayoutAccount;
 use App\Models\OrganizationPayoutAccountEvent;
+use App\Notifications\OrganizationPayoutAccountChangedForFormerContactNotification;
 use App\Notifications\OrganizationPayoutAccountChangedNotification;
 use Illuminate\Support\Facades\Notification;
 
@@ -25,8 +27,10 @@ class NotifyOrganizationOfPayoutAccountEventAction extends Action
             Notification::send($recipients, $notification);
         }
 
-        if (filled($organization->email) && in_array($event, [OrganizationPayoutAccountEvent::CREATED, OrganizationPayoutAccountEvent::CHANGED], true)) {
-            Notification::route('mail', $organization->email)->notify($notification);
+        // SCRUM-553 (M3): every contact email of the last 30 days, not just the current one.
+        if (in_array($event, [OrganizationPayoutAccountEvent::CREATED, OrganizationPayoutAccountEvent::CHANGED], true)) {
+            // N3: a former contact address only hears that it changed -- no account details.
+            NotifyOrganizationSecurityContactsAction::new()->execute($organization, $notification, $recipients, new OrganizationPayoutAccountChangedForFormerContactNotification($organization));
         }
     }
 }

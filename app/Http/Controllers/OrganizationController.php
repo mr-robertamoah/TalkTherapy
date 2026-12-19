@@ -182,6 +182,9 @@ class OrganizationController extends Controller
                 'members' => $members,
                 'requestQueue' => $this->paginatedResource(RequestResource::collection($requestQueuePaginator)),
                 'admins' => $admins,
+                // SCRUM-553: only an owner may change the legal name and registration number (the server enforces it;
+                // this shapes the edit form).
+                'viewerIsOwner' => $organization->isOwnedBy($request->user()),
                 // SCRUM-544 (P8-4): null unless the revenue share is on and this is a provider.
                 'payoutAccount' => OrganizationPayoutAccountService::new()->getDashboardSection($dto),
                 // SCRUM-545 (P8-5): the same conditions.

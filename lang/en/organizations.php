@@ -384,6 +384,13 @@ return [
         'suspended' => 'suspended',
         'updated' => 'Organization profile updated.',
     ],
+    // SCRUM-553: the profile form's legal identity fields -- only an owner changes them.
+    'identity' => [
+        'owner_only' => 'Only an owner can change the legal name or registration number.',
+        // SCRUM-553 (M3): any admin may change the contact email, never silently.
+        'contact_email_hint' => 'Changing the contact email tells the previous address and every owner. For 30 days the previous address still gets security notices.',
+        'review_warning' => 'Changing the legal name or registration number sends your payout account back to the TalkTherapy team for review. Payouts stop until it is approved again, and every owner and admin is told.',
+    ],
     // SCRUM-544 (P8-4): the organisation dashboard's payout account section and its form (owners change it; admins see it).
     'payout_account' => [
         'title' => 'Payout account',
@@ -391,6 +398,8 @@ return [
         'not_eligible' => 'Your organisation must be a verified provider before a payout account can be added.',
         'none' => 'No payout account yet.',
         'owner_only' => 'Only an owner can add or change the payout account.',
+        // SCRUM-553: an owner or admin was removed or demoted in the last 72 hours.
+        'cooldown' => 'An owner or admin was removed or demoted recently, so the payout account can\'t be added or changed until :date.',
         'add' => 'Add payout account',
         'change' => 'Change payout account',
         'type' => 'Type',
