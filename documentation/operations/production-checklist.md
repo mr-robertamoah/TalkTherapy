@@ -578,6 +578,45 @@ Check every item before going live.
     `ALTER TABLE organization_earnings DROP COLUMN organization_payout_id;`
     `DROP TABLE organization_payout_status_histories; DROP TABLE organization_payouts;` -- and delete their three rows
     from `migrations`.
+- [ ] **Organisation identity hardening (SCRUM-553):** the last item `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED` waits for.
+  - The deploy brings three migrations. **All three must have run before the flag goes on.**
+    - `2027_01_01_000001`: `organization_admin_events`, with the append-only triggers `oade_no_update` and
+      `oade_no_delete`.
+    - `2027_01_01_000002`: a nullable `recipient_fingerprint` column on `organization_payout_accounts` and
+      `counsellor_payout_accounts`. Each column is an INSTANT add, then a secondary index built in place, in separate
+      statements. Online.
+    - `2027_01_01_000003`: `organization_contact_email_events`, with the triggers `ocee_no_update` and
+      `ocee_no_delete`, plus BEFORE INSERT triggers `oade_created_at` and `ocee_created_at` that date both tables by
+      the database clock. The triggers use `UTC_TIMESTAMP()`, so they **assume `APP_TIMEZONE=UTC`** (the default).
+      Don't change the app timezone without revisiting them.
+    - Creating the triggers needs `log_bin_trust_function_creators=1`, as for the other append-only tables. On error
+      1419, set it and re-run `php artisan migrate --force`. Every migration skips what it has already created.
+  - Restart the queue workers (`php artisan queue:restart`). The new notifications are queued.
+  - **After deploying, fill the fingerprints for existing payout destinations.** Run this on the production host, with
+    the production `APP_KEY` and the **live** Paystack secret key that created the recipients (a test key can't see
+    them):
+    1. Run `php artisan payouts:backfill-recipient-fingerprints --dry-run`. It shows how many rows each table has
+       left to fill.
+    2. Run `php artisan payouts:backfill-recipient-fingerprints`. It asks Paystack once per row, 200 ms apart, and
+       backs off and retries on a 429.
+    3. Read the last line. It exits non-zero if any row was skipped, still throttled, or has no recipient code. Run it
+       again later until it exits 0, or until only no-recipient rows remain (those never fill).
+
+    The command is safe to stop and re-run, never changes `updated_at`, and never stores or logs the account details.
+    Until a row is filled, the admin review can only match it on Paystack's recipient code.
+  - **Rotating `APP_KEY`** changes every fingerprint, because the hash key is derived from it. Straight after a
+    rotation, run `php artisan payouts:backfill-recipient-fingerprints --refresh` so old and new rows match again.
+  - Code-only changes:
+    - Only an owner can change an organisation's legal name or registration number.
+    - The payout account goes back to review after an identity change, after an owner or admin is removed or demoted,
+      or after one deletes their account. It can't be changed, or approved, for 72 hours after a removal or demotion,
+      nor approved when one happened after it was submitted.
+    - Contact email changes are recorded and announced.
+    - Two platform admins who don't help run the organisation are emailed when an organisation payout fails. This
+      includes "account changed" refusals, but not holds or refunds.
+  - Rolling back: set the flag to `false` first, then roll back the code; older code ignores the new tables and
+    column. Dump `organization_admin_events organization_contact_email_events` before rolling back migrations
+    (`--path=`, newest first). Rolling back `000003` drops `oade_created_at` too.
 
 ## Existing uploads (SCRUM-506)
 

@@ -10,7 +10,8 @@ use Illuminate\Support\Str;
 
 // SCRUM-544 (P8-4): an organisation payout account waiting for a platform administrator's review (Admin/Payouts.vue) --
 // Paystack's account name beside the legal name the platform VERIFIED (security review: the current legal_name can be
-// edited by any org admin after verification, so it is shown too and flagged when it differs). The masked account number
+// changed after verification -- by an owner only since SCRUM-553, which also sends the account back here -- so it is
+// shown too and flagged when it differs). The masked account number
 // only, and the tax number masked to its last 4 (owners see it in full). `canReview` (and `reviewBlockedReason`) say
 // whether the viewing administrator may decide it -- ReviewOrganizationPayoutAccountAction enforces the same.
 // Needs organization.admins and organization.acceptedVerificationRequest loaded, and forViewer().
@@ -18,9 +19,19 @@ class AdminOrganizationPayoutAccountResource extends JsonResource
 {
     private ?User $viewer = null;
 
+    private ?array $warnings = null;
+
     public function forViewer(User $viewer): static
     {
         $this->viewer = $viewer;
+
+        return $this;
+    }
+
+    // SCRUM-553: GetPayoutAccountReviewWarningsAction's entry for this account.
+    public function withWarnings(?array $warnings): static
+    {
+        $this->warnings = $warnings;
 
         return $this;
     }
@@ -62,8 +73,16 @@ class AdminOrganizationPayoutAccountResource extends JsonResource
             'submitterIsOwner' => $submitterIsOwner,
             'submittedAt' => $this->updated_at,
             'canReview' => ! $viewerInvolved,
-            'canApprove' => ! $viewerInvolved && $submitterIsOwner && (bool) $organization?->canTakeRevenueShare(),
+            'canApprove' => ! $viewerInvolved && $submitterIsOwner && (bool) $organization?->canTakeRevenueShare() && ! ($this->warnings['rosterBlocksApproval'] ?? false),
             'reviewBlockedReason' => $viewerInvolved ? 'You help run this organisation or submitted this account, so another administrator must review it.' : null,
+            // SCRUM-553: owners/admins added, removed or re-roled since rosterSince, and how many other organisations and
+            // counsellors give the same Paystack recipient (counts only -- never who, or their details).
+            'rosterSince' => $this->warnings['rosterSince'] ?? null,
+            'rosterChanges' => $this->warnings['rosterChanges'] ?? [],
+            // An owner or admin removed or demoted in the last 72 hours, or after these details were submitted: only
+            // rejection (ReviewOrganizationPayoutAccountAction::rosterRefusal()).
+            'rosterBlocksApproval' => (bool) ($this->warnings['rosterBlocksApproval'] ?? false),
+            'sharedWith' => $this->warnings['sharedWith'] ?? ['organizations' => 0, 'counsellors' => 0],
         ];
     }
 }

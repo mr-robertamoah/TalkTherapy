@@ -123,10 +123,17 @@ maintenance mode. The Docker `db` service already sets it (recreate the containe
 `docker compose up -d --force-recreate db`). If a deploy did fail on it: set the flag, run
 `DROP TRIGGER IF EXISTS cma_no_update; DROP TRIGGER IF EXISTS cma_no_delete;` (and the same for the
 later append-only tables' `aca_no_*`, `cve_no_*`, `ene_no_*`, `sfe_*`, `sf_no_delete`, `sfn_*`, `pfwe_no_*`, `obse_no_*`,
-`cre_no_*`, `src_no_*` and `opae_no_*` triggers -- `SHOW TRIGGERS` lists
+`cre_no_*`, `src_no_*`, `opae_no_*`, `oade_no_*`, `ocee_no_*` and `oade_created_at`/`ocee_created_at` triggers -- `SHOW TRIGGERS` lists
 them), and re-run the deploy.
 **None of these trigger migrations is on `main` yet, so the next promotion to `main` is that first
 deploy: set the flag on the production database before it** (and check it on the promotion checklist).
+
+**Organisation payouts go-live (SCRUM-553):** `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED` must stay off until the
+`2027_01_01_000001`-`000003` migrations have run. After the deploy that brings them, run
+`php artisan payouts:backfill-recipient-fingerprints --dry-run`, then run it without `--dry-run`. Run it on the
+production host, with the production `APP_KEY` and the live Paystack key that created the recipients. It exits non-zero
+while any row is skipped; re-run it until it exits 0, or only no-recipient rows remain. After any `APP_KEY` rotation, run it with `--refresh`. See
+"Organisation identity hardening" in `documentation/operations/production-checklist.md`.
 
 **Runtime versions (SCRUM-507):** PHP 8.4 and Node 22 LTS -- the dev image (`docker/php/Dockerfile`), the `vite`
 service, the production image (`docker/prod/Dockerfile`) and CI all use them. `composer.json` requires `php: ^8.4`

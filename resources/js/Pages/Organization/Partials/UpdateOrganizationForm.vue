@@ -10,6 +10,7 @@ import FormLoader from '@/Components/FormLoader.vue';
 import ImageUploadField from '@/Components/ImageUploadField.vue';
 import { useForm } from '@inertiajs/vue3';
 import { watch } from 'vue';
+import { t } from '@/Support/i18n';
 
 const props = defineProps({
     organization: {
@@ -17,6 +18,11 @@ const props = defineProps({
         required: true,
     },
     show: {
+        type: Boolean,
+        default: false,
+    },
+    // SCRUM-553: only an owner changes the legal name and registration number (the server refuses anyone else).
+    isOwner: {
         type: Boolean,
         default: false,
     },
@@ -105,15 +111,20 @@ function submit() {
 
                 <div>
                     <InputLabel for="legalName" value="Legal Name" />
-                    <TextInput id="legalName" type="text" class="mt-1 block w-full" v-model="form.legalName" />
+                    <TextInput id="legalName" type="text" class="mt-1 block w-full disabled:bg-gray-100 disabled:text-gray-600" v-model="form.legalName" :disabled="!isOwner" aria-describedby="organization-identity-hint" />
                     <InputError class="mt-2" :message="form.errors.legalName" />
                 </div>
 
                 <div>
                     <InputLabel for="registrationNumber" value="Registration Number" />
-                    <TextInput id="registrationNumber" type="text" class="mt-1 block w-full" v-model="form.registrationNumber" />
+                    <TextInput id="registrationNumber" type="text" class="mt-1 block w-full disabled:bg-gray-100 disabled:text-gray-600" v-model="form.registrationNumber" :disabled="!isOwner" aria-describedby="organization-identity-hint" />
                     <InputError class="mt-2" :message="form.errors.registrationNumber" />
                 </div>
+
+                <p v-if="!isOwner" id="organization-identity-hint" class="text-xs text-gray-600">{{ t('organizations.identity.owner_only') }}</p>
+                <p v-else-if="organization.isVerified" id="organization-identity-hint" class="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                    {{ t('organizations.identity.review_warning') }}
+                </p>
 
                 <div>
                     <InputLabel for="description" value="Description" />
@@ -123,7 +134,8 @@ function submit() {
 
                 <div>
                     <InputLabel for="email" value="Email" />
-                    <TextInput id="email" type="email" maxlength="255" class="mt-1 block w-full" v-model="form.email" />
+                    <TextInput id="email" type="email" maxlength="255" class="mt-1 block w-full" v-model="form.email" aria-describedby="organization-email-hint" />
+                    <p id="organization-email-hint" class="mt-1 text-xs text-gray-600">{{ t('organizations.identity.contact_email_hint') }}</p>
                     <InputError class="mt-2" :message="form.errors.email" />
                 </div>
 
@@ -145,6 +157,8 @@ function submit() {
                     <Checkbox id="selfApplyEnabled" :checked="form.selfApplyEnabled" @update:checked="(val) => form.selfApplyEnabled = val" />
                     <InputLabel for="selfApplyEnabled" value="Allow members to self-apply" class="ml-2" />
                 </div>
+
+                <InputError :message="form.errors.alert" role="alert" />
             </form>
         </div>
 

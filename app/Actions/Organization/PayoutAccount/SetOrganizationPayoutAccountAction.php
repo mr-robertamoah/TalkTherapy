@@ -3,7 +3,6 @@
 namespace App\Actions\Organization\PayoutAccount;
 
 use App\Actions\Action;
-use App\Actions\Admin\NotifyUninvolvedAdminsAction;
 use App\Actions\Payout\RegisterPaystackTransferRecipientAction;
 use App\DTOs\OrganizationPayoutAccountDTO;
 use App\Enums\OrganizationPayoutAccountStatusEnum;
@@ -11,7 +10,6 @@ use App\Exceptions\PayoutException;
 use App\Models\Organization;
 use App\Models\OrganizationPayoutAccount;
 use App\Models\OrganizationPayoutAccountEvent;
-use App\Models\User;
 use App\Notifications\OrganizationPayoutAccountAwaitingReviewNotification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -64,6 +62,7 @@ class SetOrganizationPayoutAccountAction extends Action
                 'account_name' => $registered['accountName'],
                 'masked_account_number' => $registered['maskedAccountNumber'],
                 'recipient_code' => $registered['recipientCode'],
+                'recipient_fingerprint' => $registered['recipientFingerprint'],
                 'currency' => $dto->currency,
                 // Trimmed by the request (TrimStrings); an empty one is null.
                 'tax_identification_number' => filled($dto->taxIdentificationNumber) ? $dto->taxIdentificationNumber : null,
@@ -80,23 +79,10 @@ class SetOrganizationPayoutAccountAction extends Action
             NotifyOrganizationOfPayoutAccountEventAction::new()->execute($organization, $account, $event);
 
             if (! $alreadyAwaitingReview) {
-                $this->notifyPlatformAdmins($organization, $account, $event);
+                NotifyPlatformAdminsOfPayoutAccountReviewAction::new()->execute($organization, new OrganizationPayoutAccountAwaitingReviewNotification($organization, $account, $event === OrganizationPayoutAccountEvent::CHANGED));
             }
 
             return $account;
         });
-    }
-
-    // Every platform administrator who doesn't help run this organisation (they couldn't review it --
-    // ReviewOrganizationPayoutAccountAction). Best effort: a failure here is reported, never thrown.
-    private function notifyPlatformAdmins(Organization $organization, OrganizationPayoutAccount $account, string $event): void
-    {
-        $runsIt = $organization->admins()->pluck('users.id')->all();
-
-        NotifyUninvolvedAdminsAction::new()->execute(
-            fn (User $admin) => in_array($admin->id, $runsIt, true),
-            new OrganizationPayoutAccountAwaitingReviewNotification($organization, $account, $event === OrganizationPayoutAccountEvent::CHANGED),
-            about: 'an organisation payout account awaiting review',
-        );
     }
 }

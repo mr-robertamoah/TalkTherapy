@@ -7,6 +7,7 @@ use App\Enums\PayoutDestinationTypeEnum;
 use App\Exceptions\PayoutException;
 use App\Models\User;
 use App\Services\Paystack\PaystackClient;
+use App\Support\PayoutRecipientFingerprint;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\RequestException;
@@ -29,7 +30,7 @@ class RegisterPaystackTransferRecipientAction extends Action
     }
 
     /**
-     * @return array{accountName: string, bankName: string, recipientCode: string, maskedAccountNumber: string}
+     * @return array{accountName: string, bankName: string, recipientCode: string, maskedAccountNumber: string, recipientFingerprint: string}
      */
     public function execute(User $user, PayoutDestinationTypeEnum $type, string $accountNumber, string $bankCode, string $currency): array
     {
@@ -82,6 +83,10 @@ class RegisterPaystackTransferRecipientAction extends Action
             'bankName' => $resolved['data']['bank_name'] ?? ($recipient['data']['details']['bank_name'] ?? ''),
             'recipientCode' => $recipientCode,
             'maskedAccountNumber' => self::mask($accountNumber),
+            // SCRUM-553: a keyed hash of the bank code and full number, so the same account given by another
+            // organisation or a counsellor can be noticed without the number ever being stored. Hashed from the details
+            // Paystack registered (what the backfill reads back too), falling back to what was typed.
+            'recipientFingerprint' => PayoutRecipientFingerprint::fromPaystackDetails($recipient['data']['details'] ?? [], $bankCode, $accountNumber),
         ];
     }
 

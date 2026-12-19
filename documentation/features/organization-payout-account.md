@@ -80,6 +80,15 @@ page (`/administrator/payouts`).
    **approve** asks to confirm; **reject** needs a reason. Afterwards the row leaves the list, and the owner and admin
    get a notification (bell, and Mailpit at http://localhost:8027).
 
+## SCRUM-553 follow-up
+
+Only an owner can change the legal name or registration number now. On a verified organisation, a change sends the
+payout account back for review and is recorded and announced. The review row has a **Checks** column that lists owner
+and admin changes since the last approval or verification (at least 90 days) and flags an account also used by another organisation or a counsellor. The
+account can't be changed (or approved) for 72 hours after an owner or admin is removed or demoted, and such a change
+sends it back for review too. See
+`documentation/features/organisation-identity-hardening.md`.
+
 ## What success looks like
 
 - After approval the dashboard says when payouts can start (approval + the wait); after rejection it shows the reason.

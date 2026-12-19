@@ -38,6 +38,11 @@ const props = defineProps({
         type: Array,
         required: true,
     },
+    // SCRUM-553: whether the viewer is an owner (only owners change the legal name and registration number).
+    viewerIsOwner: {
+        type: Boolean,
+        default: false,
+    },
     // SCRUM-544 (P8-4): null unless the organisation revenue share is switched on and this is a provider.
     payoutAccount: {
         type: Object,
@@ -194,6 +199,7 @@ function onChildAlert(alert) {
     <UpdateOrganizationForm
         :organization="organization"
         :show="showEditModal"
+        :is-owner="viewerIsOwner"
         @close-modal="() => showEditModal = false"
         @updated="onOrganizationUpdated"
     />

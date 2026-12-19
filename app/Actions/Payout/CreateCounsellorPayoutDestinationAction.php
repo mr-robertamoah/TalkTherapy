@@ -44,6 +44,8 @@ class CreateCounsellorPayoutDestinationAction extends Action
                 'account_name' => $registered['accountName'],
                 'masked_account_number' => $registered['maskedAccountNumber'],
                 'recipient_code' => $registered['recipientCode'],
+                // SCRUM-553: matched against organisation payout accounts in the admin review.
+                'recipient_fingerprint' => $registered['recipientFingerprint'],
                 'currency' => $dto->currency,
             ]
         );

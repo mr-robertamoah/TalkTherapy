@@ -25,7 +25,7 @@ const props = defineProps({
         type: String,
         default: null,
     },
-    // { account, isOwner, canEdit, canTakeRevenueShare, waitHours }
+    // { account, isOwner, canEdit, changeBlockedUntil, changeBlockedUntilLabel, canTakeRevenueShare, waitHours }
     section: {
         type: Object,
         required: true,
@@ -100,6 +100,11 @@ function submit() {
 
         <p v-if="!section.canTakeRevenueShare" class="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
             {{ t('organizations.payout_account.not_eligible') }}
+        </p>
+
+        <!-- SCRUM-553: no change for 72 hours after an owner or admin is removed or demoted (the server refuses it too). -->
+        <p v-if="section.changeBlockedUntil" class="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            {{ t('organizations.payout_account.cooldown', { date: section.changeBlockedUntilLabel }) }}
         </p>
 
         <p v-if="!account" class="mt-4 text-sm text-gray-700">{{ t('organizations.payout_account.none') }}</p>

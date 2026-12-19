@@ -11,8 +11,12 @@ class CounsellorPayoutAccount extends Model
 
     protected $fillable = [
         'counsellor_id', 'type', 'bank_code', 'bank_name', 'account_name',
-        'masked_account_number', 'recipient_code', 'currency',
+        'masked_account_number', 'recipient_code', 'recipient_fingerprint', 'currency',
     ];
+
+    // SCRUM-553 (security review L2): Paystack's recipient code is for transfers only, and the fingerprint for matching
+    // the same account across counsellors and organisations -- never serialised by accident.
+    protected $hidden = ['recipient_code', 'recipient_fingerprint'];
 
     public function counsellor()
     {

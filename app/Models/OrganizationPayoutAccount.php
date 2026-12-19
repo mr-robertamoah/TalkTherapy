@@ -11,7 +11,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 // SCRUM-544 (P8-4): where a provider organisation's revenue share is paid (see its migration). Written only by
-// SetOrganizationPayoutAccountAction (an owner) and ReviewOrganizationPayoutAccountAction (a platform administrator).
+// SetOrganizationPayoutAccountAction (an owner) and ReviewOrganizationPayoutAccountAction (a platform administrator),
+// and sent back for review by RecordOrganizationIdentityChangeAction when an owner changes the legal name or
+// registration number (SCRUM-553).
 class OrganizationPayoutAccount extends Model
 {
     use HasFactory;
@@ -19,8 +21,9 @@ class OrganizationPayoutAccount extends Model
     protected $guarded = ['id'];
 
     // Never serialised by accident: the tax number is shown only to an owner and platform administrators
-    // (OrganizationPayoutAccountResource), and the recipient code is Paystack's, for transfers only.
-    protected $hidden = ['tax_identification_number', 'recipient_code'];
+    // (OrganizationPayoutAccountResource), the recipient code is Paystack's, for transfers only, and the fingerprint
+    // (SCRUM-553) is for matching the same account across organisations and counsellors, never for display.
+    protected $hidden = ['tax_identification_number', 'recipient_code', 'recipient_fingerprint'];
 
     protected $casts = [
         'tax_identification_number' => 'encrypted',

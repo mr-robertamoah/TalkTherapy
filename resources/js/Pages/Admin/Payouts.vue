@@ -170,6 +170,7 @@ function approveBlockedReason(account) {
     if (!account.canReview) return account.reviewBlockedReason
     if (!account.organization.canTakeRevenueShare) return 'No longer a verified provider -- it can only be rejected.'
     if (!account.submitterIsOwner) return 'Submitted by someone who is no longer an owner -- it can only be rejected.'
+    if (account.rosterBlocksApproval) return 'An owner or admin was removed or demoted recently or since it was submitted -- it can only be rejected; an owner must submit it again.'
 
     return null
 }
@@ -183,8 +184,27 @@ const accountColumns = [
     { label: 'Account' },
     { label: 'Tax number' },
     { label: 'Submitted' },
+    { label: 'Checks' },
     { label: 'Actions' },
 ]
+
+// SCRUM-553: what to weigh before approving -- the same Paystack account given by another organisation or a counsellor
+// (counts only), and owners/admins added, removed or re-roled since the account's last approval or the organisation's
+// verification (at least the last 90 days).
+const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`
+const ROLE_LABELS = { OWNER: 'owner', ADMIN: 'admin' }
+const roleLabel = (role) => ROLE_LABELS[role] ?? String(role ?? '').toLowerCase()
+function rosterLine(change) {
+    const person = change.person ?? 'Someone'
+    const what = change.action === 'added'
+        ? `${person} added as ${roleLabel(change.toRole)}`
+        : change.action === 'removed'
+            ? `${person} (${roleLabel(change.fromRole)}) removed`
+            : `${person} changed from ${roleLabel(change.fromRole)} to ${roleLabel(change.toRole)}`
+
+    return `${what}${change.by ? ` by ${change.by}` : ''}, ${formatDate(change.at)}`
+}
+const hasChecks = (account) => account.sharedWith?.organizations || account.sharedWith?.counsellors || account.rosterChanges?.length
 
 function askReviewAccount(account, approve) {
     const organization = account.organization.name
@@ -590,7 +610,9 @@ function statusTone(status) {
                         <div class="mt-1 text-sm text-gray-600">
                             New and changed payout accounts of provider organisations, oldest first. Check that the account name
                             Paystack returned matches the legal name the platform verified, then approve, or reject with a reason. You can't
-                            review an organisation you help run, and nobody here can edit an account.
+                            review an organisation you help run, and nobody here can edit an account. Checks flags an account also given by
+                            another organisation or a counsellor, and owners or admins added, removed or changed since the account was last approved
+                            or the organisation verified (at least the last 90 days).
                         </div>
 
                         <div class="mt-6">
@@ -624,6 +646,21 @@ function statusTone(status) {
                                         <span class="whitespace-nowrap">{{ formatDate(account.submittedAt) }}</span>
                                         <div v-if="account.submittedBy" class="text-xs text-gray-500">by {{ account.submittedBy }}</div>
                                         <div v-if="!account.submitterIsOwner" class="text-xs text-red-700">no longer an owner</div>
+                                    </AdminCell>
+                                    <AdminCell label="Checks">
+                                        <div v-if="hasChecks(account)" class="space-y-1.5 md:max-w-[16rem]">
+                                            <div v-if="account.sharedWith?.organizations || account.sharedWith?.counsellors" class="flex flex-wrap gap-1">
+                                                <AdminStatusPill v-if="account.sharedWith?.organizations" :label="`also used by ${plural(account.sharedWith.organizations, 'other organisation', 'other organisations')}`" tone="red" />
+                                                <AdminStatusPill v-if="account.sharedWith?.counsellors" :label="`also used by ${plural(account.sharedWith.counsellors, 'counsellor', 'counsellors')}`" tone="red" />
+                                            </div>
+                                            <div v-if="account.rosterChanges?.length">
+                                                <div class="text-xs font-medium text-gray-700">Owner and admin changes since {{ formatDate(account.rosterSince) }}</div>
+                                                <ul class="mt-0.5 space-y-0.5 text-xs">
+                                                    <li v-for="(change, index) in account.rosterChanges" :key="index" class="break-words" :class="change.startsCooldown ? 'text-red-700' : 'text-gray-600'">{{ rosterLine(change) }}</li>
+                                                </ul>
+                                            </div>
+                                        </div>
+                                        <span v-else class="text-xs text-gray-500">nothing to flag</span>
                                     </AdminCell>
                                     <AdminCell actions>
                                         <PrimaryButton :disabled="reviewingAccount === account.id || !account.canApprove" @click="askReviewAccount(account, true)">approve</PrimaryButton>

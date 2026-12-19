@@ -345,6 +345,11 @@ class DatabaseSeeder extends Seeder
         // second whose payout account is still inside its wait. Shown while PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true.
         $this->call(OrganizationPayoutDemoSeeder::class);
 
+        // SCRUM-553: "Identity Demo Clinic -- Roster/Shared/Approved" (orgidentity_demo_* accounts) -- a payout account
+        // awaiting review after an admin was removed (the 72-hour lock), one shared with a counsellor, and an approved one
+        // to change the legal name on. Shown while PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true.
+        $this->call(OrganizationIdentityHardeningDemoSeeder::class);
+
         // SCRUM-554: more than 20 rows in every list on Admin -> Payouts and Admin -> Refund requests (listpaging_demo_*
         // accounts, "List Paging Demo Clinic 01".."21"), to try their paging and filters.
         $this->call(AdminListPagingDemoSeeder::class);

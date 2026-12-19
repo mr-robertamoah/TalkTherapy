@@ -6,6 +6,7 @@ use App\Actions\Organization\ChangeOrganizationMemberNameSharingAction;
 use App\Actions\Organization\CreateOrganizationAction;
 use App\Actions\Organization\EndOrganizationCounsellorAffiliationAction;
 use App\Actions\Organization\EndOrganizationMembershipAction;
+use App\Actions\Organization\EnsureCanChangeOrganizationIdentityAction;
 use App\Actions\Organization\EnsureCanRegisterOrganizationPaymentInstrumentAction;
 use App\Actions\Organization\EnsureOrganizationDataIsValidAction;
 use App\Actions\Organization\EnsureUserIsOrganizationAdminAction;
@@ -70,6 +71,9 @@ class OrganizationService extends Service
         EnsureUserIsOrganizationAdminAction::new()->execute($dto);
 
         EnsureOrganizationDataIsValidAction::new()->execute($dto);
+
+        // SCRUM-553: only an owner changes the legal name or registration number (checked again under the lock).
+        EnsureCanChangeOrganizationIdentityAction::new()->execute($dto);
 
         return UpdateOrganizationAction::new()->execute($dto);
     }

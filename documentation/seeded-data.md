@@ -1140,10 +1140,35 @@ directly (no Paystack call). Every share is 20% of a GHS payment by `orgpayouts_
 | "Organisation Payouts Demo Clinic -- Waiting" | GCB Bank, GHS, **APPROVED** an hour before seeding -- still inside its wait, so payouts are held. | GHS 54.00 PENDING. |
 
 There is no Paystack key in development, so withdrawing from the Ready clinic makes a payout that **fails**, and its two
-shares go back to PENDING (GHS 63.00 available again) -- the failure path is the expected result locally. To add them to
+shares go back to PENDING (GHS 63.00 available again) -- the failure path is the expected result locally (SCRUM-553: up
+to two platform administrators are also emailed "An organisation payout failed", visible in Mailpit). To add them to
 an existing local database (after `migrate`): `docker compose exec -u www-data php php artisan db:seed
 --class=OrganizationPayoutDemoSeeder` (skipped once `orgpayouts_demo_owner` exists). See
 `documentation/features/organization-payouts.md`.
+
+## Organisation identity hardening (SCRUM-553, `OrganizationIdentityHardeningDemoSeeder`)
+
+Local and testing only. `DatabaseSeeder` calls it after the organisation payouts seeder. Every account is an adult with
+a verified email and the password `password`. Payout sections only show while
+`PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true`. Rows are inserted directly, with no Paystack call. Each organisation is a
+verified provider with an accepted verification request that carries its legal name.
+
+| Username | Who |
+|---|---|
+| `orgidentity_demo_owner` | Owner of the three organisations below. |
+| `orgidentity_demo_admin` | ADMIN (not an owner) of all three. Can't change the legal name or registration number. |
+| `orgidentity_demo_removed` | Was an ADMIN of the Roster organisation and was removed at seeding time. |
+| `orgidentity_demo_counsellor` | Counsellor whose payout account (GCB Bank `**** 5531`) is the same account as the Shared organisation's. |
+
+| Organisation | Payout account | What it shows |
+|---|---|---|
+| "Identity Demo Organisation -- Roster" | GCB Bank `**** 7710`, **PENDING_REVIEW** | On `/administrator/payouts?tab=accounts`, Checks lists the removal (in red) and the "added" lines. Approval is refused, and the owner can't change the account, until 72 hours after seeding. |
+| "Identity Demo Organisation -- Shared" | GCB Bank `**** 5531`, **PENDING_REVIEW** | Checks shows "also used by 1 counsellor". |
+| "Identity Demo Organisation -- Approved" | GCB Bank `**** 2044`, **APPROVED** and usable | Change the legal name as the owner, or remove `orgidentity_demo_admin`, and the account goes back to review. Change the contact email as the admin to see the contact-email notice. |
+
+To add these to an existing local database (after `migrate`):
+`docker compose exec -u www-data php php artisan db:seed --class=OrganizationIdentityHardeningDemoSeeder`. It is skipped
+once `orgidentity_demo_owner` exists. See `documentation/features/organisation-identity-hardening.md`.
 
 ## Admin list paging and filters (SCRUM-554, `AdminListPagingDemoSeeder`)
 
