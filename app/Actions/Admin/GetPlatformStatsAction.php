@@ -5,6 +5,7 @@ namespace App\Actions\Admin;
 use App\Actions\Action;
 use App\Enums\CounsellorEarningStatusEnum;
 use App\Enums\CounsellorPayoutStatusEnum;
+use App\Enums\OrganizationEarningStatusEnum;
 use App\Enums\OrganizationInvoiceStatusEnum;
 use App\Enums\RefundStatusEnum;
 use App\Enums\RequestStatusEnum;
@@ -17,8 +18,10 @@ use App\Models\CounsellorEarning;
 use App\Models\CounsellorPayout;
 use App\Models\GroupTherapy;
 use App\Models\Organization;
+use App\Models\OrganizationEarning;
 use App\Models\OrganizationInvoice;
 use App\Models\OrganizationInvoiceLine;
+use App\Models\OrganizationPayout;
 use App\Models\Refund;
 use App\Models\Report;
 use App\Models\Request;
@@ -48,6 +51,7 @@ use Illuminate\Support\Facades\DB;
 // by when they were due to start, and video calls, by when they started.
 //
 // SCRUM-469: the commission given up under fee waivers (commissionWaived) -- see waivedCommission().
+// SCRUM-546: organisations' revenue shares and payouts are their own rows (organizationShares, organizationPayoutsPaid).
 class GetPlatformStatsAction extends Action
 {
     // One payload shared by every administrator: anything role-specific must be filtered after Cache::remember, or be
@@ -164,6 +168,11 @@ class GetPlatformStatsAction extends Action
                 'payoutsPaid' => $this->perCurrency($in(CounsellorPayout::query()->where('status', CounsellorPayoutStatusEnum::succeeded->value))),
                 'refundsPaid' => $this->perCurrency($in(Refund::query()->where('status', RefundStatusEnum::success->value))),
                 'invoicesSettled' => $this->perCurrency($in(OrganizationInvoice::query()->where('status', OrganizationInvoiceStatusEnum::settled->value))),
+                // SCRUM-546 (P8-6): provider organisations' revenue shares, counted apart from the platform's fees -- a
+                // share is the organisation's money, never platform revenue. Not reversed, as for platformFees; dated by
+                // when the share was taken (with its counsellor earning). payoutsPaid stays counsellors' only.
+                'organizationShares' => $this->perCurrency($in(OrganizationEarning::query()->where('status', '!=', OrganizationEarningStatusEnum::reversed->value))),
+                'organizationPayoutsPaid' => $this->perCurrency($in(OrganizationPayout::query()->where('status', CounsellorPayoutStatusEnum::succeeded->value))),
             ],
             'commissionWaived' => $this->waivedCommission($in),
         ];

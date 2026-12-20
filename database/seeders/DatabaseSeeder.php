@@ -350,6 +350,12 @@ class DatabaseSeeder extends Seeder
         // to change the legal name on. Shown while PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true.
         $this->call(OrganizationIdentityHardeningDemoSeeder::class);
 
+        // SCRUM-546 (P8-6): "Organisation Revenue Demo Organisation" (orgrevenue_demo_* accounts) -- 14 months of revenue
+        // shares from two counsellors (one through an anonymous therapy, one share refunded), 12 paid payouts and two
+        // failed ones, for the revenue page's summary, filters and paging. Shown while
+        // PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true.
+        $this->call(OrganizationRevenuePageDemoSeeder::class);
+
         // SCRUM-554: more than 20 rows in every list on Admin -> Payouts and Admin -> Refund requests (listpaging_demo_*
         // accounts, "List Paging Demo Clinic 01".."21"), to try their paging and filters.
         $this->call(AdminListPagingDemoSeeder::class);

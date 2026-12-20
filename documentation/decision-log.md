@@ -19404,3 +19404,93 @@ The coordinator made the product calls listed below. The rest were judgment call
       `migrate`.
     - The triggers assume `APP_TIMEZONE=UTC`. This is noted beside them and in the production checklist.
     - The README now says "re-run until it exits 0, or only no-recipient rows remain".
+
+## SCRUM-546 (P8-6) -- the provider organisation revenue page (2026-12-20)
+
+- **Earnings are monthly totals, never one row per payment** (SCRUM-542 security review: "prefer aggregates").
+  `organization_earnings` rows carry `transaction_id`, `counsellor_id` and a timestamp that point at the counsellor's own
+  private clients. The page groups shares by calendar month (UTC), counsellor, currency, status and share %. Each row
+  shows how many shares there were, the counsellor earnings they apply to (the base) and the organisation's amount.
+  A month is the period because statements (P8-8) will be monthly too. A day would let an organisation see a
+  one-session day as a single payment. Status and share % are grouped so the totals still explain themselves: a terms
+  change or a refund shows as its own row.
+- **Nothing reads a transaction, therapy, session, refund or client.** `GetOrganizationEarningHistoryAction` selects
+  only `organization_earnings`' own columns and the counsellor's name. New resources
+  `OrganizationRevenueEarningResource` and `OrganizationRevenuePayoutResource` are used. The proposal's
+  "`PaymentHistoryRowResource` gets new kinds" is **not** done: the security review said never to reuse its payment or
+  earning code for organisation rows, so no shared path exists that could start leaking. Tests assert every row's keys
+  exactly. They also check that an anonymous therapy's client name, the therapy's name, the payment reference and the
+  refund reason are nowhere in the page's props.
+- **The admin check is inside every action**: the list, the counsellor options and the summary each call
+  `EnsureUserIsOrganizationAdminAction`. That allows OWNER or ADMIN; a member, an affiliated counsellor and any other
+  organisation's admin are refused. As on the reconciliation page, a refusal (or a missing organisation) redirects home
+  with the alert, the same for both. Filters are validated first, as on that page. A bad filter redirects back to the
+  revenue page, which then refuses a stranger, so nothing leaks.
+- **One list at a time (`?kind=earnings|payouts`)**, like the counsellor history page (SCRUM-532), so there's one `page`
+  parameter and numbered paging in the URL. Paging links name the list only for payouts. There are 20 rows a page, the
+  admin-list standard, instead of the shared layer's default of 10. Statuses must be ones that list can have. The
+  counsellor filter is for earnings only.
+- **Earnings filter by whole months; payouts by days** (review blocker). A one-day range plus a counsellor on the
+  earnings list would rebuild a per-payment ledger, which undoes the monthly totals.
+  - Earnings take `from`/`to` as `Y-m` (month inputs on the page). A `Y-m-d` sent for earnings is snapped to its month
+    before validation, and the snapped months are what the page and its paging links get back.
+  - The list then reads from the first day of `from`'s month to the last day of `to`'s, through the shared
+    `ApplyPaymentHistoryFiltersAction`. So a range always covers whole months, and a row's total is never partial.
+  - Payouts keep inclusive `Y-m-d` days.
+  - Switching lists converts the dates (`datesForKind()`): a day becomes its month, and a month becomes its first day
+    (`from`) or last day (`to`).
+- **The summary covers all time**, not the filtered range. It gives totals per currency: available (the payout claim's
+  own rule, `GetOrganizationPayableBalancesAction`), waiting (PENDING with a refund in progress), in a payout, paid out
+  and reversed. It also shows the hold sentence from `GetOrganizationPayoutHoldAction`, and marks any currency that
+  isn't the payout account's. Withdrawing stays on the dashboard.
+- **A payout's failure is shown as a code, never as Paystack's text.** `failure_reason` can hold Paystack's own message,
+  which isn't written for organisations (and the SCRUM-545 notifications leave it out too). The resource maps the
+  platform's fixed "Not sent: ..." reasons to codes: the five holds (`GetOrganizationPayoutHoldAction::HOLDS`, a new
+  constant), refunded, account changed and switched off. Everything else is `transfer_failed`. The page words each one
+  and says where the money went. The payout's own `org_payout_` reference is shown, as it identifies only the payout.
+  No account details and no share list per payout are shown.
+- **No CSV export in this ticket.** If one is added, it must leave out `transaction_id` (security review).
+- **Review round (2026-12-20), applied.** Code and security reviews:
+  - Month-granular earnings dates (above).
+  - The summary's first tile reads "Pending (not payable to this account)" for a currency the payout account can't
+    receive, and "Available once payouts resume" while a hold is on. "Waiting" became "Waiting (not payable yet)".
+    That covers every PENDING share a payout can't claim: a refund in progress, or a reversed counsellor earning.
+  - The failure messages no longer say the full amount went back to "available". They now say its shares went back to
+    the balance, except any whose payment was refunded.
+  - `organizationRevenue.js` imports the list kinds, the payout statuses and the payout status check from
+    `counsellorEarnings.js`. Only the earning statuses are its own (a share is never FAILED).
+  - A page past the end says so, with a link back to page 1, instead of "No earnings yet".
+  - A test pins that an admin removed from the organisation is refused at once (L3).
+  - A MySQL CI group, `mysql-revenue`, runs the grouping and the filters/paging tests on MySQL 8. It covers the
+    `date_format` GROUP BY under ONLY_FULL_GROUP_BY and the paginator's count over a grouped query. The group is added
+    to `ci.yml`'s `--group` list. Run locally on a throwaway MySQL 8.0 container: both tests pass.
+- **Accepted and deferred risks** (review):
+  - *No minimum-count (k) threshold on a month's row, deferred.* The remaining risk is that the organisation can see
+    "counsellor X had one paid client in month M". That is inherent to revenue-share accounting: the organisation is
+    owed per payment, and it already knows its own counsellors. Revisit with P8-8 statements, or if a privacy review
+    asks for suppression.
+  - *L1, accepted.* Rows split by status and share % can isolate one payment within a month, for example a single
+    REVERSED share. Reversed rows are kept because the organisation needs them to reconcile.
+  - *L2, accepted.* The summary's "waiting" figure can show that some refund is in progress somewhere in the
+    organisation. It is organisation-wide, with no counsellor, month or client.
+  - *Index on `organization_earnings (organization_id, created_at)`, deferred to P8-8 (statements).* Today's lists are
+    small per organisation and filter on `organization_id` (already indexed by its foreign key). Statements will scan by
+    period, which is when the index pays for itself.
+- **The kind, the date snapping and the rules read one source** (security re-check). `OrganizationRevenueRequest`
+  reads `kind`, `from` and `to` from `input()` everywhere, the same source as `validated()`, so a GET with a JSON body
+  saying "earnings" and day dates in the query can't get past the whole-month rule. Tested.
+- **Platform stats (AC5).** `money.organizationShares` covers shares that aren't reversed, dated when they were taken,
+  as `platformFees` is. `money.organizationPayoutsPaid` covers SUCCEEDED organisation payouts. Both are per currency,
+  in minor units. `platformFees` and `payoutsPaid` are unchanged; they never included either. The Overview labels the
+  existing row "Counsellor payouts paid" so the two payout rows can't be confused.
+- **AC4 was already met** by SCRUM-545/554/553. Admin -> Payouts has an "Organisations" tab (payable organisations and
+  the organisation payout history, paged and filtered) and a "Payout accounts" tab (accounts waiting for review). No
+  change was needed.
+- **Seed data**: a new local-only `OrganizationRevenuePageDemoSeeder`. It uses its own organisation instead of the
+  `orgpayouts_demo_*` ones, because those seeders skip an existing database and have too few rows to page. It has 14
+  months of shares from two counsellors, one of them through an anonymous therapy, plus one refunded share, 12 paid
+  payouts and two failed ones: 23 earnings rows (two pages) and 14 payouts.
+- **The page response is `no-store`**, like the reconciliation JSON lists, because it carries money figures.
+- **MySQL checked** on a throwaway MySQL 8.0 container (not the dev database): migrations, the seeder twice (the second
+  run skipped), the grouped query with paging (`date_format`, `ONLY_FULL_GROUP_BY`), the filters, the summary and the
+  stats.
