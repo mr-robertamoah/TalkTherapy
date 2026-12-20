@@ -44,14 +44,15 @@ export const isRunning = (phase) => phase === 'live' || phase === 'over'
 
 // Which of the active session's actions this viewer gets -- the one copy of the gates the therapy page's session
 // dialog and the chat page each had. Display only: the server re-checks every one.
-//   start   -- not yet started by this viewer (pending, or someone else started it and they are asked to confirm),
+//   start   -- not yet started by this viewer (pending, or the other side started it and they are asked to confirm),
 //              before its end, not while paused
 //   abandon -- due (started, or starting within 5 minutes), not yet held, before its end
-//   end     -- after its end: running, or someone else ended it and this viewer is asked to confirm. Never one that
-//              was only half started (IN_SESSION_CONFIRMATION): ending finalises it as held, and held is billed.
+//   end     -- after its end, not while paused: running, or the other side ended it and this viewer is asked to
+//              confirm. Never one that was only half started (IN_SESSION_CONFIRMATION): ending finalises it as held,
+//              and held is billed.
 //   video   -- an online session someone has started (a minor in a group needs a guardian's video consent first:
 //              videoNeedsConsent, and no canJoinVideo)
-// "Someone else": the session's updatedBy -- in a group, one other person, not every other participant.
+// "The other side": confirmsOtherSide below.
 export function sessionActionGates({
     session = null,
     userId = null,
@@ -64,19 +65,31 @@ export function sessionActionGates({
     const status = session?.status
     const window = session ? windowOf(session, now) : null
     const notMine = !(userId != null && userId == session?.updatedById)
+    const otherSide = confirmsOtherSide({ session, userId })
     // useTherapyState's computedIsInSession, from the same clock: started, or pending and starting within 5 minutes.
     const isDue = !!window && (STARTED.includes(status) || (status === 'PENDING' && window.beforeStart < 5))
     const beforeEnd = !!window && window.beforeEnd > 0
     const afterEnd = !!window && window.beforeEnd < 0
 
-    const canStart = !accessPaused && ['PENDING', 'IN_SESSION_CONFIRMATION'].includes(status) && notMine && beforeEnd
+    const canStart = !accessPaused && beforeEnd && ((status === 'PENDING' && notMine) || (status === 'IN_SESSION_CONFIRMATION' && otherSide))
     const canAbandon = isDue && ['PENDING', 'IN_SESSION', 'IN_SESSION_CONFIRMATION'].includes(status) && beforeEnd
-    const canEnd = isDue && afterEnd && (status === 'IN_SESSION' || (status === 'HELD_CONFIRMATION' && notMine))
+    const canEnd = !accessPaused && isDue && afterEnd && (status === 'IN_SESSION' || (status === 'HELD_CONFIRMATION' && otherSide))
 
     const videoLive = !!session && !accessPaused && isParticipant && session.type === 'ONLINE' && ['IN_SESSION', 'IN_SESSION_CONFIRMATION'].includes(status)
     const videoNeedsConsent = videoLive && therapyType === 'group' && !!needsGuardianVideoConsent
 
     return { canStart, canAbandon, canEnd, canJoinVideo: videoLive && !videoNeedsConsent, videoNeedsConsent }
+}
+
+// Whether this viewer is the one to confirm the start or end someone asked for (IN_SESSION_CONFIRMATION /
+// HELD_CONFIRMATION): only the other side of whoever asked (SCRUM-539). The server decides it per viewer with its own
+// rule and sends it as the session's viewerConfirms -- in a group never a second member, and a group's creator
+// counsellor too. Without it (an older payload) it falls back to "not this viewer". Says nothing about the session's
+// status: the callers check that.
+export function confirmsOtherSide({ session = null, userId = null } = {}) {
+    if (typeof session?.viewerConfirms === 'boolean') return session.viewerConfirms
+
+    return !(userId != null && userId == session?.updatedById)
 }
 
 // The bar's main button and "⋯" menu from the gates: the main button is what the session needs next -- start it, or

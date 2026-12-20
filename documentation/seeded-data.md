@@ -1256,3 +1256,48 @@ database that already has the SCRUM-554 rows too: it's skipped once `listpaging_
 Users, Organisations and Requests to resolve already have more than 20 rows with the rest of the seed. These rows raise a
 few overview counts (verification requests waiting, renewals due). The 22 renewals can get re-verification reminder
 emails from the scheduler, and Mailpit catches those.
+
+## Who confirms a session's start and end (SCRUM-539, `SessionSideDemoSeeder`)
+
+Local and testing only. Every account is an adult with a verified email and the password `password`. Two groups run by the
+same counsellor with the same three members, because a group page shows one active session at a time.
+
+| Username | Who |
+|---|---|
+| `sessionside_demo_counsellor` | "Dr. SessionSide Counsellor" -- created and runs both groups (through `addedby` only, not in the counsellors link table, as for a group made in the app). |
+| `sessionside_demo_ama` | Ama SessionSide -- a named member of both. |
+| `sessionside_demo_kofi` | Kofi SessionSide -- a named member of both. |
+| `sessionside_demo_esi` | Esi SessionSide -- an anonymous member of both (others see only the masked label). |
+
+| Group | Session |
+|---|---|
+| "Session Side Demo Group -- Starting" | "Session Side Starting Session": online, PENDING, from 5 minutes before seeding to 55 after. A member starts it; only the counsellor is offered to confirm. |
+| "Session Side Demo Group -- Ending" | "Session Side Ending Session": online, IN_SESSION, its end 10 minutes before seeding. A member ends it; only the counsellor is offered to confirm. |
+
+Running it again resets both sessions: their status and times, and nobody recorded as having asked. A session already
+held, failed or abandoned is left as it is and a fresh one is made. Run it with
+`docker compose exec -u www-data php php artisan db:seed --class=SessionSideDemoSeeder`. See
+`documentation/features/session-confirmation-and-stuck-refunds.md`.
+
+## Stuck refund alerts (SCRUM-549, `StuckRefundDemoSeeder`)
+
+Local and testing only. Every account is an adult with a verified email and the password `password`. Rows are inserted
+directly, and nothing calls Paystack.
+
+| Username | Who |
+|---|---|
+| `stuckrefund_demo_client` | "StuckRefund Client" -- paid twice for "Stuck Refund Demo Therapy"; asked for both refunds. |
+| `stuckrefund_demo_counsellor` | "Dr. StuckRefund Counsellor" -- both payments' earnings (PENDING) are held by the refunds. |
+
+| Refund (reference) | State |
+|---|---|
+| `stuckrefund_demo_refund_stuck` | GHS 120.00, PROCESSING, approved 5 days ago, no Paystack refund id: `php artisan payments:alert-stuck-refunds` alerts the platform admins (once). |
+| `stuckrefund_demo_refund_recent` | GHS 80.00, PENDING, approved 1 day ago: under the 3-day threshold, left alone. |
+
+On a fresh full seed the command alerts **3** refunds: this PROCESSING one, `PaymentHistoryDemoSeeder`'s PROCESSING refund
+(3 months old) and `OrganizationReconciliationDemoSeeder`'s PROCESSING refund (4 weeks old). None has a Paystack refund id,
+so nothing calls Paystack. On an older local database, the PENDING one here and `OrganizationPayoutDemoSeeder`'s PENDING
+refund pass the threshold after 2 and 3 days, so the count grows. The alerts go to platform admins other than the
+requester/payer. Running the seeder again puts
+both demo refunds back as listed, never alerted: `docker compose exec -u www-data php php artisan db:seed
+--class=StuckRefundDemoSeeder`. See `documentation/features/session-confirmation-and-stuck-refunds.md`.

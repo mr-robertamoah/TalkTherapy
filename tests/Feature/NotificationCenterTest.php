@@ -72,6 +72,7 @@ use App\Notifications\OrganizationShareRefundedAfterPayoutNotification;
 use App\Notifications\OrganizationVerificationRequestRejectedNotification;
 use App\Notifications\RefundFailedNotification;
 use App\Notifications\RefundRequestRejectedNotification;
+use App\Notifications\RefundStuckAdminNotification;
 use App\Notifications\RefundSucceededNotification;
 use App\Notifications\ReportClosedNotification;
 use App\Notifications\SafeguardingExceptionEndingSoonNotification;
@@ -243,6 +244,8 @@ dataset('ncent worded notifications', function () {
         // SCRUM-543: a refunded payment's organisation share already paid out.
         'organisation share refunded' => [fn () => new OrganizationShareRefundedAfterPayoutNotification(4255, [['id' => 4257, 'organizationId' => 4255, 'status' => 'PAID_OUT', 'amount' => 1800, 'currency' => 'GHS', 'organizationName' => 'Org', 'counsellorName' => 'Dr Osei']]), $orgs, 'client of Dr Osei was refunded after your organisation\'s share (GHS 18.00)'],
         'refund failed' => [fn () => new RefundFailedNotification($refund()), null, 'could not'],
+        // SCRUM-549: a refund stuck in progress, to the platform administrators (no id in the text, only the link).
+        'refund stuck' => [fn () => new RefundStuckAdminNotification(tap($refund(), fn (Refund $refund) => $refund->forceFill(['amount' => 5000, 'currency' => 'GHS', 'status' => 'PROCESSING', 'created_at' => now()->subDays(4)]))), fn () => route('administrator.refund_requests'), 'A refund of GHS 50.00 has been processing for 4 days'],
         'refund declined' => [fn () => new RefundRequestRejectedNotification($forRequest($transaction(), ['rejectionReason' => 'x'])), null, 'declined'],
         'refund done' => [fn () => new RefundSucceededNotification($refund()), null, 'processed'],
         'report closed (reporter)' => [fn () => new ReportClosedNotification($report(), ReportStatusEnum::dismissed, ReportClosedNotification::REPORTER, false), null, 'without further action'],

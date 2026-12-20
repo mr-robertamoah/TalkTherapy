@@ -24,6 +24,7 @@ use App\Actions\Session\ClearOldSessionPinsAction;
 use App\Actions\Session\FailUnheldSessionsAction;
 use App\Actions\Session\NotifyParticipantsOfStartingSessionsAction;
 use App\Actions\Therapy\FindPaidTherapiesMissingPaymentDataAction;
+use App\Actions\Transaction\AlertStuckRefundsAction;
 use App\Actions\Transaction\ReconcileStalePendingOrganizationChargesAction;
 use App\Actions\TwoFactor\ApplyDueTwoFactorResetsAction;
 use App\Actions\User\AnonymiseClosedAccountsAction;
@@ -82,6 +83,19 @@ Artisan::command('payments:reconcile-stale-org-charges', function () {
 Schedule::command('payments:reconcile-stale-org-charges')
     ->name('reconcile-stale-org-charges')->everyFifteenMinutes()
     ->runInBackground()->withoutOverlapping(30)->onOneServer();
+
+// SCRUM-549: refunds left PENDING or PROCESSING past PAYMENTS_STUCK_REFUND_ALERT_AFTER_DAYS (their payment's counsellor
+// earnings stay out of payouts meanwhile) are looked up with Paystack and any final answer recorded; one still unsettled
+// is alerted to the platform administrators, once per refund. Daily, in the morning; a background command like the
+// org-charge reconciler (each refund may call Paystack), with a 30-minute lock. Also runnable by hand.
+Artisan::command('payments:alert-stuck-refunds', function () {
+    $this->info(json_encode(AlertStuckRefundsAction::new()->execute()));
+})->purpose('Check refunds stuck in pending or processing with Paystack, and alert the administrators once about each one still unsettled');
+
+Schedule::command('payments:alert-stuck-refunds')
+    ->name('alert-stuck-refunds')->dailyAt('07:00')
+    ->runInBackground()->withoutOverlapping(30)->onOneServer()
+    ->onFailure(fn () => Log::error('The stuck refund sweep failed.'));
 
 // SCRUM-490 (TT-3.4c): session recordings -- settles stuck ones with their provider and stops and deletes any
 // provider recording we don't hold in our own rooms (ReconcileSessionRecordingsAction). Runs with recording switched

@@ -314,7 +314,7 @@ import TherapyPausedBanner from './TherapyPausedBanner.vue';
 import { createAnnouncementQueue } from '@/Composables/announcements';
 import { acquireChannel } from '@/Composables/sharedChannel';
 import useTypingIndicator from '@/Composables/useTypingIndicator';
-import { sessionActionGates } from '@/Support/sessionStatus';
+import { confirmsOtherSide, sessionActionGates } from '@/Support/sessionStatus';
 import { t } from '@/Support/i18n';
 
 const { goToLogin } = useAuth()
@@ -504,16 +504,22 @@ watchEffect(() => {
         props.activeSession?.id == selectedSession.value?.id
     ) emits('deselectActiveSession')
 })
+// SCRUM-539: asked to confirm only when the server says this viewer may (viewerConfirms) -- in a group, never a
+// second member.
+const computedConfirmsOtherSide = computed(() => confirmsOtherSide({
+    session: props.activeSession,
+    userId: usePage().props.auth.user?.id,
+}))
 watchEffect(() => {
     if (
         props.activeSession?.status == 'IN_SESSION_CONFIRMATION' && 
-        usePage().props.auth.user.id !== props.activeSession?.updatedById
+        computedConfirmsOtherSide.value
     ) confirmInSession()
 })
 watchEffect(() => {
     if (
         props.activeSession?.status == 'HELD_CONFIRMATION' && 
-        usePage().props.auth.user.id !== props.activeSession?.updatedById
+        computedConfirmsOtherSide.value
     ) confirmSessionHeld()
 })
 watchEffect(() => {

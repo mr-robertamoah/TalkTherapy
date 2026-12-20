@@ -15,7 +15,9 @@ use Database\Seeders\OrganizationRevenueShareSplitDemoSeeder;
 use Database\Seeders\PaymentHistoryDemoSeeder;
 use Database\Seeders\RevenueShareTermsDemoSeeder;
 use Database\Seeders\SessionRecordingDemoSeeder;
+use Database\Seeders\SessionSideDemoSeeder;
 use Database\Seeders\SessionStatusBarDemoSeeder;
+use Database\Seeders\StuckRefundDemoSeeder;
 use Database\Seeders\YourDataSeeder;
 use Illuminate\Support\Facades\Storage;
 
@@ -57,6 +59,8 @@ test('seeding refuses anywhere but local and testing, and creates nobody', funct
     ['production', OrganizationPayoutAccountDemoSeeder::class],
     ['production', OrganizationPayoutDemoSeeder::class],
     ['production', AdminListPagingDemoSeeder::class],
+    ['production', SessionSideDemoSeeder::class],
+    ['production', StuckRefundDemoSeeder::class],
 ]);
 
 test('the override works outside production, but never in production', function () {

@@ -14,8 +14,10 @@ class Refund extends Model
         'transaction_id', 'request_id', 'requested_by_id', 'reference', 'paystack_refund_id', 'amount', 'currency', 'reason', 'status',
     ];
 
+    // SCRUM-549: stuck_alerted_at is set only by AlertStuckRefundsAction's conditional update -- not fillable.
     protected $casts = [
         'amount' => 'integer',
+        'stuck_alerted_at' => 'datetime',
     ];
 
     public function transaction()

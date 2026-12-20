@@ -2,10 +2,11 @@
 
 use App\Actions\Session\EnsureCanChangeSessionTopicAction;
 use App\Actions\Session\EnsureCanDeleteSessionAction;
-use App\Actions\Session\EnsureCanEndSessionAction;
+use App\Actions\Session\EnsureCanFailSessionAction;
 use App\Actions\Session\EnsureCanUpdateSessionAction;
 use App\Actions\Session\EnsureCanUpdateSessionStatusAction;
 use App\Actions\Session\EnsureSessionExistsAction;
+use App\Actions\Session\EnsureSessionIsPastItsEndAction;
 use App\Actions\Session\EnsureTherapyExistsAction;
 use App\DTOs\CreateSessionDTO;
 use App\Exceptions\SessionException;
@@ -57,7 +58,8 @@ dataset('session actions that refuse outsiders', [
     'update' => [fn ($dto) => EnsureCanUpdateSessionAction::new()->execute($dto), 'You are not allowed to do that with this session.'],
     'delete' => [fn ($dto) => EnsureCanDeleteSessionAction::new()->execute($dto), 'You are not allowed to do that with this session.'],
     'change topic' => [fn ($dto) => EnsureCanChangeSessionTopicAction::new()->execute($dto), 'You are not allowed to do that with this session.'],
-    'end' => [fn ($dto) => EnsureCanEndSessionAction::new()->execute($dto), 'You are not allowed to do that with this session.'],
+    // SCRUM-539: ending is refused to outsiders by EnsureCanUpdateSessionStatusAction ('start' below); failing by this.
+    'fail' => [fn ($dto) => EnsureCanFailSessionAction::new()->execute($dto), 'You are not allowed to do that with this session.'],
     'start' => [fn ($dto) => EnsureCanUpdateSessionStatusAction::new()->execute($dto), 'You are not allowed to do that with this session.'],
 ]);
 
@@ -98,7 +100,9 @@ test('a participant ending a session too early is told why', function () {
     [$session, $therapy, $counsellor] = aLiveNamedSessionForLeakTest();
     $dto = CreateSessionDTO::new()->fromArray(['user' => $counsellor->user, 'session' => $session, 'for' => $therapy]);
 
-    expect(sessionActionMessageForLeakTest(fn () => EnsureCanEndSessionAction::new()->execute($dto)))
+    expect(sessionActionMessageForLeakTest(fn () => EnsureSessionIsPastItsEndAction::new()->execute($dto)))
+        ->toBe('You can only end this session once its end time has passed.')
+        ->and(sessionActionMessageForLeakTest(fn () => EnsureCanFailSessionAction::new()->execute($dto)))
         ->toBe('You can only end this session once its end time has passed.');
 });
 

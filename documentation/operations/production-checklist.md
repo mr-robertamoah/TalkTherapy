@@ -617,6 +617,36 @@ Check every item before going live.
   - Rolling back: set the flag to `false` first, then roll back the code; older code ignores the new tables and
     column. Dump `organization_admin_events organization_contact_email_events` before rolling back migrations
     (`--path=`, newest first). Rolling back `000003` drops `oade_created_at` too.
+- [ ] **Session end confirmations on the page (SCRUM-539):** code only, no migration and no env var. A session ended by one
+  side waits in `HELD_CONFIRMATION` for the other side to confirm. Nothing closes one, and until now nobody was offered to
+  confirm it once its end time had passed.
+  - From this deploy, the therapy and group pages offer "End session for you" to the other side for any such session that
+    ended **within the last 7 days**. Confirming it marks it held, which bills it and awards its star. Older ones stay as
+    they are.
+  - Before deploying, see how many of each there are:
+    `SELECT SUM(end_time >= UTC_TIMESTAMP() - INTERVAL 7 DAY) AS offered_to_confirm, SUM(end_time < UTC_TIMESTAMP() - INTERVAL 7 DAY) AS left_as_they_are FROM sessions WHERE status = 'HELD_CONFIRMATION' AND deleted_at IS NULL;`
+  - If the first number is more than expected, the counsellors and clients concerned may get "End session for you" for a
+    session they've forgotten. Decide whether to close those by hand (as held or failed, with care: held bills) before
+    deploying.
+- [ ] **Stuck refund alerts (SCRUM-549):**
+  - Two migrations, both online-safe: `2027_01_01_000004` adds a nullable `stuck_alerted_at` timestamp to `refunds`
+    (an INSTANT add on MySQL 8); `2027_01_01_000005` re-applies `refund_status_histories.source`'s enum list with the new
+    `STUCK_LOOKUP` value (MySQL/MariaDB only; a metadata-only change when a value is appended at the end).
+  - `PAYMENTS_STUCK_REFUND_ALERT_AFTER_DAYS` (default `3`, at least `1`): a refund still `PENDING` or `PROCESSING` this many
+    days after it was approved is looked up with Paystack (only when Paystack returned a refund id for it) and a
+    final answer is recorded; one still unsettled is emailed and shown in the notification center to every platform
+    admin not involved in the payment (not its requester/payer, a counsellor whose earning it holds, or an admin of the
+    organisation that financed it), **once per refund**. Run `php artisan config:clear` (or `config:cache`) after
+    changing it.
+  - The scheduler runs `payments:alert-stuck-refunds` daily at 07:00 (`onOneServer`, `withoutOverlapping(30)`, in the
+    background), so the scheduler container must be running. It can also be run by hand. Restart the queue workers
+    (`php artisan queue:restart`) so the new notification is sent with the new code.
+  - **The first run alerts every refund already stuck past the threshold**, one alert each. Before deploying, check how many
+    that will be: `SELECT COUNT(*) FROM refunds WHERE status IN ('PENDING','PROCESSING') AND created_at <= NOW() - INTERVAL 3 DAY;`
+    -- **change `3` to the `PAYMENTS_STUCK_REFUND_ALERT_AFTER_DAYS` you set**, or the count won't match what the first run
+    alerts.
+  - Rolling back is code-only. The column and the enum value can stay (older code ignores them); rolling back `000004`
+    loses which refunds were already alerted, so they would be alerted again.
 
 ## Existing uploads (SCRUM-506)
 

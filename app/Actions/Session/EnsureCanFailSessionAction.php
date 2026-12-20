@@ -6,9 +6,13 @@ use App\Actions\Action;
 use App\DTOs\CreateSessionDTO;
 use App\Exceptions\SessionException;
 
-class EnsureCanEndSessionAction extends Action
+// Marking a session failed (SessionService::failSession) is for the client, a group's creator, its counsellors and
+// administrators -- not a group's plain members -- and only once its end time has passed. SCRUM-539: this was
+// EnsureCanEndSessionAction; ending a session now takes any participant (EnsureCanUpdateSessionStatusAction), since in a
+// group run by a counsellor the members are the only other side to confirm the counsellor's end.
+class EnsureCanFailSessionAction extends Action
 {
-    public function execute(CreateSessionDTO $createSessionDTO)
+    public function execute(CreateSessionDTO $createSessionDTO): void
     {
         $user = $createSessionDTO->user;
 
@@ -22,8 +26,6 @@ class EnsureCanEndSessionAction extends Action
             throw new SessionException('You are not allowed to do that with this session.', 422);
         }
 
-        if (! $user->isAdmin() && ! now()->greaterThan($createSessionDTO->session->end_time)) {
-            throw new SessionException('You can only end this session once its end time has passed.', 422);
-        }
+        EnsureSessionIsPastItsEndAction::new()->execute($createSessionDTO);
     }
 }
