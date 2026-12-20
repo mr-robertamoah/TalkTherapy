@@ -32,6 +32,8 @@ Two videos a week, every **Tuesday and Friday**, from the intro (posted Sunday 6
   throughout (`label:` in `config.yml`).
 - **Every caption must be readable without pausing.** The generator lengthens scenes to fit their words
   (README.md, "Reading time"); check with `--timing` and cut words if a video runs long.
+- **Every post has a cover** (`cover.png`, from 20 Dec): one fixed design, so the videos stand out on the profile
+  grid; only the headline (`cover.text`) and the number change. Upload it as the cover when posting.
 - Videos and stills stay on your machine (`output/` is gitignored); only the post files go in git.
 
 Status: `posted`, `ready` (rendered, reviewed), `planned`.
@@ -45,8 +47,8 @@ Status: `posted`, `ready` (rendered, reviewed), `planned`.
 | 004 | Fri 11 Dec | **It's okay to talk.** Myth vs fact: talking to someone doesn't mean something is "wrong" with you | Graphics | Gentle, no statistics unless sourced; `posts/004-okay-to-talk.yml`; re-rendered with the new reading time | ready |
 | 005 | Tue 15 Dec | **Who you'll talk to.** Every counsellor is checked before they can take anyone on; verification is renewed | Graphics | Source: `scrum-31-counsellor-verification-renewal.md`; `posts/005-who-youll-talk-to.yml`; re-rendered 15 Dec with the selling hook and the about scene | ready |
 | 006 | Fri 18 Dec | **Stay anonymous if you'd rather.** Your name stays hidden from others in your therapy if you choose | Graphics | Source: `scrum-71-anonymity-masking.md`; `posts/006-stay-anonymous.yml`; re-rendered 15 Dec with the selling hook and the about scene | ready |
-| 007 | Tue 22 Dec | **When the holidays are hard.** It's okay if this season isn't joyful for you; you're not alone | Graphics | Include the emergency-number line | planned |
-| 008 | Fri 25 Dec | **A short Christmas card.** Warm, wordless-ish, "Thinking of you today" | Graphics | Very short (8–10 s) | planned |
+| 007 | Tue 22 Dec | **When the holidays are hard.** It's okay if this season isn't joyful for you; you're not alone | Graphics | Include the emergency-number line; `posts/007-holidays-are-hard.yml` | ready |
+| 008 | Fri 25 Dec | **A short Christmas card.** Warm, wordless-ish, "Thinking of you today" | Graphics | `posts/008-christmas-card.yml`, 22 s: the shared about scene (every video stands alone) runs it past the planned 8–10 s | ready |
 | 009 | Tue 29 Dec | **Talk your way.** Chat, video or audio calls, or meet in person (adults); one-to-one or in a group | Graphics | Build slice b (screenshots) this week | planned |
 | 010 | Fri 1 Jan | **This year, talk about it.** New year, gentle start; **31 days** to early access | Graphics + countdown | Render the countdown on the day | planned |
 | 011 | Tue 5 Jan | **Your journey: finding support.** A client finds a counsellor, starts a therapy, first session | App screenshots | First screenshot post (slice b) | planned |

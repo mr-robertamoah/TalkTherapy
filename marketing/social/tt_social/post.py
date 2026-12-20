@@ -8,6 +8,7 @@ import yaml
 from PIL import Image
 
 from .brand import SOCIAL, palette, tagline
+from .cover import render_cover
 from .music import DEFAULT_SEED, choose_style, compose
 from .render import PORTRAIT, VERTICAL, ease_in_out
 from .scenes import build_scene
@@ -86,6 +87,10 @@ class Post:
         data = fill(raw, self.vars)
         self.title = data.get('title', self.slug)
         self.caption = data.get('caption', '')
+        # The cover (preview) image's headline: `cover: {text: ...}` or `cover: "..."`, else the title.
+        cover = data.get('cover') or {}
+        self.cover_text = (cover.get('text') if isinstance(cover, dict) else str(cover)) or self.title
+        self.number = self.slug.split('-')[0] if self.slug[:3].isdigit() else None
         self.xfade = float(data.get('crossfade', 0.8))
         self.end_fade = float(data.get('end_fade', 1.0))
         self.music = self._music(config.get('music') or {}, data.get('music') or {}, music_style)
@@ -175,6 +180,9 @@ class Post:
                 p = stills_dir / f'{name}-4x5.png'
                 self.scenes[i].render(PORTRAIT, local).convert('RGB').save(p)
                 written.append(p)
+        cover = out / 'cover.png'
+        render_cover(self.cover_text, self.number).save(cover)
+        written.append(cover)
         if self.caption:
             (out / 'caption.txt').write_text(self.caption.strip() + '\n', encoding='utf-8')
         if stills_only:

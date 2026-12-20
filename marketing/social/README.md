@@ -33,7 +33,8 @@ Each post goes to `output/<post-name>/` (git-ignored -- never commit renders):
 - `<post-name>.mp4` -- the video;
 - `stills/<post-name>-<scene number>-<type>.png` -- 1080x1920 stills, and `...-4x5.png`
   (1080x1350, for a feed post) where a scene asks for one;
-- `caption.txt` -- the post's suggested caption text, with the template variables filled in.
+- `caption.txt` -- the post's suggested caption text, with the template variables filled in;
+- `cover.png` -- the post's cover (preview) image, 1080x1920. See "The cover".
 
 A 45-second post takes about a minute and a half to render.
 
@@ -107,6 +108,26 @@ Every post gets `config.yml`'s `about` scene (what TalkTherapy is) after its fir
 so someone who finds one video on its own knows what it's about. Change the wording there once and
 every post picks it up. A post leaves it out with `about: false` (the intro, which is already about
 TalkTherapy, and 002-004, posted before it existed); `about.after` moves it.
+
+### The cover
+
+Every post gets `cover.png`, the image to set as the video's cover, so TalkTherapy videos are easy
+to spot on the profile grid. The design is the same every time (plum background, the logo and
+wordmark at the top, an amber card with the headline, "No. 007" under it, the tagline at the
+bottom); only the headline and the number change. The headline is the post's `cover` text, else its
+`title`; the number comes from the file name:
+
+```yaml
+cover:
+  text: When the holidays are hard   # short: 3 to 6 words read best on a small tile
+```
+
+Everything sits inside the middle 1080x1440 (3:4), which is what TikTok's and Instagram's profile
+grids show, so nothing is cut off there. The design lives in `tt_social/cover.py`; change it there
+once, never per post. `--stills-only` writes the cover too.
+
+When posting, choose the cover and upload `cover.png` (TikTok: "Edit cover" / "Select cover"; on
+TikTok Studio on the web you can upload an image).
 
 ### The corner label
 

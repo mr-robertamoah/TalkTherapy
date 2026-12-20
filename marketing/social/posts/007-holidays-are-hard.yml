@@ -1,0 +1,47 @@
+# Post 007, Tuesday 22 December 2026: when the holidays are hard (CALENDAR.md).
+# Gentle, no statistics, nothing clinical. Always with the emergency-number line (CALENDAR.md).
+# The tips are general kindness, not advice; the only product claim is the about scene's.
+
+title: When the holidays are hard
+cover:
+  text: When the holidays are hard
+caption: |
+  Finding the holidays hard this year? You're not the only one, and it's okay if this season
+  isn't joyful for you. TalkTherapy is a safe place to talk to a verified counsellor, by chat
+  or call. Early access opens {early_access}. Follow {handle}.
+  In danger right now? Call your local emergency number.
+  #mentalhealth #holidays #youarenotalone #talktherapy
+
+scenes:
+  - type: caption
+    bg: cream
+    text: Finding the holidays hard this year?
+    sub: You're not the only one.
+    still: true
+
+  - type: caption
+    bg: plum
+    text: It's okay if this season isn't joyful for you.
+    sub: Missing someone or feeling alone is real.
+
+  - type: features
+    bg: plum
+    heading: Go gently this week
+    items:
+      - icon: heart
+        text: Be kind to yourself
+      - icon: people
+        text: Reach out to someone you trust
+      - icon: chat
+        text: Talk to a counsellor
+    still: true
+    still_4x5: true
+
+  - type: caption
+    bg: cream
+    text: In danger right now?
+    sub: Call your local emergency number.
+
+  - type: cta
+    bg: plum
+    headline: You don't have to carry it alone
