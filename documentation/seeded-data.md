@@ -1170,6 +1170,36 @@ To add these to an existing local database (after `migrate`):
 `docker compose exec -u www-data php php artisan db:seed --class=OrganizationIdentityHardeningDemoSeeder`. It is skipped
 once `orgidentity_demo_owner` exists. See `documentation/features/organisation-identity-hardening.md`.
 
+## Organisation revenue page (SCRUM-546, `OrganizationRevenuePageDemoSeeder`)
+
+Local and testing only. `DatabaseSeeder` calls it after the identity hardening seeder. Every account is an adult with a
+verified email and the password `password`. The page only shows while `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true`.
+Rows are inserted directly, with no Paystack call. Every share is of a GHS payment after a 10% fee.
+
+| Username | Who |
+|---|---|
+| `orgrevenue_demo_owner` | Owner of **"Organisation Revenue Demo Organisation"** (verified provider; approved GHS account long past its wait). |
+| `orgrevenue_demo_admin` | ADMIN (not an owner) of it. Sees the revenue page too. |
+| `orgrevenue_demo_counsellor` | "Dr. OrgRevenue Ama", ACTIVE there with a 20% share. Not an admin, so refused. |
+| `orgrevenue_demo_counsellor2` | "Dr. OrgRevenue Kofi", ACTIVE there with a 15% share. |
+| `orgrevenue_demo_client` | Paid Ama for a named therapy. |
+| `orgrevenue_demo_anon_client` | Paid Kofi for an **anonymous** therapy ("Organisation Revenue Demo Private Therapy"). |
+
+What it holds:
+
+- Ama: two payments a month (GHS 200.00 and 150.00) for the last 14 months.
+- Kofi: one GHS 300.00 payment a month for the last 8 months, plus one this month that was refunded (its share
+  REVERSED, with a SUCCESS refund).
+- Shares from two or more months ago were paid by a SUCCEEDED payout early the next month (12 payouts). Last month's
+  and this month's are PENDING: **GHS 207.00 available**. Paid out: GHS 999.00. Reversed: GHS 40.50.
+- Two FAILED payouts: one "Not sent" because billing was suspended at the time, and one with a seeded Paystack reason
+  (never shown on the page).
+- The Earnings list has 23 monthly rows (20 + 3 over two pages). The Payouts list has 14 rows.
+
+To add them to an existing local database (after `migrate`): `docker compose exec -u www-data php php artisan db:seed
+--class=OrganizationRevenuePageDemoSeeder` (skipped once `orgrevenue_demo_owner` exists). See
+`documentation/features/organisation-revenue-page.md`.
+
 ## Admin list paging and filters (SCRUM-554, `AdminListPagingDemoSeeder`)
 
 Local and testing only; `DatabaseSeeder` calls it last. Every account is an adult with a verified email and the password

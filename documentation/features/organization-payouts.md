@@ -54,6 +54,10 @@ payouts are.
   The webhook is never gated, so payouts already in flight still settle. **It must stay off in production until
   SCRUM-553.**
 
+- **The full history** (every share as monthly totals per counsellor, every payout with why it failed) is on the
+  revenue page, linked from the Payouts section -- see `documentation/features/organisation-revenue-page.md`
+  (SCRUM-546).
+
 ## Routes
 
 | Method | Path | Name | Who |

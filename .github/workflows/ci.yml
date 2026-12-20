@@ -220,7 +220,9 @@ jobs:
         # job green while running nothing.
         # mysql-json (SCRUM-113): the preference ranking's MySQL-only JSON_TABLE branch.
         # mysql-stores (SCRUM-504): the database session, cache, lock and maintenance stores production uses.
-        run: vendor/bin/pest --configuration=phpunit.mysql.xml --group=mysql-triggers,mysql-json,mysql-stores --fail-on-empty-test-suite
+        # mysql-revenue (SCRUM-546): the organisation revenue page's grouped, paged earnings (date_format GROUP BY under
+        # ONLY_FULL_GROUP_BY, the paginator's count over a grouped query).
+        run: vendor/bin/pest --configuration=phpunit.mysql.xml --group=mysql-triggers,mysql-json,mysql-stores,mysql-revenue --fail-on-empty-test-suite
 
   build-frontend:
     name: Build frontend (Vite)

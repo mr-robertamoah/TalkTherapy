@@ -31,6 +31,9 @@ class GetOrganizationPayoutHoldAction extends Action
     // Approved, but still inside the wait after approval (OrganizationPayoutAccount::isUsableForPayouts()).
     public const ACCOUNT_WAITING = 'account_waiting';
 
+    // SCRUM-546: every hold code, in the order checked.
+    public const HOLDS = [self::NOT_ELIGIBLE, self::BILLING_SUSPENDED, self::NO_ACCOUNT, self::ACCOUNT_NOT_APPROVED, self::ACCOUNT_WAITING];
+
     public function execute(Organization $organization, ?OrganizationPayoutAccount $account): ?string
     {
         return match (true) {

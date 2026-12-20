@@ -3,8 +3,9 @@
 // sees the available balance (in the payout account's currency; others are listed as not payable), why payouts are on
 // hold, the minimum and the recent payouts (date, amount, status). Only an owner gets Withdraw, confirmed first. The
 // server decides all of it (OrganizationPayoutService::getDashboardSection()) and checks it all again on Withdraw.
+// SCRUM-546: links to the full revenue page.
 import { computed } from 'vue';
-import { useForm } from '@inertiajs/vue3';
+import { Link, useForm } from '@inertiajs/vue3';
 import PageSection from '@/Components/PageSection.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
@@ -114,6 +115,12 @@ function askToWithdraw() {
                 <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="statusOf(payout).classes">{{ statusOf(payout).label() }}</span>
             </li>
         </ul>
+
+        <!-- SCRUM-546: the full revenue page (earnings by month and counsellor, every payout), for every owner and admin. -->
+        <Link
+            :href="route('organizations.revenue', { organizationId })"
+            class="mt-4 inline-flex min-h-[44px] items-center rounded text-sm font-semibold text-blue-600 hover:underline focus:outline-none focus:ring-2 focus:ring-indigo-500"
+        >{{ t('organizations.payouts.see_all') }}</Link>
     </PageSection>
 
     <ConfirmDialog v-bind="dialog" @confirm="confirm" @cancel="cancel" />

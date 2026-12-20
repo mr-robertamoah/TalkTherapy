@@ -218,6 +218,8 @@ export const ENFORCED = [
     'resources/js/Components/CalendarWeekView.vue',
     // SCRUM-532: a counsellor's earnings and payouts history.
     'resources/js/Pages/Counsellor/Earnings.vue',
+    // SCRUM-546: the organisation revenue page.
+    'resources/js/Pages/Organization/Revenue.vue',
     // SCRUM-535: the person's own memberships, with the name-sharing consent.
     'resources/js/Pages/Organization/Partials/MyMembershipsSection.vue',
     // SCRUM-544 (P8-4): the organisation payout account section.

@@ -51,6 +51,7 @@ use App\Http\Controllers\OrganizationPayoutAccountController;
 use App\Http\Controllers\OrganizationPayoutController;
 use App\Http\Controllers\OrganizationReconciliationController;
 use App\Http\Controllers\OrganizationReconciliationExportController;
+use App\Http\Controllers\OrganizationRevenueController;
 use App\Http\Controllers\PaymentHistoryController;
 use App\Http\Controllers\PaymentReceiptController;
 use App\Http\Controllers\PayoutController;
@@ -494,6 +495,10 @@ Route::middleware('auth')->group(function () {
     // SCRUM-545 (P8-5): an owner withdraws the organisation's available revenue share (shown on organizations.dashboard).
     // Throttled like payout.trigger. A 404 until PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED is on.
     Route::post('/organizations/{organizationId}/payouts', [OrganizationPayoutController::class, 'store'])->name('organizations.payouts.store')->whereNumber('organizationId')->middleware(['org_revenue_share', 'throttle:6,1,organizations.payouts.store']);
+    // SCRUM-546 (P8-6): the organisation revenue page -- its revenue shares (monthly totals per counsellor), where that
+    // money is, and its payouts, for its owners and admins (the actions check). Read-only, throttled like the
+    // reconciliation page, never cached (money). A 404 until PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED is on.
+    Route::get('/organizations/{organizationId}/revenue', [OrganizationRevenueController::class, 'index'])->name('organizations.revenue')->whereNumber('organizationId')->middleware(['no_store', 'org_revenue_share', 'throttle:60,1,organizations.revenue']);
 
     // throttle: uncapped, either of these could be used to spam an org's admins with invites,
     // or spam every provider org on the platform with applications (SCRUM-120 security review).

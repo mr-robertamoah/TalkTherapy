@@ -41,7 +41,10 @@ const activity = computed(() => [
 const moneyRows = [
     { key: 'revenue', label: 'Revenue (successful payments)' },
     { key: 'platformFees', label: 'Platform fees (not reversed)' },
-    { key: 'payoutsPaid', label: 'Payouts paid' },
+    // SCRUM-546: organisations' revenue shares are theirs, not the platform's -- their own rows, never in the fees.
+    { key: 'organizationShares', label: 'Organisation revenue shares (not reversed)' },
+    { key: 'payoutsPaid', label: 'Counsellor payouts paid' },
+    { key: 'organizationPayoutsPaid', label: 'Organisation payouts paid' },
     { key: 'refundsPaid', label: 'Refunds paid' },
     { key: 'invoicesSettled', label: 'Organisation invoices settled' },
 ]
