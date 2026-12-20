@@ -31,4 +31,9 @@ return [
     // SCRUM-544 (security review): Paystack account resolves per person per day, counsellor payout destinations and
     // organisation payout accounts together -- stops anyone using the forms to look up whose account a number is.
     'account_resolves_per_day' => 30,
+
+    // SCRUM-549: a refund still PENDING or PROCESSING this many days after it was approved (refunds.created_at) is
+    // looked up with Paystack once a day (AlertStuckRefundsAction), and -- with no definite answer -- the platform
+    // administrators are told once. Its payment's counsellor earnings stay out of payouts until it settles. At least 1.
+    'stuck_refund_alert_after_days' => max(1, (int) env('PAYMENTS_STUCK_REFUND_ALERT_AFTER_DAYS', 3)),
 ];

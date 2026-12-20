@@ -22,4 +22,8 @@ enum RefundStatusSourceEnum: string
     // SCRUM-378: recorded from a retry's GET /refund/{id} lookup after Paystack refused the retried
     // refund (ProcessRefundJob) -- not from the refund call itself.
     case retryLookup = 'RETRY_LOOKUP';
+
+    // SCRUM-549: recorded from the daily stuck-refund sweep's GET /refund/{id} lookup (AlertStuckRefundsAction), for a
+    // refund left PENDING or PROCESSING past the alert period.
+    case stuckLookup = 'STUCK_LOOKUP';
 }

@@ -67,4 +67,10 @@ return [
         'field_errors' => 'Please check these fields: :fields.',
         'validation' => 'There has been a validation error. Please check your form.',
     ],
+    // SCRUM-539: the server's refusals when a session's start or end is asked for at the wrong time or by the wrong person.
+    'errors' => [
+        'cannot_end' => 'Only a session that has started can be ended.',
+        'already_finished' => 'This session has already finished, so it can no longer be ended.',
+        'asker_gone' => 'Whoever asked for this is no longer on the platform, so only an administrator can confirm it.',
+    ],
 ];

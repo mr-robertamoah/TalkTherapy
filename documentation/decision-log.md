@@ -17565,7 +17565,8 @@ to use the same sound throughout ... it should be varied. It could be a hot soun
   HELD_CONFIRMATION the viewer set. The server still decides every one -- but it does **not** refuse ending a PENDING
   session past its end (the first version of this entry said it did; that was wrong, and a follow-up ticket covers the
   server side). "Someone else" is the session's updatedBy: in a group that is one other person, not "the other side"
-  (also a follow-up ticket).
+  (also a follow-up ticket). **Both follow-ups are done in SCRUM-539** (see its entry): the server now refuses ending a session that never
+  started, and the confirm actions are offered only to the other side.
 - **Chat page**: its start/abandon/end/join-video row in `TherapyComponent` moved into the bar; `TherapyComponent`'s
   `videoActive` became a `v-model:video-active` so the bar's "Join video" opens the call panel it still renders. A group
   minor's video-consent note stays in `TherapyComponent`. The chat bar's menu has no "details" (there is no session
@@ -19494,3 +19495,162 @@ The coordinator made the product calls listed below. The rest were judgment call
 - **MySQL checked** on a throwaway MySQL 8.0 container (not the dev database): migrations, the seeder twice (the second
   run skipped), the grouped query with paging (`date_format`, `ONLY_FULL_GROUP_BY`), the filters, the summary and the
   stats.
+
+---
+
+## SCRUM-539 / SCRUM-549 -- session end and confirm rules on the server; alerts for refunds stuck in progress (2026-12-20)
+
+**SCRUM-539 (follow-ups from the SCRUM-514 reviews)**
+
+- **Ending needs a session that started.** `SessionService::endSession` refuses with a 422 unless the session is
+  `IN_SESSION` (end it) or `HELD_CONFIRMATION` (confirm the other side's end). The check runs under the session lock,
+  against the status as it is now, and applies to administrators too.
+  - Why: ending makes a session held, which bills it and awards its star. An administrator has no reason to do that to a
+    session nobody started.
+  - The refusal says why. A PENDING or half-started session gets `sessions.errors.cannot_end`. A finished one gets
+    `HELD_IS_FINAL` (held) or `sessions.errors.already_finished` (failed or abandoned).
+  - A session that never started is still closed by `FailUnheldSessionsAction` or "mark failed".
+- **The lock is the transaction's first read.** `underSessionLock` read `session->for` inside the transaction, before
+  the `lockForUpdate`. It now reads it just before the transaction opens.
+- **The page asks the server who may confirm.** SCRUM-443's security review had already added the server rule to
+  `EnsureConfirmedByAnotherPersonAction`: a confirmer on the same side as whoever asked is refused. The gap was the page.
+  - The first cut sent the asker's side and let the page work out its own side from the therapy's counsellors list. The
+    code review found that list leaves out a group's creator counsellor. `CreateGroupTherapyAction` never adds the
+    creator to the link table, but the server's `isCounsellor` matches on `addedby`. So the creator, often the group's
+    only counsellor, was never offered to confirm. The list also counts invited counsellors and ones who have left.
+  - Now `SessionResource` sends `viewerConfirms`, worked out per viewer by the server's own rule
+    (`EnsureConfirmedByAnotherPersonAction::mayConfirm($session, $request->user())`). The page keeps no copy of "which
+    side am I".
+  - It is about the viewer only and names nobody. It is null unless something waits to be confirmed, so session lists
+    only pay for it on the rare confirmation rows.
+  - `confirmsOtherSide()` in `Support/sessionStatus.js` reads it; without it, it falls back to "not this viewer". It
+    gates the bar's confirm actions and the chat's "please start/end on your end" prompts.
+  - The demo seeder and the tests make groups the way the app does, without the creator in the link table.
+- **A session waiting for the end to be confirmed is on the page** (browser QA). The server only lets an administrator
+  end a session before its end time, so a `HELD_CONFIRMATION` session is always past its time window.
+  `Session::scopeWhereActive` never finds such a session, so `getActiveSession` never returned it, and nobody was ever
+  offered "End session for you". This was true in 1:1s and groups before this branch too.
+  - The fix is in `TherapyTrait::getActiveSession` only, the per-viewer lookup behind the therapy and group pages and
+    their chat pages. If no session is live, it falls back to the latest `HELD_CONFIRMATION` session **this viewer may
+    confirm**. That is `EnsureConfirmedByAnotherPersonAction::mayConfirm`: taking part, and on the other side of whoever
+    asked. A live session always wins. It is at most two queries: the fallback checks up to the 5 newest candidates in
+    PHP, with `for` already set.
+  - **Never to the asker or anyone on their side** (final code review). As the page's active session, it counts as "in
+    session" (`useTherapyState.computedIsInSession`), and nothing ever closes it. So someone who can't confirm it would
+    lose actions for good: a user-created group's creator would lose update, delete and end-therapy, and a 1:1 client
+    couldn't propose a time. A session nobody can confirm (whoever asked is gone, or the SCRUM-556 cases) is never
+    returned either.
+  - **Only one that ended within the last 7 days** (`TherapyTrait::CONFIRM_END_WITHIN_DAYS`, a class constant, not
+    config). Older unconfirmed rows, including ones already in production when this deploys, stay as they are. They are
+    not put in front of anyone to confirm, and bill, long after the fact. Seven days covers a missed confirmation over a
+    week of normal use.
+  - `scopeWhereActive` and the `activeSession` attribute are unchanged. They gate creating sessions, schedule
+    proposals, the scheduler's broadcast and group video consent, and nothing closes a `HELD_CONFIRMATION` session (not
+    even `FailUnheldSessionsAction`). So a lingering one must never block a new session; a test checks it doesn't.
+  - On the page, the bar shows such a session as SCRUM-514 decided: "Running N min over" (amber, the `over` phase). It
+    offers "End session for you" only when `viewerConfirms` is true, and the chat repeats the "please end on your end"
+    prompt. Video needs IN_SESSION or IN_SESSION_CONFIRMATION, so it isn't offered. The `over` wording is kept: the
+    session is over its time and not yet held.
+- **The page follows the server's active session with a `watch`, not a `watchEffect`** (browser QA). Confirming an end
+  left "End session for you" on the bar until a reload.
+  - Cause: the therapy and chat pages copied `props.therapy.activeSession` into local state inside a `watchEffect` that
+    also called `startTimer()`, so the effect tracked the timer.
+  - When the confirmed session came back HELD, `useTherapyState` stopped timing it and reset the timer. That re-ran the
+    effect, which copied the stale HELD_CONFIRMATION prop back over the server's answer.
+  - Fix: `Composables/followServerItem.js` copies the prop only when the prop itself changes, on the therapy page
+    (session and discussion) and the chat page. A Node test covers it, including this case.
+- **Whoever asked is gone: fail closed** (security L1). In a confirmation status whose asker no longer resolves, only an
+  administrator can confirm (`sessions.errors.asker_gone`). Before, anyone could.
+- **Only those taking part are told they may confirm** (security N1). `mayConfirm` is false for anyone who is neither an
+  administrator nor a participant, such as someone signed in reading a public group's sessions.
+- **Staff who are members stand with the members** (security L4). An administrator counts on the counsellors' side only
+  when they aren't taking part as the client (1:1) or as the group's creator or one of its members. So an anonymous
+  member who is staff is never singled out, and can't confirm another member's request.
+  - In a 1:1, an administrator who is the client now stands with the client too, for the same reason.
+- **Group members can now end a session.** Before, only the client, a group's creator, its counsellors and
+  administrators could. In a group run by a counsellor, the counsellor's end could then never be confirmed: the members
+  are the only other side, and a second counsellor or an administrator is on the same side.
+  - Ending now uses the same participation check as starting (`EnsureCanUpdateSessionStatusAction`), plus the end-time
+    rule (`EnsureSessionIsPastItsEndAction`).
+  - The old `EnsureCanEndSessionAction` is now `EnsureCanFailSessionAction`, used only by "mark failed". A member still
+    can't mark a group session failed.
+- **Ending is gated like starting** (security M1). `endSession` now runs `EnsureTherapyCanProceedAction` before the
+  lock, with the same defaults `getInSession` uses. Ending, and confirming an end, bills a session.
+  - So a minor paused for a missing guardian can't end or confirm one, and nobody can while the group's or therapy's
+    counsellor is suspended.
+  - As for starting, the counsellor of a 1:1 paused for its client can't end one either (`counterparty: true`).
+  - In that edge case a session can stay open with no automatic clean-up. `FailUnheldSessionsAction` never closes an
+    `IN_SESSION` or `HELD_CONFIRMATION` session, and administrators can't get through the gate while a 1:1's counsellor
+    is suspended. No escape hatch was added here. This is part (b) of follow-up SCRUM-556, which also covers (a), the
+    existing regression gap in the abandon, `in_session` and fail paths (security M2).
+  - Clients and members can't end a running session while its counsellor is suspended either (`includeTarget`), as for
+    starting one.
+  - The page's `canEnd` respects `accessPaused`, as `canStart` does.
+  - `GuardianPauseEntryPointsTest` now checks `end` and no longer allowlists it as "stopping never needs a guardian".
+    Abandoning stays open while paused: it bills nothing.
+- **Accepted risk, M3: one person confirming is enough to bill.** With a retainer, one member confirming the end bills the
+  session for every covered member. The side rule can't catch a sock-puppet member account, someone who joins a group as
+  a member just to confirm. The same risk already exists in a 1:1 (a second account as the client).
+  - Left as is: the side rule stops honest mistakes and one person acting alone.
+  - The real fix, a future option: require evidence that the session took place before invoicing it, such as attendance
+    marks or video-join records.
+  - Follow-up SCRUM-556 covers (a) the existing regression gap in the abandon, `in_session` and fail paths (security M2)
+    and (b) no clean-up for a session left open when a 1:1's counsellor is suspended (see "Ending is gated like
+    starting" above). Both are out of scope here.
+- **Seed data**: `SessionSideDemoSeeder` adds two groups, because a group page shows one active session at a time. One
+  has a session to start (PENDING, live) and one has a session past its end (IN_SESSION). The creator counsellor is not in
+  the link table. A re-run resets both.
+
+**SCRUM-549 (refunds stuck in PENDING or PROCESSING)**
+
+- **One lookup, shared.** The "ask Paystack about this refund and trust only a definite, matching answer" code moved out
+  of `ProcessRefundJob` into `LookUpRefundOutcomeAction`. The job's refused-retry path and the new sweep both use it, and
+  both record through `RecordRefundStatusAction`. That releases or reverses the held earnings, tells the client, and
+  for a failure alerts two admins the usual way.
+  - The job also maps Paystack's status through the action's one `DEFINITE` list.
+  - A status that isn't a string is never a definite answer (security L3).
+- **Without Paystack's refund id there is nothing to ask.** Paystack's List Refunds has no filter by transaction
+  (SCRUM-378's finding). So a refund that never got an id is not looked up; it is alerted. Unclear answers (a status that
+  isn't final, a 404/5xx, a timeout, a record whose id, transaction reference, amount or currency doesn't match) leave the
+  refund as it is.
+- **A new history source, `STUCK_LOOKUP`**, rather than reusing `RETRY_LOOKUP`. The history says which path recorded the
+  outcome. The column is a native enum on MySQL, so it needs its own migration (`2027_01_01_000005`).
+- **"Stuck" is counted from `refunds.created_at`** (when the admin approved it), not from the last status change. Both
+  PENDING and PROCESSING mean "in progress" the whole time, and `updated_at` moves when Paystack's id is stored.
+- **Who is alerted: every platform administrator not involved, not two at random.** It uses `NotifyUninvolvedAdminsAction`,
+  not SCRUM-553's `GetPayoutFailureAdminsAction`.
+  - Why: the alert goes out once per refund and is never repeated, so two random recipients who happen to be away would
+    leave it unseen for good. It is also a database notification, a shared to-do in every admin's bell, and stuck refunds
+    are rare, so it isn't noisy.
+  - Left out as involved:
+    - the requester/payer: the refund's `requested_by_id` and the payment's `transactions.user_id`, which differ when a
+      guardian asks for a ward's payment (security L2);
+    - any counsellor whose earning on that payment is held;
+    - for a payment an organisation financed, anyone who helps run that organisation.
+  - Suspended administrators are never told (`whereAdmin`).
+- **Exactly once, race-safe.** `refunds.stuck_alerted_at` is claimed with one conditional `UPDATE ... WHERE
+  stuck_alerted_at IS NULL AND status IN (PENDING, PROCESSING)` before the notification is sent. Only the run whose
+  update changed the row sends it, so a re-run or two schedulers can't alert twice.
+  - If nobody could be told (no uninvolved administrator, or sending failed), the claim is given back, so the next day's
+    run tries again.
+  - The update doesn't touch `updated_at`.
+- **Alerted refunds are still looked up every day.** A refund that settles later is recorded the usual way, with no second
+  stuck alert.
+- **What the alert says.** It never includes the client, the refund's reason, or its reference (nor the payment's
+  reference).
+  - The email has the refund's internal id, amount, currency, status, age in days, whether Paystack gave it an id, and a
+    link to Admin -> Refund requests.
+  - The notification center entry has no id (its rule) and the same link.
+  - No admin page lists refunds in progress, so the link goes to the refund page, where the refund shows if it later
+    fails. Listing in-progress refunds there would be a separate change.
+- **When it runs.** Daily at 07:00, as a background command (`payments:alert-stuck-refunds`), with `onOneServer` and
+  `withoutOverlapping(30)`, like the org-charge reconciler: each refund may call Paystack. The threshold is
+  `PAYMENTS_STUCK_REFUND_ALERT_AFTER_DAYS`, default 3, at least 1.
+- **Seed data**: `StuckRefundDemoSeeder` adds one PROCESSING refund 5 days old and one PENDING refund 1 day old, which is
+  left alone. A re-run resets both, so the alert can be tried again.
+  - On a fresh full seed, the first run alerts **3** refunds, none of them with a Paystack refund id, so no network call
+    is made: the demo one, `PaymentHistoryDemoSeeder`'s PROCESSING refund (3 months old) and
+    `OrganizationReconciliationDemoSeeder`'s PROCESSING refund (4 weeks old).
+  - As a local database ages, the demo PENDING refund and `OrganizationPayoutDemoSeeder`'s PENDING refund, which is dated
+    when seeded, pass the threshold too. That is 5 after three days.
+

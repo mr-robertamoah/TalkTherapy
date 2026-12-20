@@ -8,6 +8,7 @@ use App\Enums\SessionStatusEnum;
 use App\Exceptions\SessionException;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
+use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\User;
 
@@ -31,31 +32,73 @@ class EnsureConfirmedByAnotherPersonAction extends Action
             return;
         }
 
-        $asker = $session->updatedby;
-        $askerUser = $asker instanceof Counsellor ? $asker->user : ($asker instanceof User ? $asker : null);
+        if (! self::askerOf($session)) {
+            // SCRUM-539 (security L1): whoever asked no longer resolves (their account is gone) -- fail closed: only an
+            // administrator can confirm it.
+            if (! $createSessionDTO->user->isAdmin()) {
+                throw new SessionException(__('sessions.errors.asker_gone'), 422);
+            }
 
-        if (! $askerUser) {
             return;
         }
 
-        // The other side (security review): in a group, two members -- or a counsellor's second account among them --
-        // could otherwise start and end a session (and bill it) without its counsellor. Administrators stand with the
-        // counsellors.
-        if ($askerUser->is($createSessionDTO->user) || $this->counsellorSide($askerUser, $session->for) === $this->counsellorSide($createSessionDTO->user, $session->for)) {
+        if (! self::mayConfirm($session, $createSessionDTO->user)) {
             throw new SessionException(self::SAME_PERSON, 422);
         }
     }
 
-    private function counsellorSide(User $user, Therapy|GroupTherapy|null $therapy): bool
+    // SCRUM-539: whether $viewer may confirm the start or end waiting on $session -- the rule above, as a yes/no.
+    // SessionResource sends it to each viewer as viewerConfirms (about the viewer only, never who asked), so the page
+    // offers the confirm actions by the server's own rule. Says nothing about the session's status: callers check it.
+    public static function mayConfirm(Session $session, ?User $viewer): bool
     {
-        if ($user->isAdmin()) {
-            return true;
-        }
-
-        if (! $user->counsellor || ! $therapy) {
+        // Security N1: only someone taking part (or an administrator) -- never someone reading a public group's sessions.
+        if (! $viewer || (! $viewer->isAdmin() && ! $session->isParticipant($viewer))) {
             return false;
         }
 
-        return (bool) $therapy->isCounsellor($user->counsellor);
+        $askerUser = self::askerOf($session);
+
+        // Whoever asked is gone (security L1): only an administrator.
+        if (! $askerUser) {
+            return $viewer->isAdmin();
+        }
+
+        // The other side (security review): in a group, two members -- or a counsellor's second account among them --
+        // could otherwise start and end a session (and bill it) without its counsellor.
+        return ! $askerUser->is($viewer)
+            && self::counsellorSide($askerUser, $session->for) !== self::counsellorSide($viewer, $session->for);
+    }
+
+    private static function askerOf(Session $session): ?User
+    {
+        $asker = $session->updatedby;
+
+        return $asker instanceof Counsellor ? $asker->user : ($asker instanceof User ? $asker : null);
+    }
+
+    // The counsellors' side: a counsellor of the therapy or group (its creator included -- isCounsellor matches on
+    // addedby), or an administrator who isn't taking part as its client or one of its members. SCRUM-539 (security L4):
+    // an administrator who is a member of a group (perhaps anonymously) stands with the members, so confirming -- and
+    // what the page shows -- never singles them out as staff.
+    private static function counsellorSide(User $user, Therapy|GroupTherapy|null $therapy): bool
+    {
+        if (! $therapy) {
+            return $user->isAdmin();
+        }
+
+        if ($user->counsellor && $therapy->isCounsellor($user->counsellor)) {
+            return true;
+        }
+
+        if (! $user->isAdmin()) {
+            return false;
+        }
+
+        $takesPartAsClient = $therapy instanceof GroupTherapy
+            ? ($therapy->isUser($user) || $therapy->membershipOf($user) !== null)
+            : (bool) $therapy->isUser($user);
+
+        return ! $takesPartAsClient;
     }
 }

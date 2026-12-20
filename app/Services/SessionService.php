@@ -12,13 +12,14 @@ use App\Actions\Session\DeleteSessionAction;
 use App\Actions\Session\EnsureCanChangeSessionTopicAction;
 use App\Actions\Session\EnsureCanCreateSessionAction;
 use App\Actions\Session\EnsureCanDeleteSessionAction;
-use App\Actions\Session\EnsureCanEndSessionAction;
+use App\Actions\Session\EnsureCanFailSessionAction;
 use App\Actions\Session\EnsureCanUpdateSessionAction;
 use App\Actions\Session\EnsureCanUpdateSessionStatusAction;
 use App\Actions\Session\EnsureCanViewCounsellorCalendarAction;
 use App\Actions\Session\EnsureConfirmedByAnotherPersonAction;
 use App\Actions\Session\EnsureSessionDataIsValidAction;
 use App\Actions\Session\EnsureSessionExistsAction;
+use App\Actions\Session\EnsureSessionIsPastItsEndAction;
 use App\Actions\Session\EnsureTherapyExistsAction;
 use App\Actions\Session\GetCounsellorCalendarSessionsAction;
 use App\Actions\Session\SetCurrentTopicOfSessionAction;
@@ -170,9 +171,19 @@ class SessionService extends Service
     {
         EnsureSessionExistsAction::new()->execute($createSessionDTO);
 
-        EnsureCanEndSessionAction::new()->execute($createSessionDTO);
+        // SCRUM-539: any participant (a group's members too -- in a group run by a counsellor they are the only other side
+        // to confirm the counsellor's end), and the therapy may proceed, as for starting it (security M1: ending is
+        // billed; a minor paused for a missing guardian, or anyone while the counsellor is suspended, can't end or confirm
+        // one). Its counterparty rule is getInSession's: in a 1:1 paused for its client, the counsellor can't either.
+        EnsureCanUpdateSessionStatusAction::new()->execute($createSessionDTO);
+
+        EnsureTherapyCanProceedAction::new()->execute($createSessionDTO->user, $createSessionDTO->session->for);
+
+        EnsureSessionIsPastItsEndAction::new()->execute($createSessionDTO);
 
         $session = $this->underSessionLock($createSessionDTO, function () use ($createSessionDTO) {
+            $this->ensureCanBeEnded($createSessionDTO);
+
             EnsureConfirmedByAnotherPersonAction::new()->execute($createSessionDTO, SessionStatusEnum::held->value);
 
             return ChangeSessionStatusAction::new()->execute($createSessionDTO, SessionStatusEnum::held->value);
@@ -252,7 +263,7 @@ class SessionService extends Service
     {
         EnsureSessionExistsAction::new()->execute($createSessionDTO);
 
-        EnsureCanEndSessionAction::new()->execute($createSessionDTO);
+        EnsureCanFailSessionAction::new()->execute($createSessionDTO);
 
         $session = $this->underSessionLock($createSessionDTO, function () use ($createSessionDTO) {
             // SCRUM-450: only a session that never started can be marked failed -- never one that was held (and
@@ -343,10 +354,31 @@ class SessionService extends Service
         }
     }
 
+    // SCRUM-539: ending is for a session under way (IN_SESSION), or confirming the other side's end (HELD_CONFIRMATION),
+    // for everyone, administrators included. A session nobody started (PENDING, or only half started) is closed as missed
+    // (FailUnheldSessionsAction, or failSession) -- ending it would make it held, which bills it and awards its star. A
+    // finished one says so. Run under the session lock, against the status as it is now.
+    private function ensureCanBeEnded(CreateSessionDTO $createSessionDTO): void
+    {
+        $status = $createSessionDTO->session->status;
+
+        if (in_array($status, [SessionStatusEnum::in_session->value, SessionStatusEnum::held_confirmation->value], true)) {
+            return;
+        }
+
+        throw new SessionException(match ($status) {
+            SessionStatusEnum::held->value => self::HELD_IS_FINAL,
+            SessionStatusEnum::failed->value, SessionStatusEnum::abandoned->value => __('sessions.errors.already_finished'),
+            default => __('sessions.errors.cannot_end'),
+        }, 422);
+    }
+
     private function underSessionLock(CreateSessionDTO $createSessionDTO, callable $change)
     {
-        return DB::transaction(function () use ($createSessionDTO, $change) {
-            $for = $createSessionDTO->session->for;
+        // Read before the transaction, so the lock below is its first read (SCRUM-539).
+        $for = $createSessionDTO->session->for;
+
+        return DB::transaction(function () use ($createSessionDTO, $change, $for) {
             $createSessionDTO->session = Session::query()->whereKey($createSessionDTO->session->id)->lockForUpdate()->first() ?? $createSessionDTO->session;
             $createSessionDTO->session->setRelation('for', $for);
 

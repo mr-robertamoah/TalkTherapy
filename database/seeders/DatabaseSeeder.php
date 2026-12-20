@@ -359,6 +359,14 @@ class DatabaseSeeder extends Seeder
         // SCRUM-554: more than 20 rows in every list on Admin -> Payouts and Admin -> Refund requests (listpaging_demo_*
         // accounts, "List Paging Demo Clinic 01".."21"), to try their paging and filters.
         $this->call(AdminListPagingDemoSeeder::class);
+
+        // SCRUM-539: two groups run by sessionside_demo_counsellor with three members (sessionside_demo_* accounts) -- a
+        // session to start and one past its end to end, for trying that only the other side confirms.
+        $this->call(SessionSideDemoSeeder::class);
+
+        // SCRUM-549: stuckrefund_demo_client's two refunds in progress -- one PROCESSING for 5 days (alerted by
+        // `php artisan payments:alert-stuck-refunds`), one PENDING for a day (left alone).
+        $this->call(StuckRefundDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:

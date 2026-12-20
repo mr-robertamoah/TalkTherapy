@@ -77,7 +77,8 @@ test('a group session\'s status notice skips inactive counsellors, former member
     Notification::assertNotSentTo([...gnrExcluded($g), $g['creator']->user], SessionStatusChangedNotification::class);
 })->with([
     'fail' => ['api.sessions.fail', []],
-    'end' => ['api.sessions.end', []],
+    // SCRUM-539: only a session under way can be ended.
+    'end' => ['api.sessions.end', ['status' => SessionStatusEnum::in_session->value]],
     'start' => ['api.sessions.in_session', ['start_time' => now()->subMinutes(5), 'end_time' => now()->addMinutes(55)]],
 ]);
 
@@ -166,7 +167,7 @@ test('a one-to-one client who ends a session tells only the counsellor', functio
     $client = User::factory()->adult()->create();
     $counsellor = gnrCounsellor();
     $therapy = Therapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $client->id, 'counsellor_id' => $counsellor->id, 'payment_type' => 'FREE', 'public' => false]);
-    $session = gnrSession($therapy);
+    $session = gnrSession($therapy, ['status' => SessionStatusEnum::in_session->value]);
 
     $this->actingAs($client)->postJson(route('api.sessions.end', $session->id))->assertSuccessful();
 

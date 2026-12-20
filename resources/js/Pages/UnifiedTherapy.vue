@@ -37,6 +37,7 @@ import SessionModal from '@/Components/SessionModal.vue'
 import useLinkedSession from '@/Composables/useLinkedSession'
 import { t } from '@/Support/i18n'
 import { sessionActionGates, sessionBarLayout } from '@/Support/sessionStatus'
+import { followServerItem } from '@/Composables/followServerItem'
 import useNow from '@/Composables/useNow'
 
 import useTherapyState from '@/Composables/useTherapyState'
@@ -242,19 +243,10 @@ watch(linkedSessionUnavailable, (unavailable) => {
   if (unavailable) setFailedAlertData({ message: t('calendar.linked_session_unavailable'), time: 6000 })
 })
 
-watchEffect(() => {
-  if (props.therapy?.activeSession?.id) {
-    activeSession.value = props.therapy.activeSession
-    startTimer()
-  }
-})
-
-watchEffect(() => {
-  if (props.therapy?.activeDiscussion?.id) {
-    activeDiscussion.value = props.therapy.activeDiscussion
-    startTimer()
-  }
-})
+// SCRUM-539: only when the server's copy changes (a load or a reload) -- never re-run by the page's own updates, which
+// put the stale copy back over a session the viewer had just ended (Composables/followServerItem.js).
+followServerItem(() => props.therapy?.activeSession, activeSession, startTimer)
+followServerItem(() => props.therapy?.activeDiscussion, activeDiscussion, startTimer)
 
 watchEffect(() => {
   if (props.recentSessions?.data?.length)

@@ -1,7 +1,7 @@
 // SCRUM-514: resources/js/Support/sessionStatus.js -- run with `npm run test:js`.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { isRunning, othersOnline, sessionActionGates, sessionBarLayout, sessionPhase } from '../../resources/js/Support/sessionStatus.js'
+import { confirmsOtherSide, isRunning, othersOnline, sessionActionGates, sessionBarLayout, sessionPhase } from '../../resources/js/Support/sessionStatus.js'
 
 const now = new Date('2026-12-13T12:00:00Z')
 const at = (minutes) => new Date(now.getTime() + minutes * 60000).toISOString()
@@ -44,7 +44,7 @@ describe('sessionPhase', () => {
 
 describe('sessionActionGates (from the wall clock)', () => {
     // A session ending `end` minutes from now, started 60 minutes before that unless said otherwise.
-    const session = (status, end, { updatedById = null, type = 'ONLINE', start = end - 60 } = {}) => ({ status, updatedById, type, startTime: at(start), endTime: at(end) })
+    const session = (status, end, { updatedById = null, viewerConfirms = undefined, type = 'ONLINE', start = end - 60 } = {}) => ({ status, updatedById, viewerConfirms, type, startTime: at(start), endTime: at(end) })
     const gates = (s, extra = {}) => sessionActionGates({ userId: 7, isParticipant: true, now, session: s, ...extra })
 
     it('lets a participant start a pending session, or confirm one someone else started, before its end', () => {
@@ -99,6 +99,28 @@ describe('sessionActionGates (from the wall clock)', () => {
         assert.equal(gates(session('IN_SESSION', 30), { needsGuardianVideoConsent: true }).canJoinVideo, true)
     })
 
+    // SCRUM-539: confirming someone's start or end is the server's call per viewer (viewerConfirms) -- in a group never a
+    // second member, and a group's creator counsellor (not in the counsellors list) too.
+    it('offers confirming a start only when the server says this viewer may', () => {
+        // A member asked (masked, or another member): the server says no to another member, yes to the counsellor.
+        assert.equal(gates(session('IN_SESSION_CONFIRMATION', 30, { updatedById: null, viewerConfirms: false }), { therapyType: 'group' }).canStart, false)
+        assert.equal(gates(session('IN_SESSION_CONFIRMATION', 30, { updatedById: null, viewerConfirms: true }), { therapyType: 'group' }).canStart, true)
+        // The flag wins over "not this viewer" both ways.
+        assert.equal(gates(session('IN_SESSION_CONFIRMATION', 30, { updatedById: 9, viewerConfirms: false })).canStart, false)
+        assert.equal(gates(session('IN_SESSION_CONFIRMATION', 30, { updatedById: 9, viewerConfirms: true })).canStart, true)
+        // Starting a pending session is anyone's (the flag is null then).
+        assert.equal(gates(session('PENDING', 30, { viewerConfirms: null }), { therapyType: 'group' }).canStart, true)
+    })
+
+    it('offers confirming an end only when the server says this viewer may, never while paused', () => {
+        assert.equal(gates(session('HELD_CONFIRMATION', -2, { updatedById: null, viewerConfirms: false })).canEnd, false)
+        assert.equal(gates(session('HELD_CONFIRMATION', -2, { updatedById: null, viewerConfirms: true })).canEnd, true)
+        assert.equal(gates(session('HELD_CONFIRMATION', -2, { updatedById: null, viewerConfirms: true }), { accessPaused: true }).canEnd, false)
+        // A running session is ended by either side -- but not while paused (security M1: ending is billed).
+        assert.equal(gates(session('IN_SESSION', -2)).canEnd, true)
+        assert.equal(gates(session('IN_SESSION', -2), { accessPaused: true }).canEnd, false)
+    })
+
     it('gives nothing without a session', () => {
         assert.deepEqual(gates(null), { canStart: false, canAbandon: false, canEnd: false, canJoinVideo: false, videoNeedsConsent: false })
     })
@@ -136,5 +158,19 @@ describe('othersOnline', () => {
         ]
         assert.deepEqual(othersOnline(people).map((p) => p.name), ['Dr Sarah', 'Client (Anonymous User)'])
         assert.deepEqual(othersOnline(null), [])
+    })
+})
+
+describe('confirmsOtherSide', () => {
+    it("is the server's viewerConfirms when it is sent", () => {
+        assert.equal(confirmsOtherSide({ session: { updatedById: null, viewerConfirms: false }, userId: 7 }), false)
+        assert.equal(confirmsOtherSide({ session: { updatedById: null, viewerConfirms: true }, userId: 7 }), true)
+        assert.equal(confirmsOtherSide({ session: { updatedById: 7, viewerConfirms: false }, userId: 7 }), false)
+    })
+
+    it('falls back to "not this viewer" without it', () => {
+        assert.equal(confirmsOtherSide({ session: { updatedById: 9 }, userId: 7 }), true)
+        assert.equal(confirmsOtherSide({ session: { updatedById: 7, viewerConfirms: null }, userId: 7 }), false)
+        assert.equal(confirmsOtherSide({ session: null, userId: 7 }), true)
     })
 })

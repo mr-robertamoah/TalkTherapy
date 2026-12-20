@@ -12,6 +12,7 @@ import useAuth from "@/Composables/useAuth";
 import useConfirm from "@/Composables/useConfirm";
 import { t } from "@/Support/i18n";
 import { sessionActionGates, sessionBarLayout } from "@/Support/sessionStatus";
+import { followServerItem } from "@/Composables/followServerItem";
 import useNow from "@/Composables/useNow";
 
 const { goToLogin } = useAuth();
@@ -57,16 +58,16 @@ const sessionActionRunning = ref("");
 const currentUpdatedSessionOrTopic = ref(null);
 const currentDeletedSessionOrTopic = ref(null);
 
-watchEffect(() => {
-  // The page prop is a TherapyResource ({data: {...}}) -- read through it like the rest of this
-  // page does. Reading props.therapy.activeSession directly left activeSession unset until a
-  // broadcast arrived, so nothing could be sent from a freshly loaded chat page.
-  const currentTherapy = props.therapy?.data ? props.therapy.data : props.therapy;
-  if (currentTherapy?.activeSession?.id) {
-    activeSession.value = currentTherapy.activeSession;
-    startTimer();
-  }
-});
+// The page prop is a TherapyResource ({data: {...}}) -- read through it like the rest of this
+// page does. Reading props.therapy.activeSession directly left activeSession unset until a
+// broadcast arrived, so nothing could be sent from a freshly loaded chat page.
+// SCRUM-539: a watch on the prop only (Composables/followServerItem.js) -- a watchEffect also tracked the timer, so
+// ending a session put the stale prop copy back over the server's answer.
+followServerItem(
+  () => (props.therapy?.data ? props.therapy.data : props.therapy)?.activeSession,
+  activeSession,
+  startTimer
+);
 
 watchEffect(() => {
   let currentTherapy = props.therapy?.data ? props.therapy.data : props.therapy;

@@ -3,6 +3,7 @@
 namespace App\Traits;
 
 use App\Actions\Recording\EndSessionRecordingsAction;
+use App\Actions\Session\EnsureConfirmedByAnotherPersonAction;
 use App\Enums\ConstantsEnum;
 use App\Enums\RequestTypeEnum;
 use App\Enums\SessionStatusEnum;
@@ -93,7 +94,7 @@ trait TherapyTrait
 
     public function getActiveSession(User $user)
     {
-        return $this->sessions()
+        $active = $this->sessions()
             ->where(function ($query) use ($user) {
                 $query
                     ->whereIsParticipant($user)
@@ -101,6 +102,36 @@ trait TherapyTrait
                     ->whereActive();
             })
             ->first();
+
+        return $active ?? $this->endWaitingOn($user);
+    }
+
+    // SCRUM-539 (browser QA): a session the other side has ended waits (HELD_CONFIRMATION) for this viewer to confirm --
+    // but only an administrator ends one before its end time (EnsureSessionIsPastItsEndAction), so it is past its window
+    // and whereActive() never finds it: nobody was ever offered "End session for you". So the page's lookup -- and only
+    // it: the activeSession attribute and whereActive() gate creating sessions, proposals, the scheduler's broadcast and
+    // video consent, and nothing closes a HELD_CONFIRMATION (FailUnheldSessionsAction leaves it), so one lingering there
+    // must never block a new session -- falls back to the latest such session THIS viewer may confirm
+    // (EnsureConfirmedByAnotherPersonAction::mayConfirm: the other side, taking part). Never to the asker or someone on
+    // their side: as the page's active session it counts as "in session" there and would hide their actions (proposing a
+    // time, editing or ending the therapy) for good, since nothing ever closes it. Only one that ended within
+    // CONFIRM_END_WITHIN_DAYS (code review): an old unconfirmed one isn't put in front of anyone to confirm -- and bill --
+    // long after the fact. A session live now always wins (the query above). The caller has checked participation.
+    public const CONFIRM_END_WITHIN_DAYS = 7;
+
+    private function endWaitingOn(User $user)
+    {
+        return $this->sessions()
+            ->where('status', SessionStatusEnum::held_confirmation->value)
+            ->where('end_time', '>=', now()->subDays(self::CONFIRM_END_WITHIN_DAYS))
+            ->whereIsNotUserWhoConfirmedHeld($user)
+            ->when($user->counsellor, fn ($query) => $query->whereIsNotUserWhoConfirmedHeld($user->counsellor))
+            ->latest('end_time')
+            ->latest('id')
+            ->limit(5)
+            ->get()
+            ->each->setRelation('for', $this)
+            ->first(fn (Session $session) => EnsureConfirmedByAnotherPersonAction::mayConfirm($session, $user));
     }
 
     public function addedby()

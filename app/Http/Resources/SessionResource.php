@@ -2,8 +2,10 @@
 
 namespace App\Http\Resources;
 
+use App\Actions\Session\EnsureConfirmedByAnotherPersonAction;
 use App\Actions\SessionAttendance\EnsureCanViewSessionAttendanceAction;
 use App\Actions\SessionAttendance\GetSessionAttendanceRegisterAction;
+use App\Enums\SessionStatusEnum;
 use App\Enums\SessionTypeEnum;
 use App\Models\Counsellor;
 use App\Models\Therapy;
@@ -56,6 +58,13 @@ class SessionResource extends JsonResource
             'id' => $this->id,
             'userId' => $this->addedby_type == Counsellor::class ? $this->addedby->user->id : $this->maskedUserId($this->addedby, $request->user()),
             'updatedById' => $this->updatedby_type == Counsellor::class ? $this->updatedby->user_id : $this->maskedUserId($this->updatedby, $request->user(), (bool) $this->updatedby_anonymous),
+            // SCRUM-539: whether this viewer may confirm the start or end waiting on the session -- the server's own rule
+            // (EnsureConfirmedByAnotherPersonAction::mayConfirm, the other side of whoever asked), so the page never works
+            // out a side of its own. About the viewer only: it names nobody. Null when nothing is waiting to be confirmed
+            // (only then is it worked out, so lists pay nothing for other statuses).
+            'viewerConfirms' => in_array($this->status, [SessionStatusEnum::in_session_confirmation->value, SessionStatusEnum::held_confirmation->value], true)
+                ? EnsureConfirmedByAnotherPersonAction::mayConfirm($this->resource, $request->user())
+                : null,
             'name' => $this->name,
             'about' => $this->about,
             'type' => $this->type,

@@ -217,6 +217,17 @@ function gpepEntryPoints(): array
         'update a session (web)' => ['PATCH', 'therapies/{therapyId}/sessions/{sessionId}', 'counsellor', $sessionUpdate, 403],
         'start a session (api)' => ['POST', 'api/sessions/{sessionId}/in_session', 'minor', $inSession, 403],
         'start a session (web)' => ['POST', 'sessions/{sessionId}/in_session', 'counsellor', $inSession, 403],
+        // SCRUM-539 (security M1): ending (or confirming an end) makes a session held, which bills it -- gated as starting
+        // is, the counsellor of a paused 1:1 included. A session already past its end, so the guarded case goes through.
+        'end a session (api)' => ['POST', 'api/sessions/{sessionId}/end', 'minor', fn (array $c) => [
+            ['sessionId' => gpepSession($c['therapy'], $c['counsellor'], SessionStatusEnum::in_session->value, -90)->id], [],
+        ], 403],
+        'end a session (web, counsellor of a paused 1:1)' => ['POST', 'sessions/{sessionId}/end', 'counsellor', fn (array $c) => [
+            ['sessionId' => gpepSession($c['therapy'], $c['counsellor'], SessionStatusEnum::in_session->value, -90)->id], [],
+        ], 403],
+        'end a group session (the minor member)' => ['POST', 'api/sessions/{sessionId}/end', 'minor', fn (array $c) => [
+            ['sessionId' => gpepSession($c['group'], $c['counsellor'], SessionStatusEnum::in_session->value, -90)->id], [],
+        ], 403],
         'set the session topic' => ['POST', 'api/sessions/{sessionId}/topics/set', 'counsellor', $topicSet, 403],
         'unset the session topic' => ['POST', 'api/sessions/{sessionId}/topics/unset', 'counsellor', $topicUnset, 403],
         'create a topic' => ['POST', 'api/therapies/{therapyId}/topics', 'counsellor', fn (array $c) => [['therapyId' => $c['therapy']->id], ['name' => 'Sleep', 'description' => 'About sleep']], 403],
@@ -334,7 +345,6 @@ const GPEP_ALLOWED = [
     // Stopping or withdrawing never needs a guardian.
     'DELETE api/messages/{messageId}', 'DELETE api/messages/{messageId}/me',
     'DELETE api/sessions/{sessionId}', 'DELETE therapies/{therapyId}/sessions/{sessionId}',
-    'POST api/sessions/{sessionId}/end', 'POST sessions/{sessionId}/end',
     'POST api/sessions/{sessionId}/abandon', 'POST sessions/{sessionId}/abandon',
     'POST api/sessions/{sessionId}/fail', 'POST sessions/{sessionId}/fail',
     'POST api/therapies/{therapyId}', 'POST therapies/{therapyId}', 'DELETE api/therapies/{therapyId}', 'DELETE therapies/{therapyId}',
