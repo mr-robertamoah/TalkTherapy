@@ -1,0 +1,22 @@
+# Post 008, Friday 25 December 2026: a short Christmas card (CALENDAR.md). Very short, few words.
+# Keeps the shared about scene (every video stands alone, from 005), so it runs a little over the
+# calendar's 8-10 s.
+
+title: A short Christmas card
+cover:
+  text: Thinking of you this Christmas
+caption: |
+  Thinking of you today, whatever Christmas looks like for you. TalkTherapy is a safe place to talk
+  to a verified counsellor, by chat or call, from {early_access}. Follow {handle}.
+  #merrychristmas #mentalhealth #talktherapy
+
+scenes:
+  - type: caption
+    bg: plum
+    text: Thinking of you today.
+    sub: However Christmas looks for you.
+    still: true
+
+  - type: cta
+    bg: plum
+    headline: Merry Christmas from all of us
