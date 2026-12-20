@@ -38,6 +38,8 @@ use Illuminate\Support\Facades\Cache;
 // on MySQL 8 in CI (the grouped, paged earnings query: date_format, ONLY_FULL_GROUP_BY).
 
 beforeEach(function () {
+    // The MySQL CI job builds no frontend, so there is no Vite manifest to render the page shell with.
+    $this->withoutVite();
     config(['payments.organization_revenue_share.enabled' => true, 'payments.organization_payout_account.usable_after_hours' => 72]);
     Cache::flush();
     $this->travelTo(Carbon::parse('2026-12-18 12:00:00'));
