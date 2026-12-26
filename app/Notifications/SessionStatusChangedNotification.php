@@ -6,6 +6,7 @@ use App\Enums\SessionStatusEnum;
 use App\Models\Counsellor;
 use App\Models\Session;
 use App\Models\Therapy;
+use App\Models\User;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\BroadcastMessage;
@@ -79,7 +80,9 @@ class SessionStatusChangedNotification extends Notification implements ShouldQue
     private function getSessionText()
     {
         return match ($this->session->status) {
-            SessionStatusEnum::abandoned->value => 'has been abandoned. A counsellor or user has ended the session before its end time.',
+            SessionStatusEnum::abandoned->value => $this->closedByAnAdministrator()
+                ? 'has been closed by an administrator. It is marked abandoned and is not billed.'
+                : 'has been abandoned. A counsellor or user has ended the session before its end time.',
             SessionStatusEnum::in_session->value => 'has started.',
             SessionStatusEnum::held->value => 'has ended.',
             SessionStatusEnum::failed->value => 'has been failed. Meaning it did not take place.',
@@ -87,6 +90,15 @@ class SessionStatusChangedNotification extends Notification implements ShouldQue
             SessionStatusEnum::in_session_confirmation->value => "requires you to confirm that the session has started. Please visit page and click the 'start session' button.",
             default => 'is currently pending.',
         };
+    }
+
+    // SCRUM-556 (security L2): an administrator who isn't taking part can abandon a session at any time (closing one
+    // nobody else can end) -- the participants are told so, not that one of them ended it early.
+    private function closedByAnAdministrator(): bool
+    {
+        $by = $this->session->updatedby;
+
+        return $by instanceof User && $by->isAdmin() && ! $this->session->isParticipant($by);
     }
 
     /**

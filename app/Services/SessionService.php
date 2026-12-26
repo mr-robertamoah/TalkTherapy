@@ -25,6 +25,7 @@ use App\Actions\Session\GetCounsellorCalendarSessionsAction;
 use App\Actions\Session\SetCurrentTopicOfSessionAction;
 use App\Actions\Session\UnsetCurrentTopicOfSessionAction;
 use App\Actions\Session\UpdateSessionAction;
+use App\Actions\SessionAttendance\EnsureCanRecordSessionAttendanceAction;
 use App\Actions\SessionAttendance\EnsureCanViewSessionAttendanceAction;
 use App\Actions\Therapy\EnsureTherapyCanProceedAction;
 use App\Actions\TherapyTopic\EnsureTherapyTopicExistsAction;
@@ -213,6 +214,8 @@ class SessionService extends Service
         $session = $this->underSessionLock($createSessionDTO, function () use ($createSessionDTO) {
             $this->ensureNotHeldUnlessAdmin($createSessionDTO);
 
+            $this->ensureNotSteppedBackUnlessAdmin($createSessionDTO);
+
             EnsureConfirmedByAnotherPersonAction::new()->execute($createSessionDTO, SessionStatusEnum::in_session->value);
 
             // SCRUM-443: an in-person session doesn't start while someone under 18 is taking part (one booked before the rule).
@@ -239,9 +242,15 @@ class SessionService extends Service
 
         EnsureCanUpdateSessionStatusAction::new()->execute($createSessionDTO);
 
+        // SCRUM-556: deliberately no EnsureTherapyCanProceedAction here (unlike endSession). Abandoning bills nothing,
+        // and it is how an administrator closes a 1:1 session left running, or waiting for its end to be confirmed, when
+        // its counsellor is suspended -- nobody can end one then (that check blocks everyone, administrators included).
+
         // SCRUM-471: under the session lock, as the other status changes, so the held check reads the status as it is.
         $session = $this->underSessionLock($createSessionDTO, function () use ($createSessionDTO) {
             $this->ensureNotHeldUnlessAdmin($createSessionDTO);
+
+            $this->ensureCanBeAbandoned($createSessionDTO);
 
             return ChangeSessionStatusAction::new()->execute($createSessionDTO, SessionStatusEnum::abandoned->value);
         });
@@ -351,6 +360,58 @@ class SessionService extends Service
     {
         if ($createSessionDTO->session->status === SessionStatusEnum::held->value && ! $createSessionDTO->user->isAdmin()) {
             throw new SessionException(self::HELD_IS_FINAL, 422);
+        }
+    }
+
+    // SCRUM-556: a session that really happened can't be undone by its participants. Abandoning it ("ended early")
+    // closes it without billing or its star, so it is refused once it waits for its end to be confirmed
+    // (HELD_CONFIRMATION), or once it is past its end time while running (IN_SESSION) -- ending it is what's left then.
+    // Only an administrator can still abandon one, e.g. a 1:1 session whose counsellor was suspended mid-way, which
+    // nobody can end. Not yet started (PENDING, IN_SESSION_CONFIRMATION) stays open to everyone: nothing happened yet. A
+    // finished one (FAILED, ABANDONED) can't be abandoned (again) either -- HELD already can't (ensureNotHeldUnlessAdmin).
+    // Run under the session lock, against the status as it is now.
+    private function ensureCanBeAbandoned(CreateSessionDTO $createSessionDTO): void
+    {
+        if ($createSessionDTO->user->isAdmin()) {
+            return;
+        }
+
+        $session = $createSessionDTO->session;
+
+        // Code review: a finished one stays as it ended -- FAILED to ABANDONED changes how an organisation is charged
+        // for it (ChargeOrganizationForModelAction) and loses its no-show label.
+        if (in_array($session->status, EnsureCanRecordSessionAttendanceAction::FINAL_STATUSES, true)) {
+            throw new SessionException(__('sessions.errors.abandon_finished'), 422);
+        }
+
+        if ($session->status === SessionStatusEnum::held_confirmation->value) {
+            throw new SessionException(__('sessions.errors.abandon_waiting_to_end'), 422);
+        }
+
+        if ($session->status === SessionStatusEnum::in_session->value && now()->greaterThan($session->end_time)) {
+            throw new SessionException(__('sessions.errors.abandon_after_end'), 422);
+        }
+    }
+
+    // SCRUM-556: starting is never a way back. From HELD_CONFIRMATION, /in_session used to move a session back to
+    // IN_SESSION_CONFIRMATION -- which can't be ended (ensureCanBeEnded), only failed: a session that was held, undone. A
+    // failed or abandoned one is over. Only an administrator can still do it. (There is no "decline the end" action:
+    // whoever is asked to confirm an end either confirms it, or leaves it -- a session is never put back to running.)
+    // Run under the session lock, against the status as it is now.
+    private function ensureNotSteppedBackUnlessAdmin(CreateSessionDTO $createSessionDTO): void
+    {
+        if ($createSessionDTO->user->isAdmin()) {
+            return;
+        }
+
+        $status = $createSessionDTO->session->status;
+
+        if ($status === SessionStatusEnum::held_confirmation->value) {
+            throw new SessionException(__('sessions.errors.start_waiting_to_end'), 422);
+        }
+
+        if (in_array($status, [SessionStatusEnum::failed->value, SessionStatusEnum::abandoned->value], true)) {
+            throw new SessionException(__('sessions.errors.start_finished'), 422);
         }
     }
 

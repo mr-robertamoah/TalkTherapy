@@ -12,6 +12,7 @@ use App\Models\GroupTherapy;
 use App\Models\SessionRecording;
 use App\Models\Therapy;
 use App\Support\RecordingComplaintHold;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class DeleteTherapyAction extends Action
@@ -26,11 +27,20 @@ class DeleteTherapyAction extends Action
         $outsideAdmin = (bool) $dto->user?->isAdmin() && ! $therapy->involvesInOversight($dto->user);
         $adminDeletesNow = $this->adminDeletesNow($dto, $therapy, $outsideAdmin);
 
-        $therapy->endSessions();
+        // SCRUM-556 (security M1): the therapy row, then its unfinished sessions, locked and checked in one transaction
+        // with closing them and the delete -- a session waiting for its end, or running past it, refuses the delete for
+        // anyone but an administrator (EnsureNoSessionAwaitsItsEndAction), and nothing has changed.
+        DB::transaction(function () use ($therapy, $dto) {
+            $therapy::query()->lockForUpdate()->findOrFail($therapy->id, ['id']);
 
-        $therapy->starreable()->delete();
+            EnsureNoSessionAwaitsItsEndAction::new()->execute($dto->user, $therapy);
 
-        $therapy->delete();
+            $therapy->endSessions();
+
+            $therapy->starreable()->delete();
+
+            $therapy->delete();
+        });
 
         // SCRUM-491 (review H1/M1, then the user's decision 2026-12-04): the recordings of its sessions (deleted
         // sessions' too) are deleted -- queued after commit, never gated on recording being on, the reconciler as the

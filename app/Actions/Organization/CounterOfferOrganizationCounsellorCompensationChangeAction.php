@@ -9,6 +9,7 @@ use App\DTOs\OrganizationCounsellorCompensationDTO;
 use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
 use App\Exceptions\OrganizationException;
+use App\Models\Counsellor;
 use App\Models\OrganizationCounsellor;
 use App\Models\Request;
 use App\Notifications\OrganizationCounsellorCompensationChangeProposedNotification;
@@ -45,12 +46,21 @@ class CounterOfferOrganizationCounsellorCompensationChangeAction extends Action
             }
 
             // SCRUM-541 (P8-1): either side's counter may carry a revenue share -- checked under the counsellor lock taken
-            // above, so a concurrent proposal or accept elsewhere can't slip a second share in.
-            EnsureRevenueShareTermsAreAllowedAction::new()->execute($affiliation, $dto->revenueShareBps);
+            // above, so a concurrent proposal or accept elsewhere can't slip a second share in. SCRUM-551: the
+            // organisation's counter (answering the counsellor's terms, so the counsellor sent $current) is an offer
+            // like a proposal, and waits out the organisation's cooldown; the counsellor's own counter never does.
+            EnsureRevenueShareTermsAreAllowedAction::new()->execute(
+                $affiliation,
+                $dto->revenueShareBps,
+                offeredByOrganization: $current->from_type === Counsellor::class,
+            );
 
             // A counter-offer supersedes the current terms -- not a third status, the same
             // flat-decline semantics as an outright reject (SCRUM-131 decision: "dispute" IS
             // counter-offering, there is no separate mediation/reason-field path).
+            // SCRUM-551: deliberately not through RespondToRequestAction, so it is never stamped with who answered
+            // (responded_by_id) -- the counsellor countering is not turning the organisation down, and starts no
+            // revenue-share cooldown (EnsureRevenueShareTermsAreAllowedAction::cooldownEndsAt).
             $current->update(['status' => RequestStatusEnum::rejected->value]);
 
             $organizationCounsellor = $affiliation;

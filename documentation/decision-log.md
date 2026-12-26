@@ -19654,3 +19654,125 @@ The coordinator made the product calls listed below. The rest were judgment call
   - As a local database ages, the demo PENDING refund and `OrganizationPayoutDemoSeeder`'s PENDING refund, which is dated
     when seeded, pass the threshold too. That is 5 after three days.
 
+
+## SCRUM-556 / SCRUM-551 -- a session that happened can't be undone; a cooldown after a counsellor turns down a revenue share (2026-12-25)
+
+**SCRUM-556: stop a client or member undoing a session that really happened**
+
+- **Abandoning is refused, for everyone but administrators, once a session waits for its end to be confirmed
+  (`HELD_CONFIRMATION`), or once it is past its end time while `IN_SESSION`.** `SessionService::ensureCanBeAbandoned`,
+  run under the existing session row lock (`underSessionLock`, the SCRUM-539 pattern), against the status as it is now.
+  - Why: abandoning sets `ended_at`, so the session can never be held, billed or starred afterwards. The "before its end
+    time" rule was only in the page (`canAbandon` in `sessionStatus.js`).
+  - Still allowed: a session not yet started (`PENDING`, `IN_SESSION_CONFIRMATION`), even past its end -- nothing
+    happened to undo, and the no-show sweep would fail it anyway.
+  - A finished session (`FAILED`, `ABANDONED`; `EnsureCanRecordSessionAttendanceAction::FINAL_STATUSES`) can't be
+    abandoned by a participant either (`sessions.errors.abandon_finished`; code review). FAILED -> ABANDONED would change
+    how an organisation is charged for it (`ChargeOrganizationForModelAction` refuses only FAILED) and lose its no-show
+    label. An administrator still can. `SessionNoteTest`'s replay test now expects the participant's replay refused and
+    checks an administrator's replay doesn't move `ended_at`.
+- **Starting is refused, for everyone but administrators, from `HELD_CONFIRMATION`, `FAILED` and `ABANDONED`**
+  (`ensureNotSteppedBackUnlessAdmin`, under the same lock). `HELD` already was (`HELD_IS_FINAL`).
+  - Why: from `HELD_CONFIRMATION`, `/in_session` moved the session back to `IN_SESSION_CONFIRMATION`, which can't be
+    ended (SCRUM-539), only failed -- a held session, undone.
+- **"Declining a pending end" doesn't exist, and none was added.** Checked the pages: the start button
+  (`sessionActionGates.canStart`) only shows for `PENDING` and `IN_SESSION_CONFIRMATION`, so the UI never used
+  `/in_session` as "decline the end"; only a hand-made request could. Someone asked to confirm an end confirms it, or
+  leaves it. The refusal is the whole fix (per the ticket: no new feature).
+- **`/fail` is not a way around it.** `failSession` already refuses everything but `PENDING` and
+  `IN_SESSION_CONFIRMATION`, for everyone (`CANNOT_FAIL`, under the lock), so `HELD_CONFIRMATION` and `IN_SESSION` can't
+  be failed. Covered by a test of the whole route (start, fail, abandon all refused; confirming works).
+- **A 1:1 session left running, or waiting for its end, when its counsellor is suspended: an administrator closes it**
+  (user's decision: "Admin closes it"). Nobody can end one then: `endSession` goes through `EnsureTherapyCanProceedAction`,
+  whose target check blocks everyone, administrators included. `abandonSession` never went through that check, and still
+  doesn't (a comment now says why): an administrator may abandon past its end time and while the counsellor is
+  suspended. It closes as `ABANDONED`, never billed, no star. No automatic sweep. `ApplySuspensionEffectsAction` already
+  abandons `IN_SESSION`/`IN_SESSION_CONFIRMATION` sessions when the suspension is applied; `HELD_CONFIRMATION` is the
+  real gap, and was left to the administrator as decided.
+- **Ending or deleting a therapy or group can't be used to close such a session either** (security review M1).
+  `TherapyTrait::endSessions`, run by `EndTherapyAction` and `DeleteTherapyAction`, closes `IN_SESSION` and
+  `HELD_CONFIRMATION` sessions as `ABANDONED` -- so the client who added a 1:1 could delete it right after the counsellor
+  asked to end a session, and it would never be billed. New `EnsureNoSessionAwaitsItsEndAction`: for anyone but an
+  administrator, ending or deleting is refused (422, `sessions.errors.therapy_has_session_to_end`, "End or confirm the
+  session first") while any of its sessions is `HELD_CONFIRMATION`, or `IN_SESSION` past its end time.
+  - Locking: both actions now run in one transaction that locks the therapy (or group) row first, then its unfinished
+    sessions (`lockForUpdate`, the same row lock every session status change takes), checks them, and only then changes
+    the therapy, closes the sessions and (for delete) deletes it. A refusal changes nothing. `DeleteTherapyAction`'s
+    recordings work stays after the transaction, as before.
+  - A session running before its end time is still closed (abandoned) by ending or deleting the therapy, as a
+    participant may abandon it then anyway.
+  - A caller with no user (a system path) is not refused. There is none today, and `SessionLifecycleFixesTest` calls
+    `DeleteTherapyAction` that way to check how sessions are closed.
+  - System paths: nothing scheduled or automatic calls `endSessions`, `EndTherapyAction` or `DeleteTherapyAction`. Only
+    the four user routes do (`TherapyService::endTherapy`/`deleteTherapy`, `GroupTherapyService::endGroupTherapy`/
+    `deleteGroupTherapy`). Account deletion (`DeleteUserAction`, `DeleteCounsellorAction`) doesn't end therapies or their
+    sessions, so it is untouched and not blocked. `ApplySuspensionEffectsAction` abandons running sessions directly (not
+    through `endSessions`) and is unchanged.
+- **The abandon notification says when an administrator closed it** (security review L2).
+  `SessionStatusChangedNotification` says "has been closed by an administrator. It is marked abandoned and is not
+  billed." when the session's `updatedby` is an administrator who isn't taking part; otherwise the old wording. An audit
+  entry for admin closes is a follow-up (SCRUM-559).
+- **The UI follows the server.**
+  - `sessionActionGates` takes `isAdmin`: an administrator also gets "Abandon" after the end time and on
+    `HELD_CONFIRMATION` (the therapy and chat pages pass `auth.user.isAdmin`). Participants' gates are unchanged -- they
+    already matched the new server rule.
+  - An administrator usually isn't a participant, so the status bar never shows them the session. So the session card
+    (`SessionBadge`, on the therapy page's recent sessions) gives an administrator an "Actions" -> "Close session"
+    (confirmed; solid card section, `DangerButton`) for `IN_SESSION`, `IN_SESSION_CONFIRMATION` and `HELD_CONFIRMATION`
+    sessions. It posts the existing `/abandon`. Judgment call: the smallest way to make "Admin closes it" usable without
+    an admin sessions page. Not shown in the report dialog's session picker (`CreateReportModal`, `:has-actions="false"`).
+  - One list, `ADMIN_CLOSABLE_STATUSES` in `sessionStatus.js`, drives both the card's "Close session" and the admin
+    abandon gate (which also allows `PENDING`, as the server does). The server lets an administrator abandon more
+    (`HELD`, `FAILED`, `ABANDONED` too); the page offers only closing a session that is open.
+- **Messages** are in `lang/en/sessions.php` (`errors.abandon_waiting_to_end`, `errors.abandon_after_end`,
+  `errors.start_waiting_to_end`, `errors.start_finished`), next to SCRUM-539's.
+- **Test fixture fixed:** `SessionRecordingConsentFlowTest`'s fixture abandoned an `IN_SESSION` session whose `end_time`
+  came from the factory's fuzzy timezone string (sometimes in the past). It now ends an hour ahead.
+
+**SCRUM-551: stop an organisation blocking a counsellor's revenue share with standing proposals**
+
+- **Kept the one-share rule, added a cooldown** (user's decision: "Keep it + cooldown"). After the counsellor turns down
+  (rejects) terms carrying a revenue share that an organisation offered them, that organisation can't offer them a
+  share again -- by proposal or counter-offer -- for `config('organization.revenue_share_rejection_cooldown_days')`
+  (`ORG_REVENUE_SHARE_REJECTION_COOLDOWN_DAYS`, default 14, 0 = off). Other organisations can offer during it; terms
+  without a share are unaffected. So a counsellor frees their one slot at once by saying no, and the same organisation
+  can't take it straight back.
+- **What counts as the counsellor's "no".** A compensation request addressed **to the counsellor** (so offered by the
+  organisation), `REJECTED`, carrying a share, and with `responded_by_id` set -- which only `RespondToRequestAction`
+  (the accept/reject endpoint) stamps. Every way a request ends `REJECTED` was checked:
+  - counsellor rejects -> counts;
+  - **counsellor counter-offers -> does NOT count** (judgment call). A counter replaces the request with `REJECTED` too,
+    but it is a "not like this", not a "no", and the negotiation carries on; it never goes through
+    `RespondToRequestAction`, so no `responded_by_id`. A comment in the counter action now says so. If the counsellor
+    counters without a share and the organisation counters back with one, the counsellor can still reject that -- which
+    starts the cooldown. Rounds are capped (`compensation_negotiation_max_rounds`).
+  - offer expired unanswered (`ExpireStaleCompensationRequestsAction`) -> does NOT count (not the counsellor's answer;
+    also excluded by its `data.resolvedBy = expiry`);
+  - organisation rejects the counsellor's counter (addressed to the organisation) -> does NOT count;
+  - affiliation ended / withdrawn (`INCONSEQUENCIAL`) -> does NOT count.
+- **Who is cooled off.** Only the organisation's own offers: `proposeCompensationChange`, and a counter-offer answering
+  the counsellor's terms (`$current->from_type === Counsellor`). The counsellor's own counter with a share, and
+  accepting, are never blocked by it. Any affiliation row between the same organisation and counsellor counts.
+- **Under the existing lock.** The check is inside `EnsureRevenueShareTermsAreAllowedAction::execute`, which both
+  propose and counter already call after `lockCounsellor()` as the transaction's first statement. It runs before the
+  one-share check.
+- **The refusal leaks nothing.** `organizations.revenue_share.errors.cooling_off` is about the organisation's own
+  rejected offer only, and gives the date and time it may offer again (from `responded_at`, which it already knows
+  from its notification). The date and time are shown in the app's timezone (with its abbreviation, e.g. "UTC"), not
+  the reader's -- the message is worded on the server.
+- **No way round it by countering its own offer.** An organisation can only counter what was sent to it
+  (`EnsureUserCanRespondToRequestAction`), so countering its own pending share-free offer with a share is refused;
+  covered by a test. It wins over the "unavailable" message, so whether another organisation has a deal is never
+  shown; after the cooldown the usual identical "unavailable" message applies.
+- **No migration.** `requests.responded_by_id` / `responded_at` (SCRUM-387 / SCRUM-362) already record who answered and
+  when. Rejections recorded before SCRUM-387 have no `responded_by_id` and are ignored, which is fine (all older than 14
+  days).
+- **Seed data:** `SessionAndRevenueShareGuardsDemoSeeder` (guards_demo_* accounts), called from `DatabaseSeeder`. A
+  re-run resets the share demo: if a share was agreed since, a new free row (effective now) is added.
+
+**Deferred security findings (follow-up tickets)**
+
+- SCRUM-557 (M2): video can be joined while a session is only `IN_SESSION_CONFIRMATION` (half started).
+- SCRUM-558 (M3): a `HELD_CONFIRMATION` session that is never confirmed stays that way for good (nothing closes it). Since this change it also keeps its participants from ending or deleting the therapy until an administrator closes the session -- the refusal message points the side waiting on the other to support. Raised SCRUM-558's priority for this.
+- SCRUM-559 (L1/L2): abandoning just before the end time is still possible; and an audit-log entry for an
+  administrator closing a session.

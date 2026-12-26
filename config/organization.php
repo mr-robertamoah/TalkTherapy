@@ -15,4 +15,9 @@ return [
     // SCRUM-148 (TT-6.4c): maximum number of proposal/counter-offer rounds in one negotiation
     // thread before the responder's only options collapse to accept/reject.
     'compensation_negotiation_max_rounds' => (int) env('ORG_COMPENSATION_NEGOTIATION_MAX_ROUNDS', 5),
+
+    // SCRUM-551: once a counsellor turns down terms carrying a revenue share that an organisation offered them, that
+    // organisation can't offer them a share again (by proposal or counter-offer) for this many days. Other organisations
+    // can, and terms without a share are unaffected. 0 turns the cooldown off.
+    'revenue_share_rejection_cooldown_days' => (int) env('ORG_REVENUE_SHARE_REJECTION_COOLDOWN_DAYS', 14),
 ];

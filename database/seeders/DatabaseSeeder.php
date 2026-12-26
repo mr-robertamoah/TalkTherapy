@@ -367,6 +367,11 @@ class DatabaseSeeder extends Seeder
         // SCRUM-549: stuckrefund_demo_client's two refunds in progress -- one PROCESSING for 5 days (alerted by
         // `php artisan payments:alert-stuck-refunds`), one PENDING for a day (left alone).
         $this->call(StuckRefundDemoSeeder::class);
+
+        // SCRUM-556 / SCRUM-551: guards_demo_* -- 1:1 sessions past their end (running, waiting for the end to be
+        // confirmed, and one whose counsellor is suspended, for an administrator to close), and a counsellor who turned
+        // down an organisation's revenue share 2 days ago (that organisation is cooling off; another one isn't).
+        $this->call(SessionAndRevenueShareGuardsDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:

@@ -11,6 +11,7 @@ use App\Events\SessionTopicSetEvent;
 use App\Events\SessionTopicUnsetEvent;
 use App\Events\SessionUpdatedEvent;
 use App\Http\Resources\SessionResource;
+use App\Models\Administrator;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
 use App\Models\Session;
@@ -255,8 +256,12 @@ test('replaying a session status-transition endpoint does not reset or extend th
     $backdatedEndedAt = now()->subMinutes(config('session-notes.edit_grace_minutes') + 5);
     DB::table('sessions')->where('id', $session->id)->update(['ended_at' => $backdatedEndedAt]);
 
-    // Replay the same endpoint on the already-abandoned session -- must not move ended_at.
+    // Replay the same endpoint on the already-abandoned session -- must not move ended_at. SCRUM-556: a participant's
+    // replay is now refused outright; an administrator's still goes through, and must not move it either.
     $this->actingAs($counsellor->user)
+        ->postJson(route('sessions.abandon', ['sessionId' => $session->id]))
+        ->assertStatus(422);
+    $this->actingAs(User::factory()->has(Administrator::factory())->create())
         ->postJson(route('sessions.abandon', ['sessionId' => $session->id]))
         ->assertOk();
 

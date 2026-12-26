@@ -167,6 +167,8 @@ const sessionGates = computed(() =>
     accessPaused: !!(computedTherapy.value?.viewerAccessPaused || computedTherapy.value?.clientAccessPaused),
     therapyType: props.therapyType,
     needsGuardianVideoConsent: !!computedTherapy.value?.viewerNeedsGuardianVideoConsent,
+    // SCRUM-556: an administrator may abandon it after its end too (the server's rule).
+    isAdmin: !!usePage().props.auth.user?.isAdmin,
   })
 );
 

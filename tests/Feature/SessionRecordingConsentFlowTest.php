@@ -77,6 +77,8 @@ function srcfSession(array $therapyOverrides = []): array
     ], $therapyOverrides));
     $session = Session::factory()->create([
         'for_id' => $therapy->id, 'for_type' => Therapy::class, 'type' => 'ONLINE', 'status' => 'IN_SESSION', 'start_time' => now(),
+        // SCRUM-556: a running session is abandoned only before its end time -- the factory's end_time is arbitrary.
+        'end_time' => now()->addHour(),
     ]);
     $call = VideoSession::create([
         'session_id' => $session->id, 'provider' => 'fake', 'provider_room_id' => "fake-session-{$session->id}", 'started_at' => now(),
