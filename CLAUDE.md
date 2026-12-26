@@ -111,15 +111,24 @@ see the trail of judgment calls across an epic without digging through every tic
 
 ## Jira
 
-This project uses Jira for feature-level work. Jira access is provided through the **claude.ai
-Atlassian connector** (`mcp__claude_ai_Atlassian__*` tools), not a project-local MCP server —
-authenticate once via `mcp__claude_ai_Atlassian__authenticate` when a Jira lookup is needed, and
-prefer that over guessing ticket details. Never invent a ticket's contents; if the connector
-isn't authenticated or a ticket is ambiguous, ask.
+This project uses Jira for feature-level work, through this repo's own helper script,
+`.claude/scripts/jira.py` (Jira REST API with the developer's own API token). Each repo has its own
+script and its own `*_JIRA_*` environment variables, so every repo can point at a different Jira
+site and account. Setup is in the script's header: `TT_JIRA_SITE`, `TT_JIRA_EMAIL` and
+`TT_JIRA_API_TOKEN` in `~/.profile`. Check it with `.claude/scripts/jira.py whoami`.
 
-The connector has no sprint-management endpoints (no create/start/complete sprint, no move-to-
-sprint) — see "Sprint tracking" in `.claude/agents/project-manager.md` for the manual `sprint-N`
-label + priority substitute used until/unless that capability exists.
+Common calls: `show KEY --comments`, `search '<JQL>'`, `create <Type> <Summary> --desc-file F`,
+`comment KEY --file F`, `transition KEY "In Progress"|"In Review"|Done`, `edit KEY --priority P`,
+`link FROM Relates TO`. Descriptions and comments are written in Markdown (write long ones to a
+file in the scratchpad and pass `--file` / `--desc-file`). Prefer this over guessing ticket
+details. Never invent a ticket's contents; if the script isn't set up or a ticket is ambiguous, ask.
+
+The claude.ai Atlassian connector (`mcp__claude_ai_Atlassian__*`) is no longer the primary route:
+it is tied to one account across every repo, and its v1 endpoint stops working on 2027-03-01.
+
+Sprints: until `TT_JIRA_BOARD_ID` is set and real sprints are in use (`boards`, `sprints`,
+`sprint-add`), keep the manual `sprint-N` label + priority substitute described in "Sprint
+tracking" in `.claude/agents/project-manager.md`.
 
 ## Subagents
 
