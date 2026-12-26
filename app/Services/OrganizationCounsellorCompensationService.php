@@ -62,7 +62,7 @@ class OrganizationCounsellorCompensationService extends Service
 
             EnsureNoPendingOrganizationCounsellorCompensationRequestAction::new()->execute($dto);
 
-            EnsureRevenueShareTermsAreAllowedAction::new()->execute($dto->organizationCounsellor, $dto->revenueShareBps);
+            EnsureRevenueShareTermsAreAllowedAction::new()->execute($dto->organizationCounsellor, $dto->revenueShareBps, offeredByOrganization: true);
 
             return ProposeOrganizationCounsellorCompensationChangeAction::new()->execute($dto);
         });

@@ -65,6 +65,19 @@ describe('sessionActionGates (from the wall clock)', () => {
         assert.equal(gates(session('HELD_CONFIRMATION', 30, { updatedById: 9 })).canAbandon, false)
     })
 
+    // SCRUM-556: the server lets only an administrator abandon a session past its end, or one waiting for its end to be
+    // confirmed (how one closes a session whose 1:1 counsellor was suspended mid-way). Never a finished one.
+    it('lets an administrator abandon it after its end, or while its end waits to be confirmed', () => {
+        const admin = { isAdmin: true }
+        assert.equal(gates(session('IN_SESSION', -30), admin).canAbandon, true)
+        assert.equal(gates(session('HELD_CONFIRMATION', -30, { updatedById: 9 }), admin).canAbandon, true)
+        assert.equal(gates(session('HELD_CONFIRMATION', 30, { updatedById: 9 }), admin).canAbandon, true)
+        assert.equal(gates(session('IN_SESSION', 30), admin).canAbandon, true)
+        assert.equal(gates(session('HELD', -30), admin).canAbandon, false)
+        assert.equal(gates(session('PENDING', 70, { start: 10 }), admin).canAbandon, false)
+        assert.equal(gates(session('HELD_CONFIRMATION', -30, { updatedById: 9 })).canAbandon, false)
+    })
+
     it('lets them end it after its end -- running, or confirming someone else ended it', () => {
         assert.equal(gates(session('IN_SESSION', -2)).canEnd, true)
         assert.equal(gates(session('HELD_CONFIRMATION', -2, { updatedById: 9 })).canEnd, true)

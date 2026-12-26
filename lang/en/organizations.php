@@ -175,6 +175,9 @@ return [
             // One message for both "already shares with another organization" and "another organization's share is
             // being negotiated" -- never reveal another organization's deal (security review).
             'unavailable' => 'A revenue share can\'t be agreed for this counsellor right now.',
+            // SCRUM-551: the organisation's own share offer was turned down recently -- about that offer only, never
+            // anyone else's deal. :date is when it may offer a share again.
+            'cooling_off' => 'This counsellor recently turned down a revenue share from your organisation. You can offer them a share again from :date. Terms without a share can be offered now.',
             'not_whole_number' => 'The organization\'s share must be a whole number of basis points.',
         ],
         // Server-worded: the line the compensation emails add when the terms carry a share.

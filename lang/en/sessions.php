@@ -24,6 +24,15 @@ return [
         'pending_only' => 'Only a pending session can be updated.',
         'in_session' => 'A session can’t be changed while it is going on.',
         'deleted' => 'Your session has been deleted.',
+        // SCRUM-556: an administrator closing a session nobody else can (e.g. its counsellor was suspended mid-way).
+        'admin_close' => [
+            'help' => 'As an administrator, you can close this session. It is marked abandoned and is not billed.',
+            'button' => 'Close session',
+            'confirm_title' => 'Close this session?',
+            'confirm_message' => 'The session is marked abandoned for everyone in it. It is not billed and earns no star.',
+            'confirm' => 'Close session',
+            'done' => 'The session has been closed.',
+        ],
         'delete_confirm' => [
             'title' => 'Delete this session?',
             'message' => "The session is removed from this therapy for everyone in it. You can't undo this.",
@@ -72,5 +81,13 @@ return [
         'cannot_end' => 'Only a session that has started can be ended.',
         'already_finished' => 'This session has already finished, so it can no longer be ended.',
         'asker_gone' => 'Whoever asked for this is no longer on the platform, so only an administrator can confirm it.',
+        // SCRUM-556: a session that really happened can't be undone by its participants.
+        'abandon_waiting_to_end' => 'This session is waiting for its end to be confirmed, so it can no longer be abandoned.',
+        'abandon_after_end' => 'This session has passed its end time, so it can no longer be abandoned. End it instead.',
+        'start_waiting_to_end' => 'This session is waiting for its end to be confirmed, so it can\'t be started again.',
+        'abandon_finished' => 'This session has already finished, so it can no longer be abandoned.',
+        // SCRUM-556 (security M1): ending or deleting a therapy or group would close such a session unbilled.
+        'therapy_has_session_to_end' => 'A session here is waiting for its end to be confirmed, or has run past its end time. End the session, or confirm its end if the other side asked for it. If you are waiting for the other side to confirm, contact support.',
+        'start_finished' => 'This session has already finished, so it can\'t be started again.',
     ],
 ];

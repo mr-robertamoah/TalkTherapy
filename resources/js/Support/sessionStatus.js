@@ -12,6 +12,12 @@ const FINISHED = ['HELD', 'ABANDONED', 'FAILED']
 // Someone has started it (a session's confirmations count: one person has, the others are asked to).
 const STARTED = ['IN_SESSION', 'IN_SESSION_CONFIRMATION', 'HELD_CONFIRMATION']
 
+// SCRUM-556: the statuses an administrator can close (abandon) a session from at any time -- after its end time, and while
+// its 1:1 counsellor is suspended (SessionService::abandonSession). The server lets an administrator abandon a PENDING
+// one too (no end time limit); it isn't offered on a session card, where there is nothing yet to close. The one list for
+// the admin abandon gate below and SessionBadge.vue's "Close session".
+export const ADMIN_CLOSABLE_STATUSES = ['IN_SESSION', 'IN_SESSION_CONFIRMATION', 'HELD_CONFIRMATION']
+
 // minutesUntilWindow for an item, or null without (valid) times.
 function windowOf({ startTime, endTime } = {}, now = Date.now()) {
     if (!startTime || !endTime) return null
@@ -46,7 +52,9 @@ export const isRunning = (phase) => phase === 'live' || phase === 'over'
 // dialog and the chat page each had. Display only: the server re-checks every one.
 //   start   -- not yet started by this viewer (pending, or the other side started it and they are asked to confirm),
 //              before its end, not while paused
-//   abandon -- due (started, or starting within 5 minutes), not yet held, before its end
+//   abandon -- due (started, or starting within 5 minutes), not yet held, before its end. SCRUM-556: an administrator
+//              also after its end, and while it waits for its end to be confirmed -- how one closes a session nobody
+//              can end (its 1:1 counsellor suspended mid-way), without billing it
 //   end     -- after its end, not while paused: running, or the other side ended it and this viewer is asked to
 //              confirm. Never one that was only half started (IN_SESSION_CONFIRMATION): ending finalises it as held,
 //              and held is billed.
@@ -61,6 +69,7 @@ export function sessionActionGates({
     accessPaused = false,
     therapyType = 'individual',
     needsGuardianVideoConsent = false,
+    isAdmin = false,
 } = {}) {
     const status = session?.status
     const window = session ? windowOf(session, now) : null
@@ -72,7 +81,9 @@ export function sessionActionGates({
     const afterEnd = !!window && window.beforeEnd < 0
 
     const canStart = !accessPaused && beforeEnd && ((status === 'PENDING' && notMine) || (status === 'IN_SESSION_CONFIRMATION' && otherSide))
-    const canAbandon = isDue && ['PENDING', 'IN_SESSION', 'IN_SESSION_CONFIRMATION'].includes(status) && beforeEnd
+    const canAbandon = isAdmin
+        ? isDue && (status === 'PENDING' || ADMIN_CLOSABLE_STATUSES.includes(status))
+        : isDue && ['PENDING', 'IN_SESSION', 'IN_SESSION_CONFIRMATION'].includes(status) && beforeEnd
     const canEnd = !accessPaused && isDue && afterEnd && (status === 'IN_SESSION' || (status === 'HELD_CONFIRMATION' && otherSide))
 
     const videoLive = !!session && !accessPaused && isParticipant && session.type === 'ONLINE' && ['IN_SESSION', 'IN_SESSION_CONFIRMATION'].includes(status)

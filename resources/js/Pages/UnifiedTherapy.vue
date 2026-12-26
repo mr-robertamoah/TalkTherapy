@@ -313,6 +313,8 @@ const sessionGates = computed(() => sessionActionGates({
   isParticipant: computedIsParticipant.value,
   accessPaused: !!(computedTherapy.value?.viewerAccessPaused || computedTherapy.value?.clientAccessPaused),
   therapyType: props.therapyType,
+  // SCRUM-556: an administrator may abandon it after its end too (the server's rule).
+  isAdmin: !!usePage().props.auth.user?.isAdmin,
 }))
 
 // The session bar: start or end it when that's due, otherwise "Open chat" for an online session (as its dialog's

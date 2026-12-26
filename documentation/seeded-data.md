@@ -1301,3 +1301,28 @@ refund pass the threshold after 2 and 3 days, so the count grows. The alerts go 
 requester/payer. Running the seeder again puts
 both demo refunds back as listed, never alerted: `docker compose exec -u www-data php php artisan db:seed
 --class=StuckRefundDemoSeeder`. See `documentation/features/session-confirmation-and-stuck-refunds.md`.
+
+## Session undo guards and the revenue-share cooldown (SCRUM-556 / SCRUM-551, `SessionAndRevenueShareGuardsDemoSeeder`)
+
+Local and testing only. Every account is an adult with a verified email and the password `password`. Each 1:1 therapy
+has one session, because a therapy page shows one active session at a time.
+
+| Username | Who |
+|---|---|
+| `guards_demo_client` | Gina Guards -- the client of the three therapies below. |
+| `guards_demo_counsellor` | "Dr. Guards Counsellor" -- counsellor of "Running Past End" and "Waiting To End". |
+| `guards_demo_suspended_counsellor` | "Dr. Guards Suspended" -- counsellor role suspended for 30 days (from a seeded report by the client); counsellor of "Suspended Counsellor". |
+| `guards_demo_org_owner` | Owner of "Guards Demo Provider Organisation" (verified provider). Dr. Guards Share turned its 10% share down 2 days before seeding, so it can't offer them a share for 12 more days. |
+| `guards_demo_org2_owner` | Owner of "Guards Demo Second Provider Organisation" (verified provider) -- can offer Dr. Guards Share a share now. |
+| `guards_demo_share_counsellor` | "Dr. Guards Share" -- ACTIVE with both organisations on free terms, no share. |
+
+| Therapy | Session |
+|---|---|
+| "Guards Demo Therapy -- Running Past End" | Online, IN_SESSION, its end 10 minutes before seeding: no Abandon for the client or counsellor, only End session. |
+| "Guards Demo Therapy -- Waiting To End" | Online, HELD_CONFIRMATION (ended by the counsellor), past its end: the client can only confirm the end. |
+| "Guards Demo Therapy -- Suspended Counsellor" | Online, HELD_CONFIRMATION (ended by the suspended counsellor), past its end: nobody can end it; an administrator closes it from the session card's "Actions" -> "Close session". |
+
+Running it again resets the three sessions (status, times, who asked), moves the turned-down share offer back to 2 days
+ago, and closes any pending offer on Dr. Guards Share's two affiliations. Run it with
+`docker compose exec -u www-data php php artisan db:seed --class=SessionAndRevenueShareGuardsDemoSeeder`. See
+`documentation/features/session-and-revenue-share-guards.md`.

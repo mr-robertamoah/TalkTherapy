@@ -628,6 +628,19 @@ Check every item before going live.
   - If the first number is more than expected, the counsellors and clients concerned may get "End session for you" for a
     session they've forgotten. Decide whether to close those by hand (as held or failed, with care: held bills) before
     deploying.
+- [ ] **Session undo guards and the revenue-share cooldown (SCRUM-556 / SCRUM-551):** code only -- no migration, no new
+  scheduled job.
+  - Participants can no longer abandon a session waiting for its end to be confirmed, or a running one past its end
+    time, and can no longer "start" one again from `HELD_CONFIRMATION`, `FAILED` or `ABANDONED` (422). Administrators
+    still can, and close a stuck session (for example a 1:1 whose counsellor was suspended mid-way) from the session's
+    "Actions" -> "Close session" on the therapy page. Ending or deleting a therapy or group is refused for
+    non-admins while one of its sessions waits for its end to be confirmed or runs past its end time. Nothing to
+    migrate.
+  - `ORG_REVENUE_SHARE_REJECTION_COOLDOWN_DAYS` (default `14`, `0` turns it off): after a counsellor turns down
+    (rejects) terms carrying a revenue share that an organisation offered, that organisation can't offer them a share
+    again for this many days. It applies straight away to rejections already on record within the configured number of days (default 14). Run
+    `php artisan config:clear` (or `config:cache`) after changing it.
+  - Rolling back is code-only.
 - [ ] **Stuck refund alerts (SCRUM-549):**
   - Two migrations, both online-safe: `2027_01_01_000004` adds a nullable `stuck_alerted_at` timestamp to `refunds`
     (an INSTANT add on MySQL 8); `2027_01_01_000005` re-applies `refund_status_histories.source`'s enum list with the new

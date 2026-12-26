@@ -4,8 +4,10 @@ use App\Actions\Session\FailUnheldSessionsAction;
 use App\Actions\Session\NotifyParticipantsOfStartingSessionsAction;
 use App\Actions\Therapy\DeleteTherapyAction;
 use App\DTOs\GroupTherapyDTO;
+use App\Enums\AdministratorTypeEnum;
 use App\Enums\CounsellorGroupTherapyStateEnum;
 use App\Enums\SessionStatusEnum;
+use App\Models\Administrator;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
 use App\Models\Guardianship;
@@ -23,6 +25,11 @@ use Illuminate\Support\Facades\Notification;
 // "starting" and "failed" notices go out. SCRUM-450: only a session that never started can be marked failed.
 
 beforeEach(fn () => Notification::fake());
+
+function slfAdmin(): User
+{
+    return User::factory()->adult()->has(Administrator::factory()->state(['type' => AdministratorTypeEnum::super->value]))->create();
+}
 
 function slfCounsellor(): Counsellor
 {
@@ -114,7 +121,8 @@ test('deleting a group closes its sessions the same way', function () {
     $oneSidedHeld = slfSession($g['group'], ['status' => SessionStatusEnum::held_confirmation->value]);
     $pending = slfSession($g['group']);
 
-    DeleteTherapyAction::new()->execute(GroupTherapyDTO::new()->fromArray(['groupTherapy' => $g['group']]));
+    // An administrator: anyone else is refused while a session waits for its end to be confirmed (SCRUM-556).
+    DeleteTherapyAction::new()->execute(GroupTherapyDTO::new()->fromArray(['groupTherapy' => $g['group'], 'user' => slfAdmin()]));
 
     expect($held->fresh()->status)->toBe(SessionStatusEnum::held->value)
         ->and($oneSidedHeld->fresh()->status)->toBe(SessionStatusEnum::abandoned->value)

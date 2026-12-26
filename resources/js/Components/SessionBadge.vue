@@ -24,7 +24,7 @@
         <div class="flex justify-end items-center my-2">
             <button
                 type="button"
-                v-if="computedCanPerformActions"
+                v-if="computedCanPerformActions || computedAdminCanClose"
                 @click="() => showModal('actions')"
                 class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
             >{{ t('sessions.badge.actions') }}</button>
@@ -64,7 +64,7 @@
     >
         <div v-if="modalData.type == 'actions'">
 
-            <div class="p-4 flex flex-col items-center justify-center mx-auto w-[90%] md:w-[75%]">
+            <div v-if="computedCanPerformActions" class="p-4 flex flex-col items-center justify-center mx-auto w-[90%] md:w-[75%]">
                 <template v-if="['FAILED', 'ABANDONED', 'HELD', 'HELD_CONFIRMATION', 'PENDING'].includes(session?.status)">
                     <PrimaryButton 
                         :disabled="session.status !== 'PENDING'"
@@ -76,6 +76,11 @@
                     <PrimaryButton class="mb-2 text-center" @click="askDelete">{{ t('sessions.badge.delete') }}</PrimaryButton>
                 </template>
                 <div v-else class="text-sm text-center w-full my-2 text-gray-600">{{ t('sessions.badge.in_session') }}</div>
+            </div>
+            <!-- SCRUM-556: an administrator closes a session nobody else can (its 1:1 counsellor suspended mid-way) -- abandoned, never billed. -->
+            <div v-if="computedAdminCanClose" class="p-4 flex flex-col items-center justify-center mx-auto w-[90%] md:w-[75%] border-t border-gray-200">
+                <p class="text-sm text-center w-full mb-3 text-gray-600">{{ t('sessions.badge.admin_close.help') }}</p>
+                <DangerButton :disabled="loading" @click="askAdminClose">{{ t('sessions.badge.admin_close.button') }}</DangerButton>
             </div>
         </div>
     </MiniModal>
@@ -100,6 +105,7 @@ import MiniModal from './MiniModal.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
 import useConfirm from '@/Composables/useConfirm';
 import PrimaryButton from './PrimaryButton.vue';
+import DangerButton from './DangerButton.vue';
 import SessionFormModal from './SessionFormModal.vue';
 import useAlert from '@/Composables/useAlert';
 import useLocalDateTime from '@/Composables/useLocalDateTime';
@@ -109,6 +115,7 @@ import useUtilities from '@/Composables/useUtilities';
 import { createAnnouncementQueue, resolveAnnouncedSession } from '@/Composables/announcements';
 import { acquireChannel } from '@/Composables/sharedChannel';
 import { t } from '@/Support/i18n';
+import { ADMIN_CLOSABLE_STATUSES } from '@/Support/sessionStatus';
 
 const { modalData, closeModal, showModal } = useModal()
 // SCRUM-513: deleting is confirmed in its own dialog, over the actions menu (which closes once it's deleted).
@@ -234,6 +241,45 @@ const computedCanPerformActions = computed(() => {
     const user = usePage().props.auth.user
     return props.hasActions && !!user && props.session?.userId == user.id
 })
+
+// SCRUM-556: an administrator may close (abandon) a session that is running or waiting to start or end, even after its
+// end time and while its counsellor is suspended -- the server's rule (SessionService::abandonSession). It isn't billed.
+const computedAdminCanClose = computed(() => {
+    const user = usePage().props.auth.user
+    return props.hasActions && !!user?.isAdmin && ADMIN_CLOSABLE_STATUSES.includes(props.session?.status)
+})
+
+function askAdminClose() {
+    ask({
+        title: t('sessions.badge.admin_close.confirm_title'),
+        message: t('sessions.badge.admin_close.confirm_message'),
+        confirmLabel: t('sessions.badge.admin_close.confirm'),
+    }, () => adminCloseSession())
+}
+
+// Only ever from its confirm dialog -- a failure is returned for it to show (it stays open).
+async function adminCloseSession() {
+    loading.value = true
+
+    return await axios.post(route('api.sessions.abandon', props.session.id))
+        .then((res) => {
+            setAlertData({
+                message: t('sessions.badge.admin_close.done'),
+                type: 'success',
+                show: true,
+            })
+            emits('onUpdate', res.data.session)
+            closeModal()
+        })
+        .catch((err) => {
+            console.error(err)
+
+            return err.response?.data?.message || err.alert || t('common.errors.try_later')
+        })
+        .finally(() => {
+            loading.value = false
+        })
+}
 
 // SCRUM-513: only ever from the delete dialog -- a failure is returned for it to show (it stays open).
 async function deleteSession() {

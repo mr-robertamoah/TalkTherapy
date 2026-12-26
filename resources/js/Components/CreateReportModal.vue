@@ -359,6 +359,7 @@ function closeModal() {
                                                 :key="idx"
                                                 :session="item"
                                                 :therapy="item"
+                                                :has-actions="false"
                                                 :listen="false"
                                                 :is-active="item.id == reportData.reportableId && reportData.reportableType == 'Session'"
                                                 class="w-[60%] shrink-0"
