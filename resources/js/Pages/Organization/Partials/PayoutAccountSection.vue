@@ -13,6 +13,8 @@ import TextInput from '@/Components/TextInput.vue';
 import Select from '@/Components/Select.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
+import SimulatedBadge from '@/Components/SimulatedBadge.vue';
+import SimulatedPayoutDetailsWarning from '@/Components/SimulatedPayoutDetailsWarning.vue';
 import useFormat from '@/Composables/useFormat';
 import { t } from '@/Support/i18n';
 
@@ -112,6 +114,7 @@ function submit() {
         <template v-else>
             <div class="mt-4 flex flex-wrap items-center gap-2">
                 <span v-if="status" class="rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="status.classes">{{ status.label() }}</span>
+                <SimulatedBadge v-if="account.isSimulated" />
                 <span v-if="account.submittedAt" class="text-xs text-gray-600">{{ t('organizations.payout_account.submitted', { date: formatDate(account.submittedAt) }) }}</span>
             </div>
 
@@ -168,6 +171,7 @@ function submit() {
         <form :id="formId" class="space-y-4" novalidate @submit.prevent="submit">
             <p v-if="legalName" class="text-sm text-gray-600">{{ t('organizations.payout_account.form.intro', { legal: legalName }) }}</p>
             <p v-else class="text-sm text-gray-600">{{ t('organizations.payout_account.form.intro_no_legal') }}</p>
+            <SimulatedPayoutDetailsWarning />
             <p v-if="account" class="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                 {{ t('organizations.payout_account.form.change_warning', { hours }) }}
             </p>

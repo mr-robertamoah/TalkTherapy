@@ -42,6 +42,9 @@ class CounsellorEarningHistoryController extends Controller
             'earningColumns' => ExportCounsellorEarningHistoryAction::EARNING_COLUMNS,
             'filters' => (object) $filters,
             'pendingBalances' => GetCounsellorPendingBalancesAction::new()->execute($counsellor, $counsellor->payoutAccount?->currency),
+            // SCRUM-565: what simulated payments "earned" and is not yet paid out -- shown on its own, labelled, never in
+            // the real balances above.
+            'simulatedPendingBalances' => GetCounsellorPendingBalancesAction::new()->execute($counsellor, $counsellor->payoutAccount?->currency, simulated: true),
             // SCRUM-544: with none, no balance is labelled "not in your payout currency" (there is no payout currency).
             'hasPayoutDestination' => ! is_null($counsellor->payoutAccount),
         ]);

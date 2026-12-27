@@ -1,22 +1,28 @@
 <?php
 
+use App\Actions\Admin\GetAdminToDoCountsAction;
 use App\Actions\Organization\Payout\GetOrganizationPayableBalancesAction;
 use App\Actions\Organization\Payout\TriggerOrganizationPayoutAction;
 use App\Actions\Organization\SettleDueOrganizationInvoicesAction;
 use App\Actions\Organization\SettleOrganizationInvoiceAction;
+use App\Actions\PaymentHistory\ExportCounsellorEarningHistoryAction;
+use App\Actions\Payout\GetCounsellorPayoutOverviewAction;
 use App\Actions\Payout\GetCounsellorPendingBalancesAction;
 use App\Actions\Payout\TriggerCounsellorPayoutAction;
 use App\Actions\Transaction\AlertStuckRefundsAction;
 use App\Actions\Transaction\ChargeOrganizationForModelAction;
 use App\Actions\Transaction\ReconcileStalePendingOrganizationChargesAction;
 use App\DTOs\OrganizationDTO;
+use App\DTOs\PaymentHistoryDTO;
 use App\DTOs\TriggerPayoutDTO;
+use App\Enums\AdministratorTypeEnum;
 use App\Enums\CounsellorPayoutStatusEnum;
 use App\Enums\OrganizationAdminRoleEnum;
 use App\Enums\OrganizationInvoiceStatusEnum;
 use App\Enums\RefundStatusEnum;
 use App\Enums\TherapyPaymentTypeEnum;
 use App\Enums\TransactionStatusEnum;
+use App\Models\Administrator;
 use App\Models\Counsellor;
 use App\Models\CounsellorEarning;
 use App\Models\CounsellorPayout;
@@ -35,6 +41,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Traits\Simulatable;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -157,10 +164,13 @@ function sparPoison(array $world): void
     ['counsellor' => $counsellor, 'organization' => $organization, 'client' => $client] = $world;
     $therapy = sparPaidTherapy($client, $counsellor, ['payments_simulated_at' => now()->subDay()]);
 
-    sparEarningAndShare(sparPayment($therapy, $client, SPAR_POISON, true), $counsellor, $organization, SPAR_POISON, SPAR_POISON, true);
-    CounsellorPayout::factory()->create([
-        'counsellor_id' => $counsellor->id, 'amount' => SPAR_POISON, 'status' => CounsellorPayoutStatusEnum::succeeded->value, 'is_simulated' => true,
+    $earning = sparEarningAndShare(sparPayment($therapy, $client, SPAR_POISON, true), $counsellor, $organization, SPAR_POISON, SPAR_POISON, true);
+    // SCRUM-565: FAILED, with its earning back to pending but still pointing at it -- a failed payout not yet paid again,
+    // what the admin to-do list counts.
+    $payout = CounsellorPayout::factory()->create([
+        'counsellor_id' => $counsellor->id, 'amount' => SPAR_POISON, 'status' => CounsellorPayoutStatusEnum::failed->value, 'is_simulated' => true,
     ]);
+    $earning->forceFill(['counsellor_payout_id' => $payout->id])->save();
     OrganizationPayout::factory()->create([
         'organization_id' => $organization->id, 'amount' => SPAR_POISON, 'status' => CounsellorPayoutStatusEnum::succeeded->value, 'is_simulated' => true,
     ]);
@@ -219,6 +229,10 @@ function sparAggregates(): array
         'counsellor payout amount' => fn (array $world) => TriggerCounsellorPayoutAction::new()->execute(
             TriggerPayoutDTO::new()->fromArray(['user' => $world['counsellor']->user]),
         )->only(['amount', 'currency']),
+        // SCRUM-565: what Withdraw would pay out (the settings page, the dashboard, the admin overview) -- with the switch
+        // off, the real balance only.
+        'counsellor payout overview' => fn (array $world) => collect(GetCounsellorPayoutOverviewAction::new()->execute($world['counsellor'], withPendingBalances: true))
+            ->only(['availableAmount', 'pendingBalances', 'heldForRefund', 'currency', 'simulated'])->all(),
         'organisation payable balances' => fn (array $world) => GetOrganizationPayableBalancesAction::new()->execute([$world['organization']->id])->all(),
         'organisation payout amount' => fn (array $world) => TriggerOrganizationPayoutAction::new()->execute(
             OrganizationDTO::new()->fromArray(['user' => $world['owner'], 'organization' => $world['organization']]),
@@ -228,7 +242,30 @@ function sparAggregates(): array
 
             return Transaction::query()->where('for_type', OrganizationInvoice::class)->orderBy('for_id')->get(['for_id', 'amount'])->toArray();
         },
-        // Tier 2: sweeps and alerts.
+        // Tier 3: reports. SCRUM-565: the earnings CSV's real section (everything before its simulated one) -- what a
+        // counsellor's spreadsheet adds up.
+        'counsellor earnings CSV, real section' => function (array $world) {
+            $rows = [];
+
+            foreach (ExportCounsellorEarningHistoryAction::new()->execute(PaymentHistoryDTO::new()->fromArray(['user' => $world['counsellor']->user, 'counsellor' => $world['counsellor']])) as $row) {
+                if ($row === []) {
+                    break;
+                }
+
+                $rows[] = $row;
+            }
+
+            return $rows;
+        },
+        // Tier 2: sweeps and alerts. SCRUM-565: the admin to-do list's failed payouts still waiting to be paid again.
+        // Its counts are cached for a minute -- flushed, so each measurement counts afresh.
+        'admin to-do failed payouts' => function () {
+            Cache::flush();
+
+            return collect(GetAdminToDoCountsAction::new()->execute(
+                User::factory()->adult()->has(Administrator::factory()->state(['type' => AdministratorTypeEnum::super->value]))->create(),
+            ))->firstWhere('key', 'failedPayouts')['count'];
+        },
         'stale organisation charges reconciled' => fn () => ReconcileStalePendingOrganizationChargesAction::new()->execute(),
         'stuck refunds checked' => fn () => AlertStuckRefundsAction::new()->execute(),
     ];

@@ -43,14 +43,16 @@ class GetCounsellorEarningHistoryAction extends Action
 
     // SCRUM-532: the same rows, filtered and ordered (newest first, id as the tie-break) but not paged -- the CSV export
     // walks it by keyset. Access is checked here too. Earnings read from it need loadSubjects() before their labels.
-    public function query(PaymentHistoryDTO $dto): Builder
+    // SCRUM-565: $simulated narrows it to the real rows (false) or the simulated ones (true) -- the CSV's two sections.
+    public function query(PaymentHistoryDTO $dto, ?bool $simulated = null): Builder
     {
         $counsellor = $this->counsellor($dto);
         $kind = $this->kind($dto);
 
         $filters = ApplyPaymentHistoryFiltersAction::new();
 
-        return $filters->order($filters->filter($this->baseQuery($counsellor, $dto, $kind), $dto, $this->statuses($kind)));
+        return $filters->order($filters->filter($this->baseQuery($counsellor, $dto, $kind), $dto, $this->statuses($kind)))
+            ->when(! is_null($simulated), fn (Builder $query) => $query->whereSimulation($simulated));
     }
 
     // Earnings from a payment are labelled by what the payment was for; retainer ones by their line's session (loaded

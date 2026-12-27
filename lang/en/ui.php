@@ -134,5 +134,7 @@ return [
     'simulated' => [
         'label' => 'Simulated',
         'spoken' => 'Simulated: no real money moved',
+        // SCRUM-565: above a payout account form while payments are simulated -- nothing is checked with a bank.
+        'payout_details_warning' => "Payments are simulated on this server. Don't enter real bank or mobile money details: nothing is checked with a bank, any number is accepted and saved as a simulated account, and nothing is ever paid to it.",
     ],
 ];

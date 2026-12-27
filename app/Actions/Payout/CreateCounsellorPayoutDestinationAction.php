@@ -47,6 +47,9 @@ class CreateCounsellorPayoutDestinationAction extends Action
                 // SCRUM-553: matched against organisation payout accounts in the admin review.
                 'recipient_fingerprint' => $registered['recipientFingerprint'],
                 'currency' => $dto->currency,
+                // SCRUM-565: set on every write, from the same decision that chose the client -- the flag describes the
+                // recipient just registered (security review L2: this row is an upsert).
+                'is_simulated' => $registered['isSimulated'],
             ]
         );
 

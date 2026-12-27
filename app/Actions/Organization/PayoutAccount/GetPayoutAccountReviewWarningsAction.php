@@ -64,7 +64,8 @@ class GetPayoutAccountReviewWarningsAction extends Action
 
         $fingerprints = $accounts->pluck('recipient_fingerprint')->filter()->unique()->values();
         $codes = $accounts->pluck('recipient_code')->filter()->unique()->values();
-        $matching = fn ($query) => $query->where(fn ($query) => $query
+        // SCRUM-565 (SCRUM-561): only real accounts -- testers' made-up numbers on simulated ones are never a duplicate.
+        $matching = fn ($query) => $query->whereReal()->where(fn ($query) => $query
             ->whereIn('recipient_fingerprint', $fingerprints)
             ->orWhereIn('recipient_code', $codes));
 

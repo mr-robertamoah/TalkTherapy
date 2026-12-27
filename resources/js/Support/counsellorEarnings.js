@@ -72,6 +72,14 @@ export function columnCell(column, row, kind = KIND_EARNINGS) {
     }
 }
 
+// SCRUM-565 (SCRUM-561): which label a row made while payments were simulated carries -- 'payout' ("Simulated: not
+// sent") or 'earning' ("This is what you would have been paid") -- or null for a real row.
+export function simulatedNote(row, kind = KIND_EARNINGS) {
+    if (!row?.isSimulated) return null
+
+    return kind === KIND_PAYOUTS ? 'payout' : 'earning'
+}
+
 // The fields to show for one row, in order: every column but an optional one the row doesn't have.
 export function shownColumns(columns, row, kind = KIND_EARNINGS) {
     return columns.filter((column) => !OPTIONAL_COLUMNS.includes(column) || columnCell(column, row, kind).type !== 'none')

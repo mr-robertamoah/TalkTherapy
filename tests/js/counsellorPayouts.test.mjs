@@ -1,7 +1,7 @@
 // SCRUM-522 (UI-13): resources/js/Support/counsellorPayouts.js -- run with `npm run test:js`.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { otherPendingBalances, payoutAvailability, payoutDestinationLabel, pendingBalanceNote } from '../../resources/js/Support/counsellorPayouts.js'
+import { DESTINATION_REASONS, otherPendingBalances, payoutAvailability, payoutDestinationLabel, pendingBalanceNote } from '../../resources/js/Support/counsellorPayouts.js'
 
 const account = { type: 'MOBILE_MONEY', maskedAccountNumber: '****1234', bankName: null, currency: 'GHS' }
 const overview = (extra = {}) => ({ payoutAccount: account, availableAmount: 5000, minimumPayoutAmount: 1000, payoutHistory: [], onHold: false, ...extra })
@@ -62,5 +62,27 @@ describe('otherPendingBalances', () => {
     it('does not repeat a lone balance with no destination yet', () => {
         assert.deepEqual(otherPendingBalances({ currency: 'GHS', pendingBalances: [{ ...ghs, withdrawable: false }] }), [])
         assert.deepEqual(otherPendingBalances(null), [])
+    })
+})
+
+// SCRUM-565 (SCRUM-561): a payout and its destination are both real or both simulated (TriggerCounsellorPayoutAction).
+describe('payoutAvailability with simulated payments', () => {
+    it('allows a simulated withdrawal to a simulated destination', () => {
+        assert.equal(payoutAvailability(overview({ simulated: true, payoutAccount: { ...account, isSimulated: true } })).canWithdraw, true)
+    })
+
+    it('refuses a real destination while simulated, and a simulated one once real -- each fixed by setting it up again', () => {
+        const realWhileSimulated = payoutAvailability(overview({ simulated: true, payoutAccount: { ...account, isSimulated: false } }))
+        const simulatedOnceReal = payoutAvailability(overview({ simulated: false, payoutAccount: { ...account, isSimulated: true } }))
+
+        assert.equal(realWhileSimulated.reason, 'destination_real_while_simulated')
+        assert.equal(simulatedOnceReal.reason, 'destination_simulated')
+        assert.ok(DESTINATION_REASONS.includes(realWhileSimulated.reason))
+        assert.ok(DESTINATION_REASONS.includes(simulatedOnceReal.reason))
+        assert.ok(DESTINATION_REASONS.includes('no_destination_reason'))
+    })
+
+    it('still says on hold first', () => {
+        assert.equal(payoutAvailability(overview({ onHold: true, simulated: true })).reason, 'on_hold')
     })
 })

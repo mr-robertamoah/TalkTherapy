@@ -2,6 +2,7 @@
 
 namespace App\Services\Paystack;
 
+use App\Support\SimulatedPayments;
 use Illuminate\Http\Client\PendingRequest;
 use LogicException;
 
@@ -26,14 +27,42 @@ class SimulatedPaystackClient extends PaystackClient
         throw self::notConvertedYet(__FUNCTION__);
     }
 
+    // SCRUM-565 (M3): any account is accepted, with no lookup -- nobody's name is returned for a number (the user,
+    // 2026-12-27: payout accounts skip Paystack entirely and are saved as simulated).
+    public const ACCOUNT_NAME = 'Simulated account';
+
+    public const BANK_NAME = 'Simulated bank';
+
     public function resolveAccountNumber(string $accountNumber, string $bankCode): array
     {
-        throw self::notConvertedYet(__FUNCTION__);
+        return [
+            'status' => true,
+            'message' => 'Account number resolved',
+            'data' => ['account_number' => $accountNumber, 'account_name' => self::ACCOUNT_NAME],
+        ];
     }
 
+    // Echoes the details back as Paystack's `details`, so the recipient fingerprint is made from what was typed, as it
+    // is when Paystack's answer lacks them.
     public function createTransferRecipient(array $data): array
     {
-        throw self::notConvertedYet(__FUNCTION__);
+        return [
+            'status' => true,
+            'message' => 'Transfer recipient created successfully',
+            'data' => [
+                'active' => true,
+                'currency' => $data['currency'] ?? null,
+                'name' => $data['name'] ?? self::ACCOUNT_NAME,
+                'recipient_code' => SimulatedPayments::identifier('RCP_'),
+                'type' => $data['type'] ?? null,
+                'details' => [
+                    'account_number' => $data['account_number'] ?? null,
+                    'account_name' => $data['name'] ?? self::ACCOUNT_NAME,
+                    'bank_code' => $data['bank_code'] ?? null,
+                    'bank_name' => self::BANK_NAME,
+                ],
+            ],
+        ];
     }
 
     public function fetchTransferRecipient(string $recipientCode): array

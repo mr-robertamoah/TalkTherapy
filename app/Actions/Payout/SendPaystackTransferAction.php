@@ -4,10 +4,12 @@ namespace App\Actions\Payout;
 
 use App\Actions\Action;
 use App\Enums\CounsellorPayoutStatusSourceEnum;
+use App\Exceptions\PaymentsSimulatedException;
 use App\Models\CounsellorPayout;
 use App\Models\OrganizationPayout;
 use App\Services\Paystack\PaystackClient;
 use App\Support\PaystackTransferOutcome;
+use App\Support\SimulatedPayments;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Log;
@@ -32,6 +34,20 @@ class SendPaystackTransferAction extends Action
     // Must be called with no transaction open (the marker has to be committed before the call).
     public function execute(CounsellorPayout|OrganizationPayout $payout, string $recipientCode, string $reason): PaystackTransferOutcome
     {
+        // SCRUM-565 (SCRUM-561 M3): a simulated payout is never sent -- no Paystack call, no send marker (nothing can
+        // have reached Paystack, so nothing is ever looked up). Counsellor and organisation payouts both.
+        if ($payout->is_simulated) {
+            return PaystackTransferOutcome::simulated();
+        }
+
+        // SCRUM-565 (security review L-2): a REAL payout while payments are simulated is held, plainly -- refused before
+        // the send marker is written, so it never reads as "may have reached Paystack". The job fails (and alerts) with
+        // the payout still PENDING and unmarked; once the switch is off it can be sent as normal (queue:retry). Only on
+        // a first send: a marked payout already may have reached Paystack, and the client's own guard refuses its call.
+        if (! self::mayHaveReachedPaystack($payout) && SimulatedPayments::isOn()) {
+            throw PaymentsSimulatedException::switchedOn();
+        }
+
         $mayHaveReachedPaystack = self::mayHaveReachedPaystack($payout);
 
         if (! $mayHaveReachedPaystack) {
