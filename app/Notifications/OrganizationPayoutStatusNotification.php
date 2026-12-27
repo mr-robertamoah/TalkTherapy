@@ -32,6 +32,8 @@ class OrganizationPayoutStatusNotification extends Notification implements Shoul
 
     private ?string $date;
 
+    private bool $simulated;
+
     public function __construct(OrganizationPayout $payout)
     {
         $this->organizationId = $payout->organization_id;
@@ -40,6 +42,7 @@ class OrganizationPayoutStatusNotification extends Notification implements Shoul
         $this->currency = (string) $payout->currency;
         $this->status = (string) $payout->status;
         $this->date = $payout->created_at?->toJSON();
+        $this->simulated = (bool) $payout->is_simulated;
         $this->afterCommit();
     }
 
@@ -87,6 +90,7 @@ class OrganizationPayoutStatusNotification extends Notification implements Shoul
             'currency' => $this->currency,
             'status' => $this->status,
             'date' => $this->date,
+            'simulated' => $this->simulated,
         ];
     }
 
@@ -100,6 +104,17 @@ class OrganizationPayoutStatusNotification extends Notification implements Shoul
         $date = NotificationEntry::date($data['date'] ?? null);
         $started = $date ? " started on {$date}" : '';
         $succeeded = ($data['status'] ?? null) === CounsellorPayoutStatusEnum::succeeded->value;
+
+        // SCRUM-565 (SCRUM-561 M3): a simulated payout is never sent -- it must never read as money that arrived.
+        if (($data['simulated'] ?? false) === true) {
+            return new NotificationEntry(
+                $succeeded ? 'Simulated organisation payout: not sent' : 'A simulated organisation payout failed',
+                $succeeded
+                    ? "Payments are simulated on this server, so the payout of {$amount} for {$organization}{$started} went through its steps but was not sent. No real money moved."
+                    : "Payments are simulated on this server, so the payout of {$amount} for {$organization}{$started} was never going to be sent, and it stopped before its last step. No real money moved.",
+                NotificationEntry::link('organizations.dashboard', ['organizationId' => $data['organizationId'] ?? null]),
+            );
+        }
 
         return new NotificationEntry(
             $succeeded ? 'An organisation payout was sent' : 'An organisation payout failed',

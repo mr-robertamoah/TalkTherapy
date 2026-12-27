@@ -13,10 +13,11 @@ import InputLabel from '@/Components/InputLabel.vue'
 import PageSection from '@/Components/PageSection.vue'
 import Pagination from '@/Components/Pagination.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
+import SimulatedBadge from '@/Components/SimulatedBadge.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
 import TextInput from '@/Components/TextInput.vue'
 import useFormat from '@/Composables/useFormat'
-import { columnCell, formChanged, hasDateFilters, historyQuery, KIND_EARNINGS, KIND_PAYOUTS, shownColumns } from '@/Support/counsellorEarnings'
+import { columnCell, formChanged, hasDateFilters, historyQuery, KIND_EARNINGS, KIND_PAYOUTS, shownColumns, simulatedNote } from '@/Support/counsellorEarnings'
 import { pendingBalanceNote } from '@/Support/counsellorPayouts'
 import { t, tChoice } from '@/Support/i18n'
 
@@ -32,6 +33,8 @@ const props = defineProps({
     filters: { type: Object, default: () => ({}) },
     // [{ currency, amount, earnings, withdrawable }], minor units.
     pendingBalances: { type: Array, default: () => [] },
+    // SCRUM-565: the same, for rows made while payments were simulated -- shown on their own, never added in.
+    simulatedPendingBalances: { type: Array, default: () => [] },
     // SCRUM-544: whether a payout destination exists -- before one does, no balance is "not in your payout currency".
     hasPayoutDestination: { type: Boolean, default: false },
 })
@@ -67,6 +70,11 @@ const PAYOUT_STATUS = {
     SUCCEEDED: () => t('earnings.payout_status.SUCCEEDED'),
     FAILED: () => t('earnings.payout_status.FAILED'),
     unknown: () => t('earnings.payout_status.unknown'),
+}
+// SCRUM-565: literal keys, as above.
+const SIMULATED_NOTE = {
+    earning: () => t('earnings.simulated.earning'),
+    payout: () => t('earnings.simulated.payout'),
 }
 const PAID_BY = {
     client: () => t('earnings.paid_by.client'),
@@ -226,6 +234,18 @@ function money(balance) {
                     <p v-else class="mt-3 text-sm text-gray-700">{{ t('earnings.pending.none') }}</p>
                 </PageSection>
 
+                <!-- SCRUM-565: only when there is one -- a real server never shows it. -->
+                <PageSection v-if="simulatedPendingBalances.length" :title="t('earnings.simulated.pending_title')">
+                    <p class="text-sm text-gray-600">{{ t('earnings.simulated.pending_intro') }}</p>
+                    <ul role="list" class="mt-3 divide-y divide-gray-200">
+                        <li v-for="balance in simulatedPendingBalances" :key="balance.currency" class="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                            <span class="font-semibold text-gray-900">{{ money(balance) }}</span>
+                            <span class="text-xs text-gray-600">{{ tChoice('earnings.pending.earnings', balance.earnings, { count: balance.earnings }) }}</span>
+                            <SimulatedBadge :label="t('earnings.simulated.earning')" />
+                        </li>
+                    </ul>
+                </PageSection>
+
                 <Card as="form" :aria-label="t('earnings.filters.title')" @submit.prevent="apply">
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div>
@@ -283,8 +303,11 @@ function money(balance) {
                             <p class="min-w-0 font-medium text-gray-900 [overflow-wrap:anywhere]">
                                 <span class="sr-only">{{ COLUMN_LABELS[titleColumn]() }}: </span>{{ cellText(columnCell(titleColumn, row, kind)) }}
                             </p>
-                            <span v-if="columns.includes('status')" class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="columnCell('status', row, kind).tone">
-                                <span class="sr-only">{{ COLUMN_LABELS.status() }}: </span>{{ statusText(columnCell('status', row, kind), kind) }}
+                            <span class="flex shrink-0 flex-wrap items-center gap-1">
+                                <SimulatedBadge v-if="simulatedNote(row, kind)" :label="SIMULATED_NOTE[simulatedNote(row, kind)]()" />
+                                <span v-if="columns.includes('status')" class="rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="columnCell('status', row, kind).tone">
+                                    <span class="sr-only">{{ COLUMN_LABELS.status() }}: </span>{{ statusText(columnCell('status', row, kind), kind) }}
+                                </span>
                             </span>
                         </div>
 
@@ -316,7 +339,10 @@ function money(balance) {
                                     <li v-for="earning in expanded[row.id].rows" :key="earning.id" class="py-2 text-xs text-gray-700">
                                         <div class="flex flex-wrap items-start justify-between gap-2">
                                             <span class="font-medium text-gray-900 [overflow-wrap:anywhere]">{{ cellText(columnCell('description', earning)) }}</span>
-                                            <span class="rounded-full px-2 py-0.5 font-semibold" :class="columnCell('status', earning).tone">{{ statusText(columnCell('status', earning), KIND_EARNINGS) }}</span>
+                                            <span class="flex flex-wrap items-center gap-1">
+                                                <SimulatedBadge v-if="simulatedNote(earning)" :label="SIMULATED_NOTE[simulatedNote(earning)]()" />
+                                                <span class="rounded-full px-2 py-0.5 font-semibold" :class="columnCell('status', earning).tone">{{ statusText(columnCell('status', earning), KIND_EARNINGS) }}</span>
+                                            </span>
                                         </div>
                                         <dl class="mt-1 grid grid-cols-2 gap-1 sm:grid-cols-4">
                                             <div v-for="column in fieldColumns(earningColumns, 'description', earning)" :key="column" class="min-w-0">

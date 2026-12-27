@@ -19,6 +19,7 @@ import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm';
 import useAdminListFilters, { useAdminTabs } from '@/Composables/useAdminListFilters';
 import AdminLayout from '@/Layouts/AdminLayout.vue';
 import Card from '@/Components/Card.vue';
+import SimulatedBadge from '@/Components/SimulatedBadge.vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
 import { formatUtc, waiverStatusPill } from '@/Support/commissionFree.js';
 import { hasListFilters } from '@/Support/adminListFilters.js';
@@ -485,6 +486,7 @@ function statusTone(status) {
 
                                 <div class="mt-2 text-lg font-semibold text-gray-900">
                                     {{ formatMoney(counsellorOverview.availableAmount, counsellorOverview.currency) }}
+                                    <SimulatedBadge v-if="counsellorOverview.simulated" class="ml-1 align-middle" />
                                 </div>
 
                                 <div class="flex justify-between items-center mt-4">

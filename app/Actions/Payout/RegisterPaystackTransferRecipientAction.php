@@ -8,6 +8,7 @@ use App\Exceptions\PayoutException;
 use App\Models\User;
 use App\Services\Paystack\PaystackClient;
 use App\Support\PayoutRecipientFingerprint;
+use App\Support\SimulatedPayments;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Http\Client\RequestException;
@@ -20,6 +21,12 @@ use Illuminate\Support\Str;
 // here -- each caller writes its own row. The full account number goes to Paystack only; callers keep the masked one.
 // Each person may resolve at most payments.account_resolves_per_day accounts a day, across both flows (security review:
 // resolving returns the holder's name, so unlimited lookups would let anyone find out whose account a number is).
+//
+// SCRUM-565 (SCRUM-561 M3): while payments are simulated, nothing goes to Paystack -- any account is accepted as
+// "Simulated account" (SimulatedPaystackClient) with a simulated recipient code, and `isSimulated` tells the caller to
+// flag its row. The one decision, made here once, picks the client AND the flag, so the two can't disagree; callers set
+// is_simulated from it on every write (their rows are single-row upserts -- a real row re-registered while simulated
+// becomes simulated, and the reverse). The daily limit still counts simulated attempts: one rule, and harmless.
 class RegisterPaystackTransferRecipientAction extends Action
 {
     public const TOO_MANY = 'You have checked too many payout accounts today. Please try again tomorrow, or contact support.';
@@ -30,7 +37,7 @@ class RegisterPaystackTransferRecipientAction extends Action
     }
 
     /**
-     * @return array{accountName: string, bankName: string, recipientCode: string, maskedAccountNumber: string, recipientFingerprint: string}
+     * @return array{accountName: string, bankName: string, recipientCode: string, maskedAccountNumber: string, recipientFingerprint: string, isSimulated: bool}
      */
     public function execute(User $user, PayoutDestinationTypeEnum $type, string $accountNumber, string $bankCode, string $currency): array
     {
@@ -42,8 +49,11 @@ class RegisterPaystackTransferRecipientAction extends Action
 
         RateLimiter::hit($key, 86400);
 
+        $simulated = SimulatedPayments::isOn();
+        $paystack = PaystackClient::for($simulated);
+
         try {
-            $resolved = PaystackClient::new()->resolveAccountNumber($accountNumber, $bankCode);
+            $resolved = $paystack->resolveAccountNumber($accountNumber, $bankCode);
         } catch (RequestException $exception) {
             throw new PayoutException('Could not verify that account number. Please double-check the details and try again.', 422);
         } catch (ConnectionException $exception) {
@@ -58,7 +68,7 @@ class RegisterPaystackTransferRecipientAction extends Action
         }
 
         try {
-            $recipient = PaystackClient::new()->createTransferRecipient([
+            $recipient = $paystack->createTransferRecipient([
                 'type' => $type->paystackValue(),
                 'name' => $accountName,
                 'account_number' => $accountNumber,
@@ -87,6 +97,7 @@ class RegisterPaystackTransferRecipientAction extends Action
             // organisation or a counsellor can be noticed without the number ever being stored. Hashed from the details
             // Paystack registered (what the backfill reads back too), falling back to what was typed.
             'recipientFingerprint' => PayoutRecipientFingerprint::fromPaystackDetails($recipient['data']['details'] ?? [], $bankCode, $accountNumber),
+            'isSimulated' => $simulated,
         ];
     }
 

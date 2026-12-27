@@ -11,6 +11,7 @@ use App\Http\Resources\CounsellorPayoutResource;
 use App\Models\Counsellor;
 use App\Services\PlatformFeeWaiverService;
 use App\Services\SettingsService;
+use App\Support\SimulatedPayments;
 use Illuminate\Database\Eloquent\Collection;
 
 // TT-7.6d/SCRUM-228: read-only aggregation for the counsellor's own payout screen -- deliberately
@@ -24,7 +25,10 @@ class GetCounsellorPayoutOverviewAction extends Action
     public function execute(Counsellor $counsellor, bool $withPendingBalances = false): array
     {
         $payoutAccount = $counsellor->payoutAccount;
-        $pending = fn () => $counsellor->earnings()->where('status', CounsellorEarningStatusEnum::pending->value);
+        // SCRUM-565 (SCRUM-561 M3): the balance Withdraw would pay out -- real, or simulated while payments are
+        // simulated (TriggerCounsellorPayoutAction's own rule), never the two added together.
+        $simulated = SimulatedPayments::isOn();
+        $pending = fn () => $counsellor->earnings()->where('status', CounsellorEarningStatusEnum::pending->value)->whereSimulation($simulated);
 
         // Only earnings in the payout destination's own currency are actually withdrawable
         // (TriggerCounsellorPayoutAction's own rule -- no cross-currency conversion exists).
@@ -58,8 +62,10 @@ class GetCounsellorPayoutOverviewAction extends Action
                 'currency' => $currency,
             ],
             'currency' => $currency,
+            // SCRUM-565: whether the balance above (and the pending balances) are simulated -- labelled as such.
+            'simulated' => $simulated,
             // SCRUM-532: the pending balance in every currency, not only the withdrawable one above.
-            ...($withPendingBalances ? ['pendingBalances' => GetCounsellorPendingBalancesAction::new()->execute($counsellor, $payoutAccount?->currency)] : []),
+            ...($withPendingBalances ? ['pendingBalances' => GetCounsellorPendingBalancesAction::new()->execute($counsellor, $payoutAccount?->currency, $simulated)] : []),
             'minimumPayoutAmount' => $currency ? SettingsService::new()->getMinimumPayoutAmount($currency) : null,
             'payoutHistory' => CounsellorPayoutResource::collection($counsellor->payouts()->latest()->limit(10)->get()),
             // TT-7.10b/SCRUM-468: a commission-free period running or coming up -- its dates only; TT-7.11e/SCRUM-475:

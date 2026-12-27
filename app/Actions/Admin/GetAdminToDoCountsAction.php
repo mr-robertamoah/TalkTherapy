@@ -211,6 +211,8 @@ class GetAdminToDoCountsAction extends Action
             // payout claims them, so "still has pending earnings" means it hasn't been paid again yet.
             'failedPayouts' => CounsellorPayout::query()
                 ->where('status', CounsellorPayoutStatusEnum::failed->value)
+                // SCRUM-565 (SCRUM-561): a simulated payout's failure moved no money -- not on an administrator's list.
+                ->whereReal()
                 ->whereHas('earnings', fn ($query) => $query->where('status', CounsellorEarningStatusEnum::pending->value))
                 ->count(),
             // Nothing retries a failed refund (RecordRefundStatusAction), so each one waits on a

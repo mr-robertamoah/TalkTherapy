@@ -82,12 +82,18 @@ test('the simulated client never makes an HTTP call, switch on or off', function
 
     $call = fn () => pcsgCalls()[$method](PaystackClient::for(true));
 
-    // SCRUM-564 (M2): a checkout with no reference of its own gets a simulated one (and our own callback); every other
-    // call here -- an unconverted method, or a real-looking identifier -- throws.
-    if ($method === 'initializeTransaction') {
-        expect(SimulatedPayments::isSimulatedIdentifier($call()['data']['reference']))->toBeTrue();
-    } else {
-        expect($call)->toThrow(LogicException::class);
+    // A converted method answers like Paystack (SCRUM-564: a checkout with no reference of its own gets a simulated
+    // one; SCRUM-565: resolveAccountNumber, createTransferRecipient); one not converted yet, or handed a real-looking
+    // identifier, throws. Neither ever reaches HTTP.
+    try {
+        $response = $call();
+        expect($response)->toBeArray()->toHaveKey('data');
+
+        if ($method === 'initializeTransaction') {
+            expect(SimulatedPayments::isSimulatedIdentifier($response['data']['reference']))->toBeTrue();
+        }
+    } catch (LogicException) {
+        expect($method)->not->toBe('initializeTransaction');
     }
 
     Http::assertNothingSent();

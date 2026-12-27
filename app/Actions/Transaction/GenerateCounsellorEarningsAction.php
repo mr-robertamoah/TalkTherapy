@@ -460,8 +460,9 @@ class GenerateCounsellorEarningsAction extends Action
             'share_basis' => $shareBasis,
             'share_percentage' => $sharePercentage,
             'status' => CounsellorEarningStatusEnum::pending->value,
-            // SCRUM-561: what would have been earned from a simulated payment is simulated too -- copied, never derived.
-            'is_simulated' => $transaction->is_simulated,
+            // SCRUM-565 (SCRUM-561 M3): copied from the payment, explicitly -- what a simulated payment earns is
+            // simulated ("This is what you would have been paid"), never in a real balance or payout.
+            'is_simulated' => (bool) $transaction->is_simulated,
         ]);
 
         $earning->statusHistories()->create([
@@ -525,7 +526,8 @@ class GenerateCounsellorEarningsAction extends Action
             'amount' => $share['amount'],
             'currency' => $earning->currency,
             'status' => OrganizationEarningStatusEnum::pending->value,
-            'is_simulated' => $earning->is_simulated,
+            // SCRUM-565: copied from the earning it is a share of (so from the payment).
+            'is_simulated' => (bool) $earning->is_simulated,
         ]);
 
         $organizationEarning->statusHistories()->create([

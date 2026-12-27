@@ -64,6 +64,8 @@ class SetOrganizationPayoutAccountAction extends Action
                 'recipient_code' => $registered['recipientCode'],
                 'recipient_fingerprint' => $registered['recipientFingerprint'],
                 'currency' => $dto->currency,
+                // SCRUM-565: set on every write, from the same decision that chose the client (security review L2).
+                'is_simulated' => $registered['isSimulated'],
                 // Trimmed by the request (TrimStrings); an empty one is null.
                 'tax_identification_number' => filled($dto->taxIdentificationNumber) ? $dto->taxIdentificationNumber : null,
                 'status' => OrganizationPayoutAccountStatusEnum::pendingReview->value,

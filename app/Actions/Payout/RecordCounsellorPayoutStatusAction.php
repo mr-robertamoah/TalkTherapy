@@ -166,6 +166,11 @@ class RecordCounsellorPayoutStatusAction extends Action
     {
         $payout->counsellor->notify(new PayoutFailedNotification($payout, $reason, $reversedAmount));
 
+        // SCRUM-565 (SCRUM-561): a simulated payout moved no money -- nothing for an administrator to follow up.
+        if ($payout->is_simulated) {
+            return;
+        }
+
         // SCRUM-553: the shared choice of two administrators, never the counsellor paid.
         $admins = GetPayoutFailureAdminsAction::new()->execute(array_filter([$payout->counsellor?->user_id]));
 

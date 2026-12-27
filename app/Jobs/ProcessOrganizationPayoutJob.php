@@ -122,7 +122,10 @@ class ProcessOrganizationPayoutJob implements ShouldQueue
                 return GetOrganizationPayoutHoldAction::failureReason($hold);
             }
 
-            if ($account->revision !== $payout->payout_account_revision || $account->recipient_code !== $payout->recipient_code) {
+            // SCRUM-565: and still real or simulated, as the payout is (a change bumps the revision anyway; this says it
+            // outright -- a real payout never goes to a simulated recipient).
+            if ($account->revision !== $payout->payout_account_revision || $account->recipient_code !== $payout->recipient_code
+                || (bool) $account->is_simulated !== (bool) $payout->is_simulated) {
                 return self::NOT_SENT_ACCOUNT_CHANGED;
             }
 

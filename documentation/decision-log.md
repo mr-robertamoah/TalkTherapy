@@ -19846,6 +19846,96 @@ flow). Design: the architect's SCRUM-561 assessment; product answers from the us
 - `phpunit.xml` / `phpunit.mysql.xml` force `PAYMENTS_SIMULATED=false`, so a developer's env with it on can't change
   the suite.
 
+## SCRUM-565 (SCRUM-561 M3, TT-7.12) -- simulated earnings, fees and payouts (2026-12-27)
+
+Design: the architect's SCRUM-561 assessment, sections 1-2. Product answers from the user on 2026-12-26 and 2026-12-27.
+
+- **A payout's flag is the switch's, and its destination must have the same flag.** A trigger (counsellor, admin on a
+  counsellor's behalf, organisation) makes at most one payout. It is simulated while `SimulatedPayments::isOn()`, real
+  otherwise. It claims only earnings or shares with that flag (`whereSimulation()`, plus the organisation claim's locked
+  re-check). It is refused with a clear message when the payout destination or account has the other flag. The
+  architect wrote "up to one payout per flag value". Both readings come to the same thing, because a counsellor or
+  organisation has one destination. **Rejected:** taking the flag from the destination. After the test, a counsellor
+  still on a simulated destination would then get a "Simulated: not sent" payout of leftover simulated earnings and no
+  word about their real ones. Under this rule they are told to set the destination up again with real details.
+  - While the switch is on, a real destination is refused up front. Otherwise the real payout would be created, its
+    earnings claimed, and the job would then fail on M1's guard, leaving the earnings stuck in PROCESSING.
+  - Simulated earnings left after the switch goes off (including those from a therapy started while simulated) can
+    never be "paid out". They stay labelled "This is what you would have been paid". This is harmless, because no money
+    is owed.
+- **The jobs check again before sending.** The destination can be set up again while a payout waits in the queue.
+  `ProcessCounsellorPayoutJob` reads the destination at send time, so if the payout's flag no longer matches it, the
+  job records FAILED ("Not sent: the payout destination was changed between real and simulated...") and the earnings
+  go back to pending. If the payout may already have reached Paystack, Paystack's answer is recorded instead.
+  `ProcessOrganizationPayoutJob` treats a flag mismatch as an account change. (A revision change already covers it, but
+  the job now says so outright.)
+- **The transfer step.** If `$payout->is_simulated`, `SendPaystackTransferAction::execute()` returns
+  `PaystackTransferOutcome::simulated()` before anything else runs: SUCCEEDED, source `initiate`, message
+  "Simulated: not sent" (kept in the status history). There is no Paystack call and no `send_attempted_at` marker, so
+  nothing is ever looked up. Earnings end PAID_OUT and keep their flag. This covers organisation payouts too.
+  - The organisation payout email and notification now say "Simulated organisation payout: not sent ... No real money
+    moved", so a simulated payout is never described as money sent.
+  - The counsellor payout-failed email is unchanged; M7's label sweep covers it.
+- **Simulated references and recipients** use `SimulatedPayments::identifier()` after the app's own prefix:
+  `payout_sim_...`, `org_payout_sim_...`, `RCP_sim_...`. Prefix routing in the webhook keeps working, and the real
+  client refuses all of them.
+- **Payout accounts: no Paystack call while simulated, for counsellors AND organisations.** The organisation flow
+  (`SetOrganizationPayoutAccountAction`) shares `RegisterPaystackTransferRecipientAction`, and the L2 constraint names
+  it. Converting only the counsellor side would have left organisation setup failing on M1's guard, and no simulated
+  organisation payout could ever have run.
+  - `RegisterPaystackTransferRecipientAction` makes the one decision. It picks the client and returns `isSimulated`,
+    and both callers set `is_simulated` from it on every upsert (security review L2). Both transitions are tested.
+  - The simulated client resolves any number to "Simulated account" (bank "Simulated bank").
+  - The fingerprint is still made from the typed details, so the admin review can still flag a number reused across
+    parties.
+  - The daily resolve limit still counts simulated attempts. That keeps one rule, and it does no harm.
+  - The forms show a solid violet warning not to enter real bank or mobile money details
+    (`SimulatedPayoutDetailsWarning.vue`).
+- **The minimum wait and the review.** Counsellor destinations have neither, so nothing changes for them.
+  - An organisation account still goes through the platform administrators' review. Testers should see that step,
+    and the notifications are unchanged.
+  - **A simulated organisation account is usable as soon as it is approved** (`usable_from` = the approval time). The
+    wait of at least 24 hours exists so owners and admins can stop a hijacked account before real money reaches it. No
+    money can ever reach a simulated account, because a real payout refuses it.
+  - Setting an account up again as real resets it to review, and approving it then applies the full wait.
+- **Earnings copy the flag from the payment**, explicitly, in `GenerateCounsellorEarningsAction`. That covers the
+  counsellor earning and the organisation's revenue share. M2 creates the simulated payments. Without this,
+  a simulated payment would have produced real, payable earnings as soon as M2 merged.
+- **Platform fee: nothing new.** The fee is worked out from the transaction when its earnings are generated. A simulated
+  payment's earning therefore carries its fee exactly as a real one does, and takes the flag with it. Platform-wide fee
+  totals (`GetPlatformStatsAction`) are M7.
+- **Balances.** The payouts overview (settings page, dashboard, admin overview) shows the balance that Withdraw would
+  pay out: simulated while the switch is on, real otherwise, never both together. It has a `simulated` flag and a
+  badge. The `/earnings` page keeps real pending balances real-only and shows simulated ones in their own labelled
+  "Simulated balance" section, which appears only when there is one.
+- **Labels.** On `/earnings`, simulated earnings carry "This is what you would have been paid", and simulated payouts
+  carry "Simulated: not sent". That covers a payout's own earnings too. The status pill is unchanged.
+  - **The paginated `/earnings` list labels simulated rows inline, among the real ones, in date order. It does not put
+    them in their own section.** Under the user's answer, own sections are for balances, exports and the finance
+    pages. This page's simulated balance, and the CSV, both have one.
+  - A simulated pending balance counts as `withdrawable` only while payments are simulated, because no payout takes
+    it once the switch is off. A real balance keeps the currency-only answer.
+  - The settings page's simulated-balance note points to the earnings page for real earnings.
+- **The `/earnings/export` CSV.** Real rows come first, exactly as before. Simulated rows follow in their own section:
+  a blank line, a line saying no real money moved, then the header again (the user's decision). In that section, a
+  succeeded payout reads "Simulated: not sent" and a paid-out earning reads "Simulated: not paid". A file with no
+  simulated rows is byte-for-byte unchanged.
+- **Poison harness** gains the counsellor payout overview and the CSV's real section. The tier-1 triggers were already
+  in it, and they now partition by flag.
+- **Review follow-ups (code and security reviews, both APPROVE with Lows).**
+  - **The transfer step refuses a REAL payout while the switch is on, before the send marker is written**
+    (`PaymentsSimulatedException`). The job fails and alerts, and the payout stays PENDING with no marker: plainly
+    held, never "may have reached Paystack". Once the switch is off it is sent as normal. A payout that is already
+    marked goes on to the client's own guard.
+  - **`PayoutFailedNotification` carries `simulated` and says that no real money was involved.** A failed simulated
+    payout is told to the counsellor only, never to the administrators.
+  - **The admin to-do list's `failedPayouts` counts real payouts only.** It is in the poison harness.
+  - **The payout-account review's "shares a recipient" counts match real accounts only.** Testers' made-up numbers
+    are never a duplicate.
+- **Not done here:** organisation balance partitioning and the revenue page (M5); the admin payouts page "Simulated"
+  section (M7), though it shows the badge on the overview's balance and does not break; the webhook ignoring simulated
+  references (M7).
+
 ## SCRUM-564 (SCRUM-561 M2) -- simulated client checkout and access (2026-12-27)
 
 A client's checkout for a paid 1:1 therapy (per therapy or per session) and a group place, while payments are simulated.

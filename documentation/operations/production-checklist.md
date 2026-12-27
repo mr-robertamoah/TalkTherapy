@@ -698,6 +698,9 @@ Check every item before going live.
     either column, so every existing row stays real and nothing behaves differently.
   - Rolling back is code-only; the columns can stay. Rolling back `000008` fails if a period has both a real and a
     simulated invoice (only possible on a server that had the switch on) -- delete the simulated ones first.
+  - A real payout queued while the switch is on is held, not sent (SCRUM-565): its job fails before it marks anything
+    as sent, so the payout stays PENDING and a failed-job alert fires. After turning the switch off, run
+    `php artisan queue:retry all` (or re-dispatch the payout if failed jobs were pruned) and it is sent normally.
 
 ## Existing uploads (SCRUM-506)
 

@@ -44,10 +44,17 @@ class PayoutFailedNotification extends Notification implements ShouldQueue
         // loses nothing Counsellor::getName()'s own fallback would have added.
         $recipientName = method_exists($notifiable, 'getName') ? $notifiable->getName() : $notifiable->name;
 
+        $simulated = (bool) $this->payout->is_simulated;
+
         $message = (new MailMessage)
-            ->subject('A Counsellor Payout Failed')
+            ->subject($simulated ? 'A Simulated Counsellor Payout Failed' : 'A Counsellor Payout Failed')
             ->greeting("Hello {$recipientName}!")
             ->line("A payout of {$amount} for {$this->payout->counsellor->getName()} could not be completed.");
+
+        // SCRUM-565 (SCRUM-561): a simulated payout was never going to send money -- said plainly.
+        if ($simulated) {
+            $message->line('Payments are simulated on this server, so this payout was simulated: no real money was involved, and none was ever going to be sent.');
+        }
 
         if ($this->reason) {
             $message->line("Reason: {$this->reason}");
@@ -70,7 +77,8 @@ class PayoutFailedNotification extends Notification implements ShouldQueue
     public function toArray(object $notifiable): array
     {
         return [
-            //
+            // SCRUM-565: whether the payout was simulated (no real money involved).
+            'simulated' => (bool) $this->payout->is_simulated,
         ];
     }
 }
