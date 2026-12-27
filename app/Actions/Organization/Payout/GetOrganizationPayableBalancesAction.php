@@ -38,6 +38,8 @@ class GetOrganizationPayableBalancesAction extends Action
         return OrganizationEarning::query()
             ->where('status', OrganizationEarningStatusEnum::pending->value)
             ->whereNotBeingRefunded()
-            ->whereCounsellorEarningNotReversed();
+            ->whereCounsellorEarningNotReversed()
+            // SCRUM-561: real shares only -- a simulated payment's share is never owed.
+            ->whereReal();
     }
 }

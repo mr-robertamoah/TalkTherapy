@@ -2,6 +2,7 @@
 import ApplicationLogo from '@/Components/ApplicationLogo.vue';
 import { Link } from '@inertiajs/vue3';
 import LocaleOfferBar from '@/Components/LocaleOfferBar.vue';
+import PaymentsSimulatedBanner from '@/Components/PaymentsSimulatedBanner.vue';
 import { t } from '@/Support/i18n';
 
 const year = new Date().getFullYear();
@@ -12,6 +13,8 @@ const year = new Date().getFullYear();
          column (so the page doesn't grow by its height); the centred area below fills the rest -- the same layout as
          before when the bar is hidden. -->
     <div class="min-h-screen flex flex-col bg-gray-100">
+        <!-- SCRUM-561: payments are simulated on this server (a testing server) -- every page says so. -->
+        <PaymentsSimulatedBanner />
         <LocaleOfferBar />
         <main id="main-content" tabindex="-1" class="flex-1 flex flex-col sm:justify-center items-center pt-6 sm:pt-0 focus:outline-none">
             <div>

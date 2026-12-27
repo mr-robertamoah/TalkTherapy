@@ -49,6 +49,8 @@ class TriggerCounsellorPayoutAction extends Action
                 ->where('currency', $payoutAccount->currency)
                 ->where('status', CounsellorEarningStatusEnum::pending->value)
                 ->whereNotBeingRefunded()
+                // SCRUM-561: a real payout never claims a simulated earning -- that would pay out money nobody paid.
+                ->whereReal()
                 ->lockForUpdate()
                 ->get();
 

@@ -19776,3 +19776,72 @@ The coordinator made the product calls listed below. The rest were judgment call
 - SCRUM-558 (M3): a `HELD_CONFIRMATION` session that is never confirmed stays that way for good (nothing closes it). Since this change it also keeps its participants from ending or deleting the therapy until an administrator closes the session -- the refusal message points the side waiting on the other to support. Raised SCRUM-558's priority for this.
 - SCRUM-559 (L1/L2): abandoning just before the end time is still possible; and an audit-log entry for an
   administrator closing a session.
+
+## SCRUM-563 (SCRUM-561 M1, TT-7.12) -- simulated payments: the foundation (2026-12-27)
+
+The "payments off" switch for the February 2027 first-access test, foundation only (later milestones convert each money
+flow). Design: the architect's SCRUM-561 assessment; product answers from the user on 2026-12-26 and 2026-12-27.
+
+- **Allow-list, not a production block-list (the user, 2026-12-27).** `PAYMENTS_SIMULATED` is allowed only when
+  `APP_ENV` is exactly `local`, `testing` or `staging` (case-sensitive, no trimming) **and** neither Paystack key is
+  live (secret not `sk_live_`, public not `pk_live_` -- the public key added on review). This goes beyond the ticket's literal "blocked in production": a production server
+  named `prod`, `Production` or a typo can't simulate either. `SimulatedPayments::isOn()` is false outside it, and
+  `AppServiceProvider::boot()` throws (first thing in boot) when the switch is configured on outside it -- artisan
+  commands included, so a deploy's `config:cache`/`migrate` stops. Reads config only, so it holds with config cached.
+  The message names the problem, never the key; recovery (delete `bootstrap/cache/config.php`, since `config:clear`
+  boots too) is in the production checklist.
+- **`is_simulated` is the single source of truth.** No new status values, and no `simulated` value on the status-source
+  enums (the user, 2026-12-27). A boolean, default false, on the ten parent money tables, **with no index of its own**
+  (review: nearly every row is false, so MySQL would never use a single-column index and it would only cost writes;
+  a later milestone adds a composite index where a hot query needs one); status histories,
+  invoice lines and access grants read it from their parent. `payments_simulated_at` (nullable) on `therapies` and
+  `group_therapies` marks one started while simulated, so it stays free after the switch goes off
+  (`SimulatedPayments::appliesTo()`).
+- **Local scopes, no global scope** (`App\Traits\Simulatable`: `whereReal()`, `whereSimulated()`,
+  `whereSimulation(bool)`). The trait also casts the column, defaults a new model's value to false (so a just-created
+  record reads `false`, not `null`), and adds it to `$fillable` only on models that have a fillable list
+  (`OrganizationPayoutAccount` is guarded-only; a non-empty fillable list would lock its other attributes).
+- **Defensive `whereReal()` before any simulated row can exist**: counsellor pending balances and the counsellor payout
+  claim, organisation payable balances and the organisation payout claim (in the SQL and in the locked re-check), the
+  retainer settlement sweep, the stale organisation-charge sweep and the stuck-refund alert.
+  `SettleOrganizationInvoiceAction` also refuses a simulated invoice (M4 settles those without Paystack) and refuses
+  to charge a real invoice to a simulated card (logged as that, not as "no payment instrument"). Access checks and
+  state machines are untouched. **Not** the paid-therapies audit (`payments:audit-paid-therapies`,
+  `FindPaidTherapiesMissingPaymentDataAction`), on review: it checks data integrity, not money, and a simulated PAID
+  therapy whose payment settings were wiped is just as broken -- so it still lists those.
+- **The invoice period key** gains `is_simulated` (`organization_id, currency, period_start, is_simulated`), so a
+  period can have a real and a simulated invoice -- a therapy started while simulated, billed under a real retainer
+  after the switch goes off, goes on the separate simulated invoice (the user, 2026-12-27). Because the key changed,
+  `RecordOrganizationInvoiceLineForSessionAction`'s `createOrFirst` lookup now includes `is_simulated => false` --
+  otherwise a real line could land on a simulated invoice. M4 decides when a line is simulated.
+- **Paystack cut-off, two layers.** `PaystackClient::request()` throws `PaymentsSimulatedException` (an
+  `AppException`, 503, message for people) whenever the switch is on, so an unconverted path errors instead of
+  charging. The real money methods also refuse any identifier carrying the simulated marker (`sim_`, at the start or
+  after an app-owned prefix such as `org_charge_sim_...`, 409) -- this protects simulated records after the switch goes
+  off. `PaystackClient::for(bool $simulated)` returns the real client or `SimulatedPaystackClient`, whose `request()`
+  always throws (a method added later can't inherit a real HTTP call). **Deviation from the architect doc:** every
+  `SimulatedPaystackClient` method throws a clear "not converted yet" `LogicException` in M1 rather than returning a
+  Paystack-shaped answer -- each milestone implements the ones its flow uses, with that flow's tests, instead of M1
+  guessing response shapes nothing exercises yet. No call site uses `for()` yet.
+- **Resources and UI.** `isSimulated` on every model-backed money resource (payments, earnings, payouts, payout
+  accounts, cards, invoices, refunds, refund requests' transaction); not on the aggregated organisation revenue rows
+  (grouped by month and counsellor -- M5 splits those). A shared `SimulatedBadge.vue` (solid amber, no blur) and a
+  non-dismissible `PaymentsSimulatedBanner.vue` in both layouts, from the `paymentsSimulated` shared prop.
+- **Poison-row harness** (`tests/Feature/SimulatedPayments/RealAggregatesIgnoreSimulatedRowsTest.php`): a real world,
+  then one simulated row of every money type at 99,999,999; each real aggregate must be unchanged -- and must change once
+  the same rows are marked real, proving the poison was in its reach. Later milestones add their aggregates to
+  `sparAggregates()`; a coverage test fails if a new Simulatable model (or the therapy / group therapy marker) has no
+  poison row.
+- **`is_simulated` never comes from request data.** It is fillable only so creation sites can pass it explicitly; the
+  trait says so. A client able to set it could mark a real payment simulated (kept out of payouts) or the reverse.
+- **Guards deferred to later milestones (don't lose them):**
+  - M4: a simulated card counts as "no instrument" for a real charge in `EnsureOrganizationCanPayForModelAction` and
+    `ChargeOrganizationForModelAction` too (M1 only covers `SettleOrganizationInvoiceAction`; until then the real
+    client refuses the card's `sim_` authorization code).
+  - M3: a real payout refuses a simulated payout account (counsellor and organisation), and a payout batch only takes
+    earnings with its own flag (until then the real client refuses a `sim_` recipient code, and the triggers only claim
+    real earnings).
+  - M7 (or whichever milestone first makes simulated references): `FindTransactionByReferenceAction` and the Paystack
+    webhook ignore simulated references, so a Paystack event can never change a simulated row.
+- `phpunit.xml` / `phpunit.mysql.xml` force `PAYMENTS_SIMULATED=false`, so a developer's env with it on can't change
+  the suite.

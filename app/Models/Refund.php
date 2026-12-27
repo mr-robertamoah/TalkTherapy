@@ -3,12 +3,13 @@
 namespace App\Models;
 
 use App\Enums\RefundStatusEnum;
+use App\Traits\Simulatable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Refund extends Model
 {
-    use HasFactory;
+    use HasFactory, Simulatable;
 
     protected $fillable = [
         'transaction_id', 'request_id', 'requested_by_id', 'reference', 'paystack_refund_id', 'amount', 'currency', 'reason', 'status',

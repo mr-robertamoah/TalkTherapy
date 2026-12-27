@@ -77,6 +77,8 @@ class PaymentHistoryRowResource extends JsonResource
             'amount' => $withAmount ? $transaction->amount : null,
             'currency' => $withAmount ? $transaction->currency : null,
             'status' => $transaction->status,
+            // SCRUM-561: made while payments were simulated -- labelled wherever it is shown (SimulatedBadge).
+            'isSimulated' => (bool) $transaction->is_simulated,
             'paidByOrganization' => $paidByOrganization,
             // SCRUM-531: whether this payment has a PDF receipt -- only on the payer's own page (ownPayments()); the
             // guardian's view of a ward and the organisation's ledger never carry it.
@@ -116,6 +118,7 @@ class PaymentHistoryRowResource extends JsonResource
             'paidByOrganization' => $fromRetainer || ! is_null($earning->transaction?->organization_id),
             'currency' => $earning->currency,
             'status' => $earning->status,
+            'isSimulated' => (bool) $earning->is_simulated,
             // SCRUM-532: the counsellor's own labels (PaymentSubjectLabel::forCounsellorEarning) -- a therapy by number and
             // start date, a session by its date; never the client or a name they typed.
             ...($fromRetainer
@@ -142,6 +145,7 @@ class PaymentHistoryRowResource extends JsonResource
             'amount' => $payout->amount,
             'currency' => $payout->currency,
             'status' => $payout->status,
+            'isSimulated' => (bool) $payout->is_simulated,
             // SCRUM-532: how many earnings it claims, when the listing counted them (withCount).
             'earningsCount' => array_key_exists('earnings_count', $payout->getAttributes()) ? (int) $payout->earnings_count : null,
             'subjectType' => null,
@@ -204,6 +208,7 @@ class PaymentHistoryRowResource extends JsonResource
             'amount' => $withAmounts ? $refund->amount : null,
             'currency' => $refund->currency,
             'status' => $refund->status,
+            'isSimulated' => (bool) $refund->is_simulated,
             'createdAt' => $refund->created_at,
         ])->values()->all();
     }

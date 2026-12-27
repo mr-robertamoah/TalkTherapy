@@ -3,12 +3,13 @@
 namespace App\Models;
 
 use App\Enums\OrganizationInvoiceStatusEnum;
+use App\Traits\Simulatable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class OrganizationInvoice extends Model
 {
-    use HasFactory;
+    use HasFactory, Simulatable;
 
     protected $fillable = [
         'organization_id', 'currency', 'period_start', 'period_end', 'status', 'amount',

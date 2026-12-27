@@ -130,4 +130,9 @@ return [
             'try_later' => 'Something went wrong. Please try again later.',
         ],
     ],
+    // SCRUM-561: a money record made while payments were simulated (a testing server) -- no real money moved.
+    'simulated' => [
+        'label' => 'Simulated',
+        'spoken' => 'Simulated: no real money moved',
+    ],
 ];

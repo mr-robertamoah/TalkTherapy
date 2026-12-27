@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Traits\Simulatable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class CounsellorPayout extends Model
 {
-    use HasFactory;
+    use HasFactory, Simulatable;
 
     protected $fillable = [
         'counsellor_id', 'initiated_by_id', 'reference', 'transfer_code', 'amount', 'currency', 'status',

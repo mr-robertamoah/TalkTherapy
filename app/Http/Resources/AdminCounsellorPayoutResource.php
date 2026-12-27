@@ -34,6 +34,8 @@ class AdminCounsellorPayoutResource extends JsonResource
                 : $this->initiatedBy?->name,
             'amount' => $this->amount,
             'currency' => $this->currency,
+            // SCRUM-561: made while payments were simulated -- labelled wherever it is shown (SimulatedBadge).
+            'isSimulated' => (bool) $this->is_simulated,
             'status' => $this->status,
             'failureMessage' => $failureMessage,
             'createdAt' => $this->created_at,

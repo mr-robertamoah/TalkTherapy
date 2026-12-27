@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\CounsellorPayoutStatusEnum;
+use App\Traits\Simulatable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 // RecordOrganizationPayoutStatusAction. Statuses are CounsellorPayoutStatusEnum's.
 class OrganizationPayout extends Model
 {
-    use HasFactory;
+    use HasFactory, Simulatable;
 
     // Every payout reference starts with this -- how ProcessPaystackWebhookJob routes a transfer event here.
     public const REFERENCE_PREFIX = 'org_payout_';

@@ -36,4 +36,11 @@ return [
     // looked up with Paystack once a day (AlertStuckRefundsAction), and -- with no definite answer -- the platform
     // administrators are told once. Its payment's counsellor earnings stay out of payouts until it settles. At least 1.
     'stuck_refund_alert_after_days' => max(1, (int) env('PAYMENTS_STUCK_REFUND_ALERT_AFTER_DAYS', 3)),
+
+    // SCRUM-561 (TT-7.12): "payments off" for a testing server -- every paid flow works for free and every money record
+    // is still made, marked is_simulated, and never sent to Paystack. Off by default. Read only through
+    // App\Support\SimulatedPayments, never directly: it is allowed only when APP_ENV is local, testing or staging and the
+    // Paystack keys aren't live ones (sk_live_... / pk_live_...). Anywhere else the app refuses to boot with it on
+    // (AppServiceProvider). Turning it off leaves everything started while it was on free and simulated.
+    'simulated' => filter_var(env('PAYMENTS_SIMULATED', false), FILTER_VALIDATE_BOOL),
 ];

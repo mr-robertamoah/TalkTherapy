@@ -23,6 +23,7 @@ import NotificationBell from '@/Components/Notifications/NotificationBell.vue';
 import EmailVerificationNotice from '@/Components/EmailVerificationNotice.vue';
 import TwoFactorRequirementNotice from '@/Components/TwoFactorRequirementNotice.vue';
 import LocaleOfferBar from '@/Components/LocaleOfferBar.vue';
+import PaymentsSimulatedBanner from '@/Components/PaymentsSimulatedBanner.vue';
 import { notificationsChanged } from '@/Composables/useNotifications';
 import { t } from '@/Support/i18n';
 import axios from 'axios';
@@ -676,6 +677,8 @@ function goToTherapy(data) {
         </div>
       </nav>
 
+      <!-- SCRUM-561: payments are simulated on this server (a testing server) -- every page says so. -->
+      <PaymentsSimulatedBanner />
       <!-- SCRUM-41: in the page's flow, so it never covers the help button or a chat. -->
       <EmailVerificationNotice />
       <!-- SCRUM-34d: administrators who still need two-factor sign-in. -->

@@ -40,6 +40,8 @@ class RefundRequestResource extends JsonResource
                 'reference' => $transaction->reference,
                 'amount' => $transaction->amount,
                 'currency' => $transaction->currency,
+                // SCRUM-561: made while payments were simulated -- labelled wherever it is shown (SimulatedBadge).
+                'isSimulated' => (bool) $transaction->is_simulated,
                 // Best-effort context for the admin reviewing this -- never guaranteed to exist
                 // (a refund-eligible transaction's `for` is always a Therapy or Session in
                 // practice, but nothing here hard-requires it).

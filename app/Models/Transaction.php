@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\RefundStatusEnum;
 use App\Enums\RequestTypeEnum;
 use App\Enums\TransactionStatusEnum;
+use App\Traits\Simulatable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -12,7 +13,7 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
 
 class Transaction extends Model
 {
-    use HasFactory;
+    use HasFactory, Simulatable;
 
     // What a client's own payment can be for (a therapy, session or group place) -- the client's payment history
     // (GetUserTransactionHistoryAction) and receipts (hasClientReceipt()) both list these.

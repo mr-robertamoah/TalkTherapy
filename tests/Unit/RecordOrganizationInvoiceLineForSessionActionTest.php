@@ -136,6 +136,30 @@ test('a second retainer-covered session in the same org/currency/period reuses t
     $this->assertDatabaseCount('organization_invoice_lines', 2);
 });
 
+// SCRUM-561: a period may have a simulated invoice beside the real one (is_simulated is part of the unique key); a real
+// session's lines never land on the simulated one.
+test('a real session goes on the period\'s real invoice, never on a simulated invoice for the same period', function () {
+    [$organization, , , $session] = aRetainerCoveredSession([
+        'type' => OrganizationCounsellorCompensationTypeEnum::fixed->value,
+        'amount' => 5000,
+        'currency' => 'GHS',
+    ]);
+    $simulated = OrganizationInvoice::factory()->create([
+        'organization_id' => $organization->id,
+        'currency' => 'GHS',
+        'period_start' => now()->startOfMonth()->toDateString(),
+        'period_end' => now()->endOfMonth()->toDateString(),
+        'is_simulated' => true,
+    ]);
+
+    RecordOrganizationInvoiceLineForSessionAction::new()->execute($session);
+
+    $real = OrganizationInvoice::query()->whereReal()->sole();
+    expect($real->id)->not->toBe($simulated->id)
+        ->and($real->lines()->count())->toBe(1)
+        ->and($simulated->lines()->count())->toBe(0);
+});
+
 // Architect finding (blocking correction to Decision 3): different counsellors covered by the
 // same org can have listed rates in different currencies -- summing mixed currencies into one
 // invoice.amount would silently corrupt the total, so currency is part of the lookup key.

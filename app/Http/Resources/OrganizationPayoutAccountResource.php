@@ -31,6 +31,8 @@ class OrganizationPayoutAccountResource extends JsonResource
             'accountName' => $this->account_name,
             'maskedAccountNumber' => $this->masked_account_number,
             'currency' => $this->currency,
+            // SCRUM-561: made while payments were simulated -- labelled wherever it is shown (SimulatedBadge).
+            'isSimulated' => (bool) $this->is_simulated,
             'status' => $this->status,
             'rejectionReason' => $this->rejection_reason,
             'reviewedAt' => $this->reviewed_at,

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\CounsellorEarningStatusEnum;
 use App\Enums\OrganizationEarningStatusEnum;
 use App\Enums\RefundStatusEnum;
+use App\Traits\Simulatable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -13,7 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 // copied so the amount can always be explained (amount = intdiv(base_amount * share_bps, 10000), clamped).
 class OrganizationEarning extends Model
 {
-    use HasFactory;
+    use HasFactory, Simulatable;
 
     protected $fillable = [
         'organization_id', 'counsellor_earning_id', 'transaction_id', 'counsellor_id',

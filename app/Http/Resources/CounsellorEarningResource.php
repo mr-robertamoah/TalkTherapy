@@ -33,6 +33,8 @@ class CounsellorEarningResource extends JsonResource
                 ? $this->revenueShareOrganization?->name
                 : null,
             'currency' => $this->currency,
+            // SCRUM-561: made while payments were simulated -- labelled wherever it is shown (SimulatedBadge).
+            'isSimulated' => (bool) $this->is_simulated,
             'shareBasis' => $this->share_basis,
             'sharePercentage' => $this->share_percentage,
             'status' => $this->status,
