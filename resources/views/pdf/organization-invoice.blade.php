@@ -13,6 +13,7 @@
         h1 { font-size: 17pt; margin: 0 0 2pt; }
         .organization { font-size: 12pt; margin: 0 0 10pt; }
         .notice { border: 1px solid #d1d5db; background: #f9fafb; padding: 6pt 8pt; margin: 0 0 14pt; font-size: 9.5pt; }
+        .simulated { border: 1px dashed #a78bfa; background: #f5f3ff; color: #4c1d95; font-weight: bold; }
         .summary { width: 100%; border-collapse: collapse; margin: 0 0 16pt; }
         .summary th { text-align: left; font-weight: normal; color: #4b5563; padding: 2pt 12pt 2pt 0; width: 35%; }
         .summary td { padding: 2pt 0; }
@@ -31,6 +32,11 @@
     <h1>{{ __('organizations.reconciliation.pdf.title') }}</h1>
     <p class="organization">{{ $organizationName }}</p>
 
+    {{-- SCRUM-566 (SCRUM-561): a simulated invoice says so first -- nothing was charged. --}}
+    @if ($invoice['isSimulated'] ?? false)
+        <p class="notice simulated">{{ __('organizations.reconciliation.simulated.pdf_notice') }}</p>
+    @endif
+
     <p class="notice">{{ __('organizations.reconciliation.pdf.not_tax_invoice') }}</p>
 
     <table class="summary">
@@ -40,7 +46,7 @@
         </tr>
         <tr>
             <th>{{ __('organizations.reconciliation.column_status') }}</th>
-            <td>{{ __('organizations.reconciliation.invoice.paid') }}</td>
+            <td>{{ ($invoice['isSimulated'] ?? false) ? __('organizations.reconciliation.simulated.nothing_to_pay') : __('organizations.reconciliation.invoice.paid') }}</td>
         </tr>
         <tr>
             <th>{{ __('organizations.reconciliation.column_amount') }}</th>

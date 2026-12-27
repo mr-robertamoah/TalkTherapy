@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\OrganizationInvoiceStatusEnum;
 use App\Support\OrganizationReconciliationFormat as Format;
 
 // SCRUM-533: the reconciliation page's two lists as CSV. Built ONLY from the rows the page itself receives (the
@@ -11,6 +12,8 @@ use App\Support\OrganizationReconciliationFormat as Format;
 // column (a spreadsheet can add it up); statuses are the words the page shows (OrganizationReconciliationFormat).
 // Dates are the UTC day (OrganizationReconciliationFormat::day). Written by App\Support\Csv, which guards every cell
 // against formula injection.
+//
+// SCRUM-566 (SCRUM-561): records made while payments were simulated follow the real ones in their own labelled section.
 class OrganizationReconciliationCsv
 {
     public const SECTION_CHARGES = 'charges';
@@ -52,10 +55,11 @@ class OrganizationReconciliationCsv
 
     /**
      * @param  array<int, array<string, mixed>>  $rows  OrganizationFinancedTransactionResource rows, as the page gets them
+     * @param  array<int, array<string, mixed>>  $simulatedRows  the same, made while payments were simulated
      */
-    public static function charges(array $rows): string
+    public static function charges(array $rows, array $simulatedRows = []): string
     {
-        return self::write(self::CHARGE_COLUMNS, array_map(fn (array $row) => [
+        $toLines = fn (array $rows) => array_map(fn (array $row) => [
             'date' => Format::day($row['createdAt'] ?? null),
             'engagement' => $row['subjectLabel'] ?? '',
             'member' => $row['memberLabel'] ?? '',
@@ -68,13 +72,28 @@ class OrganizationReconciliationCsv
             'payout' => Format::payoutStatus($row['payoutStatus'] ?? null),
             'status' => Format::transactionStatus($row['status'] ?? null),
             'currency' => $row['currency'] ?? '',
-        ], $rows));
+        ], $rows);
+
+        return self::write(self::CHARGE_COLUMNS, [...$toLines($rows), ...self::simulatedSection('date', $toLines($simulatedRows))]);
     }
 
     /**
      * @param  array<int, array<string, mixed>>  $rows  OrganizationInvoiceResource rows, as the page gets them
+     * @param  array<int, array<string, mixed>>  $simulatedRows  the same, made while payments were simulated
      */
-    public static function invoices(array $rows): string
+    public static function invoices(array $rows, array $simulatedRows = []): string
+    {
+        return self::write(self::INVOICE_COLUMNS, [...self::invoiceLines($rows), ...self::simulatedSection('period', self::invoiceLines($simulatedRows))]);
+    }
+
+    // SCRUM-566 (SCRUM-561): simulated rows come after the real ones, under a blank row and a label row of their own
+    // (in the first column), so they are never read -- or added up -- as real money. Nothing when there are none.
+    private static function simulatedSection(string $firstColumn, array $lines): array
+    {
+        return $lines === [] ? [] : [[], [$firstColumn => __('organizations.reconciliation.simulated.csv_section')], ...$lines];
+    }
+
+    private static function invoiceLines(array $rows): array
     {
         $lines = [];
 
@@ -86,7 +105,10 @@ class OrganizationReconciliationCsv
                 'members' => $invoice['memberLabel'] ?? '',
                 'amount' => self::invoiceAmount($invoice),
                 'refunds' => Format::refunds($invoice['refunds'] ?? [], $invoice['refundOutcome'] ?? null, $invoice['currency'] ?? null),
-                'status' => Format::invoiceStatus($invoice['status'] ?? null),
+                // SCRUM-566: as on the page, a settled simulated invoice was never paid.
+                'status' => ($invoice['isSimulated'] ?? false) && ($invoice['status'] ?? null) === OrganizationInvoiceStatusEnum::settled->value
+                    ? __('organizations.reconciliation.simulated.nothing_to_pay')
+                    : Format::invoiceStatus($invoice['status'] ?? null),
                 'currency' => $invoice['currency'] ?? '',
             ];
 
@@ -104,7 +126,7 @@ class OrganizationReconciliationCsv
             }
         }
 
-        return self::write(self::INVOICE_COLUMNS, $lines);
+        return $lines;
     }
 
     // As the page: the invoice's amount, or -- still open, no amount yet -- what has accrued, marked "(so far)".

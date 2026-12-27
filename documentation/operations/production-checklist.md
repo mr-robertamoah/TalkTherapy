@@ -701,6 +701,49 @@ Check every item before going live.
   - A real payout queued while the switch is on is held, not sent (SCRUM-565): its job fails before it marks anything
     as sent, so the payout stays PENDING and a failed-job alert fires. After turning the switch off, run
     `php artisan queue:retry all` (or re-dispatch the payout if failed jobs were pruned) and it is sent normally.
+  - SCRUM-566 adds `2027_01_02_300001`: an `opened_while_simulated` boolean on `organization_invoices` (default `false`,
+    an INSTANT add, safe to re-run, reversible -- `down()` drops it). It marks a billing period that opened while the
+    switch was on, so the rest of that period stays free after the switch goes off.
+  - **Moving a server from simulated to real billing (turning the switch off for good).** Real cards can only be
+    registered once the switch is off, and the retainer settlement sweep (`settle-due-organization-invoices`, daily at
+    03:00 in `APP_TIMEZONE`, UTC by default) then charges every due real invoice. An organisation still holding only a
+    simulated card fails that charge and **has its billing suspended**, and only an admin can lift a suspension. So:
+    1. **Before switching off, list who is at risk.** Organisations with a due real invoice and only a simulated card
+       (these fail at the first real sweep), and organisations whose current period already has a real invoice (it
+       comes due at the end of the period):
+       ```sql
+       -- Due now: fails and suspends at the first real sweep unless a real card is registered first.
+       SELECT i.organization_id, i.id AS invoice_id, i.period_start, i.period_end
+       FROM organization_invoices i
+       JOIN organization_payment_instruments p ON p.organization_id = i.organization_id AND p.is_simulated = 1
+       WHERE i.is_simulated = 0 AND i.status = 'OPEN' AND i.period_end < CURDATE();
+
+       -- Current period billed for real: needs a real card before the period ends.
+       SELECT i.organization_id, i.id AS invoice_id, i.period_end,
+              COALESCE(p.is_simulated, 1) AS no_real_card
+       FROM organization_invoices i
+       LEFT JOIN organization_payment_instruments p ON p.organization_id = i.organization_id
+       WHERE i.is_simulated = 0 AND i.status = 'OPEN' AND i.period_end >= CURDATE();
+
+       -- Every organisation whose card on file is simulated (pay-per-use is refused until it is replaced).
+       SELECT organization_id FROM organization_payment_instruments WHERE is_simulated = 1;
+       ```
+    2. **Turn the switch off right after a 03:00 run**, so there is close to a day before the next one. Follow
+       "After changing `PAYMENTS_SIMULATED` on purpose" above: `php artisan config:cache` if the config is cached,
+       `php artisan queue:restart`, and recreate the queue and Reverb containers. The scheduler runs in the queue
+       container and reads the switch (`SimulatedPayments::isOn()`), so a process still on the old value keeps
+       treating payments as simulated.
+    3. **Tell each at-risk organisation's admins** (from step 1) to register a real card on their payment method
+       page before the next 03:00 run, and give them that deadline.
+    4. **After the first real sweep,** open the admin billing page (`/administrator/organization-billing`) and lift by
+       hand any suspension the cutover caused, once that organisation has a real card and its invoice is paid
+       (retry the failed invoice there first).
+    5. **Reconcile dropped credits.** A real card replaced by a simulated one lost its pending verification credit
+       (logged as "A real organization payment instrument was replaced with a simulated one -- its pending credit was
+       not carried over"). Search the logs for that line and credit each organisation by hand.
+    - Real retainer invoices that came due while the switch was on were left open on purpose (never charged through
+      the simulated client). The first sweep after the switch goes off charges them, or fails and suspends the
+      organisation if it still has only a simulated card.
 
 ## Existing uploads (SCRUM-506)
 

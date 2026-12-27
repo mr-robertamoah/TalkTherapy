@@ -19995,3 +19995,80 @@ A client's checkout for a paid 1:1 therapy (per therapy or per session) and a gr
   would not let the delete through: it would fail on the key and be reported the same way. Letting a simulated
   reference not block it would mean nulling simulated earnings' waiver link, which loses the "what the fee would have
   been" record.
+
+## SCRUM-566 (SCRUM-561 M4, TT-7.12) -- simulated payments: organisation billing (2026-12-27)
+
+Organisation card registration, pay-per-use charges, retainer invoices and their settlement, and the organisation
+reconciliation page/CSV/PDF while payments are simulated. Design: the architect's SCRUM-561 assessment (sections 2-3);
+product answers from the user on 2026-12-26 and 2026-12-27.
+
+- **Simulated client answers.** `SimulatedPaystackClient` now implements `initializeTransaction` (no checkout: the
+  authorization URL is the caller's own callback with a new simulated reference), `verifyTransaction` (answers only a
+  *simulated* transaction, echoing its amount and currency with a reusable "Simulated" card authorization) and
+  `chargeAuthorization` (echoes success; refuses a reference without the marker, so a real record sent to it errors
+  instead of being marked paid for free). `ResolveTransactionWithPaystackAction` picks its client by the transaction's
+  flag (M2 needs the same line). **Deviation:** the fake authorization code is `AUTH_sim_<uuid>`
+  (`SimulatedPayments::identifier('AUTH_')`), not `sim_AUTH_...` -- `identifier()` puts the marker after the prefix, and
+  `AUTH_sim_` still passes `isSimulatedIdentifier()` (the real client refuses it).
+- **Cards: the flag describes the card now on file (security L2).** `CaptureOrganizationPaymentInstrumentAction` sets
+  `is_simulated` from the verifying transaction on every upsert; both transitions are tested. A simulated
+  verification records **no** pending credit (it took no money -- so a simulated card never shows a fake "Pending
+  credit"), and no credit crosses a flag change: a real card's credit replaced by a simulated card is logged for manual
+  reconciliation (only possible on a testing server; the production checklist says how to reconcile it).
+- **Pay-per-use.** `ChargeOrganizationForModelAction` decides once (`SimulatedPayments::appliesTo($for)`: the switch, or
+  a therapy/group started while it was on), and uses it for the client, the flag and the reference
+  (`org_charge_sim_<uuid>`, so the `REFERENCE_PREFIX%` searches keep matching). A simulated charge still needs a card on
+  file (any card -- nothing is sent), so testers see the normal "add a payment method first" path; a real charge only
+  takes a real card (`Organization::paymentInstrumentFor()`: a simulated card is "no instrument"). **Deviation from the
+  M1 deferred-guard list:** nothing added to `EnsureOrganizationCanPayForModelAction` -- it never reads the card, and
+  the charge action is the one place a pay-per-use charge picks one.
+- **Earnings copy the flag.** `GenerateCounsellorEarningsAction` copies `is_simulated` from the transaction to the
+  counsellor earning, and from the earning to the organisation's revenue share -- otherwise a simulated org charge or
+  settlement would make real, payable earnings. (M2 needs the same two lines; whichever merges second drops its copy.)
+- **Retainer lines: "a billing period that opened while the switch was on stays free" (security review).** A session's
+  line goes on the period's simulated invoice when `appliesTo($session)` (switch on, or its therapy/group started while
+  it was) or the period's simulated invoice carries the new `opened_while_simulated` marker
+  (`2027_01_02_300001`); otherwise the real one. The marker is set only when that invoice is made while the switch is
+  on **and** the period has no real invoice yet -- i.e. the period's first invoice was made while simulated. The first
+  version ("a simulated invoice already exists for the period") let one session from an older simulated therapy, after
+  the switch was off, create a simulated invoice that then pulled every later real session of the month onto it -- a
+  free month, repeatable. Now such an invoice has no marker and pulls nothing. **Chosen behaviour for a period that
+  opened real, with the switch turned on mid-period and then off:** the sessions while it was on go on a simulated
+  invoice (no marker), and the period's later sessions go back on the real invoice -- the period opened real, so it
+  stays real. An invoice never mixes the two (the unique key includes the flag, M1). The marker is deliberately
+  conservative: if an older therapy's simulated invoice is made while the switch is off and the switch is then turned
+  on in the same period, the invoice keeps `opened_while_simulated = false`, so after the switch goes off again the
+  period's real sessions go back on a real invoice. The only cost is free time; it never takes real money. Rolling the
+  schema back and re-applying it resets the marker to false on every invoice, so a rollback should be code-only.
+- **Settlement: one sweep, the client picked by the record -- revisits M1.** M1 made the sweep `whereReal()` and
+  `SettleOrganizationInvoiceAction` refuse simulated invoices. Now the sweep takes both, and the action settles a
+  simulated invoice like a real one, except: it needs no card (nothing is charged -- so it can never wait on, or fail
+  for want of, one), its settlement transaction copies the invoice's flag with an `org_settlement_sim_` reference and
+  the message "Simulated invoice: nothing to pay.", and the job charges it through `PaystackClient::for(true)`, which
+  always succeeds. Chosen over a separate "mark settled" path so the same state machine (earnings from the lines,
+  invoice status, history) runs unchanged -- the architect's approach. Real and simulated stay apart by the
+  transaction's flag, its reference marker (the real client refuses it) and the card rule (a real invoice still only
+  settles to a real card, in the sweep and in the job). **While the switch is on, a real invoice is not claimed**
+  (logged, left open): the real client would refuse the charge and leave it stuck pending; the sweep settles it on its
+  first run after the switch goes off. **After the switch is off, a due real invoice whose only card is simulated is
+  claimed and fails** in the job ("no payment instrument"), which fails the invoice and suspends billing -- the same
+  as a card removed after the claim -- instead of sitting open, unpaid, forever (security review; M1 returned null).
+  The production checklist gains a "moving a server from simulated to real billing" step: every organisation
+  re-registers a real card first, and dropped credits are reconciled. `UpdateOrganizationInvoiceStatusAction` never suspends an
+  organisation for a simulated invoice and doesn't notify admins when one settles. The poison harness's
+  "retainer invoices settled" aggregate now measures the real settlement charges only (the sweep acting on simulated
+  invoices is intended).
+- **The 15-minute stale org-charge sweep** keeps skipping simulated charges (M1's `whereReal()`, now tested from this
+  flow too).
+- **Reconciliation: its own labelled section (the user, 2026-12-27).** The page's real lists and totals are real rows
+  only (`PaymentHistoryDTO::$simulated`, and `GetOrganizationReconciliationTotalsAction` applies the flag itself, so a
+  caller can't forget); a "Simulated records" section with its own totals and both lists follows, only once the
+  organisation has any. Its JSON paging uses `simulated=1` (not one of the filters). The CSV keeps one file per list:
+  real rows, then a blank row, a "Simulated records (no money moved)" label row, then the simulated rows -- counted
+  together against the row limit. A settled simulated invoice reads "Simulated invoice: nothing to pay" instead of
+  "Paid" on the page and in the CSV; its PDF leads with that line and its filename ends `-simulated`. Added to the poison harness: the real reconciliation totals and real rows.
+- **Card page.** While the switch is on, the payment method page says no checkout opens and no card is charged, and
+  never to enter real card details; a simulated card on file carries the `SimulatedBadge`.
+- **Not done here (left for the owning milestone):** the Paystack webhook ignoring simulated references (M2 adds the
+  guard); seeded demo data and the feature doc (M8). `SimulatedPaystackClient::initializeTransaction`/
+  `verifyTransaction` are superseded by M2's merged versions on rebase; this milestone keeps `chargeAuthorization`.

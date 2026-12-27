@@ -28,6 +28,9 @@ use Illuminate\Support\Facades\Notification;
 // the only choice consistent with that. A later, successful settlement of a DIFFERENT invoice
 // does NOT automatically lift a suspension (single writer, this direction only) -- there is no
 // dunning/auto-resume mechanism yet; lifting one is a manual, out-of-band action for now.
+//
+// SCRUM-566 (SCRUM-561 M4): a simulated invoice never suspends an organisation (its simulated settlement can't fail,
+// but if one ever did, nothing was owed), and settling one says nothing about a real suspension.
 class UpdateOrganizationInvoiceStatusAction extends Action
 {
     public function execute(Transaction $transaction, string $status): void
@@ -47,6 +50,10 @@ class UpdateOrganizationInvoiceStatusAction extends Action
         }
 
         $transaction->for->update(['status' => $invoiceStatus]);
+
+        if ($transaction->for->is_simulated) {
+            return;
+        }
 
         if ($invoiceStatus === OrganizationInvoiceStatusEnum::failed->value) {
             // Always overwrites billing_suspended_at/billing_suspension_reason, even for an

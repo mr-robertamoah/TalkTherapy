@@ -80,6 +80,8 @@ class GetOrganizationRetainerInvoicesAction extends Action
 
         return OrganizationInvoice::query()
             ->where('organization_invoices.organization_id', $dto->organization->id)
+            // SCRUM-566: real and simulated invoices are listed (and totalled) apart.
+            ->when(! is_null($filters?->simulated), fn (Builder $query) => $query->whereSimulation($filters->simulated))
             // Y-m-d strings, not datetimes: period_end is a DATE column, and a date compared with a datetime string
             // reads differently on MySQL and SQLite.
             ->when($from, fn (Builder $query) => $query->where('organization_invoices.period_end', '>=', $from->toDateString()))

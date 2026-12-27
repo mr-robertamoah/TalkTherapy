@@ -1,6 +1,9 @@
 <?php
 
 use App\Actions\Admin\GetAdminToDoCountsAction;
+use App\Actions\Organization\GetOrganizationFinancedTransactionsAction;
+use App\Actions\Organization\GetOrganizationReconciliationTotalsAction;
+use App\Actions\Organization\GetOrganizationRetainerInvoicesAction;
 use App\Actions\Organization\Payout\GetOrganizationPayableBalancesAction;
 use App\Actions\Organization\Payout\TriggerOrganizationPayoutAction;
 use App\Actions\Organization\SettleDueOrganizationInvoicesAction;
@@ -22,6 +25,7 @@ use App\Enums\OrganizationInvoiceStatusEnum;
 use App\Enums\RefundStatusEnum;
 use App\Enums\TherapyPaymentTypeEnum;
 use App\Enums\TransactionStatusEnum;
+use App\Jobs\ProcessOrganizationInvoiceSettlementJob;
 use App\Models\Administrator;
 use App\Models\Counsellor;
 use App\Models\CounsellorEarning;
@@ -39,6 +43,7 @@ use App\Models\Refund;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\SimulatedPayments;
 use App\Traits\Simulatable;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
@@ -181,6 +186,12 @@ function sparPoison(array $world): void
         'reference' => ChargeOrganizationForModelAction::REFERENCE_PREFIX.'sim_'.Str::uuid(), 'organization_id' => $organization->id,
         'status' => TransactionStatusEnum::pending->value, 'created_at' => now()->subHours(2),
     ]);
+    // SCRUM-566: money the organisation's reconciliation would count if it were real -- a paid pay-per-use charge and
+    // a settled retainer invoice (yet another period).
+    sparPayment($therapy, $client, SPAR_POISON, true, [
+        'reference' => ChargeOrganizationForModelAction::REFERENCE_PREFIX.'sim_'.Str::uuid(), 'organization_id' => $organization->id,
+    ]);
+    sparInvoice($organization, 4, SPAR_POISON, true)->update(['status' => OrganizationInvoiceStatusEnum::settled->value, 'amount' => SPAR_POISON]);
     Refund::factory()->create([
         'transaction_id' => sparPayment($therapy, $client, SPAR_POISON, true)->id, 'amount' => SPAR_POISON,
         'status' => RefundStatusEnum::pending->value, 'created_at' => now()->subDays(10), 'is_simulated' => true,
@@ -237,10 +248,12 @@ function sparAggregates(): array
         'organisation payout amount' => fn (array $world) => TriggerOrganizationPayoutAction::new()->execute(
             OrganizationDTO::new()->fromArray(['user' => $world['owner'], 'organization' => $world['organization']]),
         )->only(['amount', 'currency']),
+        // SCRUM-566: the sweep settles simulated invoices too (with no Paystack call) -- what must never change is the
+        // real money it would collect.
         'retainer invoices settled' => function () {
             SettleDueOrganizationInvoicesAction::new()->execute();
 
-            return Transaction::query()->where('for_type', OrganizationInvoice::class)->orderBy('for_id')->get(['for_id', 'amount'])->toArray();
+            return Transaction::query()->whereReal()->where('for_type', OrganizationInvoice::class)->orderBy('for_id')->get(['for_id', 'amount'])->toArray();
         },
         // Tier 3: reports. SCRUM-565: the earnings CSV's real section (everything before its simulated one) -- what a
         // counsellor's spreadsheet adds up.
@@ -268,6 +281,32 @@ function sparAggregates(): array
         },
         'stale organisation charges reconciled' => fn () => ReconcileStalePendingOrganizationChargesAction::new()->execute(),
         'stuck refunds checked' => fn () => AlertStuckRefundsAction::new()->execute(),
+        // Tier 3 (SCRUM-566): the organisation's reconciliation -- its real totals and real lists.
+        'organisation reconciliation totals' => function (array $world) {
+            [$dto, $real] = sparReconciliation($world);
+
+            return GetOrganizationReconciliationTotalsAction::new()->execute(
+                GetOrganizationFinancedTransactionsAction::new()->query($dto, $real),
+                GetOrganizationRetainerInvoicesAction::new()->query($dto, $real),
+            );
+        },
+        'organisation reconciliation real rows' => function (array $world) {
+            [$dto, $real] = sparReconciliation($world);
+
+            return [
+                GetOrganizationFinancedTransactionsAction::new()->query($dto, $real)->pluck('transactions.id')->sort()->values()->all(),
+                GetOrganizationRetainerInvoicesAction::new()->query($dto, $real)->pluck('organization_invoices.id')->sort()->values()->all(),
+            ];
+        },
+    ];
+}
+
+/** @return array{0: OrganizationDTO, 1: PaymentHistoryDTO} the owner's view of the organisation, real rows only */
+function sparReconciliation(array $world): array
+{
+    return [
+        OrganizationDTO::new()->fromArray(['user' => $world['owner'], 'organization' => $world['organization']]),
+        PaymentHistoryDTO::new()->fromArray(['simulated' => false]),
     ];
 }
 
@@ -309,14 +348,22 @@ test('the poison covers every money type', function () {
     }
 });
 
-// The settlement action itself, not only the sweep: a simulated invoice is never charged, and a simulated card never
-// pays a real one.
-test('a simulated invoice is never settled with Paystack', function () {
+// The settlement action itself, not only the sweep: a simulated invoice is settled with no Paystack call (SCRUM-566:
+// "nothing to pay"), and a simulated card never pays a real one.
+test('a simulated invoice is settled without Paystack', function () {
     $world = sparRealWorld();
     $invoice = sparInvoice($world['organization'], 3, 4500, true);
 
-    expect(SettleOrganizationInvoiceAction::new()->execute($invoice))->toBeNull()
-        ->and($invoice->fresh()->status)->toBe(OrganizationInvoiceStatusEnum::open->value);
+    $transaction = SettleOrganizationInvoiceAction::new()->execute($invoice);
+
+    expect($transaction->is_simulated)->toBeTrue()
+        ->and(SimulatedPayments::isSimulatedIdentifier($transaction->reference))->toBeTrue();
+
+    (new ProcessOrganizationInvoiceSettlementJob($transaction->id))->handle();
+
+    expect($invoice->fresh()->status)->toBe(OrganizationInvoiceStatusEnum::settled->value)
+        ->and($world['organization']->fresh()->isBillingSuspended())->toBeFalse();
+    Http::assertNothingSent();
 });
 
 test('a real invoice is never charged to a simulated card', function () {
@@ -325,8 +372,14 @@ test('a real invoice is never charged to a simulated card', function () {
     $world['organization']->paymentInstrument()->update(['is_simulated' => true]);
     $invoice = OrganizationInvoice::query()->where('organization_id', $world['organization']->id)->sole();
 
-    expect(SettleOrganizationInvoiceAction::new()->execute($invoice))->toBeNull()
-        ->and($invoice->fresh()->status)->toBe(OrganizationInvoiceStatusEnum::open->value);
-    Bus::assertNothingDispatched();
-    Log::shouldHaveReceived('warning')->withArgs(fn (string $message) => str_contains($message, 'only payment instrument on file is a simulated one'));
+    // SCRUM-566: claimed, then failed by the job for want of a real card (the invoice fails, billing is suspended) --
+    // never charged, and never left open forever.
+    $transaction = SettleOrganizationInvoiceAction::new()->execute($invoice);
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message) => str_contains($message, 'only payment instrument is a simulated one'));
+
+    (new ProcessOrganizationInvoiceSettlementJob($transaction->id))->handle();
+
+    expect($transaction->fresh()->status)->toBe(TransactionStatusEnum::failed->value)
+        ->and($invoice->fresh()->status)->toBe(OrganizationInvoiceStatusEnum::failed->value);
+    Http::assertNothingSent();
 });

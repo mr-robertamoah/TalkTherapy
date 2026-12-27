@@ -6,11 +6,13 @@ import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import Select from '@/Components/Select.vue';
+import SimulatedBadge from '@/Components/SimulatedBadge.vue';
 import useAlert from '@/Composables/useAlert';
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import { computed, ref } from 'vue';
 import axios from 'axios';
 import useFormat from '@/Composables/useFormat';
+import { t } from '@/Support/i18n';
 
 // TT-7.3b-i/SCRUM-240: org-admin "add/replace payment method" screen -- the TT-7.3b-a backend
 // (organization_payment_instruments, InitiateOrganizationPaymentInstrumentRegistrationAction) had
@@ -18,6 +20,9 @@ import useFormat from '@/Composables/useFormat';
 // hosted-checkout redirect (there's no free "just verify this card" call), so this mirrors
 // usePayment.js's initiate()/redirect shape, not UpdateCounsellorPayoutDestination.vue's
 // synchronous post-and-redirect-back one -- that flow (bank/momo) never leaves this app.
+// SCRUM-566 (SCRUM-561): while payments are simulated on this server (the shared paymentsSimulated prop) there is no
+// checkout: the same request comes straight back with a simulated card saved. The page says so, and warns against
+// entering real card details; a simulated card on file is labelled.
 
 const props = defineProps({
     organization: {
@@ -35,6 +40,8 @@ const props = defineProps({
 })
 
 const { alertData, clearAlertData, setAlertData } = useAlert()
+
+const paymentsSimulated = computed(() => usePage().props.paymentsSimulated === true)
 
 const supportedCurrencies = usePage().props.supportedCurrencies ?? []
 const defaultCurrency = props.paymentInstrument?.currency
@@ -116,7 +123,10 @@ async function registerPaymentInstrument() {
             </div>
 
             <Card>
-                <div class="text-lg font-medium text-gray-900">Current Payment Method</div>
+                <div class="flex flex-wrap items-center gap-2 text-lg font-medium text-gray-900">
+                    Current Payment Method
+                    <SimulatedBadge v-if="paymentInstrument?.isSimulated" />
+                </div>
 
                 <div v-if="paymentInstrument" class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm text-gray-700">
                     <div><span class="font-semibold">Card:</span> {{ paymentInstrument.maskedCardNumber }}</div>
@@ -135,7 +145,15 @@ async function registerPaymentInstrument() {
 
             <Card>
                 <div class="text-lg font-medium text-gray-900">{{ paymentInstrument ? 'Replace Payment Method' : 'Add Payment Method' }}</div>
-                <div class="mt-1 text-sm text-gray-600">
+                <div
+                    v-if="paymentsSimulated"
+                    role="note"
+                    class="mt-2 rounded-md border border-dashed border-violet-400 bg-violet-50 p-3 text-sm text-violet-900"
+                >
+                    <p class="font-semibold">{{ t('organizations.payment_instrument.simulated.title') }}</p>
+                    <p class="mt-1">{{ t('organizations.payment_instrument.simulated.body') }}</p>
+                </div>
+                <div v-else class="mt-1 text-sm text-gray-600">
                     You'll be redirected to a secure Paystack checkout page to enter your card details. A small,
                     nominal verification charge is made (there's no free way to just verify a card) and credited
                     toward this organization's future billing.

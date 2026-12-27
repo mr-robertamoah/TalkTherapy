@@ -68,6 +68,15 @@ class Organization extends Model
         return $this->hasOne(OrganizationPaymentInstrument::class);
     }
 
+    // SCRUM-566 (SCRUM-561 M4): the card a charge may use -- for a real charge only a real card (one registered while
+    // payments were simulated is the same as none), for a simulated charge whichever is on file (nothing is sent).
+    public function paymentInstrumentFor(bool $simulatedCharge): ?OrganizationPaymentInstrument
+    {
+        $instrument = $this->paymentInstrument;
+
+        return $instrument && ($simulatedCharge || ! $instrument->is_simulated) ? $instrument : null;
+    }
+
     // TT-7.3b-e/SCRUM-236: the inverse of OrganizationInvoice::organization() -- not previously
     // needed since GetOrganizationRetainerInvoicesAction queries OrganizationInvoice directly, but
     // SCRUM-245's admin billing-suspension view needs each suspended org's own latest failed

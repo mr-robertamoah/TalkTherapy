@@ -20,6 +20,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Services\Paystack\PaystackClient;
 use App\Support\OrganizationReconciliationMemberLabel;
+use App\Support\SimulatedPayments;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -48,6 +49,11 @@ use Illuminate\Support\Str;
 // must have terms with the organisation, or the charge is refused (no member's card is charged instead). The
 // lock, the "already paid" check and the "still being confirmed" check are the member's own for a group: one
 // member's charge never blocks another's.
+//
+// SCRUM-566 (SCRUM-561 M4): a charge for something whose payments are simulated (SimulatedPayments::appliesTo -- the
+// switch is on, or the therapy or group started while it was) goes to the simulated client: same breakdown, same
+// records, flagged is_simulated, a reference with the simulated marker after REFERENCE_PREFIX (so the prefix searches
+// still match), and no Paystack call. A real charge never uses a card registered while payments were simulated.
 class ChargeOrganizationForModelAction extends Action
 {
     // SCRUM-248: every org charge's reference starts with this (the reconcile sweep selects by it).
@@ -77,7 +83,8 @@ class ChargeOrganizationForModelAction extends Action
             throw new TransactionException('This counsellor has no active compensation terms with this organization.', 422);
         }
 
-        $instrument = $dto->organization->paymentInstrument;
+        $simulated = SimulatedPayments::appliesTo($dto->for);
+        $instrument = $dto->organization->paymentInstrumentFor($simulated);
 
         if (! $instrument) {
             throw new TransactionException('This organization has no payment instrument on file.', 422);
@@ -99,13 +106,13 @@ class ChargeOrganizationForModelAction extends Action
         }
 
         try {
-            return $this->chargeAndRecord($dto, $therapy, $counsellors, $terms, $instrument);
+            return $this->chargeAndRecord($dto, $therapy, $counsellors, $terms, $instrument, $simulated);
         } finally {
             $lock->release();
         }
     }
 
-    private function chargeAndRecord(TransactionDTO $dto, Therapy|GroupTherapy $therapy, Collection $counsellors, Collection $terms, OrganizationPaymentInstrument $instrument): Transaction
+    private function chargeAndRecord(TransactionDTO $dto, Therapy|GroupTherapy $therapy, Collection $counsellors, Collection $terms, OrganizationPaymentInstrument $instrument, bool $simulated): Transaction
     {
         if ($this->transactionsOf($dto, $therapy)->where('status', TransactionStatusEnum::success->value)->exists()) {
             throw new TransactionException('This has already been paid for.', 422);
@@ -155,7 +162,7 @@ class ChargeOrganizationForModelAction extends Action
         // attempted -- instead of the previous ordering, where a failure creating the row AFTER a
         // successful Paystack charge (a DB outage, a constraint violation) would have silently
         // moved real money with no local record left to reconcile against.
-        $reference = self::REFERENCE_PREFIX.Str::uuid();
+        $reference = $simulated ? SimulatedPayments::identifier(self::REFERENCE_PREFIX) : self::REFERENCE_PREFIX.Str::uuid();
 
         $transaction = new Transaction([
             'for_type' => $dto->for::class,
@@ -166,6 +173,7 @@ class ChargeOrganizationForModelAction extends Action
             'amount' => $minorUnitsAmount,
             'currency' => $currency,
             'status' => TransactionStatusEnum::pending->value,
+            'is_simulated' => $simulated,
             // SCRUM-535: whether the member was anonymous in what this pays for, as it is now -- the organisation's
             // reconciliation never names them on this row if so, even if that changes later.
             'member_anonymous' => OrganizationReconciliationMemberLabel::isAnonymousIn($therapy, $dto->user),
@@ -186,11 +194,11 @@ class ChargeOrganizationForModelAction extends Action
         $transaction->statusHistories()->create([
             'status' => TransactionStatusEnum::pending->value,
             'source' => TransactionStatusSourceEnum::orgCharge->value,
-            'message' => 'Organization charge initiated.',
+            'message' => $simulated ? 'Organization charge initiated (simulated: no card is charged).' : 'Organization charge initiated.',
         ]);
 
         try {
-            $response = PaystackClient::new()->chargeAuthorization([
+            $response = PaystackClient::for($simulated)->chargeAuthorization([
                 'authorization_code' => $instrument->authorization_code,
                 'email' => $dto->user->email,
                 'amount' => $minorUnitsAmount,
