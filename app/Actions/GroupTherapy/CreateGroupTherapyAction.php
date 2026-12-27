@@ -6,6 +6,7 @@ use App\Actions\Action;
 use App\DTOs\GroupTherapyDTO;
 use App\Enums\TherapyStatusEnum;
 use App\Models\User;
+use App\Support\SimulatedPayments;
 
 class CreateGroupTherapyAction extends Action
 {
@@ -59,7 +60,12 @@ class CreateGroupTherapyAction extends Action
             }
         }
 
-        $therapy = $addedby->addedGroupTherapies()->create($data);
+        $therapy = $addedby->addedGroupTherapies()->make($data);
+        // SCRUM-564 (SCRUM-561): a group started while payments are simulated stays free for everyone, for good --
+        // members who join after the switch goes off too (the user, 2026-12-27). Paid or not, as for a therapy
+        // (CreateTherapyAction). Not fillable, so never from request data.
+        $therapy->payments_simulated_at = SimulatedPayments::isOn() ? now() : null;
+        $therapy->save();
 
         if ($dto->cases && count($dto->cases)) {
             $therapy->cases()->attach($dto->cases);

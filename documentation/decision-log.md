@@ -19935,3 +19935,63 @@ Design: the architect's SCRUM-561 assessment, sections 1-2. Product answers from
 - **Not done here:** organisation balance partitioning and the revenue page (M5); the admin payouts page "Simulated"
   section (M7), though it shows the badge on the overview's balance and does not break; the webhook ignoring simulated
   references (M7).
+
+## SCRUM-564 (SCRUM-561 M2) -- simulated client checkout and access (2026-12-27)
+
+A client's checkout for a paid 1:1 therapy (per therapy or per session) and a group place, while payments are simulated.
+
+- **One seam, no fork.** `InitiatePaystackChargeAction` asks `SimulatedPayments::appliesTo($for)` once and uses the
+  answer for both the client (`PaystackClient::for()`) and the new transaction's `is_simulated`. The simulated
+  `initializeTransaction` makes a `sim_` reference (`SimulatedPayments::identifier()`) and answers with our own callback
+  URL (`?trxref=&reference=`) as the "checkout page", so `usePayment.js` needs no change. The callback's
+  `ResolveTransactionWithPaystackAction` picks the client by `$transaction->is_simulated`; the simulated
+  `verifyTransaction` looks up the simulated transaction by reference and echoes its own amount and currency with
+  `status: success`, so the usual amount check and `RecordTransactionStatusAction` success hooks (earnings, platform
+  fee, organisation revenue share, the lazy `PaymentAccessGrant`) run unchanged. A caller passing its own non-simulated
+  reference to the simulated client, or verifying a reference without the marker or with no simulated transaction, gets
+  a `LogicException`. These two methods are the merged M2/M4 version (M4, SCRUM-566, adopts it): M4's shape, its
+  `ensureSimulated()` / `successfulCharge()` helpers, the reusable "Simulated" card `authorization` block (needed for
+  an organisation's card capture, ignored for a therapy) and one `GATEWAY_RESPONSE` ("Simulated: nothing was
+  charged."), with M2's `callback_url` fallback to `transactions.callback` and the marker check before the lookup.
+- **Child rows copy the flag**: `GenerateCounsellorEarningsAction::createEarning()` copies it from the transaction and
+  `recordOrganizationEarning()` from the earning (explicit, no model hook). This also covers the retainer-settlement
+  earnings M4 will make.
+- **`payments_simulated_at` on every therapy and group made while the switch is on, paid or free** (decided here): a
+  free therapy can be made paid later (`UpdateTherapyAction`), and the marker means "started while simulated", which
+  the user's rule is about. Set in `CreateTherapyAction` / `CreateGroupTherapyAction` by direct assignment (the column
+  stays non-fillable, so request data can never set it -- a test posts it, camel- and snake-case, to both create
+  routes). So a free therapy created during the test window and made paid after the switch is off stays free for
+  good: the user's "started while simulated stays free" rule. Not set when an existing (unmarked) therapy is switched
+  to paid while the switch is on -- that payment is simulated (the switch is on), later ones after it goes off are
+  real. The record decides, not the switch: a simulated transaction still pending for an unmarked therapy when the
+  switch goes off still completes as simulated (its callback uses the simulated client).
+  The help chat (`CreateHelpChatAction`) is free and left unmarked.
+- **UI flag per payable, not the global switch**: `paymentsSimulated` on `TherapyResource` / `GroupTherapyResource`
+  (paid ones only, from `appliesTo()`). Shown as "<price>, free during testing" with a "Continue" button in
+  `TherapyPaymentDetails.vue` and the per-session dialog in `UnifiedTherapy.vue`, a note under the counsellor's
+  "require payment" toggle, and `PaymentRequiredBanner.vue` (fed by a new `paymentRequiredSimulated` Home prop that
+  `HomeController` works out from the flashed therapy/group id). The therapy and group forms show a hint under the
+  price -- shown when the therapy's own flag or the global `paymentsSimulated` prop is set (a new therapy will be marked; editing a free one to paid while the switch is on will be simulated).
+- **Labels**: `SimulatedBadge` on simulated rows of the client's `/payments` and the guardian's ward payments (one
+  shared `PaymentHistoryList.vue`); the receipt PDF's title, a notice and its footer say "Simulated receipt ... no money
+  was taken". A refund's own label is left to M6.
+- **Webhook guard done here (moved up from the M7 note)**, since M2 is the first to make simulated references:
+  `ProcessPaystackWebhookJob` ignores (and logs by id) a charge or refund event naming a simulated transaction.
+  `FindTransactionByReferenceAction` itself is unchanged, because the callback must still find simulated
+  transactions. Transfer events (payouts) are left to M3, which makes the first simulated payouts.
+- **No new real aggregate**, so nothing added to the poison-row harness.
+- **A real checkout in flight when the switch goes on** (review): its callback can't ask Paystack (the real client
+  refuses while the switch is on). `VerifyPaystackTransactionAction` catches `PaymentsSimulatedException` for a
+  non-simulated transaction and returns it still PENDING; `TransactionController::callback()` then flashes "Thank you.
+  We'll confirm your payment shortly. You don't need to pay again." (`successAlert`) instead of the usual pending
+  banner, whose "feel free to try again" would invite a second, simulated payment. Paystack's webhook (inbound, no
+  outbound call) completes it as a real payment.
+- **Refunds of simulated payments are refused for now** (`RequestRefundAction`, 422: "Refunds of simulated payments
+  arrive in a later update."). Until M6 there is no simulated refund path, so an approved one would sit stuck. **M6
+  removes this guard** when it adds simulated refunds.
+- **Not changed: `PlatformFeeWaiverService::isReferenced()`** (review asked for `whereReal()`). Only a period that
+  hasn't started can be deleted, and no payment can use a period before it starts, so the check never finds a row in
+  practice. Also, the money rows' foreign keys restrict the delete (`restrictOnDelete`), so leaving out simulated rows
+  would not let the delete through: it would fail on the key and be reported the same way. Letting a simulated
+  reference not block it would mean nulling simulated earnings' waiver link, which loses the "what the fee would have
+  been" record.

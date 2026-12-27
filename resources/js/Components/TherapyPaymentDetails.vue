@@ -16,11 +16,7 @@
           Online Amount:
         </div>
         <div class="p-2 border-stone-600 text-start min-w-[120px]">
-          {{
-            therapy.paymentData.currency +
-            " " +
-            therapy.paymentData.amount
-          }}
+          {{ priceText(therapy.paymentData.amount) }}
         </div>
       </div>
       <div
@@ -33,11 +29,7 @@
           In-person Amount:
         </div>
         <div class="p-2 border-stone-600 text-start min-w-[120px]">
-          {{
-            therapy.paymentData.currency +
-              " " +
-              (therapy.paymentData.inPersonAmount ?? therapy.paymentData.amount)
-          }}
+          {{ priceText(therapy.paymentData.inPersonAmount ?? therapy.paymentData.amount) }}
         </div>
       </div>
       
@@ -73,7 +65,7 @@
           :is="isRetryStatus(viewerScopedPaymentStatus(therapy)) ? WarningButton : PrimaryButton"
           :busy="initiating"
           @click="clickedPay"
-          >{{ isRetryStatus(viewerScopedPaymentStatus(therapy)) ? 'try payment again' : 'pay now' }}</component
+          >{{ payButtonText }}</component
         >
       </div>
       <div
@@ -153,6 +145,8 @@
         <Checkbox :checked="strictPaymentGate" @update:checked="onToggleStrictGate" :disabled="savingStrictGate" />
         <span class="ms-2 text-sm text-gray-600">Require payment before {{ subjectNoun }} can access this {{ gateNoun }}.</span>
       </label>
+      <!-- SCRUM-564: while this one's payments are simulated, the gate still applies -- "paying" is just Continue. -->
+      <p v-if="simulated" class="mt-1 text-xs text-violet-900">{{ t('payments.simulated.gate_note') }}</p>
       <div class="mt-1 text-xs text-gray-500">
         When on, {{ eachSubjectNoun }} must complete payment before they can access {{ theGateNoun }} (or, for a per-session {{ gateNoun }}, each session). When off (default), {{ subjectNoun }} can access it while payment is still pending.
       </div>
@@ -206,6 +200,22 @@ const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = u
 const { initiating, requestingRefund, canPayForTherapy, canRequestRefund, payForTherapy, requestRefund, paymentStatusLabel, isRetryStatus, viewerScopedPaymentStatus } = usePayment(toRef(props, 'therapy'), props.therapyType)
 
 const canPay = computed(() => canPayForTherapy(props.computedIsParticipant, props.computedIsCounsellor))
+
+// SCRUM-564 (SCRUM-561): this therapy's or group's payments are simulated (TherapyResource / GroupTherapyResource) --
+// the price still shows, marked free, and paying reads "Continue" (nothing is charged).
+const simulated = computed(() => !!props.therapy?.paymentsSimulated)
+
+function priceText(amount) {
+  const price = `${props.therapy.paymentData.currency} ${amount}`
+
+  return simulated.value ? t('payments.simulated.price', { price }) : price
+}
+
+const payButtonText = computed(() => {
+  if (simulated.value) return t('payments.simulated.continue')
+
+  return isRetryStatus(viewerScopedPaymentStatus(props.therapy)) ? 'try payment again' : 'pay now'
+})
 
 // SCRUM-547 (P8-7): a page prop rather than one threaded through UnifiedTherapy/BaseTherapyLayout/TherapyInformation --
 // only the therapy pages send it, so anywhere else this is empty.

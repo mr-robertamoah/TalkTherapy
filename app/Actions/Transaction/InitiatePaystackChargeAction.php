@@ -9,11 +9,18 @@ use App\Enums\TransactionStatusSourceEnum;
 use App\Exceptions\TransactionException;
 use App\Models\Transaction;
 use App\Services\Paystack\PaystackClient;
+use App\Support\SimulatedPayments;
 use Illuminate\Http\Client\HttpClientException;
 
 // TT-7.3b-c/SCRUM-234, SCRUM-420: TransactionService::initiateCharge() routes every org-financed
 // charge, groups included, through ChargeOrganizationForModelAction (the org's own saved
 // instrument, at actual cost) -- this action is the personal-pay path only.
+//
+// SCRUM-564 (SCRUM-561 M2): while payments are simulated for this therapy, session or group
+// (SimulatedPayments::appliesTo() -- the switch now, or the payable started while it was on), the
+// charge goes to the simulated client: no Paystack call, a `sim_` reference, and an "authorization
+// URL" that is our own callback, which then records the success as usual. The transaction is
+// marked is_simulated here, once, and everything made from it copies that.
 class InitiatePaystackChargeAction extends Action
 {
     /**
@@ -26,8 +33,10 @@ class InitiatePaystackChargeAction extends Action
         // Paystack expects the smallest currency unit (e.g. pesewas, not cedis), never a float.
         $minorUnitsAmount = (int) round($payable['amount'] * 100);
 
+        $simulated = SimulatedPayments::appliesTo($dto->for);
+
         try {
-            $response = PaystackClient::new()->initializeTransaction([
+            $response = PaystackClient::for($simulated)->initializeTransaction([
                 'email' => $dto->user->email,
                 'amount' => $minorUnitsAmount,
                 'currency' => $payable['currency'],
@@ -45,12 +54,13 @@ class InitiatePaystackChargeAction extends Action
             'amount' => $minorUnitsAmount,
             'currency' => $payable['currency'],
             'status' => TransactionStatusEnum::pending->value,
+            'is_simulated' => $simulated,
         ]);
 
         $transaction->statusHistories()->create([
             'status' => TransactionStatusEnum::pending->value,
             'source' => TransactionStatusSourceEnum::initiate->value,
-            'message' => 'Charge initiated.',
+            'message' => $simulated ? 'Simulated charge initiated: nothing to pay.' : 'Charge initiated.',
         ]);
 
         return [

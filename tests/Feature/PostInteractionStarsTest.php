@@ -689,6 +689,8 @@ test('who liked or commented is never sent: no starredby in the post, counsellor
         'successAlert', 'verificationStatus', 'twoFactorRequirement', 'adminNavigation', 'counsellorCreationStep', 'recentTherapies',
         'recentGroupTherapies', 'recognisedCounsellors', 'post', 'alert', 'paymentRequired',
         'paymentRequiredTherapyId', 'paymentRequiredGroupTherapyId', 'paymentRequiredMessage',
+        // SCRUM-564: whether that payment would be simulated (a bool, nothing about anyone else).
+        'paymentRequiredSimulated',
     ])
         ->and(array_keys($homePost))->toBe(['id', 'fromAdmin', 'counsellor', 'content', 'likesCount', 'isLiked', 'comments', 'files', 'createdAt'])
         ->and(pisStarredbyKeys($home))->toBe([]);

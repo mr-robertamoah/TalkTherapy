@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import usePayment from '@/Composables/usePayment';
+import { t } from '@/Support/i18n';
 
 // SCRUM-221/TT-7.5a: a client blocked by the strict payment gate (TherapyController's
 // PaymentRequiredException redirect) lands here rather than the therapy page itself -- this is
@@ -18,6 +19,8 @@ const props = defineProps({
   message: { type: String, default: '' },
   payableId: { default: null },
   payableType: { type: String, default: 'individual' }, // 'individual' | 'group'
+  // SCRUM-564 (SCRUM-561): that payment would be simulated (HomeController) -- free, and the button reads "Continue".
+  simulated: { type: Boolean, default: false },
 })
 
 // Only ever needs the bare payable id (never a full resource, unlike this composable's other
@@ -46,7 +49,8 @@ async function payNow() {
     <div class="p-4 sm:p-6 bg-blue-50 border border-blue-200 rounded-lg text-center">
       <div class="text-blue-900 font-semibold mb-1">Payment required to continue</div>
       <div class="text-sm text-blue-800 mb-4">{{ message || (payableType === 'group' ? 'This group requires payment before you can continue.' : 'This therapy requires payment before you can continue.') }}</div>
-      <PrimaryButton :disabled="initiating" @click="payNow">{{ initiating ? 'redirecting…' : 'pay now' }}</PrimaryButton>
+      <p v-if="simulated" class="text-sm text-violet-900 mb-4">{{ t('payments.simulated.banner_note') }}</p>
+      <PrimaryButton :disabled="initiating" @click="payNow">{{ initiating ? 'redirecting…' : (simulated ? t('payments.simulated.continue') : 'pay now') }}</PrimaryButton>
       <div v-if="error" class="text-sm text-red-600 mt-2">{{ error }}</div>
     </div>
   </div>

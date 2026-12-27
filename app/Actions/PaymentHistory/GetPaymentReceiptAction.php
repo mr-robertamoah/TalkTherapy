@@ -48,6 +48,8 @@ class GetPaymentReceiptAction extends Action
             ->sum('amount');
 
         return [
+            // SCRUM-564 (SCRUM-561): a simulated payment's receipt says so -- its title, a notice and its footer.
+            'simulated' => (bool) $transaction->is_simulated,
             'holder' => $owner->name ?: $owner->username,
             'reference' => $transaction->reference,
             'paidOn' => self::day($transaction->created_at),

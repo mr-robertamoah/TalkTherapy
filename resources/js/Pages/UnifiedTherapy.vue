@@ -923,6 +923,21 @@ async function clickedEndSession() {
     })
 }
 
+// SCRUM-564: what this session would cost (the therapy's in-person price for an in-person session, as the charge uses
+// -- GetPayableAmountAction), marked free; only shown while its payments are simulated.
+const sessionPriceText = computed(() => {
+  const data = computedTherapy.value?.paymentData ?? {}
+  const amount = activeSession.value?.type === 'IN_PERSON' ? (data.inPersonAmount ?? data.amount) : data.amount
+
+  return amount ? t('payments.simulated.price', { price: `${data.currency} ${amount}` }) : t('payments.simulated.free')
+})
+
+const sessionPayLabel = computed(() => {
+  if (computedTherapy.value?.paymentsSimulated) return t('payments.simulated.continue')
+
+  return isRetryStatus(viewerScopedPaymentStatus(activeSession.value)) ? t('therapy.session_dialog.pay_again') : t('therapy.session_dialog.pay')
+})
+
 async function clickedPaySession() {
   if (!activeSession.value?.id) return
 
@@ -1273,14 +1288,21 @@ function reportCreated() {}
                     ? t('therapy.session_dialog.covered_named', { organization: computedTherapy.orgRetainerCoverage.organizationName })
                     : t('therapy.session_dialog.covered') }}
                 </div>
-                <component
-                  :is="isRetryStatus(viewerScopedPaymentStatus(activeSession)) ? WarningButton : PrimaryButton"
+                <div
                   v-else-if="canPayForSession(activeSession, computedIsParticipant, computedIsCounsellor)"
-                  :busy="payInitiating"
-                  @click="clickedPaySession"
-                  class="shrink-0"
-                  >{{ isRetryStatus(viewerScopedPaymentStatus(activeSession)) ? t('therapy.session_dialog.pay_again') : t('therapy.session_dialog.pay') }}</component
+                  class="flex flex-col items-center gap-2"
                 >
+                  <!-- SCRUM-564 (SCRUM-561): this therapy's payments are simulated -- the session's price, marked free,
+                       and the button reads "Continue" (nothing is charged). -->
+                  <p v-if="computedTherapy?.paymentsSimulated" class="text-sm text-gray-700">{{ sessionPriceText }}</p>
+                  <component
+                    :is="isRetryStatus(viewerScopedPaymentStatus(activeSession)) ? WarningButton : PrimaryButton"
+                    :busy="payInitiating"
+                    @click="clickedPaySession"
+                    class="shrink-0"
+                    >{{ sessionPayLabel }}</component
+                  >
+                </div>
                 <!-- TT-7.7e/SCRUM-253: mirrors TherapyPaymentDetails.vue's identical "Refunded"
                      override -- activeSession.paymentStatus itself never flips off SUCCESS on
                      refund. TT-7.4d-b/SCRUM-259: viewerScopedPaymentStatus() reads MY OWN status

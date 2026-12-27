@@ -5,12 +5,13 @@ namespace App\Actions\Therapy;
 use App\Actions\Action;
 use App\DTOs\CreateTherapyDTO;
 use App\Enums\TherapyStatusEnum;
+use App\Support\SimulatedPayments;
 
 class CreateTherapyAction extends Action
 {
     public function execute(CreateTherapyDTO $createTherapyDTO)
     {
-        $therapy = $createTherapyDTO->user->addedTherapies()->create([
+        $therapy = $createTherapyDTO->user->addedTherapies()->make([
             'status' => TherapyStatusEnum::pending->value,
             'public' => $createTherapyDTO->public,
             'payment_type' => $createTherapyDTO->paymentType,
@@ -36,6 +37,12 @@ class CreateTherapyAction extends Action
                 'strictPaymentGate' => (bool) ($createTherapyDTO->strictPaymentGate ?? false),
             ],
         ]);
+
+        // SCRUM-564 (SCRUM-561): started while payments are simulated -- its payments stay simulated (free) for good,
+        // after the switch goes off too (SimulatedPayments::appliesTo()). Every therapy, paid or not: a free one can be
+        // made paid later. Not fillable, so never from request data -- set here, once.
+        $therapy->payments_simulated_at = SimulatedPayments::isOn() ? now() : null;
+        $therapy->save();
 
         if ($createTherapyDTO->cases && count($createTherapyDTO->cases)) {
             $therapy->cases()->attach($createTherapyDTO->cases);
