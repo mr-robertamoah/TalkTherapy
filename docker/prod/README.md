@@ -113,6 +113,10 @@ docker run -d $ENV talktherapy:<sha> reverb
    - `DB_PORT`, `REVERB_SERVER_PORT` or `PHP_FPM_MAX_CHILDREN` isn't a number.
 
    An empty `PHP_MEMORY_LIMIT` or `PHP_FPM_MAX_CHILDREN` falls back to the default.
+
+   The app itself also refuses to boot -- so `artisan optimize` below fails and the container exits -- when
+   `PAYMENTS_SIMULATED` is on outside `APP_ENV` `local`/`testing`/`staging` or with a live Paystack key (SCRUM-561,
+   `AppServiceProvider`). Fix the env and restart the container; it rebuilds its config cache on start.
 2. **The database wait:** it waits for a TCP connection to `DB_HOST:DB_PORT` (any host and port, e.g. a managed MySQL
    on 25060) for up to `DB_WAIT_TIMEOUT` seconds (default 60; `0` skips the wait). On timeout it exits non-zero, so
    the orchestrator restarts the container. This only applies when `DB_CONNECTION=mysql`.
@@ -161,6 +165,7 @@ governs each one.
 | `REVERB_ALLOWED_ORIGINS` | Optional. The default is `APP_URL`'s host plus `TRUSTED_HOSTS`. |
 | `TRUSTED_PROXIES`, `TRUSTED_HOSTS` | See the checklist. `/up` doesn't need `TRUSTED_HOSTS` (below). |
 | `FILESYSTEM_DISK` | `public` |
+| `PAYMENTS_SIMULATED` | Production: **unset** (or `false`). Staging/testing server: `true` only once SCRUM-561's M2-M6 are merged, otherwise unset. Allowed only with `APP_ENV` `local`/`testing`/`staging` and test (or no) Paystack keys -- anywhere else no container starts (see "What happens at start"). |
 | `MAIL_*`, `MAILGUN_*`, `PAYSTACK_*`, video provider, web push (VAPID), Google sign-in, ... | As in `.env.docker.example` and the checklist. |
 | `PHP_FPM_MAX_CHILDREN` | php-fpm workers in the web role (default 10). Size it to RAM: up to `PHP_MEMORY_LIMIT` each, usually much less. |
 | `PHP_MEMORY_LIMIT` | Default `384M` (the journal PDF export needs at least that). |

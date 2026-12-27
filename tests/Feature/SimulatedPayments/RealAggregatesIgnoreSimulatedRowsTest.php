@@ -1,0 +1,295 @@
+<?php
+
+use App\Actions\Organization\Payout\GetOrganizationPayableBalancesAction;
+use App\Actions\Organization\Payout\TriggerOrganizationPayoutAction;
+use App\Actions\Organization\SettleDueOrganizationInvoicesAction;
+use App\Actions\Organization\SettleOrganizationInvoiceAction;
+use App\Actions\Payout\GetCounsellorPendingBalancesAction;
+use App\Actions\Payout\TriggerCounsellorPayoutAction;
+use App\Actions\Transaction\AlertStuckRefundsAction;
+use App\Actions\Transaction\ChargeOrganizationForModelAction;
+use App\Actions\Transaction\ReconcileStalePendingOrganizationChargesAction;
+use App\DTOs\OrganizationDTO;
+use App\DTOs\TriggerPayoutDTO;
+use App\Enums\CounsellorPayoutStatusEnum;
+use App\Enums\OrganizationAdminRoleEnum;
+use App\Enums\OrganizationInvoiceStatusEnum;
+use App\Enums\RefundStatusEnum;
+use App\Enums\TherapyPaymentTypeEnum;
+use App\Enums\TransactionStatusEnum;
+use App\Models\Counsellor;
+use App\Models\CounsellorEarning;
+use App\Models\CounsellorPayout;
+use App\Models\CounsellorPayoutAccount;
+use App\Models\GroupTherapy;
+use App\Models\Organization;
+use App\Models\OrganizationEarning;
+use App\Models\OrganizationInvoice;
+use App\Models\OrganizationInvoiceLine;
+use App\Models\OrganizationPaymentInstrument;
+use App\Models\OrganizationPayout;
+use App\Models\OrganizationPayoutAccount;
+use App\Models\Refund;
+use App\Models\Therapy;
+use App\Models\Transaction;
+use App\Models\User;
+use App\Traits\Simulatable;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
+
+// SCRUM-561 (TT-7.12): the poison-row harness. A real world of money rows, then one simulated row of every money type
+// with an absurd amount (SPAR_POISON). Every real aggregate -- each one that moves money, sweeps or alerts -- must read
+// exactly the same with the poison present. Then the same poison rows are marked real, and the aggregate must change:
+// proof that the poison was in its reach, so a pass isn't just an aggregate that never looks at these rows.
+//
+// Adding an aggregate (M2-M7): one entry in sparAggregates() -- a closure over the world returning a comparable value.
+// Adding a money type: give it Simulatable, a real row in sparRealWorld() if an aggregate needs one, and a poison row in
+// sparPoison() (the coverage test fails until it has one).
+//
+// Each measurement runs inside a transaction that is rolled back, so an aggregate that acts (a payout, a settlement)
+// leaves the world as it found it. Jobs are held back (Bus::fake), Paystack answers 500. Helpers are file-local and
+// spar-prefixed (--parallel).
+
+const SPAR_POISON = 99_999_999;
+
+beforeEach(function () {
+    config(['payments.organization_revenue_share.enabled' => true, 'payments.organization_payout_account.usable_after_hours' => 72]);
+    Bus::fake();
+    Notification::fake();
+    Http::fake(['*' => Http::response(['status' => false, 'message' => 'spar'], 500)]);
+});
+
+function sparUser(): User
+{
+    return User::factory()->adult()->create(['email_verified_at' => now()]);
+}
+
+function sparPaidTherapy(User $client, Counsellor $counsellor, array $attributes = []): Therapy
+{
+    return Therapy::factory()->create([
+        'addedby_type' => User::class, 'addedby_id' => $client->id, 'counsellor_id' => $counsellor->id,
+        'payment_type' => TherapyPaymentTypeEnum::paid->value,
+        'payment_data' => ['per' => 'PER_THERAPY', 'amount' => 100, 'currency' => 'GHS'],
+        ...$attributes,
+    ]);
+}
+
+function sparPayment(Therapy $therapy, User $client, int $amount, bool $simulated, array $attributes = []): Transaction
+{
+    return Transaction::factory()->create([
+        'for_type' => Therapy::class, 'for_id' => $therapy->id, 'user_id' => $client->id,
+        'reference' => ($simulated ? 'sim_' : 'spar_').Str::uuid(), 'amount' => $amount, 'currency' => 'GHS',
+        'status' => TransactionStatusEnum::success->value, 'is_simulated' => $simulated, ...$attributes,
+    ]);
+}
+
+// A counsellor's earning from $transaction, and the organisation's revenue share of it.
+function sparEarningAndShare(Transaction $transaction, Counsellor $counsellor, Organization $organization, int $net, int $share, bool $simulated): CounsellorEarning
+{
+    $earning = CounsellorEarning::factory()->create([
+        'transaction_id' => $transaction->id, 'counsellor_id' => $counsellor->id,
+        'gross_amount' => $net + $share, 'fee_amount' => 0, 'organization_share_amount' => $share, 'net_amount' => $net,
+        'currency' => 'GHS', 'revenue_share_organization_id' => $organization->id, 'is_simulated' => $simulated,
+    ]);
+    OrganizationEarning::factory()->create([
+        'organization_id' => $organization->id, 'counsellor_earning_id' => $earning->id, 'amount' => $share, 'is_simulated' => $simulated,
+    ]);
+
+    return $earning;
+}
+
+function sparInvoice(Organization $organization, int $monthsAgo, int $net, bool $simulated): OrganizationInvoice
+{
+    $start = now()->subMonthsNoOverflow($monthsAgo)->startOfMonth();
+    $invoice = OrganizationInvoice::factory()->create([
+        'organization_id' => $organization->id, 'currency' => 'GHS', 'status' => OrganizationInvoiceStatusEnum::open->value,
+        'period_start' => $start->toDateString(), 'period_end' => $start->copy()->endOfMonth()->toDateString(), 'is_simulated' => $simulated,
+    ]);
+    OrganizationInvoiceLine::factory()->create(['organization_invoice_id' => $invoice->id, 'net_amount' => $net, 'fee_amount' => 0, 'currency' => 'GHS']);
+
+    return $invoice;
+}
+
+/**
+ * The real money a payout, settlement, sweep or alert should act on: a counsellor (with a payout destination) and a
+ * provider organisation (owner, approved payout account, card) with pending real earnings and shares, a due retainer
+ * invoice, a stale organisation charge and a refund stuck for days.
+ *
+ * @return array{counsellor: Counsellor, organization: Organization, owner: User, client: User}
+ */
+function sparRealWorld(): array
+{
+    $client = sparUser();
+    $counsellor = Counsellor::factory()->create(['user_id' => sparUser()]);
+    CounsellorPayoutAccount::factory()->create(['counsellor_id' => $counsellor->id, 'currency' => 'GHS']);
+
+    $organization = Organization::factory()->create(['name' => 'Spar Organisation', 'is_provider' => true, 'verified_at' => now()->subMonth()]);
+    $owner = sparUser();
+    $organization->admins()->attach($owner->id, ['role' => OrganizationAdminRoleEnum::owner->value]);
+    OrganizationPayoutAccount::factory()->approved(now()->subDays(5))->create(['organization_id' => $organization->id, 'currency' => 'GHS']);
+    OrganizationPaymentInstrument::factory()->create(['organization_id' => $organization->id, 'currency' => 'GHS']);
+
+    $therapy = sparPaidTherapy($client, $counsellor);
+    sparEarningAndShare(sparPayment($therapy, $client, 18000, false), $counsellor, $organization, 12000, 6000, false);
+    sparInvoice($organization, 1, 4500, false);
+
+    sparPayment($therapy, $client, 7000, false, [
+        'reference' => ChargeOrganizationForModelAction::REFERENCE_PREFIX.Str::uuid(), 'organization_id' => $organization->id,
+        'status' => TransactionStatusEnum::pending->value, 'created_at' => now()->subHours(2),
+    ]);
+    Refund::factory()->create([
+        'transaction_id' => sparPayment($therapy, $client, 5000, false)->id, 'amount' => 5000,
+        'status' => RefundStatusEnum::pending->value, 'created_at' => now()->subDays(10),
+    ]);
+
+    return ['counsellor' => $counsellor, 'organization' => $organization, 'owner' => $owner, 'client' => $client];
+}
+
+// One simulated row of every money type, each with SPAR_POISON where it has an amount -- on the same counsellor and
+// organisation where an aggregate could pick it up. Payout destinations and cards are one per counsellor or
+// organisation, so the simulated ones belong to others.
+function sparPoison(array $world): void
+{
+    ['counsellor' => $counsellor, 'organization' => $organization, 'client' => $client] = $world;
+    $therapy = sparPaidTherapy($client, $counsellor, ['payments_simulated_at' => now()->subDay()]);
+
+    sparEarningAndShare(sparPayment($therapy, $client, SPAR_POISON, true), $counsellor, $organization, SPAR_POISON, SPAR_POISON, true);
+    CounsellorPayout::factory()->create([
+        'counsellor_id' => $counsellor->id, 'amount' => SPAR_POISON, 'status' => CounsellorPayoutStatusEnum::succeeded->value, 'is_simulated' => true,
+    ]);
+    OrganizationPayout::factory()->create([
+        'organization_id' => $organization->id, 'amount' => SPAR_POISON, 'status' => CounsellorPayoutStatusEnum::succeeded->value, 'is_simulated' => true,
+    ]);
+    // Another period: marking the poison real (below) mustn't collide with the real invoice's unique key.
+    sparInvoice($organization, 2, SPAR_POISON, true);
+
+    sparPayment($therapy, $client, SPAR_POISON, true, [
+        'reference' => ChargeOrganizationForModelAction::REFERENCE_PREFIX.'sim_'.Str::uuid(), 'organization_id' => $organization->id,
+        'status' => TransactionStatusEnum::pending->value, 'created_at' => now()->subHours(2),
+    ]);
+    Refund::factory()->create([
+        'transaction_id' => sparPayment($therapy, $client, SPAR_POISON, true)->id, 'amount' => SPAR_POISON,
+        'status' => RefundStatusEnum::pending->value, 'created_at' => now()->subDays(10), 'is_simulated' => true,
+    ]);
+    // The "started while simulated" marker on both payables (the therapy above carries it too). No M1 aggregate reads
+    // a group, but the next one that does is covered.
+    GroupTherapy::factory()->create(['payments_simulated_at' => now()->subDay()]);
+
+    CounsellorPayoutAccount::factory()->create(['counsellor_id' => Counsellor::factory()->create(['user_id' => sparUser()])->id, 'is_simulated' => true]);
+    OrganizationPayoutAccount::factory()->approved(now()->subDays(5))->create(['is_simulated' => true]);
+    OrganizationPaymentInstrument::factory()->create(['authorization_code' => 'sim_AUTH_'.Str::uuid(), 'is_simulated' => true]);
+}
+
+// The same poison rows, now marked real.
+function sparMarkPoisonReal(): void
+{
+    foreach (sparSimulatableModels() as $model) {
+        $model::query()->whereSimulated()->toBase()->update(['is_simulated' => false]);
+    }
+
+    foreach ([Therapy::class, GroupTherapy::class] as $payable) {
+        $payable::query()->whereNotNull('payments_simulated_at')->toBase()->update(['payments_simulated_at' => null]);
+    }
+}
+
+/** @return list<class-string> */
+function sparSimulatableModels(): array
+{
+    return collect(glob(app_path('Models/*.php')))
+        ->map(fn (string $path) => 'App\\Models\\'.basename($path, '.php'))
+        ->filter(fn (string $class) => in_array(Simulatable::class, class_uses_recursive($class), true))
+        ->values()
+        ->all();
+}
+
+/**
+ * Every real aggregate, by name: what it reads or does, as a comparable value.
+ *
+ * @return array<string, Closure(array): mixed>
+ */
+function sparAggregates(): array
+{
+    return [
+        // Tier 1: these move real money.
+        'counsellor pending balances' => fn (array $world) => GetCounsellorPendingBalancesAction::new()->execute($world['counsellor'], 'GHS'),
+        'counsellor payout amount' => fn (array $world) => TriggerCounsellorPayoutAction::new()->execute(
+            TriggerPayoutDTO::new()->fromArray(['user' => $world['counsellor']->user]),
+        )->only(['amount', 'currency']),
+        'organisation payable balances' => fn (array $world) => GetOrganizationPayableBalancesAction::new()->execute([$world['organization']->id])->all(),
+        'organisation payout amount' => fn (array $world) => TriggerOrganizationPayoutAction::new()->execute(
+            OrganizationDTO::new()->fromArray(['user' => $world['owner'], 'organization' => $world['organization']]),
+        )->only(['amount', 'currency']),
+        'retainer invoices settled' => function () {
+            SettleDueOrganizationInvoicesAction::new()->execute();
+
+            return Transaction::query()->where('for_type', OrganizationInvoice::class)->orderBy('for_id')->get(['for_id', 'amount'])->toArray();
+        },
+        // Tier 2: sweeps and alerts.
+        'stale organisation charges reconciled' => fn () => ReconcileStalePendingOrganizationChargesAction::new()->execute(),
+        'stuck refunds checked' => fn () => AlertStuckRefundsAction::new()->execute(),
+    ];
+}
+
+// Inside a transaction that is rolled back: an aggregate that acts leaves no trace for the next measurement.
+function sparMeasure(string $aggregate, array $world): mixed
+{
+    DB::beginTransaction();
+
+    try {
+        return sparAggregates()[$aggregate]($world);
+    } finally {
+        DB::rollBack();
+    }
+}
+
+test('a real aggregate never counts a simulated row', function (string $aggregate) {
+    $world = sparRealWorld();
+    $real = sparMeasure($aggregate, $world);
+
+    sparPoison($world);
+
+    expect(sparMeasure($aggregate, $world))->toEqual($real);
+
+    // The same rows, real: now the aggregate must see them -- the poison was in its reach.
+    sparMarkPoisonReal();
+
+    expect(sparMeasure($aggregate, $world))->not->toEqual($real);
+})->with(array_keys(sparAggregates()));
+
+test('the poison covers every money type', function () {
+    sparPoison(sparRealWorld());
+
+    foreach (sparSimulatableModels() as $model) {
+        expect($model::query()->whereSimulated()->exists())->toBeTrue("{$model} has no simulated poison row");
+    }
+
+    foreach ([Therapy::class, GroupTherapy::class] as $payable) {
+        expect($payable::query()->whereNotNull('payments_simulated_at')->exists())->toBeTrue("{$payable} has no simulated poison row");
+    }
+});
+
+// The settlement action itself, not only the sweep: a simulated invoice is never charged, and a simulated card never
+// pays a real one.
+test('a simulated invoice is never settled with Paystack', function () {
+    $world = sparRealWorld();
+    $invoice = sparInvoice($world['organization'], 3, 4500, true);
+
+    expect(SettleOrganizationInvoiceAction::new()->execute($invoice))->toBeNull()
+        ->and($invoice->fresh()->status)->toBe(OrganizationInvoiceStatusEnum::open->value);
+});
+
+test('a real invoice is never charged to a simulated card', function () {
+    $world = sparRealWorld();
+    Log::spy();
+    $world['organization']->paymentInstrument()->update(['is_simulated' => true]);
+    $invoice = OrganizationInvoice::query()->where('organization_id', $world['organization']->id)->sole();
+
+    expect(SettleOrganizationInvoiceAction::new()->execute($invoice))->toBeNull()
+        ->and($invoice->fresh()->status)->toBe(OrganizationInvoiceStatusEnum::open->value);
+    Bus::assertNothingDispatched();
+    Log::shouldHaveReceived('warning')->withArgs(fn (string $message) => str_contains($message, 'only payment instrument on file is a simulated one'));
+});

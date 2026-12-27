@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\OrganizationPayoutAccountStatusEnum;
+use App\Traits\Simulatable;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -16,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 // registration number (SCRUM-553).
 class OrganizationPayoutAccount extends Model
 {
-    use HasFactory;
+    use HasFactory, Simulatable;
 
     protected $guarded = ['id'];
 

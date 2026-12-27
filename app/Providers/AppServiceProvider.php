@@ -14,6 +14,7 @@ use App\Support\MissingTranslationKeys;
 use App\Support\PasswordRules;
 use App\Support\PwnedPasswordVerifier;
 use App\Support\ReviewGatedTranslator;
+use App\Support\SimulatedPayments;
 use App\Support\TrustedProxies;
 use Illuminate\Auth\Events\CurrentDeviceLogout;
 use Illuminate\Auth\Events\Login;
@@ -75,6 +76,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // SCRUM-561: simulated payments ("payments off") only where they're allowed -- first, so a misconfigured server
+        // fails before anything else, artisan commands included (a deploy's config:cache or migrate stops there). From
+        // config, so it holds once config is cached.
+        SimulatedPayments::assertAllowed(
+            (string) $this->app->environment(),
+            (bool) config('payments.simulated'),
+            config('services.paystack.secret_key'),
+            config('services.paystack.public_key'),
+        );
+
         // SCRUM-424 (ops review): a two-factor reset by the team only applies once its warning email went out.
         Event::listen(NotificationSent::class, fn (NotificationSent $event) => TwoFactorResetRequestedNotification::markSent($event));
 

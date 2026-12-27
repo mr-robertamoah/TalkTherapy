@@ -4,12 +4,13 @@ namespace App\Models;
 
 use App\Enums\CounsellorEarningStatusEnum;
 use App\Enums\RefundStatusEnum;
+use App\Traits\Simulatable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class CounsellorEarning extends Model
 {
-    use HasFactory;
+    use HasFactory, Simulatable;
 
     protected $fillable = [
         'transaction_id', 'counsellor_id', 'organization_invoice_line_id', 'counsellor_payout_id',

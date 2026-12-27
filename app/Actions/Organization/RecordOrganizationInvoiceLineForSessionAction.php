@@ -173,10 +173,15 @@ class RecordOrganizationInvoiceLineForSessionAction extends Action
         // createOrFirst(), not firstOrCreate() -- mirrors GrantPaymentAccessAction's own
         // documented convention for a race against this exact unique constraint (two sessions for
         // the same org/currency/period reaching `held` concurrently).
+        //
+        // SCRUM-561: is_simulated is part of the unique key too (a period may have a real invoice and a simulated one),
+        // so it is part of the lookup -- a real session's lines never land on a simulated invoice. Always real until the
+        // organisation billing milestone (M4) decides when a line is simulated.
         $invoice = OrganizationInvoice::createOrFirst([
             'organization_id' => $organization->id,
             'currency' => $currency,
             'period_start' => $periodStart,
+            'is_simulated' => false,
         ], [
             'period_end' => $periodEnd,
             'status' => OrganizationInvoiceStatusEnum::open->value,

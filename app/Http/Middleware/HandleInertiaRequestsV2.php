@@ -7,6 +7,7 @@ use App\Support\AdminNavigation;
 use App\Support\InertiaHistory;
 use App\Support\Locales;
 use App\Support\PasswordRules;
+use App\Support\SimulatedPayments;
 use App\Support\TwoFactorRequirement;
 use Closure;
 use Illuminate\Http\Request;
@@ -94,6 +95,8 @@ class HandleInertiaRequestsV2 extends Middleware
             'features' => ['safetyFlags' => (bool) config('safety.enabled'), 'twoFactor' => (bool) config('auth.two_factor.enabled')],
             // SCRUM-35: what the password forms say before anyone types, from the same policy the server checks.
             'passwordPolicy' => PasswordRules::hints(),
+            // SCRUM-561: payments are simulated on this server -- every page shows the "Testing: payments are off" banner.
+            'paymentsSimulated' => SimulatedPayments::isOn(),
             // SCRUM-371: a failed page visit's message (Controller::failureResponse), shown by the layout.
             // Pulled: shown on the first page that renders, then gone (FailureResponse puts it).
             'failureAlert' => fn () => $request->hasSession() ? $request->session()->pull('failureAlert') : null,

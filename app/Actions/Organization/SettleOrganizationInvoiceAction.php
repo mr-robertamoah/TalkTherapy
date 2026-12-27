@@ -45,6 +45,12 @@ class SettleOrganizationInvoiceAction extends Action
                 return null;
             }
 
+            // SCRUM-561: a simulated invoice is never charged (nothing to pay). It is settled without Paystack by the
+            // organisation billing milestone (M4); until then it stays as it is.
+            if ($locked->is_simulated) {
+                return null;
+            }
+
             // Security-engineer finding: without this, nothing stops a caller (today only the
             // periodic sweep, but a future admin manual-settle action -- TT-7.3b-j -- could call
             // this directly) from claiming a STILL-ACCRUING invoice mid-period. RecordOrganizationInvoiceLineForSessionAction's
@@ -76,6 +82,17 @@ class SettleOrganizationInvoiceAction extends Action
             }
 
             $instrument = $locked->organization->paymentInstrument;
+
+            // SCRUM-561: a simulated card (registered while payments were simulated) can never pay a real invoice --
+            // the same as having none, but logged as itself so the follow-up is to register a real card.
+            if ($instrument?->is_simulated) {
+                Log::warning('Cannot settle an organization invoice -- the only payment instrument on file is a simulated one (registered while payments were simulated).', [
+                    'organization_invoice_id' => $locked->id,
+                    'organization_id' => $locked->organization_id,
+                ]);
+
+                return null;
+            }
 
             if (! $instrument) {
                 Log::warning('Cannot settle an organization invoice -- this organization has no payment instrument on file.', [

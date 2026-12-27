@@ -204,7 +204,8 @@ test('an anonymous therapy\'s share exposes nothing that identifies the client, 
     $payouts = orevPage($this, $owner, $organization, ['kind' => 'payouts'])->assertOk();
     $payouts->assertInertia(fn ($page) => $page
         ->has('rows.data', 1)
-        ->where('rows.data.0', fn ($row) => array_keys($row->all()) === ['id', 'reference', 'amount', 'currency', 'status', 'failure', 'createdAt', 'updatedAt']));
+        // SCRUM-561: isSimulated -- whether the payout was simulated (a testing server); it says nothing about anyone.
+        ->where('rows.data.0', fn ($row) => array_keys($row->all()) === ['id', 'reference', 'amount', 'currency', 'isSimulated', 'status', 'failure', 'createdAt', 'updatedAt']));
 
     foreach ([$earnings, $payouts] as $response) {
         $props = orevPageProps($response);

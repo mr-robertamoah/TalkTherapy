@@ -23,6 +23,8 @@ class GetCounsellorPendingBalancesAction extends Action
             // Bugfix (2026-12-14): money whose payment is being refunded is held, not owed -- left out, so these totals
             // agree with the Available Balance (the held amount is shown on its own).
             ->whereNotBeingRefunded()
+            // SCRUM-561: real money only -- what a simulated payment "earned" is never owed or withdrawable.
+            ->whereReal()
             ->selectRaw('currency, SUM(net_amount) as amount, COUNT(*) as earnings')
             ->groupBy('currency')
             ->orderBy('currency')

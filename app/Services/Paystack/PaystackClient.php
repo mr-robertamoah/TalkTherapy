@@ -2,7 +2,9 @@
 
 namespace App\Services\Paystack;
 
+use App\Exceptions\PaymentsSimulatedException;
 use App\Services\Service;
+use App\Support\SimulatedPayments;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Http;
 
@@ -11,10 +13,24 @@ use Illuminate\Support\Facades\Http;
 // Deliberately dumb: throws Laravel's own RequestException on a non-2xx response and lets the
 // calling Action translate that into a TransactionException, rather than coupling this class to
 // an App\Exceptions\* type.
+//
+// SCRUM-561: fails closed while payments are simulated -- request() refuses every call while the switch is on
+// (PaymentsSimulatedException), and the money methods refuse a simulated record's identifier
+// (SimulatedPayments::MARKER) even once it is off. A call site picks its client by the record it acts on:
+// for($record->is_simulated), never by the switch alone, so a simulated record never reaches Paystack after the
+// switch goes off.
 class PaystackClient extends Service
 {
+    // The real client, or the one that makes no HTTP calls at all (SimulatedPaystackClient).
+    public static function for(bool $simulated): self
+    {
+        return $simulated ? new SimulatedPaystackClient : new self;
+    }
+
     public function initializeTransaction(array $data): array
     {
+        $this->refuseSimulated($data['reference'] ?? null);
+
         return $this->request()
             ->post('/transaction/initialize', $data)
             ->throw()
@@ -23,6 +39,8 @@ class PaystackClient extends Service
 
     public function verifyTransaction(string $reference): array
     {
+        $this->refuseSimulated($reference);
+
         return $this->request()
             ->get('/transaction/verify/'.rawurlencode($reference))
             ->throw()
@@ -56,6 +74,8 @@ class PaystackClient extends Service
     // fingerprint backfill (BackfillPayoutRecipientFingerprints), never stored or logged.
     public function fetchTransferRecipient(string $recipientCode): array
     {
+        $this->refuseSimulated($recipientCode);
+
         return $this->request()
             ->get('/transferrecipient/'.rawurlencode($recipientCode))
             ->throw()
@@ -67,6 +87,8 @@ class PaystackClient extends Service
     // isolation-from-dispatcher precedent for the identical class of external, money-moving call.
     public function initiateTransfer(array $data): array
     {
+        $this->refuseSimulated($data['reference'] ?? null, $data['recipient'] ?? null);
+
         return $this->request()
             ->post('/transfer', $data)
             ->throw()
@@ -80,6 +102,8 @@ class PaystackClient extends Service
     // initiateTransfer()'s own.
     public function verifyTransfer(string $reference): array
     {
+        $this->refuseSimulated($reference);
+
         return $this->request()
             ->get('/transfer/verify/'.rawurlencode($reference))
             ->throw()
@@ -94,6 +118,8 @@ class PaystackClient extends Service
     // ticket's spike.
     public function chargeAuthorization(array $data): array
     {
+        $this->refuseSimulated($data['reference'] ?? null, $data['authorization_code'] ?? null);
+
         return $this->request()
             ->post('/transaction/charge_authorization', $data)
             ->throw()
@@ -110,6 +136,8 @@ class PaystackClient extends Service
     // ProcessCounsellorPayoutJob/TT-7.6c) omitting `amount` refunds the transaction in full.
     public function refundTransaction(array $data): array
     {
+        $this->refuseSimulated($data['transaction'] ?? null);
+
         return $this->request()
             ->post('/refund', $data)
             ->throw()
@@ -122,14 +150,32 @@ class PaystackClient extends Service
     // Response data carries status, amount, currency and transaction_reference.
     public function fetchRefund(int|string $id): array
     {
+        $this->refuseSimulated($id);
+
         return $this->request()
             ->get('/refund/'.rawurlencode((string) $id))
             ->throw()
             ->json();
     }
 
-    private function request(): PendingRequest
+    // SCRUM-561: a simulated record's reference, authorization code, recipient code or refund id never goes to Paystack.
+    protected function refuseSimulated(int|string|null ...$identifiers): void
     {
+        foreach ($identifiers as $identifier) {
+            if (SimulatedPayments::isSimulatedIdentifier($identifier)) {
+                throw PaymentsSimulatedException::simulatedRecord();
+            }
+        }
+    }
+
+    // Every Paystack call goes through here. SCRUM-561: none while payments are simulated -- a path not yet converted to
+    // for() errors instead of charging, paying or refunding anyone.
+    protected function request(): PendingRequest
+    {
+        if (SimulatedPayments::isOn()) {
+            throw PaymentsSimulatedException::switchedOn();
+        }
+
         // SCRUM-272: short timeouts, so an unreachable Paystack fails within seconds with the
         // caller's "try again" message instead of hanging until the gateway gives up (a 502). A
         // timeout throws ConnectionException -- callers catch HttpClientException, its parent.

@@ -24,6 +24,8 @@ class AdminFailedRefundResource extends JsonResource
             'reference' => $this->reference,
             'amount' => $this->amount,
             'currency' => $this->currency,
+            // SCRUM-561: made while payments were simulated -- labelled wherever it is shown (SimulatedBadge).
+            'isSimulated' => (bool) $this->is_simulated,
             'from' => NarrowUserProjection::of($this->requestedBy),
             'failureReason' => $failure?->message,
             'failedAt' => ($failure?->created_at ?? $this->updated_at)?->toIso8601String(),

@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use App\Traits\Simulatable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class OrganizationPaymentInstrument extends Model
 {
-    use HasFactory;
+    use HasFactory, Simulatable;
 
     protected $fillable = [
         'organization_id', 'authorization_code', 'masked_card_number', 'card_type',

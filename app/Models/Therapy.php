@@ -32,6 +32,8 @@ class Therapy extends Model
     protected $casts = [
         'payment_data' => 'array',
         'client_was_minor_at_creation' => 'boolean',
+        // SCRUM-561: started while payments were simulated -- its payments stay simulated (free) for good.
+        'payments_simulated_at' => 'datetime',
         'is_help_chat' => 'boolean',
         'open_to_offers' => 'boolean',
         'offers_show_story' => 'boolean',

@@ -660,6 +660,44 @@ Check every item before going live.
     alerts.
   - Rolling back is code-only. The column and the enum value can stay (older code ignores them); rolling back `000004`
     loses which refunds were already alerted, so they would be alerted again.
+- [ ] **Simulated payments are off (SCRUM-561, TT-7.12):**
+  - **`PAYMENTS_SIMULATED` is unset or `false` on the live site.** It is the "payments off" switch for a testing server:
+    paid features become free, and every money record made while it is on is marked simulated and never sent to
+    Paystack. Default `false`.
+  - **Don't turn it on anywhere -- the testing server included -- until SCRUM-561's M2-M6 are merged.** Until a money
+    flow is converted, the switch makes it fail closed: checkout, card registration, retainer settlement, payouts and
+    refunds all refuse with "Payments are switched off on this server for testing" (and payout jobs retry and fail).
+  - It is only allowed when `APP_ENV` is exactly `local`, `testing` or `staging` **and** neither Paystack key is live
+    (`PAYSTACK_SECRET_KEY` not `sk_live_...`, `PAYSTACK_PUBLIC_KEY` not `pk_live_...`). Anywhere else -- `production`,
+    `prod`, a typo -- **the app refuses to boot** with it on (`PAYMENTS_SIMULATED is on, but ...`). Every artisan
+    command and every request fails, so what that does depends on when it is set:
+    - **On a deploy (EC2, `scripts/deploy.sh`)**: the first artisan call fails -- `artisan down` (around line 65), before
+      the code changes, so the site stays up on the old code and the deploy job fails. (The script runs
+      `config:clear`, not `config:cache`, later on.) `composer install` fails too: its `package:discover` boots the app.
+    - **Edited into `.env` on a running server (code already live, config not cached)**: an **immediate full outage** --
+      every web request and every scheduler run fails at once, and the queue workers and Reverb fail the moment they
+      restart and can't start again.
+    - **Production image (`docker/prod`)**: every container caches its config from its own env at start
+      (`artisan optimize` in `docker/prod/run`), so a container with the switch on outside the allow-list doesn't start.
+  - **Recovery:** set `PAYMENTS_SIMULATED=false` (or, on a testing server, fix `APP_ENV` or the keys), then:
+    - production image: just restart/recreate the containers with the fixed env -- each rebuilds its config cache;
+    - EC2/host installs **only if the config was cached by hand** (`php artisan config:cache`): delete
+      `bootstrap/cache/config.php` first -- `php artisan config:clear` boots the app too, so it fails the same way.
+      Without a cached config, fixing `.env` is enough.
+  - **After changing `PAYMENTS_SIMULATED` on purpose (testing server):** `php artisan config:cache` if the config is
+    cached; `php artisan queue:restart`; and recreate the queue and Reverb containers (`docker compose up -d
+    --force-recreate queue reverb`, or the image's worker/scheduler/reverb roles), so every long-running process reads
+    the new value. A record's simulated flag is fixed when it is made, so flip it in a quiet window.
+  - Three migrations, all online-safe on MySQL 8 and safe to re-run after a partial failure (each step is skipped when
+    already done): `2027_01_01_000006` adds an `is_simulated` boolean (default `false`, an INSTANT add, no index) to
+    `transactions`, `counsellor_earnings`, `organization_earnings`, `counsellor_payouts`, `organization_payouts`,
+    `organization_invoices`, `refunds`, `counsellor_payout_accounts`, `organization_payout_accounts` and
+    `organization_payment_instruments`; `2027_01_01_000007` adds a nullable `payments_simulated_at` to `therapies` and
+    `group_therapies`; `2027_01_01_000008` adds `is_simulated` to `organization_invoices`' unique key (organisation,
+    currency, period) -- the new unique index is built, then the old one dropped. With the switch off nothing writes
+    either column, so every existing row stays real and nothing behaves differently.
+  - Rolling back is code-only; the columns can stay. Rolling back `000008` fails if a period has both a real and a
+    simulated invoice (only possible on a server that had the switch on) -- delete the simulated ones first.
 
 ## Existing uploads (SCRUM-506)
 

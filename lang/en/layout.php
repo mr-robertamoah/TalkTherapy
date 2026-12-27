@@ -85,6 +85,12 @@ return [
         'send_link' => 'Send the link',
         'not_now' => 'Not now',
     ],
+    // SCRUM-561: on every page while payments are simulated on this server (a testing server). Not dismissible.
+    'payments_simulated' => [
+        'label' => 'Testing: payments are off',
+        'title' => 'Testing: payments are off.',
+        'body' => "Nothing is charged and no money is paid out. Prices, receipts, invoices, earnings and payouts are only simulated. Don't enter real card or bank details.",
+    ],
     'footer' => [
         'tagline' => 'Connecting individuals with verified mental health professionals for secure, accessible therapy sessions. Your journey to mental wellness starts here.',
         'quick_links' => 'Quick links',

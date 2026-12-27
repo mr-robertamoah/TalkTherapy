@@ -38,6 +38,8 @@ class AlertStuckRefundsAction extends Action
 
         Refund::query()
             ->whereIn('status', self::IN_PROGRESS)
+            // SCRUM-561: a simulated refund has nothing to ask Paystack about, and never alerts anyone.
+            ->whereReal()
             ->where('created_at', '<=', now()->subDays((int) config('payments.stuck_refund_alert_after_days')))
             ->with('transaction')
             ->lazyById()

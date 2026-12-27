@@ -119,6 +119,8 @@ class TriggerOrganizationPayoutAction extends Action
             ->where('status', OrganizationEarningStatusEnum::pending->value)
             ->whereNotBeingRefunded()
             ->whereCounsellorEarningNotReversed()
+            // SCRUM-561: a real payout never claims a simulated share.
+            ->whereReal()
             ->orderBy('id')
             ->get(['id', 'transaction_id', 'counsellor_earning_id']);
 
@@ -156,6 +158,7 @@ class TriggerOrganizationPayoutAction extends Action
             ->lockForUpdate()
             ->get()
             ->filter(fn (OrganizationEarning $earning) => $earning->status === OrganizationEarningStatusEnum::pending->value
+                && ! $earning->is_simulated
                 && $earning->currency === $currency
                 && (int) $earning->organization_id === (int) $organization->id
                 && ! in_array((int) $earning->transaction_id, $refundedTransactionIds, true)

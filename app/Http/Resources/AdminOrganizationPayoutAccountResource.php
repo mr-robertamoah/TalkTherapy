@@ -67,6 +67,8 @@ class AdminOrganizationPayoutAccountResource extends JsonResource
             'accountName' => $this->account_name,
             'maskedAccountNumber' => $this->masked_account_number,
             'currency' => $this->currency,
+            // SCRUM-561: made while payments were simulated -- labelled wherever it is shown (SimulatedBadge).
+            'isSimulated' => (bool) $this->is_simulated,
             'maskedTaxIdentificationNumber' => $this->tax_identification_number ? '**** '.Str::substr($this->tax_identification_number, -4) : null,
             'isChange' => $this->revision > 1,
             'submittedBy' => $this->createdBy?->name,

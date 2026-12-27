@@ -22,6 +22,8 @@ class CounsellorPayoutAccountResource extends JsonResource
             // the raw account number is never stored, so there is nothing further to redact here.
             'maskedAccountNumber' => $this->masked_account_number,
             'currency' => $this->currency,
+            // SCRUM-561: made while payments were simulated -- labelled wherever it is shown (SimulatedBadge).
+            'isSimulated' => (bool) $this->is_simulated,
         ];
     }
 }

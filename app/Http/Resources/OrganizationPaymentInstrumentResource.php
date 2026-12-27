@@ -23,6 +23,8 @@ class OrganizationPaymentInstrumentResource extends JsonResource
             'expMonth' => $this->exp_month,
             'expYear' => $this->exp_year,
             'currency' => $this->currency,
+            // SCRUM-561: made while payments were simulated -- labelled wherever it is shown (SimulatedBadge).
+            'isSimulated' => (bool) $this->is_simulated,
             // Minor units, same convention as transactions.amount. Write-only until something
             // actually credits it against a real invoice (SettingsEnum's own comment on this
             // field says TT-7.3b-e's invoicing was meant to; a grep confirms that never happened

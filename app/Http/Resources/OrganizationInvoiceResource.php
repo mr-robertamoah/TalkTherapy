@@ -25,6 +25,8 @@ class OrganizationInvoiceResource extends JsonResource
         return [
             'id' => $this->id,
             'currency' => $this->currency,
+            // SCRUM-561: made while payments were simulated -- labelled wherever it is shown (SimulatedBadge).
+            'isSimulated' => (bool) $this->is_simulated,
             'periodStart' => $this->period_start,
             'periodEnd' => $this->period_end,
             'status' => $this->status,

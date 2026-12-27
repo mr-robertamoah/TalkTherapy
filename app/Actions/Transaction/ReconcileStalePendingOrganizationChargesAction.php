@@ -33,6 +33,8 @@ class ReconcileStalePendingOrganizationChargesAction extends Action
             // Only real org charges (ChargeOrganizationForModelAction's references) -- not a member's
             // own card checkout for a group session, which also carries organization_id.
             ->where('reference', 'like', ChargeOrganizationForModelAction::REFERENCE_PREFIX.'%')
+            // SCRUM-561: a simulated charge has nothing to ask Paystack about.
+            ->whereReal()
             ->where('created_at', '<=', now()->subMinutes(config('organization.stale_charge_reconcile_after_minutes')))
             ->lazyById()
             ->each(function (Transaction $transaction) use (&$counts, $alertBefore) {

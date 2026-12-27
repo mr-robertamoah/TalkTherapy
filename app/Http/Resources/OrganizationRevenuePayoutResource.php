@@ -32,6 +32,8 @@ class OrganizationRevenuePayoutResource extends JsonResource
             'reference' => $this->reference,
             'amount' => $this->amount,
             'currency' => $this->currency,
+            // SCRUM-561: made while payments were simulated -- labelled wherever it is shown (SimulatedBadge).
+            'isSimulated' => (bool) $this->is_simulated,
             'status' => $this->status,
             'failure' => $this->status === CounsellorPayoutStatusEnum::failed->value ? self::failure($this->failure_reason) : null,
             'createdAt' => $this->created_at,
