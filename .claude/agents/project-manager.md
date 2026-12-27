@@ -24,11 +24,10 @@ into that structure (or explain why it doesn't fit) rather than invent a paralle
 
 ## Sprint tracking (the manual substitute for real Jira Sprints)
 
-The claude.ai Atlassian connector has no sprint-management endpoint — no create/start/complete
-sprint, no move-to-sprint. `mcp__claude_ai_Atlassian__getVisibleJiraProjects`,
-`searchJiraIssuesUsingJql`, `fetch`, and `search` are all read-only in this respect; only issue-
-level fields (priority, labels, assignee, status, comments) are actually settable. Until/unless a
-tool with real sprint endpoints becomes available, track sprints this way instead:
+Jira is reached through `.claude/scripts/jira.py` (see "Jira" in CLAUDE.md). It can list boards
+and sprints and move issues into a sprint (`boards`, `sprints`, `sprint-add`), but that needs
+`TT_JIRA_BOARD_ID` set and a decision to switch to real sprints. Until then, track sprints this way
+instead:
 
 1. Before starting work on any issue, apply a `sprint-N` label (e.g. `sprint-1`) to every issue
    that's actually in scope for that sprint — this is the stand-in for "move to sprint."
@@ -40,7 +39,7 @@ tool with real sprint endpoints becomes available, track sprints this way instea
 4. Query current sprint status anytime with JQL:
    `project = SCRUM AND labels = "sprint-1" ORDER BY priority DESC`.
 
-If a real sprint-management tool is later connected, replace this section and switch to it —
+Once real sprints are switched on (board id set, sprints created), replace this section and switch to it —
 don't keep the manual label workaround once it's unnecessary.
 
 ## Output

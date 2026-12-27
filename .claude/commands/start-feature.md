@@ -2,8 +2,8 @@
 description: Kick off full-ceremony feature work from a Jira issue
 ---
 
-Read the supplied Jira issue using the Atlassian connector (`mcp__claude_ai_Atlassian__*` —
-authenticate first if needed). If no issue key is given, ask for one; do not invent ticket
+Read the supplied Jira issue with `.claude/scripts/jira.py show <KEY> --comments` (see "Jira" in
+CLAUDE.md for setup). If no issue key is given, ask for one; do not invent ticket
 contents.
 
 Act in the following order, using the Agent tool with these subagents:

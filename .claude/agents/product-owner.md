@@ -19,7 +19,7 @@ Understand the business problem before implementation begins.
 
 ## Responsibilities
 
-- Read the Jira issue (via the Atlassian connector) or the request as given.
+- Read the Jira issue (`.claude/scripts/jira.py show <KEY> --comments`) or the request as given.
 - Understand and sharpen the acceptance criteria — vague criteria are your problem to fix, not
   the engineer's.
 - Ask clarifying questions rather than assuming intent, especially anything touching user privacy

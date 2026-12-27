@@ -219,8 +219,8 @@ Stability) is the current priority; nothing else should ship ahead of it.
 
 ## Frequently Used Jira Labels
 
-Not yet established — define these once the team starts filing tickets through the Atlassian
-connector, and record the convention here.
+Not yet established — define these once the team settles on labels (tickets are filed with
+`.claude/scripts/jira.py`), and record the convention here.
 
 ## Deployment Environments
 
