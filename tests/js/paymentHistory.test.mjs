@@ -49,6 +49,13 @@ describe('paymentRowView', () => {
         assert.equal(paymentRowView({ ...paid, receiptAvailable: true, paidByOrganization: true }).receipt, false)
     })
 
+    it('marks a simulated payment, and only that (SCRUM-564)', () => {
+        assert.equal(paymentRowView({ ...paid, isSimulated: true }).simulated, true)
+        assert.equal(paymentRowView({ ...paid, isSimulated: true }, 'ward').simulated, true)
+        assert.equal(paymentRowView(paid).simulated, false)
+        assert.equal(paymentRowView({ ...paid, isSimulated: false }).simulated, false)
+    })
+
     it('copes with a row missing what it was for, a refund, or a known status', () => {
         const view = paymentRowView({ id: 2, status: 'WHATEVER', amount: null, currency: null })
 

@@ -7,9 +7,12 @@ use App\Actions\User\GetCounsellorCreationStepOfUserAction;
 use App\Http\Resources\PostResource;
 use App\Http\Resources\RecognisedCounsellorResource;
 use App\Http\Resources\TherapyMiniResource;
+use App\Models\GroupTherapy;
 use App\Models\Post;
+use App\Models\Therapy;
 use App\Services\GroupTherapyService;
 use App\Services\TherapyService;
+use App\Support\SimulatedPayments;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -42,6 +45,8 @@ class HomeController extends Controller
             // this only keeps the flashed value from being silently dropped before then.
             'paymentRequiredGroupTherapyId' => session('paymentRequiredGroupTherapyId'),
             'paymentRequiredMessage' => $paymentRequired ? $message : null,
+            // SCRUM-564 (SCRUM-561): the banner's button reads "Continue" when that payment would be simulated.
+            'paymentRequiredSimulated' => $paymentRequired && $this->paymentRequiredIsSimulated(),
         ]);
 
         if ($message && ! $paymentRequired) {
@@ -49,5 +54,18 @@ class HomeController extends Controller
         }
 
         return $page;
+    }
+
+    // The payable the payment-required redirect flashed (TherapyController / GroupTherapyController), as the checkout
+    // would decide (SimulatedPayments::appliesTo()).
+    private function paymentRequiredIsSimulated(): bool
+    {
+        $payable = match (true) {
+            session()->has('paymentRequiredTherapyId') => Therapy::find(session('paymentRequiredTherapyId')),
+            session()->has('paymentRequiredGroupTherapyId') => GroupTherapy::find(session('paymentRequiredGroupTherapyId')),
+            default => null,
+        };
+
+        return $payable ? SimulatedPayments::appliesTo($payable) : false;
     }
 }

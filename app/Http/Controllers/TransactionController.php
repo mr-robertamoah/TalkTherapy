@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\DTOs\TransactionDTO;
+use App\Enums\TransactionStatusEnum;
 use App\Exceptions\TransactionException;
 use App\Http\Requests\RequestRefundRequest;
 use App\Models\GroupTherapy;
@@ -12,6 +13,7 @@ use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Services\TransactionService;
 use App\Support\FailureResponse;
+use App\Support\SimulatedPayments;
 use App\Support\TherapyLink;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
@@ -72,6 +74,18 @@ class TransactionController extends Controller
                     'reference' => $reference,
                 ])
             );
+
+            // SCRUM-564 (SCRUM-561): a real payment made just before payments were switched to simulated can't be
+            // checked with Paystack now (VerifyPaystackTransactionAction leaves it PENDING for the webhook). Say it will
+            // be confirmed -- not the usual "not confirmed yet, feel free to try again", which would invite paying twice.
+            if (
+                $transaction->status === TransactionStatusEnum::pending->value
+                && ! $transaction->is_simulated
+                && SimulatedPayments::isOn()
+            ) {
+                return Redirect::to($this->redirectUrlFor($transaction))
+                    ->with('successAlert', __('payments.callback.confirm_shortly'));
+            }
 
             return Redirect::to($this->redirectUrlFor($transaction))
                 ->with(['transactionStatus' => $transaction->status]);

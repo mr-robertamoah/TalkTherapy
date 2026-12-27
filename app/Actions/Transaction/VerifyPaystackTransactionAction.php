@@ -5,9 +5,11 @@ namespace App\Actions\Transaction;
 use App\Actions\Action;
 use App\DTOs\TransactionDTO;
 use App\Enums\TransactionStatusSourceEnum;
+use App\Exceptions\PaymentsSimulatedException;
 use App\Exceptions\TransactionException;
 use App\Models\Transaction;
 use Illuminate\Http\Client\HttpClientException;
+use Illuminate\Support\Facades\Log;
 
 class VerifyPaystackTransactionAction extends Action
 {
@@ -32,6 +34,18 @@ class VerifyPaystackTransactionAction extends Action
             return ResolveTransactionWithPaystackAction::new()->execute($transaction, TransactionStatusSourceEnum::verify->value);
         } catch (HttpClientException $exception) { // SCRUM-272: an error response or no response at all
             throw new TransactionException('Unable to verify the payment right now. Please try again shortly.', 502, $exception);
+        } catch (PaymentsSimulatedException $exception) {
+            // SCRUM-564 (SCRUM-561): a real checkout still in flight when payments were switched to simulated -- the
+            // payer may well have paid, but Paystack can't be asked now. Left PENDING for Paystack's webhook to complete
+            // (it needs no outbound call); the callback tells them it will be confirmed shortly
+            // (TransactionController::callback()). A simulated transaction never gets here: it has its own client.
+            if ($transaction->is_simulated) {
+                throw $exception;
+            }
+
+            Log::info('A real checkout returned while payments are simulated -- left pending for the webhook.', ['transaction_id' => $transaction->id]);
+
+            return $transaction;
         }
     }
 }

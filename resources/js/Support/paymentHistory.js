@@ -48,6 +48,8 @@ export function paymentRowView(row, mode = 'own') {
         status: paymentStatus(row?.status),
         tone: statusTone(row?.status),
         reference: row?.reference || null,
+        // SCRUM-564 (SCRUM-561): made while payments were simulated -- labelled (SimulatedBadge); no money moved.
+        simulated: !!row?.isSimulated,
         createdAt: row?.createdAt ?? null,
         // SCRUM-531: a PDF receipt only for the payer's own page -- a guardian can't download a ward's.
         receipt: mode === 'own' && !paidByOrganization && !!row?.receiptAvailable,

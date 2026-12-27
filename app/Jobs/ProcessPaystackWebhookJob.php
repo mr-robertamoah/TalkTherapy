@@ -16,11 +16,13 @@ use App\Enums\TransactionStatusEnum;
 use App\Enums\TransactionStatusSourceEnum;
 use App\Models\CounsellorPayout;
 use App\Models\OrganizationPayout;
+use App\Models\Transaction;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 // Signature verification happens synchronously in the controller before this is ever dispatched
@@ -76,7 +78,7 @@ class ProcessPaystackWebhookJob implements ShouldQueue
             return;
         }
 
-        $transaction = FindTransactionByReferenceAction::new()->execute($reference);
+        $transaction = $this->findRealTransaction($reference);
 
         if (! $transaction) {
             return;
@@ -185,7 +187,7 @@ class ProcessPaystackWebhookJob implements ShouldQueue
             ?? $this->payload['data']['transaction_reference']
             ?? null;
 
-        $transaction = FindTransactionByReferenceAction::new()->execute($originalReference);
+        $transaction = $this->findRealTransaction($originalReference);
 
         if (! $transaction) {
             return;
@@ -206,5 +208,23 @@ class ProcessPaystackWebhookJob implements ShouldQueue
             RefundStatusSourceEnum::webhook->value,
             $this->payload['data']['status'] ?? null
         );
+    }
+
+    // SCRUM-564 (SCRUM-561): a Paystack event never changes a simulated transaction, or its refunds -- Paystack never
+    // saw it, so an event naming it is forged or a mistake. Ignored like an unknown reference, and logged by id.
+    private function findRealTransaction(?string $reference): ?Transaction
+    {
+        $transaction = FindTransactionByReferenceAction::new()->execute($reference);
+
+        if ($transaction?->is_simulated) {
+            Log::warning('A Paystack webhook named a simulated transaction -- ignored.', [
+                'transaction_id' => $transaction->id,
+                'event' => (string) ($this->payload['event'] ?? ''),
+            ]);
+
+            return null;
+        }
+
+        return $transaction;
     }
 }

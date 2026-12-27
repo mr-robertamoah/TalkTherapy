@@ -2,11 +2,12 @@
      escaped ({{ }} only, never {!! !!}). No images, links, scripts or remote fonts -- dompdf may fetch nothing. It never
      shows a therapy's or session's own name: "Paid for" is a PaymentSubjectLabel, which for an anonymous therapy names
      no one. The only person named is the holder. A receipt, not a tax invoice -- it says so twice. --}}
+@php($simulated = (bool) ($simulated ?? false))
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
 <head>
     <meta charset="utf-8">
-    <title>{{ __('payments.receipt.pdf.title') }}</title>
+    <title>{{ $simulated ? __('payments.receipt.pdf.simulated_title') : __('payments.receipt.pdf.title') }}</title>
     <style>
         @page { margin: 2cm 2cm 2.2cm; }
         body { font-family: "DejaVu Sans", sans-serif; font-size: 11pt; color: #1f2937; line-height: 1.5; }
@@ -19,13 +20,18 @@
         .amount { font-size: 13pt; font-weight: bold; }
         .ref { font-family: "DejaVu Sans Mono", monospace; font-size: 9.5pt; }
         h2 { font-size: 12pt; margin: 18pt 0 4pt; }
+        .simulated { color: #4c1d95; font-weight: bold; font-size: 10pt; margin: 0 0 12pt; padding: 6pt 8pt; border: 1px dashed #8b5cf6; background: #f5f3ff; }
         .footer { position: fixed; bottom: -1.4cm; left: 0; right: 0; font-size: 8.5pt; color: #6b7280; text-align: center; }
     </style>
 </head>
 <body>
-    <div class="footer">{{ __('payments.receipt.pdf.footer', ['date' => $issuedOn]) }}</div>
+    <div class="footer">{{ $simulated ? __('payments.receipt.pdf.simulated_footer', ['date' => $issuedOn]) : __('payments.receipt.pdf.footer', ['date' => $issuedOn]) }}</div>
 
-    <h1>{{ __('payments.receipt.pdf.title') }}</h1>
+    <h1>{{ $simulated ? __('payments.receipt.pdf.simulated_title') : __('payments.receipt.pdf.title') }}</h1>
+    @if ($simulated)
+        {{-- SCRUM-564 (SCRUM-561): a payment made while payments were off for testing -- no money was taken. --}}
+        <p class="simulated">{{ __('payments.receipt.pdf.simulated_notice') }}</p>
+    @endif
     <p class="notice">{{ __('payments.receipt.pdf.not_invoice') }}</p>
 
     {{-- The issue date is in the footer, on every page. --}}

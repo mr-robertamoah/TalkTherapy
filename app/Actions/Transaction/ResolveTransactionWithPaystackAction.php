@@ -18,12 +18,15 @@ use Illuminate\Http\Client\RequestException;
 // having no record of the reference means the charge never reached it -- no money moved -- so it is a
 // failure too. Only ask in this mode once the charge is old enough that "not found" can't just mean
 // "not registered yet" (the reconcile grace period).
+//
+// SCRUM-564: the client is chosen by the transaction itself -- a simulated one is verified by the
+// simulated client (always success, its own amount), never by Paystack, even after the switch goes off.
 class ResolveTransactionWithPaystackAction extends Action
 {
     public function execute(Transaction $transaction, string $source, bool $serverCharge = false): Transaction
     {
         try {
-            $response = PaystackClient::new()->verifyTransaction($transaction->reference);
+            $response = PaystackClient::for($transaction->is_simulated)->verifyTransaction($transaction->reference);
         } catch (RequestException $exception) {
             if (! $serverCharge || ! $this->referenceUnknown($exception)) {
                 throw $exception;

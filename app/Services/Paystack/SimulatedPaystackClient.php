@@ -2,6 +2,8 @@
 
 namespace App\Services\Paystack;
 
+use App\Models\Transaction;
+use App\Support\SimulatedPayments;
 use Illuminate\Http\Client\PendingRequest;
 use LogicException;
 
@@ -16,14 +18,65 @@ use LogicException;
 // can never fall through to a real HTTP call.
 class SimulatedPaystackClient extends PaystackClient
 {
+    // What the gateway "said" about a simulated charge (recorded on its status history).
+    public const GATEWAY_RESPONSE = 'Simulated: nothing was charged.';
+
+    // SCRUM-564 / SCRUM-566 (M2, M4): a checkout that never leaves the app -- the "checkout page" is the caller's own
+    // callback URL, with a new simulated reference (the caller's own, if it brought one). The callback then verifies it
+    // with verifyTransaction() below. Used by a client's checkout (M2) and the organisation card registration (M4).
     public function initializeTransaction(array $data): array
     {
-        throw self::notConvertedYet(__FUNCTION__);
+        $reference = $data['reference'] ?? SimulatedPayments::identifier();
+        self::ensureSimulated($reference, __FUNCTION__);
+
+        // The caller's own callback (a client checkout and an organisation's card registration both pass one), else ours.
+        $callbackUrl = (string) ($data['callback_url'] ?? route('transactions.callback'));
+
+        return [
+            'status' => true,
+            'message' => 'Authorization URL created',
+            'data' => [
+                'authorization_url' => $callbackUrl.(str_contains($callbackUrl, '?') ? '&' : '?').http_build_query(['trxref' => $reference, 'reference' => $reference]),
+                'access_code' => SimulatedPayments::identifier(),
+                'reference' => $reference,
+            ],
+        ];
     }
 
+    // SCRUM-564 / SCRUM-566 (M2, M4): a simulated transaction always succeeds, for exactly what it was for (its own
+    // amount and currency, so the amount check passes). Only a simulated transaction is ever answered: a real one sent
+    // here by mistake errors instead of being marked paid for free.
     public function verifyTransaction(string $reference): array
     {
-        throw self::notConvertedYet(__FUNCTION__);
+        // A reference without the marker is never a simulated transaction's -- refused before any lookup.
+        self::ensureSimulated($reference, __FUNCTION__);
+
+        $transaction = Transaction::query()->whereSimulated()->whereReference($reference)->first()
+            ?? throw new LogicException('Simulated payments: there is no simulated transaction with this reference.');
+
+        return [
+            'status' => true,
+            'message' => 'Verification successful',
+            'data' => self::successfulCharge($transaction->reference, $transaction->amount, $transaction->currency) + [
+                // A reusable card, as Paystack returns for a card checkout -- what an organisation's card registration
+                // saves (CaptureOrganizationPaymentInstrumentAction). Its code carries the marker, so the real client
+                // refuses to charge it.
+                'authorization' => [
+                    'authorization_code' => SimulatedPayments::identifier('AUTH_'),
+                    'bin' => '000000',
+                    'last4' => '0000',
+                    'exp_month' => '12',
+                    'exp_year' => (string) (now()->year + 5),
+                    'channel' => 'card',
+                    'card_type' => 'Simulated',
+                    'bank' => 'Simulated',
+                    'country_code' => 'GH',
+                    'brand' => 'Simulated',
+                    'reusable' => true,
+                    'signature' => SimulatedPayments::identifier('SIG_'),
+                ],
+            ],
+        ];
     }
 
     public function resolveAccountNumber(string $accountNumber, string $bankCode): array
@@ -69,6 +122,27 @@ class SimulatedPaystackClient extends PaystackClient
     protected function request(): PendingRequest
     {
         throw new LogicException('The simulated Paystack client never makes an HTTP call.');
+    }
+
+    // The `data` of a successful Paystack charge or verify.
+    private static function successfulCharge(string $reference, int $amount, string $currency): array
+    {
+        return [
+            'status' => 'success',
+            'reference' => $reference,
+            'amount' => $amount,
+            'currency' => $currency,
+            'gateway_response' => self::GATEWAY_RESPONSE,
+            'channel' => 'card',
+            'paid_at' => now()->toIso8601String(),
+        ];
+    }
+
+    private static function ensureSimulated(mixed $reference, string $method): void
+    {
+        if (! SimulatedPayments::isSimulatedIdentifier($reference)) {
+            throw new LogicException("Simulated payments: {$method}() was given a reference that isn't a simulated one, so nothing was recorded.");
+        }
     }
 
     private static function notConvertedYet(string $method): LogicException

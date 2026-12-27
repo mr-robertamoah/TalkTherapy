@@ -15,6 +15,7 @@ use App\Enums\TherapyPerPaymentEnum;
 use App\Enums\TherapyStatusEnum;
 use App\Models\Counsellor;
 use App\Models\SafeguardingException;
+use App\Support\SimulatedPayments;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -141,6 +142,9 @@ class GroupTherapyResource extends JsonResource
             ),
             'sessionsCreated' => $this->sessionsCreated,
             'paymentType' => $this->payment_type,
+            // SCRUM-564 (SCRUM-561): a paid one whose payments are simulated -- the switch is on, or it started while it
+            // was (SimulatedPayments::appliesTo()). The price shows "free during testing" and paying reads "Continue".
+            'paymentsSimulated' => $this->payment_type === TherapyPaymentTypeEnum::paid->value && SimulatedPayments::appliesTo($this->resource),
             'sessionType' => $this->session_type,
             'paidSessions' => $this->paidSessions,
             'freeSessions' => $this->freeSessions,

@@ -67,6 +67,11 @@ const props = defineProps({
         type: String,
         default: '',
     },
+    // SCRUM-564: that payment would be simulated -- the banner says it's free and reads "Continue".
+    paymentRequiredSimulated: {
+        type: Boolean,
+        default: false,
+    },
 })
 
 // TT-7.5b-b5/SCRUM-269: the two flash props above are mutually exclusive (a single redirect is
@@ -341,6 +346,7 @@ function showPost() {
             :message="paymentRequiredMessage"
             :payable-id="paymentRequiredPayableId"
             :payable-type="paymentRequiredPayableType"
+            :simulated="paymentRequiredSimulated"
         />
 
         <div class="pt-6 pb-12">

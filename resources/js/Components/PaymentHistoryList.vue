@@ -11,6 +11,7 @@ import InputLabel from '@/Components/InputLabel.vue'
 import Pagination from '@/Components/Pagination.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
+import SimulatedBadge from '@/Components/SimulatedBadge.vue'
 import TextInput from '@/Components/TextInput.vue'
 import useFormat from '@/Composables/useFormat'
 import { filtersQuery, hasFilters, paymentRowView } from '@/Support/paymentHistory.js'
@@ -146,9 +147,12 @@ function day(value) {
                             <time :datetime="row.createdAt">{{ day(row.createdAt) }}</time>
                         </p>
                     </div>
-                    <span class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="row.tone">
-                        <span class="sr-only">{{ t('payments.list.status') }}: </span>{{ statusText(row.status) }}
-                    </span>
+                    <div class="flex shrink-0 flex-wrap items-center gap-1.5">
+                        <SimulatedBadge v-if="row.simulated" />
+                        <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="row.tone">
+                            <span class="sr-only">{{ t('payments.list.status') }}: </span>{{ statusText(row.status) }}
+                        </span>
+                    </div>
                 </div>
 
                 <dl class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">

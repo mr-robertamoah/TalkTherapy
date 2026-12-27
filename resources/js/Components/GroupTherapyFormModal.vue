@@ -68,6 +68,9 @@ const formId = fieldId('form')
 
 // SCRUM-153 (TT-7.2a): sourced from the backend's config('currencies.supported') (shared via Inertia), not hardcoded.
 const supportedCurrencies = usePage().props.supportedCurrencies ?? []
+// SCRUM-564 (SCRUM-561): this one's payments are (or, once paid, will be) simulated -- an existing one says so itself
+// (a free one being made paid doesn't yet), and the server's switch covers the rest. Only a hint under the price.
+const paymentsSimulated = computed(() => !!props.therapy?.paymentsSimulated || !!usePage().props.paymentsSimulated)
 const defaultCurrency = supportedCurrencies.includes('GHS') ? 'GHS' : (supportedCurrencies[0] ?? '')
 const counsellors = ref({ data: [], page: 1, selected: [] });
 const counsellorSearch = ref("");
@@ -649,6 +652,7 @@ function closeModal() {
                                 </div>
                                 <InputError class="mt-2" :message="therapyForm.errors.currency" />
                                 <InputError class="mt-2" :message="therapyForm.errors.amount" />
+                                <p v-if="paymentsSimulated" class="mt-2 text-xs text-violet-900">{{ t('payments.simulated.form_hint') }}</p>
 
                                 <template v-if="computedShowInPersonAmount">
                                     <InputLabel class="mt-4" :for="fieldId('inPersonAmount')" :value="t('therapy_forms.shared.in_person_amount')" />

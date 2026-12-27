@@ -82,7 +82,28 @@ return [
             // A therapy's (or a session's) "Paid for": a receipt never names the counsellor (PaymentSubjectLabel::forReceipt()).
             'therapy' => 'Therapy',
             'footer' => 'TalkTherapy payment receipt, issued on :date. Not a tax invoice.',
+            // SCRUM-564 (SCRUM-561): a receipt for a simulated payment (a testing server) -- no money was taken.
+            'simulated_title' => 'Simulated receipt',
+            'simulated_notice' => 'Simulated receipt: this payment was made while payments were off for testing. No money was taken.',
+            'simulated_footer' => 'TalkTherapy simulated receipt, issued on :date. No money was taken.',
         ],
+    ],
+    // SCRUM-564 (SCRUM-561): back from a real checkout made just before payments were switched to simulated (a testing
+    // server) -- Paystack can't be asked now, so its webhook confirms it.
+    'callback' => [
+        'confirm_shortly' => "Thank you. We'll confirm your payment shortly. You don't need to pay again.",
+    ],
+    // SCRUM-564 (SCRUM-561): where a client would pay for a therapy, session or group place whose payments are simulated
+    // (a testing server, or one started while it was). The price still shows; nothing is charged.
+    'simulated' => [
+        'price' => ':price, free during testing',
+        'free' => 'Free during testing',
+        'continue' => 'Continue',
+        'banner_note' => 'Payments are off while we test, so this is free. Press Continue.',
+        // TherapyPaymentDetails.vue, under the counsellor's "require payment" setting.
+        'gate_note' => 'Payments are off while we test: "paying" here is free, and only asks them to press Continue.',
+        // The therapy and group forms, under the price.
+        'form_hint' => 'Payments are off while we test, so this will be free. The price still shows.',
     ],
     // TherapyPaymentDetails.vue -- a therapy's or group's payment section.
     'details' => [

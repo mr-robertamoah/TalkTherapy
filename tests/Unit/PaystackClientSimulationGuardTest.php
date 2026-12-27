@@ -3,6 +3,7 @@
 use App\Exceptions\PaymentsSimulatedException;
 use App\Services\Paystack\PaystackClient;
 use App\Services\Paystack\SimulatedPaystackClient;
+use App\Support\SimulatedPayments;
 use Illuminate\Support\Facades\Http;
 
 // SCRUM-561 (TT-7.12): the Paystack client fails closed while payments are simulated -- no call at all while the switch
@@ -79,7 +80,15 @@ test('the simulated client never makes an HTTP call, switch on or off', function
     pcsgSwitch($on);
     Http::fake();
 
-    expect(fn () => pcsgCalls()[$method](PaystackClient::for(true)))->toThrow(LogicException::class);
+    $call = fn () => pcsgCalls()[$method](PaystackClient::for(true));
+
+    // SCRUM-564 (M2): a checkout with no reference of its own gets a simulated one (and our own callback); every other
+    // call here -- an unconverted method, or a real-looking identifier -- throws.
+    if ($method === 'initializeTransaction') {
+        expect(SimulatedPayments::isSimulatedIdentifier($call()['data']['reference']))->toBeTrue();
+    } else {
+        expect($call)->toThrow(LogicException::class);
+    }
 
     Http::assertNothingSent();
 })->with(array_keys(pcsgCalls()))->with([true, false]);
