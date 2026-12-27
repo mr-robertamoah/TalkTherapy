@@ -16,6 +16,7 @@ import RequestBadge from '@/Components/RequestBadge.vue'
 import HelpPushSettings from '@/Components/HelpNow/HelpPushSettings.vue'
 import CounsellorVerificationStatusCard from '@/Components/CounsellorVerificationStatusCard.vue'
 import CommissionFreeNotice from '@/Components/CommissionFreeNotice.vue'
+import SimulatedBadge from '@/Components/SimulatedBadge.vue'
 import MiniTherapyComponent from '@/Components/MiniTherapyComponent.vue'
 import MiniGroupTherapyComponent from '@/Components/MiniGroupTherapyComponent.vue'
 import OpenToOffersSection from '@/Components/OpenToOffers/OpenToOffersSection.vue'
@@ -231,7 +232,10 @@ const more = 'text-sm font-medium text-blue-700 underline'
                     <dl class="mt-3 grid grid-cols-2 gap-3 text-sm">
                         <div>
                             <dt class="text-gray-600">Available to withdraw</dt>
-                            <dd class="font-semibold text-gray-900">{{ dashboard.earnings.availableAmount ? formatMoney(dashboard.earnings.availableAmount, dashboard.earnings.currency) : 'Nothing yet' }}</dd>
+                            <dd class="font-semibold text-gray-900">
+                                {{ dashboard.earnings.availableAmount ? formatMoney(dashboard.earnings.availableAmount, dashboard.earnings.currency) : 'Nothing yet' }}
+                                <SimulatedBadge v-if="dashboard.earnings.simulated && dashboard.earnings.availableAmount" class="ml-1" />
+                            </dd>
                         </div>
                         <div>
                             <dt class="text-gray-600">Last payout</dt>

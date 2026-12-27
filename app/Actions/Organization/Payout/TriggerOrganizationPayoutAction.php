@@ -19,6 +19,7 @@ use App\Models\OrganizationEarning;
 use App\Models\OrganizationEarningStatusHistory;
 use App\Models\OrganizationPayout;
 use App\Models\Refund;
+use App\Support\SimulatedPayments;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -45,6 +46,10 @@ class TriggerOrganizationPayoutAction extends Action
 {
     public const NOTHING_TO_PAY = 'There is nothing to pay out yet.';
 
+    public const REAL_ACCOUNT_WHILE_SIMULATED = 'Payments are simulated on this server, so nothing can be paid to a real payout account. Add the payout account again to try a simulated payout.';
+
+    public const SIMULATED_ACCOUNT = 'This payout account was added while payments were simulated, so no real money can be paid to it. Add the payout account again with the organisation\'s real details.';
+
     public function execute(OrganizationDTO $dto): OrganizationPayout
     {
         EnsureCanStartOrganizationPayoutAction::new()->execute($dto->user, $dto->organization);
@@ -63,7 +68,15 @@ class TriggerOrganizationPayoutAction extends Action
                 throw new PayoutException(GetOrganizationPayoutHoldAction::message($hold), 422);
             }
 
-            $earnings = $this->claimable($organization, $account->currency);
+            // SCRUM-565 (SCRUM-561 M3): real or simulated by the switch, never mixed -- only shares with the payout's
+            // flag, and only to an account with it (a real payout never goes to a simulated recipient).
+            $simulated = SimulatedPayments::isOn();
+
+            if ((bool) $account->is_simulated !== $simulated) {
+                throw new PayoutException($simulated ? self::REAL_ACCOUNT_WHILE_SIMULATED : self::SIMULATED_ACCOUNT, 422);
+            }
+
+            $earnings = $this->claimable($organization, $account->currency, $simulated);
             $amount = (int) $earnings->sum('amount');
 
             EnsurePayoutMeetsMinimumThresholdAction::new()->execute($amount, $account->currency);
@@ -75,12 +88,13 @@ class TriggerOrganizationPayoutAction extends Action
             $payout = OrganizationPayout::query()->create([
                 'organization_id' => $organization->id,
                 'initiated_by_id' => $dto->user->id,
-                'reference' => OrganizationPayout::REFERENCE_PREFIX.Str::uuid(),
+                'reference' => $simulated ? SimulatedPayments::identifier(OrganizationPayout::REFERENCE_PREFIX) : OrganizationPayout::REFERENCE_PREFIX.Str::uuid(),
                 'amount' => $amount,
                 'currency' => $account->currency,
                 'status' => CounsellorPayoutStatusEnum::pending->value,
                 'payout_account_revision' => $account->revision,
                 'recipient_code' => $account->recipient_code,
+                'is_simulated' => $simulated,
             ]);
 
             $payout->statusHistories()->create([
@@ -111,7 +125,7 @@ class TriggerOrganizationPayoutAction extends Action
     }
 
     // Steps 2-4 above: the shares this payout may claim, locked.
-    private function claimable(Organization $organization, string $currency): Collection
+    private function claimable(Organization $organization, string $currency, bool $simulated): Collection
     {
         $candidates = OrganizationEarning::query()
             ->where('organization_id', $organization->id)
@@ -119,8 +133,8 @@ class TriggerOrganizationPayoutAction extends Action
             ->where('status', OrganizationEarningStatusEnum::pending->value)
             ->whereNotBeingRefunded()
             ->whereCounsellorEarningNotReversed()
-            // SCRUM-561: a real payout never claims a simulated share.
-            ->whereReal()
+            // SCRUM-561: a real payout never claims a simulated share, nor a simulated one a real share (SCRUM-565).
+            ->whereSimulation($simulated)
             ->orderBy('id')
             ->get(['id', 'transaction_id', 'counsellor_earning_id']);
 
@@ -158,7 +172,7 @@ class TriggerOrganizationPayoutAction extends Action
             ->lockForUpdate()
             ->get()
             ->filter(fn (OrganizationEarning $earning) => $earning->status === OrganizationEarningStatusEnum::pending->value
-                && ! $earning->is_simulated
+                && $earning->is_simulated === $simulated
                 && $earning->currency === $currency
                 && (int) $earning->organization_id === (int) $organization->id
                 && ! in_array((int) $earning->transaction_id, $refundedTransactionIds, true)

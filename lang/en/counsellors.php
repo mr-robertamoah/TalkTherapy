@@ -236,6 +236,10 @@ return [
             'in_progress' => 'A payout is already in progress.',
             'below_minimum' => 'You need at least :amount available to withdraw.',
             'nothing_available' => 'No earnings are available to withdraw yet.',
+            // SCRUM-565 (SCRUM-561): payments simulated on this server -- the balance, and a destination of the other kind.
+            'simulated_balance' => 'Payments are simulated on this server, so this is what you would have earned. Withdrawing it runs a simulated payout: nothing is sent. Real earnings, if you have any, are listed on your earnings page (See all earnings and payouts).',
+            'destination_real_while_simulated' => 'Payments are simulated on this server, so nothing can be paid to a real payout destination. Set up your payout destination again to try a simulated payout.',
+            'destination_simulated' => 'This payout destination was set up while payments were simulated, so no real money can be paid to it. Set it up again with your real details.',
             // Bugfix 2026-12-14: earnings left out of the balance while the client's payment is being refunded.
             'held_for_refund' => '{1} :amount from 1 payment is held while it is being refunded. It becomes available again only if the refund fails.|[2,*] :amount from :count payments is held while they are being refunded. Each becomes available again only if its refund fails.',
             // SCRUM-513: the confirmation before a payout. :amount is the whole available balance, :destination the

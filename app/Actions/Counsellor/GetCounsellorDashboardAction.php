@@ -178,6 +178,8 @@ class GetCounsellorDashboardAction extends Action
 
         return [
             'availableAmount' => $overview['availableAmount'],
+            // SCRUM-565: a simulated balance while payments are simulated -- labelled.
+            'simulated' => $overview['simulated'],
             'currency' => $overview['currency'],
             'minimumPayoutAmount' => $overview['minimumPayoutAmount'],
             'onHold' => $overview['onHold'],

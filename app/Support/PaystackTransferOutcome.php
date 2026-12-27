@@ -30,6 +30,16 @@ final class PaystackTransferOutcome
         return new self($status, $source, $response['data']['reason'] ?? null);
     }
 
+    // SCRUM-565 (SCRUM-561 M3): a simulated payout's transfer -- nothing is sent (SendPaystackTransferAction never calls
+    // Paystack for one). Final as succeeded, so its earnings end PAID_OUT; the flag on the payout and its earnings, and
+    // this message in its status history, say no real money moved.
+    public const SIMULATED_NOT_SENT = 'Simulated: not sent';
+
+    public static function simulated(): self
+    {
+        return new self(CounsellorPayoutStatusEnum::succeeded->value, CounsellorPayoutStatusSourceEnum::initiate->value, self::SIMULATED_NOT_SENT);
+    }
+
     public static function failed(string $message, string $source = CounsellorPayoutStatusSourceEnum::initiate->value): self
     {
         return new self(CounsellorPayoutStatusEnum::failed->value, $source, $message);

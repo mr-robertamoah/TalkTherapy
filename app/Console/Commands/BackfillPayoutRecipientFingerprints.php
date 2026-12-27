@@ -53,7 +53,9 @@ class BackfillPayoutRecipientFingerprints extends Command
         $stopped = false;
 
         foreach ([OrganizationPayoutAccount::class, CounsellorPayoutAccount::class] as $model) {
-            $query = $model::query()->when(! $this->option('refresh'), fn ($query) => $query->whereNull('recipient_fingerprint'));
+            // SCRUM-565: never a simulated account -- its recipient was never registered with Paystack (its fingerprint
+            // is made from the typed details when it is saved).
+            $query = $model::query()->whereReal()->when(! $this->option('refresh'), fn ($query) => $query->whereNull('recipient_fingerprint'));
 
             if ($this->option('dry-run')) {
                 $this->line(class_basename($model).': '.$query->count().' to fill.');

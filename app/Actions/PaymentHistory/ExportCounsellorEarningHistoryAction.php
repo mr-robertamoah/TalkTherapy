@@ -4,6 +4,8 @@ namespace App\Actions\PaymentHistory;
 
 use App\Actions\Action;
 use App\DTOs\PaymentHistoryDTO;
+use App\Enums\CounsellorEarningStatusEnum;
+use App\Enums\CounsellorPayoutStatusEnum;
 use App\Http\Resources\PaymentHistoryRowResource;
 use App\Support\Csv;
 use Generator;
@@ -20,6 +22,11 @@ use Illuminate\Support\Carbon;
 // exports, SCRUM-533). Labels are built from system data only, but one cell is text a person typed: the organisation
 // name (`organisation`, SCRUM-542), entered by an organisation admin. It goes through Csv::cell like every text cell and
 // must never be added to NUMERIC_COLUMNS, which skip the guard.
+//
+// SCRUM-565 (SCRUM-561 M3): real rows first, exactly as before. Rows made while payments were simulated follow in their
+// own section -- a blank line, a line saying no real money moved, then the header again -- never among the real ones,
+// so a spreadsheet's total of the first section is real money only (the user, 2026-12-27). With none, the file is
+// unchanged. In that section a succeeded payout reads "Simulated: not sent" and a paid-out earning "Simulated: not paid".
 class ExportCounsellorEarningHistoryAction extends Action
 {
     // SCRUM-542: `organisation_share` and `organisation` -- a provider organisation's revenue share of the earning and who
@@ -53,10 +60,36 @@ class ExportCounsellorEarningHistoryAction extends Action
     {
         $kind = $dto->kind ?? GetCounsellorEarningHistoryAction::KIND_EARNINGS;
         // The first chunk is read (and access checked) before the header, so a refusal comes before any output.
-        $chunk = $this->chunk($dto, $kind, null);
+        $chunk = $this->chunk($dto, $kind, null, simulated: false);
 
-        yield array_map(fn (string $column) => self::safe(__("earnings.columns.{$column}")), self::columns($kind));
+        yield $this->header($kind);
 
+        yield from $this->rows($dto, $kind, $chunk, simulated: false);
+
+        $chunk = $this->chunk($dto, $kind, null, simulated: true);
+
+        if ($chunk->isEmpty()) {
+            return;
+        }
+
+        yield [];
+        yield [self::safe(__('earnings.simulated.csv_section'))];
+        yield $this->header($kind);
+
+        yield from $this->rows($dto, $kind, $chunk, simulated: true);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function header(string $kind): array
+    {
+        return array_map(fn (string $column) => self::safe(__("earnings.columns.{$column}")), self::columns($kind));
+    }
+
+    // Every row of one section, from its first chunk on.
+    private function rows(PaymentHistoryDTO $dto, string $kind, CursorPaginator $chunk, bool $simulated): Generator
+    {
         while (true) {
             foreach ($chunk->items() as $model) {
                 yield self::cells((new PaymentHistoryRowResource($model))->resolve(), $kind);
@@ -66,15 +99,15 @@ class ExportCounsellorEarningHistoryAction extends Action
                 return;
             }
 
-            $chunk = $this->chunk($dto, $kind, $chunk->nextCursor());
+            $chunk = $this->chunk($dto, $kind, $chunk->nextCursor(), $simulated);
         }
     }
 
     // SCRUM-532 review: walked by keyset (created_at desc, id desc -- the list's own order), not by offset: no COUNT per
     // chunk, and a row added or changed while the file streams can't shift the rest into a duplicate or a gap.
-    private function chunk(PaymentHistoryDTO $dto, string $kind, ?Cursor $cursor): CursorPaginator
+    private function chunk(PaymentHistoryDTO $dto, string $kind, ?Cursor $cursor, bool $simulated): CursorPaginator
     {
-        $chunk = GetCounsellorEarningHistoryAction::new()->query($dto)->cursorPaginate(self::CHUNK, ['*'], 'cursor', $cursor);
+        $chunk = GetCounsellorEarningHistoryAction::new()->query($dto, $simulated)->cursorPaginate(self::CHUNK, ['*'], 'cursor', $cursor);
 
         if ($kind === GetCounsellorEarningHistoryAction::KIND_EARNINGS) {
             GetCounsellorEarningHistoryAction::loadSubjects($chunk->getCollection());
@@ -105,7 +138,7 @@ class ExportCounsellorEarningHistoryAction extends Action
             'amount' => self::money($row['amount']),
             'reference' => (string) ($row['reference'] ?? ''),
             'earnings' => (string) ($row['earningsCount'] ?? ''),
-            'status' => self::status($row['status'], $kind),
+            'status' => self::status($row['status'], $kind, (bool) ($row['isSimulated'] ?? false)),
         ];
 
         // Amounts, dates and counts stay plain numbers a spreadsheet can add up; only text is guarded.
@@ -130,8 +163,17 @@ class ExportCounsellorEarningHistoryAction extends Action
         return Csv::minorToMajor($minor);
     }
 
-    private static function status(string $status, string $kind): string
+    private static function status(string $status, string $kind, bool $simulated = false): string
     {
+        // SCRUM-565: never "Succeeded" or "Paid out" for money that never moved.
+        if ($simulated && $kind === GetCounsellorEarningHistoryAction::KIND_PAYOUTS && $status === CounsellorPayoutStatusEnum::succeeded->value) {
+            return __('earnings.simulated.payout');
+        }
+
+        if ($simulated && $kind !== GetCounsellorEarningHistoryAction::KIND_PAYOUTS && $status === CounsellorEarningStatusEnum::paidOut->value) {
+            return __('earnings.simulated.paid_out');
+        }
+
         $key = ($kind === GetCounsellorEarningHistoryAction::KIND_PAYOUTS ? 'earnings.payout_status.' : 'earnings.status.').$status;
         $label = __($key);
 

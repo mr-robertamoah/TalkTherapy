@@ -4,6 +4,9 @@
 
 const IN_FLIGHT = ['PENDING', 'PROCESSING']
 
+// Reasons whose fix is setting the payout destination up (again) -- the reason opens that form.
+export const DESTINATION_REASONS = ['no_destination_reason', 'destination_simulated', 'destination_real_while_simulated']
+
 // Whether a withdrawal may be asked for now, and if not, why: `reason` is a translation key under
 // counsellors.profile.payouts (with `params` holding what it names, e.g. { minimum } or { until }), or null.
 export function payoutAvailability(overview) {
@@ -21,6 +24,9 @@ export function payoutAvailability(overview) {
         params = overview.onHoldUntil ? { until: overview.onHoldUntil } : {}
     } else if (!account) {
         reason = 'no_destination_reason'
+    } else if (!!account.isSimulated !== !!overview?.simulated) {
+        // SCRUM-565: a payout and its destination are both real or both simulated (TriggerCounsellorPayoutAction).
+        reason = account.isSimulated ? 'destination_simulated' : 'destination_real_while_simulated'
     } else if (IN_FLIGHT.includes(latest?.status)) {
         reason = 'in_progress'
     } else if (minimum != null && available < minimum) {

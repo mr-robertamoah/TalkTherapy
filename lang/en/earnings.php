@@ -98,6 +98,15 @@ return [
         'FAILED' => 'Failed',
         'unknown' => 'Unknown',
     ],
+    // SCRUM-565 (SCRUM-561): rows made while payments were simulated on this server -- no real money moved.
+    'simulated' => [
+        'earning' => 'This is what you would have been paid',
+        'payout' => 'Simulated: not sent',
+        'paid_out' => 'Simulated: not paid',
+        'pending_title' => 'Simulated balance',
+        'pending_intro' => 'What simulated payments would have earned you and is not yet "paid out". This is not money you are owed, and it is never added to your pending balance.',
+        'csv_section' => 'Simulated: payments were simulated on this server, so no real money moved. These rows are not in the totals above.',
+    ],
     // The settings page's Payouts section.
     'section' => [
         'see_all' => 'See all earnings and payouts',

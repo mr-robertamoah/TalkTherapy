@@ -49,6 +49,9 @@ class ProcessCounsellorPayoutJob implements ShouldQueue
 
     public const NOT_SENT_REFUNDED = 'Not sent: it included earnings from a payment that has been, or is being, refunded.';
 
+    // SCRUM-565: the destination was replaced, between real and simulated, while the payout waited.
+    public const NOT_SENT_DESTINATION_CHANGED = 'Not sent: the payout destination was changed between real and simulated after this payout was requested.';
+
     // Serializes a genuinely CONCURRENT redelivery (a visibility-timeout mid-flight, before this
     // job has even returned) so two workers can never both pass the ELIGIBLE_STATUS check above
     // at the same instant and both call Paystack. Deliberately a belt-and-braces addition to (not
@@ -118,6 +121,25 @@ class ProcessCounsellorPayoutJob implements ShouldQueue
             return;
         }
 
+        // SCRUM-565 (SCRUM-561 M3): a real payout is never sent to a simulated recipient, nor a simulated one "sent" to
+        // a real account -- the destination may have been set up again while this waited. Never sent: failed, so its
+        // earnings go back to the balance. Maybe sent (a real payout's earlier run): Paystack's own answer, as above.
+        $account = $counsellor->payoutAccount;
+
+        if ((bool) $account?->is_simulated !== (bool) $payout->is_simulated) {
+            if (! $mayHaveReachedPaystack) {
+                $this->record($payout, PaystackTransferOutcome::failed(self::NOT_SENT_DESTINATION_CHANGED));
+
+                return;
+            }
+
+            $this->record($payout, SendPaystackTransferAction::new()->lookUpFinalOutcome($payout, new RuntimeException(
+                "Payout {$payout->id} may already have reached Paystack, and its destination has since changed between real and simulated -- left for manual follow-up."
+            )));
+
+            return;
+        }
+
         // SCRUM-545 (P8-5): the transfer itself -- the marker, the call, and what a 4xx/5xx means -- is
         // SendPaystackTransferAction now, shared with organisation payouts. Behaviour unchanged (TT-7.6c/SCRUM-227,
         // SCRUM-272, SCRUM-376 and the 2026-12-14 bugfix; their reasoning is on that action). Paystack's test-mode
@@ -125,7 +147,7 @@ class ProcessCounsellorPayoutJob implements ShouldQueue
         // a transfer.* webhook): a final answer is recorded now, anything else leaves the payout processing.
         $outcome = SendPaystackTransferAction::new()->execute(
             $payout,
-            $counsellor->payoutAccount->recipient_code,
+            $account->recipient_code,
             'TalkTherapy counsellor payout'
         );
 

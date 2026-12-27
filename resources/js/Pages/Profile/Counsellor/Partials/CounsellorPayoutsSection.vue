@@ -13,11 +13,12 @@ import ProfileEditButton from '@/Components/ProfileEditButton.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import CommissionFreeNotice from '@/Components/CommissionFreeNotice.vue';
 import FeeWaivedBadge from '@/Components/FeeWaivedBadge.vue';
+import SimulatedBadge from '@/Components/SimulatedBadge.vue';
 import UpdateCounsellorPayoutDestination from '@/Components/UpdateCounsellorPayoutDestination.vue';
 import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm';
 import useFormat from '@/Composables/useFormat';
 import useModal from '@/Composables/useModal';
-import { otherPendingBalances as otherPendingBalancesOf, payoutAvailability, payoutDestinationLabel, pendingBalanceNote } from '@/Support/counsellorPayouts';
+import { DESTINATION_REASONS, otherPendingBalances as otherPendingBalancesOf, payoutAvailability, payoutDestinationLabel, pendingBalanceNote } from '@/Support/counsellorPayouts';
 import { t, tChoice } from '@/Support/i18n';
 
 const props = defineProps({
@@ -48,6 +49,8 @@ const REASONS = {
     on_hold: () => t('counsellors.profile.payouts.on_hold'),
     on_hold_until: ({ until }) => t('counsellors.profile.payouts.on_hold_until', { date: formatDate(until) }),
     no_destination_reason: () => t('counsellors.profile.payouts.no_destination_reason'),
+    destination_simulated: () => t('counsellors.profile.payouts.destination_simulated'),
+    destination_real_while_simulated: () => t('counsellors.profile.payouts.destination_real_while_simulated'),
     in_progress: () => t('counsellors.profile.payouts.in_progress'),
     below_minimum: ({ minimum }) => t('counsellors.profile.payouts.below_minimum', { amount: formatMoney(minimum, props.payoutOverview?.currency) }),
     nothing_available: () => t('counsellors.profile.payouts.nothing_available'),
@@ -104,13 +107,21 @@ function askToWithdraw() {
 
         <div class="mt-4">
             <h3 class="mb-1 text-sm font-semibold text-gray-700">{{ t('counsellors.profile.payouts.destination') }}</h3>
-            <p v-if="availability.hasDestination" class="break-words text-sm text-gray-600">{{ destinationLabel }}</p>
+            <p v-if="availability.hasDestination" class="break-words text-sm text-gray-600">
+                {{ destinationLabel }}
+                <SimulatedBadge v-if="payoutOverview.payoutAccount.isSimulated" class="ml-1" />
+            </p>
             <p v-else class="text-sm text-amber-700">{{ t('counsellors.profile.payouts.no_destination') }}</p>
         </div>
 
         <div class="mt-4">
             <h3 class="mb-1 text-sm font-semibold text-gray-700">{{ t('counsellors.profile.payouts.available') }}</h3>
-            <p class="text-lg font-semibold text-gray-900">{{ amountLabel }}</p>
+            <p class="text-lg font-semibold text-gray-900">
+                {{ amountLabel }}
+                <SimulatedBadge v-if="payoutOverview?.simulated" class="ml-1 align-middle" />
+            </p>
+            <!-- SCRUM-565: while payments are simulated, the balance is the simulated one (never added to a real one). -->
+            <p v-if="payoutOverview?.simulated" class="mt-1 text-xs text-violet-900">{{ t('counsellors.profile.payouts.simulated_balance') }}</p>
             <p v-if="payoutOverview?.heldForRefund?.count" class="mt-1 text-xs text-amber-700">
                 {{ tChoice('counsellors.profile.payouts.held_for_refund', payoutOverview.heldForRefund.count, { count: payoutOverview.heldForRefund.count, amount: formatMoney(payoutOverview.heldForRefund.amount, payoutOverview.heldForRefund.currency) }) }}
             </p>
@@ -159,7 +170,7 @@ function askToWithdraw() {
             <!-- SCRUM-544: with no destination yet, the reason is the way to set one up (the same form as Edit above). -->
             <p v-if="!availability.canWithdraw" id="payout-disabled-reason" class="max-w-md text-xs text-gray-600">
                 <button
-                    v-if="availability.reason === 'no_destination_reason'"
+                    v-if="DESTINATION_REASONS.includes(availability.reason)"
                     type="button"
                     class="inline-flex min-h-[44px] items-center rounded text-left text-sm font-medium text-indigo-700 underline hover:text-indigo-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     @click="showModal('update payout destination')"
@@ -190,10 +201,11 @@ function askToWithdraw() {
                 <li
                     v-for="payout in payoutOverview.payoutHistory"
                     :key="payout.id"
-                    class="flex justify-between gap-2 border-b border-gray-200 py-1 text-xs text-gray-600 last:border-b-0"
+                    class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-gray-200 py-1 text-xs text-gray-600 last:border-b-0"
                 >
                     <span>{{ formatDate(payout.createdAt) }}</span>
                     <span>{{ formatMoney(payout.amount, payout.currency) }}</span>
+                    <SimulatedBadge v-if="payout.isSimulated" :label="t('earnings.simulated.payout')" />
                     <span
                         class="font-medium"
                         :class="{

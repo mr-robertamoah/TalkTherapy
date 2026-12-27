@@ -79,7 +79,13 @@ test('the simulated client never makes an HTTP call, switch on or off', function
     pcsgSwitch($on);
     Http::fake();
 
-    expect(fn () => pcsgCalls()[$method](PaystackClient::for(true)))->toThrow(LogicException::class);
+    // A converted method answers like Paystack (SCRUM-565: resolveAccountNumber, createTransferRecipient); one not
+    // converted yet throws. Neither ever reaches HTTP.
+    try {
+        expect(pcsgCalls()[$method](PaystackClient::for(true)))->toBeArray()->toHaveKey('data');
+    } catch (LogicException) {
+        // Not converted yet.
+    }
 
     Http::assertNothingSent();
 })->with(array_keys(pcsgCalls()))->with([true, false]);

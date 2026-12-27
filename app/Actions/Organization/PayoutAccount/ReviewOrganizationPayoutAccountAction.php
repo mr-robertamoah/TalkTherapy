@@ -79,7 +79,10 @@ class ReviewOrganizationPayoutAccountAction extends Action
                 'reviewed_by_id' => $dto->user->id,
                 'reviewed_at' => $now,
                 'rejection_reason' => $dto->approve ? null : $reason,
-                'usable_from' => $dto->approve ? OrganizationPayoutAccount::usableFromIfApprovedAt($now) : null,
+                // SCRUM-565: a simulated account is usable as soon as it is approved -- the wait lets the owners and
+                // admins stop a hijacked account before real money reaches it, and none ever can reach a simulated one
+                // (a real payout refuses it). Its review stays, so testers see that step.
+                'usable_from' => $dto->approve ? ($account->is_simulated ? $now : OrganizationPayoutAccount::usableFromIfApprovedAt($now)) : null,
             ])->save();
 
             $event = $dto->approve ? OrganizationPayoutAccountEvent::APPROVED : OrganizationPayoutAccountEvent::REJECTED;

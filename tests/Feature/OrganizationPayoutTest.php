@@ -740,7 +740,7 @@ test('the notification says only the amount, currency, status and date -- never 
         $entry = OrganizationPayoutStatusNotification::present($data);
         $text = implode(' ', [$mail->subject, ...$mail->introLines, ...$mail->outroLines, json_encode($data), $entry->title, $entry->message]);
 
-        expect(array_keys($data))->toBe(['organizationId', 'organizationName', 'amount', 'currency', 'status', 'date'])
+        expect(array_keys($data))->toBe(['organizationId', 'organizationName', 'amount', 'currency', 'status', 'date', 'simulated'])
             ->and($text)->toContain('GHS 60.00')->toContain('was sent')
             ->and($text)->not->toContain($payout->reference)->not->toContain('Orgpclient')->not->toContain('Orgp Private Therapy')
             ->not->toContain(ORGP_RECIPIENT)->not->toContain('TRF_orgp');

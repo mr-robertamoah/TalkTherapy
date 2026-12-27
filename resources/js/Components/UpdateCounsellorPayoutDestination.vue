@@ -11,6 +11,7 @@ import InputError from "./InputError.vue";
 import PrimaryButton from "./PrimaryButton.vue";
 import Modal from "./Modal.vue";
 import Select from "./Select.vue";
+import SimulatedPayoutDetailsWarning from "./SimulatedPayoutDetailsWarning.vue";
 import { t } from "@/Support/i18n";
 
 // TT-7.6d/SCRUM-228: mirrors UpdateCounsellorPricing.vue's structure -- a Modal wrapping a
@@ -109,6 +110,7 @@ function saveDestination() {
             <div class="text-sm text-gray-600 text-center mb-4">
                 {{ t('counsellors.edit.payout_destination.intro') }}
             </div>
+            <SimulatedPayoutDetailsWarning class="mb-4" />
 
             <FormLoader class="top-14 mx-auto" :show="destinationForm.processing" :text="t('counsellors.edit.payout_destination.saving')"/>
             <div class="p-2">

@@ -3,7 +3,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { columnCell, formChanged, hasDateFilters, historyQuery, KNOWN_COLUMNS, knownStatus, OPTIONAL_COLUMNS, shownColumns, statusTone } from '../../resources/js/Support/counsellorEarnings.js'
+import { columnCell, formChanged, hasDateFilters, historyQuery, KNOWN_COLUMNS, knownStatus, OPTIONAL_COLUMNS, shownColumns, simulatedNote, statusTone } from '../../resources/js/Support/counsellorEarnings.js'
 import { statusTone as paymentStatusTone } from '../../resources/js/Support/paymentHistory.js'
 
 const ROOT = new URL('../../', import.meta.url).pathname
@@ -108,5 +108,16 @@ describe('counsellor earnings history fields', () => {
         assert.equal(formChanged({ from: '2026-02-01' }, { from: '2026-01-01' }), true)
         assert.equal(formChanged({ from: '', to: '' }, {}), false)
         assert.equal(formChanged({ to: '2026-03-01' }, {}), true)
+    })
+})
+
+// SCRUM-565 (SCRUM-561): the label a simulated row carries.
+describe('simulatedNote', () => {
+    it('labels a simulated earning or payout, and nothing real', () => {
+        assert.equal(simulatedNote({ isSimulated: true }), 'earning')
+        assert.equal(simulatedNote({ isSimulated: true }, 'payouts'), 'payout')
+        assert.equal(simulatedNote({ isSimulated: false }, 'payouts'), null)
+        assert.equal(simulatedNote({}), null)
+        assert.equal(simulatedNote(null), null)
     })
 })
