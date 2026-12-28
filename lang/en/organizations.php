@@ -319,6 +319,25 @@ return [
             'step_payment_method' => 'Update the payment method (a card that can be charged).',
             'step_retry' => 'Tell the TalkTherapy team with Contact Us (at the bottom of the page): they retry the failed invoice and lift the suspension once it is paid.',
         ],
+        // SCRUM-566 (SCRUM-561): records made while payments were simulated (a testing server) -- their own section.
+        'simulated' => [
+            'title' => 'Simulated records',
+            'intro' => 'Made while payments were simulated on this server (a testing server). Nothing was charged and no money moved, so none of these count in the totals above.',
+            'totals_title' => 'Simulated totals',
+            'totals_intro' => 'What the simulated records add up to, for the filters above. No money moved.',
+            'csv_note' => 'Each CSV download above includes these too, in their own section after the real rows.',
+            'csv_section' => 'Simulated records (no money moved)',
+            'help' => 'Simulated: no money moved.',
+            'nothing_to_pay' => 'Simulated invoice: nothing to pay',
+            'pdf_notice' => 'Simulated invoice: nothing to pay. It was made while payments were simulated on a testing server: no card was charged and no money moved.',
+        ],
+    ],
+    // SCRUM-566 (SCRUM-561): the payment method page while payments are simulated on this server.
+    'payment_instrument' => [
+        'simulated' => [
+            'title' => 'Payments are simulated on this server',
+            'body' => 'No checkout page opens and no card is charged: a simulated card is saved straight away. Never enter real card details on this server.',
+        ],
     ],
     // SCRUM-520: My Organizations -- the sections' own titles and the browse lists' search.
     'mine' => [

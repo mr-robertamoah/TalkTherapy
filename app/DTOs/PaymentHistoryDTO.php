@@ -47,6 +47,10 @@ class PaymentHistoryDTO extends BaseDTO
 
     public ?string $currency = null;
 
+    // SCRUM-566 (SCRUM-561): organisation ledger only -- just the simulated rows (true), just the real ones (false), or
+    // both (null). The reconciliation page lists, totals and exports each on its own.
+    public ?bool $simulated = null;
+
     public ?int $perPage = null;
 
     public ?int $page = null;

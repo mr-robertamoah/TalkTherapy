@@ -15,6 +15,10 @@ use Illuminate\Support\Facades\Log;
 // Therapy/Session/GroupTherapy payment. This is genuinely the "no separate save/tokenize call
 // needed" design (architect decision, SCRUM-230 review): a successful verify/webhook response
 // already carries everything needed, and the ONLY new work is persisting it here.
+//
+// SCRUM-566 (SCRUM-561 M4): the one row per organisation is replaced in place, so is_simulated is set on every save from
+// the verifying transaction (simulated card registration -- SimulatedPaystackClient's authorization): the flag always
+// describes the authorization now on file, real -> simulated and back (security review L2, SCRUM-563).
 class CaptureOrganizationPaymentInstrumentAction extends Action
 {
     // $authorization is Paystack's own 'data.authorization' object from the verify/webhook
@@ -80,13 +84,30 @@ class CaptureOrganizationPaymentInstrumentAction extends Action
                 // minor units, so it's logged instead (a documented gap for TT-7.3b-e to reconcile
                 // manually) rather than silently dropped either way.
                 'pending_credit_amount' => $this->accumulatedPendingCredit($existing, $transaction),
+                'is_simulated' => $transaction->is_simulated,
             ]
         );
     }
 
     private function accumulatedPendingCredit(?OrganizationPaymentInstrument $existing, Transaction $transaction): int
     {
-        if (! $existing || ! $existing->pending_credit_amount) {
+        // SCRUM-566: a simulated verification charge took no money, so nothing is owed back for it. A real card's
+        // still-owed credit, replaced by a simulated card, isn't folded into it -- it is logged for manual
+        // reconciliation (only possible on a testing server).
+        if ($transaction->is_simulated) {
+            if ($existing && ! $existing->is_simulated && $existing->pending_credit_amount) {
+                Log::warning('A real organization payment instrument was replaced with a simulated one -- its pending credit was not carried over and needs manual reconciliation.', [
+                    'organization_id' => $transaction->for->id,
+                    'previous_currency' => $existing->currency,
+                    'previous_pending_credit_amount' => $existing->pending_credit_amount,
+                ]);
+            }
+
+            return 0;
+        }
+
+        // A simulated card's credit (from before simulated verifications recorded none) is never carried onto a real one.
+        if (! $existing || ! $existing->pending_credit_amount || $existing->is_simulated) {
             return $transaction->amount;
         }
 

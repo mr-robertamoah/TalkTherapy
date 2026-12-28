@@ -19,6 +19,7 @@ use App\Models\Session;
 use App\Models\User;
 use App\Support\OrganizationReconciliationMemberLabel;
 use App\Support\PlatformFeePolicy;
+use App\Support\SimulatedPayments;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -175,16 +176,30 @@ class RecordOrganizationInvoiceLineForSessionAction extends Action
         // the same org/currency/period reaching `held` concurrently).
         //
         // SCRUM-561: is_simulated is part of the unique key too (a period may have a real invoice and a simulated one),
-        // so it is part of the lookup -- a real session's lines never land on a simulated invoice. Always real until the
-        // organisation billing milestone (M4) decides when a line is simulated.
+        // so it is part of the lookup. SCRUM-566 (M4): the line goes on the period's simulated invoice when payments are
+        // simulated now, or were when this therapy or group started (a free therapy under a real retainer -- the
+        // user's decision), or the period OPENED while they were simulated (its simulated invoice carries
+        // opened_while_simulated: the switch went off mid-period, and the period stays free). Otherwise the real
+        // one. An invoice is never a mix of the two.
+        $period = OrganizationInvoice::query()
+            ->where('organization_id', $organization->id)
+            ->where('currency', $currency)
+            ->where('period_start', $periodStart);
+        $simulated = SimulatedPayments::appliesTo($session)
+            || (clone $period)->whereSimulated()->where('opened_while_simulated', true)->exists();
+
         $invoice = OrganizationInvoice::createOrFirst([
             'organization_id' => $organization->id,
             'currency' => $currency,
             'period_start' => $periodStart,
-            'is_simulated' => false,
+            'is_simulated' => $simulated,
         ], [
             'period_end' => $periodEnd,
             'status' => OrganizationInvoiceStatusEnum::open->value,
+            // Only when made while the switch is on and before the period had any real invoice -- a simulated
+            // invoice made for an older simulated therapy (switch off), or mid-period after real billing began,
+            // never pulls real sessions onto it.
+            'opened_while_simulated' => $simulated && SimulatedPayments::isOn() && ! (clone $period)->whereReal()->exists(),
         ]);
 
         // SCRUM-535: whether the member was anonymous in the session's therapy or group, as it is now -- the

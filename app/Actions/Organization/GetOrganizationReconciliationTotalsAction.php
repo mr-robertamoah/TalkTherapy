@@ -22,17 +22,21 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 // counts by its charge's (or invoice's) date, not its own: a charge in October refunded in November reduces October.
 // A failed, abandoned or still-pending charge, and an open or failed invoice, add nothing. A charge or invoice that also
 // covers counsellors other than the one filtered by counts in full -- it's what the card was charged.
+//
+// SCRUM-566 (SCRUM-561 M4): real totals count real rows only, whatever the queries given hold; the page's simulated
+// section asks for its own ($simulated), which never moved money.
 class GetOrganizationReconciliationTotalsAction extends Action
 {
     /**
      * @param  Builder  $charges  GetOrganizationFinancedTransactionsAction::query()
      * @param  Builder  $invoices  GetOrganizationRetainerInvoicesAction::query()
+     * @param  bool  $simulated  the simulated rows' totals instead of the real ones
      * @return array<int, array{currency: string, payPerUse: int, retainer: int, refunded: int, net: int}>
      */
-    public function execute(Builder $charges, Builder $invoices): array
+    public function execute(Builder $charges, Builder $invoices, bool $simulated = false): array
     {
-        $paidCharges = (clone $charges)->where('transactions.status', TransactionStatusEnum::success->value);
-        $settledInvoices = (clone $invoices)->where('organization_invoices.status', OrganizationInvoiceStatusEnum::settled->value);
+        $paidCharges = (clone $charges)->where('transactions.status', TransactionStatusEnum::success->value)->whereSimulation($simulated);
+        $settledInvoices = (clone $invoices)->where('organization_invoices.status', OrganizationInvoiceStatusEnum::settled->value)->whereSimulation($simulated);
 
         $payPerUse = $this->sumByCurrency(clone $paidCharges, 'transactions');
         $retainer = $this->sumByCurrency(clone $settledInvoices, 'organization_invoices');

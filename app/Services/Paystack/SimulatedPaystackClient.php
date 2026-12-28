@@ -132,9 +132,19 @@ class SimulatedPaystackClient extends PaystackClient
         throw self::notConvertedYet(__FUNCTION__);
     }
 
+    // SCRUM-566 (M4): an organisation's pay-per-use charge or a simulated retainer invoice's settlement -- always
+    // succeeds, echoing what was asked. The card isn't looked at (a simulated invoice needs none). The reference must
+    // be a simulated one: a real record sent here errors rather than being recorded as paid.
     public function chargeAuthorization(array $data): array
     {
-        throw self::notConvertedYet(__FUNCTION__);
+        $reference = $data['reference'] ?? null;
+        self::ensureSimulated($reference, __FUNCTION__);
+
+        return [
+            'status' => true,
+            'message' => 'Charge attempted',
+            'data' => self::successfulCharge($reference, (int) ($data['amount'] ?? 0), (string) ($data['currency'] ?? '')),
+        ];
     }
 
     public function refundTransaction(array $data): array

@@ -13,6 +13,8 @@ class OrganizationInvoice extends Model
 
     protected $fillable = [
         'organization_id', 'currency', 'period_start', 'period_end', 'status', 'amount',
+        // SCRUM-566: set once, by RecordOrganizationInvoiceLineForSessionAction, never from request data.
+        'opened_while_simulated',
     ];
 
     protected $casts = [
@@ -26,6 +28,7 @@ class OrganizationInvoice extends Model
         'period_start' => 'date:Y-m-d',
         'period_end' => 'date:Y-m-d',
         'amount' => 'integer',
+        'opened_while_simulated' => 'boolean',
     ];
 
     public function organization()

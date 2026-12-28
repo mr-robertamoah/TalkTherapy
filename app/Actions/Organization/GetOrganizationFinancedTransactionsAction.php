@@ -72,6 +72,8 @@ class GetOrganizationFinancedTransactionsAction extends Action
         $query = Transaction::query()
             ->where('transactions.organization_id', $dto->organization->id)
             ->where('transactions.for_type', '!=', OrganizationInvoice::class)
+            // SCRUM-566: real and simulated rows are listed (and totalled) apart.
+            ->when(! is_null($filters?->simulated), fn (Builder $query) => $query->whereSimulation($filters->simulated))
             ->with([
                 'earnings.payout',
                 'earnings.counsellor',

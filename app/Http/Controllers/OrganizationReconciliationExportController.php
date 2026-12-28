@@ -43,15 +43,25 @@ class OrganizationReconciliationExportController extends Controller
         $max = (int) config('limits.reconciliation_csv_max_rows');
 
         // The rows are counted -- an invoice and each of its listed lines is a row -- before any is loaded.
+        // SCRUM-566 (SCRUM-561): the real rows, then the simulated ones in a labelled section of their own -- counted
+        // together against the limit.
         try {
             if ($section === OrganizationReconciliationCsv::SECTION_CHARGES) {
                 $charges = GetOrganizationFinancedTransactionsAction::new();
-                $this->ensureCsvFits($charges->query($dto, $request->chargeFilters())->count(), $max);
-                $csv = OrganizationReconciliationCsv::charges($this->page(OrganizationFinancedTransactionResource::class, $charges->all($dto, $request->chargeFilters(), $max)));
+                [$real, $simulated] = [$request->chargeFilters(false), $request->chargeFilters(true)];
+                $this->ensureCsvFits($charges->query($dto, $real)->count() + $charges->query($dto, $simulated)->count(), $max);
+                $csv = OrganizationReconciliationCsv::charges(
+                    $this->page(OrganizationFinancedTransactionResource::class, $charges->all($dto, $real, $max)),
+                    $this->page(OrganizationFinancedTransactionResource::class, $charges->all($dto, $simulated, $max)),
+                );
             } else {
                 $invoices = GetOrganizationRetainerInvoicesAction::new();
-                $this->ensureCsvFits($invoices->rowCount($dto, $request->invoiceFilters()), $max);
-                $csv = OrganizationReconciliationCsv::invoices($this->page(OrganizationInvoiceResource::class, $invoices->all($dto, $request->invoiceFilters(), $max)));
+                [$real, $simulated] = [$request->invoiceFilters(false), $request->invoiceFilters(true)];
+                $this->ensureCsvFits($invoices->rowCount($dto, $real) + $invoices->rowCount($dto, $simulated), $max);
+                $csv = OrganizationReconciliationCsv::invoices(
+                    $this->page(OrganizationInvoiceResource::class, $invoices->all($dto, $real, $max)),
+                    $this->page(OrganizationInvoiceResource::class, $invoices->all($dto, $simulated, $max)),
+                );
             }
         } catch (OrganizationException|PaymentHistoryException $exception) {
             abort(in_array($exception->getCode(), [401, 422], true) ? $exception->getCode() : 403);
@@ -120,7 +130,7 @@ class OrganizationReconciliationExportController extends Controller
 
         return response($file, 200, [
             'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="talktherapy-retainer-statement-'.OrganizationReconciliationFormat::day($row['periodStart']).'-to-'.OrganizationReconciliationFormat::day($row['periodEnd']).'.pdf"',
+            'Content-Disposition' => 'attachment; filename="talktherapy-retainer-statement-'.OrganizationReconciliationFormat::day($row['periodStart']).'-to-'.OrganizationReconciliationFormat::day($row['periodEnd']).($row['isSimulated'] ? '-simulated' : '').'.pdf"',
             'Cache-Control' => 'no-store, private',
         ]);
     }

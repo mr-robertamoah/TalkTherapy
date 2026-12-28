@@ -10,6 +10,7 @@ use App\Exceptions\OrganizationException;
 use App\Models\Transaction;
 use App\Services\Paystack\PaystackClient;
 use App\Services\SettingsService;
+use App\Support\SimulatedPayments;
 use Illuminate\Http\Client\HttpClientException;
 
 // TT-7.3b-a/SCRUM-231: Paystack has no "just verify this card" call -- registering a reusable
@@ -19,6 +20,10 @@ use Illuminate\Http\Client\HttpClientException;
 // own payment_data, not an Organization). CaptureOrganizationPaymentInstrumentAction (invoked
 // from RecordTransactionStatusAction, the existing single choke point for a transaction reaching
 // SUCCESS) does the actual persistence once this charge is verified -- this action only starts it.
+//
+// SCRUM-566 (SCRUM-561 M4): while payments are simulated, no Paystack checkout -- the simulated client sends the admin
+// straight back to the callback, which "verifies" a simulated, reusable card (SimulatedPaystackClient), saved flagged
+// as simulated. The transaction is flagged here, and its reference carries the simulated marker.
 class InitiateOrganizationPaymentInstrumentRegistrationAction extends Action
 {
     /**
@@ -35,8 +40,10 @@ class InitiateOrganizationPaymentInstrumentRegistrationAction extends Action
             throw new OrganizationException('Payment-method verification is not available in this currency right now.', 422);
         }
 
+        $simulated = SimulatedPayments::appliesTo($dto->organization);
+
         try {
-            $response = PaystackClient::new()->initializeTransaction([
+            $response = PaystackClient::for($simulated)->initializeTransaction([
                 'email' => $dto->user->email,
                 'amount' => $minorUnitsAmount,
                 'currency' => $currency,
@@ -54,12 +61,15 @@ class InitiateOrganizationPaymentInstrumentRegistrationAction extends Action
             'amount' => $minorUnitsAmount,
             'currency' => $currency,
             'status' => TransactionStatusEnum::pending->value,
+            'is_simulated' => $simulated,
         ]);
 
         $transaction->statusHistories()->create([
             'status' => TransactionStatusEnum::pending->value,
             'source' => TransactionStatusSourceEnum::initiate->value,
-            'message' => 'Payment-method verification charge initiated.',
+            'message' => $simulated
+                ? 'Payment-method verification charge initiated (simulated: no card is charged).'
+                : 'Payment-method verification charge initiated.',
         ]);
 
         return [

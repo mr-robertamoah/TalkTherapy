@@ -27,9 +27,9 @@ class SettleDueOrganizationInvoicesAction extends Action
             // still happens to string-compare correctly against a same-day period_end but is
             // needlessly fragile to rely on.
             ->where('period_end', '<', now()->toDateString())
-            // SCRUM-561: never collects for a simulated invoice (settled without Paystack by the organisation billing
-            // milestone, M4).
-            ->whereReal()
+            // SCRUM-566 (SCRUM-561 M4): simulated invoices too -- SettleOrganizationInvoiceAction settles each through the
+            // client its flag picks, so a simulated one is settled with no Paystack call ("nothing to pay"), and a
+            // real one is only charged to a real card. Neither ever mixes with the other.
             ->get()
             ->each(function (OrganizationInvoice $invoice) {
                 try {

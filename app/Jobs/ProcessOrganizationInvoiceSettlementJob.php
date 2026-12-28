@@ -20,6 +20,10 @@ use Illuminate\Support\Facades\Log;
 // TT-7.3b-e/SCRUM-236: the real Paystack chargeAuthorization() call for a claimed retainer
 // invoice settlement, dispatched only after SettleOrganizationInvoiceAction's own DB transaction
 // commits (see its comment) -- mirrors ProcessCounsellorPayoutJob's identical split for payouts.
+//
+// SCRUM-566 (SCRUM-561 M4): a simulated settlement (a simulated invoice's) goes to the simulated client, which always
+// succeeds, with no card -- so it never fails, retries or suspends the organisation. A real one is only ever charged
+// to a real card: one registered while payments were simulated counts as none.
 class ProcessOrganizationInvoiceSettlementJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
@@ -42,10 +46,10 @@ class ProcessOrganizationInvoiceSettlementJob implements ShouldQueue
             return;
         }
 
-        $organization = $transaction->organization;
-        $instrument = $organization?->paymentInstrument;
+        $simulated = $transaction->is_simulated;
+        $instrument = $simulated ? null : $transaction->organization?->paymentInstrumentFor(false);
 
-        if (! $instrument) {
+        if (! $simulated && ! $instrument) {
             RecordTransactionStatusAction::new()->execute(
                 $transaction,
                 TransactionStatusEnum::failed->value,
@@ -59,8 +63,8 @@ class ProcessOrganizationInvoiceSettlementJob implements ShouldQueue
         $source = TransactionStatusSourceEnum::orgSettlement->value;
 
         try {
-            $response = PaystackClient::new()->chargeAuthorization([
-                'authorization_code' => $instrument->authorization_code,
+            $response = PaystackClient::for($simulated)->chargeAuthorization([
+                'authorization_code' => $instrument?->authorization_code,
                 'email' => $transaction->user->email,
                 'amount' => $transaction->amount,
                 'currency' => $transaction->currency,
@@ -119,7 +123,7 @@ class ProcessOrganizationInvoiceSettlementJob implements ShouldQueue
     private function finalOutcomeOrRethrow(Transaction $transaction, RequestException $exception): array
     {
         try {
-            $response = PaystackClient::new()->verifyTransaction($transaction->reference);
+            $response = PaystackClient::for($transaction->is_simulated)->verifyTransaction($transaction->reference);
         } catch (HttpClientException) {
             throw $exception;
         }
