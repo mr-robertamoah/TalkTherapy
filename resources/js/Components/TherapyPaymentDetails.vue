@@ -58,6 +58,8 @@
            paid would see "Paid" here the moment any other member did. -->
       <div v-else-if="therapy.paymentData.per === 'PER_THERAPY' && viewerScopedPaymentStatus(therapy) === 'SUCCESS'" class="text-sm font-semibold" :class="therapy.refundStatus === 'SUCCESS' ? 'text-gray-600' : 'text-green-700'">
         {{ therapy.refundStatus === 'SUCCESS' ? 'Refunded' : 'Paid' }}
+        <!-- SCRUM-568 (SCRUM-561 M6): a simulated payment's refund moved no money. -->
+        <p v-if="therapy.refundIsSimulated && therapy.refundStatus === 'SUCCESS'" class="mt-1 text-xs font-normal text-violet-900">{{ t('payments.simulated.refund_done') }}</p>
       </div>
       <div class="relative" v-else-if="canPay">
         <FormLoader class="mx-auto" :show="initiating" :text="'starting your payment'" />
@@ -108,7 +110,7 @@
          EnsureTransactionIsRefundEligibleAction, which only blocks on an active/pending one).
          TT-7.4d-c/SCRUM-260: no longer individual-Therapy-only -- canRequestRefund()/
          therapy.refundRequestStatus are both viewer-scoped for a GroupTherapy too now. -->
-    <div v-if="therapy.paymentData.per === 'PER_THERAPY' && (canRequestRefund(therapy, computedIsParticipant, computedIsCounsellor) || therapy.refundRequestStatus)" class="mt-4 pt-4 border-t border-gray-200">
+    <div v-if="therapy.paymentData.per === 'PER_THERAPY' && (canRequestRefund(therapy, computedIsParticipant, computedIsCounsellor) || ['PENDING', 'REJECTED'].includes(therapy.refundRequestStatus))" class="mt-4 pt-4 border-t border-gray-200">
       <div v-if="therapy.refundRequestStatus === 'PENDING'" class="text-sm text-amber-700 font-semibold">
         Refund requested -- pending admin review.
       </div>
@@ -116,6 +118,9 @@
         <div v-if="therapy.refundRequestStatus === 'REJECTED'" class="text-sm text-gray-500 mb-2">
           Your previous refund request was declined. You may request again below.
         </div>
+        <!-- SCRUM-568 (SCRUM-561 M6): a simulated payment's refund runs every step, but no money goes back. From the
+             viewer's own payment, never the switch (a real payment made before it went on is refunded for real). -->
+        <p v-if="therapy.paymentIsSimulated" class="mb-2 text-xs text-violet-900">{{ t('payments.simulated.refund_note') }}</p>
         <SecondaryButton v-if="!showRefundForm" @click="showRefundForm = true">request a refund</SecondaryButton>
         <div v-else class="relative">
           <FormLoader class="mx-auto" :show="requestingRefund" :text="'submitting your refund request'" />

@@ -761,6 +761,11 @@ Check every item before going live.
       its own "Simulated revenue" section ("Never paid out"). No payout ever claims it, and no money is owed.
       Organisations on a simulated payout account:
       `SELECT organization_id FROM organization_payout_accounts WHERE is_simulated = 1;`
+  - **Refunds of real payments wait while the switch is on (SCRUM-568).** A client can still ask for a refund of a
+    real payment (one made before the switch went on), but an administrator's approval is refused ("Payments are
+    simulated on this server, so a real payment can't be refunded here yet") and the request stays pending. After the
+    switch goes off, open `/administrator/refund-requests` and approve the ones still waiting. A refund of a simulated
+    payment always runs through the simulated client, switch on or off, and never reaches Paystack.
 
 ## Existing uploads (SCRUM-506)
 

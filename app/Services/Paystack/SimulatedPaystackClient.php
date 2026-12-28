@@ -2,6 +2,7 @@
 
 namespace App\Services\Paystack;
 
+use App\Models\Refund;
 use App\Models\Transaction;
 use App\Support\SimulatedPayments;
 use Illuminate\Http\Client\PendingRequest;
@@ -9,7 +10,8 @@ use LogicException;
 
 // SCRUM-561 (TT-7.12): what a simulated record gets instead of Paystack (PaystackClient::for(true)) -- no HTTP call is
 // ever made. Each money flow is switched over to it by its own milestone (M2 client checkout, M3 payouts and payout
-// accounts, M4 organisation billing, M6 refunds); until a method is, it throws instead of answering.
+// accounts, M4 organisation billing, M6 refunds); until a method is, it throws instead of answering (the transfer
+// methods: a simulated payout stops before sending, SendPaystackTransferAction).
 //
 // Its answers are shaped like Paystack's, so the code reading a real answer reads these unchanged. Every identifier it
 // makes carries SimulatedPayments::MARKER, which the real client refuses.
@@ -147,14 +149,41 @@ class SimulatedPaystackClient extends PaystackClient
         ];
     }
 
+    // SCRUM-568 (M6): what a simulated refund's history records instead of Paystack's status.
+    public const REFUND_RESPONSE = 'Simulated: nothing was sent to Paystack, and no money moved.';
+
+    // SCRUM-568 (M6): a simulated payment's refund -- always processed at once, for the payment's full amount (the app
+    // only makes full refunds), with a new simulated refund id. Only a simulated transaction is ever answered: a real
+    // one sent here by mistake errors instead of being recorded as refunded.
     public function refundTransaction(array $data): array
     {
-        throw self::notConvertedYet(__FUNCTION__);
+        $reference = $data['transaction'] ?? null;
+        self::ensureSimulated($reference, __FUNCTION__);
+
+        $transaction = Transaction::query()->whereSimulated()->whereReference((string) $reference)->first()
+            ?? throw new LogicException('Simulated payments: there is no simulated transaction with this reference.');
+
+        return [
+            'status' => true,
+            'message' => 'Refund has been queued for processing',
+            'data' => self::processedRefund(SimulatedPayments::identifier(), $transaction->reference, $transaction->amount, $transaction->currency),
+        ];
     }
 
+    // SCRUM-568 (M6): what became of a simulated refund (by the id refundTransaction() gave it) -- processed. A refund id
+    // without the marker, or one no simulated refund holds, errors.
     public function fetchRefund(int|string $id): array
     {
-        throw self::notConvertedYet(__FUNCTION__);
+        self::ensureSimulated($id, __FUNCTION__);
+
+        $refund = Refund::query()->whereSimulated()->where('paystack_refund_id', (string) $id)->with('transaction')->first()
+            ?? throw new LogicException('Simulated payments: there is no simulated refund with this id.');
+
+        return [
+            'status' => true,
+            'message' => 'Refund retrieved',
+            'data' => self::processedRefund($refund->paystack_refund_id, $refund->transaction?->reference, $refund->amount, $refund->currency),
+        ];
     }
 
     protected function request(): PendingRequest
@@ -173,6 +202,21 @@ class SimulatedPaystackClient extends PaystackClient
             'gateway_response' => self::GATEWAY_RESPONSE,
             'channel' => 'card',
             'paid_at' => now()->toIso8601String(),
+        ];
+    }
+
+    // The `data` of a processed Paystack refund.
+    private static function processedRefund(string $id, ?string $transactionReference, int $amount, string $currency): array
+    {
+        return [
+            'id' => $id,
+            'status' => 'processed',
+            'transaction_reference' => $transactionReference,
+            'amount' => $amount,
+            'deducted_amount' => $amount,
+            'currency' => $currency,
+            'merchant_note' => self::REFUND_RESPONSE,
+            'refunded_at' => now()->toIso8601String(),
         ];
     }
 

@@ -1310,6 +1310,8 @@ function reportCreated() {}
                      ANY member". -->
                 <div v-else-if="activeSession?.paymentType == 'PAID' && viewerScopedPaymentStatus(activeSession) == 'SUCCESS'" class="text-sm font-semibold" :class="activeSession?.refundStatus === 'SUCCESS' ? 'text-gray-600' : 'text-green-700'">
                   {{ activeSession?.refundStatus === 'SUCCESS' ? t('therapy.session_dialog.refunded') : t('therapy.session_dialog.paid') }}
+                  <!-- SCRUM-568 (SCRUM-561 M6): a simulated payment's refund moved no money. -->
+                  <p v-if="activeSession?.refundIsSimulated && activeSession?.refundStatus === 'SUCCESS'" class="mt-1 text-xs font-normal text-violet-900">{{ t('payments.simulated.refund_done') }}</p>
                 </div>
                 <div
                   v-else-if="therapyType !== 'group' && activeSession?.paymentType == 'PAID' && computedIsCounsellor"
@@ -1325,7 +1327,7 @@ function reportCreated() {}
                      TT-7.4d-c/SCRUM-260: no longer individual-Therapy-only -- canRequestRefund()/
                      activeSession.refundRequestStatus are both viewer-scoped for a GroupTherapy
                      session too now. -->
-                <div v-if="canRequestRefund(activeSession, computedIsParticipant, computedIsCounsellor) || activeSession?.refundRequestStatus" class="w-full max-w-xs">
+                <div v-if="canRequestRefund(activeSession, computedIsParticipant, computedIsCounsellor) || ['PENDING', 'REJECTED'].includes(activeSession?.refundRequestStatus)" class="w-full max-w-xs">
                   <div v-if="activeSession?.refundRequestStatus === 'PENDING'" class="text-sm text-amber-700 font-semibold text-center">
                     {{ t('therapy.session_dialog.refund_pending') }}
                   </div>
@@ -1333,6 +1335,9 @@ function reportCreated() {}
                     <div v-if="activeSession?.refundRequestStatus === 'REJECTED'" class="text-sm text-gray-500 mb-2 text-center">
                       {{ t('therapy.session_dialog.refund_declined') }}
                     </div>
+                    <!-- SCRUM-568 (SCRUM-561 M6): a simulated payment's refund runs every step, but no money goes back. From
+                         the viewer's own payment, never the switch. -->
+                    <p v-if="activeSession?.paymentIsSimulated" class="mb-2 text-center text-xs text-violet-900">{{ t('payments.simulated.refund_note') }}</p>
                     <SecondaryButton v-if="!showSessionRefundForm" @click="showSessionRefundForm = true" class="mx-auto">{{ t('therapy.session_dialog.refund_request') }}</SecondaryButton>
                     <div v-else class="relative">
                       <FormLoader class="mx-auto" :show="requestingRefund" :text="t('therapy.session_dialog.refund_submitting')" />

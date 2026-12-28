@@ -217,7 +217,9 @@ class GetAdminToDoCountsAction extends Action
                 ->count(),
             // Nothing retries a failed refund (RecordRefundStatusAction), so each one waits on a
             // person; the refund requests page lists them.
-            'failedRefunds' => Refund::query()->where('status', RefundStatusEnum::failed->value)->count(),
+            // SCRUM-568 (SCRUM-561 M6): a simulated refund's failure moved no money -- not counted on the to-do badge (the
+            // refund requests page still lists it, labelled, so testers see it).
+            'failedRefunds' => Refund::query()->where('status', RefundStatusEnum::failed->value)->whereReal()->count(),
             // The organisation billing page lists both.
             'organizationBilling' => Organization::query()->needsBillingAttention()->count(),
         ];

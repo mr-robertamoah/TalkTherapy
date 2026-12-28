@@ -60,6 +60,8 @@ export function paymentRowView(row, mode = 'own') {
             // An organisation's refund amount is its payment's amount: never shown where the payment's isn't.
             amount: !paidByOrganization && refund.amount != null && refund.currency ? { minor: refund.amount, currency: refund.currency } : null,
             createdAt: refund.createdAt ?? null,
+            // SCRUM-568 (SCRUM-561 M6): a simulated payment's refund -- labelled; no money moved.
+            simulated: !!refund.isSimulated,
         })),
     }
 }

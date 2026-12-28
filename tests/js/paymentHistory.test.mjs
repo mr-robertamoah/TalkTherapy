@@ -25,7 +25,7 @@ describe('paymentRowView', () => {
         assert.equal(view.status, 'SUCCESS')
         assert.equal(view.subjectLabel, 'Therapy with Dr. Ama')
         assert.equal(view.reference, 'ref_123')
-        assert.deepEqual(view.refunds, [{ id: 9, status: 'SUCCESS', tone: statusTone('SUCCESS'), amount: { minor: 15000, currency: 'GHS' }, createdAt: '2026-12-01T10:00:00Z' }])
+        assert.deepEqual(view.refunds, [{ id: 9, status: 'SUCCESS', tone: statusTone('SUCCESS'), amount: { minor: 15000, currency: 'GHS' }, createdAt: '2026-12-01T10:00:00Z', simulated: false }])
     })
 
     it('never shows an amount for a payment an organisation made -- nor its refund\'s, even if one were sent', () => {
@@ -54,6 +54,14 @@ describe('paymentRowView', () => {
         assert.equal(paymentRowView({ ...paid, isSimulated: true }, 'ward').simulated, true)
         assert.equal(paymentRowView(paid).simulated, false)
         assert.equal(paymentRowView({ ...paid, isSimulated: false }).simulated, false)
+    })
+
+    it('marks a simulated payment\'s refund, and only that (SCRUM-568)', () => {
+        const refund = { ...paid.refunds[0], isSimulated: true }
+
+        assert.equal(paymentRowView({ ...paid, isSimulated: true, refunds: [refund] }).refunds[0].simulated, true)
+        assert.equal(paymentRowView({ ...paid, isSimulated: true, refunds: [refund] }, 'ward').refunds[0].simulated, true)
+        assert.equal(paymentRowView(paid).refunds[0].simulated, false)
     })
 
     it('copes with a row missing what it was for, a refund, or a known status', () => {

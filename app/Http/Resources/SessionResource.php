@@ -110,6 +110,13 @@ class SessionResource extends JsonResource
             // TT-7.7b/SCRUM-250
             'transactionId' => $viewerTransaction?->id,
             'refundRequestStatus' => $viewerTransaction?->latestRefundRequest?->status,
+            // SCRUM-568 (SCRUM-561 M6): whether the viewer's own payment, and the refund refundStatus reports, were
+            // simulated -- from those records, never from the switch (paymentsSimulated is true for every paid one while
+            // it is on, a real payment made before included). Drive the refund labels.
+            'paymentIsSimulated' => (bool) $viewerTransaction?->is_simulated,
+            'refundIsSimulated' => (bool) ($isIndividualTherapy
+                ? ($showsPaymentStatus ? $this->latestTransaction?->successfulRefund?->is_simulated : false)
+                : $viewerTransaction?->successfulRefund?->is_simulated),
             'landmark' => $showsLocation ? $this->landmark : null,
             // SCRUM-445: the viewer's own mark (never who marked it); the register only for a counsellor of the therapy
             // or group, or an uninvolved administrator (getSession logs an administrator's read).

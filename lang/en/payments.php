@@ -86,6 +86,8 @@ return [
             'simulated_title' => 'Simulated receipt',
             'simulated_notice' => 'Simulated receipt: this payment was made while payments were off for testing. No money was taken.',
             'simulated_footer' => 'TalkTherapy simulated receipt, issued on :date. No money was taken.',
+            // SCRUM-568 (M6): under the refunds of a simulated payment.
+            'simulated_refunds' => 'Simulated refunds: no money was sent back.',
         ],
     ],
     // SCRUM-564 (SCRUM-561): back from a real checkout made just before payments were switched to simulated (a testing
@@ -104,6 +106,9 @@ return [
         'gate_note' => 'Payments are off while we test: "paying" here is free, and only asks them to press Continue.',
         // The therapy and group forms, under the price.
         'form_hint' => 'Payments are off while we test, so this will be free. The price still shows.',
+        // SCRUM-568 (M6): a simulated payment's refund -- under the refund request, and on a refunded payment.
+        'refund_note' => 'This payment was simulated, so no money goes back. A refund still goes through every step, so you can see how it works.',
+        'refund_done' => 'Simulated refund: no money moved.',
     ],
     // TherapyPaymentDetails.vue -- a therapy's or group's payment section.
     'details' => [

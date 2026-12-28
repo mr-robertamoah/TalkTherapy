@@ -31,7 +31,8 @@ class LookUpRefundOutcomeAction extends Action
         }
 
         try {
-            $response = PaystackClient::new()->fetchRefund($refund->paystack_refund_id);
+            // SCRUM-568 (SCRUM-561 M6): by the refund's own flag -- a simulated refund is never asked of Paystack.
+            $response = PaystackClient::for($refund->is_simulated)->fetchRefund($refund->paystack_refund_id);
         } catch (HttpClientException) {
             return null;
         }

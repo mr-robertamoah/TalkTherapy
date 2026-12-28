@@ -20,8 +20,6 @@ use Illuminate\Support\Facades\Notification;
 // one-bespoke-action-per-request-type convention (e.g. ProposeOrganizationCounsellorCompensationChangeAction).
 class RequestRefundAction extends Action
 {
-    public const SIMULATED_NOT_YET = 'Refunds of simulated payments arrive in a later update. No money was taken for this one.';
-
     public function execute(?User $user, ?Transaction $transaction, ?string $reason): ModelsRequest
     {
         // Security-engineer finding: a missing transaction and one that exists but belongs to
@@ -40,12 +38,9 @@ class RequestRefundAction extends Action
             throw new TransactionException('A reason is required to request a refund.', 422);
         }
 
-        // SCRUM-564 (SCRUM-561): a simulated payment's refund can't run yet (no simulated refund path until M6, which
-        // removes this), so it is refused up front rather than left stuck once approved.
-        if ($transaction->is_simulated) {
-            throw new TransactionException(self::SIMULATED_NOT_YET, 422);
-        }
-
+        // SCRUM-568 (SCRUM-561 M6): a simulated payment is refunded through the same steps (ask, approve, complete) --
+        // the refund copies the payment's flag when it is approved (RespondToRefundRequestAction), and never reaches
+        // Paystack (ProcessRefundJob).
         EnsureTransactionIsRefundEligibleAction::new()->execute($transaction);
 
         $request = CreateRequestAction::new()->execute(

@@ -127,7 +127,10 @@ class ReconcileRefundedTransactionEarningsAction extends Action
             ->keys()->map(fn ($id) => (int) $id)->all();
         $flaggedShares = $flaggedShares->map(fn (array $share) => [...$share, 'organizationNotified' => in_array($share['organizationId'], $notified, true)]);
 
-        if ($flagged || $flaggedShares->isNotEmpty()) {
+        // SCRUM-568 (SCRUM-561 M6): a simulated payment's earnings were never paid in real money ("Simulated: not
+        // sent"), so there is nothing to recover -- the flag is still written (testers see the step) and the
+        // organisation told, labelled, but no platform administrator is asked to review it.
+        if (($flagged || $flaggedShares->isNotEmpty()) && ! $transaction->is_simulated) {
             $this->notifyPlatformAdmins($transaction, $flagged, $flaggedShares->all());
         }
 
@@ -279,7 +282,7 @@ class ReconcileRefundedTransactionEarningsAction extends Action
         }
 
         // Queued and afterCommit(), like its siblings -- safe from inside the caller's open transaction.
-        Notification::send($admins, new OrganizationShareRefundedAfterPayoutNotification($organizationId, $shares));
+        Notification::send($admins, new OrganizationShareRefundedAfterPayoutNotification($organizationId, $shares, (bool) $transaction->is_simulated));
 
         return true;
     }

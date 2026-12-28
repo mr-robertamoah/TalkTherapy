@@ -32,10 +32,20 @@ class RefundRequestedNotification extends Notification implements ShouldQueue
         $transaction = $this->request->for;
         $reason = $this->request->data['reason'] ?? '';
 
-        return (new MailMessage)
-            ->subject('A Client Has Requested a Refund')
+        // SCRUM-568 (SCRUM-561 M6): a simulated payment's refund still waits on an administrator (testers see every
+        // step), but is said to be simulated: approving it moves no money and sends nothing to Paystack.
+        $simulated = (bool) $transaction->is_simulated;
+
+        $mail = (new MailMessage)
+            ->subject($simulated ? 'A Client Has Requested a Simulated Refund' : 'A Client Has Requested a Refund')
             ->greeting("Hello {$notifiable->name}!")
-            ->line("A client has requested a refund for transaction \"{$transaction->reference}\" ({$transaction->currency} ".number_format($transaction->amount / 100, 2).').')
+            ->line("A client has requested a refund for transaction \"{$transaction->reference}\" ({$transaction->currency} ".number_format($transaction->amount / 100, 2).').');
+
+        if ($simulated) {
+            $mail->line('This payment was simulated: approving the refund runs every step, but no money moves and nothing is sent to Paystack.');
+        }
+
+        return $mail
             // SCRUM-254: escaped app-wide (Markdown::withSecuredEncoding in AppServiceProvider).
             ->line('Reason given: '.$reason)
             // TT-7.7c/SCRUM-251: the review queue this notification was waiting on now exists.
@@ -48,6 +58,8 @@ class RefundRequestedNotification extends Notification implements ShouldQueue
         return [
             'requestId' => $this->request->id,
             'transactionId' => $this->request->for_id,
+            // SCRUM-568: only on a simulated one, so a real one's stored data is unchanged.
+            ...($this->request->for?->is_simulated ? ['simulated' => true] : []),
         ];
     }
 }

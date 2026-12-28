@@ -47,6 +47,10 @@
 
     @if (count($refunds))
         <h2>{{ __('payments.receipt.pdf.refunds') }}</h2>
+        @if ($simulated)
+            {{-- SCRUM-568 (SCRUM-561 M6): a simulated payment's refunds moved no money either. --}}
+            <p class="simulated">{{ __('payments.receipt.pdf.simulated_refunds') }}</p>
+        @endif
         <table>
             @foreach ($refunds as $refund)
                 {{-- Dated when it completed if it went through, otherwise when it was approved. --}}

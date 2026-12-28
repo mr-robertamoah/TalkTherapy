@@ -20122,3 +20122,80 @@ organisation sees. Design: the architect's SCRUM-561 assessment; product answers
   and an admin-started payout (the same trigger) is simulated. Its "Simulated" section is M7, as are platform stats
   and the webhook. Refunds of simulated shares, including `OrganizationShareRefundedAfterPayoutNotification`, are M6
   (SCRUM-568). Seeded demo data and the feature doc are M8. There is no organisation revenue export to split.
+
+## SCRUM-568 (SCRUM-561 M6, TT-7.12) -- simulated refunds and alerts (2026-12-28)
+
+Refunds of simulated payments while payments are simulated. Product answers from the user on 2026-12-26 and
+2026-12-27: testers go through the full process (ask, approve, complete), see how the records change, and stars are
+taken back as for a real refund; nothing reaches Paystack, and simulated records stay out of real totals.
+
+- **M2's temporary refusal is gone** (`RequestRefundAction::SIMULATED_NOT_YET`, its test). A simulated payment's
+  refund request is made, listed and answered exactly like a real one.
+- **The refund copies the payment's flag when it is approved** (`RespondToRefundRequestAction`), explicitly, never
+  from request data (tested by posting `is_simulated`). A simulated refund's reference is `refund_sim_<uuid>`
+  (`SimulatedPayments::identifier('refund_')`), so it carries the marker like every other simulated identifier, and
+  its approval history says nothing will be sent to Paystack.
+- **One seam: the client is picked by the refund's own flag.** `ProcessRefundJob` and `LookUpRefundOutcomeAction` use
+  `PaystackClient::for($refund->is_simulated)` -- the record decides, never the switch, so a simulated refund approved
+  while the switch was on and processed after it goes off still never reaches Paystack (tested).
+  `SimulatedPaystackClient::refundTransaction()` answers only a *simulated* transaction (by its marked reference),
+  "processed" at once for its full amount, with a new simulated refund id; `fetchRefund()` answers only a simulated
+  refund holding that id. A real reference or id sent to either errors (`LogicException`) instead of being recorded
+  as refunded. **Chosen: completed in the same job run (PENDING -> SUCCESS), not PENDING -> PROCESSING -> SUCCESS.** A
+  real refund's later step comes from Paystack's webhook, which never fires for a simulated one, so a "processing"
+  stop would need a fake scheduled completion; the two recorded steps (approved, completed) already show how the
+  records change. **A simulated refund the simulated client refuses** (a bad record: its payment has no simulated
+  reference, or no simulated payment has it) is recorded FAILED by `ProcessRefundJob` (client told, labelled; no
+  administrator), since a retry would be refused the same way -- never left PENDING for good (both reviews). The
+  completion's history message is `SimulatedPaystackClient::REFUND_RESPONSE` ("Simulated: nothing
+  was sent to Paystack, and no money moved.") rather than echoing a Paystack status nobody sent.
+- **Follow-on effects unchanged:** `RecordRefundStatusAction` reverses the payment's pending counsellor earnings and
+  organisation shares (they keep their simulated flag), runs the organisation-financed reconciliation, and revokes
+  the refunded sessions' stars (`RevokeStarsForRefundAction`) -- the user's decision. No code change was needed for
+  these; they are covered end to end in `tests/Feature/SimulatedPayments/SimulatedRefundsTest.php`.
+- **A real payment's refund can't be approved while the switch is on** (409, before any write, so the request stays
+  pending). The real client refuses every call while the switch is on, so the refund would otherwise sit PENDING with
+  nothing to retry it (the job fails on the guard, and the stuck-refund sweep has no Paystack id to ask by). The
+  client can still ask; an administrator approves it once the switch is off. Added to the production checklist.
+  **Rejected:** taking the flag from the switch (making the refund of a real payment "simulated") -- the user's rule
+  is that child rows copy their parent's flag, and a real payment refunded for free would never be paid back.
+- **Alerts and to-do counts.** The stuck-refund alert already skipped simulated refunds (M1's `whereReal()`); now
+  tested from this flow. A failed simulated refund is **not counted on the to-do badge and not alerted**:
+  `failedRefunds` counts real refunds only (added to the poison harness, with a failed simulated refund as the
+  poison). It **is still listed** on the refund requests page, with the `SimulatedBadge`, so testers see it. **Kept counting: pending simulated refund *requests*** in the
+  to-do/badge count -- unlike a failed refund, a pending request is the next step of the process testers are meant to
+  see, and an administrator has to answer it for the refund to happen.
+- **Notifications labelled; no administrator fan-out for money that never moved** (mirrors M3's
+  `PayoutFailedNotification`):
+  - The client's emails and notification-centre entries say "simulated" (`RefundSucceededNotification`,
+    `RefundFailedNotification`, `RefundRequestRejectedNotification`, each with `simulated` in its stored data).
+  - `RefundRequestedNotification` still goes to two administrators (someone must approve it), labelled: approving
+    moves no money and sends nothing to Paystack.
+  - A failed simulated refund tells the client only -- no `RefundExecutionFailedNotification` to administrators.
+  - `simulated` goes into a notification's stored data only when true (as `OrganizationShareRefundedAfterPayoutNotification`),
+    so a real notification's stored data is unchanged. The shared email line is `SimulatedPayments::REFUND_NOTICE`.
+  - **Manual review: skipped for administrators, labelled for organisations.** A simulated earning or organisation
+    share already "paid out" (simulated: not sent) when its payment is refunded is still flagged on its history (the
+    step is visible), but `RefundedEarningNeedsManualReviewNotification` is not sent -- there is no real money to
+    recover. The organisation's own notices (`OrganizationShareRefundedAfterPayoutNotification`,
+    `OrganizationFinancedTransactionRefundedNotification`) are sent, labelled, and say nothing needs following up
+    (the former no longer claims "the TalkTherapy team has been told").
+- **The webhook guard** (M2: a Paystack refund event naming a simulated transaction is ignored) is unchanged and
+  still tested in `SimulatedClientCheckoutTest`.
+- **UI.** The admin refund requests page shows the `SimulatedBadge` on a simulated request and on a failed simulated
+  refund, and its approve dialog says no money moves. While the switch is on, a real payment's pending request says it
+  can be approved once real payments are back on (so the 409 is no surprise). The client's refund request (therapy,
+  group and per-session) shows a violet note that no money goes back but every step runs; "Refunded" gets "Simulated
+  refund: no money moved."; the payments list labels a simulated refund line the same way. **The labels follow the
+  records, never the switch (code review, HIGH):** `TherapyResource`, `GroupTherapyResource` and `SessionResource`
+  gain `paymentIsSimulated` (the viewer's own payment, the one `refundRequestStatus` is about) and `refundIsSimulated`
+  (the refund `refundStatus` reports, scoped the same way). The first version used the therapy's `paymentsSimulated`,
+  which is true for every paid therapy while the switch is on -- so a payment made for real before the switch went on
+  read as simulated.
+- **Not done here:** `GetPlatformStatsAction`'s `refundsPaid` still counts simulated refunds, with every other
+  platform-wide money figure -- M7 splits the admin finance pages into real and "Simulated" sections together.
+- **Fixed in passing (found in browser QA):** after a refund request was approved, the therapy's Payment section and the
+  session-actions modal still showed "request a refund" next to "Refunded". The block was shown for any refund request
+  status, and an ACCEPTED one fell through to the request button (since SCRUM-250, for real refunds too). It now shows
+  only for PENDING (the "pending admin review" note) and REJECTED (ask again); the server already refused a second
+  request.

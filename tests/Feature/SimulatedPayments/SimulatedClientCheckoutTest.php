@@ -4,7 +4,6 @@ use App\Actions\GroupTherapy\CreateGroupTherapyAction;
 use App\Actions\PaymentHistory\GetPaymentReceiptAction;
 use App\Actions\Therapy\CreateTherapyAction;
 use App\Actions\Transaction\EnsureStrictPaymentGateSatisfiedAction;
-use App\Actions\Transaction\RequestRefundAction;
 use App\DTOs\CreateTherapyDTO;
 use App\DTOs\GroupTherapyDTO;
 use App\Enums\CounsellorGroupTherapyStateEnum;
@@ -27,7 +26,6 @@ use App\Models\OrganizationCounsellorCompensation;
 use App\Models\OrganizationEarning;
 use App\Models\PaymentAccessGrant;
 use App\Models\Refund;
-use App\Models\Request as RefundRequest;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\Transaction;
@@ -389,20 +387,6 @@ test('a real checkout still in flight when the switch goes on is left for the we
         ->and($transaction->is_simulated)->toBeFalse()
         ->and(CounsellorEarning::query()->where('transaction_id', $transaction->id)->whereReal()->exists())->toBeTrue();
     Http::assertNothingSent();
-});
-
-test('a refund of a simulated payment is refused for now, with a clear message', function () {
-    Http::fake();
-    sccSwitch(true);
-    $therapy = sccTherapy(TherapyPerPaymentEnum::therapy->value);
-    $transaction = sccCheckout($therapy->addedby, 'transactions.initiate.therapy', ['therapyId' => $therapy->id]);
-
-    $this->actingAs($therapy->addedby)
-        ->postJson(route('transactions.refund_request.store', $transaction->id), ['reason' => 'I changed my mind about this.'])
-        ->assertStatus(422)
-        ->assertJsonPath('message', RequestRefundAction::SIMULATED_NOT_YET);
-
-    expect(RefundRequest::query()->where('for_type', Transaction::class)->where('for_id', $transaction->id)->exists())->toBeFalse();
 });
 
 test('the callback for someone else\'s simulated reference is refused, and theirs is left alone', function () {

@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Contracts\ShownInNotificationCenter;
 use App\Models\Refund;
 use App\Support\NotificationEntry;
+use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -44,10 +45,19 @@ class RefundSucceededNotification extends Notification implements ShouldQueue, S
         $amount = $this->refund->currency.' '.number_format($this->refund->amount / 100, 2);
         $transaction = $this->refund->transaction;
 
-        return (new MailMessage)
-            ->subject('Your Refund Has Been Processed')
+        // SCRUM-568 (SCRUM-561 M6): a simulated refund is said to be one -- never described as money sent back.
+        $simulated = (bool) $this->refund->is_simulated;
+
+        $mail = (new MailMessage)
+            ->subject($simulated ? 'Your Simulated Refund Has Been Processed' : 'Your Refund Has Been Processed')
             ->greeting("Hello {$notifiable->name}!")
-            ->line("Your refund of {$amount} for transaction \"{$transaction->reference}\" has been processed.")
+            ->line("Your refund of {$amount} for transaction \"{$transaction->reference}\" has been processed.");
+
+        if ($simulated) {
+            $mail->line(SimulatedPayments::REFUND_NOTICE);
+        }
+
+        return $mail
             ->line('Your access to the platform and your therapy is completely unaffected by this refund.')
             ->line('Thank you for choosing to "TalkTherapy".');
     }
@@ -60,12 +70,17 @@ class RefundSucceededNotification extends Notification implements ShouldQueue, S
         return [
             'refundId' => $this->refund->id,
             'transactionId' => $this->refund->transaction_id,
+            // SCRUM-568: whether the refund was simulated (no money moved) -- only on a simulated one, so a real one's
+            // stored data is unchanged.
+            ...($this->refund->is_simulated ? ['simulated' => true] : []),
         ];
     }
 
     // SCRUM-39 (TT-5.4b): in the notification center -- from the saved ids only, never more than the email.
     public static function present(array $data): NotificationEntry
     {
-        return new NotificationEntry('Your refund has been processed');
+        return ! empty($data['simulated'])
+            ? new NotificationEntry('Your simulated refund has been processed', 'Payments are simulated on this server: no money moved.')
+            : new NotificationEntry('Your refund has been processed');
     }
 }
