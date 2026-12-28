@@ -22,6 +22,9 @@ class OrganizationRevenueEarningResource extends JsonResource
             'currency' => $this->currency,
             'status' => $this->status,
             'shareBps' => (int) $this->share_bps,
+            // SCRUM-567 (SCRUM-561 M5): shares of simulated payments -- labelled "This is what you would have had as
+            // payout" (rows are grouped by the flag, so a total is all one or all the other).
+            'isSimulated' => (bool) $this->is_simulated,
             'shares' => (int) $this->shares,
             'baseTotal' => (int) $this->base_total,
             'amountTotal' => (int) $this->amount_total,

@@ -20072,3 +20072,53 @@ product answers from the user on 2026-12-26 and 2026-12-27.
 - **Not done here (left for the owning milestone):** the Paystack webhook ignoring simulated references (M2 adds the
   guard); seeded demo data and the feature doc (M8). `SimulatedPaystackClient::initializeTransaction`/
   `verifyTransaction` are superseded by M2's merged versions on rebase; this milestone keeps `chargeAuthorization`.
+
+## SCRUM-567 (SCRUM-561 M5, TT-7.12) -- simulated payments: organisation revenue share and payouts (2026-12-28)
+
+Organisation balances, the revenue page and the dashboard's Payouts section while payments are simulated. M3 (SCRUM-565)
+had already split the payout itself (trigger, account flag match, job re-check, the "Simulated: not sent" transfer step,
+the labelled organisation notification) and flagged shares from their earning; this milestone finishes what the
+organisation sees. Design: the architect's SCRUM-561 assessment; product answers from the user on 2026-12-26 and
+2026-12-27.
+
+- **Balances: one parameter, real by default.** `GetOrganizationPayableBalancesAction::execute()`/`payable()` take
+  `$simulated = false`, so every existing caller (the admin "Organisations to pay out" list among them) stays real
+  without a change. **Rejected:** a second action -- it would have repeated the payable rule (not being refunded,
+  counsellor earning not reversed), which TriggerOrganizationPayoutAction already shares.
+- **Revenue page summary: real `balances`, separate `simulatedBalances`.** The same shape for both, the simulated one
+  shown in its own "Simulated revenue" section (dashed violet cards and the `SimulatedBadge` "This is what you would
+  have had as payout"), only when there is some. `simulatedPayable` (the switch) decides the "available" label: "Would
+  be available to withdraw" while simulated, "Never paid out (payments are no longer simulated)" once the switch is off
+  -- the M3 counsellor rule that no payout claims a simulated balance after the switch goes off.
+  - **Review follow-up: neither balance claims to be withdrawable when it isn't.** While the switch is on, the real
+    balance reads "Paid out once payments are real again" (Withdraw pays only the simulated one). When the payout
+    account is the other kind (`accountKindMismatch` in the summary), the simulated balance reads "Not payable to this
+    payout account (it is a real one)", or, after the switch is off, the real one reads "Payable once an owner adds
+    the payout account again with real details". This matches the dashboard's `accountMessage`.
+- **Revenue page lists: labelled inline, as `/earnings` does (M3).** The earnings list is monthly totals, so it now
+  also groups by `is_simulated` -- otherwise one month's row could add a simulated share to a real one. A month with
+  both shows two rows (real first), the simulated one labelled. The payouts list now selects `is_simulated`; before
+  this, its resource's `isSimulated` read a column the query never selected and was always false.
+- **Dashboard Payouts section mirrors the counsellor overview (M3).** It shows the balance Withdraw would pay out:
+  simulated while the switch is on, real otherwise, never both added together, with `simulated`, the badge and a note
+  that points to the revenue page for real revenue. The confirm dialog says nothing is sent. Recent payouts carry
+  "Simulated: not sent".
+  - **Added: `accountMessage`.** When the payout account is the other kind (a real account while simulated, or a
+    simulated one after the switch goes off), TriggerOrganizationPayoutAction refuses the payout. The dashboard now
+    says why up front and turns Withdraw off, instead of letting the owner press it and get the error. This is shown
+    in the hold notice's place and is not a new hold code: holds are stored as failure reasons and words for admins,
+    and this is not one.
+  - **One rule, `TriggerOrganizationPayoutAction::accountKindMismatch()`** (review follow-up). The trigger, the
+    dashboard and the revenue summary all ask it, so the refusal and both explanations can't drift apart.
+- **No admin fan-out for a failed simulated organisation payout** (`RecordOrganizationPayoutStatusAction`), mirroring
+  M3's counsellor `PayoutFailedNotification` handling. The organisation's owners and admins are still told, with M3's
+  labelled "A simulated organisation payout failed" notification. The check reads the payout's stored flag, never the
+  switch: a real payout that fails while the switch is on still emails two administrators (both cases tested).
+- **Poison harness** gains the dashboard's payout balance (switch off) and the revenue page's real balances.
+- **Testing server:** `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true` documented in the production checklist's
+  simulated-payments section, with what happens to simulated payout accounts when the switch goes off.
+- **Not done here (left for the owning milestone):** the admin payouts page. Its "Organisations to pay out" list and
+  balances stay real-only, so while the switch is on an organisation with only simulated revenue isn't listed there,
+  and an admin-started payout (the same trigger) is simulated. Its "Simulated" section is M7, as are platform stats
+  and the webhook. Refunds of simulated shares, including `OrganizationShareRefundedAfterPayoutNotification`, are M6
+  (SCRUM-568). Seeded demo data and the feature doc are M8. There is no organisation revenue export to split.

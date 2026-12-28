@@ -5,6 +5,8 @@
 // failure in plain words). Filters: months (earnings) or days (payouts), status, counsellor (earnings). 20 a page,
 // numbered pages in the URL.
 // Read-only: owners withdraw on the dashboard.
+// SCRUM-567 (SCRUM-561 M5): what simulated payments would have earned is its own labelled section after the real
+// balances (only when there is some), never added in; simulated rows in the lists carry a label among the real ones.
 import { computed, ref, useId, watch } from 'vue'
 import { Head, Link, router, usePage } from '@inertiajs/vue3'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
@@ -15,6 +17,7 @@ import PageSection from '@/Components/PageSection.vue'
 import Pagination from '@/Components/Pagination.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
+import SimulatedBadge from '@/Components/SimulatedBadge.vue'
 import TextInput from '@/Components/TextInput.vue'
 import useFormat from '@/Composables/useFormat'
 import { datesForKind, failureCode, hasRevenueFilters, KIND_EARNINGS, KIND_PAYOUTS, knownStatus, monthStart, revenueQuery, statusTone } from '@/Support/organizationRevenue'
@@ -27,8 +30,8 @@ const props = defineProps({
     // 'earnings' or 'payouts'.
     kind: { type: String, default: KIND_EARNINGS },
     // A paginated resource: { data, meta, links }. Earnings: { month, counsellor: { id, name }, currency, status,
-    // shareBps, shares, baseTotal, amountTotal }. Payouts: { id, reference, amount, currency, status, failure,
-    // createdAt, updatedAt }. Minor units.
+    // shareBps, isSimulated, shares, baseTotal, amountTotal }. Payouts: { id, reference, amount, currency, isSimulated,
+    // status, failure, createdAt, updatedAt }. Minor units.
     rows: { type: Object, required: true },
     // The filters in force ({ from, to, status, counsellor }, only those given).
     filters: { type: Object, default: () => ({}) },
@@ -36,7 +39,9 @@ const props = defineProps({
     statuses: { type: Array, default: () => [] },
     // The counsellors this organisation has taken a share from: [{ id, name }].
     counsellors: { type: Array, default: () => [] },
-    // { payoutCurrency, balances: [{ currency, available, waiting, inPayout, paidOut, reversed }], hold, holdMessage }
+    // { payoutCurrency, balances: [{ currency, available, waiting, inPayout, paidOut, reversed }], simulatedBalances (the
+    // same, simulated), simulatedPayable (payments are simulated now: only a simulated balance can be withdrawn),
+    // accountKindMismatch (the payout account is the other kind, so nothing can be paid to it), hold, holdMessage }
     summary: { type: Object, required: true },
 })
 
@@ -67,7 +72,7 @@ const FAILURE = {
     account_waiting: () => t('organizations.revenue.failure.account_waiting'),
 }
 const BALANCES = [
-    { key: 'available', label: (balance) => availableLabel(balance) },
+    { key: 'available', label: (balance, simulated) => availableLabel(balance, simulated) },
     { key: 'waiting', label: () => t('organizations.revenue.summary.waiting') },
     { key: 'inPayout', label: () => t('organizations.revenue.summary.in_payout') },
     { key: 'paidOut', label: () => t('organizations.revenue.summary.paid_out') },
@@ -99,13 +104,22 @@ const pastEnd = computed(() => !props.rows.data?.length && (props.rows.meta?.tot
 const firstPageUrl = computed(() => route('organizations.revenue', { organizationId: props.organization.id, ...revenueQuery(props.filters, props.kind) }))
 
 // Review fix: "available" only where it is -- a currency the payout account can't receive is pending, not payable; while
-// payouts are on hold it is available once they resume.
-function availableLabel(balance) {
+// payouts are on hold it is available once they resume. SCRUM-567: a simulated balance is only ever "available" while
+// payments are simulated (no payout claims it once the switch is off), and then only as what would be; while they are,
+// the real balance waits for real payments (Withdraw pays only the simulated one). A payout account of the other kind
+// can't be paid (the dashboard's accountMessage).
+function availableLabel(balance, simulated = false) {
+    if (simulated && !props.summary.simulatedPayable) return t('organizations.revenue.simulated.not_payable')
+    if (!simulated && props.summary.simulatedPayable) return t('organizations.revenue.simulated.real_while_simulated')
+    if (simulated && props.summary.accountKindMismatch) return t('organizations.revenue.simulated.account_real')
+    if (!simulated && props.summary.accountKindMismatch) return t('organizations.revenue.summary.account_simulated')
     if (props.summary.payoutCurrency && props.summary.payoutCurrency !== balance.currency) return t('organizations.revenue.summary.pending_not_payable')
     if (props.summary.hold) return t('organizations.revenue.summary.available_held')
 
-    return t('organizations.revenue.summary.available')
+    return simulated ? t('organizations.revenue.simulated.available') : t('organizations.revenue.summary.available')
 }
+
+const simulatedBalances = computed(() => props.summary.simulatedBalances ?? [])
 
 const emptyText = computed(() => {
     if (isPayouts.value) return filtered.value ? t('organizations.revenue.payouts.empty_filtered') : t('organizations.revenue.payouts.empty')
@@ -195,6 +209,24 @@ const share = (bps) => `${revenueSharePercent(bps) ?? '0'}%`
                 </div>
             </PageSection>
 
+            <!-- SCRUM-567: only when there is some -- a real server never shows it. -->
+            <PageSection v-if="simulatedBalances.length" :title="t('organizations.revenue.simulated.title')">
+                <p class="text-sm text-gray-600">{{ t('organizations.revenue.simulated.intro') }}</p>
+
+                <div v-for="balance in simulatedBalances" :key="balance.currency" class="mt-4">
+                    <h3 class="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-900">
+                        {{ balance.currency }}
+                        <SimulatedBadge :label="t('organizations.revenue.simulated.earning')" />
+                    </h3>
+                    <dl class="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-5">
+                        <div v-for="item in BALANCES" :key="item.key" class="min-w-0 rounded-md border border-dashed border-violet-300 bg-violet-50 p-3">
+                            <dt class="text-xs text-violet-900">{{ item.label(balance, true) }}</dt>
+                            <dd class="mt-1 font-semibold text-gray-900 [overflow-wrap:anywhere]" :class="{ 'text-lg': item.key === 'available' }">{{ formatMoney(balance[item.key], balance.currency) }}</dd>
+                        </div>
+                    </dl>
+                </div>
+            </PageSection>
+
             <Card as="form" :aria-label="t('organizations.revenue.filters.title')" @submit.prevent="apply">
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2" :class="{ 'lg:grid-cols-4': !isPayouts, 'lg:grid-cols-3': isPayouts }">
                     <div>
@@ -262,14 +294,17 @@ const share = (bps) => `${revenueSharePercent(bps) ?? '0'}%`
                 :aria-busy="loading ? 'true' : 'false'"
                 class="space-y-3"
             >
-                <Card v-for="row in rows.data" :key="`${row.month}-${row.counsellor.id}-${row.currency}-${row.status}-${row.shareBps}`" as="li" class="text-sm text-gray-700">
+                <Card v-for="row in rows.data" :key="`${row.month}-${row.counsellor.id}-${row.currency}-${row.status}-${row.shareBps}-${row.isSimulated ? 'sim' : 'real'}`" as="li" class="text-sm text-gray-700">
                     <div class="flex flex-wrap items-start justify-between gap-2">
                         <p class="min-w-0 font-medium text-gray-900 [overflow-wrap:anywhere]">
                             {{ row.counsellor.name ?? t('organizations.revenue.earnings.unknown_counsellor') }}
                             <span class="block text-xs font-normal text-gray-600">{{ month(row.month) }}</span>
                         </p>
-                        <span class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="statusTone(row.status)">
-                            <span class="sr-only">{{ t('organizations.revenue.earnings.status') }}: </span>{{ statusLabel(row.status, KIND_EARNINGS) }}
+                        <span class="flex shrink-0 flex-wrap items-center gap-1">
+                            <SimulatedBadge v-if="row.isSimulated" :label="t('organizations.revenue.simulated.earning')" />
+                            <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="statusTone(row.status)">
+                                <span class="sr-only">{{ t('organizations.revenue.earnings.status') }}: </span>{{ statusLabel(row.status, KIND_EARNINGS) }}
+                            </span>
                         </span>
                     </div>
                     <dl class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -306,8 +341,11 @@ const share = (bps) => `${revenueSharePercent(bps) ?? '0'}%`
                         <p class="min-w-0 font-semibold text-gray-900 [overflow-wrap:anywhere]">
                             <span class="sr-only">{{ t('organizations.revenue.payouts.amount') }}: </span>{{ formatMoney(row.amount, row.currency) }}
                         </p>
-                        <span class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="statusTone(row.status)">
-                            <span class="sr-only">{{ t('organizations.revenue.payouts.status') }}: </span>{{ statusLabel(row.status, KIND_PAYOUTS) }}
+                        <span class="flex shrink-0 flex-wrap items-center gap-1">
+                            <SimulatedBadge v-if="row.isSimulated" :label="t('organizations.revenue.simulated.payout')" />
+                            <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="statusTone(row.status)">
+                                <span class="sr-only">{{ t('organizations.revenue.payouts.status') }}: </span>{{ statusLabel(row.status, KIND_PAYOUTS) }}
+                            </span>
                         </span>
                     </div>
                     <dl class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">

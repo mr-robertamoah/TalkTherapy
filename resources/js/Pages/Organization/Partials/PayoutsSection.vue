@@ -4,10 +4,13 @@
 // hold, the minimum and the recent payouts (date, amount, status). Only an owner gets Withdraw, confirmed first. The
 // server decides all of it (OrganizationPayoutService::getDashboardSection()) and checks it all again on Withdraw.
 // SCRUM-546: links to the full revenue page.
+// SCRUM-567 (SCRUM-561 M5): while payments are simulated the balance is the simulated one (`simulated`), labelled, and
+// simulated payouts read "Simulated: not sent". A payout account of the other kind can't be paid (`accountMessage`).
 import { computed } from 'vue';
 import { Link, useForm } from '@inertiajs/vue3';
 import PageSection from '@/Components/PageSection.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import SimulatedBadge from '@/Components/SimulatedBadge.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm';
 import useFormat from '@/Composables/useFormat';
@@ -18,7 +21,8 @@ const props = defineProps({
         type: [Number, String],
         required: true,
     },
-    // { currency, available, otherBalances, minimum, hold, holdMessage, canStart, isOwner, canWithdraw, payouts }
+    // { currency, available, otherBalances, minimum, hold, holdMessage, canStart, simulated, accountMessage, isOwner,
+    // canWithdraw, payouts: [{ id, amount, currency, isSimulated, status, createdAt }] }
     section: {
         type: Object,
         required: true,
@@ -36,7 +40,7 @@ const hasAccount = computed(() => !!props.section.currency)
 
 // Why Withdraw can't be used, when there's no hold to explain it.
 const blockedNote = computed(() => {
-    if (props.section.canWithdraw || props.section.holdMessage) return ''
+    if (props.section.canWithdraw || props.section.holdMessage || props.section.accountMessage) return ''
     if (!(props.section.available > 0)) return t('organizations.payouts.nothing_yet')
     if (props.section.minimum != null && props.section.available < props.section.minimum) {
         return t('organizations.payouts.below_minimum', { amount: minimumLabel.value })
@@ -59,7 +63,7 @@ const form = useForm({})
 function askToWithdraw() {
     ask({
         title: t('organizations.payouts.confirm.title'),
-        message: t('organizations.payouts.confirm.message'),
+        message: props.section.simulated ? t('organizations.payouts.simulated.confirm') : t('organizations.payouts.confirm.message'),
         confirmLabel: t('organizations.payouts.confirm.confirm', { amount: availableLabel.value }),
         variant: 'primary',
     }, () => inertiaAsPromise(form, route('organizations.payouts.store', { organizationId: props.organizationId }), {
@@ -76,10 +80,17 @@ function askToWithdraw() {
         <p v-if="section.holdMessage" class="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
             {{ section.holdMessage }}
         </p>
+        <p v-else-if="section.accountMessage" class="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            {{ section.accountMessage }}
+        </p>
 
         <div v-if="hasAccount" class="mt-4">
             <h3 class="text-sm font-semibold text-gray-700">{{ t('organizations.payouts.available') }}</h3>
-            <p class="mt-1 text-2xl font-semibold text-gray-900">{{ availableLabel }}</p>
+            <p class="mt-1 text-2xl font-semibold text-gray-900">
+                {{ availableLabel }}
+                <SimulatedBadge v-if="section.simulated" class="ml-1 align-middle" />
+            </p>
+            <p v-if="section.simulated" class="mt-1 text-xs text-violet-900">{{ t('organizations.payouts.simulated.balance') }}</p>
             <p v-if="section.minimum != null" class="mt-1 text-xs text-gray-600">{{ t('organizations.payouts.minimum', { amount: minimumLabel }) }}</p>
         </div>
 
@@ -90,6 +101,7 @@ function askToWithdraw() {
                 <li v-for="balance in section.otherBalances" :key="balance.currency" class="flex flex-wrap gap-x-2">
                     <span class="font-medium text-gray-900">{{ formatMoney(balance.amount, balance.currency) }}</span>
                     <span v-if="hasAccount" class="text-gray-600">{{ t('organizations.payouts.not_payable') }}</span>
+                    <SimulatedBadge v-if="section.simulated" />
                 </li>
             </ul>
         </div>
@@ -112,6 +124,7 @@ function askToWithdraw() {
             <li v-for="payout in section.payouts" :key="payout.id" class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
                 <span class="text-gray-600">{{ formatDate(payout.createdAt) }}</span>
                 <span class="font-medium text-gray-900">{{ formatMoney(payout.amount, payout.currency) }}</span>
+                <SimulatedBadge v-if="payout.isSimulated" :label="t('organizations.payouts.simulated.payout')" />
                 <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="statusOf(payout).classes">{{ statusOf(payout).label() }}</span>
             </li>
         </ul>

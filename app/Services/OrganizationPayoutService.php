@@ -14,6 +14,7 @@ use App\Models\Organization;
 use App\Models\OrganizationPayout;
 use App\Models\OrganizationPayoutAccount;
 use App\Support\AdminListFilters;
+use App\Support\SimulatedPayments;
 use MrRobertAmoah\DTO\BaseDTO;
 
 // SCRUM-545 (P8-5): payouts of a provider organisation's revenue share -- started by an owner, or a platform
@@ -32,6 +33,10 @@ class OrganizationPayoutService extends Service
 
     // The organisation dashboard's "Payouts" section, for any owner or admin of a provider organisation; null when
     // there is no section (the flag is off, or it isn't a provider). Only an owner may withdraw.
+    // SCRUM-567 (SCRUM-561 M5): the balance is the one Withdraw would pay out -- simulated while payments are simulated,
+    // real otherwise, never the two added together (`simulated` says which; the revenue page shows both, apart). A
+    // payout account of the other kind can't be paid (TriggerOrganizationPayoutAction): `accountMessage` says why and
+    // Withdraw is off.
     public function getDashboardSection(OrganizationDTO $dto): ?array
     {
         EnsureUserIsOrganizationAdminAction::new()->execute($dto);
@@ -43,14 +48,22 @@ class OrganizationPayoutService extends Service
         }
 
         $account = $organization->payoutAccount()->first();
-        $balances = GetOrganizationPayableBalancesAction::new()->execute([$organization->id])->get($organization->id, []);
+        $simulated = SimulatedPayments::isOn();
+        $balances = GetOrganizationPayableBalancesAction::new()->execute([$organization->id], $simulated)->get($organization->id, []);
         $summary = $this->summary($organization, $account, $balances);
         $isOwner = $organization->isOwnedBy($dto->user);
+        $accountMessage = match (true) {
+            ! TriggerOrganizationPayoutAction::accountKindMismatch($account, $simulated) => null,
+            $simulated => __('organizations.payouts.account_real_while_simulated'),
+            default => __('organizations.payouts.account_simulated'),
+        };
 
         return [
             ...$summary,
+            'simulated' => $simulated,
+            'accountMessage' => $accountMessage,
             'isOwner' => $isOwner,
-            'canWithdraw' => $isOwner && $summary['canStart'],
+            'canWithdraw' => $isOwner && $summary['canStart'] && is_null($accountMessage),
             'payouts' => OrganizationPayoutResource::collection(
                 $organization->organizationPayouts()->latest()->latest('id')->limit(self::DASHBOARD_LIMIT)->get()
             )->resolve(),

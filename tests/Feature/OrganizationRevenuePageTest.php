@@ -196,7 +196,8 @@ test('an anonymous therapy\'s share exposes nothing that identifies the client, 
     $earnings->assertInertia(function ($page) {
         $page->has('rows.data', 2);
         foreach ($page->toArray()['props']['rows']['data'] as $row) {
-            expect(array_keys($row))->toBe(['month', 'counsellor', 'currency', 'status', 'shareBps', 'shares', 'baseTotal', 'amountTotal'])
+            // SCRUM-567: isSimulated -- whether the shares were simulated (a testing server); it says nothing about anyone.
+            expect(array_keys($row))->toBe(['month', 'counsellor', 'currency', 'status', 'shareBps', 'isSimulated', 'shares', 'baseTotal', 'amountTotal'])
                 ->and(array_keys($row['counsellor']))->toBe(['id', 'name']);
         }
     });
@@ -232,8 +233,8 @@ test('earnings are monthly totals per counsellor, currency, status and share, ne
 
     orevPage($this, $owner, $organization)->assertInertia(fn ($page) => $page
         ->has('rows.data', 4)
-        ->where('rows.data.0', ['month' => '2026-12', 'counsellor' => ['id' => $ama->id, 'name' => 'Dr. Orev Ama'], 'currency' => 'GHS', 'status' => 'PENDING', 'shareBps' => 1000, 'shares' => 1, 'baseTotal' => 5000, 'amountTotal' => 500])
-        ->where('rows.data.1', ['month' => '2026-12', 'counsellor' => ['id' => $ama->id, 'name' => 'Dr. Orev Ama'], 'currency' => 'GHS', 'status' => 'PENDING', 'shareBps' => 2000, 'shares' => 2, 'baseTotal' => 14000, 'amountTotal' => 2800])
+        ->where('rows.data.0', ['month' => '2026-12', 'counsellor' => ['id' => $ama->id, 'name' => 'Dr. Orev Ama'], 'currency' => 'GHS', 'status' => 'PENDING', 'shareBps' => 1000, 'isSimulated' => false, 'shares' => 1, 'baseTotal' => 5000, 'amountTotal' => 500])
+        ->where('rows.data.1', ['month' => '2026-12', 'counsellor' => ['id' => $ama->id, 'name' => 'Dr. Orev Ama'], 'currency' => 'GHS', 'status' => 'PENDING', 'shareBps' => 2000, 'isSimulated' => false, 'shares' => 2, 'baseTotal' => 14000, 'amountTotal' => 2800])
         ->where('rows.data.2.counsellor.id', $kofi->id)
         ->where('rows.data.2.currency', 'USD')
         ->where('rows.data.3.month', '2026-11')
