@@ -16,7 +16,8 @@ import useAlert from '@/Composables/useAlert'
 import useConfirm from '@/Composables/useConfirm'
 import { refreshAdminBadges } from '@/Composables/useAdminBadges'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
-import { Head } from '@inertiajs/vue3'
+import SimulatedBadge from '@/Components/SimulatedBadge.vue'
+import { Head, usePage } from '@inertiajs/vue3'
 import { t } from '@/Support/i18n'
 // SCRUM-525: the shared formatting (Support/format.js), English as before -- administration stays English.
 import { formatMoneyOrDash as formatMoney } from '@/Support/format.js'
@@ -45,6 +46,11 @@ const props = defineProps({
 })
 
 const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
+
+// SCRUM-568 (SCRUM-561 M6): while payments are simulated on this server (the shared prop), a REAL payment's refund
+// can't be approved (RespondToRefundRequestAction refuses it) -- its row says so up front.
+const page = usePage()
+const realOnHold = (request) => !!page.props.paymentsSimulated && request.transaction && !request.transaction.isSimulated
 
 const requests = ref([...props.refundRequests.data])
 const respondingId = ref(null)
@@ -87,7 +93,10 @@ function moneyOf(request) {
 function askApprove(request) {
     ask({
         title: t('requests.badge.confirm.approve_refund_title'),
-        message: `Approving starts a full refund of ${moneyOf(request)} to ${clientName(request)}. This can't be undone.`,
+        // SCRUM-568 (SCRUM-561 M6): a simulated payment's refund runs every step, but nothing reaches Paystack.
+        message: request.transaction?.isSimulated
+            ? `This payment was simulated: approving runs the full refund of ${moneyOf(request)} to ${clientName(request)}, but no money moves and nothing is sent to Paystack. This can't be undone.`
+            : `Approving starts a full refund of ${moneyOf(request)} to ${clientName(request)}. This can't be undone.`,
         confirmLabel: t('requests.badge.confirm.approve'),
         reason: 'required',
         reasonLabel: t('requests.badge.confirm.approve_reason'),
@@ -159,6 +168,10 @@ function searchFor(term) {
                             <template v-if="request.transaction">
                                 {{ formatMoney(request.transaction.amount, request.transaction.currency) }}
                                 <span v-if="request.transaction.subjectName" class="text-gray-500">({{ request.transaction.subjectName }})</span>
+                                <div v-if="request.transaction.isSimulated" class="mt-1"><SimulatedBadge /></div>
+                                <p v-else-if="realOnHold(request)" class="mt-1 text-xs text-amber-800">
+                                    A real payment. Payments are simulated on this server, so approve this once real payments are back on.
+                                </p>
                             </template>
                             <span v-else class="text-gray-400">--</span>
                         </AdminCell>
@@ -200,7 +213,10 @@ function searchFor(term) {
                 <AdminTable :columns="failedColumns" caption="Failed refunds" :empty="failedRefunds.data.length === 0" :empty-text="hasListFilters(failedRefunds.filters) ? 'No failed refunds match these filters.' : 'No refunds have failed.'">
                     <AdminRow v-for="refund in failedRefunds.data" :key="refund.id">
                         <AdminCell label="Client"><span class="font-medium text-gray-900">{{ clientName(refund) }}</span></AdminCell>
-                        <AdminCell label="Amount" half>{{ formatMoney(refund.amount, refund.currency) }}</AdminCell>
+                        <AdminCell label="Amount" half>
+                            {{ formatMoney(refund.amount, refund.currency) }}
+                            <div v-if="refund.isSimulated" class="mt-1"><SimulatedBadge /></div>
+                        </AdminCell>
                         <AdminCell label="Why it failed"><div class="md:max-w-[280px] text-gray-600">{{ refund.failureReason ?? '--' }}</div></AdminCell>
                         <AdminCell label="Failed" half>{{ formatDate(refund.failedAt) }}</AdminCell>
                         <AdminCell label="Reference"><span class="text-gray-500 break-all">{{ refund.reference }}</span></AdminCell>

@@ -8,12 +8,14 @@ use App\DTOs\RequestResponseDTO;
 use App\Enums\RefundStatusEnum;
 use App\Enums\RefundStatusSourceEnum;
 use App\Enums\RequestStatusEnum;
+use App\Exceptions\TransactionException;
 use App\Jobs\ProcessRefundJob;
 use App\Models\Refund;
 use App\Models\Request;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Notifications\RefundRequestRejectedNotification;
+use App\Support\SimulatedPayments;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -28,6 +30,9 @@ use Illuminate\Support\Str;
 // third-party payment API for this."
 class RespondToRefundRequestAction extends Action
 {
+    public const REAL_WHILE_SIMULATED = 'Payments are simulated on this server, so a real payment can\'t be refunded here yet. '
+        .'Approve this request once real payments are back on.';
+
     public function execute(RequestResponseDTO $requestResponseDTO)
     {
         // TT-7.7d/SCRUM-252: captured outside the transaction closure so the job dispatch below
@@ -87,21 +92,35 @@ class RespondToRefundRequestAction extends Action
                 // transaction in the interim).
                 EnsureTransactionIsRefundEligibleAction::new()->execute($transaction);
 
+                $simulated = (bool) $transaction->is_simulated;
+
+                // SCRUM-568 (SCRUM-561 M6): a REAL payment can't be refunded while payments are simulated here -- the real
+                // client refuses every call, so the refund would sit stuck with nothing to retry it. Refused before any
+                // write (the request stays pending), to be approved once the switch is off.
+                if (! $simulated && SimulatedPayments::isOn()) {
+                    throw new TransactionException(self::REAL_WHILE_SIMULATED, 409);
+                }
+
+                // SCRUM-568: the refund copies the payment's flag, explicitly (never from request data), and a simulated
+                // one's reference carries the marker like every other simulated identifier.
                 $refund = Refund::query()->create([
                     'transaction_id' => $transaction->id,
                     'request_id' => $request->id,
                     'requested_by_id' => $request->from_id,
-                    'reference' => 'refund_'.Str::uuid(),
+                    'reference' => $simulated ? SimulatedPayments::identifier('refund_') : 'refund_'.Str::uuid(),
                     'amount' => $transaction->amount,
                     'currency' => $transaction->currency,
                     'reason' => $request->data['reason'] ?? null,
                     'status' => RefundStatusEnum::pending->value,
+                    'is_simulated' => $simulated,
                 ]);
 
                 $refund->statusHistories()->create([
                     'status' => RefundStatusEnum::pending->value,
                     'source' => RefundStatusSourceEnum::requested->value,
-                    'message' => 'Refund approved by an administrator; awaiting execution.',
+                    'message' => $simulated
+                        ? 'Simulated refund approved by an administrator; awaiting execution. Nothing will be sent to Paystack.'
+                        : 'Refund approved by an administrator; awaiting execution.',
                 ]);
             }
 

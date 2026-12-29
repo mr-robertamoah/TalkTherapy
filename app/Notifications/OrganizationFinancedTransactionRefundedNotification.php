@@ -45,12 +45,22 @@ class OrganizationFinancedTransactionRefundedNotification extends Notification i
 
     public function toMail(object $notifiable): MailMessage
     {
+        // SCRUM-568 (SCRUM-561 M6): a simulated charge's refund is said to be one -- no money moved either way, so a
+        // paid-out earning needs no recovery.
+        $simulated = (bool) $this->transaction->is_simulated;
+
         $mail = (new MailMessage)
-            ->subject('Financed Payment Refunded')
+            ->subject($simulated ? 'Simulated Financed Payment Refunded' : 'Financed Payment Refunded')
             ->greeting("Hello {$notifiable->name}!")
             ->line("A session, therapy or group place your organization financed (reference {$this->transaction->reference}) has been refunded.");
 
-        if ($this->needsManualReview) {
+        if ($simulated) {
+            $mail->line('Payments are simulated on this server, so this charge and its refund were simulated: no money was taken from your organisation or sent back.');
+        }
+
+        if ($simulated && $this->needsManualReview) {
+            $mail->line('A counsellor\'s simulated earning for this had already been "paid out" (simulated: not sent), so it was left as it is. Nothing needs following up.');
+        } elseif ($this->needsManualReview) {
             $mail->error()->line('A counsellor\'s earning for this has already been paid out, or a payout is already in progress for it, and could not be automatically reversed -- this needs manual follow-up.');
         } else {
             $mail->line('The pending counsellor earnings for this have been reversed.');
@@ -67,12 +77,22 @@ class OrganizationFinancedTransactionRefundedNotification extends Notification i
         return [
             'transactionId' => $this->transaction->id,
             'needsManualReview' => $this->needsManualReview,
+            // SCRUM-568: only on a simulated one, so a real one's stored data is unchanged.
+            ...($this->transaction->is_simulated ? ['simulated' => true] : []),
         ];
     }
 
     // SCRUM-39 (TT-5.4b): in the notification center -- from the saved ids only, never more than the email.
     public static function present(array $data): NotificationEntry
     {
+        if (! empty($data['simulated'])) {
+            return new NotificationEntry(
+                'A simulated session, therapy or group place your organization financed was refunded',
+                'Payments are simulated on this server: no money moved.',
+                NotificationEntry::link('organizations.mine.dashboard', []),
+            );
+        }
+
         return new NotificationEntry(
             'A session, therapy or group place your organization financed was refunded',
             ! empty($data['needsManualReview']) ? "A counsellor's earning couldn't be reversed automatically and needs manual follow-up." : 'The pending counsellor earnings were reversed.',

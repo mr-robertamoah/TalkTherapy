@@ -111,7 +111,11 @@ class RecordRefundStatusAction extends Action
                 // dispatch until every open DB transaction on this connection -- including this
                 // one -- has committed, regardless of where within it Notification::send() is
                 // called.
-                $this->notifyAdminsOfFailure($refund, $message);
+                // SCRUM-568 (SCRUM-561 M6): a simulated refund's failure moved no money -- the client is told (labelled),
+                // never the administrators (as a failed simulated payout, PayoutFailedNotification).
+                if (! $refund->is_simulated) {
+                    $this->notifyAdminsOfFailure($refund, $message);
+                }
 
                 // TT-7.7e/SCRUM-253: the client-facing counterpart -- RefundExecutionFailedNotification
                 // above stays admin-only (it's for a human to investigate/decide next steps; no

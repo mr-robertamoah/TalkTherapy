@@ -198,6 +198,11 @@ function sparPoison(array $world): void
         'transaction_id' => sparPayment($therapy, $client, SPAR_POISON, true)->id, 'amount' => SPAR_POISON,
         'status' => RefundStatusEnum::pending->value, 'created_at' => now()->subDays(10), 'is_simulated' => true,
     ]);
+    // SCRUM-568: a failed simulated refund -- what the admin to-do list would count if it were real.
+    Refund::factory()->create([
+        'transaction_id' => sparPayment($therapy, $client, SPAR_POISON, true)->id, 'amount' => SPAR_POISON,
+        'status' => RefundStatusEnum::failed->value, 'is_simulated' => true,
+    ]);
     // The "started while simulated" marker on both payables (the therapy above carries it too). No M1 aggregate reads
     // a group, but the next one that does is covered.
     GroupTherapy::factory()->create(['payments_simulated_at' => now()->subDay()]);
@@ -288,6 +293,14 @@ function sparAggregates(): array
             return collect(GetAdminToDoCountsAction::new()->execute(
                 User::factory()->adult()->has(Administrator::factory()->state(['type' => AdministratorTypeEnum::super->value]))->create(),
             ))->firstWhere('key', 'failedPayouts')['count'];
+        },
+        // SCRUM-568: and the failed refunds waiting on a person.
+        'admin to-do failed refunds' => function () {
+            Cache::flush();
+
+            return collect(GetAdminToDoCountsAction::new()->execute(
+                User::factory()->adult()->has(Administrator::factory()->state(['type' => AdministratorTypeEnum::super->value]))->create(),
+            ))->firstWhere('key', 'failedRefunds')['count'];
         },
         'stale organisation charges reconciled' => fn () => ReconcileStalePendingOrganizationChargesAction::new()->execute(),
         'stuck refunds checked' => fn () => AlertStuckRefundsAction::new()->execute(),

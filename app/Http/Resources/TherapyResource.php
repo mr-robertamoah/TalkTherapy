@@ -99,6 +99,11 @@ class TherapyResource extends JsonResource
             // TT-7.7b/SCRUM-250
             'transactionId' => $viewerTransaction?->id,
             'refundRequestStatus' => $viewerTransaction?->latestRefundRequest?->status,
+            // SCRUM-568 (SCRUM-561 M6): whether the viewer's own payment, and the refund refundStatus reports, were
+            // simulated -- from those records, never from the switch (paymentsSimulated is true for every paid one while
+            // it is on, a real payment made before included). Drive the refund labels.
+            'paymentIsSimulated' => (bool) $viewerTransaction?->is_simulated,
+            'refundIsSimulated' => $showsPaymentStatus && (bool) $this->latestTransaction?->successfulRefund?->is_simulated,
             'sessionsCreated' => $this->sessionsCreated,
             'paymentType' => $this->payment_type,
             // SCRUM-564 (SCRUM-561): a paid one whose payments are simulated -- the switch is on, or it started while it

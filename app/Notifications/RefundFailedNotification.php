@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Contracts\ShownInNotificationCenter;
 use App\Models\Refund;
 use App\Support\NotificationEntry;
+use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -42,12 +43,22 @@ class RefundFailedNotification extends Notification implements ShouldQueue, Show
     public function toMail(object $notifiable): MailMessage
     {
         $transaction = $this->refund->transaction;
+        // SCRUM-568 (SCRUM-561 M6): a simulated refund moved no money, and no administrator is told of its failure.
+        $simulated = (bool) $this->refund->is_simulated;
 
-        return (new MailMessage)
+        $mail = (new MailMessage)
             ->error()
-            ->subject('We Could Not Process Your Refund')
-            ->greeting("Hello {$notifiable->name}!")
-            ->line("We were unable to complete your refund for transaction \"{$transaction->reference}\". Our team has been notified and will follow up with you directly.")
+            ->subject($simulated ? 'Your Simulated Refund Could Not Be Processed' : 'We Could Not Process Your Refund')
+            ->greeting("Hello {$notifiable->name}!");
+
+        if ($simulated) {
+            $mail->line("Your simulated refund for transaction \"{$transaction->reference}\" could not be completed.")
+                ->line(SimulatedPayments::REFUND_NOTICE);
+        } else {
+            $mail->line("We were unable to complete your refund for transaction \"{$transaction->reference}\". Our team has been notified and will follow up with you directly.");
+        }
+
+        return $mail
             ->line('Your access to the platform and your therapy is completely unaffected.')
             ->action('Go Home', url(''))
             ->line('Thank you for choosing to "TalkTherapy".');
@@ -61,12 +72,16 @@ class RefundFailedNotification extends Notification implements ShouldQueue, Show
         return [
             'refundId' => $this->refund->id,
             'transactionId' => $this->refund->transaction_id,
+            // SCRUM-568: only on a simulated one, so a real one's stored data is unchanged.
+            ...($this->refund->is_simulated ? ['simulated' => true] : []),
         ];
     }
 
     // SCRUM-39 (TT-5.4b): in the notification center -- from the saved ids only, never more than the email.
     public static function present(array $data): NotificationEntry
     {
-        return new NotificationEntry('We could not process your refund', 'Our team will follow up with you. Your access is unaffected.');
+        return ! empty($data['simulated'])
+            ? new NotificationEntry('Your simulated refund could not be processed', 'Payments are simulated on this server: no money moved. Your access is unaffected.')
+            : new NotificationEntry('We could not process your refund', 'Our team will follow up with you. Your access is unaffected.');
     }
 }

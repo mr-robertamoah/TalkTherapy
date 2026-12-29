@@ -41,11 +41,18 @@ class RefundRequestRejectedNotification extends Notification implements ShouldQu
         $transaction = $this->request->for;
         $reason = $this->request->data['rejectionReason'] ?? null;
 
+        // SCRUM-568 (SCRUM-561 M6): a simulated payment's request is said to be one.
+        $simulated = (bool) $transaction->is_simulated;
+
         $mail = (new MailMessage)
             ->error()
-            ->subject('Your Refund Request Was Declined')
+            ->subject($simulated ? 'Your Simulated Refund Request Was Declined' : 'Your Refund Request Was Declined')
             ->greeting("Hello {$notifiable->name}!")
             ->line("Your refund request for transaction \"{$transaction->reference}\" has been declined.");
+
+        if ($simulated) {
+            $mail->line('Payments are simulated on this server, so this payment was simulated: no money was taken for it.');
+        }
 
         if ($reason) {
             // SCRUM-254: escaped app-wide (Markdown::withSecuredEncoding in AppServiceProvider).
@@ -66,12 +73,17 @@ class RefundRequestRejectedNotification extends Notification implements ShouldQu
         return [
             'requestId' => $this->request->id,
             'transactionId' => $this->request->for_id,
+            // SCRUM-568: only on a simulated one, so a real one's stored data is unchanged.
+            ...($this->request->for?->is_simulated ? ['simulated' => true] : []),
         ];
     }
 
     // SCRUM-39 (TT-5.4b): in the notification center -- from the saved ids only, never more than the email.
     public static function present(array $data): NotificationEntry
     {
-        return new NotificationEntry('Your refund request was declined', 'Your access to the platform and your therapy is unaffected.');
+        return new NotificationEntry(
+            ! empty($data['simulated']) ? 'Your simulated refund request was declined' : 'Your refund request was declined',
+            'Your access to the platform and your therapy is unaffected.',
+        );
     }
 }

@@ -169,6 +169,8 @@ function day(value) {
                                 ? t('payments.refund.with_amount', { status: refundText(refund.status), amount: formatMoney(refund.amount.minor, refund.amount.currency) })
                                 : refundText(refund.status) }}
                             <span v-if="refund.createdAt" class="text-xs text-gray-500">(<time :datetime="refund.createdAt">{{ day(refund.createdAt) }}</time>)</span>
+                            <!-- SCRUM-568 (SCRUM-561 M6): a simulated payment's refund moved no money. -->
+                            <span v-if="refund.simulated" class="block text-xs text-violet-900">{{ t('payments.simulated.refund_done') }}</span>
                         </dd>
                     </div>
                     <div v-if="row.reference" class="min-w-0">

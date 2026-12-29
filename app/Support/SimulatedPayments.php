@@ -30,6 +30,9 @@ class SimulatedPayments
     // have it (their only underscore follows AUTH, RCP, TRF...), so the real client refuses any identifier that does.
     public const MARKER = 'sim_';
 
+    // SCRUM-568 (M6): the line every email about a simulated refund carries.
+    public const REFUND_NOTICE = 'Payments are simulated on this server, so this refund was simulated too: no money was taken, none was sent back, and nothing went to Paystack.';
+
     public static function isOn(): bool
     {
         $on = (bool) config('payments.simulated');

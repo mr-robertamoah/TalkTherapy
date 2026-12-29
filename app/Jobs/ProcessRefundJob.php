@@ -8,6 +8,7 @@ use App\Enums\RefundStatusEnum;
 use App\Enums\RefundStatusSourceEnum;
 use App\Models\Refund;
 use App\Services\Paystack\PaystackClient;
+use App\Services\Paystack\SimulatedPaystackClient;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -16,6 +17,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
+use LogicException;
 use RuntimeException;
 use Throwable;
 
@@ -100,7 +102,10 @@ class ProcessRefundJob implements ShouldQueue
                 // reason stays internal-only (already stored on `refunds.reason`); only this refund's
                 // own internal reference is sent, purely for the merchant's own later lookup in the
                 // Paystack dashboard.
-                $response = PaystackClient::new()->refundTransaction([
+                //
+                // SCRUM-568 (SCRUM-561 M6): the client is picked by the refund's own flag -- a simulated refund goes to the
+                // simulated client (no HTTP call; answered "processed" at once), never by the switch alone.
+                $response = PaystackClient::for($refund->is_simulated)->refundTransaction([
                     'transaction' => $transaction->reference,
                     'merchant_note' => "TalkTherapy refund {$refund->reference}",
                 ]);
@@ -142,6 +147,28 @@ class ProcessRefundJob implements ShouldQueue
 
                     return;
                 }
+            } catch (LogicException $exception) {
+                // SCRUM-568 (SCRUM-561 M6): the simulated client refused this refund (its payment has no simulated
+                // reference, or no simulated payment has it). A retry would be refused the same way, so it is recorded
+                // as failed -- the client is told, labelled; no administrator is alerted for a refund that moved no money
+                // (RecordRefundStatusAction) -- rather than left PENDING for good. Only ever for a simulated refund.
+                if (! $refund->is_simulated) {
+                    throw $exception;
+                }
+
+                Log::warning('The simulated Paystack client refused a simulated refund; recorded as failed.', [
+                    'refund_id' => $refund->id,
+                    'error' => $exception->getMessage(),
+                ]);
+
+                RecordRefundStatusAction::new()->execute(
+                    $refund,
+                    RefundStatusEnum::failed->value,
+                    RefundStatusSourceEnum::initiate->value,
+                    'Simulated refund could not be completed. Nothing was sent to Paystack, and no money moved.'
+                );
+
+                return;
             }
         }
 
@@ -167,7 +194,8 @@ class ProcessRefundJob implements ShouldQueue
             $refund->fresh(),
             $status,
             $source,
-            is_string($paystackStatus) ? $paystackStatus : null
+            // SCRUM-568: a simulated refund's history says so, rather than echoing a status Paystack never sent.
+            $refund->is_simulated ? SimulatedPaystackClient::REFUND_RESPONSE : (is_string($paystackStatus) ? $paystackStatus : null)
         );
     }
 

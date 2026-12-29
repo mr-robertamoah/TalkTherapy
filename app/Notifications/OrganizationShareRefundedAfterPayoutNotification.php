@@ -26,7 +26,9 @@ class OrganizationShareRefundedAfterPayoutNotification extends Notification impl
     /**
      * @param  array<int, array{id: int, organizationId: int, status: string, amount: int, currency: string, organizationName: ?string, counsellorName: ?string}>  $shares
      */
-    public function __construct(private int $organizationId, private array $shares)
+    // $simulated (SCRUM-568, SCRUM-561 M6): the refunded payment was simulated -- no real money was paid out, so
+    // nothing needs recovering and the platform team isn't told (ReconcileRefundedTransactionEarningsAction).
+    public function __construct(private int $organizationId, private array $shares, private bool $simulated = false)
     {
         $this->afterCommit();
     }
@@ -51,7 +53,7 @@ class OrganizationShareRefundedAfterPayoutNotification extends Notification impl
 
         $mail = (new MailMessage)
             ->error()
-            ->subject('A Refunded Payment Affects Your Organisation\'s Share')
+            ->subject($this->simulated ? 'A Simulated Refund Affects Your Organisation\'s Share' : 'A Refunded Payment Affects Your Organisation\'s Share')
             ->greeting("Hello {$notifiable->name}!")
             ->line(sprintf(
                 'A payment from a client of one of %s counsellors was refunded after %s revenue share of it had already been paid out, or was already in a payout in progress, so it could not be reversed automatically.',
@@ -68,8 +70,13 @@ class OrganizationShareRefundedAfterPayoutNotification extends Notification impl
             ));
         }
 
+        if ($this->simulated) {
+            $mail->line('Payments are simulated on this server, so this payment and its refund were simulated: no real money was paid out or taken back, and nothing needs following up.');
+        } else {
+            $mail->line('This needs manual follow-up. The TalkTherapy team has been told.');
+        }
+
         return $mail
-            ->line('This needs manual follow-up. The TalkTherapy team has been told.')
             ->action('Go to My Organisations', route('organizations.mine.dashboard'))
             ->line("Thank you for choosing to 'TalkTherapy'.");
     }
@@ -88,6 +95,8 @@ class OrganizationShareRefundedAfterPayoutNotification extends Notification impl
             'counsellorName' => $names->count() === 1 ? $names->first() : null,
             'amount' => array_sum(array_column($this->shares, 'amount')),
             'currency' => $this->shares[0]['currency'] ?? null,
+            // SCRUM-568: only on a simulated one, so a real one's stored data is unchanged.
+            ...($this->simulated ? ['simulated' => true] : []),
         ];
     }
 
@@ -98,6 +107,14 @@ class OrganizationShareRefundedAfterPayoutNotification extends Notification impl
         $amount = is_int($data['amount'] ?? null) && is_string($data['currency'] ?? null)
             ? ' ('.$data['currency'].' '.number_format($data['amount'] / 100, 2).')'
             : '';
+
+        if (! empty($data['simulated'])) {
+            return new NotificationEntry(
+                'A simulated refund affects your organisation\'s share',
+                "A simulated payment from a client of {$counsellor} was refunded after your organisation's share{$amount} was paid out or claimed by a payout. No real money moved, so nothing needs following up.",
+                NotificationEntry::link('organizations.mine.dashboard', []),
+            );
+        }
 
         return new NotificationEntry(
             'A refunded payment affects your organisation\'s share',
