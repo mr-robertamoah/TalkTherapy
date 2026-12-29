@@ -1,0 +1,51 @@
+# Post 009, Tuesday 29 December 2026: talk your way (CALENDAR.md).
+# Sources: scrum-26-video-calling.md (one-to-one video and audio calls), scrum-27-group-therapy-video.md
+# and scrum-72-group-therapy-membership.md (groups), in-person-start-end-location.md (in-person
+# sessions are for adults, 18 and over).
+
+title: Talk your way
+cover:
+  text: Talk your way
+caption: |
+  What if you can't say it out loud yet? Then start by typing it. On TalkTherapy you talk to a
+  verified counsellor your way: chat, a video or audio call, or in person (adults). One-to-one, or
+  in a group. Early access opens {early_access}. Follow {handle}.
+  #mentalhealth #counselling #talktherapy
+
+scenes:
+  - type: caption
+    bg: cream
+    text: What if I can't say it out loud yet?
+    sub: Then start by typing it.
+    still: true
+
+  - type: caption
+    bg: plum
+    text: On TalkTherapy, you choose how you talk.
+
+  - type: features
+    bg: plum
+    heading: Talk your way
+    items:
+      - icon: chat
+        text: Chat
+        sub: Type at your own pace
+      - icon: video
+        text: Video or audio call
+      - icon: pin
+        text: Meet in person
+        sub: For adults, 18 and over
+      - icon: people
+        text: One-to-one or in a group
+    still: true
+    still_4x5: true
+
+  - type: caption
+    bg: cream
+    text: Start wherever feels easiest.
+    sub: You stay in control.
+    still: true
+
+  - type: cta
+    bg: plum
+    headline: Be one of the first
