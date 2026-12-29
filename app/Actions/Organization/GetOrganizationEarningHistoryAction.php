@@ -28,6 +28,10 @@ use Illuminate\Support\Facades\DB;
 //
 // Both take the shared payment-history filters (ApplyPaymentHistoryFiltersAction: inclusive days on created_at and a
 // status), `earnings` also a counsellor; 20 a page, newest first.
+//
+// SCRUM-567 (SCRUM-561 M5): rows made while payments were simulated are listed among the real ones, in order, and
+// labelled (isSimulated) -- the earnings rows are also grouped by the flag, so a month's total never adds a simulated
+// share to a real one. The balances keep them in their own section (GetOrganizationRevenueSummaryAction).
 class GetOrganizationEarningHistoryAction extends Action
 {
     public const KIND_EARNINGS = 'earnings';
@@ -87,14 +91,15 @@ class GetOrganizationEarningHistoryAction extends Action
         $apply = ApplyPaymentHistoryFiltersAction::new();
         $query = OrganizationPayout::query()
             ->where('organization_id', $dto->organization->id)
-            ->select(['id', 'reference', 'amount', 'currency', 'status', 'failure_reason', 'created_at', 'updated_at']);
+            ->select(['id', 'reference', 'amount', 'currency', 'status', 'failure_reason', 'is_simulated', 'created_at', 'updated_at']);
 
         return $apply->order($apply->filter($query, $filters, self::statuses(self::KIND_PAYOUTS)))
             ->paginate(self::PER_PAGE, ['*'], 'page', $filters->page);
     }
 
-    // Grouped rows (stdClass): month, counsellor_id, counsellor_name, currency, status, share_bps, shares, base_total,
-    // amount_total. Newest month first, then by counsellor, currency, status and share %, so paging is stable.
+    // Grouped rows (stdClass): month, counsellor_id, counsellor_name, currency, status, share_bps, is_simulated, shares,
+    // base_total, amount_total. Newest month first, then by counsellor, currency, status, share % and real before
+    // simulated, so paging is stable.
     private function earnings(OrganizationDTO $dto, PaymentHistoryDTO $filters): LengthAwarePaginator
     {
         $month = $this->month('organization_earnings.created_at');
@@ -113,6 +118,7 @@ class GetOrganizationEarningHistoryAction extends Action
             ->orderBy('currency')
             ->orderBy('status')
             ->orderBy('share_bps')
+            ->orderBy('is_simulated')
             ->paginate(self::PER_PAGE, ['*'], 'page', $filters->page);
 
         $names = Counsellor::withTrashed()
@@ -129,9 +135,9 @@ class GetOrganizationEarningHistoryAction extends Action
     private function grouped(Builder $query, string $month): Builder
     {
         return $query
-            ->selectRaw("{$month} as month, counsellor_id, currency, status, share_bps, count(*) as shares, sum(base_amount) as base_total, sum(amount) as amount_total")
+            ->selectRaw("{$month} as month, counsellor_id, currency, status, share_bps, is_simulated, count(*) as shares, sum(base_amount) as base_total, sum(amount) as amount_total")
             ->groupByRaw($month)
-            ->groupBy(['counsellor_id', 'currency', 'status', 'share_bps']);
+            ->groupBy(['counsellor_id', 'currency', 'status', 'share_bps', 'is_simulated']);
     }
 
     // The calendar month of a timestamp as YYYY-MM (stored in UTC, the app's timezone).

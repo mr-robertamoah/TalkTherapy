@@ -5,9 +5,12 @@ namespace App\Actions\Organization;
 use App\Actions\Action;
 use App\Actions\Organization\Payout\GetOrganizationPayableBalancesAction;
 use App\Actions\Organization\Payout\GetOrganizationPayoutHoldAction;
+use App\Actions\Organization\Payout\TriggerOrganizationPayoutAction;
 use App\DTOs\OrganizationDTO;
 use App\Enums\OrganizationEarningStatusEnum;
+use App\Models\Organization;
 use App\Models\OrganizationEarning;
+use App\Support\SimulatedPayments;
 
 // SCRUM-546 (P8-6): the revenue page's summary, for the organisation's owners and admins only (checked here) -- every
 // revenue share it has ever taken, per currency (minor units, never added across currencies), by where the money is:
@@ -19,6 +22,13 @@ use App\Models\OrganizationEarning;
 // - reversed: REVERSED (its payment was refunded before it was paid out).
 // Plus the payout account's currency and why payouts are held (GetOrganizationPayoutHoldAction), if they are. Totals
 // only: no row, payment or client.
+//
+// SCRUM-567 (SCRUM-561 M5): `balances` are real shares only. What simulated payments would have earned is in
+// `simulatedBalances` (the same shape; empty when there is none -- a real server never shows it), never added in.
+// `simulatedPayable` says whether a simulated "available" balance can be withdrawn at all: only while payments are
+// simulated (once the switch is off no payout ever claims it -- TriggerOrganizationPayoutAction). `accountKindMismatch`
+// says the payout account is the other kind from a payout made now (TriggerOrganizationPayoutAction refuses it), so
+// neither balance is "available" -- the dashboard's accountMessage says the same.
 class GetOrganizationRevenueSummaryAction extends Action
 {
     public function execute(OrganizationDTO $dto): array
@@ -27,10 +37,27 @@ class GetOrganizationRevenueSummaryAction extends Action
 
         $organization = $dto->organization;
         $account = $organization->payoutAccount()->first();
-        $payable = GetOrganizationPayableBalancesAction::new()->execute([$organization->id])->get($organization->id, []);
+        $hold = GetOrganizationPayoutHoldAction::new()->execute($organization, $account);
+
+        return [
+            'payoutCurrency' => $account?->currency,
+            'balances' => $this->balances($organization, simulated: false),
+            'simulatedBalances' => $this->balances($organization, simulated: true),
+            'simulatedPayable' => SimulatedPayments::isOn(),
+            'accountKindMismatch' => TriggerOrganizationPayoutAction::accountKindMismatch($account, SimulatedPayments::isOn()),
+            'hold' => $hold,
+            'holdMessage' => $hold ? GetOrganizationPayoutHoldAction::message($hold) : null,
+        ];
+    }
+
+    /** @return array<int, array{currency: string, available: int, waiting: int, inPayout: int, paidOut: int, reversed: int}> */
+    private function balances(Organization $organization, bool $simulated): array
+    {
+        $payable = GetOrganizationPayableBalancesAction::new()->execute([$organization->id], $simulated)->get($organization->id, []);
 
         $byStatus = OrganizationEarning::query()
             ->where('organization_id', $organization->id)
+            ->whereSimulation($simulated)
             ->toBase()
             ->selectRaw('currency, status, sum(amount) as total')
             ->groupBy('currency', 'status')
@@ -55,13 +82,6 @@ class GetOrganizationRevenueSummaryAction extends Action
             ];
         }
 
-        $hold = GetOrganizationPayoutHoldAction::new()->execute($organization, $account);
-
-        return [
-            'payoutCurrency' => $account?->currency,
-            'balances' => $balances,
-            'hold' => $hold,
-            'holdMessage' => $hold ? GetOrganizationPayoutHoldAction::message($hold) : null,
-        ];
+        return $balances;
     }
 }

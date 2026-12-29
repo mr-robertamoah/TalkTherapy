@@ -744,6 +744,23 @@ Check every item before going live.
     - Real retainer invoices that came due while the switch was on were left open on purpose (never charged through
       the simulated client). The first sweep after the switch goes off charges them, or fails and suspends the
       organisation if it still has only a simulated card.
+  - **Organisation revenue share on the testing server (SCRUM-567).** For testers to try organisation revenue, payout
+    accounts and payouts while payments are simulated, the testing server needs
+    **`PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true`** as well as `PAYMENTS_SIMULATED=true`. With it off, the
+    organisation revenue page, payout account and payout routes are a 404 and the dashboard has no Payouts section,
+    simulated or not. This is the testing server only: the production rule above (it stays `false` in production
+    until SCRUM-553 and the rest of its list are done) is unchanged. After setting it, follow "After changing
+    `PAYMENTS_SIMULATED` on purpose" above (`config:cache` if cached, `queue:restart`, recreate queue and Reverb).
+    - While the switch is on, an organisation's payout account is taken with no Paystack call and saved as simulated
+      (SCRUM-565). It still goes through the platform administrators' review, but is usable as soon as it is
+      approved. Withdraw runs a simulated payout of the simulated balance only, which ends "Simulated: not sent". A
+      failed simulated payout is told to the organisation (labelled) and never emailed to the administrators.
+    - **When the switch goes off,** an organisation whose payout account is simulated can't be paid (the dashboard
+      says so, and Withdraw is off) until an owner adds the payout account again with real details. That account
+      then goes back through review and the full wait after approval. Simulated revenue stays on the revenue page in
+      its own "Simulated revenue" section ("Never paid out"). No payout ever claims it, and no money is owed.
+      Organisations on a simulated payout account:
+      `SELECT organization_id FROM organization_payout_accounts WHERE is_simulated = 1;`
 
 ## Existing uploads (SCRUM-506)
 

@@ -496,6 +496,15 @@ return [
             'message' => 'The whole available balance is sent to the approved payout account. Every owner and admin is told when it is sent, or if it fails.',
             'confirm' => 'Withdraw :amount',
         ],
+        // SCRUM-567 (SCRUM-561 M5): payments simulated on this server -- the balance, the payouts, and an account of the
+        // other kind (TriggerOrganizationPayoutAction refuses it).
+        'simulated' => [
+            'balance' => 'Payments are simulated on this server, so this is what the organisation would have had as payout. Withdrawing it runs a simulated payout: it goes through its steps, but nothing is sent. Real revenue, if there is any, is on the revenue page.',
+            'payout' => 'Simulated: not sent',
+            'confirm' => 'Payments are simulated on this server, so this payout goes through its steps but nothing is sent and no real money moves. Every owner and admin is told when it finishes.',
+        ],
+        'account_real_while_simulated' => 'Payments are simulated on this server, so nothing can be paid to a real payout account. An owner can add the payout account again to try a simulated payout.',
+        'account_simulated' => 'This payout account was added while payments were simulated, so no real money can be paid to it. An owner needs to add the payout account again with the organisation\'s real details.',
         'holds' => [
             'not_eligible' => 'Payouts are on hold until your organisation is a verified provider.',
             'billing_suspended' => "Payouts are on hold while your organisation's billing is suspended after a failed invoice payment.",
@@ -522,7 +531,23 @@ return [
             'paid_out' => 'Paid out',
             'reversed' => 'Reversed (payment refunded)',
             'not_payout_currency' => 'Not the payout account\'s currency',
+            // SCRUM-567: the payout account was added while payments were simulated -- no real money can be paid to it.
+            'account_simulated' => 'Payable once an owner adds the payout account again with real details',
             'none' => 'No revenue yet.',
+        ],
+        // SCRUM-567 (SCRUM-561 M5): shares and payouts made while payments were simulated on this server -- their own
+        // section of the summary, and a label on each simulated row of the lists.
+        'simulated' => [
+            'title' => 'Simulated revenue',
+            'intro' => 'What simulated payments would have earned this organisation, in each currency. Payments were simulated on this server, so no real money moved: this is not money the organisation is owed, and it is never added to the real totals above.',
+            'available' => 'Would be available to withdraw',
+            'not_payable' => 'Never paid out (payments are no longer simulated)',
+            // The real balance while payments are simulated: Withdraw only pays the simulated balance then.
+            'real_while_simulated' => 'Paid out once payments are real again',
+            // A simulated balance while the payout account is a real one: no simulated payout can be paid to it.
+            'account_real' => 'Not payable to this payout account (it is a real one)',
+            'earning' => 'This is what you would have had as payout',
+            'payout' => 'Simulated: not sent',
         ],
         'tabs' => 'Revenue lists',
         'earnings_tab' => 'Earnings',

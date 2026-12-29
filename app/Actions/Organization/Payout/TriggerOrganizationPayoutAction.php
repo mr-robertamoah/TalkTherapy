@@ -18,6 +18,7 @@ use App\Models\Organization;
 use App\Models\OrganizationEarning;
 use App\Models\OrganizationEarningStatusHistory;
 use App\Models\OrganizationPayout;
+use App\Models\OrganizationPayoutAccount;
 use App\Models\Refund;
 use App\Support\SimulatedPayments;
 use Illuminate\Database\Eloquent\Collection;
@@ -72,7 +73,7 @@ class TriggerOrganizationPayoutAction extends Action
             // flag, and only to an account with it (a real payout never goes to a simulated recipient).
             $simulated = SimulatedPayments::isOn();
 
-            if ((bool) $account->is_simulated !== $simulated) {
+            if (self::accountKindMismatch($account, $simulated)) {
                 throw new PayoutException($simulated ? self::REAL_ACCOUNT_WHILE_SIMULATED : self::SIMULATED_ACCOUNT, 422);
             }
 
@@ -122,6 +123,14 @@ class TriggerOrganizationPayoutAction extends Action
         ProcessOrganizationPayoutJob::dispatch($payout->id);
 
         return $payout;
+    }
+
+    // SCRUM-567: whether $account is the other kind (real or simulated) from a payout made now -- such a payout is
+    // refused. The one rule, also behind the dashboard's and the revenue page's explanation (OrganizationPayoutService,
+    // GetOrganizationRevenueSummaryAction). No account is not a mismatch (that is a hold).
+    public static function accountKindMismatch(?OrganizationPayoutAccount $account, bool $simulated): bool
+    {
+        return ! is_null($account) && (bool) $account->is_simulated !== $simulated;
     }
 
     // Steps 2-4 above: the shares this payout may claim, locked.

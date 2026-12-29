@@ -188,6 +188,14 @@ class RecordOrganizationPayoutStatusAction extends Action
             return;
         }
 
+        // SCRUM-567 (SCRUM-561 M5): a simulated payout moved no money -- nothing for an administrator to follow up (as
+        // RecordCounsellorPayoutStatusAction). The organisation is still told, labelled (OrganizationPayoutStatusNotification).
+        if ($payout->is_simulated) {
+            Log::info('A simulated organisation payout failed; administrators were not emailed.', ['organization_payout_id' => $payout->id]);
+
+            return;
+        }
+
         $admins = GetPayoutFailureAdminsAction::new()->execute($payout->organization?->admins()->pluck('users.id')->all() ?? []);
 
         if ($admins->isEmpty()) {

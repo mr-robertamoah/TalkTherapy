@@ -4,6 +4,7 @@ use App\Actions\Admin\GetAdminToDoCountsAction;
 use App\Actions\Organization\GetOrganizationFinancedTransactionsAction;
 use App\Actions\Organization\GetOrganizationReconciliationTotalsAction;
 use App\Actions\Organization\GetOrganizationRetainerInvoicesAction;
+use App\Actions\Organization\GetOrganizationRevenueSummaryAction;
 use App\Actions\Organization\Payout\GetOrganizationPayableBalancesAction;
 use App\Actions\Organization\Payout\TriggerOrganizationPayoutAction;
 use App\Actions\Organization\SettleDueOrganizationInvoicesAction;
@@ -43,6 +44,7 @@ use App\Models\Refund;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Services\OrganizationPayoutService;
 use App\Support\SimulatedPayments;
 use App\Traits\Simulatable;
 use Illuminate\Support\Facades\Bus;
@@ -245,6 +247,10 @@ function sparAggregates(): array
         'counsellor payout overview' => fn (array $world) => collect(GetCounsellorPayoutOverviewAction::new()->execute($world['counsellor'], withPendingBalances: true))
             ->only(['availableAmount', 'pendingBalances', 'heldForRefund', 'currency', 'simulated'])->all(),
         'organisation payable balances' => fn (array $world) => GetOrganizationPayableBalancesAction::new()->execute([$world['organization']->id])->all(),
+        // SCRUM-567: what the organisation dashboard's Withdraw would pay out -- with the switch off, the real balance only.
+        'organisation dashboard payout balance' => fn (array $world) => collect(OrganizationPayoutService::new()->getDashboardSection(
+            OrganizationDTO::new()->fromArray(['user' => $world['owner'], 'organization' => $world['organization']]),
+        ))->only(['available', 'otherBalances', 'currency', 'simulated', 'canStart'])->all(),
         'organisation payout amount' => fn (array $world) => TriggerOrganizationPayoutAction::new()->execute(
             OrganizationDTO::new()->fromArray(['user' => $world['owner'], 'organization' => $world['organization']]),
         )->only(['amount', 'currency']),
@@ -270,6 +276,10 @@ function sparAggregates(): array
 
             return $rows;
         },
+        // SCRUM-567: the organisation revenue page's real balances (its simulated ones are a separate, labelled section).
+        'organisation revenue summary, real balances' => fn (array $world) => GetOrganizationRevenueSummaryAction::new()->execute(
+            OrganizationDTO::new()->fromArray(['user' => $world['owner'], 'organization' => $world['organization']]),
+        )['balances'],
         // Tier 2: sweeps and alerts. SCRUM-565: the admin to-do list's failed payouts still waiting to be paid again.
         // Its counts are cached for a minute -- flushed, so each measurement counts afresh.
         'admin to-do failed payouts' => function () {
