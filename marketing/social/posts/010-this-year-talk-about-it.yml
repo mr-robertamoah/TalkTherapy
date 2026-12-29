@@ -1,0 +1,39 @@
+# Post 010, Friday 1 January 2027: this year, talk about it (CALENDAR.md).
+# Gentle new-year post, no resolution pressure. The countdown is worked out on the render day:
+# render it on 1 January, or preview with `--today 2027-01-01` (31 days to early access).
+
+title: This year, talk about it
+cover:
+  text: This year, talk about it
+caption: |
+  A new year doesn't have to mean a new you. If something has been weighing on you, maybe this is
+  the year you talk about it, at your own pace. {days_to_early_access} days until TalkTherapy's
+  early access opens on {early_access}. Follow {handle} to be one of the first.
+  #newyear #mentalhealth #talktherapy
+
+scenes:
+  - type: caption
+    bg: cream
+    text: A new year doesn't have to mean a new you.
+    sub: Feeling the same is okay.
+    still: true
+
+  - type: caption
+    bg: plum
+    text: Maybe this is the year you talk about it.
+    sub: At your own pace.
+
+  - type: countdown
+    bg: plum
+    note: "Early access opens {early_access}"
+    still: true
+    still_4x5: true
+
+  - type: caption
+    bg: cream
+    text: Start small. One conversation is enough.
+    still: true
+
+  - type: cta
+    bg: plum
+    headline: Be one of the first

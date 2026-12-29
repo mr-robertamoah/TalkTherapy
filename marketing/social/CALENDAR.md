@@ -49,8 +49,8 @@ Status: `posted`, `ready` (rendered, reviewed), `planned`.
 | 006 | Fri 18 Dec | **Stay anonymous if you'd rather.** Your name stays hidden from others in your therapy if you choose | Graphics | Source: `scrum-71-anonymity-masking.md`; `posts/006-stay-anonymous.yml`; re-rendered 15 Dec with the selling hook and the about scene | ready |
 | 007 | Tue 22 Dec | **When the holidays are hard.** It's okay if this season isn't joyful for you; you're not alone | Graphics | Include the emergency-number line; `posts/007-holidays-are-hard.yml` | ready |
 | 008 | Fri 25 Dec | **A short Christmas card.** Warm, wordless-ish, "Thinking of you today" | Graphics | `posts/008-christmas-card.yml`, 22 s: the shared about scene (every video stands alone) runs it past the planned 8–10 s | ready |
-| 009 | Tue 29 Dec | **Talk your way.** Chat, video or audio calls, or meet in person (adults); one-to-one or in a group | Graphics | Build slice b (screenshots) this week | planned |
-| 010 | Fri 1 Jan | **This year, talk about it.** New year, gentle start; **31 days** to early access | Graphics + countdown | Render the countdown on the day | planned |
+| 009 | Tue 29 Dec | **Talk your way.** Chat, video or audio calls, or meet in person (adults); one-to-one or in a group | Graphics | `posts/009-talk-your-way.yml`; build slice b (screenshots) this week | ready |
+| 010 | Fri 1 Jan | **This year, talk about it.** New year, gentle start; **31 days** to early access | Graphics + countdown | `posts/010-this-year-talk-about-it.yml`; rendered with `--today 2027-01-01` (31 days) | ready |
 | 011 | Tue 5 Jan | **Your journey: finding support.** A client finds a counsellor, starts a therapy, first session | App screenshots | First screenshot post (slice b) | planned |
 | 012 | Fri 8 Jan | **You can see what we hold about you.** "What we hold about you" and downloading a copy | App screenshots | Source: `scrum-50-your-data.md` | planned |
 | 013 | Tue 12 Jan | **Are you a counsellor?** How counsellors join, get verified and find people who've asked for help (incl. "open to offers") | App screenshots | Invite counsellors to early access | planned |
