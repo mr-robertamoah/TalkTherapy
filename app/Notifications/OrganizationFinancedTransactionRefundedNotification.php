@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Contracts\ShownInNotificationCenter;
 use App\Models\Transaction;
 use App\Support\NotificationEntry;
+use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -50,13 +51,9 @@ class OrganizationFinancedTransactionRefundedNotification extends Notification i
         $simulated = (bool) $this->transaction->is_simulated;
 
         $mail = (new MailMessage)
-            ->subject($simulated ? 'Simulated Financed Payment Refunded' : 'Financed Payment Refunded')
+            ->subject('Financed Payment Refunded')
             ->greeting("Hello {$notifiable->name}!")
             ->line("A session, therapy or group place your organization financed (reference {$this->transaction->reference}) has been refunded.");
-
-        if ($simulated) {
-            $mail->line('Payments are simulated on this server, so this charge and its refund were simulated: no money was taken from your organisation or sent back.');
-        }
 
         if ($simulated && $this->needsManualReview) {
             $mail->line('A counsellor\'s simulated earning for this had already been "paid out" (simulated: not sent), so it was left as it is. Nothing needs following up.');
@@ -66,7 +63,8 @@ class OrganizationFinancedTransactionRefundedNotification extends Notification i
             $mail->line('The pending counsellor earnings for this have been reversed.');
         }
 
-        return $mail->action('Go Home', url(''))->line("Thank you for choosing to 'TalkTherapy'.");
+        // SCRUM-569 (M7): the shared label (subject prefix, first line).
+        return SimulatedPayments::labelMail($mail->action('Go Home', url(''))->line("Thank you for choosing to 'TalkTherapy'."), $simulated);
     }
 
     /**

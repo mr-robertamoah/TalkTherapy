@@ -576,8 +576,9 @@ test('a failed simulated payout tells the counsellor, labelled, and never the ad
         $mail = $notification->toMail($counsellor);
 
         return $notification->toArray($counsellor) === ['simulated' => true]
-            && $mail->subject === 'A Simulated Counsellor Payout Failed'
-            && str_contains(implode(' ', $mail->introLines), 'no real money was involved');
+            // SCRUM-569 (M7): the one shared label for every simulated email.
+            && $mail->subject === SimulatedPayments::MAIL_SUBJECT_PREFIX.'A Counsellor Payout Failed'
+            && $mail->introLines[0] === SimulatedPayments::MAIL_NOTICE;
     });
     Notification::assertNotSentTo($admin, PayoutFailedNotification::class);
 });

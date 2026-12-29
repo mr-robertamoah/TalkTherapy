@@ -66,7 +66,10 @@ function askToWithdraw() {
         message: props.section.simulated ? t('organizations.payouts.simulated.confirm') : t('organizations.payouts.confirm.message'),
         confirmLabel: t('organizations.payouts.confirm.confirm', { amount: availableLabel.value }),
         variant: 'primary',
-    }, () => inertiaAsPromise(form, route('organizations.payouts.store', { organizationId: props.organizationId }), {
+    // SCRUM-569: the kind of balance shown -- refused (409) if payments were switched since; a page from before the
+    // field existed gets "please reload".
+    }, () => inertiaAsPromise(form.transform(() => ({ simulated: !!props.section.simulated })), route('organizations.payouts.store', { organizationId: props.organizationId }), {
+        staleKeys: ['simulated'],
         preserveScroll: true,
         onSuccess: () => emit('alert', { type: 'success', message: t('organizations.payouts.requested') }),
     }))

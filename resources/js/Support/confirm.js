@@ -68,7 +68,10 @@ export function confirmController(dialog, generic) {
 // An Inertia visit as a promise that always settles, once: nothing on success, else the first message found under
 // `errorKeys`, else `generic` -- and `generic` from onFinish if neither came (a cancelled or interrupted visit), so a
 // dialog waiting on it is never left busy. `start(callbacks)` makes the visit with the callbacks given.
-export function visitAsPromise(start, { errorKeys = ['reason', 'alert'], generic, onSuccess, onError, onFinish } = {}) {
+// SCRUM-569: `staleKeys` -- fields the page always sends itself (e.g. `simulated`, the kind of balance shown); an error on
+// one of them, with none of errorKeys, means the page is out of date (opened before a deploy), so `stale` is shown
+// ("please reload") rather than the generic message.
+export function visitAsPromise(start, { errorKeys = ['reason', 'alert'], generic, staleKeys = [], stale, onSuccess, onError, onFinish } = {}) {
     return new Promise((resolve) => {
         let settled = false
         const settle = (value) => {
@@ -84,7 +87,8 @@ export function visitAsPromise(start, { errorKeys = ['reason', 'alert'], generic
             },
             onError: (errors) => {
                 onError?.(errors)
-                settle(errorKeys.map((key) => errors?.[key]).find(Boolean) ?? generic)
+                settle(errorKeys.map((key) => errors?.[key]).find(Boolean)
+                    ?? (stale && staleKeys.some((key) => errors?.[key]) ? stale : generic))
             },
             onFinish: (visit) => {
                 onFinish?.(visit)

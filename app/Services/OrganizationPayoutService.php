@@ -26,6 +26,11 @@ class OrganizationPayoutService extends Service
     // How many recent payouts the dashboard lists.
     public const DASHBOARD_LIMIT = 10;
 
+    // SCRUM-569 (SCRUM-561 M7): why an admin list's Pay out is off when the list is not the kind the switch pays.
+    public const ADMIN_REAL_WHILE_SIMULATED = 'Paid out once payments are real again. While payments are simulated, Pay out runs a simulated payout of the simulated balance (on the Simulated tab).';
+
+    public const ADMIN_SIMULATED_NOT_PAYABLE = 'Never paid out: payments are no longer simulated on this server, so no payout takes a simulated balance.';
+
     public function trigger(OrganizationDTO $dto): OrganizationPayout
     {
         return TriggerOrganizationPayoutAction::new()->execute($dto);
@@ -74,7 +79,13 @@ class OrganizationPayoutService extends Service
     // is off): every organisation with PENDING shares, by id -- not filtered on is_provider, so one that has stopped being
     // a provider (or was deleted or unverified) is still listed, with its NOT_ELIGIBLE hold -- each with what can be paid
     // and why it's held. Paged in SQL; only the page's balances are read.
-    public function getPayableOrganizationsForAdmin(BaseDTO $dto, AdminListFilters $list): ?array
+    //
+    // SCRUM-569 (SCRUM-561 M7): real balances by default; $simulated true lists the simulated ones instead (the page's
+    // Simulated tab). Pay out runs TriggerOrganizationPayoutAction, which pays the simulated balance while payments are
+    // simulated and the real one otherwise -- so a row can be paid out only from the list matching the switch, and
+    // `payOutMessage` says why not otherwise (or why its payout account is the wrong kind). The figure shown is always
+    // the one the button would pay.
+    public function getPayableOrganizationsForAdmin(BaseDTO $dto, AdminListFilters $list, bool $simulated = false): ?array
     {
         if (! $this->adminSectionShown($dto)) {
             return null;
@@ -82,30 +93,48 @@ class OrganizationPayoutService extends Service
 
         $organizations = $list->paginate(
             Organization::withTrashed()
-                ->whereIn('id', GetOrganizationPayableBalancesAction::payable()->select('organization_id'))
+                ->whereIn('id', GetOrganizationPayableBalancesAction::payable($simulated)->select('organization_id'))
                 ->when($list->name, fn ($query, $name) => $query->whereContains('name', $name))
                 ->with('payoutAccount')
                 ->orderBy('id')
         );
-        $balances = GetOrganizationPayableBalancesAction::new()->execute($organizations->getCollection()->modelKeys());
+        $balances = GetOrganizationPayableBalancesAction::new()->execute($organizations->getCollection()->modelKeys(), $simulated);
+        $simulatedNow = SimulatedPayments::isOn();
 
-        return $list->toProp($organizations->through(fn (Organization $organization) => [
-            'id' => $organization->id,
-            'name' => $organization->name,
-            'isDeleted' => $organization->trashed(),
-            ...$this->summary($organization, $organization->payoutAccount, $balances->get($organization->id, [])),
-        ]));
+        return $list->toProp($organizations->through(function (Organization $organization) use ($balances, $simulated, $simulatedNow) {
+            $summary = $this->summary($organization, $organization->payoutAccount, $balances->get($organization->id, []));
+            $payOutMessage = match (true) {
+                $simulated && ! $simulatedNow => self::ADMIN_SIMULATED_NOT_PAYABLE,
+                ! $simulated && $simulatedNow => self::ADMIN_REAL_WHILE_SIMULATED,
+                TriggerOrganizationPayoutAction::accountKindMismatch($organization->payoutAccount, $simulated) => $simulated
+                    ? __('organizations.payouts.account_real_while_simulated')
+                    : __('organizations.payouts.account_simulated'),
+                default => null,
+            };
+
+            return [
+                'id' => $organization->id,
+                'name' => $organization->name,
+                'isDeleted' => $organization->trashed(),
+                ...$summary,
+                'simulated' => $simulated,
+                'payOutMessage' => $payOutMessage,
+                'canStart' => $summary['canStart'] && is_null($payOutMessage),
+            ];
+        }));
     }
 
     // The admin payouts page's organisation payout history (SCRUM-554: 20 a page, newest first, filtered by status,
     // organisation name and the day it was made; null while the flag is off).
-    public function getOrganizationPayoutsForAdmin(BaseDTO $dto, AdminListFilters $list): ?array
+    // SCRUM-569 (SCRUM-561 M7): real payouts by default; $simulated true lists the simulated ones (the Simulated tab).
+    public function getOrganizationPayoutsForAdmin(BaseDTO $dto, AdminListFilters $list, bool $simulated = false): ?array
     {
         if (! $this->adminSectionShown($dto)) {
             return null;
         }
 
         $payouts = OrganizationPayout::query()
+            ->whereSimulation($simulated)
             ->when($list->name, fn ($query, $name) => $query->whereHas('organization', fn ($query) => $query->whereContains('name', $name)))
             ->when($list->status, fn ($query, $status) => $query->where('status', $status))
             ->with(['organization', 'initiatedBy'])

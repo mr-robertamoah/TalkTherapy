@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\Request as ModelsRequest;
+use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -37,20 +38,22 @@ class RefundRequestedNotification extends Notification implements ShouldQueue
         $simulated = (bool) $transaction->is_simulated;
 
         $mail = (new MailMessage)
-            ->subject($simulated ? 'A Client Has Requested a Simulated Refund' : 'A Client Has Requested a Refund')
+            ->subject('A Client Has Requested a Refund')
             ->greeting("Hello {$notifiable->name}!")
             ->line("A client has requested a refund for transaction \"{$transaction->reference}\" ({$transaction->currency} ".number_format($transaction->amount / 100, 2).').');
 
         if ($simulated) {
-            $mail->line('This payment was simulated: approving the refund runs every step, but no money moves and nothing is sent to Paystack.');
+            // SCRUM-569: only what the shared label (no money moves) doesn't say.
+            $mail->line('Approving it still runs every step of the refund, so please answer it as you would a real one.');
         }
 
-        return $mail
+        // SCRUM-569 (M7): the shared label (subject prefix, first line).
+        return SimulatedPayments::labelMail($mail
             // SCRUM-254: escaped app-wide (Markdown::withSecuredEncoding in AppServiceProvider).
             ->line('Reason given: '.$reason)
             // TT-7.7c/SCRUM-251: the review queue this notification was waiting on now exists.
             ->action('Review Refund Requests', route('administrator.refund_requests'))
-            ->line('Thank you for choosing to "TalkTherapy".');
+            ->line('Thank you for choosing to "TalkTherapy".'), $simulated);
     }
 
     public function toArray(object $notifiable): array

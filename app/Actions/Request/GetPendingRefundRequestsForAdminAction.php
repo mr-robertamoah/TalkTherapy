@@ -18,7 +18,10 @@ use Illuminate\Pagination\LengthAwarePaginator;
 class GetPendingRefundRequestsForAdminAction extends Action
 {
     // SCRUM-554: 20 a page, filtered by the day it was asked (AdminListFilters, no prefix); the search is the name filter.
-    public function execute(?User $user, ?string $search, AdminListFilters $list): LengthAwarePaginator
+    // SCRUM-569 (SCRUM-561 M7): requests about real payments by default; $simulated true lists those about simulated
+    // payments instead (the page's Simulated section), never the two together. A request is simulated by its payment's
+    // flag (a request has none of its own); one whose payment is gone stays with the real ones.
+    public function execute(?User $user, ?string $search, AdminListFilters $list, bool $simulated = false): LengthAwarePaginator
     {
         EnsureCanManageRefundRequestsAction::new()->execute($user);
 
@@ -28,6 +31,11 @@ class GetPendingRefundRequestsForAdminAction extends Action
         $query = Request::query()
             ->whereType(RequestTypeEnum::refund->value)
             ->wherePending()
+            ->when(
+                $simulated,
+                fn ($query) => $query->whereHasMorph('for', [Transaction::class], fn ($query) => $query->whereSimulated()),
+                fn ($query) => $query->whereDoesntHaveMorph('for', [Transaction::class], fn ($query) => $query->whereSimulated()),
+            )
             // SCRUM-390: the payer's names and username, or the payment's reference.
             ->when($search, fn ($query, $term) => $query->where(fn ($query) => $query
                 ->whereHasMorph('from', [User::class], fn ($query) => AdminSearch::person($query, $term))

@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Contracts\ShownInNotificationCenter;
 use App\Models\Request;
 use App\Support\NotificationEntry;
+use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -46,23 +47,20 @@ class RefundRequestRejectedNotification extends Notification implements ShouldQu
 
         $mail = (new MailMessage)
             ->error()
-            ->subject($simulated ? 'Your Simulated Refund Request Was Declined' : 'Your Refund Request Was Declined')
+            ->subject('Your Refund Request Was Declined')
             ->greeting("Hello {$notifiable->name}!")
             ->line("Your refund request for transaction \"{$transaction->reference}\" has been declined.");
-
-        if ($simulated) {
-            $mail->line('Payments are simulated on this server, so this payment was simulated: no money was taken for it.');
-        }
 
         if ($reason) {
             // SCRUM-254: escaped app-wide (Markdown::withSecuredEncoding in AppServiceProvider).
             $mail->line('Reason given: '.$reason);
         }
 
-        return $mail
+        // SCRUM-569 (M7): the shared label (subject prefix, first line) says the payment was simulated.
+        return SimulatedPayments::labelMail($mail
             ->line('Your access to the platform and your therapy is completely unaffected by this decision.')
             ->action('Go Home', url(''))
-            ->line('Thank you for choosing to "TalkTherapy".');
+            ->line('Thank you for choosing to "TalkTherapy".'), $simulated);
     }
 
     /**

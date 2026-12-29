@@ -9,6 +9,7 @@ import Card from '@/Components/Card.vue'
 import AdminTable from '@/Components/Admin/AdminTable.vue'
 import AdminRow from '@/Components/Admin/AdminRow.vue'
 import AdminCell from '@/Components/Admin/AdminCell.vue'
+import AdminSimulatedSection from '@/Components/Admin/AdminSimulatedSection.vue'
 
 defineOptions({ layout: AdminLayout })
 
@@ -58,6 +59,29 @@ const currencies = computed(() => {
 
     return [...codes].sort()
 })
+
+// SCRUM-569 (SCRUM-561 M7): what simulated payments would have moved (stats.periods.*.simulatedMoney) -- the same rows
+// plus the commission given up, in their own section after the real figures, never added to them. Shown only when the
+// period (or the one before it) has any, so a real server never shows it.
+const simulatedMoneyRows = [
+    ...moneyRows,
+    { key: 'commissionWaived', label: 'Commission given up (fee waivers)' },
+]
+
+const simulatedCurrencies = computed(() => {
+    const codes = new Set()
+    simulatedMoneyRows.forEach((row) => {
+        Object.keys(current.value.simulatedMoney?.[row.key] ?? {}).forEach((code) => codes.add(code))
+        Object.keys(previous.value?.simulatedMoney?.[row.key] ?? {}).forEach((code) => codes.add(code))
+    })
+
+    return [...codes].sort()
+})
+
+const simulatedMoneyColumns = computed(() => [
+    { label: 'Measure', srOnly: true },
+    ...simulatedCurrencies.value.map((code) => ({ label: code })),
+])
 
 // SCRUM-430: the money table as the shared admin table -- a column per currency.
 const moneyColumns = computed(() => [
@@ -214,7 +238,7 @@ const asOf = computed(() => props.stats.asOf ? new Date(props.stats.asOf).toLoca
             <div class="space-y-3">
                 <div>
                     <h3 class="text-sm font-semibold text-gray-900">Money, {{ period.label.toLowerCase() }}</h3>
-                    <p class="text-xs text-gray-500">Per currency, never added across currencies. Successful, non-reversed amounts only.</p>
+                    <p class="text-xs text-gray-500">Per currency, never added across currencies. Successful, non-reversed amounts only. Real money only: simulated records are counted apart, below.</p>
                 </div>
 
                 <AdminTable
@@ -241,7 +265,7 @@ const asOf = computed(() => props.stats.asOf ? new Date(props.stats.asOf).toLoca
                 <p class="text-xs text-gray-500">
                     The platform fee not taken during commission-free periods, per currency. Retainer sessions count once
                     billed, before the invoice is paid (unlike the Platform fees row); reversed earnings and failed invoices
-                    are left out.
+                    are left out. Real records only (simulated ones are in the Simulated section).
                 </p>
                 <p v-if="waivedCurrencies.length === 0" class="mt-3 text-sm text-gray-600">No commission given up in this period.</p>
                 <div v-else class="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -266,6 +290,31 @@ const asOf = computed(() => props.stats.asOf ? new Date(props.stats.asOf).toLoca
                     </div>
                 </div>
             </Card>
+
+            <!-- SCRUM-569: simulated records' figures, apart from the real ones. -->
+            <AdminSimulatedSection
+                v-if="simulatedCurrencies.length"
+                id="simulated-money-heading"
+                heading="h3"
+                :title="`Simulated, ${period.label.toLowerCase()}`"
+                intro="What payments made while payments were simulated on this server would have moved. No real money moved: these figures are never part of the real ones above."
+            >
+                <AdminTable
+                    :columns="simulatedMoneyColumns"
+                    :caption="`Simulated money, ${period.label.toLowerCase()}, per currency`"
+                    :empty="false"
+                >
+                    <AdminRow v-for="row in simulatedMoneyRows" :key="row.key">
+                        <th scope="row" class="block col-span-2 md:table-cell py-1.5 md:px-4 md:py-3 align-top font-medium md:font-normal text-gray-900 md:text-gray-700">{{ row.label }}</th>
+                        <AdminCell v-for="code in simulatedCurrencies" :key="code" :label="code">
+                            <div class="font-semibold text-gray-900">{{ money(current.simulatedMoney?.[row.key]?.[code]) }}</div>
+                            <div v-if="previous" class="text-xs text-gray-600">
+                                {{ change(current.simulatedMoney?.[row.key]?.[code] ?? 0, previous.simulatedMoney?.[row.key]?.[code] ?? 0, money) }}
+                            </div>
+                        </AdminCell>
+                    </AdminRow>
+                </AdminTable>
+            </AdminSimulatedSection>
         </section>
     </div>
 </template>

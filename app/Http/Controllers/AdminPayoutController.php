@@ -14,12 +14,16 @@ use App\Http\Requests\UpdateMinimumPayoutAmountsRequest;
 use App\Http\Requests\UpdatePlatformFeeRequest;
 use App\Http\Resources\AdminPlatformFeeWaiverResource;
 use App\Models\Counsellor;
+use App\Models\CounsellorPayout;
+use App\Models\OrganizationEarning;
+use App\Models\OrganizationPayout;
 use App\Services\OrganizationPayoutAccountService;
 use App\Services\OrganizationPayoutService;
 use App\Services\PayoutService;
 use App\Services\PlatformFeeWaiverService;
 use App\Services\SettingsService;
 use App\Support\AdminListFilters;
+use App\Support\SimulatedPayments;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
 use Inertia\Inertia;
@@ -34,6 +38,10 @@ class AdminPayoutController extends Controller
         'organisations' => ['Organisation payouts', ['payableOrganizations', 'organizationPayouts']],
         'accounts' => ['Payout accounts', ['organizationPayoutAccounts']],
         'waivers' => ['Commission-free periods', ['feeWaivers']],
+        // SCRUM-569 (SCRUM-561 M7): records made while payments were simulated, apart from the real ones (the other tabs
+        // list real payouts and balances only). Shown only while payments are simulated or once there is a simulated
+        // payout or share (simulatedTabShown()).
+        'simulated' => ['Simulated', ['simulatedPayoutHistory', 'simulatedPayableOrganizations', 'simulatedOrganizationPayouts']],
     ];
 
     public const DEFAULT_TAB = 'counsellors';
@@ -53,7 +61,11 @@ class AdminPayoutController extends Controller
         }
 
         $dto = GetModelsForAdminDTO::new()->fromArray(['user' => $user]);
-        $tabs = array_filter(self::TABS, fn (string $key) => OrganizationPayoutAccountService::enabled() || ! in_array($key, self::REVENUE_SHARE_TABS, true), ARRAY_FILTER_USE_KEY);
+        $tabs = array_filter(self::TABS, fn (string $key) => match (true) {
+            $key === 'simulated' => self::simulatedTabShown(),
+            in_array($key, self::REVENUE_SHARE_TABS, true) => OrganizationPayoutAccountService::enabled(),
+            default => true,
+        }, ARRAY_FILTER_USE_KEY);
         $requested = $request->query('tab');
         $tab = is_string($requested) && array_key_exists($requested, $tabs) ? $requested : self::DEFAULT_TAB;
         $shown = fn (string $key, callable $list) => fn () => $tab === $key ? $list() : null;
@@ -64,6 +76,10 @@ class AdminPayoutController extends Controller
         $accountsList = AdminListFilters::fromRequest($request, 'accounts');
         $payableList = AdminListFilters::fromRequest($request, 'payable');
         $organizationPayoutsList = AdminListFilters::fromRequest($request, 'org_payouts', statuses: $payoutStatuses);
+        // SCRUM-569: the Simulated tab's lists, each with its own prefix (the same filters as their real twins).
+        $simulatedHistoryList = AdminListFilters::fromRequest($request, 'sim_history', statuses: $payoutStatuses, search: true);
+        $simulatedPayableList = AdminListFilters::fromRequest($request, 'sim_payable');
+        $simulatedOrganizationPayoutsList = AdminListFilters::fromRequest($request, 'sim_org_payouts', statuses: $payoutStatuses);
 
         return Inertia::render('Admin/Payouts', [
             'tab' => $tab,
@@ -89,7 +105,26 @@ class AdminPayoutController extends Controller
             // the revenue share is off.
             'payableOrganizations' => $shown('organisations', fn () => OrganizationPayoutService::new()->getPayableOrganizationsForAdmin($dto, $payableList)),
             'organizationPayouts' => $shown('organisations', fn () => OrganizationPayoutService::new()->getOrganizationPayoutsForAdmin($dto, $organizationPayoutsList)),
+            // SCRUM-569 (SCRUM-561 M7): the Simulated tab -- simulated counsellor payouts, organisations with a simulated
+            // balance (payable only while payments are simulated) and simulated organisation payouts. The organisation
+            // lists are null while the revenue share is off, as their real twins.
+            'paymentsSimulatedNow' => SimulatedPayments::isOn(),
+            'simulatedPayoutHistory' => $shown('simulated', fn () => $simulatedHistoryList->toProp(PayoutService::new()->getPayoutsForAdmin($dto, $simulatedHistoryList, simulated: true))),
+            'simulatedPayableOrganizations' => $shown('simulated', fn () => OrganizationPayoutService::new()->getPayableOrganizationsForAdmin($dto, $simulatedPayableList, simulated: true)),
+            'simulatedOrganizationPayouts' => $shown('simulated', fn () => OrganizationPayoutService::new()->getOrganizationPayoutsForAdmin($dto, $simulatedOrganizationPayoutsList, simulated: true)),
         ]);
+    }
+
+    // SCRUM-569: the Simulated tab, while payments are simulated or once a simulated payout or organisation share exists
+    // (a testing server after the switch goes off still shows what was made). A real server has neither, so it never
+    // shows the tab (SimulatedPayments::adminSectionShown()).
+    private static function simulatedTabShown(): bool
+    {
+        return SimulatedPayments::adminSectionShown(
+            CounsellorPayout::query()->whereSimulated(),
+            OrganizationPayout::query()->whereSimulated(),
+            OrganizationEarning::query()->whereSimulated(),
+        );
     }
 
     public function counsellorOverview(Request $request, $counsellorId)

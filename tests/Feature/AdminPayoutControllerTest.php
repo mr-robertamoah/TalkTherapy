@@ -221,7 +221,7 @@ test('an admin can trigger a payout on a counsellor\'s behalf from the admin pag
         'status' => CounsellorEarningStatusEnum::pending->value,
     ]);
 
-    $response = $this->actingAs($admin)->post(route('payout.trigger'), ['counsellorId' => $counsellor->id]);
+    $response = $this->actingAs($admin)->post(route('payout.trigger'), ['counsellorId' => $counsellor->id, 'simulated' => false]);
 
     $response->assertSessionHasNoErrors();
     $this->assertDatabaseHas('counsellor_payouts', [

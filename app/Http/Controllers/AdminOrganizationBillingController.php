@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Organization\GetSimulatedOrganizationInvoicesForAdminAction;
+use App\Enums\OrganizationInvoiceStatusEnum;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Resources\AdminBillingSuspendedOrganizationResource;
+use App\Http\Resources\AdminSimulatedOrganizationInvoiceResource;
 use App\Models\Organization;
 use App\Models\OrganizationInvoice;
 use App\Services\OrganizationService;
@@ -28,11 +31,18 @@ class AdminOrganizationBillingController extends Controller
 
         // SCRUM-555: 20 a page, searched by name with the shared filter bar (AdminListFilters).
         $list = AdminListFilters::fromRequest($request, search: true);
+        // SCRUM-569 (SCRUM-561 M7): the Simulated section's invoices (`simulated_*`), null when it isn't shown.
+        $simulatedList = AdminListFilters::fromRequest($request, 'simulated', statuses: OrganizationInvoiceStatusEnum::values());
 
         return Inertia::render('Admin/OrganizationBilling', [
             'organizations' => fn () => $list->toProp(AdminBillingSuspendedOrganizationResource::collection(
                 OrganizationService::new()->getBillingSuspendedOrganizationsForAdmin($user, $list)
             )),
+            'simulatedInvoices' => fn () => GetSimulatedOrganizationInvoicesForAdminAction::shown()
+                ? $simulatedList->toProp(AdminSimulatedOrganizationInvoiceResource::collection(
+                    GetSimulatedOrganizationInvoicesForAdminAction::new()->execute($user, $simulatedList)
+                ))
+                : null,
         ]);
     }
 

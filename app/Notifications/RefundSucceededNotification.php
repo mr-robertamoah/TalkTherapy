@@ -49,7 +49,7 @@ class RefundSucceededNotification extends Notification implements ShouldQueue, S
         $simulated = (bool) $this->refund->is_simulated;
 
         $mail = (new MailMessage)
-            ->subject($simulated ? 'Your Simulated Refund Has Been Processed' : 'Your Refund Has Been Processed')
+            ->subject('Your Refund Has Been Processed')
             ->greeting("Hello {$notifiable->name}!")
             ->line("Your refund of {$amount} for transaction \"{$transaction->reference}\" has been processed.");
 
@@ -57,9 +57,10 @@ class RefundSucceededNotification extends Notification implements ShouldQueue, S
             $mail->line(SimulatedPayments::REFUND_NOTICE);
         }
 
-        return $mail
+        // SCRUM-569 (M7): the shared label (subject prefix, first line).
+        return SimulatedPayments::labelMail($mail
             ->line('Your access to the platform and your therapy is completely unaffected by this refund.')
-            ->line('Thank you for choosing to "TalkTherapy".');
+            ->line('Thank you for choosing to "TalkTherapy".'), $simulated);
     }
 
     /**

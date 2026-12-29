@@ -9,6 +9,8 @@ import AdminRow from '@/Components/Admin/AdminRow.vue'
 import AdminCell from '@/Components/Admin/AdminCell.vue'
 import AdminStatusPill from '@/Components/Admin/AdminStatusPill.vue'
 import AdminActionButton from '@/Components/Admin/AdminActionButton.vue'
+import AdminSimulatedSection from '@/Components/Admin/AdminSimulatedSection.vue'
+import SimulatedBadge from '@/Components/SimulatedBadge.vue'
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import useAlert from '@/Composables/useAlert';
 import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm';
@@ -29,6 +31,10 @@ defineOptions({ layout: AdminLayout });
 
 const props = defineProps({
     organizations: { type: Object, required: true },
+    // SCRUM-569 (SCRUM-561 M7): retainer invoices made while payments were simulated, every status
+    // (AdminSimulatedOrganizationInvoiceResource; `simulated_*` in the URL) -- null when the section isn't shown (payments
+    // are real here and there has never been one). The list above counts real invoices only.
+    simulatedInvoices: { type: Object, default: null },
 })
 
 const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
@@ -88,6 +94,35 @@ function askLiftSuspension(organization) {
 
 // SCRUM-555: 20 a page, the page and search in the URL (AdminListFilters); a page reloads only the list.
 const pager = useAdminListFilters('', { only: ['organizations'] })
+
+// ---- Simulated invoices (SCRUM-569) ----
+
+const simulatedPager = useAdminListFilters('simulated', { only: ['simulatedInvoices'] })
+const simulatedColumns = [
+    { label: 'Organisation' },
+    { label: 'Period' },
+    { label: 'Amount' },
+    { label: 'Status' },
+    { label: 'Actions', srOnly: true },
+]
+// A settled simulated invoice was never paid (SCRUM-566: "Simulated invoice: nothing to pay").
+const SIMULATED_STATUS = {
+    OPEN: ['open', 'gray'],
+    PENDING: ['settling', 'gray'],
+    SETTLED: ['nothing to pay (simulated)', 'green'],
+    FAILED: ['failed', 'red'],
+}
+const simulatedStatus = (status) => SIMULATED_STATUS[status] ?? [String(status ?? '').toLowerCase(), 'gray']
+
+// Retrying a failed simulated invoice settles it again without Paystack (SettleOrganizationInvoiceAction).
+function askRetrySimulated(invoice) {
+    ask({
+        title: 'Retry this simulated settlement?',
+        message: `${invoice.organization.name}'s simulated invoice of ${formatMoney(invoice.amount, invoice.currency)} is settled again. Payments are simulated: nothing is charged and nothing is sent to Paystack.`,
+        confirmLabel: 'retry settlement',
+        variant: 'warning',
+    }, () => submit(`retry-simulated-${invoice.id}`, route('admin.organization_invoices.retry_settlement', { organizationInvoiceId: invoice.id }), {}, 'Simulated settlement retry started.'))
+}
 </script>
 
 <template>
@@ -101,7 +136,8 @@ const pager = useAdminListFilters('', { only: ['organizations'] })
                 <div class="mt-2 text-sm text-gray-600">
                     Organisations suspended for a failed retainer invoice settlement, and organisations with a
                     failed invoice that aren't suspended. Retrying a settlement never automatically lifts a
-                    suspension -- review the organisation's standing first.
+                    suspension -- review the organisation's standing first. Real invoices only; simulated ones are in their
+                    own Simulated section below, when there are any.
                 </div>
             </div>
             <AdminFilterBar prop="organizations" :list="organizations" search-label="Search by organisation name" label="Organisation billing filters" />
@@ -152,6 +188,41 @@ const pager = useAdminListFilters('', { only: ['organizations'] })
 
                 <Pagination :meta="organizations.meta" label="Organisation billing pages" @navigate="pager.goToPage" />
             </div>
+
+            <!-- SCRUM-569 (SCRUM-561 M7): simulated invoices, apart from the real billing problems above. -->
+            <AdminSimulatedSection
+                v-if="simulatedInvoices"
+                id="simulated-invoices-heading"
+                intro="Retainer invoices made while payments were simulated on this server. Nothing was charged for them, a simulated invoice never suspends an organisation, and none of them are counted above."
+            >
+                <AdminFilterBar prefix="simulated" prop="simulatedInvoices" :list="simulatedInvoices" name-label="Organisation name" label="Simulated invoice filters" />
+
+                <AdminTable :columns="simulatedColumns" caption="Simulated retainer invoices" :empty="simulatedInvoices.data.length === 0" :empty-text="hasListFilters(simulatedInvoices.filters) ? 'No simulated invoices match these filters.' : 'No simulated invoices yet.'">
+                    <AdminRow v-for="invoice in simulatedInvoices.data" :key="invoice.id">
+                        <AdminCell label="Organisation">
+                            <span v-if="invoice.organization.isDeleted" class="font-medium text-gray-900">{{ invoice.organization.name }} <span class="text-xs font-normal text-red-700">(deleted)</span></span>
+                            <Link v-else :href="route('administrator.organizations.show', { organization: invoice.organization.id })" class="font-medium text-gray-900 underline underline-offset-2 decoration-gray-300 hover:decoration-gray-700">{{ invoice.organization.name }}</Link>
+                        </AdminCell>
+                        <AdminCell label="Period">{{ formatDate(invoice.periodStart) }} &ndash; {{ formatDate(invoice.periodEnd) }}</AdminCell>
+                        <AdminCell label="Amount" half>
+                            {{ formatMoney(invoice.amount, invoice.currency) }}
+                            <div class="mt-1"><SimulatedBadge /></div>
+                        </AdminCell>
+                        <AdminCell label="Status" half><AdminStatusPill :label="simulatedStatus(invoice.status)[0]" :tone="simulatedStatus(invoice.status)[1]" /></AdminCell>
+                        <AdminCell actions>
+                            <AdminActionButton
+                                v-if="invoice.canRetry"
+                                tone="primary"
+                                :disabled="!!busy[`retry-simulated-${invoice.id}`]"
+                                :aria-label="`Retry the failed simulated settlement for ${invoice.organization.name}`"
+                                @click="askRetrySimulated(invoice)"
+                            >Retry settlement</AdminActionButton>
+                        </AdminCell>
+                    </AdminRow>
+                </AdminTable>
+
+                <Pagination :meta="simulatedInvoices.meta" label="Simulated invoice pages" @navigate="simulatedPager.goToPage" />
+            </AdminSimulatedSection>
         </div>
     </div>
 

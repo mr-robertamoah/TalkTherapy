@@ -19,14 +19,15 @@ export function failureMessage(err) {
 // A useForm() form or the router, posting (or `method`) to `url`; resolves as Support/confirm.js visitAsPromise() says.
 // With the router, `data` is what's sent (routerVisitArgs() puts it where that method takes it). Other options
 // (preserveScroll...) pass through to the visit.
-export function inertiaAsPromise(target, url, { method = 'post', data = {}, errorKeys, onSuccess, onError, onFinish, ...options } = {}) {
+// SCRUM-569: `staleKeys` (visitAsPromise) -- an error on one of these fields shows common.errors.reload.
+export function inertiaAsPromise(target, url, { method = 'post', data = {}, errorKeys, staleKeys = [], onSuccess, onError, onFinish, ...options } = {}) {
     const isForm = typeof target?.transform === 'function'
 
     return visitAsPromise(
         (callbacks) => (isForm
             ? target[method](url, { ...options, ...callbacks })
             : target[method](...routerVisitArgs(method, url, data, { ...options, ...callbacks }))),
-        { errorKeys, generic: t('common.errors.generic'), onSuccess, onError, onFinish },
+        { errorKeys, generic: t('common.errors.generic'), staleKeys, stale: t('common.errors.reload'), onSuccess, onError, onFinish },
     )
 }
 

@@ -766,6 +766,46 @@ Check every item before going live.
     simulated on this server, so a real payment can't be refunded here yet") and the request stays pending. After the
     switch goes off, open `/administrator/refund-requests` and approve the ones still waiting. A refund of a simulated
     payment always runs through the simulated client, switch on or off, and never reaches Paystack.
+  - **Where administrators see simulated records (SCRUM-569).** Every admin finance figure and list is real records
+    only; simulated ones are in a separate, labelled "Simulated" section, shown only while the switch is on or once a
+    simulated record exists (a production server never shows it):
+    - `/administrator` (overview): the Platform money table is real; a "Simulated, <period>" table follows it, with
+      the same rows plus the commission given up.
+    - `/administrator/payouts`: the Counsellor payouts and Organisation payouts tabs are real; the **Simulated** tab
+      lists simulated counsellor payouts, organisations with a simulated balance and simulated organisation payouts.
+      **Pay out is offered only on the list the switch pays**: while the switch is on, a real balance reads "Paid out
+      once payments are real again" and Pay out is on the Simulated tab; once it is off, a simulated balance reads
+      "Never paid out". (The counsellor "Trigger a payout" card already shows the balance it would pay, labelled.)
+    - `/administrator/refund-requests`: refunds of simulated payments (requests waiting and failed refunds) are in
+      their own section below the real lists. A failed simulated refund needs no follow-up.
+    - `/administrator/organization-billing`: the billing-problem list (and the overview's to-do count) counts failed
+      **real** invoices only; simulated retainer invoices are listed below, every status, with Retry for a failed one.
+  - **Migration `2027_01_03_000001` (SCRUM-569)** adds a single-column index on `is_simulated` to `transactions`,
+    `organization_earnings`, `counsellor_payouts`, `organization_payouts`, `organization_invoices` and `refunds`.
+    `ADD INDEX` is MySQL 8's default in-place change with no table lock (writes go on), but it reads each table once
+    -- on a large `transactions` table run it in a quiet window.
+    - **Before running,** check for long-running transactions (`SHOW PROCESSLIST;` or
+      `SELECT * FROM information_schema.innodb_trx;`): the index needs a brief metadata lock, which waits behind them
+      (and makes queries queue behind it). If the migration sits waiting on a metadata lock, cancel it and retry once
+      they finish -- it is safe to re-run (each table is skipped when already done).
+    - **After deploying,** check it is there:
+      `SHOW INDEX FROM transactions WHERE Key_name = 'transactions_is_simulated_index';` (one row).
+    - **Rollback:** a code-only rollback does **not** need the index dropped (older code ignores it). To drop it, use
+      `php artisan migrate:rollback --path=database/migrations/2027_01_03_000001_add_is_simulated_indexes_to_money_tables.php`
+      (not `--step=1`, if a later migration ran in the same release); it drops only these indexes.
+  - **Payout requests now carry `simulated`** (the counsellor's Withdraw, the organisation owner's Withdraw, and the
+    admin's on-behalf triggers for both): a request without it is refused (422), and one whose page showed the other kind of balance is refused
+    (409, "Reload the page"). Deploy the frontend with the backend. A page opened before the deploy and not reloaded
+    sends no `simulated`: the server refuses it (422) and the page shows "Something changed since this page was opened.
+    Please reload the page and try again." -- nothing is paid out until they reload.
+  - **Emails about simulated records** carry one label: the subject starts `[Simulated] ` and the first line says no
+    real money moved. A mail filter on that prefix catches all of them.
+  - **The paid-therapies audit** (`php artisan payments:audit-paid-therapies`) lists therapies started while payments
+    were simulated under their own "Simulated" heading and never counts them in its exit code.
+  - **Paystack webhooks never change a simulated record** -- a transaction (payment, organisation charge, invoice
+    settlement, card registration), a counsellor or organisation payout, or a refund. Such an event is ignored and
+    logged as "A Paystack webhook named a simulated ... -- ignored." with the record's id. Seeing one on a live site
+    means a forged or misdirected event: check the webhook source.
 
 ## Existing uploads (SCRUM-506)
 

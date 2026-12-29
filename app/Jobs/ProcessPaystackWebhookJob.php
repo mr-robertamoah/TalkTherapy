@@ -16,6 +16,7 @@ use App\Enums\TransactionStatusEnum;
 use App\Enums\TransactionStatusSourceEnum;
 use App\Models\CounsellorPayout;
 use App\Models\OrganizationPayout;
+use App\Models\Refund;
 use App\Models\Transaction;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -23,6 +24,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 // Signature verification happens synchronously in the controller before this is ever dispatched
@@ -122,7 +124,7 @@ class ProcessPaystackWebhookJob implements ShouldQueue
         if (OrganizationPayout::isOrganizationReference($reference)) {
             $organizationPayout = OrganizationPayout::query()->whereReference($reference)->first();
 
-            if ($organizationPayout) {
+            if ($organizationPayout && ! $this->ignoredAsSimulated($organizationPayout)) {
                 $this->ensureTransferMatches($organizationPayout);
 
                 RecordOrganizationPayoutStatusAction::new()->execute(
@@ -138,7 +140,7 @@ class ProcessPaystackWebhookJob implements ShouldQueue
 
         $payout = CounsellorPayout::query()->whereReference($reference)->first();
 
-        if (! $payout) {
+        if (! $payout || $this->ignoredAsSimulated($payout)) {
             return;
         }
 
@@ -198,7 +200,7 @@ class ProcessPaystackWebhookJob implements ShouldQueue
             ->latest()
             ->first();
 
-        if (! $refund) {
+        if (! $refund || $this->ignoredAsSimulated($refund)) {
             return;
         }
 
@@ -212,19 +214,32 @@ class ProcessPaystackWebhookJob implements ShouldQueue
 
     // SCRUM-564 (SCRUM-561): a Paystack event never changes a simulated transaction, or its refunds -- Paystack never
     // saw it, so an event naming it is forged or a mistake. Ignored like an unknown reference, and logged by id.
+    // This covers every transaction the webhook can reach: a client's payment, an organisation's pay-per-use charge, a
+    // retainer invoice's settlement and a card registration (all Transaction rows) -- and so the invoice, the card and
+    // the earnings those would update.
     private function findRealTransaction(?string $reference): ?Transaction
     {
         $transaction = FindTransactionByReferenceAction::new()->execute($reference);
 
-        if ($transaction?->is_simulated) {
-            Log::warning('A Paystack webhook named a simulated transaction -- ignored.', [
-                'transaction_id' => $transaction->id,
-                'event' => (string) ($this->payload['event'] ?? ''),
-            ]);
+        return $transaction && ! $this->ignoredAsSimulated($transaction) ? $transaction : null;
+    }
 
-            return null;
+    // SCRUM-569 (SCRUM-561 M7): the same rule for every row type the webhook can change -- transactions (above),
+    // counsellor and organisation payouts (transfer events) and refunds (refund events): a simulated row is never
+    // changed by a Paystack event. Read from the row's own flag (never the switch), so it holds after the switch goes
+    // off. Logged by id, never the payload.
+    private function ignoredAsSimulated(Transaction|CounsellorPayout|OrganizationPayout|Refund $row): bool
+    {
+        if (! $row->is_simulated) {
+            return false;
         }
 
-        return $transaction;
+        Log::warning('A Paystack webhook named a simulated '.Str::snake(class_basename($row), ' ').' -- ignored.', [
+            'model' => class_basename($row),
+            'id' => $row->id,
+            'event' => (string) ($this->payload['event'] ?? ''),
+        ]);
+
+        return true;
     }
 }

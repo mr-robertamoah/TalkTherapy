@@ -31,6 +31,7 @@ use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\VideoSession;
+use App\Support\SimulatedPayments;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Closure;
@@ -52,6 +53,12 @@ use Illuminate\Support\Facades\DB;
 //
 // SCRUM-469: the commission given up under fee waivers (commissionWaived) -- see waivedCommission().
 // SCRUM-546: organisations' revenue shares and payouts are their own rows (organizationShares, organizationPayoutsPaid).
+// SCRUM-569 (SCRUM-561 M7): every money figure is real rows only (`money`, `commissionWaived`). Records made while
+// payments were simulated are counted apart, in `simulatedMoney` -- the same rows plus commissionWaived (its total only)
+// -- which the overview shows in its own "Simulated" section, never added to the real figures. It is worked out only
+// when the section shows (SimulatedPayments::adminSectionShown(): the switch is on, or a simulated transaction or
+// invoice exists -- every other simulated money row comes from one of those); otherwise it is empty and none of its
+// queries run, so a real server pays nothing for it.
 class GetPlatformStatsAction extends Action
 {
     // One payload shared by every administrator: anything role-specific must be filtered after Cache::remember, or be
@@ -59,6 +66,9 @@ class GetPlatformStatsAction extends Action
     public const CACHE_KEY = 'admin-platform-stats';
 
     private const TTL_SECONDS = 900;
+
+    // SCRUM-569: whether this build of the figures works out simulatedMoney (compute()).
+    private bool $withSimulated = false;
 
     /** @return array<string, mixed> empty for a non-admin */
     public function execute(User $viewer): array
@@ -74,6 +84,10 @@ class GetPlatformStatsAction extends Action
     {
         $week = $now->startOfWeek(CarbonInterface::MONDAY);
         $month = $now->startOfMonth();
+        $this->withSimulated = SimulatedPayments::adminSectionShown(
+            Transaction::query()->whereSimulated(),
+            OrganizationInvoice::query()->whereSimulated(),
+        );
 
         return [
             'asOf' => $now->toIso8601String(),
@@ -162,19 +176,30 @@ class GetPlatformStatsAction extends Action
             'failedOrAbandonedShare' => $held + $missed ? round($missed / ($held + $missed), 3) : null,
             'videoMinutesApprox' => $this->videoMinutes($in(VideoSession::query(), 'started_at')),
             'reportsOpened' => $in(Report::query())->count(),
-            'money' => [
-                'revenue' => $this->perCurrency($in(Transaction::query()->where('status', TransactionStatusEnum::success->value))),
-                'platformFees' => $this->perCurrency($in(CounsellorEarning::query()->where('status', '!=', CounsellorEarningStatusEnum::reversed->value)), 'fee_amount'),
-                'payoutsPaid' => $this->perCurrency($in(CounsellorPayout::query()->where('status', CounsellorPayoutStatusEnum::succeeded->value))),
-                'refundsPaid' => $this->perCurrency($in(Refund::query()->where('status', RefundStatusEnum::success->value))),
-                'invoicesSettled' => $this->perCurrency($in(OrganizationInvoice::query()->where('status', OrganizationInvoiceStatusEnum::settled->value))),
-                // SCRUM-546 (P8-6): provider organisations' revenue shares, counted apart from the platform's fees -- a
-                // share is the organisation's money, never platform revenue. Not reversed, as for platformFees; dated by
-                // when the share was taken (with its counsellor earning). payoutsPaid stays counsellors' only.
-                'organizationShares' => $this->perCurrency($in(OrganizationEarning::query()->where('status', '!=', OrganizationEarningStatusEnum::reversed->value))),
-                'organizationPayoutsPaid' => $this->perCurrency($in(OrganizationPayout::query()->where('status', CounsellorPayoutStatusEnum::succeeded->value))),
-            ],
-            'commissionWaived' => $this->waivedCommission($in),
+            'money' => $this->money($in, simulated: false),
+            'commissionWaived' => $this->waivedCommission($in, simulated: false),
+            // SCRUM-569: what simulated payments would have moved -- never part of the real figures above.
+            'simulatedMoney' => $this->withSimulated ? [
+                ...$this->money($in, simulated: true),
+                'commissionWaived' => $this->waivedCommission($in, simulated: true)['total'],
+            ] : [],
+        ];
+    }
+
+    // The money figures for real rows, or (SCRUM-569) for simulated ones -- each row's own is_simulated, never mixed.
+    private function money(Closure $in, bool $simulated): array
+    {
+        return [
+            'revenue' => $this->perCurrency($in(Transaction::query()->whereSimulation($simulated)->where('status', TransactionStatusEnum::success->value))),
+            'platformFees' => $this->perCurrency($in(CounsellorEarning::query()->whereSimulation($simulated)->where('status', '!=', CounsellorEarningStatusEnum::reversed->value)), 'fee_amount'),
+            'payoutsPaid' => $this->perCurrency($in(CounsellorPayout::query()->whereSimulation($simulated)->where('status', CounsellorPayoutStatusEnum::succeeded->value))),
+            'refundsPaid' => $this->perCurrency($in(Refund::query()->whereSimulation($simulated)->where('status', RefundStatusEnum::success->value))),
+            'invoicesSettled' => $this->perCurrency($in(OrganizationInvoice::query()->whereSimulation($simulated)->where('status', OrganizationInvoiceStatusEnum::settled->value))),
+            // SCRUM-546 (P8-6): provider organisations' revenue shares, counted apart from the platform's fees -- a
+            // share is the organisation's money, never platform revenue. Not reversed, as for platformFees; dated by
+            // when the share was taken (with its counsellor earning). payoutsPaid stays counsellors' only.
+            'organizationShares' => $this->perCurrency($in(OrganizationEarning::query()->whereSimulation($simulated)->where('status', '!=', OrganizationEarningStatusEnum::reversed->value))),
+            'organizationPayoutsPaid' => $this->perCurrency($in(OrganizationPayout::query()->whereSimulation($simulated)->where('status', CounsellorPayoutStatusEnum::succeeded->value))),
         ];
     }
 
@@ -204,9 +229,11 @@ class GetPlatformStatsAction extends Action
     // organisation charge's amount exceeds its breakdown and every line was waived, the surplus goes on the first line
     // as a fee taken and its waiver id is dropped while its waived amount stays (generateFromBreakdown); and a stored
     // waiver that no longer exists is recorded without its id (storedWaiver).
-    private function waivedCommission(Closure $in): array
+    //
+    // SCRUM-569: real or simulated by the earning's own flag, and for an invoice line by its invoice's (a line has none).
+    private function waivedCommission(Closure $in, bool $simulated): array
     {
-        $earnings = $in(CounsellorEarning::query(), 'counsellor_earnings.created_at')
+        $earnings = $in(CounsellorEarning::query()->whereSimulation($simulated), 'counsellor_earnings.created_at')
             ->whereNull('counsellor_earnings.organization_invoice_line_id')
             ->where('counsellor_earnings.status', '!=', CounsellorEarningStatusEnum::reversed->value)
             ->where('counsellor_earnings.waived_fee_amount', '>', 0)
@@ -215,6 +242,7 @@ class GetPlatformStatsAction extends Action
         $lines = $in(OrganizationInvoiceLine::query(), 'organization_invoice_lines.created_at')
             ->join('organization_invoices', 'organization_invoices.id', '=', 'organization_invoice_lines.organization_invoice_id')
             ->where('organization_invoices.status', '!=', OrganizationInvoiceStatusEnum::failed->value)
+            ->where('organization_invoices.is_simulated', $simulated)
             ->whereNotExists(fn ($query) => $query->selectRaw('1')
                 ->from('counsellor_earnings')
                 ->whereColumn('counsellor_earnings.organization_invoice_line_id', 'organization_invoice_lines.id')

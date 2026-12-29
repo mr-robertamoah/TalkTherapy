@@ -7,6 +7,7 @@ use App\Models\Organization;
 use App\Models\OrganizationPayoutAccount;
 use App\Models\OrganizationPayoutAccountEvent;
 use App\Support\NotificationEntry;
+use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\AnonymousNotifiable;
@@ -37,6 +38,9 @@ class OrganizationPayoutAccountChangedNotification extends Notification implemen
 
     private ?string $usableFrom;
 
+    // SCRUM-569 (SCRUM-561 M7): an account added while payments were simulated -- its email carries the shared label.
+    private bool $simulated = false;
+
     public function __construct(Organization $organization, OrganizationPayoutAccount $account, private string $event)
     {
         $this->organizationId = $organization->id;
@@ -46,6 +50,7 @@ class OrganizationPayoutAccountChangedNotification extends Notification implemen
         $this->status = $account->status;
         $this->reason = $event === OrganizationPayoutAccountEvent::REJECTED ? $account->rejection_reason : null;
         $this->usableFrom = $account->usable_from?->toJSON();
+        $this->simulated = (bool) $account->is_simulated;
         $this->afterCommit();
     }
 
@@ -89,6 +94,11 @@ class OrganizationPayoutAccountChangedNotification extends Notification implemen
         if (in_array($this->event, [OrganizationPayoutAccountEvent::CREATED, OrganizationPayoutAccountEvent::CHANGED], true)) {
             $mail->line('If you did not expect this change, contact TalkTherapy support straight away.');
         }
+
+        // SCRUM-569 (security review): an added or changed account is a takeover-style alert -- its warning stays first,
+        // and a simulated account's label comes after it saying the change is real (labelMail's security notice).
+        $securityAlert = in_array($this->event, [OrganizationPayoutAccountEvent::CREATED, OrganizationPayoutAccountEvent::CHANGED], true);
+        SimulatedPayments::labelMail($mail, $this->simulated, securityNotice: $securityAlert);
 
         return $mail
             ->action('Open the organisation dashboard', route('organizations.dashboard', ['organizationId' => $this->organizationId]))

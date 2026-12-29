@@ -163,7 +163,8 @@ test('a simulated payment is refunded end to end -- asked, approved, completed -
     expect($request->status)->toBe(RequestStatusEnum::pending->value);
     Notification::assertSentTo($admin, RefundRequestedNotification::class, function ($notification) use ($admin) {
         return $notification->toArray($admin)['simulated'] === true
-            && str_contains($notification->toMail($admin)->subject, 'Simulated Refund');
+            // SCRUM-569 (M7): the one shared label.
+            && str_starts_with($notification->toMail($admin)->subject, SimulatedPayments::MAIL_SUBJECT_PREFIX);
     });
 
     // Approved: the refund runs at once (the queue is sync here) and completes.

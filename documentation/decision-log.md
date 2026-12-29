@@ -20199,3 +20199,109 @@ taken back as for a real refund; nothing reaches Paystack, and simulated records
   status, and an ACCEPTED one fell through to the request button (since SCRUM-250, for real refunds too). It now shows
   only for PENDING (the "pending admin review" note) and REJECTED (ask again); the server already refused a second
   request.
+
+## SCRUM-569 (SCRUM-561 M7, TT-7.12) -- simulated payments: admin finance, audit, webhook and email label (2026-12-29)
+
+The admin side of the "payments off" switch: every admin finance figure and list is real records only, and simulated
+records are shown in their own labelled "Simulated" section (the user, 2026-12-27: "shown separately in admin finance").
+Plus the paid-therapies audit, the webhook guard over every row type, and one label on every simulated money email.
+
+- **One shared section component** (`Components/Admin/AdminSimulatedSection.vue`: solid violet panel, dashed border,
+  `SimulatedBadge`, no blur), used on all four pages. **Shown only while the switch is on or once a simulated record
+  exists** (EXISTS queries that stop at the first row), so a production server never shows an empty "Simulated" box.
+  - **Overview (`GetPlatformStatsAction`).** `money` and `commissionWaived` are real rows only (each row's own flag; an
+    invoice line reads its invoice's). A new `simulatedMoney` has the same keys plus `commissionWaived` (the total only
+    -- the platform-wide / per-counsellor split is a real-money concern). `refundsPaid` no longer counts simulated
+    refunds (the M6 finding). The 15-minute cache key is unchanged: a payload cached before deploy simply has no
+    `simulatedMoney`, which the page treats as none.
+  - **Payouts page: a "Simulated" tab** rather than a section under each tab -- the page is already tabbed (SCRUM-554)
+    and only the active tab's lists are computed, so a fourth set of lists costs nothing on the other tabs. It holds
+    simulated counsellor payouts (`sim_history_*`), organisations with a simulated balance (`sim_payable_*`) and
+    simulated organisation payouts (`sim_org_payouts_*`); the real tabs list real rows only.
+  - **The "Organisations to pay out" finding: the figure shown is always the one Pay out pays.** Pay out runs the same
+    trigger as an owner's Withdraw, which pays the simulated balance while the switch is on and the real one otherwise
+    (SCRUM-565). So a row is payable only from the list matching the switch; the other list's rows say why
+    (`payOutMessage`: "Paid out once payments are real again" / "Never paid out: payments are no longer simulated"),
+    and a payout account of the other kind says so too (M5's `accountKindMismatch`). The POST now carries `simulated`
+    (which list was pressed); if the switch changed since the page loaded it is refused (409, "reload the page") before
+    anything is claimed (the field is required -- a request without it gets 422; see the review follow-ups). **Rejected:** a separate admin trigger per flag --
+    the switch decides a new payout's kind everywhere else (M3), and a second rule would let the two drift.
+  - **Kept as is: the counsellor "Trigger a payout" card** on the real tab. It already shows the balance the trigger
+    would pay, with the badge (M3's overview), so it never shows one figure and pays another.
+  - **Refund requests page.** The two real lists are about real payments only (a request reads its payment's flag; one
+    whose payment is gone stays with the real ones); a Simulated section repeats both lists (`sim_*`, `sim_failed_*`)
+    with the same Approve / Reject. The tables are shared components (`Components/Admin/Refunds/*`), as are the payout
+    lists (`Components/Admin/Payouts/*`), so the real and simulated copies can't drift. M6's to-do counting is
+    unchanged (pending simulated requests still count: someone has to answer them).
+  - **Organisation billing page.** `Organization::needsBillingAttention()` and `latestFailedInvoice()` read real
+    invoices only (a simulated invoice never suspends -- M4), so the list and the overview's to-do count are real. Its
+    Simulated section lists **simulated retainer invoices of every status** (not only failed ones: a simulated
+    settlement practically never fails, so a failures-only list would always be empty and show testers nothing), with
+    "nothing to pay (simulated)" for a settled one and Retry for a failed one (the existing retry route settles it
+    without Paystack). Pay-per-use simulated charges stay on each organisation's reconciliation page (M4).
+- **Paid-therapies audit: listed apart, never counted -- revisits M1.** M1 kept simulated therapies in the audit
+  (a wiped price breaks one just as much). The ticket says the audit ignores simulated records. Both hold now:
+  `FindPaidTherapiesMissingPaymentDataAction` marks each row `simulated` (`payments_simulated_at`); the command
+  prints real rows as before and decides its exit code from them alone, then lists simulated ones under a "Simulated"
+  heading (never failing a report or script because of a testing server's free therapies).
+- **Webhook guard, every row type.** M2 covered charge and refund events by the transaction's flag. Now one check,
+  `ProcessPaystackWebhookJob::ignoredAsSimulated()`, also covers counsellor and organisation payouts (transfer events
+  -- M3 had left these unguarded) and the refund row itself (by its own flag, not only its payment's). Organisation
+  charges, invoice settlements and card registrations are all `Transaction` rows, so the transaction check covers the
+  invoice, card and earnings they would update (tested). The record's own flag decides, never the switch, and the
+  log names the model and id, never the payload.
+- **One email label.** `SimulatedPayments::labelMail($mail, $simulated)`: the subject prefix `[Simulated] ` and
+  `SimulatedPayments::MAIL_NOTICE` as the first line, called last in every money email's `toMail()` and idempotent.
+  The per-email "Simulated ..." subjects (M3, M6) went back to the plain subject plus the prefix, so a mail filter on
+  one prefix catches all of them; per-email lines that add something (REFUND_NOTICE, "nothing needs following up")
+  stay, two that only repeated the notice were removed. **Swept:** payout failed (counsellor), organisation payout
+  status, organisation payout failed (admins), refund succeeded / failed / requested / rejected, refund failed and
+  stuck (admins), refunded earning needs review (admins), organisation-financed refund, organisation share refunded,
+  billing-suspension-may-be-resolved (admins), counsellor payout destination changed, organisation payout account
+  changed / needs review. Several of these are never sent for a simulated record today (M3-M6 skip administrators);
+  they are labelled anyway so a later change can't send an unlabelled one. New `simulated` properties are plain
+  properties with a `false` default, so a copy queued before deploy still unserialises. **Not labelled:**
+  `OrganizationPayoutAccountChangedForFormerContactNotification` (it carries no account, and says nothing about money).
+  Receipts and invoices are PDFs, not emails, and were already labelled (M2, M4).
+- **Poison harness** gains: the overview's platform money, the payouts page's real lists (counsellor history,
+  organisations to pay out, organisation history), the refund requests page's real lists, the organisation billing
+  list, the to-do billing count and the audit's exit code -- with new poison rows (a completed simulated refund, a
+  refund request on a simulated payment, a succeeded simulated payout, a simulated earning with a fee and a waived fee,
+  a failed simulated invoice, a broken paid therapy started while simulated). The coverage test still proves every
+  Simulatable model has a poison row.
+- **Left for M8:** seeded demo data for the simulated sections (an admin can only see them today after creating
+  simulated records by hand with the switch on) and the feature doc.
+- **Review follow-ups (code review and security review, both APPROVE).**
+  - **Indexes on `is_simulated`** (`2027_01_03_000001`: transactions, organization_earnings, counsellor_payouts,
+    organization_payouts, organization_invoices, refunds). This revisits M1's "no index on it alone": that holds for
+    queries on the common value (false), but the "is there any simulated row?" checks and the simulated sums look for the
+    rare one (true), which the index answers at once -- on a real server it reads nothing.
+  - **One rule for "show the Simulated section?"**: `SimulatedPayments::adminSectionShown(Builder ...$candidates)`
+    (switch on, or any candidate has a row), used by the payouts tab, the refund requests page, the billing page and
+    now `GetPlatformStatsAction` -- whose `simulatedMoney` is empty, and its queries never run, unless a simulated
+    transaction or invoice exists (every other simulated money row comes from one of those) or the switch is on.
+  - **Both payout triggers need `simulated`** (`required|boolean`, 422 without it): the organisation payout POST and
+    `payout.trigger` (the counsellor's own Withdraw and the admin's on-behalf trigger both send their overview's
+    `simulated`). A mismatch with the switch either way is refused with 409 (`SimulatedPayments::ensureSwitchIs()`)
+    before anything is claimed. `PayoutController::triggerPayout()` now answers refusals through the shared failure
+    response (JSON for a script; errors.alert for the pages, as before). The organisation owner's Withdraw
+    (`organizations.payouts.store`) has the same required field and 409. A page from before the field existed gets
+    the 422 on `simulated`, which the pages show as "Something changed since this page was opened. Please reload the
+    page and try again." (`common.errors.reload`, via `staleKeys` in `inertiaAsPromise`/`visitAsPromise`).
+  - **An organisation payout account added or changed is a takeover-style alert too** (re-review): its email puts
+    `SECURITY_MAIL_NOTICE` after the "If you did not expect this change" warning, as the counsellor destination email
+    does; an approval or rejection keeps the ordinary label first.
+  - **The payout-destination-changed email is a takeover alert (security L3).** It keeps the `[Simulated] ` prefix, but
+    its warning ("If you did NOT make this change ...") comes first and its label line comes last and says the change
+    itself is real (`SECURITY_MAIL_NOTICE`), never that the email can be ignored.
+  - **"No money moved" said once per email**: `REFUND_NOTICE` and the refund-requested, organisation-financed-refund and
+    organisation-share lines now only add what MAIL_NOTICE doesn't ("every step ran", "nothing needs following up").
+  - **`Organization::latestFailedInvoice()` being real-only also changes** the organisation's own admin page
+    (`AdminOrganizationResource`: "Latest failed invoice" and its billing link on Admin/People/OrganizationShow) and the
+    organisations list's `hasFailedInvoice` (`AdminOrganizationListResource`): a failed simulated invoice no longer shows
+    there. Intended -- the same rule as the billing page and the to-do count; tested on the show page.
+  - **A failed simulated invoice can still be retried after the switch goes off (security L4).** Kept: it settles as
+    simulated (the invoice's own flag decides, never the switch), moves no money and can't touch a real card. Harmless.
+  - **Stats cache at deploy:** the overview's figures are cached for 15 minutes, so for up to 15 minutes after deploy the
+    cached `money` can still include simulated rows (built by the old code). Harmless (a testing server's display only;
+    production has none) -- not worth a cache-key change.

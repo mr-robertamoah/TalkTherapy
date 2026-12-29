@@ -48,7 +48,7 @@ class RefundFailedNotification extends Notification implements ShouldQueue, Show
 
         $mail = (new MailMessage)
             ->error()
-            ->subject($simulated ? 'Your Simulated Refund Could Not Be Processed' : 'We Could Not Process Your Refund')
+            ->subject('We Could Not Process Your Refund')
             ->greeting("Hello {$notifiable->name}!");
 
         if ($simulated) {
@@ -58,10 +58,11 @@ class RefundFailedNotification extends Notification implements ShouldQueue, Show
             $mail->line("We were unable to complete your refund for transaction \"{$transaction->reference}\". Our team has been notified and will follow up with you directly.");
         }
 
-        return $mail
+        // SCRUM-569 (M7): the shared label (subject prefix, first line).
+        return SimulatedPayments::labelMail($mail
             ->line('Your access to the platform and your therapy is completely unaffected.')
             ->action('Go Home', url(''))
-            ->line('Thank you for choosing to "TalkTherapy".');
+            ->line('Thank you for choosing to "TalkTherapy".'), $simulated);
     }
 
     /**

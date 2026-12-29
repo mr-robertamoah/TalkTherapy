@@ -13,6 +13,8 @@ return [
         'generic' => 'Something unfortunate happened. Please try again shortly.',
         // SCRUM-483: the same message as many dialogs word it themselves ("later").
         'try_later' => 'Something unfortunate happened. Please try again later.',
+        // SCRUM-569: a page opened before an update sent something the server no longer accepts.
+        'reload' => 'Something changed since this page was opened. Please reload the page and try again.',
     ],
     'locale' => [
         'label' => 'Language',

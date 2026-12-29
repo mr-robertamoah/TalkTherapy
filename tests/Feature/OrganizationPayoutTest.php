@@ -114,12 +114,12 @@ function orgpRefund(OrganizationEarning $share, string $status): Refund
 
 function orgpWithdraw($test, User $user, Organization $organization)
 {
-    return $test->actingAs($user)->post(route('organizations.payouts.store', ['organizationId' => $organization->id]));
+    return $test->actingAs($user)->post(route('organizations.payouts.store', ['organizationId' => $organization->id]), ['simulated' => false]);
 }
 
 function orgpAdminStart($test, User $user, Organization $organization)
 {
-    return $test->actingAs($user)->post(route('admin.organization_payouts.store', ['organizationId' => $organization->id]));
+    return $test->actingAs($user)->post(route('admin.organization_payouts.store', ['organizationId' => $organization->id]), ['simulated' => false]);
 }
 
 function orgpFakeTransfer(string $status = 'success', int $code = 200): void
@@ -197,7 +197,7 @@ test('an organisation admin who is not an owner, and an outsider, can\'t withdra
     orgpWithdraw($this, $admin, $organization)->assertSessionHasErrors('alert');
     orgpWithdraw($this, orgpUser(), $organization)->assertSessionHasErrors('alert');
     // A missing organisation looks the same as one you don't own.
-    $this->actingAs(orgpUser())->post(route('organizations.payouts.store', ['organizationId' => 999999]))->assertSessionHasErrors('alert');
+    $this->actingAs(orgpUser())->post(route('organizations.payouts.store', ['organizationId' => 999999]), ['simulated' => false])->assertSessionHasErrors('alert');
 
     expect(OrganizationPayout::query()->count())->toBe(0)
         ->and($share->fresh()->status)->toBe(OrganizationEarningStatusEnum::pending->value);
