@@ -20305,3 +20305,75 @@ Plus the paid-therapies audit, the webhook guard over every row type, and one la
   - **Stats cache at deploy:** the overview's figures are cached for 15 minutes, so for up to 15 minutes after deploy the
     cached `money` can still include simulated rows (built by the old code). Harmless (a testing server's display only;
     production has none) -- not worth a cache-key change.
+
+## SCRUM-570 (SCRUM-561 M8, TT-7.12) -- simulated payments: demo data, docs, switch-flip tests (2026-12-30)
+
+The last milestone: `SimulatedPaymentsDemoSeeder` (simpay_demo_* accounts), the feature doc
+(`documentation/features/scrum-561-payments-off-switch.md`), testing-server deploy notes in the production checklist, and
+`tests/Feature/SimulatedPayments/SimulatedPaymentsSwitchFlipTest.php`.
+
+- **The seeder drives the app's own actions, with the switch on for the seeder only** -- not rows inserted by hand, as
+  the older demo seeders do. The ticket asks for rows that look exactly like the real simulated flows; inserting them
+  would mean copying every flow's references, history messages, flags and amounts, and drifting from them later. So it
+  runs checkout (`InitiatePaystackChargeAction` + `VerifyPaystackTransactionAction`), payout destination and account
+  setup, the administrator's approval, both payout triggers, card registration, retainer lines, invoice settlement and
+  `RequestRefundAction`. For that it sets, in its own process only, `payments.simulated` and
+  `payments.organization_revenue_share.enabled` to true and `queue.default` to `sync` (so payouts and the settlement
+  finish inside the seeder, not later on a worker), and puts all three back in a `finally`. The rows exist whether or
+  not the switch is on locally, as the ticket asks.
+- **It first checks that simulated payments are allowed here** (`SimulatedPayments::assertAllowed()`: APP_ENV local,
+  testing or staging, no live Paystack key), and refuses with a message if not, before forcing the config -- so a
+  server with a live key can never have a payout account registered or a payout sent for real by the seeder. It also
+  re-checks `isOn()` after forcing it. Tested with a live key.
+- **No notification is sent while seeding.** The flows it runs would email the demo owner, the counsellor and two
+  administrators (payout account under review and approved, payouts, the refund request). A `NotificationSending`
+  listener cancels every notification while the seeder runs (only then: it reads a flag the seeder clears in the
+  `finally`). Chosen over `Notification::fake()` (a test double in seeding code) and over skipping the actions.
+  Testers trigger each email themselves in the walkthroughs. Tested: no mail and no database notification.
+- **Dates.** The "earlier" payments and both past payouts are made two weeks ago, the payout account approved three
+  weeks ago, and one retainer session held in the middle of last month, so its invoice is closed and can be settled
+  by `SettleOrganizationInvoiceAction` (which refuses a period that hasn't ended). Done with `Carbon::setTestNow()` around
+  just those calls, restored afterwards. **Known:** on a full local seed, `CommissionFreePeriodSeeder`'s ended
+  fee-free period (60 to 30 days ago) can cover last month's session, depending on today's date. That line's fee is then
+  waived, which the admin overview shows as commission given up. Harmless, and not pinned.
+- **The approval needs an administrator.** It uses the first super administrator that isn't suspended (or any
+  administrator that isn't), never a
+  new one: a demo super administrator with the password `password` on a reachable testing server would be a real
+  risk. With none, it refuses with a message (run `DatabaseSeeder`).
+- **One organisation, provider and consumer**, carries every organisation flow (payout account, card, revenue share,
+  payouts, invoices), so testers sign in once. Its counsellor's terms are GHS 50.00 fixed (for the retainer lines) with
+  a 20% share (for personal payments). Both apply at once, as they do for real terms.
+- **The refund request is made with `RequestRefundAction`** (pending, for an administrator), not approved. Approving it
+  is the walkthrough. Only a counsellor earning held by an active *refund* is kept out of payouts, so the counsellor's
+  withdrawable balance includes that payment's GHS 90.00 until it is approved (GHS 225.00 in all).
+- **Idempotency** as the other demo seeders: skipped once `simpay_demo_client` exists, and all of it in one database
+  transaction, so a failure leaves nothing behind.
+- **Tests.** The switch flips that no other file covered end to end: a real checkout started through the route with the
+  switch off, the switch turned on, and Paystack's webhook still completing it as a real payment with access (the M2
+  test started from a factory row). And a therapy created and paid through the real actions with the switch on, the
+  switch turned off, access kept, and a second checkout refused with no Paystack call (the M2 tests used a factory
+  marker). Also the seeder: its rows, every admin Simulated section, a second run, and its refusals.
+- **No demo seeding on the test server (the user, 2026-12-30).** Asked how to protect the demo accounts (published
+  usernames, password `password`) on a server with real testers, and how to seed it at all (the production image
+  leaves out Faker, which the factories need), the user decided: the February test server gets **no** demo seeding.
+  The only account made there is an administrator, and that admin bootstrap is part of the production setup too.
+  Testers sign up themselves. So this seeder is a **local and CI** demo only, and the docs say so: the checklist no
+  longer tells anyone to seed the testing server or set `ALLOW_DEMO_SEED` there (and drops the Faker note: no seeding
+  is planned on servers), and the feature doc has a part for the test server (testers' own accounts, verified by the
+  administrator) and a part for the local seeded accounts. Follow-ups: **SCRUM-572** (admin bootstrap: the first
+  administrator and the reference data, production-safe) and **SCRUM-573** (administrators create and verify users,
+  counsellors and guardianships, finding each party in the UI).
+- **Review follow-ups (reviewer and security APPROVE; devops asked for doc changes, applied above).**
+  - The checklist's testing-server notes now also cover `APP_DEBUG=false`, real `MAIL_*` delivery with a running worker
+    (testers need the real `[Simulated]` emails), recreating the production-image containers after a switch change
+    (`optimize` runs on start), and a rollback: turn the switch off; simulated rows stay labelled and out of real totals.
+  - The doc said every simulated balance reads "Never paid out" after the switch goes off. That is the organisation's
+    wording; a counsellor's Withdraw is turned off with the "destination set up while payments were simulated" reason.
+    Now described separately.
+  - The super-administrator lookup skips suspended accounts, as the fallback did. The notification listener staying
+    registered after the seeder is intended (it mutes nothing once the flag is cleared) and now says so.
+  - More tests: a step failing mid-seed (everything rolled back; the switch, revenue share, queue connection, clock and
+    notifications put back), staging with `ALLOW_DEMO_SEED=true` but a live secret or public key, and no administrator.
+- **Browser QA fix (2026-12-30).** The seeded organisation counsellor's fixed terms showed "GHS 5000". Compensation
+  amounts are whole currency units, not pesewas (the terms form takes whole numbers and the page shows the raw value),
+  so the seeder now stores `50`.
