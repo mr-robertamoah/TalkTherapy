@@ -15,6 +15,9 @@ enum ContactStatusEnum: string
 
     public function label(): string
     {
-        return $this->value;
+        return match ($this) {
+            self::open => 'Open',
+            self::handled => 'Handled',
+        };
     }
 }

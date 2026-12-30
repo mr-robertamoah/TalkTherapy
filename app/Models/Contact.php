@@ -29,7 +29,7 @@ class Contact extends Model
     ];
 
     protected $attributes = [
-        'status' => 'open',
+        'status' => ContactStatusEnum::open->value,
     ];
 
     // The sender's account (a User; a Counsellor on older rows), deleted ones too. Null for a guest.

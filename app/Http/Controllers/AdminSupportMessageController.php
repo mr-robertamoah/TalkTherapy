@@ -21,7 +21,6 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Throwable;
 
@@ -30,6 +29,11 @@ use Throwable;
 // CONTACT_MESSAGE, owned by the sender), and the sender sees that on "What we hold about you" (YourDataScope).
 class AdminSupportMessageController extends Controller
 {
+    // Flashed by transition() for the page it sends the administrator back to (see show()).
+    private const AFTER_STATUS_CHANGE = 'supportMessageStatusChanged';
+
+    public const GONE = 'That support message no longer exists.';
+
     public function index(Request $request)
     {
         if ($request->user()?->isNotAdmin() ?? true) {
@@ -59,6 +63,7 @@ class AdminSupportMessageController extends Controller
             'typeLabel' => $contact->typeLabel(),
             'sender' => $this->sender($contact),
             'status' => $contact->status->value,
+            'statusLabel' => $contact->status->label(),
             'createdAt' => $contact->created_at,
         ]);
 
@@ -81,11 +86,14 @@ class AdminSupportMessageController extends Controller
         ])->find($contact);
 
         if (! $model) {
-            return Redirect::route('administrator.support_messages')->with('message', 'That support message no longer exists.');
+            return $this->gone($request);
         }
 
-        // Every opening, after the check above; never for the list.
-        RecordAdminContentReadAction::new()->execute($request->user(), AdminContentAccess::CONTACT_MESSAGE, $model, owner: $model->senderUser());
+        // Every opening, after the check above; never for the list. Not the page shown again straight after this
+        // administrator marked it handled or reopened it -- that is the same look, already recorded.
+        if (! $this->returningAfterStatusChange($request, $model)) {
+            RecordAdminContentReadAction::new()->execute($request->user(), AdminContentAccess::CONTACT_MESSAGE, $model, owner: $model->senderUser());
+        }
 
         return Inertia::render('Admin/SupportMessage', [
             'message' => [
@@ -94,6 +102,7 @@ class AdminSupportMessageController extends Controller
                 'type' => $model->type,
                 'typeLabel' => $model->typeLabel(),
                 'status' => $model->status->value,
+                'statusLabel' => $model->status->label(),
                 'content' => $model->content,
                 'organisation' => $model->organisation,
                 'sender' => $this->sender($model, detailed: true),
@@ -117,19 +126,47 @@ class AdminSupportMessageController extends Controller
             return Redirect::route('home')->with('message', EnsureUserIsAdmin::MESSAGE);
         }
 
-        $validated = $request->validate([
-            'status' => ['required', Rule::enum(ContactStatusEnum::class)],
-        ]);
+        $model = Contact::find($contact);
+        if (! $model) {
+            return $this->gone($request);
+        }
+
+        // Back to the message's own page, which then records no second read (show()) -- a refused change too.
+        $back = Redirect::route('administrator.support_messages.show', ['contact' => $model->id])->with(self::AFTER_STATUS_CHANGE, $model->id);
+
+        $validator = validator($request->all(), ['status' => ['required', Rule::enum(ContactStatusEnum::class)]]);
+        if ($validator->fails()) {
+            return $back->withErrors($validator);
+        }
 
         try {
-            TransitionContactStatusAction::new()->execute($request->user(), Contact::find($contact), ContactStatusEnum::from($validated['status']));
+            TransitionContactStatusAction::new()->execute($request->user(), $model, ContactStatusEnum::from($request->input('status')));
 
-            return Redirect::back()->with('message', $validated['status'] === ContactStatusEnum::handled->value ? 'Marked handled.' : 'Reopened.');
-        } catch (ValidationException $e) {
-            throw $e;
+            return $back;
         } catch (Throwable $th) {
-            return Redirect::back()->withErrors(['alert' => $this->messageFor($th, $this->statusFor($th))]);
+            return $back->withErrors(['alert' => $this->messageFor($th, $this->statusFor($th))]);
         }
+    }
+
+    // The flash transition() leaves is only honoured when this administrator's opening of this message is already in the
+    // read log -- so a status change posted without opening the page first can't show the words unrecorded.
+    private function returningAfterStatusChange(Request $request, Contact $contact): bool
+    {
+        return $request->session()->get(self::AFTER_STATUS_CHANGE) === $contact->id
+            && AdminContentAccess::query()
+                ->where('admin_user_id', $request->user()->id)
+                ->where('resource', AdminContentAccess::CONTACT_MESSAGE)
+                ->where('subject_type', $contact->getMorphClass())
+                ->where('subject_id', $contact->id)
+                ->exists();
+    }
+
+    private function gone(Request $request)
+    {
+        // Shown by the layout on the inbox (HandleInertiaRequestsV2 `failureAlert`).
+        $request->session()->put('failureAlert', self::GONE);
+
+        return Redirect::route('administrator.support_messages');
     }
 
     // The sender's name, email or organisation as a guest gave them; an account's names, username or email; or the
@@ -140,8 +177,11 @@ class AdminSupportMessageController extends Controller
 
         return $query->where(fn (Builder $q) => $q
             ->whereContains(['name', 'email', 'organisation'], $term)
-            ->orWhereHasMorph('addedby', [User::class], fn (Builder $people) => AdminSearch::person($people, $term, withEmail: true))
-            ->orWhereHasMorph('addedby', [Counsellor::class], fn (Builder $counsellors) => $counsellors->whereHas('user', fn (Builder $people) => AdminSearch::person($people, $term, withEmail: true)))
+            // Closed accounts too (the account setup log's search does the same): the message is still theirs. An erased
+            // one has no names or email left to match.
+            ->orWhereHasMorph('addedby', [User::class], fn (Builder $people) => AdminSearch::person($people->withTrashed(), $term, withEmail: true))
+            ->orWhereHasMorph('addedby', [Counsellor::class], fn (Builder $counsellors) => $counsellors->withTrashed()
+                ->whereHas('user', fn (Builder $people) => AdminSearch::person($people->withTrashed(), $term, withEmail: true)))
             ->when($id, fn (Builder $q, int $id) => $q->orWhere('id', $id)));
     }
 

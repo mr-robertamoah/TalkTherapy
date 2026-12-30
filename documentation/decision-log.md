@@ -20733,10 +20733,22 @@ to set one's own password, adults only in "Create user"):
   signed-in alike. `api.contacts.create` is gone. Validation is one FormRequest (`CreateContactRequest`); the DTO,
   `ContactService`, `EnsureCanCreateContactAction` and `EnsureContactDataIsValidAction` were deleted, and so were the
   unused `Contact` scopes. A suspended account still can't send (the route isn't on the suspended allow-list, as before).
-- **Rate limit:** named limiter `contact-messages`, 5 a minute and 20 a day per IP, each with its own key.
-- **Honeypot (`website`):** when filled, the reply has the normal success shape (`contact.id/reference/type/created_at`,
-  with the id the next message would get) and nothing is stored. Validation still runs first, so a bot sending
-  nonsense gets the usual 422.
+- **Rate limit:** named limiter `contact-messages`, 5 a minute and 20 a day, each with its own key. Signed-in senders
+  are counted per account (`u<id>`), so people behind one address (a school, an office) don't share a limit; guests
+  per IP. Behind a proxy this needs `TRUSTED_PROXIES` (production checklist).
+- **Honeypot (`website`):** when filled, the reply has the normal success shape (`contact.id/reference/type/created_at`)
+  and nothing is stored. Validation still runs first, so a bot sending nonsense gets the usual 422. Each hit is logged
+  (`Log::info`, with IP, type and whether signed in, never the words) so a person caught by it (an autofilling browser)
+  can be spotted. The decoy id comes from a cached counter: seeded once an hour from the newest real id plus 1-5, then
+  moved on 1-3 per bot post -- never the same reference twice in a row, and no `max(id)` query per bot post.
+- **Accepted:** references are sequential, so a sender can estimate how many messages TalkTherapy receives by comparing
+  two of theirs. Low value to anyone, and a readable number matters more to people quoting it.
+- **Status changes don't count as reads.** Mark handled / Reopen (and a refused change) send the administrator back to
+  the message's page, which would have recorded a second read. `transition()` now redirects to the page with a flash,
+  and `show()` skips recording when that flash names this message **and** this administrator's opening of it is already
+  in the read log (so a change posted without ever opening the page still records the look). Chosen over a
+  once-per-few-minutes cache guard, which would also hide real re-openings. A missing message goes to the inbox with
+  "That support message no longer exists.".
 - **What a message is about** (therapy, group or session, one per message: a session first, then a group, then a
   therapy): kept only when the sender takes part in it at send time, dropped silently otherwise (an error would confirm
   the id exists). Guests never. **Urgent help chats are never attached**, even for their own participant: the inbox

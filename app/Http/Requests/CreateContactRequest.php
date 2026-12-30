@@ -52,18 +52,18 @@ class CreateContactRequest extends FormRequest
         return filled($this->input('website'));
     }
 
+    // The middleware has already trimmed every field and made a blank one null (TrimStrings, ConvertEmptyStringsToNull).
     /** @return array{type: string, content: string, organisation: ?string, name: ?string, email: ?string} */
     public function values(): array
     {
         $guest = ! $this->user();
-        $text = fn (string $key) => ($value = trim((string) $this->validated($key, ''))) === '' ? null : $value;
 
         return [
             'type' => $this->validated('type'),
-            'content' => trim((string) $this->validated('content')),
-            'organisation' => $text('organisation'),
-            'name' => $guest ? $text('name') : null,
-            'email' => $guest ? $text('email') : null,
+            'content' => $this->validated('content'),
+            'organisation' => $this->validated('organisation'),
+            'name' => $guest ? $this->validated('name') : null,
+            'email' => $guest ? $this->validated('email') : null,
         ];
     }
 

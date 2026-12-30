@@ -78,7 +78,7 @@ const formatDate = (value) => formatUtc(value) || '--'
                         </AdminCell>
                         <AdminCell label="Sent" half><span class="whitespace-nowrap">{{ formatDate(message.createdAt) }}</span></AdminCell>
                         <AdminCell label="Status" half>
-                            <AdminStatusPill :label="message.status" :tone="message.status === 'open' ? 'amber' : 'green'" />
+                            <AdminStatusPill :label="message.statusLabel" :tone="message.status === 'open' ? 'amber' : 'green'" />
                         </AdminCell>
                         <AdminCell actions>
                             <AdminActionButton

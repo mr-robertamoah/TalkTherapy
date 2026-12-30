@@ -81,6 +81,12 @@ async function createContact() {
                 return
             }
 
+            // The page's session ended (CSRF token expired): the form stays open with their words in it.
+            if (err.response?.status == 419) {
+                setFailedAlertData({ message: t('layout.contact.expired') })
+                return
+            }
+
             if (err.response?.status == 429) {
                 setFailedAlertData({ message: t('layout.contact.too_many') })
                 return

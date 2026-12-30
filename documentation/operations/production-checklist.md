@@ -31,6 +31,7 @@ Check every item before going live.
   Without it every visitor looks like the proxy, which gives:
   - 10 sign-ups an hour for the whole site;
   - one urgent-help per-address limit for everyone;
+  - one "Contact us" limit for the whole site (5 a minute, 20 a day, SCRUM-580), so guests' messages are refused;
   - `http` instead of `https` on incoming requests.
 - [ ] **`TRUSTED_HOSTS`** is empty, or lists bare hostnames that never serve pages, such as a health-check
   name. A second public domain (for example `www.`) should be **301-redirected at the proxy**, not listed:
@@ -856,6 +857,13 @@ Check every item before going live.
   `admin_account_setup_events.guardianship_id`. It is an online index build with no trigger or binlog requirement, and
   it can be rolled back on its own (`migrate:rollback --path=...200000...`); that drops only the index. The audit
   table's never-roll-back rule above still applies to `2026_12_30_100000`. No new env vars.
+- [ ] **Support inbox (SCRUM-580, SCRUM-560 M2):** one migration, `2027_01_04_000001_add_support_inbox_to_contacts_table.php`
+  (new `contacts` columns and indexes, the `handled_by` foreign key -- a brief table copy on a small table -- and the
+  `contact_events` table). No new env vars. "Contact us" now posts to `/support/messages` (a web route).
+  - **Rollback:** roll back the code, not the migration. Old code ignores the new contacts columns and contact_events.
+    Rolling back 2027_01_04_000001 drops every message's handled state and its history (and from SCRUM-582 the
+    replies); dump them first (`mysqldump <db> contact_events contacts`). Old pages post to `/api/contacts`, which this
+    release removed, so roll back code and assets together.
 
 ## Setting up a new server (SCRUM-572)
 

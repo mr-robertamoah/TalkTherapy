@@ -111,7 +111,6 @@ return [
         'sending' => 'Contacting us',
         'about_heading' => 'What are you contacting us about',
         'type' => 'Type',
-        'select_type' => 'Select a type',
         // SCRUM-580: each type's name (the admin inbox; the form from SCRUM-583).
         'types' => [
             'HELP' => 'Problem using TalkTherapy',
@@ -135,6 +134,7 @@ return [
         'sent' => 'Your message to us has successfully been sent.',
         // SCRUM-580
         'sent_reference' => 'Your message has been sent. Its reference is :reference.',
+        'expired' => 'This page has been open too long to send from. Copy your message, reload the page and send it again.',
         'too_many' => 'You have sent several messages in a short time. Please wait a little before sending another.',
     ],
     'create_therapy' => [

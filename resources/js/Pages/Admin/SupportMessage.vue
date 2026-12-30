@@ -55,7 +55,7 @@ function changeStatus(status) {
                 <Link :href="route('administrator.support_messages')" class="text-sm text-gray-600 hover:underline">&larr; all support messages</Link>
                 <div class="mt-2 flex flex-wrap items-center gap-3">
                     <h1 class="text-2xl font-bold text-gray-900 break-all">{{ message.reference }}</h1>
-                    <AdminStatusPill :label="message.status" :tone="isOpen ? 'amber' : 'green'" />
+                    <AdminStatusPill :label="message.statusLabel" :tone="isOpen ? 'amber' : 'green'" />
                 </div>
                 <div class="w-16 h-1 bg-blue-600 mt-2"></div>
                 <p class="mt-2 text-sm text-gray-600">Opening this message was recorded in the read log.</p>

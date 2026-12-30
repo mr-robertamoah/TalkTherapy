@@ -9,31 +9,41 @@ return new class extends Migration
     // SCRUM-580 (SCRUM-560 M2): "Contact us" messages get an admin inbox. Each message is open until an administrator
     // marks it handled (existing rows stay open -- the user's decision), may be about one of the sender's therapies,
     // groups or sessions (`about`), and keeps a history (contact_events: handled, reopened and, from SCRUM-582, replies).
-    // The `type` enum column is left as it is (its labels live in lang/en). Guarded, so a run that failed half-way can be
-    // run again; adding nullable columns and an index is online on MySQL 8.
+    // The `type` enum column is left as it is (its labels live in lang/en). Every step is guarded on its own (each
+    // column, index and the foreign key), so a run that failed half-way can be run again. On MySQL 8 the columns and
+    // indexes are added online; the handled_by foreign key needs a brief table copy -- contacts is a small table.
     private const INDEX = 'contacts_status_type_created_at_index';
+
+    private const ABOUT_INDEX = 'contacts_about_type_about_id_index';
+
+    private const HANDLED_BY_FOREIGN = 'contacts_handled_by_foreign';
 
     private const EVENTS_INDEX = 'contact_events_contact_id_id_index';
 
     public function up(): void
     {
-        Schema::table('contacts', function (Blueprint $table) {
-            if (! Schema::hasColumn('contacts', 'status')) {
-                $table->string('status', 20)->default('open')->after('content');
-            }
-            if (! Schema::hasColumn('contacts', 'handled_at')) {
-                $table->timestamp('handled_at')->nullable()->after('status');
-            }
-            if (! Schema::hasColumn('contacts', 'handled_by')) {
-                $table->foreignId('handled_by')->nullable()->after('handled_at')->constrained('users')->nullOnDelete();
-            }
-            if (! Schema::hasColumn('contacts', 'about_type')) {
-                $table->nullableMorphs('about');
-            }
-        });
+        $columns = [
+            'status' => fn (Blueprint $table) => $table->string('status', 20)->default('open')->after('content'),
+            'handled_at' => fn (Blueprint $table) => $table->timestamp('handled_at')->nullable()->after('status'),
+            'handled_by' => fn (Blueprint $table) => $table->unsignedBigInteger('handled_by')->nullable()->after('handled_at'),
+            'about_type' => fn (Blueprint $table) => $table->string('about_type')->nullable(),
+            'about_id' => fn (Blueprint $table) => $table->unsignedBigInteger('about_id')->nullable(),
+        ];
 
-        if (! Schema::hasIndex('contacts', self::INDEX)) {
-            Schema::table('contacts', fn (Blueprint $table) => $table->index(['status', 'type', 'created_at'], self::INDEX));
+        foreach ($columns as $column => $add) {
+            if (! Schema::hasColumn('contacts', $column)) {
+                Schema::table('contacts', $add);
+            }
+        }
+
+        if (! $this->hasForeignKey()) {
+            Schema::table('contacts', fn (Blueprint $table) => $table->foreign('handled_by', self::HANDLED_BY_FOREIGN)->references('id')->on('users')->nullOnDelete());
+        }
+
+        foreach ([self::ABOUT_INDEX => ['about_type', 'about_id'], self::INDEX => ['status', 'type', 'created_at']] as $name => $indexed) {
+            if (! Schema::hasIndex('contacts', $name)) {
+                Schema::table('contacts', fn (Blueprint $table) => $table->index($indexed, $name));
+            }
         }
 
         if (! Schema::hasTable('contact_events')) {
@@ -55,21 +65,26 @@ return new class extends Migration
     {
         Schema::dropIfExists('contact_events');
 
-        if (Schema::hasIndex('contacts', self::INDEX)) {
-            Schema::table('contacts', fn (Blueprint $table) => $table->dropIndex(self::INDEX));
+        if ($this->hasForeignKey()) {
+            Schema::table('contacts', fn (Blueprint $table) => $table->dropForeign(['handled_by']));
         }
 
-        Schema::table('contacts', function (Blueprint $table) {
-            if (Schema::hasColumn('contacts', 'about_type')) {
-                $table->dropMorphs('about');
+        foreach ([self::INDEX, self::ABOUT_INDEX] as $name) {
+            if (Schema::hasIndex('contacts', $name)) {
+                Schema::table('contacts', fn (Blueprint $table) => $table->dropIndex($name));
             }
-            if (Schema::hasColumn('contacts', 'handled_by')) {
-                $table->dropConstrainedForeignId('handled_by');
+        }
+
+        foreach (['about_id', 'about_type', 'handled_by', 'handled_at', 'status'] as $column) {
+            if (Schema::hasColumn('contacts', $column)) {
+                Schema::table('contacts', fn (Blueprint $table) => $table->dropColumn($column));
             }
-            $columns = array_values(array_filter(['handled_at', 'status'], fn ($column) => Schema::hasColumn('contacts', $column)));
-            if ($columns) {
-                $table->dropColumn($columns);
-            }
-        });
+        }
+    }
+
+    private function hasForeignKey(): bool
+    {
+        return collect(Schema::getForeignKeys('contacts'))->contains(fn (array $key) => $key['name'] === self::HANDLED_BY_FOREIGN
+            || $key['columns'] === ['handled_by']);
     }
 };
