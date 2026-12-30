@@ -249,6 +249,10 @@ Route::middleware('auth')->group(function () {
         // SCRUM-575: the account setup forms' search -- super administrators only (the Form
         // Request answers 403), at most 10 matches, never a date of birth or email.
         Route::get('/administrator/account-setup/people', AdminPeoplePickerController::class)->name('admin.account_setup.people')->middleware('throttle:60,1,admin.account_setup.people');
+        // SCRUM-576: make someone a verified counsellor ("Add counsellor": an existing person or a new account), and
+        // verify an existing counsellor directly ("Verify now").
+        Route::post('/administrator/account-setup/counsellors', [AdminAccountSetupController::class, 'storeCounsellor'])->name('admin.account_setup.counsellors.store')->middleware('throttle:10,1,admin.account_setup.counsellors.store');
+        Route::post('/administrator/account-setup/counsellors/{counsellorId}/verify', [AdminAccountSetupController::class, 'verifyCounsellor'])->name('admin.account_setup.counsellors.verify')->whereNumber('counsellorId')->middleware('throttle:10,1,admin.account_setup.counsellors.verify');
         // ---- end SCRUM-573 account setup -------------------------------------------------------------------------
     });
     // TT-7.6e/SCRUM-229: admin-facing payout page -- platform-fee/minimum-payout settings form,

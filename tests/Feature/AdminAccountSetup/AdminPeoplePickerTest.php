@@ -107,7 +107,7 @@ test('it matches by name, username and email', function () {
     expect(app2Ids(app2Search($admin, 'quillon')))->toBe(collect([$byName->id, $byUsername->id, $byEmail->id])->sort()->values()->all());
 });
 
-test('each match has only id, name, username, role and age band -- never the date of birth or email', function () {
+test('each match has only id, name, username, role, age band and invite pending -- never the date of birth or email', function () {
     $person = app2Person('Privata', ['email' => 'privata-secret@example.test', 'dob' => '1990-04-12']);
 
     $response = app2Search(app2Admin(), 'privata-secret')->assertOk();
@@ -118,6 +118,8 @@ test('each match has only id, name, username, role and age band -- never the dat
         'username' => $person->username,
         'role' => 'user',
         'age_band' => 'adult',
+        // SCRUM-576: whether they are still waiting to use an invite (the yes/no only).
+        'invite_pending' => false,
     ]]);
     expect($response->getContent())
         ->not->toContain('privata-secret@example.test')

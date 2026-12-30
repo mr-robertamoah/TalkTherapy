@@ -409,6 +409,15 @@ class Request extends Model
         return $query->where('type', $type);
     }
 
+    // SCRUM-576: $counsellor's verification requests still waiting -- what revoking (RevokeCounsellorVerificationAction)
+    // and verifying directly (SupersedePendingCounsellorVerificationRequestsAction) close.
+    public function scopeWherePendingCounsellorVerificationFrom($query, Counsellor $counsellor)
+    {
+        return $query->whereFrom($counsellor)
+            ->where('type', RequestTypeEnum::counsellor->value)
+            ->wherePending();
+    }
+
     public function scopeWhereFrom($query, $from)
     {
         return $query->where(function ($q) use ($from) {

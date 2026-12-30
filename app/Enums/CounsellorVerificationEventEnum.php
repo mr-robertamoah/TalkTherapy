@@ -17,6 +17,9 @@ enum CounsellorVerificationEventEnum: string
     case reminderSent = 'reminder_sent';
     case lapsed = 'lapsed';
     case revoked = 'revoked';
+    // SCRUM-576 (user decision A): a super administrator verified a revoked counsellor directly, acknowledging the
+    // revocation ("Verify now").
+    case revocationLifted = 'revocation_lifted';
 
     public function label(): string
     {
@@ -28,6 +31,7 @@ enum CounsellorVerificationEventEnum: string
             self::reminderSent => 'Reminded that verification is ending',
             self::lapsed => 'Verification ended',
             self::revoked => 'Verification revoked',
+            self::revocationLifted => 'Revocation lifted; verified directly by a super administrator',
         };
     }
 }

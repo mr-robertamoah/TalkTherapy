@@ -10,6 +10,27 @@ use Carbon\CarbonInterface;
 // they may re-verify early (config/counsellor.php). Defined once here; everything else reads it.
 final class CounsellorVerification
 {
+    // SCRUM-576: how long an administrator's reason for a verification decision may be -- revoking one
+    // (EnsureCanRevokeCounsellorVerificationAction) and verifying one directly (VerifyCounsellorDirectlyAction, the
+    // account-setup forms). Counted after trimming.
+    public const REASON_MIN = 10;
+
+    public const REASON_MAX = 1000;
+
+    // The same as validation rules (the input is trimmed by the TrimStrings middleware).
+    public static function reasonRules(): array
+    {
+        return ['required', 'string', 'min:'.self::REASON_MIN, 'max:'.self::REASON_MAX];
+    }
+
+    // Whether $reason (trimmed) is long enough and not too long.
+    public static function reasonFits(string $reason): bool
+    {
+        $length = mb_strlen(trim($reason));
+
+        return $length >= self::REASON_MIN && $length <= self::REASON_MAX;
+    }
+
     public static function periodMonths(): int
     {
         return max(1, (int) config('counsellor.verification_validity_months', 12));

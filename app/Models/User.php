@@ -273,6 +273,18 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
         return filled($this->email) && ! $this->hasVerifiedEmail() && ! $this->hasPassword() && blank($this->google_id) && ! $this->trashed();
     }
 
+    // SCRUM-576: awaitingInvite() in SQL, for a list that needs only the yes/no (the people picker) -- so the columns
+    // it reads (the password hash among them) are never loaded. Keep the two the same.
+    public const AWAITING_INVITE_SQL = "(users.email is not null and trim(users.email) <> '' and users.email_verified_at is null"
+        ." and (users.password is null or trim(users.password) = '') and (users.google_id is null or trim(users.google_id) = '')"
+        .' and users.deleted_at is null)';
+
+    // Adds `invite_pending` (1 or 0) to the selected columns.
+    public function scopeAddSelectInvitePending($query)
+    {
+        return $query->selectRaw(self::AWAITING_INVITE_SQL.' as invite_pending');
+    }
+
     // SCRUM-455: whether the account could still be got into without its Google account -- a password, or a verified
     // email to set one through. Account recovery lets go of Google only when it can.
     public function canSignInWithoutGoogle(): bool

@@ -23,13 +23,27 @@ class EnsureCounsellorMayTakeOnClientsAction extends Action
 
     public const TARGET_NOT_VERIFIED_FOR_DISCUSSION = 'This counsellor isn\'t verified at the moment, so they can\'t join discussions.';
 
+    // SCRUM-576 (user decision B): verified by a super administrator, but their account isn't set up yet.
+    public const AWAITING_INVITE = 'Finish setting up your account from the invite we emailed you before taking on new clients or joining discussions.';
+
+    public const TARGET_AWAITING_INVITE = 'This counsellor hasn\'t finished setting up their account yet, so they can\'t take on new clients or join discussions.';
+
     public const GROUP_NOT_ADMITTING = 'This group isn\'t taking new members at the moment, because its counsellor\'s verification isn\'t current.';
 
     // Null (no counsellor involved, e.g. a group a user started) passes: callers that need one
     // refuse it themselves.
     public function execute(?Counsellor $counsellor, bool $asTarget = false, bool $forDiscussion = false): void
     {
-        if (! $counsellor || $counsellor->isVerified()) {
+        if (! $counsellor) {
+            return;
+        }
+
+        if ($counsellor->isVerified()) {
+            // SCRUM-576 (user decision B): still waiting to use an administrator's invite -- verified, but no new work.
+            if ($counsellor->isAwaitingInvite()) {
+                throw new CounsellorException($asTarget ? self::TARGET_AWAITING_INVITE : self::AWAITING_INVITE, 422);
+            }
+
             return;
         }
 
