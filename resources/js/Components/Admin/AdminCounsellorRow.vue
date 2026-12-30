@@ -13,9 +13,11 @@ const props = defineProps({
     counsellor: { type: Object, required: true },
 })
 
-defineEmits(['view', 'delete'])
+defineEmits(['view', 'delete', 'verify'])
 
 const isSuperAdmin = computed(() => !!usePage().props.auth.user?.isSuperAdmin)
+// SCRUM-576: a super administrator can verify one who isn't currently verified (never, ended or revoked) directly.
+const mayVerifyNow = computed(() => isSuperAdmin.value && props.counsellor.verification?.state !== 'verified')
 const who = computed(() => props.counsellor.username ? `@${props.counsellor.username}` : props.counsellor.name)
 
 function formatDate(value) {
@@ -52,6 +54,7 @@ function formatDate(value) {
         <AdminCell actions>
             <!-- The admin view (verification history and revoke, statistics -- CounsellorModal), as the old card's "view". -->
             <AdminActionButton v-if="!counsellor.anonymous" tone="primary" :aria-label="`View: ${who}`" @click="$emit('view', counsellor)">View</AdminActionButton>
+            <AdminActionButton v-if="mayVerifyNow" :aria-label="`Verify now: ${who}`" @click="$emit('verify', counsellor)">Verify now</AdminActionButton>
             <!-- SCRUM-134: a super administrator's (EnsureCanDeleteCounsellorAction). -->
             <AdminActionButton v-if="isSuperAdmin" tone="danger" :aria-label="`Delete: the counsellor account of ${who}`" @click="$emit('delete', counsellor)">Delete</AdminActionButton>
         </AdminCell>

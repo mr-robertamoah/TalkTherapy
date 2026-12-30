@@ -273,9 +273,17 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
         return filled($this->email) && ! $this->hasVerifiedEmail() && ! $this->hasPassword() && blank($this->google_id) && ! $this->trashed();
     }
 
-    // SCRUM-577: awaitingInvite() in SQL, for a list that must not read the password or the address (the account-setup
-    // people picker's `invite_pending`). Keep the two in step.
-    public const INVITE_PENDING_SQL = '(email IS NOT NULL AND email_verified_at IS NULL AND password IS NULL AND google_id IS NULL AND deleted_at IS NULL)';
+    // SCRUM-576: awaitingInvite() in SQL, for a list that needs only the yes/no (the people picker) -- so the columns
+    // it reads (the password hash among them) are never loaded. Keep the two the same.
+    public const AWAITING_INVITE_SQL = "(users.email is not null and trim(users.email) <> '' and users.email_verified_at is null"
+        ." and (users.password is null or trim(users.password) = '') and (users.google_id is null or trim(users.google_id) = '')"
+        .' and users.deleted_at is null)';
+
+    // Adds `invite_pending` (1 or 0) to the selected columns.
+    public function scopeAddSelectInvitePending($query)
+    {
+        return $query->selectRaw(self::AWAITING_INVITE_SQL.' as invite_pending');
+    }
 
     // SCRUM-577: what an admin list shows of someone's age, never the date of birth itself -- `no_dob`, `adult` or `minor`
     // (isAdult()'s rule). resources/js/Support/ageBands.js labels them.

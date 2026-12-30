@@ -20524,6 +20524,68 @@ to set one's own password, adults only in "Create user"):
   guardianship link and, next, M4), `SetNewPasswordAction` (password reset and invite).
 - **Browser QA (390px and desktop, demo super admin):** create user → confirm-email dialog → one invite email in Mailpit, audit row written, row shows "invite sent" with "Resend invite"; an immediate resend is refused with "wait a minute"; the invite page sets the password, verifies the email and sends the person to sign in; the used link then shows "ask your administrator for a new link"; the new account signs in.
 
+---
+
+## SCRUM-576 (SCRUM-573 M3) -- "Add counsellor" and "Verify now" (2026-12-30)
+
+- **Where**: People > Counsellors, super administrators only. "Add counsellor" (header button) opens one modal with a
+  two-way choice -- "Has an account" (`AdminPersonPicker`, `counsellor_candidate`) or "New person" (the "Create user"
+  fields, now shared as `AdminNewPersonFields.vue`; `AdminCreateUserModal` uses it too, no behaviour change). "Verify
+  now" is a row action on any counsellor who isn't currently verified, through the shared `ConfirmDialog` with a
+  required reason. Routes `admin.account_setup.counsellors.store` / `.verify` in the account-setup block,
+  `throttle:10,1`; Form Requests 403 non-super before validation (`AdminAddCounsellorRequest` extends
+  `AdminCreateUserRequest` for the new person's rules); the service checks again.
+- **Profession is required** (the ticket lists it as an input; a counsellor with none shows "not set" everywhere), from
+  the professions list passed to the page for super admins only. Phone optional (max 13, as the counsellor settings).
+  **Reason: 10-1000 characters**, as revoking a verification asks; stored on the verification event and the
+  account-setup log row only -- never in the counsellor's notice.
+- **"Verify now" covers never verified, ended and revoked** ("not currently verified"). A currently verified
+  counsellor is refused (renewing stays their request).
+- **User decision A (2026-12-30), revoked counsellors** (security review finding): still allowed, but the dialog shows
+  the latest revocation (date, revoking administrator, reason -- `AdminCounsellorResource.revocation`, super admins
+  only) and needs its own tick ("I've read why this was revoked and want to lift it"). The server refuses a revoked
+  counsellor with 422 unless `liftRevocation: true` is posted. A lift is marked: the verification event is
+  `revocation_lifted` (new `CounsellorVerificationEventEnum` case; the request path still records `reverified`) and the
+  log row's action is `revocation_lifted` (new case) with `related_user_id` = the revoking administrator. That
+  administrator is told after commit (`CounsellorRevocationLiftedAdminNotification`, admin-only, link to the admin
+  counsellors list searched for them, never the new reason) -- unless they lifted it themselves or are no longer an
+  administrator.
+- **User decision B (2026-12-30), invite not yet used**: a counsellor whose account is still `awaitingInvite()` stays
+  verified but takes on no new work. `Counsellor::isAwaitingInvite()` is added to `mayTakeOnClients()` (card states,
+  open-to-offers, dashboard) and `EnsureCounsellorMayTakeOnClientsAction` (every "new work" path) refuses it with its
+  own message ("finish setting up your account" / "hasn't finished setting up their account yet"). Listings that read
+  only the verification columns (search, recognition) are unchanged on purpose: they still show the counsellor as
+  verified, and every way to start work with them is refused by the gate.
+- **Security review fixes**: "Verify now" locks the counsellor's account row before the eligibility check (account,
+  then requests, then counsellor -- as Add); the picker works `invite_pending` out in SQL (`User::AWAITING_INVITE_SQL`
+  beside `awaitingInvite()`, scope `addSelectInvitePending`), so the password hash, email and Google id are no longer
+  loaded; `VerifyCounsellorDirectlyAction` checks the trimmed reason again; the 10-1000 limits live once in
+  `CounsellorVerification::REASON_MIN/MAX` (revoking uses them too) and reach the page as `reasonLimits`;
+  `Request::wherePendingCounsellorVerificationFrom()` is shared by revoking and superseding. A superseded request
+  can't be accepted later (the response path no-ops on anything not pending; tested).
+- **Verification itself is the normal one**: `ApplyCounsellorVerificationAction` now takes a nullable `Request` and a
+  `?string $reason` (signature change, not a fork), so the end date is `nextExpiry()` and the event is `verified` /
+  `reverified` with the actor, the reason and no request or licences. A pending verification request is closed first
+  as `superseded` (`SupersedePendingCounsellorVerificationRequestsAction`, locked, requests before the counsellor --
+  the order accepting one and revoking take), with `data.reason` saying an administrator verified them directly; the
+  counsellor isn't sent a second notice for it.
+- **Log rows**: Add writes `counsellor_created` then `counsellor_verified` (plus `user_created` first for a new person),
+  each with the counsellor id and reason, so "every verification" is one action to query for M5. Verify now writes
+  `counsellor_verified`. All in one transaction with the account, invite token and profile -- a failure leaves none.
+- **Server-side refusals whatever the picker showed** (`EnsureCanSetUpCounsellorAction`, own messages): no such
+  account (404), closed or anonymised, oneself, administrators (any kind -- carry-forward from the M2 security review:
+  no existing path makes an admin a counsellor here), no date of birth, under 18, a suspension of either scope in force,
+  and for Add a counsellor row including a soft-deleted one. `EnsureUserCanBecomeCounsellorAction` still runs after.
+- **Notice goes to the person's account, not the counsellor profile** (`CounsellorVerifiedByAdminNotification`, always
+  sent, in-app + email when their email is verified): a profile made this way has no contact email of its own, so
+  notifying the profile would reach them in-app only; the notification center shows both lists together anyway. A
+  new person (invite not yet used) gets it in-app; their only email is the invite. Sent after commit, best effort.
+- **The picker answers `invite_pending`** (yes/no, `User::awaitingInvite()`), so the confirmation can warn "Invite not
+  yet accepted" for an existing person who hasn't set their password -- the columns it reads are never returned.
+- **After Add**, the list goes back to page 1 with filters kept (newest first, so the new counsellor leads it); after
+  Verify now it reloads the page it is on. The list keeps the admin list standard (20 rows, URL paging, filters).
+- **Browser QA (390px, demo super admin):** Add counsellor with an existing adult (picker, profession, reason) → confirm step → verified for a year, `counsellor_created` + `counsellor_verified` log rows, the counsellor notified. Verify now on the seeded revoked counsellor shows the revocation (date, admin, reason) with the "I've read why…" tick before "Lift and verify".
+
 ## 2026-12-30 — SCRUM-577 (SCRUM-573 M4): Guardianships list and "Link guardian"
 
 - **One action, one transaction** (`LinkGuardianDirectlyAction`, called by `AdminAccountSetupService::linkGuardian`):
@@ -20535,8 +20597,8 @@ to set one's own password, adults only in "Create user"):
 - **Unconfirmed guardians are allowed on this path only** (the user's decision). The admin-path guardian rule is
   adult, not an administrator, no account suspension in force, not closed; `EnsureUserCanBeGuardianAction` (requests
   and links: verified email) is unchanged. The confirm step warns when the guardian hasn't used their invite yet: the
-  people picker now returns `invite_pending` (`User::INVITE_PENDING_SQL`, kept beside `User::awaitingInvite()`, so
-  neither the password nor the address is read) and `dob_verified` (a yes/no, never the date).
+  people picker's `invite_pending` (SCRUM-576's `User::AWAITING_INVITE_SQL`, the one definition beside
+  `User::awaitingInvite()`, so neither the password nor the address is read) and `dob_verified` (a yes/no, never the date).
 - **An existing account that is 18+ by its recorded date of birth is refused as the child** ("can't be given a
   guardian here"), even if the administrator types an under-18 date. Turning an adult into a minor would pause them,
   run the loss handling and, if they are someone's guardian, cascade to their own wards (SCRUM-502); that is the age

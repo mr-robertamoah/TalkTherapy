@@ -28,6 +28,7 @@ use App\Http\Resources\AdminUserResource;
 use App\Http\Resources\HowToResource;
 use App\Http\Resources\TestimonialResource;
 use App\Models\Counsellor;
+use App\Models\Profession;
 use App\Models\User;
 use App\Services\CounsellorService;
 use App\Services\UserService;
@@ -105,6 +106,13 @@ class AdministratorController extends Controller
 
         return Inertia::render('Admin/People/Counsellors', [
             'counsellors' => fn () => $list->toProp(AdminCounsellorResource::collection(GetCounsellorsForAdminAction::new()->execute($request->user(), $list))),
+            // SCRUM-576: the "Add counsellor" form's profession choices -- super administrators only (the form is theirs).
+            'professions' => fn () => $request->user()->isSuperAdmin()
+                ? Profession::query()->orderBy('name')->get(['id', 'name'])->map(fn (Profession $p) => ['id' => $p->id, 'name' => $p->name])->all()
+                : [],
+            'inviteExpiryDays' => fn () => SendAccountInviteAction::expiryDays(),
+            // How long the reason for "Add counsellor" and "Verify now" may be (the server's one definition).
+            'reasonLimits' => ['min' => CounsellorVerification::REASON_MIN, 'max' => CounsellorVerification::REASON_MAX],
         ]);
     }
 

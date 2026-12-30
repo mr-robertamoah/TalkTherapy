@@ -7,7 +7,6 @@ use App\Actions\Admin\GetAdminToDoCountsAction;
 use App\Actions\Help\EndCounsellorHelpChatsAction;
 use App\Enums\CounsellorVerificationEventEnum;
 use App\Enums\RequestStatusEnum;
-use App\Enums\RequestTypeEnum;
 use App\Models\Counsellor;
 use App\Models\Request;
 use App\Models\User;
@@ -30,9 +29,7 @@ class RevokeCounsellorVerificationAction extends Action
             // Requests first, then the counsellor: the order accepting one takes (the request, then
             // ApplyCounsellorVerificationAction's counsellor lock), so the two can't deadlock.
             $waiting = Request::query()
-                ->whereFrom($counsellor)
-                ->where('type', RequestTypeEnum::counsellor->value)
-                ->wherePending()
+                ->wherePendingCounsellorVerificationFrom($counsellor)
                 ->lockForUpdate()
                 ->get();
             $counsellor = Counsellor::query()->lockForUpdate()->find($counsellor->id);

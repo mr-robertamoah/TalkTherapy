@@ -25,7 +25,24 @@ class AdminCounsellorResource extends JsonResource
             'avatar' => $this->avatar?->url,
             // SCRUM-31: the admin view of their verification.
             'verification' => CounsellorVerification::projection($this->resource, $request->user()),
+            // SCRUM-576 (user decision A): the latest revocation (when, by whom, why) for a revoked counsellor, so a super
+            // administrator sees it before lifting it with "Verify now" (the same as their verification history shows).
+            'revocation' => $this->when(
+                ! is_null($this->verification_revoked_at) && $request->user()?->isSuperAdmin(),
+                fn () => $this->revocationProjection(),
+            ),
             // TODO add some stats
         ];
+    }
+
+    private function revocationProjection(): ?array
+    {
+        $revocation = $this->resource->latestRevocation();
+
+        return $revocation ? [
+            'at' => $revocation->created_at?->toJSON(),
+            'by' => $revocation->actor ? ['name' => $revocation->actor->name, 'username' => $revocation->actor->username] : null,
+            'reason' => $revocation->reason,
+        ] : null;
     }
 }

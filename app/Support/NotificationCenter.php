@@ -7,6 +7,7 @@ use App\Contracts\ShownInNotificationCenter;
 use App\Models\Counsellor;
 use App\Models\DatabaseNotification;
 use App\Models\User;
+use App\Notifications\CounsellorRevocationLiftedAdminNotification;
 use App\Notifications\CounsellorVerificationEndingAdminNotification;
 use App\Notifications\HelpRequestWaitingNotification;
 use App\Notifications\OrganizationPayoutAccountAwaitingReviewNotification;
@@ -39,6 +40,7 @@ final class NotificationCenter
         CounsellorVerificationEndingAdminNotification::class,
         OrganizationPayoutAccountAwaitingReviewNotification::class,
         RefundStuckAdminNotification::class,
+        CounsellorRevocationLiftedAdminNotification::class,
         ...self::SUPER_ADMIN_ONLY,
     ];
 

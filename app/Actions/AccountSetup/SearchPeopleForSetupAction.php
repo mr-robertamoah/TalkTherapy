@@ -19,13 +19,13 @@ class SearchPeopleForSetupAction extends Action
 
     public function execute(User $searcher, string $term, string $role = 'any'): array
     {
-        // dob only for the age band (never returned); anonymised_at because the name accessor reads it.
+        // dob only for the age band (never returned); anonymised_at because the name accessor reads it. SCRUM-576: whether
+        // they are still waiting to use an invite, worked out in SQL (User::AWAITING_INVITE_SQL) so nothing it reads is
+        // loaded.
         $query = User::query()
             // dob_verified_at only as a yes/no (SCRUM-577: "Link guardian" warns before replacing a verified date).
             ->select(['id', 'firstName', 'lastName', 'otherNames', 'username', 'dob', 'dob_verified_at', 'anonymised_at'])
-            // SCRUM-577: User::awaitingInvite() in SQL, so "Link guardian" can warn that someone hasn't used their invite
-            // yet -- without reading the password or the address.
-            ->selectRaw(User::INVITE_PENDING_SQL.' as invite_pending')
+            ->addSelectInvitePending()
             ->whereKeyNot($searcher->id)
             ->whereNull('anonymised_at')
             // 'guardian' only for a guardianship whose ward's account still exists (not closed).
@@ -62,6 +62,8 @@ class SearchPeopleForSetupAction extends Action
             'username' => $user->username,
             'role' => $this->role($user),
             'age_band' => $user->ageBand(),
+            // SCRUM-576: whether they are still waiting to use an invite (the yes/no only) -- "Add counsellor" and
+            // (SCRUM-577) "Link guardian" warn about it.
             'invite_pending' => (bool) $user->invite_pending,
             'dob_verified' => ! is_null($user->dob_verified_at),
         ])->all();

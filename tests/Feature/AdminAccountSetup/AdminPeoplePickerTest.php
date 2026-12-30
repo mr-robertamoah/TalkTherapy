@@ -118,6 +118,7 @@ test('each match has only id, name, username, role, age band, whether an invite 
         'username' => $person->username,
         'role' => 'user',
         'age_band' => 'adult',
+        // SCRUM-576: whether they are still waiting to use an invite (the yes/no only).
         'invite_pending' => false,
         'dob_verified' => false,
     ]]);
