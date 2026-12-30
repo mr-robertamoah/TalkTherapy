@@ -20689,6 +20689,16 @@ to set one's own password, adults only in "Create user"):
   with `accountsetup_demo_*` people. It is skipped once they exist, because the log can't be cleared.
 - **Browser QA (390px and 1280px, demo super admin):** Account setup log lists the real rows newest first with action pills, admin, person, guardian and old → new DOB on guardian links; action filter + search narrow it via the URL; no horizontal scroll at 390px; the sidebar item shows for the super admin only and a normal admin gets 403. Found and fixed: the related person's name and @username ran together ("Efua Qaguardian@efua…"); the username is now on its own line like the others.
 
+## 2026-12-30 — bugfix/contacts-api-leak (found while planning SCRUM-560)
+
+- **What was wrong:** `GET /api/contacts` sat behind `auth:sanctum` only and, with no filter, returned every "Contact us"
+  message (content, and guests' names and emails) to any signed-in account. No page used it.
+- **Fix:** removed the route outright rather than restricting it to admins. SCRUM-560 builds the admin inbox as an
+  Inertia page with its own audited reads, so an admin JSON list would be a second, unaudited way in.
+- **Also removed, without asking:** the sender's edit (`POST /api/contacts/{id}`) and delete (`DELETE /api/contacts/{id}`)
+  routes and their actions. Nothing in the UI used them, and a message that admins answer and whose reads are audited
+  shouldn't change or vanish after it was sent. Only `api.contacts.create` remains. `ContactsApiLockdownTest` covers it.
+
 ---
 
 ## 2026-12-30 — SCRUM-579 (SCRUM-560 M1): one support email address
