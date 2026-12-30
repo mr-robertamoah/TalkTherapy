@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AboutController;
 use App\Http\Controllers\AdminAccountSetupController;
+use App\Http\Controllers\AdminAccountSetupLogController;
 use App\Http\Controllers\AdminContentAccessController;
 use App\Http\Controllers\AdminCounsellorFeeWaiverController;
 use App\Http\Controllers\AdminCounsellorRecognitionController;
@@ -202,6 +203,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/administrator/counsellors', [AdministratorController::class, 'counsellors'])->name('administrator.counsellors')->middleware('throttle:60,1,administrator.counsellors');
         // SCRUM-577 (SCRUM-573 M4): every guardianship (the "Link guardian" button is a super administrator's).
         Route::get('/administrator/guardianships', [AdministratorController::class, 'guardianships'])->name('administrator.guardianships')->middleware('throttle:60,1,administrator.guardianships');
+        // SCRUM-578 (SCRUM-573 M5): the account-setup log -- super administrators only (a 403 for any other administrator).
+        Route::get('/administrator/account-setup-log', [AdminAccountSetupLogController::class, 'index'])->name('administrator.account_setup_log')->middleware('throttle:60,1,administrator.account_setup_log');
         // SCRUM-491: every therapy, to delete one from here (the delete itself is therapies.delete / group.therapies.delete).
         Route::get('/administrator/therapies', [AdministratorController::class, 'therapies'])->name('administrator.therapies')->middleware('throttle:60,1,administrator.therapies');
         Route::get('/administrator/counsellor-verification', [AdministratorController::class, 'counsellorVerification'])->name('administrator.counsellor_verification')->middleware('throttle:120,1,administrator.counsellor_verification');

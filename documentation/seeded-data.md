@@ -1372,3 +1372,24 @@ The admin overview, Payouts (Simulated tab), Refund requests and Organisation bi
 (`mr_robertamoah` on a full seed). To add them to an existing local database (after `migrate`; needs an administrator, such as the
 super administrator above): `docker compose exec -u www-data php php artisan db:seed --class=SimulatedPaymentsDemoSeeder`
 (skipped once `simpay_demo_client` exists). See `documentation/features/scrum-561-payments-off-switch.md`.
+
+## Account setup log (SCRUM-578 / SCRUM-573, `AccountSetupLogDemoSeeder`)
+
+Local and CI only, never on a server. `DatabaseSeeder` calls it last, after the suspension demo that creates
+`suspension_demo_admin`. Every account is an adult with a verified email and the password `password`, except the
+child. These are ordinary accounts with no pending invite. The log rows were inserted directly, as if
+`suspension_demo_admin` (a super administrator) had used the account-setup tools. The log is append-only, so the
+rows can't be changed or removed.
+
+| Username | Who |
+|---|---|
+| `accountsetup_demo_user` | Abena Setup: "Account created" 5 days ago and "Invite sent again" 4 days ago. |
+| `accountsetup_demo_counsellor` | Yaw Setup, "Dr. AccountSetup Counsellor": verified 3 days ago ("Counsellor profile created" and "Counsellor verified" rows, with a reason). |
+| `accountsetup_demo_guardian` | Efua Setup: guardian of the child below, linked by `suspension_demo_admin`. |
+| `accountsetup_demo_child` | Kwesi Setup, 14, with a verified date of birth: "Guardian linked" 2 days ago (date of birth none → the date, a long reason to try "Show all"). |
+
+To see them, sign in as `suspension_demo_admin` (or any super administrator) and open Admin -> People -> Account setup
+log (`/administrator/account-setup-log`). `suspension_demo_normal_admin` gets a 403 there. To add them to an existing
+local database (it needs `suspension_demo_admin`, and is skipped once `accountsetup_demo_user` exists):
+`docker compose exec -u www-data php php artisan db:seed --class=AccountSetupLogDemoSeeder`. See
+`documentation/features/scrum-573-admin-account-setup.md`.

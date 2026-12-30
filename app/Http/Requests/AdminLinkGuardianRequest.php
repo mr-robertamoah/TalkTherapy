@@ -2,18 +2,23 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\TakesNewPerson;
 use App\Models\User;
+use App\Support\NewPersonRules;
 use Closure;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 // SCRUM-577 (SCRUM-573 M4): a super administrator linking a guardian to a child (LinkGuardianDirectlyAction). Each party
 // is `existing` (an id from the people picker -- re-checked by the action, never trusted) or `new` (an account made
 // here, with an invite): the child's name and email (their date of birth is minorDob), the guardian's the "Create user"
-// fields -- both from AdminCreateUserRequest::personRules(), the one set of new-person rules. minorDob (always asked,
-// saved as verified, under 18) and a reason are required. Refused with a 403 before anything is validated unless the
-// user is a super administrator (the parent's authorize()); AdminAccountSetupService checks again.
-class AdminLinkGuardianRequest extends AdminCreateUserRequest
+// fields -- both from NewPersonRules, the one set of new-person rules. minorDob (always asked, saved as verified, under
+// 18) and a reason are required. Refused with a 403 before anything is validated unless the user is a super
+// administrator; AdminAccountSetupService checks again.
+class AdminLinkGuardianRequest extends FormRequest
 {
+    use TakesNewPerson;
+
     public const MODES = ['existing', 'new'];
 
     public const REASON_MAX = 1000;
@@ -26,6 +31,11 @@ class AdminLinkGuardianRequest extends AdminCreateUserRequest
 
     public const SAME_USERNAME = 'The child and the guardian need different usernames.';
 
+    public function authorize(): bool
+    {
+        return (bool) $this->user()?->isSuperAdmin();
+    }
+
     public function rules(): array
     {
         $whenNew = fn (string $party) => ["exclude_unless:{$party}.mode,new"];
@@ -33,12 +43,12 @@ class AdminLinkGuardianRequest extends AdminCreateUserRequest
             'minor' => ['required', 'array'],
             'minor.mode' => ['required', 'string', Rule::in(self::MODES)],
             'minor.id' => ['exclude_unless:minor.mode,existing', 'required', 'integer'],
-            ...self::personRules('minor.', adult: false, first: $whenNew('minor')),
+            ...NewPersonRules::for('minor.', adult: false, first: $whenNew('minor')),
 
             'guardian' => ['required', 'array'],
             'guardian.mode' => ['required', 'string', Rule::in(self::MODES)],
             'guardian.id' => ['exclude_unless:guardian.mode,existing', 'required', 'integer'],
-            ...self::personRules('guardian.', first: $whenNew('guardian'), notAdult: self::GUARDIAN_NOT_ADULT),
+            ...NewPersonRules::for('guardian.', first: $whenNew('guardian'), notAdult: self::GUARDIAN_NOT_ADULT),
 
             'minorDob' => ['required', 'bail', 'date', 'before:today', function (string $attribute, mixed $value, Closure $fail) {
                 if (User::isAdultForDob((string) $value)) {

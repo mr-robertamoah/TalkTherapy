@@ -31,4 +31,16 @@ enum AdminAccountSetupEventActionEnum: string
             self::revocationLifted => 'Revocation lifted, counsellor verified',
         };
     }
+
+    // SCRUM-578: its pill's colour on the account setup log (AdminStatusPill's tones).
+    public function tone(): string
+    {
+        return match ($this) {
+            self::userCreated => 'blue',
+            self::inviteResent => 'gray',
+            self::counsellorCreated, self::guardianLinked => 'indigo',
+            self::counsellorVerified => 'green',
+            self::revocationLifted => 'amber',
+        };
+    }
 }
