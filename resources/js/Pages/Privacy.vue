@@ -1,11 +1,13 @@
 <script setup>
-import { Head, Link } from '@inertiajs/vue3'
+import { computed } from 'vue'
+import { Head, Link, usePage } from '@inertiajs/vue3'
 import ApplicationLogo from '@/Components/ApplicationLogo.vue'
 import LocalizedText from '@/Components/LocalizedText.vue'
 import { langFor, t } from '@/Support/i18n'
 
-// SCRUM-364: the user's address for now; it moves to info@talktherapy.org later -- one place to change.
-const contactEmail = 'robertamoah.dev@gmail.com'
+// SCRUM-579: the one support address, shared by HandleInertiaRequestsV2 from config/support.php (SUPPORT_EMAIL, else
+// MAIL_FROM_ADDRESS) -- set per server, never written here.
+const contactEmail = computed(() => usePage().props.supportEmail)
 
 // SCRUM-361/364: TalkTherapy's privacy policy, written to match what the app actually does
 // (SCRUM-338/340/359/360). The controller and contact details are the user's (2026-11-01). A plain layout, not AuthenticatedLayout: it must be readable by

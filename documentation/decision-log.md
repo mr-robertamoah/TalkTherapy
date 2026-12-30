@@ -20698,3 +20698,22 @@ to set one's own password, adults only in "Create user"):
 - **Also removed, without asking:** the sender's edit (`POST /api/contacts/{id}`) and delete (`DELETE /api/contacts/{id}`)
   routes and their actions. Nothing in the UI used them, and a message that admins answer and whose reads are audited
   shouldn't change or vanish after it was sent. Only `api.contacts.create` remains. `ContactsApiLockdownTest` covers it.
+
+---
+
+## 2026-12-30 — SCRUM-579 (SCRUM-560 M1): one support email address
+
+- **Config with a fallback (the user's decision, 2026-12-30):** `config/support.php` `email` = `SUPPORT_EMAIL`, else
+  `MAIL_FROM_ADDRESS`. Read through `App\Support\SupportEmail::address()`, which also falls back to
+  `mail.from.address` when the configured value isn't a valid address, so a typo in `.env` never shows a broken
+  address. It replaces the personal Gmail address hard-coded in `Privacy.vue`, reaching the page as the shared Inertia
+  prop `supportEmail` (a plain config read, no query).
+- **Kept apart from `safety.fallback_mailbox`.** That mailbox gets urgent safety-flag alerts when no administrator can
+  be told, and has no fallback on purpose (unset means "nobody", which is logged as critical). The support address is
+  public and always has a value. Merging them would either publish the safety mailbox or quietly route safety alerts
+  to a general inbox.
+- **Only addresses shown to people as "support" changed:** the three organisation security emails that named
+  `mail.from.address` (contact email changed, payout account changed for a former contact, roster changed). The mail
+  `From` header is unchanged. Other "contact support" lines that name no address were left as they are.
+- **README** still names the developer's address as the project contact (it's about the codebase, not the app) and is
+  out of scope; the guard test covers `resources/js` and `lang`.

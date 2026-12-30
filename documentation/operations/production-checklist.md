@@ -15,6 +15,9 @@ Check every item before going live.
 - [ ] **Mail goes to Mailgun, not Mailpit** (SCRUM-413): in the deployed `.env`, the Mailgun `MAIL_HOST` / `MAIL_PORT` /
   `MAIL_USERNAME` / `MAIL_PASSWORD` lines (commented in `.env.docker.example`) replace the `mailpit` ones, and
   `MAIL_FROM_ADDRESS` is a real sender on that domain. Otherwise verification and password-reset emails never arrive.
+- [ ] **`SUPPORT_EMAIL`** is a monitored mailbox (SCRUM-579), e.g. `info@talktherapy.org` once it exists. It is the
+  address the privacy page shows and the emails that say "contact TalkTherapy support" name. Unset or invalid, it falls
+  back to `MAIL_FROM_ADDRESS`, which is often a no-reply sender nobody reads.
 - [ ] **`TRUSTED_PROXIES`** lists the proxy's own addresses or CIDR ranges, comma-separated (SCRUM-395/400/138). For a
   CDN such as Cloudflare, that is its published ranges.
   - Wildcards (`*`), `REMOTE_ADDR`, `PRIVATE_SUBNETS`, ranges wider than /8 (IPv4) or /29 (IPv6) and IPv4-mapped IPv6
