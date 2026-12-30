@@ -3,18 +3,16 @@
 namespace App\Http\Requests;
 
 use App\Models\User;
-use App\Support\Countries;
-use App\Support\UsernameRules;
 use Closure;
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 // SCRUM-577 (SCRUM-573 M4): a super administrator linking a guardian to a child (LinkGuardianDirectlyAction). Each party
 // is `existing` (an id from the people picker -- re-checked by the action, never trusted) or `new` (an account made
 // here, with an invite): the child's name and email (their date of birth is minorDob), the guardian's the "Create user"
-// fields. minorDob (always asked, saved as verified, under 18) and a reason are required. Refused with a 403 before
-// anything is validated unless the user is a super administrator; AdminAccountSetupService checks again.
-class AdminLinkGuardianRequest extends FormRequest
+// fields -- both from AdminCreateUserRequest::personRules(), the one set of new-person rules. minorDob (always asked,
+// saved as verified, under 18) and a reason are required. Refused with a 403 before anything is validated unless the
+// user is a super administrator (the parent's authorize()); AdminAccountSetupService checks again.
+class AdminLinkGuardianRequest extends AdminCreateUserRequest
 {
     public const MODES = ['existing', 'new'];
 
@@ -28,43 +26,19 @@ class AdminLinkGuardianRequest extends FormRequest
 
     public const SAME_USERNAME = 'The child and the guardian need different usernames.';
 
-    public function authorize(): bool
-    {
-        return (bool) $this->user()?->isSuperAdmin();
-    }
-
     public function rules(): array
     {
-        // Nested fields: the unique rules name their column (it would otherwise be guessed as `minor.username`).
-        $username = array_map(
-            fn ($rule) => $rule === 'unique:'.User::class ? Rule::unique(User::class, 'username') : $rule,
-            array_values(array_diff(UsernameRules::for(), ['required'])),
-        );
-        $newName = fn (string $party) => ["exclude_unless:{$party}.mode,new", 'required', 'string', 'max:255'];
-
-        return [
+        $whenNew = fn (string $party) => ["exclude_unless:{$party}.mode,new"];
+        $rules = [
             'minor' => ['required', 'array'],
             'minor.mode' => ['required', 'string', Rule::in(self::MODES)],
             'minor.id' => ['exclude_unless:minor.mode,existing', 'required', 'integer'],
-            'minor.firstName' => $newName('minor'),
-            'minor.lastName' => $newName('minor'),
-            'minor.email' => ['exclude_unless:minor.mode,new', 'required', 'string', 'email', 'max:255', Rule::unique(User::class, 'email'), $this->differentFromNewGuardian('email', self::SAME_EMAIL)],
-            'minor.username' => ['exclude_unless:minor.mode,new', 'nullable', ...$username, $this->differentFromNewGuardian('username', self::SAME_USERNAME)],
+            ...self::personRules('minor.', adult: false, first: $whenNew('minor')),
 
             'guardian' => ['required', 'array'],
             'guardian.mode' => ['required', 'string', Rule::in(self::MODES)],
             'guardian.id' => ['exclude_unless:guardian.mode,existing', 'required', 'integer'],
-            'guardian.firstName' => $newName('guardian'),
-            'guardian.lastName' => $newName('guardian'),
-            'guardian.email' => ['exclude_unless:guardian.mode,new', 'required', 'string', 'email', 'max:255', Rule::unique(User::class, 'email')],
-            'guardian.username' => ['exclude_unless:guardian.mode,new', 'nullable', ...$username],
-            // `bail`: the age check parses the value (User::ageForDob), which throws on something that isn't a date.
-            'guardian.dob' => ['exclude_unless:guardian.mode,new', 'required', 'bail', 'date', 'before:today', function (string $attribute, mixed $value, Closure $fail) {
-                if (! User::isAdultForDob((string) $value)) {
-                    $fail(self::GUARDIAN_NOT_ADULT);
-                }
-            }],
-            'guardian.country' => ['exclude_unless:guardian.mode,new', 'nullable', 'string', Rule::in(array_column(Countries::all(), 'name'))],
+            ...self::personRules('guardian.', first: $whenNew('guardian'), notAdult: self::GUARDIAN_NOT_ADULT),
 
             'minorDob' => ['required', 'bail', 'date', 'before:today', function (string $attribute, mixed $value, Closure $fail) {
                 if (User::isAdultForDob((string) $value)) {
@@ -78,6 +52,11 @@ class AdminLinkGuardianRequest extends FormRequest
             'confirmNoDobIsMinor' => ['sometimes', 'boolean'],
             'replaceVerifiedDob' => ['sometimes', 'boolean'],
         ];
+
+        $rules['minor.email'][] = $this->differentFromNewGuardian('email', self::SAME_EMAIL);
+        $rules['minor.username'][] = $this->differentFromNewGuardian('username', self::SAME_USERNAME);
+
+        return $rules;
     }
 
     // Both people new, with the same value (any case): the second account would clash with the first at insert.
@@ -116,14 +95,8 @@ class AdminLinkGuardianRequest extends FormRequest
     public function values(): array
     {
         return [
-            'minor' => $this->party('minor'),
-            'guardian' => [
-                ...$this->party('guardian'),
-                ...($this->validated('guardian.mode') === 'new' ? [
-                    'dob' => (string) $this->date('guardian.dob')?->toDateString(),
-                    'country' => $this->validated('guardian.country') ?: null,
-                ] : []),
-            ],
+            'minor' => $this->party('minor', adult: false),
+            'guardian' => $this->party('guardian', adult: true),
             'minorDob' => (string) $this->date('minorDob')?->toDateString(),
             'reason' => trim((string) $this->validated('reason')),
             'confirmNoDobIsMinor' => $this->boolean('confirmNoDobIsMinor'),
@@ -131,19 +104,14 @@ class AdminLinkGuardianRequest extends FormRequest
         ];
     }
 
-    // An existing party's id, or a new one's name, email and username (null: made from the name).
-    private function party(string $party): array
+    // An existing party's id, or a new one's account details (personValues(): the guardian's with a date of birth and
+    // country).
+    private function party(string $party, bool $adult): array
     {
         if ($this->validated("{$party}.mode") === 'existing') {
             return ['mode' => 'existing', 'id' => (int) $this->validated("{$party}.id")];
         }
 
-        return [
-            'mode' => 'new',
-            'firstName' => trim((string) $this->validated("{$party}.firstName")),
-            'lastName' => trim((string) $this->validated("{$party}.lastName")),
-            'email' => trim((string) $this->validated("{$party}.email")),
-            'username' => $this->validated("{$party}.username") ?: null,
-        ];
+        return ['mode' => 'new', ...$this->personValues("{$party}.", $adult)];
     }
 }

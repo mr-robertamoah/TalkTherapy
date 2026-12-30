@@ -1,6 +1,7 @@
 <script setup>
 // SCRUM-577 (SCRUM-573 M4): a super administrator links a guardian to a child directly -- one column, one main button.
-// Each person is an existing account (AdminPersonPicker: role minor / guardian_candidate) or a new one (emailed an
+// Each person is an existing account (AdminPersonPicker: role minor / guardian_candidate) or a new one
+// (AdminNewPersonFields, as "Create user"; the child's without a date of birth or country -- emailed an
 // invite to set their own password; a child's account is made only here). The child's date of birth is always typed
 // (never shown from their account) and saved as verified, and a reason is required (kept in the account-setup log,
 // never sent to the family). Two safeguarding confirmations for an existing child, asked only when they apply (the
@@ -18,9 +19,10 @@ import InputLabel from '@/Components/InputLabel.vue'
 import InputError from '@/Components/InputError.vue'
 import TextInput from '@/Components/TextInput.vue'
 import TextBox from '@/Components/TextBox.vue'
-import CountrySelect from '@/Components/CountrySelect.vue'
 import ConfirmDialog from '@/Components/ConfirmDialog.vue'
 import AdminPersonPicker from '@/Components/Admin/AdminPersonPicker.vue'
+import AdminNewPersonFields from '@/Components/Admin/AdminNewPersonFields.vue'
+import { NEW_PERSON_FIELDS, blankNewPerson, newPersonPayload } from '@/Support/adminNewPerson'
 import useErrorHandler from '@/Composables/useErrorHandler'
 import useConfirm from '@/Composables/useConfirm'
 
@@ -36,13 +38,18 @@ const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
 const REASON_MAX = 1000
 const MODES = [{ value: 'existing', label: 'Existing account' }, { value: 'new', label: 'New account' }]
+// The child's new-account fields are the guardian's without a date of birth or country (AdminNewPersonFields `adult`).
+const CHILD_FIELDS = NEW_PERSON_FIELDS.filter((field) => !['dob', 'country'].includes(field))
 const FIELDS = [
-    'minor', 'minor.mode', 'minor.id', 'minor.firstName', 'minor.lastName', 'minor.email', 'minor.username',
-    'guardian', 'guardian.mode', 'guardian.id', 'guardian.firstName', 'guardian.lastName', 'guardian.email', 'guardian.username', 'guardian.dob', 'guardian.country',
+    'minor', 'minor.mode', 'minor.id', ...CHILD_FIELDS.map((field) => `minor.${field}`),
+    'guardian', 'guardian.mode', 'guardian.id', ...NEW_PERSON_FIELDS.map((field) => `guardian.${field}`),
     'minorDob', 'reason', 'confirmNoDobIsMinor', 'replaceVerifiedDob',
 ]
 
-const blankParty = () => ({ mode: 'existing', person: null, firstName: '', lastName: '', email: '', username: '', dob: '', country: '' })
+const blankParty = () => ({ mode: 'existing', person: null, ...blankNewPerson() })
+
+// One person's errors under their own field names, as AdminNewPersonFields shows them.
+const partyErrors = (key) => Object.fromEntries(NEW_PERSON_FIELDS.map((field) => [field, errors.value[`${key}.${field}`]]))
 const minor = ref(blankParty())
 const guardian = ref(blankParty())
 const minorDob = ref('')
@@ -71,11 +78,9 @@ const yearsAgo = (years, plusDays = 0) => {
 
     return ymd(new Date(today.getFullYear() - years, today.getMonth(), today.getDate() + plusDays))
 }
-// The date pickers' limits (the server decides): a child born after today 18 years ago, up to yesterday; a guardian on
-// or before today 18 years ago.
+// The child's date picker's limits (the server decides): born after today 18 years ago, up to yesterday.
 const minorEarliest = computed(() => yearsAgo(18, 1))
 const yesterday = computed(() => yearsAgo(0, -1))
-const adultLatest = computed(() => yearsAgo(18))
 
 watch(() => props.show, (open) => {
     if (!open) return
@@ -160,14 +165,10 @@ function review() {
 const payloadFor = (party, withAdultFields) => {
     if (party.mode === 'existing') return { mode: 'existing', id: party.person?.id }
 
-    return {
-        mode: 'new',
-        firstName: party.firstName,
-        lastName: party.lastName,
-        email: party.email.trim(),
-        username: party.username.trim() || null,
-        ...(withAdultFields ? { dob: party.dob, country: party.country || null } : {}),
-    }
+    const fields = withAdultFields ? NEW_PERSON_FIELDS : CHILD_FIELDS
+    const person = newPersonPayload(Object.fromEntries(NEW_PERSON_FIELDS.map((field) => [field, party[field]])))
+
+    return { mode: 'new', ...Object.fromEntries(fields.map((field) => [field, person[field]])), email: party.email.trim() }
 }
 
 // Field errors close the confirmation and show beside their fields; any other refusal stays in it.
@@ -237,40 +238,7 @@ function setMode(party, mode) {
                     <InputError class="mt-2" :message="errors[`${party.key}.id`]" />
                 </div>
 
-                <template v-else>
-                    <div>
-                        <InputLabel :for="`link_${party.key}_first_name`" value="First name" />
-                        <TextInput :id="`link_${party.key}_first_name`" v-model="party.model.firstName" type="text" class="mt-1 block w-full" autocomplete="off" maxlength="255" required />
-                        <InputError class="mt-2" :message="errors[`${party.key}.firstName`]" />
-                    </div>
-                    <div>
-                        <InputLabel :for="`link_${party.key}_last_name`" value="Last name" />
-                        <TextInput :id="`link_${party.key}_last_name`" v-model="party.model.lastName" type="text" class="mt-1 block w-full" autocomplete="off" maxlength="255" required />
-                        <InputError class="mt-2" :message="errors[`${party.key}.lastName`]" />
-                    </div>
-                    <div>
-                        <InputLabel :for="`link_${party.key}_email`" value="Email" />
-                        <TextInput :id="`link_${party.key}_email`" v-model="party.model.email" type="email" class="mt-1 block w-full" autocomplete="off" maxlength="255" required />
-                        <p class="mt-1 text-xs text-gray-500">The invite goes here -- check it carefully.</p>
-                        <InputError class="mt-2" :message="errors[`${party.key}.email`]" />
-                    </div>
-                    <div v-if="party.key === 'guardian'">
-                        <InputLabel for="link_guardian_dob" value="Guardian's date of birth" />
-                        <TextInput id="link_guardian_dob" v-model="party.model.dob" type="date" class="mt-1 block w-full" :max="adultLatest" required />
-                        <InputError class="mt-2" :message="errors['guardian.dob']" />
-                    </div>
-                    <div>
-                        <InputLabel :for="`link_${party.key}_username`" value="Username (optional)" />
-                        <TextInput :id="`link_${party.key}_username`" v-model="party.model.username" type="text" class="mt-1 block w-full" autocomplete="off" maxlength="255" />
-                        <p class="mt-1 text-xs text-gray-500">Leave it empty and we'll make one from their name.</p>
-                        <InputError class="mt-2" :message="errors[`${party.key}.username`]" />
-                    </div>
-                    <div v-if="party.key === 'guardian'">
-                        <InputLabel for="link_guardian_country" value="Country (optional)" />
-                        <CountrySelect v-model="party.model.country" input-id="link_guardian_country" class="mt-1 block w-full" />
-                        <InputError class="mt-2" :message="errors['guardian.country']" />
-                    </div>
-                </template>
+                <AdminNewPersonFields v-else v-model="party.model" :id-prefix="`link_${party.key}`" :adult="party.key === 'guardian'" :errors="partyErrors(party.key)" />
 
                 <div v-if="party.key === 'minor'">
                     <InputLabel for="link_minor_dob" value="Child's date of birth" />
