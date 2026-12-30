@@ -20765,3 +20765,4 @@ to set one's own password, adults only in "Create user"):
   and `mail_failed_at` are already there), the `/support` page and the shared form (SCRUM-583; the modal was changed
   only as far as needed: new route, chooser gone, field errors, reference shown, plain type names), retention,
   anonymising, seed data and the feature doc (SCRUM-584).
+- **Browser QA (390px and 1280px):** guest on /about → Contact us → a 5-character message gets the field error; a real HELP message is stored and the toast shows SUP-000001. Normal admin (all admins read): inbox lists it with "Guest: name", no content, badge "1 waiting"; opening shows the content and records one read; Mark handled → Reopen both land in the history, and the read log still has exactly one row. A non-admin is sent home. No horizontal scroll at 390px. Noted for SCRUM-583: the form field is labelled "Content" but the error says "message".
