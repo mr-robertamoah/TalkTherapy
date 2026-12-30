@@ -8,6 +8,7 @@ use App\Support\InertiaHistory;
 use App\Support\Locales;
 use App\Support\PasswordRules;
 use App\Support\SimulatedPayments;
+use App\Support\SupportEmail;
 use App\Support\TwoFactorRequirement;
 use Closure;
 use Illuminate\Http\Request;
@@ -97,6 +98,8 @@ class HandleInertiaRequestsV2 extends Middleware
             'passwordPolicy' => PasswordRules::hints(),
             // SCRUM-561: payments are simulated on this server -- every page shows the "Testing: payments are off" banner.
             'paymentsSimulated' => SimulatedPayments::isOn(),
+            // SCRUM-579: the one support address (config/support.php) -- the privacy page's contact, later the Contact us page's.
+            'supportEmail' => SupportEmail::address(),
             // SCRUM-371: a failed page visit's message (Controller::failureResponse), shown by the layout.
             // Pulled: shown on the first page that renders, then gone (FailureResponse puts it).
             'failureAlert' => fn () => $request->hasSession() ? $request->session()->pull('failureAlert') : null,

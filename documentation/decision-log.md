@@ -20688,3 +20688,22 @@ to set one's own password, adults only in "Create user"):
 - **Seed:** `AccountSetupLogDemoSeeder` (local only, `RefusesOutsideLocal`) adds five rows by `suspension_demo_admin`
   with `accountsetup_demo_*` people. It is skipped once they exist, because the log can't be cleared.
 - **Browser QA (390px and 1280px, demo super admin):** Account setup log lists the real rows newest first with action pills, admin, person, guardian and old → new DOB on guardian links; action filter + search narrow it via the URL; no horizontal scroll at 390px; the sidebar item shows for the super admin only and a normal admin gets 403. Found and fixed: the related person's name and @username ran together ("Efua Qaguardian@efua…"); the username is now on its own line like the others.
+
+---
+
+## 2026-12-30 — SCRUM-579 (SCRUM-560 M1): one support email address
+
+- **Config with a fallback (the user's decision, 2026-12-30):** `config/support.php` `email` = `SUPPORT_EMAIL`, else
+  `MAIL_FROM_ADDRESS`. Read through `App\Support\SupportEmail::address()`, which also falls back to
+  `mail.from.address` when the configured value isn't a valid address, so a typo in `.env` never shows a broken
+  address. It replaces the personal Gmail address hard-coded in `Privacy.vue`, reaching the page as the shared Inertia
+  prop `supportEmail` (a plain config read, no query).
+- **Kept apart from `safety.fallback_mailbox`.** That mailbox gets urgent safety-flag alerts when no administrator can
+  be told, and has no fallback on purpose (unset means "nobody", which is logged as critical). The support address is
+  public and always has a value. Merging them would either publish the safety mailbox or quietly route safety alerts
+  to a general inbox.
+- **Only addresses shown to people as "support" changed:** the three organisation security emails that named
+  `mail.from.address` (contact email changed, payout account changed for a former contact, roster changed). The mail
+  `From` header is unchanged. Other "contact support" lines that name no address were left as they are.
+- **README** still names the developer's address as the project contact (it's about the codebase, not the app) and is
+  out of scope; the guard test covers `resources/js` and `lang`.
