@@ -1326,3 +1326,38 @@ Running it again resets the three sessions (status, times, who asked), moves the
 ago, and closes any pending offer on Dr. Guards Share's two affiliations. Run it with
 `docker compose exec -u www-data php php artisan db:seed --class=SessionAndRevenueShareGuardsDemoSeeder`. See
 `documentation/features/session-and-revenue-share-guards.md`.
+
+## Simulated payments (SCRUM-570 / SCRUM-561, `SimulatedPaymentsDemoSeeder`)
+
+**Local and CI only -- never on the February test server** (the user, 2026-12-30: that server gets no demo seeding, only
+an administrator from the admin bootstrap, SCRUM-572; testers make their own accounts). `DatabaseSeeder` calls it last. Every account is an adult with a verified email and the
+password `password`. Every money row is **simulated** (`is_simulated = true`), made by the app's own actions with the
+switch (`PAYMENTS_SIMULATED`) turned on for the seeder only, so the data is there whether or not the switch is on
+locally. Nothing calls Paystack, and no email is sent while seeding. Amounts assume the default 10% platform fee. The
+organisation's revenue and payout pages need `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true`.
+
+| Username | Who |
+|---|---|
+| `simpay_demo_client` | "SimPay Client" -- four therapies with Dr. SimPay Counsellor, all started while simulated (they stay free after the switch goes off). |
+| `simpay_demo_counsellor` | "Dr. SimPay Counsellor" -- simulated payout destination, usable at once. |
+| `simpay_demo_org_owner` | Owner of **"Simulated Payments Demo Organisation"** (verified, provider and consumer). |
+| `simpay_demo_org_counsellor` | "Dr. SimPay OrgCounsellor" -- ACTIVE at the organisation, GHS 50.00 fixed terms with a 20% revenue share. |
+| `simpay_demo_org_client` | Pays Dr. SimPay OrgCounsellor personally, per session (GHS 200). |
+| `simpay_demo_org_member` | On the organisation's retainer. |
+
+| Record | State |
+|---|---|
+| "Simulated Payments Demo -- Paid Therapy" | GHS 150, paid (simulated), already started: access granted. |
+| "Simulated Payments Demo -- To Pay" | GHS 120, not paid: shows "GHS 120.00, free during testing" and **Continue**. |
+| "Simulated Payments Demo -- Refund Requested" | GHS 100, paid (simulated), with a refund request **pending admin review** (Admin -> Refund requests, Simulated section). |
+| "Simulated Payments Demo -- Earlier Therapy" | GHS 150, paid two weeks ago; its earning went out in Dr. SimPay Counsellor's simulated payout (GHS 135.00, or GHS 150.00 if that date fell in the seeded fee-free period; "Simulated: not sent"). |
+| Dr. SimPay Counsellor's balance | **GHS 225.00** simulated, ready to withdraw (GHS 135.00 + GHS 90.00). |
+| The organisation's payout account and card | A simulated payout account approved three weeks ago (usable), and a simulated card. |
+| The organisation's revenue share | Four GHS 200 sessions paid by `simpay_demo_org_client`, GHS 36.00 share each: two paid out two weeks ago (simulated organisation payout of GHS 72.00), two **pending: GHS 72.00 ready to withdraw**. |
+| The organisation's invoices | "Simulated Payments Demo -- Retainer Therapy" (`simpay_demo_org_member`): last month's simulated invoice **SETTLED** ("nothing to pay"), this month's **OPEN**. |
+
+The admin overview, Payouts (Simulated tab), Refund requests and Organisation billing pages each show these in their
+"Simulated" section. The payout account's approval is attributed to the first super administrator that isn't suspended
+(`mr_robertamoah` on a full seed). To add them to an existing local database (after `migrate`; needs an administrator, such as the
+super administrator above): `docker compose exec -u www-data php php artisan db:seed --class=SimulatedPaymentsDemoSeeder`
+(skipped once `simpay_demo_client` exists). See `documentation/features/scrum-561-payments-off-switch.md`.

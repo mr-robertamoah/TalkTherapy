@@ -372,6 +372,11 @@ class DatabaseSeeder extends Seeder
         // confirmed, and one whose counsellor is suspended, for an administrator to close), and a counsellor who turned
         // down an organisation's revenue share 2 days ago (that organisation is cooling off; another one isn't).
         $this->call(SessionAndRevenueShareGuardsDemoSeeder::class);
+
+        // SCRUM-570 (SCRUM-561 M8): simpay_demo_* -- simulated payments ("payments off"): a client with a free paid therapy
+        // and one to pay, a counsellor and "Simulated Payments Demo Organisation" ready to withdraw, a simulated card and
+        // invoices, and a refund request for an administrator. Made with the switch on for the seeder only.
+        $this->call(SimulatedPaymentsDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:

@@ -806,6 +806,26 @@ Check every item before going live.
     settlement, card registration), a counsellor or organisation payout, or a refund. Such an event is ignored and
     logged as "A Paystack webhook named a simulated ... -- ignored." with the record's id. Seeing one on a live site
     means a forged or misdirected event: check the webhook source.
+  - **The testing server for the first-access test (SCRUM-570).** What testers see and how to try each flow:
+    `documentation/features/scrum-561-payments-off-switch.md`, part (a).
+    - **No demo seeding on the testing server (the user, 2026-12-30).** Don't run any seeder there, and never set
+      `ALLOW_DEMO_SEED`. The demo accounts have the published password `password`. The only account made there is a
+      platform administrator, created by the admin bootstrap (SCRUM-572: the first administrator and the reference
+      data, safe for production too). Testers sign up for their own accounts. The administrator verifies them, and
+      will create and verify users, counsellors and guardianships from the admin area once SCRUM-573 is done.
+    - **Env:** `APP_ENV=staging` (the only allowed value besides `local` and `testing`; never `production`),
+      `APP_DEBUG=false`, `PAYMENTS_SIMULATED=true`, `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true`, and Paystack
+      **test** keys or none. The amber "Testing: payments are off." bar on every page confirms the switch is on.
+    - **Real email and a running worker.** Testers need the real `[Simulated]` emails (payouts, refunds, payout
+      account review). Set real `MAIL_*` delivery, not a catcher, and run the **worker** role (and exactly one
+      **scheduler**). Simulated payouts, refunds and invoice settlements finish on the worker, not in the request.
+    - **After changing the switch** on the production image (`docker/prod`): recreating the containers is enough.
+      Every long-running role runs `artisan optimize` on start, so it caches the new value. On a host install, follow
+      "After changing `PAYMENTS_SIMULATED` on purpose" above.
+    - **Rollback:** turn the switch off (`PAYMENTS_SIMULATED=false`, then recreate the containers). Simulated rows
+      stay as they are: labelled, kept out of every real total, never paid out, and never sent to Paystack. Real
+      payments resume at once. See "Moving a server from simulated to real billing" above for the organisations'
+      cards and invoices.
 
 ## Existing uploads (SCRUM-506)
 
