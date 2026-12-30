@@ -12,6 +12,7 @@ use App\Http\Controllers\AdminOrganizationController;
 use App\Http\Controllers\AdminOrganizationPayoutAccountController;
 use App\Http\Controllers\AdminOrganizationPayoutController;
 use App\Http\Controllers\AdminPayoutController;
+use App\Http\Controllers\AdminPeoplePickerController;
 use App\Http\Controllers\AdminPlatformFeeWaiverController;
 use App\Http\Controllers\AdminPlatformSettingsController;
 use App\Http\Controllers\AdminRefundRequestController;
@@ -237,6 +238,9 @@ Route::middleware('auth')->group(function () {
         // The sidebar's badges (GetAdminToDoCountsAction::badges()), as JSON: AdminLayout.vue fetches
         // them after each page, so no page waits on (or re-runs its own queries for) the counts.
         Route::get('/administrator/badges', [AdministratorController::class, 'badges'])->name('admin.badges')->middleware('throttle:60,1,admin.badges');
+        // SCRUM-573 people picker (SCRUM-575): the account setup forms' search -- super administrators only (the Form
+        // Request answers 403), at most 10 matches, never a date of birth or email.
+        Route::get('/administrator/account-setup/people', AdminPeoplePickerController::class)->name('admin.account_setup.people')->middleware('throttle:60,1,admin.account_setup.people');
     });
     // TT-7.6e/SCRUM-229: admin-facing payout page -- platform-fee/minimum-payout settings form,
     // admin-on-behalf-of trigger UI, payout audit table. Settings updates return Redirect::back()
