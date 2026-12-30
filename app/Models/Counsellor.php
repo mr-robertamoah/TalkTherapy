@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ConstantsEnum;
+use App\Enums\CounsellorVerificationEventEnum;
 use App\Enums\CounsellorVerificationStateEnum;
 use App\Enums\FileTagEnum;
 use App\Enums\HelpRequestStatusEnum;
@@ -228,6 +229,17 @@ class Counsellor extends Model
         return $this->hasMany(CounsellorVerificationEvent::class);
     }
 
+    // SCRUM-576: the latest revocation on record (with who revoked it) -- what "Verify now" shows before a super
+    // administrator lifts one, and whom it tells. Null when there is none.
+    public function latestRevocation(): ?CounsellorVerificationEvent
+    {
+        return $this->verificationEvents()
+            ->where('event', CounsellorVerificationEventEnum::revoked->value)
+            ->with('actor')
+            ->latest('id')
+            ->first();
+    }
+
     public function addedLanguages()
     {
         return $this->morphMany(Language::class, 'addedby');
@@ -304,9 +316,17 @@ class Counsellor extends Model
     // SCRUM-500: may take on a new client right now -- currently verified (EnsureCounsellorMayTakeOnClientsAction) and
     // not suspended (EnsureCanActAsCounsellorAction). The yes/no those two refuse with their own messages; used where
     // only the answer matters (Therapy::acceptsOffersFrom(), the card state). The suspension is memoised on the user.
+    // SCRUM-576 (user decision B): and not still waiting to set up their account from an administrator's invite.
     public function mayTakeOnClients(): bool
     {
-        return $this->isVerified() && ! $this->isSuspended();
+        return $this->isVerified() && ! $this->isSuspended() && ! $this->isAwaitingInvite();
+    }
+
+    // SCRUM-576 (user decision B, 2026-12-30): a counsellor a super administrator added whose owner hasn't set a password
+    // from the invite yet (User::awaitingInvite()). They stay verified, but take on no new clients until they have.
+    public function isAwaitingInvite(): bool
+    {
+        return (bool) $this->user?->awaitingInvite();
     }
 
     public function isNotVerified(): bool

@@ -6,6 +6,7 @@ use App\Actions\Action;
 use App\Exceptions\CounsellorException;
 use App\Models\Counsellor;
 use App\Models\User;
+use App\Support\CounsellorVerification;
 
 // SCRUM-31: any administrator may revoke a counsellor's verification (as any may accept one), except
 // their own, and only a super administrator a super administrator's -- with a reason, which the
@@ -19,9 +20,9 @@ class EnsureCanRevokeCounsellorVerificationAction extends Action
 
     public const REASON = 'Give a reason of 10 to 1000 characters. The counsellor is sent it.';
 
-    public const REASON_MIN = 10;
+    public const REASON_MIN = CounsellorVerification::REASON_MIN;
 
-    public const REASON_MAX = 1000;
+    public const REASON_MAX = CounsellorVerification::REASON_MAX;
 
     public function execute(?User $actor, ?Counsellor $counsellor, mixed $reason): string
     {
@@ -31,7 +32,7 @@ class EnsureCanRevokeCounsellorVerificationAction extends Action
         }
 
         $reason = is_string($reason) ? trim($reason) : '';
-        if (mb_strlen($reason) < self::REASON_MIN || mb_strlen($reason) > self::REASON_MAX) {
+        if (! CounsellorVerification::reasonFits($reason)) {
             throw new CounsellorException(self::REASON, 422);
         }
 

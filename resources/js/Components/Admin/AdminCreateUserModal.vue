@@ -8,13 +8,12 @@ import { computed, ref, watch } from 'vue'
 import Modal from '@/Components/Modal.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
-import InputLabel from '@/Components/InputLabel.vue'
 import InputError from '@/Components/InputError.vue'
-import TextInput from '@/Components/TextInput.vue'
-import CountrySelect from '@/Components/CountrySelect.vue'
+import AdminNewPersonFields from '@/Components/Admin/AdminNewPersonFields.vue'
 import ConfirmDialog from '@/Components/ConfirmDialog.vue'
 import useErrorHandler from '@/Composables/useErrorHandler'
 import useConfirm from '@/Composables/useConfirm'
+import { NEW_PERSON_FIELDS, blankNewPerson, newPersonPayload } from '@/Support/adminNewPerson'
 
 const props = defineProps({
     show: { type: Boolean, default: false },
@@ -26,25 +25,14 @@ const emit = defineEmits(['close', 'created'])
 const { setErrorData } = useErrorHandler()
 const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
-const FIELDS = ['firstName', 'lastName', 'email', 'username', 'dob', 'country']
-const blank = () => ({ firstName: '', lastName: '', email: '', username: '', dob: '', country: '' })
-
-const form = ref(blank())
+const form = ref(blankNewPerson())
 const errors = ref({})
 const failure = ref('')
 const sending = ref(false)
 
-// The latest date of birth an adult can have (today, 18 years ago) -- the date picker's limit; the server decides.
-const latestDob = computed(() => {
-    const today = new Date()
-    const limit = new Date(today.getFullYear() - 18, today.getMonth(), today.getDate())
-
-    return `${limit.getFullYear()}-${String(limit.getMonth() + 1).padStart(2, '0')}-${String(limit.getDate()).padStart(2, '0')}`
-})
-
 watch(() => props.show, (open) => {
     if (!open) return
-    form.value = blank()
+    form.value = blankNewPerson()
     errors.value = {}
     failure.value = ''
 })
@@ -76,16 +64,12 @@ async function send() {
     sending.value = true
 
     try {
-        const res = await axios.post(route('admin.account_setup.users.store'), {
-            ...form.value,
-            username: form.value.username.trim() || null,
-            country: form.value.country || null,
-        })
+        const res = await axios.post(route('admin.account_setup.users.store'), newPersonPayload(form.value))
         emit('created', res.data.user)
     } catch (err) {
         const fieldErrors = err.response?.data?.errors
         if (!fieldErrors) return err.response?.data?.message ?? 'Something went wrong. Please try again.'
-        setErrorData(errors, fieldErrors, FIELDS)
+        setErrorData(errors, fieldErrors, NEW_PERSON_FIELDS)
     } finally {
         sending.value = false
     }
@@ -99,43 +83,7 @@ async function send() {
                 For an adult (18 or over). We'll email them a link to choose their own password; {{ lifetime }}.
             </p>
 
-            <div>
-                <InputLabel for="create_user_first_name" value="First name" />
-                <TextInput id="create_user_first_name" v-model="form.firstName" type="text" class="mt-1 block w-full" autocomplete="off" maxlength="255" required />
-                <InputError class="mt-2" :message="errors.firstName" />
-            </div>
-
-            <div>
-                <InputLabel for="create_user_last_name" value="Last name" />
-                <TextInput id="create_user_last_name" v-model="form.lastName" type="text" class="mt-1 block w-full" autocomplete="off" maxlength="255" required />
-                <InputError class="mt-2" :message="errors.lastName" />
-            </div>
-
-            <div>
-                <InputLabel for="create_user_email" value="Email" />
-                <TextInput id="create_user_email" v-model="form.email" type="email" class="mt-1 block w-full" autocomplete="off" maxlength="255" required aria-describedby="create_user_email_hint" />
-                <p id="create_user_email_hint" class="mt-1 text-xs text-gray-500">The invite goes here -- check it carefully.</p>
-                <InputError class="mt-2" :message="errors.email" />
-            </div>
-
-            <div>
-                <InputLabel for="create_user_dob" value="Date of birth" />
-                <TextInput id="create_user_dob" v-model="form.dob" type="date" class="mt-1 block w-full" :max="latestDob" required />
-                <InputError class="mt-2" :message="errors.dob" />
-            </div>
-
-            <div>
-                <InputLabel for="create_user_username" value="Username (optional)" />
-                <TextInput id="create_user_username" v-model="form.username" type="text" class="mt-1 block w-full" autocomplete="off" maxlength="255" aria-describedby="create_user_username_hint" />
-                <p id="create_user_username_hint" class="mt-1 text-xs text-gray-500">Letters, numbers, - and _. Leave it empty and we'll make one from their name.</p>
-                <InputError class="mt-2" :message="errors.username" />
-            </div>
-
-            <div>
-                <InputLabel for="create_user_country" value="Country (optional)" />
-                <CountrySelect v-model="form.country" input-id="create_user_country" class="mt-1 block w-full" />
-                <InputError class="mt-2" :message="errors.country" />
-            </div>
+            <AdminNewPersonFields v-model="form" :errors="errors" id-prefix="create_user" />
 
             <InputError :message="failure" />
         </form>

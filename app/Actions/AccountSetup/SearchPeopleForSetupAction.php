@@ -18,9 +18,12 @@ class SearchPeopleForSetupAction extends Action
 
     public function execute(User $searcher, string $term, string $role = 'any'): array
     {
-        // dob only for the age band (never returned); anonymised_at because the name accessor reads it.
+        // dob only for the age band (never returned); anonymised_at because the name accessor reads it. SCRUM-576: whether
+        // they are still waiting to use an invite, worked out in SQL (User::AWAITING_INVITE_SQL) so nothing it reads is
+        // loaded.
         $query = User::query()
             ->select(['id', 'firstName', 'lastName', 'otherNames', 'username', 'dob', 'anonymised_at'])
+            ->addSelectInvitePending()
             ->whereKeyNot($searcher->id)
             ->whereNull('anonymised_at')
             // 'guardian' only for a guardianship whose ward's account still exists (not closed).
@@ -57,6 +60,8 @@ class SearchPeopleForSetupAction extends Action
             'username' => $user->username,
             'role' => $this->role($user),
             'age_band' => $this->ageBand($user),
+            // SCRUM-576: "Add counsellor" warns that they haven't set up their account yet.
+            'invite_pending' => (bool) $user->invite_pending,
         ])->all();
     }
 
