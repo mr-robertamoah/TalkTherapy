@@ -249,7 +249,7 @@ function setMode(party, mode) {
 
                 <div v-if="party.key === 'minor' && childHasNoDob" class="rounded-md border border-red-200 bg-red-50 px-3 py-3 text-sm text-red-900">
                     <p class="font-medium">This account has no date of birth.</p>
-                    <p class="mt-1">Only link them if you are sure they are under 18 -- the date you enter becomes their verified date of birth.</p>
+                    <p class="mt-1">Only link them if you know they are under 18 -- the date you enter becomes their verified date of birth.</p>
                     <label class="mt-2 flex items-start gap-2">
                         <input v-model="confirmNoDobIsMinor" type="checkbox" class="mt-0.5 rounded border-gray-300 text-gray-800 focus:ring-gray-500" />
                         <span>I confirm this person is under 18.</span>
