@@ -53,6 +53,8 @@ const NCH_ALWAYS_SENT = [
     // Guardianship, minors and consent
     Notifications\GuardianshipRequestNotification::class, Notifications\GuardianshipEstablishedNotification::class,
     Notifications\GuardianshipRemovedNotification::class, Notifications\GuardianVideoConsentReminderNotification::class,
+    // SCRUM-577: the administration linked a guardian to a child (to that guardian and the child's other guardians)
+    Notifications\GuardianLinkedByAdminNotification::class,
     Notifications\GroupVideoConsentRequestedNotification::class, Notifications\AgeVerificationRequestApprovedNotification::class,
     Notifications\AgeVerificationRequestRejectedNotification::class, Notifications\DobChangeRequestApprovedNotification::class,
     Notifications\DobChangeRequestRejectedNotification::class, Notifications\DobChangeRequestSupersededNotification::class,

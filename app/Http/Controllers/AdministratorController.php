@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\AccountSetup\SendAccountInviteAction;
 use App\Actions\Admin\GetAdminToDoCountsAction;
 use App\Actions\Admin\GetCounsellorsForAdminAction;
+use App\Actions\Admin\GetGuardianshipsForAdminAction;
 use App\Actions\Admin\GetHowTosForAdminAction;
 use App\Actions\Admin\GetPlatformStatsAction;
 use App\Actions\Admin\GetTestimonialsForAdminAction;
@@ -21,6 +22,7 @@ use App\Http\Requests\AdminUpdateUserRequest;
 use App\Http\Resources\AdminCounsellorResource;
 use App\Http\Resources\AdminCounsellorVerificationRenewalResource;
 use App\Http\Resources\AdminCounsellorVerificationRequestResource;
+use App\Http\Resources\AdminGuardianshipResource;
 use App\Http\Resources\AdministratorResource;
 use App\Http\Resources\AdminUserResource;
 use App\Http\Resources\HowToResource;
@@ -103,6 +105,22 @@ class AdministratorController extends Controller
 
         return Inertia::render('Admin/People/Counsellors', [
             'counsellors' => fn () => $list->toProp(AdminCounsellorResource::collection(GetCounsellorsForAdminAction::new()->execute($request->user(), $list))),
+        ]);
+    }
+
+    // SCRUM-577 (SCRUM-573 M4): every guardianship (GetGuardianshipsForAdminAction), 20 a page, searched by either
+    // person and filtered by the day it was made. A super administrator links a guardian here ("Link guardian").
+    public function guardianships(Request $request)
+    {
+        if ($redirect = $this->refuseNonAdmin($request)) {
+            return $redirect;
+        }
+
+        $list = AdminListFilters::fromRequest($request, search: true);
+
+        return Inertia::render('Admin/People/Guardianships', [
+            'guardianships' => fn () => $list->toProp(AdminGuardianshipResource::collection(GetGuardianshipsForAdminAction::new()->execute($request->user(), $list))),
+            'inviteExpiryDays' => SendAccountInviteAction::expiryDays(),
         ]);
     }
 

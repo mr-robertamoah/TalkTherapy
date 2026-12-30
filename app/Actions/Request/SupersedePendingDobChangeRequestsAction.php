@@ -18,17 +18,22 @@ use App\Notifications\DobChangeRequestSupersededNotification;
 // is only ever called from the ageVerification side, never the reverse.
 class SupersedePendingDobChangeRequestsAction extends Action
 {
-    public function execute(User $user): void
+    // SCRUM-577: $byAdministration -- a super administrator set a verified date of birth directly ("Link guardian",
+    // LinkGuardianDirectlyAction). That makes a pending age verification moot too, so it is closed as well, and the
+    // notice says the administration confirmed the date (there was no age verification to point to).
+    public function execute(User $user, bool $byAdministration = false): void
     {
         Request::query()
-            ->whereType(RequestTypeEnum::dobChange->value)
+            ->whereIn('type', $byAdministration
+                ? [RequestTypeEnum::dobChange->value, RequestTypeEnum::ageVerification->value]
+                : [RequestTypeEnum::dobChange->value])
             ->wherePending()
             ->whereFor($user)
             ->get()
-            ->each(function (Request $request) {
+            ->each(function (Request $request) use ($byAdministration) {
                 $request->update(['status' => RequestStatusEnum::superseded->value]);
 
-                $request->from?->notify(new DobChangeRequestSupersededNotification($request));
+                $request->from?->notify(new DobChangeRequestSupersededNotification($request, $byAdministration));
             });
     }
 }

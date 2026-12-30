@@ -9,7 +9,8 @@ use App\Support\AdminSearch;
 // SCRUM-575 (SCRUM-573 M2): the people picker behind the super administrator's account setup forms (make counsellor,
 // link guardian). At most LIMIT matches by name, username or email, never the searcher themself (closed accounts are
 // soft-deleted, so already out). Each match says only what the picker shows -- name, @username, a role and an age
-// band -- never the date of birth or the email address it may have matched on.
+// band (SCRUM-577: and whether they are still waiting for their invite, and whether their date of birth was verified)
+// -- never the date of birth or the email address it may have matched on.
 class SearchPeopleForSetupAction extends Action
 {
     public const LIMIT = 10;
@@ -20,7 +21,11 @@ class SearchPeopleForSetupAction extends Action
     {
         // dob only for the age band (never returned); anonymised_at because the name accessor reads it.
         $query = User::query()
-            ->select(['id', 'firstName', 'lastName', 'otherNames', 'username', 'dob', 'anonymised_at'])
+            // dob_verified_at only as a yes/no (SCRUM-577: "Link guardian" warns before replacing a verified date).
+            ->select(['id', 'firstName', 'lastName', 'otherNames', 'username', 'dob', 'dob_verified_at', 'anonymised_at'])
+            // SCRUM-577: User::awaitingInvite() in SQL, so "Link guardian" can warn that someone hasn't used their invite
+            // yet -- without reading the password or the address.
+            ->selectRaw(User::INVITE_PENDING_SQL.' as invite_pending')
             ->whereKeyNot($searcher->id)
             ->whereNull('anonymised_at')
             // 'guardian' only for a guardianship whose ward's account still exists (not closed).
@@ -56,7 +61,9 @@ class SearchPeopleForSetupAction extends Action
             'name' => $user->name,
             'username' => $user->username,
             'role' => $this->role($user),
-            'age_band' => $this->ageBand($user),
+            'age_band' => $user->ageBand(),
+            'invite_pending' => (bool) $user->invite_pending,
+            'dob_verified' => ! is_null($user->dob_verified_at),
         ])->all();
     }
 
@@ -69,14 +76,5 @@ class SearchPeopleForSetupAction extends Action
             $user->wards_exists => 'guardian',
             default => 'user',
         };
-    }
-
-    private function ageBand(User $user): string
-    {
-        if (! $user->dob) {
-            return 'no_dob';
-        }
-
-        return $user->isAdult() ? 'adult' : 'minor';
     }
 }

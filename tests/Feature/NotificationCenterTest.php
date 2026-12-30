@@ -49,6 +49,7 @@ use App\Notifications\GroupTherapyMembershipRequestAcceptedNotification;
 use App\Notifications\GroupTherapyMembershipRequestRejectedNotification;
 use App\Notifications\GuardianAccessPausedNotification;
 use App\Notifications\GuardianAccessResumedNotification;
+use App\Notifications\GuardianLinkedByAdminNotification;
 use App\Notifications\GuardianSafetyNoticeNotification;
 use App\Notifications\GuardianshipEstablishedNotification;
 use App\Notifications\GuardianshipRemovedNotification;
@@ -148,6 +149,8 @@ test('the admin-only lists are exactly the classes marked as sent only to admini
 // with ids that would show if any leaked into the text.
 dataset('ncent worded notifications', function () {
     $ward = fn () => tap(new User, fn (User $user) => $user->forceFill(['id' => 4242, 'name' => 'Kofi Mensah']));
+    // SCRUM-577: a person whose name the notification reads (User::name is built from the names).
+    $named = fn (int $id, string $first, string $last) => tap(new User, fn (User $user) => $user->forceFill(['id' => $id, 'firstName' => $first, 'lastName' => $last]));
     $therapy = fn () => tap(new Therapy, fn (Therapy $therapy) => $therapy->forceFill(['id' => 4243, 'name' => 'Talks']));
     $group = fn () => tap(new GroupTherapy, fn (GroupTherapy $group) => $group->forceFill(['id' => 4244, 'name' => 'Circle']));
     $suspension = fn (array $extra = []) => tap(new Suspension, fn (Suspension $suspension) => $suspension->forceFill(['id' => 4245, 'user_id' => 4242, 'scope' => 'account', 'ends_at' => now()->addDays(3), ...$extra]));
@@ -212,6 +215,8 @@ dataset('ncent worded notifications', function () {
         'dob approved' => [fn () => new DobChangeRequestApprovedNotification($request()), $profile, 'approved'],
         'dob declined' => [fn () => new DobChangeRequestRejectedNotification($request()), $profile, 'declined'],
         'dob superseded' => [fn () => new DobChangeRequestSupersededNotification($request()), $profile, 'closed'],
+        // SCRUM-577: closed because the administration set the date directly.
+        'dob request superseded by administration' => [fn () => new DobChangeRequestSupersededNotification($request(), true), $profile, 'administration has confirmed'],
         'counsellor link used' => [fn () => new GroupTherapyCounsellorLinkUsedNotification($group(), $counsellor()), fn () => route('group.therapies.get', ['groupTherapyId' => 4244]), 'invitation link'],
         'counsellor joined ward group' => [fn () => new GroupTherapyCounsellorLinkUsedNotification($group(), $counsellor(), true), fn () => route('group.therapies.get', ['groupTherapyId' => 4244]), "ward's group"],
         'ward joined group' => [fn () => new GroupTherapyMemberJoinedGuardianNotification($group()), fn () => route('group.therapies.get', ['groupTherapyId' => 4244]), 'joined'],
@@ -220,6 +225,10 @@ dataset('ncent worded notifications', function () {
         'membership accepted' => [fn () => new GroupTherapyMembershipRequestAcceptedNotification($forRequest($group())), fn () => route('group.therapies.get', ['groupTherapyId' => 4244]), 'accepted'],
         'membership declined' => [fn () => new GroupTherapyMembershipRequestRejectedNotification($forRequest($group())), null, 'declined'],
         'guardianship established' => [fn () => new GuardianshipEstablishedNotification($ward()), $profile, 'guardian'],
+        // SCRUM-577: made by the administration.
+        'guardianship established by administration' => [fn () => new GuardianshipEstablishedNotification($ward(), byAdministration: true), $profile, 'administration linked a guardian'],
+        'guardian linked by administration' => [fn () => new GuardianLinkedByAdminNotification($named(4242, 'Kofi', 'Mensah'), $named(4260, 'Ama', 'Owusu'), GuardianLinkedByAdminNotification::YOU), $profile, 'made you a guardian of Kofi Mensah'],
+        'another guardian linked by administration' => [fn () => new GuardianLinkedByAdminNotification($named(4242, 'Kofi', 'Mensah'), $named(4260, 'Ama', 'Owusu'), GuardianLinkedByAdminNotification::ANOTHER), $profile, 'added Ama Owusu as a guardian of Kofi Mensah'],
         'guardianship removed' => [fn () => new GuardianshipRemovedNotification($ward()), $profile, 'removed'],
         'guardianship request' => [fn () => new GuardianshipRequestNotification($ward()), fn () => route('home'), 'guardian'],
         'video consent' => [fn () => new GuardianVideoConsentReminderNotification($session(), 'hour_before'), fn () => route('therapies.get', ['therapyId' => 4243]), 'within the hour'],

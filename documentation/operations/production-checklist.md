@@ -848,6 +848,11 @@ Check every item before going live.
     `2026_12_30_100000_create_admin_account_setup_events_table.php`. `account_invite_tokens` can be rolled back on its
     own (`migrate:rollback --path=database/migrations/2026_12_30_100001_create_account_invite_tokens_table.php`); any
     pending invites then stop working and must be sent again.
+- [ ] **Guardianships list and admin "Link guardian" (SCRUM-577, SCRUM-573 M4):** one migration,
+  `2026_12_30_200000_add_guardianship_id_index_to_admin_account_setup_events_table.php`, adds an index on
+  `admin_account_setup_events.guardianship_id`. It is an online index build with no trigger or binlog requirement, and
+  it can be rolled back on its own (`migrate:rollback --path=...200000...`); that drops only the index. The audit
+  table's never-roll-back rule above still applies to `2026_12_30_100000`. No new env vars.
 
 ## Setting up a new server (SCRUM-572)
 

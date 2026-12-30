@@ -23,8 +23,9 @@ class CreateInvitedAccountAction extends Action
     private const ATTEMPTS = 5;
 
     /**
-     * @param  array{firstName: string, lastName: string, email: string, username: ?string, dob: string, country: ?string}  $values  validated
-     *                                                                                                                               (AdminCreateUserRequest)
+     * @param  array{firstName: string, lastName: string, email: string, username: ?string, dob: ?string, country: ?string}  $values  validated
+     *                                                                                                                                (AdminCreateUserRequest; SCRUM-577: a child's, from AdminLinkGuardianRequest, has no dob -- it is
+     *                                                                                                                                saved verified next, ApplyVerifiedDobAction)
      *
      * @throws ValidationException
      */

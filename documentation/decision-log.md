@@ -20523,3 +20523,55 @@ to set one's own password, adults only in "Create user"):
 - **Refactors with no behaviour change**: `CreateGuardianshipAction` (shared by the guardianship request, the
   guardianship link and, next, M4), `SetNewPasswordAction` (password reset and invite).
 - **Browser QA (390px and desktop, demo super admin):** create user → confirm-email dialog → one invite email in Mailpit, audit row written, row shows "invite sent" with "Resend invite"; an immediate resend is refused with "wait a minute"; the invite page sets the password, verifies the email and sends the person to sign in; the used link then shows "ask your administrator for a new link"; the new account signs in.
+
+## 2026-12-30 — SCRUM-577 (SCRUM-573 M4): Guardianships list and "Link guardian"
+
+- **One action, one transaction** (`LinkGuardianDirectlyAction`, called by `AdminAccountSetupService::linkGuardian`):
+  the parties (existing, re-checked, or new via `CreateInvitedAccountAction`), the child's date of birth saved as
+  verified (`ApplyVerifiedDobAction`), the guardianship (`CreateGuardianshipAction`, its `$check` re-checking the age
+  and the guardian under the child's lock, the suspension as a shared-lock read), one `guardian_linked` log row (subject the child, related the guardian,
+  the guardianship id, the reason, old/new date of birth), then the invites. Any refusal rolls all of it back, new
+  accounts included.
+- **Unconfirmed guardians are allowed on this path only** (the user's decision). The admin-path guardian rule is
+  adult, not an administrator, no account suspension in force, not closed; `EnsureUserCanBeGuardianAction` (requests
+  and links: verified email) is unchanged. The confirm step warns when the guardian hasn't used their invite yet: the
+  people picker now returns `invite_pending` (`User::INVITE_PENDING_SQL`, kept beside `User::awaitingInvite()`, so
+  neither the password nor the address is read) and `dob_verified` (a yes/no, never the date).
+- **An existing account that is 18+ by its recorded date of birth is refused as the child** ("can't be given a
+  guardian here"), even if the administrator types an under-18 date. Turning an adult into a minor would pause them,
+  run the loss handling and, if they are someone's guardian, cascade to their own wards (SCRUM-502); that is the age
+  verification flow's job, not this tool's. The picker's `minor` role already lists only non-adults.
+- **Administrators are refused as child and as guardian**, as are suspended (account scope) and closed accounts, the
+  administrator themself, and the same person on both sides. Tests post each ineligible id directly.
+- **A new child needs an email**, like every account the account-setup tools create: it gets the same invite (no
+  minor-specific invite path). An account with neither a password nor an email could never be signed into. The
+  child's date of birth is the form's `minorDob` (always typed, never prefilled from the account), so a new child is
+  created with none and gets it from `ApplyVerifiedDobAction` (log `old_dob` empty).
+- **Safeguarding confirmations (security review, coordinator's decisions).** An existing child with **no date of
+  birth** is linked only with `confirmNoDobIsMinor: true` (a checkbox in a red warning when the picked child's age
+  band is `no_dob`); a child whose date of birth was **already verified** gets a different one only with
+  `replaceVerifiedDob: true` (an amber warning when the picker says `dob_verified`). Both are checked on the server.
+  The append-only log table has no column for either, and none was added: the log row's reason is prefixed with a
+  fixed note (`[Confirmed under 18: the account had no date of birth.]` / `[Replaced a date of birth that was already
+  verified.]`).
+- **Pending date of birth change AND age verification requests for the child are closed as superseded**
+  (`SupersedePendingDobChangeRequestsAction` with `byAdministration`): an administrator-verified date makes both moot.
+  Their requester is told with accurate wording ("TalkTherapy's administration has confirmed the date of birth
+  directly"), not the age-verification text. An approved age verification still supersedes only date of birth changes.
+- **Two new people with the same username or email** are a field error (`SAME_USERNAME`, `SAME_EMAIL`, any case); a
+  clash at insert (a race) comes back as that person's field (`minor.*` / `guardian.*`). The modal shows any error
+  for a field it doesn't have under the form, never dropping it, and reads both new email addresses back in the
+  confirmation.
+- **Notices, after commit:** the child gets `GuardianshipEstablishedNotification` (reused, with a `byAdministration`
+  flag that only changes the wording); the new guardian and each of the child's other *active* guardians get the new
+  `GuardianLinkedByAdminNotification` (always sent, never the reason or the administrator's name). A child paused for
+  having no guardian is resumed by `HandleGuardianRestoredAction::around()` inside `CreateGuardianshipAction`: one
+  resumed notice, no paused one (tested). Telling other super administrators is M5.
+- **Guardianships list:** every admin (as the other People lists); the "Link guardian" button is super admins'. Rows
+  whose guardian or child account is closed are left out. "Made by" is "Administration" when an account-setup log row
+  points at the guardianship, else "Request or link" (the older paths left no trace telling the two apart). The child
+  shows an age band (`User::ageBand()`, shared with the picker; one JS label map, `Support/ageBands.js`), never a date
+  of birth. `admin_account_setup_events.guardianship_id` is indexed for it (a new migration; the merged M1 one is
+  untouched).
+- **Undoing a link is out of scope** (follow-up, the user's decision); the confirm step says so.
+- **Browser QA (390px, demo super admin):** Guardianships list (paging, search, "Made by"); Link guardian with an existing under-18 child and an existing adult → confirm step → link made, child's DOB saved as verified, `guardian_linked` log row with old/new DOB, both people notified, list shows "Administration". A repeat link is refused in the confirm step with "already a guardian of this child". Found and fixed: the verified-DOB tick blocked review even for an unchanged date.

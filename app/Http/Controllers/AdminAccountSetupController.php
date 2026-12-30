@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\DTOs\AdminAccountSetupDTO;
 use App\Http\Requests\AdminCreateUserRequest;
+use App\Http\Requests\AdminLinkGuardianRequest;
 use App\Http\Requests\ManageAccountSetupRequest;
+use App\Http\Resources\AdminGuardianshipResource;
 use App\Http\Resources\AdminUserResource;
 use App\Services\AdminAccountSetupService;
 use App\Services\UserService;
@@ -35,6 +37,21 @@ class AdminAccountSetupController extends Controller
             $user = AdminAccountSetupService::new()->resendInvite($this->dto($request, $userId));
 
             return $this->successResponse($request, ['user' => new AdminUserResource(UserService::forAdminRow($user->fresh()))]);
+        } catch (Throwable $th) {
+            return $this->failureResponse($request, $th);
+        }
+    }
+
+    // SCRUM-577 (SCRUM-573 M4): link a guardian to a child (either an existing account or a new one); answers with the
+    // guardianship as the Guardianships list shows it.
+    public function storeGuardianship(AdminLinkGuardianRequest $request)
+    {
+        try {
+            $guardianship = AdminAccountSetupService::new()->linkGuardian($this->dto($request), $request->values());
+
+            return $this->successResponse($request, ['guardianship' => new AdminGuardianshipResource(AdminGuardianshipResource::load($guardianship))]);
+        } catch (ValidationException $e) {
+            throw $e;
         } catch (Throwable $th) {
             return $this->failureResponse($request, $th);
         }

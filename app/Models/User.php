@@ -273,6 +273,21 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
         return filled($this->email) && ! $this->hasVerifiedEmail() && ! $this->hasPassword() && blank($this->google_id) && ! $this->trashed();
     }
 
+    // SCRUM-577: awaitingInvite() in SQL, for a list that must not read the password or the address (the account-setup
+    // people picker's `invite_pending`). Keep the two in step.
+    public const INVITE_PENDING_SQL = '(email IS NOT NULL AND email_verified_at IS NULL AND password IS NULL AND google_id IS NULL AND deleted_at IS NULL)';
+
+    // SCRUM-577: what an admin list shows of someone's age, never the date of birth itself -- `no_dob`, `adult` or `minor`
+    // (isAdult()'s rule). resources/js/Support/ageBands.js labels them.
+    public function ageBand(): string
+    {
+        if (! $this->dob) {
+            return 'no_dob';
+        }
+
+        return $this->isAdult() ? 'adult' : 'minor';
+    }
+
     // SCRUM-455: whether the account could still be got into without its Google account -- a password, or a verified
     // email to set one through. Account recovery lets go of Google only when it can.
     public function canSignInWithoutGoogle(): bool
