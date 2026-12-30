@@ -20439,3 +20439,34 @@ The last milestone: `SimulatedPaymentsDemoSeeder` (simpay_demo_* accounts), the 
     journaling or SSD storage), the same `--network` as `migrate`, recording the date and the admin id (the log goes to
     a `--rm` container's stderr), `--recover`, and undoing a mistaken bootstrap on a fresh server (drop and recreate the
     database, migrate, bootstrap again).
+
+## SCRUM-575 (SCRUM-573 M2) -- admin account setup people picker (2026-12-30)
+
+- **Own small controller**, `AdminPeoplePickerController` (invokable) + `SearchPeopleForSetupAction`, not a method on
+  the planned `AdminAccountSetupController`: M1 is being built in parallel and adds that controller, so M2 stays out of
+  its files. Route `admin.account_setup.people` (`GET /administrator/account-setup/people`), in the `admin` group,
+  `throttle:60,1`. The 403 for anyone but a super administrator comes from a Form Request's `authorize()`
+  (`SearchPeopleForSetupRequest`), before `role` is validated -- the pattern `ManagePlatformFeeWaiverRequest` uses.
+- **One `role` label per person**, most significant first: `admin` > `counsellor` > `guardian` (guardian on a
+  guardianship whose ward's account still exists -- not closed) > `user`. Three `withExists` subqueries, no extra
+  round trips (a test holds the query count the same for 1 and 10 matches).
+- **`age_band`** is worked out in PHP from the date of birth with `isAdult()`'s own rule; a missing one is `no_dob`
+  (it counts as a minor everywhere else). The date of birth is selected for that and never put in the answer, nor is
+  the email (which can still be matched on).
+- **`minor` filter leaves out administrators** (with no date of birth they would otherwise match): the
+  missing-guardian rules don't apply to them, so they are never anyone's ward.
+- **`counsellor_candidate`** = adult, not an administrator, no counsellor row **including a soft-deleted one** (the old
+  row still exists, so `CreateCounsellorAction` wouldn't make a fresh one cleanly), and no suspension in force of
+  either scope (review follow-up: administrators excluded).
+- **`guardian_candidate`** (review follow-up, for M4's guardian picker) = adult, not an administrator, no
+  account-scope suspension in force. A counsellor-only suspension doesn't stop someone being a guardian, and an
+  unverified email is allowed (SCRUM-573 decision: an admin may link a guardian who hasn't used their invite yet).
+- **Closed accounts** are soft-deleted, so the default scope already drops them; anonymised rows are excluded too as
+  a belt-and-braces check.
+- **`SearchSelect.vue`** gained optional `item`/`selected` slots, `searchParams` and `minLength` (default 1, so existing
+  callers behave as before), and clearing the box or picking a row now cancels the pending debounce and makes any
+  in-flight response stale (before, an older response could reopen the list after the box was cleared). A change to
+  `searchParams` (the picker's `role`) re-runs the current search when the trimmed text is long enough.
+- **`AdminPersonPicker.vue`** wraps it for M3/M4 (`role` prop, `v-model` + `select` event, `select` with null on
+  "change"); each person is drawn by `AdminPersonSummary.vue` (result rows and the chosen person alike). The admin area
+  has no translations, so its labels are English like the rest of it.

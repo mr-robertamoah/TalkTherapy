@@ -41,7 +41,22 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+    // SCRUM-575: extra query parameters sent with every search (e.g. the admin people picker's `role`).
+    searchParams: {
+        type: Object,
+        default: () => ({}),
+    },
+    // SCRUM-575: searches nothing until this many characters are typed (the admin people picker's endpoint
+    // answers nothing under 2) -- 1 keeps the existing callers' behaviour.
+    minLength: {
+        type: Number,
+        default: 1,
+    },
 })
+
+// SCRUM-575: optional slots -- `item` ({ item, active }) replaces a result row's content and `selected`
+// ({ item }) the chosen item's label (AdminPersonPicker.vue's role and age chips). Left out, both show
+// getLabel/getSubLabel as before.
 
 const selected = defineModel({ default: null })
 
@@ -55,7 +70,8 @@ const hasMore = ref(false)
 const activeIndex = ref(-1)
 
 watch(query, () => {
-    if (!query.value) {
+    if (query.value.trim().length < props.minLength) {
+        cancelPending()
         results.value = []
         open.value = false
         hasMore.value = false
@@ -68,10 +84,24 @@ watch(query, () => {
 
 const debouncedSearch = _.debounce(() => runSearch(true), 400)
 
+// SCRUM-575: a change to searchParams (e.g. the picker's role) re-runs the current search, so results never
+// reflect the old filter. Existing callers pass none, so this never fires for them.
+watch(() => props.searchParams, () => {
+    if (!selected.value && query.value.trim().length >= props.minLength) debouncedSearch()
+}, { deep: true })
+
 // Incrementing token guards against an earlier, slower request's response landing after a
 // later one's and clobbering it -- the debounce only rate-limits when requests are fired, not
 // the order they resolve in (reviewer-caught).
 let searchToken = 0
+
+// SCRUM-575: drops a search still waiting on its debounce and makes any request already in flight stale, so
+// clearing the box (or picking a row) can't be followed by an older response reopening the list.
+function cancelPending() {
+    debouncedSearch.cancel()
+    searchToken++
+    searching.value = false
+}
 
 // `reset` distinguishes a fresh search (replaces results, back to page 1) from "load more"
 // (appends the next page to what's already shown) -- both endpoints paginate server-side
@@ -87,7 +117,7 @@ async function runSearch(reset) {
     }
     searching.value = true
 
-    await axios.get(route(props.searchRoute, { [props.searchParam]: query.value, page: page.value }))
+    await axios.get(route(props.searchRoute, { ...props.searchParams, [props.searchParam]: query.value, page: page.value }))
         .then((res) => {
             if (token !== searchToken) return
             results.value = reset ? (res.data.data ?? []) : [...results.value, ...(res.data.data ?? [])]
@@ -123,6 +153,7 @@ function loadMore() {
 }
 
 function select(item) {
+    cancelPending()
     selected.value = item
     query.value = ''
     results.value = []
@@ -132,6 +163,7 @@ function select(item) {
 }
 
 function clearSelection() {
+    cancelPending()
     selected.value = null
     query.value = ''
     results.value = []
@@ -178,11 +210,13 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
 <template>
     <div ref="root" class="relative">
         <div v-if="selected" class="flex items-center justify-between border border-gray-300 rounded-md shadow-sm px-3 py-2 bg-gray-50">
-            <div class="text-sm text-gray-900">
-                {{ getLabel(selected) }}
-                <span v-if="getSubLabel(selected)" class="text-gray-500">({{ getSubLabel(selected) }})</span>
+            <div class="min-w-0 text-sm text-gray-900">
+                <slot name="selected" :item="selected">
+                    {{ getLabel(selected) }}
+                    <span v-if="getSubLabel(selected)" class="text-gray-500">({{ getSubLabel(selected) }})</span>
+                </slot>
             </div>
-            <button type="button" @click="clearSelection" class="text-xs text-indigo-600 hover:underline" :disabled="disabled">change</button>
+            <button type="button" @click="clearSelection" class="shrink-0 ml-2 text-xs text-indigo-600 hover:underline" :disabled="disabled">change</button>
         </div>
 
         <template v-else>
@@ -214,8 +248,10 @@ onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
                         class="px-3 py-2 text-sm text-gray-900 cursor-pointer"
                         :class="idx === activeIndex ? 'bg-indigo-50' : ''"
                     >
-                        {{ getLabel(item) }}
-                        <span v-if="getSubLabel(item)" class="text-gray-500">({{ getSubLabel(item) }})</span>
+                        <slot name="item" :item="item" :active="idx === activeIndex">
+                            {{ getLabel(item) }}
+                            <span v-if="getSubLabel(item)" class="text-gray-500">({{ getSubLabel(item) }})</span>
+                        </slot>
                     </div>
                     <div
                         v-if="hasMore"
