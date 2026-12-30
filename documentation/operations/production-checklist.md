@@ -810,9 +810,9 @@ Check every item before going live.
     `documentation/features/scrum-561-payments-off-switch.md`, part (a).
     - **No demo seeding on the testing server (the user, 2026-12-30).** Don't run any seeder there, and never set
       `ALLOW_DEMO_SEED`. The demo accounts have the published password `password`. The only account made there is a
-      platform administrator, created by the admin bootstrap (SCRUM-572: the first administrator and the reference
-      data, safe for production too). Testers sign up for their own accounts. The administrator verifies them, and
-      will create and verify users, counsellors and guardianships from the admin area once SCRUM-573 is done.
+      platform super administrator, created by `php artisan talktherapy:bootstrap` (see "Setting up a new server"
+      below -- the same steps as production, two-factor sign-in for administrators included). Testers sign up for their own accounts. The administrator verifies them,
+      and will create and verify users, counsellors and guardianships from the admin area once SCRUM-573 is done.
     - **Env:** `APP_ENV=staging` (the only allowed value besides `local` and `testing`; never `production`),
       `APP_DEBUG=false`, `PAYMENTS_SIMULATED=true`, `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true`, and Paystack
       **test** keys or none. The amber "Testing: payments are off." bar on every page confirms the switch is on.
@@ -826,6 +826,78 @@ Check every item before going live.
       stay as they are: labelled, kept out of every real total, never paid out, and never sent to Paystack. Real
       payments resume at once. See "Moving a server from simulated to real billing" above for the organisations'
       cards and invoices.
+
+## Setting up a new server (SCRUM-572)
+
+The only setup a new server gets -- the first-access test server and production alike. **No seeder runs on a server,
+ever** (the user, 2026-12-30): `DatabaseSeeder` and every demo seeder refuse outside local and testing, `ALLOW_DEMO_SEED`
+is never set there, and the production image can't run them anyway (no Faker). Testers and real people sign up for
+their own accounts.
+
+In order:
+
+- [ ] **The database allows the migrations' triggers.** Several migrations create append-only triggers, and MySQL with
+  binary logging refuses them (error 1419) unless `log_bin_trust_function_creators=1` is set, or the migrating user has
+  enough privilege (`SUPER`/`SET_USER_ID`). On a managed MySQL it is a provider setting: on DigitalOcean, check it can be
+  set before choosing it (not yet verified, see `deployment-options.md`). On a self-hosted box (e.g. Hetzner), put it in
+  `my.cnf` under `[mysqld]` (or `SET PERSIST log_bin_trust_function_creators=1;` as root). See the 1419 notes under
+  the individual migrations above.
+- [ ] **Mail works** (real `MAIL_*`, see Settings). The command never changes an existing administrator, so once one
+  exists, "Forgot password" is the only way back into it if its password is lost.
+- [ ] **Two-factor sign-in is required for administrators** before the first sign-in: `TWO_FACTOR_ENABLED=true` and
+  `TWO_FACTOR_ADMINS_REQUIRED_FROM` set to a past date (`YYYY-MM-DD`), on the test server and production. Then the first
+  sign-in leads straight to setting it up. If it isn't, the command warns -- sign in at once and set it up anyway.
+- [ ] **Migrate** with the `migrate` role, as on every deploy: `docker run --rm $ENV talktherapy:<sha> migrate`.
+- [ ] **Bootstrap** the first platform super administrator and the reference data (languages, religions, therapy
+  cases, professions, licensing authorities). Use the same env file as `migrate` (the app's own database user is
+  enough) and, when the database is a container, the same `--network`. `docker/prod/run` runs anything that isn't a
+  role name as given, so `php artisan ...` works on the image as is.
+
+  Preferred, at a terminal on the server -- asks for the password twice without showing it:
+
+  ```bash
+  docker run --rm -it $ENV talktherapy:<sha> php artisan talktherapy:bootstrap \
+    --username=<username> --email=<email> --first-name=<first name> --last-name=<last name>
+  ```
+
+  Scripted, with the password piped in and never written to disk:
+
+  ```bash
+  read -rs PW
+  printf '%s\n' "$PW" | docker run --rm -i $ENV talktherapy:<sha> php artisan talktherapy:bootstrap \
+    --username=<username> --email=<email> --first-name=<first name> --last-name=<last name> --password-stdin
+  unset PW
+  ```
+
+  If a file really must be used, keep it in memory and private: `install -m 600 /dev/null /dev/shm/admin-pw`, write the
+  password into it, pipe it in (`... --password-stdin < /dev/shm/admin-pw`), then `rm` it. `shred` protects nothing on
+  journaling filesystems or SSDs, so don't rely on it on disk. Never put the password in an option or an env file.
+  - **The password:** at least 12 characters (or `PASSWORD_MIN_LENGTH`, if higher) and at most 72 bytes (what a
+    password hash reads), with upper and lower case, a number and a symbol, not containing the username or email. With
+    `PASSWORD_CHECK_BREACHES` on (the default) it is also checked against Have I Been Pwned (only the first 5
+    characters of its SHA-1 hash are sent); if the service doesn't answer within `PASSWORD_BREACH_CHECK_TIMEOUT`
+    seconds, the password is allowed, as on sign-up. It is never printed or logged.
+  - **The username** follows the sign-up rule (ASCII letters, numbers, `-` and `_`); the username and email must not
+    belong to any account yet. It never promotes an existing account. The success line repeats the email: check it
+    for a typo before going on.
+  - **The account** has its email marked verified and a verified super administrator record, like the local seed's.
+    It needs no date of birth (administrators are exempt from the guardian rules).
+  - **Safe to run again:** once an active super administrator exists (an account that isn't closed or suspended), it
+    creates no account, changes none (their password above all), asks for no password and ignores the options -- it
+    only adds reference data that's missing, matched by name, never changing or deleting a row an admin edited. It
+    exits 0 when everything is in place, and 1 (creating nothing) on a refused password or identity.
+  - **One run at a time:** it holds a database lock (`GET_LOCK('talktherapy:bootstrap')`) for the whole run. A second
+    run waits up to 10 seconds, then refuses (exit 1) without doing anything.
+  - **`--recover`:** when no active super administrator is left but closed or suspended ones exist, it refuses and
+    names them (id, username, closed or suspended). Restore one of them if you can. If a new one is really needed, run
+    again with `--recover`; it is logged as a warning with the inactive ids. A fresh, empty platform needs no flag.
+  - Everything it creates is in one database transaction: a failure leaves nothing behind.
+- [ ] **Record** the date, who ran it, and the administrator's id from the output. Its log line goes to the stderr of a
+  `--rm` container and is gone afterwards.
+- [ ] **Sign in** as that administrator at `APP_URL/login`, set up two-factor sign-in, and open `/administrator`.
+- **A mistaken bootstrap on a fresh server** (wrong email or username, a typo): nothing else is in the database yet,
+  so drop and recreate the database, then migrate and bootstrap again. Not on a server people already use: there, an
+  administrator corrects the account from the admin area.
 
 ## Existing uploads (SCRUM-506)
 
