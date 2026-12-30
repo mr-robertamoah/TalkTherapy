@@ -18,7 +18,9 @@ class GuardianshipEstablishedNotification extends Notification implements Should
     /**
      * Create a new notification instance.
      */
-    public function __construct(private User $user)
+    // SCRUM-577: $byAdministration -- TalkTherapy's administration made the link (LinkGuardianDirectlyAction), not an
+    // accepted request; only the wording changes.
+    public function __construct(private User $user, private bool $byAdministration = false)
     {
         $this->afterCommit();
     }
@@ -44,11 +46,15 @@ class GuardianshipEstablishedNotification extends Notification implements Should
      */
     public function toMail(object $notifiable): MailMessage
     {
+        $how = $this->byAdministration
+            ? "TalkTherapy's administration has made {$this->user->name} (username: '{$this->user->username}') your guardian on TalkTherapy app."
+            : "User with name: '{$this->user->name}' and username: '{$this->user->username}', has accepted your guardianship request and hence is now your guardian on TalkTherapy app.";
+
         return (new MailMessage)
             ->success()
             ->subject('Guardianship Established')
             ->greeting("Hello {$notifiable->name}!")
-            ->line("User with name: '{$this->user->name}' and username: '{$this->user->username}', has accepted your guardianship request and hence is now your guardian on TalkTherapy app.")
+            ->line($how)
             ->line('Click on the link below to go to your profile page on TalkTherapy, if you are not already on the app.')
             ->action('Visit Profile', url('profile'))
             ->line("Thank you for choosing to 'TalkTherapy'.");
@@ -63,6 +69,7 @@ class GuardianshipEstablishedNotification extends Notification implements Should
     {
         return [
             'userId' => $this->user->id,
+            ...($this->byAdministration ? ['byAdministration' => true] : []),
         ];
     }
 
@@ -86,6 +93,8 @@ class GuardianshipEstablishedNotification extends Notification implements Should
     // SCRUM-39 (TT-5.4b): in the notification center -- from the saved ids only, never more than the email.
     public static function present(array $data): NotificationEntry
     {
-        return new NotificationEntry('You have a new guardian', 'Your guardianship request was accepted.', NotificationEntry::link('profile.show', []));
+        $message = ($data['byAdministration'] ?? false) ? "TalkTherapy's administration linked a guardian to your account." : 'Your guardianship request was accepted.';
+
+        return new NotificationEntry('You have a new guardian', $message, NotificationEntry::link('profile.show', []));
     }
 }

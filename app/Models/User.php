@@ -285,6 +285,17 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
         return $query->selectRaw(self::AWAITING_INVITE_SQL.' as invite_pending');
     }
 
+    // SCRUM-577: what an admin list shows of someone's age, never the date of birth itself -- `no_dob`, `adult` or `minor`
+    // (isAdult()'s rule). resources/js/Support/ageBands.js labels them.
+    public function ageBand(): string
+    {
+        if (! $this->dob) {
+            return 'no_dob';
+        }
+
+        return $this->isAdult() ? 'adult' : 'minor';
+    }
+
     // SCRUM-455: whether the account could still be got into without its Google account -- a password, or a verified
     // email to set one through. Account recovery lets go of Google only when it can.
     public function canSignInWithoutGoogle(): bool

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Actions\AccountSetup\CreateInvitedAccountAction;
 use App\Actions\AccountSetup\EnsureCanSetUpCounsellorAction;
+use App\Actions\AccountSetup\LinkGuardianDirectlyAction;
 use App\Actions\AccountSetup\MakeCounsellorAction;
 use App\Actions\AccountSetup\RecordAccountSetupEventAction;
 use App\Actions\AccountSetup\SendAccountInviteAction;
@@ -13,6 +14,7 @@ use App\DTOs\AdminAccountSetupDTO;
 use App\Enums\AdminAccountSetupEventActionEnum as Event;
 use App\Exceptions\UserException;
 use App\Models\Counsellor;
+use App\Models\Guardianship;
 use App\Models\User;
 use App\Notifications\CounsellorRevocationLiftedAdminNotification;
 use App\Notifications\CounsellorVerifiedByAdminNotification;
@@ -142,6 +144,18 @@ class AdminAccountSetupService extends Service
     }
 
     // ---- end SCRUM-576 ------------------------------------------------------------------------------------------------
+
+    // ---- SCRUM-577 (SCRUM-573 M4): link a guardian to a child directly --------------------------------------------
+    /**
+     * @param  array{minor: array, guardian: array, minorDob: string, reason: string}  $values  AdminLinkGuardianRequest::values()
+     */
+    public function linkGuardian(AdminAccountSetupDTO $dto, array $values): Guardianship
+    {
+        $this->ensureCanManage($dto);
+
+        return LinkGuardianDirectlyAction::new()->execute($dto->user, $values);
+    }
+    // ---- end SCRUM-577 ------------------------------------------------------------------------------------------------
 
     private function ensureCanManage(AdminAccountSetupDTO $dto): void
     {

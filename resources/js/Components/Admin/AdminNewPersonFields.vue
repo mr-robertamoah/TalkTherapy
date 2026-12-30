@@ -2,7 +2,8 @@
 // SCRUM-576 (SCRUM-573): the fields for a new adult's account in the super administrator's account setup forms
 // ("Create user", and "Add counsellor"'s new person) -- first and last name, email (the invite goes there), date of
 // birth (18 or over), an optional username and country. v-model is the form object; `errors` the server's field
-// errors by name; `idPrefix` keeps the ids unique on the page.
+// errors by name; `idPrefix` keeps the ids unique on the page. SCRUM-577: `adult` false (a child in "Link guardian")
+// leaves out the date of birth and country -- the child's date of birth is asked for on its own.
 import { computed } from 'vue'
 import InputLabel from '@/Components/InputLabel.vue'
 import InputError from '@/Components/InputError.vue'
@@ -12,6 +13,7 @@ import CountrySelect from '@/Components/CountrySelect.vue'
 defineProps({
     errors: { type: Object, default: () => ({}) },
     idPrefix: { type: String, required: true },
+    adult: { type: Boolean, default: true },
 })
 
 const form = defineModel({ type: Object, required: true })
@@ -46,7 +48,7 @@ const latestDob = computed(() => {
             <InputError class="mt-2" :message="errors.email" />
         </div>
 
-        <div>
+        <div v-if="adult">
             <InputLabel :for="`${idPrefix}_dob`" value="Date of birth" />
             <TextInput :id="`${idPrefix}_dob`" v-model="form.dob" type="date" class="mt-1 block w-full" :max="latestDob" required />
             <InputError class="mt-2" :message="errors.dob" />
@@ -59,7 +61,7 @@ const latestDob = computed(() => {
             <InputError class="mt-2" :message="errors.username" />
         </div>
 
-        <div>
+        <div v-if="adult">
             <InputLabel :for="`${idPrefix}_country`" value="Country (optional)" />
             <CountrySelect v-model="form.country" :input-id="`${idPrefix}_country`" class="mt-1 block w-full" />
             <InputError class="mt-2" :message="errors.country" />

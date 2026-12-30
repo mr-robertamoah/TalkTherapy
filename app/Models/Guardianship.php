@@ -30,6 +30,12 @@ class Guardianship extends Model
         return $this->belongsTo(User::class, 'ward_id');
     }
 
+    // SCRUM-577: the account-setup log's rows about this guardianship -- one when a super administrator made it directly.
+    public function accountSetupEvents()
+    {
+        return $this->hasMany(AdminAccountSetupEvent::class, 'guardianship_id');
+    }
+
     // SCRUM-288: a guardianship that counts -- its guardian's account exists (not deleted), is adult
     // (a date of birth at least 18 years ago; none counts as not adult, as for User::isAdult()) and
     // isn't under an account-scope suspension. $lock makes every part a shared locking read: MySQL

@@ -30,6 +30,8 @@ class AdminNavigation
                 self::item('counsellors', 'Counsellors', 'administrator.counsellors'),
                 // SCRUM-491: every therapy, to delete one.
                 self::item('therapies', 'Therapies', 'administrator.therapies'),
+                // SCRUM-577: every guardianship; a super administrator links a guardian from it.
+                self::item('guardianships', 'Guardianships', 'administrator.guardianships'),
                 self::item('counsellor-verification', 'Counsellor verification', 'administrator.counsellor_verification', AdminRequestQueue::countKey(RequestTypeEnum::counsellor->value)),
                 // SCRUM-526: every organisation, and its page (where its verification is decided); the badge is the
                 // organisations waiting to be verified. An organisation's page counts as Organisations.

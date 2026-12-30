@@ -2,6 +2,7 @@
 // SCRUM-575: one person as AdminPersonPicker.vue shows them (a result row and the chosen person) -- name,
 // @username, a role chip and an age chip. Never a date of birth or email: the picker's endpoint sends neither.
 import AdminStatusPill from '@/Components/Admin/AdminStatusPill.vue'
+import { ageBand } from '@/Support/ageBands'
 
 defineProps({
     // { name, username, role, age_band } from admin.account_setup.people
@@ -15,14 +16,8 @@ const roles = {
     user: { label: 'User', tone: 'gray' },
 }
 
-const ages = {
-    adult: { label: 'Adult', tone: 'gray' },
-    minor: { label: 'Under 18', tone: 'amber' },
-    no_dob: { label: 'No date of birth', tone: 'red' },
-}
-
 const roleChip = (person) => roles[person.role] ?? roles.user
-const ageChip = (person) => ages[person.age_band] ?? ages.no_dob
+const ageChip = (person) => ageBand(person.age_band)
 </script>
 
 <template>

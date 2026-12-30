@@ -200,6 +200,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/administrator/requests', [AdminRequestController::class, 'index'])->name('administrator.requests')->middleware('throttle:60,1,administrator.requests');
         Route::get('/administrator/users', [AdministratorController::class, 'users'])->name('administrator.users')->middleware('throttle:60,1,administrator.users');
         Route::get('/administrator/counsellors', [AdministratorController::class, 'counsellors'])->name('administrator.counsellors')->middleware('throttle:60,1,administrator.counsellors');
+        // SCRUM-577 (SCRUM-573 M4): every guardianship (the "Link guardian" button is a super administrator's).
+        Route::get('/administrator/guardianships', [AdministratorController::class, 'guardianships'])->name('administrator.guardianships')->middleware('throttle:60,1,administrator.guardianships');
         // SCRUM-491: every therapy, to delete one from here (the delete itself is therapies.delete / group.therapies.delete).
         Route::get('/administrator/therapies', [AdministratorController::class, 'therapies'])->name('administrator.therapies')->middleware('throttle:60,1,administrator.therapies');
         Route::get('/administrator/counsellor-verification', [AdministratorController::class, 'counsellorVerification'])->name('administrator.counsellor_verification')->middleware('throttle:120,1,administrator.counsellor_verification');
@@ -253,6 +255,8 @@ Route::middleware('auth')->group(function () {
         // verify an existing counsellor directly ("Verify now").
         Route::post('/administrator/account-setup/counsellors', [AdminAccountSetupController::class, 'storeCounsellor'])->name('admin.account_setup.counsellors.store')->middleware('throttle:10,1,admin.account_setup.counsellors.store');
         Route::post('/administrator/account-setup/counsellors/{counsellorId}/verify', [AdminAccountSetupController::class, 'verifyCounsellor'])->name('admin.account_setup.counsellors.verify')->whereNumber('counsellorId')->middleware('throttle:10,1,admin.account_setup.counsellors.verify');
+        // SCRUM-577 (SCRUM-573 M4): link a guardian to a child directly (either may be a new account, with an invite).
+        Route::post('/administrator/account-setup/guardianships', [AdminAccountSetupController::class, 'storeGuardianship'])->name('admin.account_setup.guardianships.store')->middleware('throttle:10,1,admin.account_setup.guardianships.store');
         // ---- end SCRUM-573 account setup -------------------------------------------------------------------------
     });
     // TT-7.6e/SCRUM-229: admin-facing payout page -- platform-fee/minimum-payout settings form,

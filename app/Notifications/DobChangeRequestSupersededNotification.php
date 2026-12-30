@@ -19,10 +19,15 @@ class DobChangeRequestSupersededNotification extends Notification implements Sho
 {
     use Queueable;
 
+    public const BY_ADMINISTRATION = "Your request is no longer needed: TalkTherapy's administration has confirmed the date of birth directly.";
+
     /**
      * Create a new notification instance.
      */
-    public function __construct(private Request $request)
+    // SCRUM-577: $byAdministration -- closed because TalkTherapy's administration set a verified date of birth directly
+    // (SupersedePendingDobChangeRequestsAction), not because an age verification was approved; only the wording
+    // changes. The closed request may be a date of birth change or an age verification.
+    public function __construct(private Request $request, private bool $byAdministration = false)
     {
         $this->afterCommit();
     }
@@ -48,6 +53,14 @@ class DobChangeRequestSupersededNotification extends Notification implements Sho
      */
     public function toMail(object $notifiable): MailMessage
     {
+        if ($this->byAdministration) {
+            return (new MailMessage)
+                ->subject('Date of Birth Request Closed')
+                ->greeting("Hello {$notifiable->name}!")
+                ->line(self::BY_ADMINISTRATION)
+                ->line("Thank you for choosing to 'TalkTherapy'.");
+        }
+
         return (new MailMessage)
             ->subject('Date of Birth Change Request Closed')
             ->greeting("Hello {$notifiable->name}!")
@@ -64,12 +77,17 @@ class DobChangeRequestSupersededNotification extends Notification implements Sho
     {
         return [
             'request_id' => $this->request->id,
+            ...($this->byAdministration ? ['byAdministration' => true] : []),
         ];
     }
 
     // SCRUM-39 (TT-5.4b): in the notification center -- from the saved ids only, never more than the email.
     public static function present(array $data): NotificationEntry
     {
+        if ($data['byAdministration'] ?? false) {
+            return new NotificationEntry('Your date of birth request was closed', self::BY_ADMINISTRATION, NotificationEntry::link('profile.show', []));
+        }
+
         return new NotificationEntry('Your date of birth change request was closed', 'Your date of birth was already confirmed through age verification.', NotificationEntry::link('profile.show', []));
     }
 }
