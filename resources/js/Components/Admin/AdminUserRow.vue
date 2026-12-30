@@ -15,7 +15,7 @@ const props = defineProps({
     busy: { type: Boolean, default: false },
 })
 
-defineEmits(['edit', 'delete', 'reset-two-factor', 'cancel-reset'])
+defineEmits(['edit', 'delete', 'reset-two-factor', 'cancel-reset', 'resend-invite'])
 
 const isSuperAdmin = computed(() => !!usePage().props.auth.user?.isSuperAdmin)
 const handle = computed(() => `@${props.user.username ?? 'user ' + props.user.id}`)
@@ -55,6 +55,8 @@ function formatDate(value) {
 
         <AdminCell label="Verified" half>
             <AdminStatusPill :label="user.emailVerified ? 'verified' : 'not verified'" :tone="user.emailVerified ? 'green' : 'amber'" />
+            <!-- SCRUM-574: waiting for its owner to set a password from the emailed invite. -->
+            <div v-if="user.invitePending" class="mt-1"><AdminStatusPill label="invite sent" tone="blue" /></div>
         </AdminCell>
 
         <AdminCell label="Role" half>
@@ -74,6 +76,13 @@ function formatDate(value) {
 
         <AdminCell actions>
             <AdminActionButton tone="primary" :aria-label="`Edit ${handle}`" @click="$emit('edit', user)">Edit</AdminActionButton>
+            <!-- SCRUM-574: an account set up by a super administrator that hasn't used its invite yet (super admins only). -->
+            <AdminActionButton
+                v-if="isSuperAdmin && user.invitePending"
+                :disabled="busy"
+                :aria-label="`Resend invite: ${handle}`"
+                @click="$emit('resend-invite', user)"
+            >Resend invite</AdminActionButton>
             <!-- SCRUM-366: what this administrator has read (super admins only). -->
             <AdminActionButton
                 v-if="user.isAdmin && isSuperAdmin"

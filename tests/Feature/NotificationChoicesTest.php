@@ -22,6 +22,8 @@ const NCH_ALWAYS_SENT = [
     Notifications\TwoFactorChangedNotification::class, Notifications\TwoFactorResetRequestedNotification::class, Notifications\GoogleSignInChangedNotification::class,
     Notifications\EmailChangedNotification::class, Notifications\ConfirmNewEmailNotification::class,
     Notifications\VerifyEmailNotification::class, Notifications\VerifyCounsellorEmailNotification::class,
+    // SCRUM-574: the invite to set the password of an account a super administrator created
+    Notifications\AccountInviteNotification::class,
     Notifications\AccountEmailChangedByTeamNotification::class, Notifications\DataCopyDownloadedNotification::class,
     Notifications\JournalExportedNotification::class, Notifications\TherapyNotesExportedNotification::class, Notifications\AccountDeletedNotification::class,
     Notifications\CounsellorAccountDeletedNotification::class, Notifications\PayoutDestinationChangedNotification::class,

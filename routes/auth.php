@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Auth\AcceptInviteController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use App\Http\Controllers\Auth\ConfirmablePasswordController;
 use App\Http\Controllers\Auth\ConfirmPendingEmailController;
@@ -53,6 +54,12 @@ Route::middleware('guest')->group(function () {
 
     Route::post('forgot-password', [PasswordResetLinkController::class, 'store'])
         ->name('password.email');
+
+    // SCRUM-574 (SCRUM-573): an account a super administrator created -- its owner sets its password from the emailed
+    // invite (7 days), which also confirms the address. Throttled like the password reset (a new password can ask Have
+    // I Been Pwned).
+    Route::get('invite/{token}', [AcceptInviteController::class, 'create'])->name('invite.show')->middleware('throttle:30,1,invite.show');
+    Route::post('invite/{token}', [AcceptInviteController::class, 'store'])->name('invite.store')->middleware('throttle:10,1,invite.store');
 });
 
 // SCRUM-455: the link the email brings works signed in too -- "Set a password" (profile) sends it to someone signed in

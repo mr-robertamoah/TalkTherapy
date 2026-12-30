@@ -15,6 +15,7 @@
                 @delete="askDelete"
                 @reset-two-factor="openReset"
                 @cancel-reset="cancelReset"
+                @resend-invite="askResendInvite"
             />
         </AdminTable>
 
@@ -237,6 +238,41 @@ async function cancelReset(user) {
         setFailedAlertData({ message: err.response?.data?.message ?? 'Something unfortunate happened. Please try again later.' })
     })
     .finally(() => { busyId.value = null })
+}
+
+// SCRUM-574 (SCRUM-573): an account the page's "Create user" made -- told here, in the list's one alert. It is the newest,
+// so it heads the first page of the unfiltered list.
+function accountCreated(user) {
+    setSuccessAlertData({ message: `@${user.username}'s account is created. An invite to set their password is on its way to ${user.email}.` })
+    router.reload({ only: ['users'], preserveScroll: true })
+}
+
+defineExpose({ accountCreated })
+
+// SCRUM-574 (SCRUM-573): a new link to set their password, replacing the last one (super administrators only). Asks
+// first; a refusal (sent a moment ago) keeps the dialog open with the reason.
+function askResendInvite(user) {
+    ask({
+        title: `Send @${user.username} a new invite?`,
+        message: `We'll email ${user.email} a new link to set their password. Any earlier link stops working.`,
+        confirmLabel: 'send invite',
+        variant: 'primary',
+    }, () => resendInvite(user))
+}
+
+async function resendInvite(user) {
+    busyId.value = user.id
+
+    try {
+        const res = await axios.post(route('admin.account_setup.invites.resend', { userId: user.id }))
+        setSuccessAlertData({ message: `A new invite is on its way to ${user.email}.` })
+        updateUser(res.data.user)
+    } catch (err) {
+        goToLogin(err)
+        throw err
+    } finally {
+        busyId.value = null
+    }
 }
 
 // SCRUM-538: asks first; a refusal keeps the dialog open with the reason.

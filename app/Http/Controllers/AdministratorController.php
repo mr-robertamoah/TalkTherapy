@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\AccountSetup\SendAccountInviteAction;
 use App\Actions\Admin\GetAdminToDoCountsAction;
 use App\Actions\Admin\GetCounsellorsForAdminAction;
 use App\Actions\Admin\GetHowTosForAdminAction;
@@ -70,6 +71,8 @@ class AdministratorController extends Controller
 
         return Inertia::render('Admin/People/Users', [
             'users' => fn () => $list->toProp(AdminUserResource::collection(UserService::new()->getUsersForAdmin($request->user(), $list))),
+            // SCRUM-574: what the "Create user" form says about the invite's lifetime (0: under a day).
+            'inviteExpiryDays' => SendAccountInviteAction::expiryDays(),
         ]);
     }
 

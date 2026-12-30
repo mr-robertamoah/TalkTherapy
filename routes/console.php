@@ -145,6 +145,10 @@ Schedule::call(fn () => ApplyDueTwoFactorResetsAction::new()->execute())->name('
     ->withoutOverlapping(10)->onOneServer()
     ->onFailure(fn () => Log::error('The two-factor reset sweep failed.'));
 
+// SCRUM-574 (security review): expired password-reset and account-invite tokens are removed, not left in their tables.
+Schedule::command('auth:clear-resets')->name('clear-expired-password-resets')->daily()->onOneServer();
+Schedule::command('auth:clear-resets invites')->name('clear-expired-account-invites')->daily()->onOneServer();
+
 Schedule::call(fn () => NotifyParticipantsOfStartingSessionsAction::new()->execute())->name('notify-starting-sessions')->everyFiveMinutes()->onOneServer();
 
 Schedule::call(fn () => FailUnheldSessionsAction::new()->execute())->name('fail-unheld-sessions')->everyFourHours()->onOneServer();

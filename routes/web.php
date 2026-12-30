@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AboutController;
+use App\Http\Controllers\AdminAccountSetupController;
 use App\Http\Controllers\AdminContentAccessController;
 use App\Http\Controllers\AdminCounsellorFeeWaiverController;
 use App\Http\Controllers\AdminCounsellorRecognitionController;
@@ -237,6 +238,14 @@ Route::middleware('auth')->group(function () {
         // The sidebar's badges (GetAdminToDoCountsAction::badges()), as JSON: AdminLayout.vue fetches
         // them after each page, so no page waits on (or re-runs its own queries for) the counts.
         Route::get('/administrator/badges', [AdministratorController::class, 'badges'])->name('admin.badges')->middleware('throttle:60,1,admin.badges');
+
+        // ---- SCRUM-573 account setup -----------------------------------------------------------------------------
+        // A super administrator setting up accounts for people (AdminAccountSetupController): a 403 before validation for
+        // anyone else, checked again by AdminAccountSetupService; every change written to the account-setup log.
+        // SCRUM-574: create an adult's account (an emailed invite sets its password) and send that invite again.
+        Route::post('/administrator/account-setup/users', [AdminAccountSetupController::class, 'storeUser'])->name('admin.account_setup.users.store')->middleware('throttle:10,1,admin.account_setup.users.store');
+        Route::post('/administrator/account-setup/users/{userId}/invite', [AdminAccountSetupController::class, 'resendInvite'])->name('admin.account_setup.invites.resend')->whereNumber('userId')->middleware('throttle:10,1,admin.account_setup.invites.resend');
+        // ---- end SCRUM-573 account setup -------------------------------------------------------------------------
     });
     // TT-7.6e/SCRUM-229: admin-facing payout page -- platform-fee/minimum-payout settings form,
     // admin-on-behalf-of trigger UI, payout audit table. Settings updates return Redirect::back()

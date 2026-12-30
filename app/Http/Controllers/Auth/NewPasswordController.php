@@ -2,17 +2,13 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Actions\Auth\SetNewPasswordAction;
 use App\Http\Controllers\Controller;
-use App\Rules\PasswordDoesNotContainIdentity;
 use App\Support\PasswordRules;
-use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -71,23 +67,13 @@ class NewPasswordController extends Controller
         $status = Password::reset(
             $request->only('email', 'password', 'password_confirmation', 'token'),
             function ($user) use ($request, &$googleStillConnected) {
-                // SCRUM-35: the token is good, so the account can be checked too (its username) -- the reset token
-                // stays usable if this refuses.
-                Validator::make($request->only('password'), ['password' => [new PasswordDoesNotContainIdentity($user)]])->validate();
-
                 // SCRUM-455 (security review): a reset of a password the account already had may be the owner taking it
                 // back -- a Google account connected meanwhile stays (they're told; it isn't removed here).
                 $googleStillConnected = $user->hasPassword() && filled($user->google_id);
 
-                $user->forceFill([
-                    'password' => Hash::make($request->password),
-                    // SCRUM-35b: it has just met the whole policy, the breached-list check included.
-                    'password_weak_reason' => null,
-                    'password_checked_at' => config('auth.password_policy.uncompromised') ? now() : null,
-                    'remember_token' => Str::random(60),
-                ])->save();
-
-                event(new PasswordReset($user));
+                // SCRUM-35: the token is good, so the account can be checked too (its username) -- the reset token
+                // stays usable if this refuses (SetNewPasswordAction, SCRUM-574).
+                SetNewPasswordAction::new()->execute($user, $request->password);
             }
         );
 
