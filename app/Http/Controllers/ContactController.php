@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Actions\GetModelWithModelNameAndIdAction;
 use App\DTOs\CreateContactDTO;
 use App\Http\Resources\ContactResource;
-use App\Models\Contact;
 use App\Services\ContactService;
 use Illuminate\Http\Request;
 use Throwable;
@@ -28,67 +27,6 @@ class ContactController extends Controller
             );
 
             return $this->successResponse($request, ['contact' => new ContactResource($contact)]);
-        } catch (Throwable $th) {
-
-            return $this->failureResponse($request, $th);
-        }
-    }
-
-    // Reads $request->route('contactId') rather than the magic ->contactId property -- see the
-    // identical fix/rationale in SessionController (SCRUM-116/SCRUM-130/SCRUM-133).
-    public function updateContact(Request $request)
-    {
-        $contact = Contact::find($request->route('contactId'));
-        try {
-            $contact = ContactService::new()->updateContact(
-                CreateContactDTO::new()->fromArray([
-                    'user' => $request->user(),
-                    'content' => $request->content,
-                    'name' => $request->name,
-                    'organisation' => $request->organisation,
-                    'email' => $request->email,
-                    'type' => $request->type,
-                    'contact' => $contact,
-                ])
-            );
-
-            return $this->successResponse($request, ['contact' => new ContactResource($contact)]);
-        } catch (Throwable $th) {
-
-            return $this->failureResponse($request, $th);
-        }
-    }
-
-    public function deleteContact(Request $request)
-    {
-        $contact = Contact::find($request->route('contactId'));
-        try {
-            ContactService::new()->deleteContact(
-                CreateContactDTO::new()->fromArray([
-                    'user' => $request->user(),
-                    'contact' => $contact,
-                ])
-            );
-
-            return $this->successResponse($request, ['contact' => new ContactResource($contact)]);
-        } catch (Throwable $th) {
-
-            return $this->failureResponse($request, $th);
-        }
-    }
-
-    public function getContacts(Request $request)
-    {
-        try {
-            $contacts = ContactService::new()->getContacts(
-                CreateContactDTO::new()->fromArray([
-                    'user' => $request->user(),
-                    'like' => $request->like,
-                    'addedby' => GetModelWithModelNameAndIdAction::new()->execute($request->addedbyType, $request->addedbyId),
-                ])
-            );
-
-            return ContactResource::collection($contacts);
         } catch (Throwable $th) {
 
             return $this->failureResponse($request, $th);

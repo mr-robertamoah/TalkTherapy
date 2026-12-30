@@ -194,10 +194,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/testimonials/{testimonialId}', [TestimonialController::class, 'updateTestimonial'])->name('api.testimonials.update');
     Route::post('/testimonials/{testimonialId}/mark', [TestimonialController::class, 'markTestimonial'])->name('api.testimonials.mark');
 
-    Route::delete('/contacts/{contactId}', [ContactController::class, 'deleteContact'])->name('api.contacts.delete');
-    Route::post('/contacts/{contactId}', [ContactController::class, 'updateContact'])->name('api.contacts.update');
-    Route::get('/contacts', [ContactController::class, 'getContacts'])->name('api.contacts');
-
     // SCRUM-340: an admin reading a reported conversation (reason required, every confidential
     // message recorded), and the attachments of messages they unlocked. Uniform 404s for an admin.
     // SCRUM-388: the `admin` middleware turns non-admins away first (a 403 that depends on nothing

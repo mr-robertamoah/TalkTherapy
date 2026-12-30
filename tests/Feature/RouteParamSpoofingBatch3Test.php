@@ -1,13 +1,11 @@
 <?php
 
-use App\Enums\ContactTypeEnum;
 use App\Enums\LinkStateEnum;
 use App\Enums\LinkTypeEnum;
 use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
 use App\Models\Administrator;
 use App\Models\Comment;
-use App\Models\Contact;
 use App\Models\HowTo;
 use App\Models\Link;
 use App\Models\Post;
@@ -17,7 +15,7 @@ use Illuminate\Support\Str;
 
 // Regression tests for SCRUM-133: same class of bug as SCRUM-116/SCRUM-130 --
 // Illuminate\Http\Request::__get() prefers a same-named parsed-body/query key over the route
-// parameter, so CommentController/ContactController/HowToController/LinkController/
+// parameter, so CommentController/HowToController/LinkController/
 // PostController/RequestController were all resolving their target record via a spoofable magic
 // property instead of $request->route(...). One representative test per controller, using an
 // admin actor wherever the target action has an isAdmin() bypass, and an owner actor otherwise.
@@ -45,23 +43,6 @@ test('CommentController::deleteComment applies to the URL\'s comment, not a spoo
     $response->assertOk();
     expect(Comment::find($ownedComment->id))->toBeNull();
     expect(Comment::find($unrelatedComment->id))->not->toBeNull();
-});
-
-test('ContactController::deleteContact applies to the URL\'s contact, not a spoofed contactId in the body', function () {
-    $owner = User::factory()->adult()->create();
-
-    Contact::unguard();
-    $ownedContact = Contact::create(['content' => 'Owned', 'type' => ContactTypeEnum::general->value, 'addedby_type' => User::class, 'addedby_id' => $owner->id]);
-    $unrelatedContact = Contact::create(['content' => 'Untouched', 'type' => ContactTypeEnum::general->value, 'addedby_type' => User::class, 'addedby_id' => User::factory()->adult()->create()->id]);
-    Contact::reguard();
-
-    $response = $this
-        ->actingAs($owner)
-        ->deleteJson("/api/contacts/{$ownedContact->id}", ['contactId' => $unrelatedContact->id]);
-
-    $response->assertOk();
-    expect(Contact::find($ownedContact->id))->toBeNull();
-    expect(Contact::find($unrelatedContact->id))->not->toBeNull();
 });
 
 test('HowToController::deleteHowTo applies to the URL\'s how-to, not a spoofed howToId in the body', function () {
