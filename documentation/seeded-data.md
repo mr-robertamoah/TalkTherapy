@@ -3,6 +3,10 @@
 > **Only on local and testing (SCRUM-429):** every seeder refuses to run when `APP_ENV` is anything else (these accounts
 > have known passwords and published two-factor keys), unless `ALLOW_DEMO_SEED=true` is given as a one-off on the
 > command line. The Docker entrypoint never seeds production either.
+>
+> **On a server (the test server and production, SCRUM-572)** nothing here exists: the only setup is
+> `php artisan talktherapy:bootstrap`, which creates the first super administrator (credentials chosen by whoever runs
+> it) and the reference data below. See "Setting up a new server" in `documentation/operations/production-checklist.md`.
 
 Reference for what's in the local database after seeding, so you can log in and exercise features
 through the UI without creating accounts by hand. Regenerate at any time with:
@@ -26,10 +30,17 @@ field and a username field — either works with the same password for every see
 |---|---|
 | Username | `mr_robertamoah` |
 | Email | `mr_robertamoah@yahoo.com` |
-| Password | value of `SUPER_PASSWORD` in `.env.docker` (currently `itisme2025`) |
+| Password | value of `SUPER_PASSWORD` in your `.env.docker` |
 
 Has an `Administrator` record with `type = super` — use this account for `/administrator` and
 anything admin-gated.
+
+## Reference data
+
+Languages (10), religions (8), therapy cases (12), professions (10) and licensing authorities (5), recorded as added by
+the super admin. The lists live in `database/seeders/ReferenceDataSeeder.php` (SCRUM-572), the one source shared by the
+local seed and the server bootstrap (`php artisan talktherapy:bootstrap`). Some demo seeders add a few more rows of
+their own (e.g. a licensing authority for "Your Data").
 
 ## Demo users
 

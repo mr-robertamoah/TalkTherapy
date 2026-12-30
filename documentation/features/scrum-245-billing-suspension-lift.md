@@ -26,8 +26,7 @@ manual workflow.
 
 ## How to try it out
 
-1. Log in as the super admin: `mr_robertamoah` / the value of `SUPER_PASSWORD` in `.env.docker`
-   (`itisme2025` in this dev environment).
+1. Log in as the super admin: `mr_robertamoah` / the value of `SUPER_PASSWORD` in your `.env.docker`.
 2. Visit `/administrator/organization-billing`, or from `/administrator` click "organization
    billing" in the nav.
 3. The seeded "Suspended Demo Collective" org appears with a failed invoice and a payment

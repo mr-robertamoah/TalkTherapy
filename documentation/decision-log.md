@@ -20377,3 +20377,65 @@ The last milestone: `SimulatedPaymentsDemoSeeder` (simpay_demo_* accounts), the 
 - **Browser QA fix (2026-12-30).** The seeded organisation counsellor's fixed terms showed "GHS 5000". Compensation
   amounts are whole currency units, not pesewas (the terms form takes whole numbers and the page shows the raw value),
   so the seeder now stores `50`.
+
+## SCRUM-572 -- production-safe admin bootstrap and reference data (2026-12-30)
+
+- **What it is.** `php artisan talktherapy:bootstrap` creates the first platform super administrator and the reference
+  data (languages, religions, therapy cases, professions, licensing authorities). It is the only setup a server gets --
+  the February test server and production alike -- following the user's 2026-12-30 decision: no demo seeding on any
+  server. It runs from the production image (no factories, no Faker; checked against a `composer install --no-dev`
+  vendor on `APP_ENV=production`) and on any `APP_ENV`.
+- **The password never comes from env (deviation from the ticket text).** The ticket said "credentials from env". The
+  agreed design takes the identity from options (`--username`, `--email`, `--first-name`, `--last-name`) and the password
+  only from a hidden prompt asked twice, or the first line of standard input with `--password-stdin` (for a scripted
+  `printf '%s\n' "$PW" | docker run -i ...`). An env value stays in the server's env file and the container's environment after the
+  setup, readable by every process; a piped value is never stored. No default, ever (the local seed's
+  `SUPER_PASSWORD` fallback stays local-only).
+- **Password rule.** The app's `Password::defaults()` policy (letters, numbers, `PASSWORD_MIN_LENGTH`, the breached-list
+  check when on) plus, for this account only, at least 12 characters, mixed case and a symbol, and not containing the
+  username or email (`PasswordDoesNotContainIdentity`). The breached-list check is the app's own: on a server without
+  network access to Have I Been Pwned it times out after `PASSWORD_BREACH_CHECK_TIMEOUT` seconds and allows the
+  password, as sign-up does, logging only that the check was unavailable.
+- **`--password-stdin` is refused at a terminal** (the typed password would show), and the prompt is refused without
+  one (`docker run` without `-t`, or `--no-interaction`), with a message naming the other way.
+- **Idempotent, and "active" super administrator.** Once any super administrator whose account isn't closed or
+  suspended exists, it creates no account, changes none, reads no password and ignores the options; it only adds
+  missing reference data. Closed or suspended ones don't count, because neither can act as one. It never promotes an
+  existing account: a taken username or email is refused.
+- **Reference data: one source, add-only.** `Database\Seeders\ReferenceDataSeeder` holds the five lists the local
+  `DatabaseSeeder` had (same names, fields and order -- other seeders take "the first profession" by id). It matches by
+  name and only inserts what's missing; an existing row is never changed or deleted, so an administrator's later edits
+  survive a rerun. `DatabaseSeeder` now calls it; its local super admin `mr_robertamoah` is unchanged. Each licensing
+  authority now sets `type` = `GOVERMENTAL` explicitly: the old seeder left the NOT NULL enum out and MySQL silently
+  stored its first value, which SQLite (the tests) refuses. The rows are the same as before (verified: a full
+  `migrate` + `db:seed` on a throwaway MySQL 8 gives the same reference rows as the dev database, apart from rows edited
+  there by hand during QA). Run on its own (`db:seed --class=ReferenceDataSeeder`), it records the rows against the first
+  super administrator, or refuses when there is none.
+- **The first sign-in works.** Email marked verified, a verified `SUPER` administrator record, `password_checked_at`
+  set when the breached-list check is on (as sign-up). No date of birth needed (administrators are exempt from the
+  guardian rules). Where `TWO_FACTOR_ADMINS_REQUIRED_FROM` has passed, the first sign-in goes to the profile to set up
+  two-factor sign-in (`RequireTwoFactorForAdmins` leaves the profile and setup open) -- tested, and the command says so.
+- **Everything in one transaction.**
+- **Review follow-ups (reviewer and security APPROVE; devops asked for these).**
+  - **Password rule** is now `Password::defaults()` (the app's `PasswordRules::basics()` plus the breached-list check
+    when on, so neither is rebuilt here) with `->mixedCase()->symbols()`, a `min:` of 12 (or `PASSWORD_MIN_LENGTH`, if
+    higher) on top, and at most **72 bytes** (bcrypt reads no further; a longer password would silently count only its
+    start), with its own message. The rule and the constants are private.
+  - **A lock for the whole run**, not a re-check: MySQL `GET_LOCK('talktherapy:bootstrap', 10)`, released in `finally`.
+    It lives in the database every run shares, whatever the cache store (a `--rm` container's file cache is its own).
+    A second run waits 10 seconds, then refuses with exit 1 (checked on MySQL 8). Off MySQL (SQLite: tests, local), a
+    cache lock. The earlier in-transaction re-check, which didn't close the race, is gone.
+  - **`--recover`.** With no active super administrator but closed or suspended ones, it refuses and names each (id,
+    username, closed or suspended); with `--recover` it creates a new one and logs a **warning** with their ids. Asked
+    for by name, so a recovery is never a side effect of a rerun. A truly empty platform needs no flag.
+  - **Two-factor warning** after creating the admin when two-factor sign-in isn't yet required for administrators
+    (switched off, no date, or a future date): sign in now and set it up, and set `TWO_FACTOR_ENABLED` /
+    `TWO_FACTOR_ADMINS_REQUIRED_FROM`. The success line echoes the email, so a typo shows at once.
+  - **`ReferenceDataSeeder` run on its own** skips suspended super administrators too, as the command does.
+  - **Docs:** the server steps now cover `log_bin_trust_function_creators` before migrate (a provider setting on managed
+    MySQL, `my.cnf` on our own box), working mail first (forgot-password is the only way back into an existing admin),
+    two-factor for administrators switched on before the first sign-in, the `-it` hidden prompt as the preferred route
+    and a file-less scripted one (`read -rs`; a file only in `/dev/shm`, `install -m 600`; `shred` means nothing on
+    journaling or SSD storage), the same `--network` as `migrate`, recording the date and the admin id (the log goes to
+    a `--rm` container's stderr), `--recover`, and undoing a mistaken bootstrap on a fresh server (drop and recreate the
+    database, migrate, bootstrap again).

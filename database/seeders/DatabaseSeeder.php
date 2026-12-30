@@ -14,7 +14,6 @@ use App\Enums\CounsellorVerificationEventEnum;
 use App\Enums\DiscussionStatusEnum;
 use App\Enums\GenderEnum;
 use App\Enums\HelpRequestStatusEnum;
-use App\Enums\LicensingTypeEnum;
 use App\Enums\OrganizationAdminRoleEnum;
 use App\Enums\OrganizationCounsellorCompensationTypeEnum;
 use App\Enums\OrganizationCounsellorStatusEnum;
@@ -109,12 +108,8 @@ class DatabaseSeeder extends Seeder
             'type' => AdministratorTypeEnum::super->value,
         ]);
 
-        // Create basic reference data
-        $this->createLanguages($superAdmin);
-        $this->createReligions($superAdmin);
-        $this->createTherapyCases($superAdmin);
-        $this->createProfessions($superAdmin);
-        $this->createLicensingAuthorities($superAdmin);
+        // SCRUM-572: the reference data, from the one list the production bootstrap uses too.
+        $this->callWith(ReferenceDataSeeder::class, ['addedBy' => $superAdmin]);
 
         // Create demo users and counsellors
         $users = $this->createDemoUsers();
@@ -1423,81 +1418,6 @@ class DatabaseSeeder extends Seeder
             $user->delete();
             $user->forceFill(['deleted_at' => now()->subDays($daysAgo)])->saveQuietly();
         }
-    }
-
-    private function createLanguages($user)
-    {
-        $user->addedLanguages()->createMany([
-            ['name' => 'English'],
-            ['name' => 'French'],
-            ['name' => 'Twi'],
-            ['name' => 'Ewe'],
-            ['name' => 'Ga'],
-            ['name' => 'Spanish'],
-            ['name' => 'German'],
-            ['name' => 'Mandarin'],
-            ['name' => 'Arabic'],
-            ['name' => 'Portuguese'],
-        ]);
-    }
-
-    private function createReligions($user)
-    {
-        $user->addedReligions()->createMany([
-            ['name' => 'Christianity'],
-            ['name' => 'Islam'],
-            ['name' => 'Traditional'],
-            ['name' => 'Atheist'],
-            ['name' => 'Judaism'],
-            ['name' => 'Buddhism'],
-            ['name' => 'Hinduism'],
-            ['name' => 'Agnostic'],
-        ]);
-    }
-
-    private function createTherapyCases($user)
-    {
-        $user->addedTherapyCases()->createMany([
-            ['name' => 'Anxiety Disorders', 'description' => 'General anxiety, panic attacks, social anxiety'],
-            ['name' => 'Depression', 'description' => 'Major depressive disorder, seasonal depression'],
-            ['name' => 'Relationship Issues', 'description' => 'Couple therapy, family conflicts, communication problems'],
-            ['name' => 'Trauma and PTSD', 'description' => 'Post-traumatic stress, childhood trauma, abuse recovery'],
-            ['name' => 'Addiction Recovery', 'description' => 'Substance abuse, behavioral addictions'],
-            ['name' => 'Grief and Loss', 'description' => 'Bereavement, loss of loved ones, life transitions'],
-            ['name' => 'Stress Management', 'description' => 'Work stress, life pressures, burnout'],
-            ['name' => 'Self-Esteem Issues', 'description' => 'Low confidence, self-worth, body image'],
-            ['name' => 'Anger Management', 'description' => 'Anger control, emotional regulation'],
-            ['name' => 'Eating Disorders', 'description' => 'Anorexia, bulimia, binge eating'],
-            ['name' => 'Sleep Disorders', 'description' => 'Insomnia, sleep anxiety, sleep hygiene'],
-            ['name' => 'Academic/Career Counseling', 'description' => 'Study stress, career transitions, performance anxiety'],
-        ]);
-    }
-
-    private function createProfessions($user)
-    {
-        $user->addedProfessions()->createMany([
-            ['name' => 'Clinical Psychologist'],
-            ['name' => 'Licensed Clinical Social Worker'],
-            ['name' => 'Marriage and Family Therapist'],
-            ['name' => 'Licensed Professional Counselor'],
-            ['name' => 'Psychiatrist'],
-            ['name' => 'Addiction Counselor'],
-            ['name' => 'Trauma Specialist'],
-            ['name' => 'Child Psychologist'],
-            ['name' => 'Cognitive Behavioral Therapist'],
-            ['name' => 'Art Therapist'],
-        ]);
-    }
-
-    private function createLicensingAuthorities($user)
-    {
-        $user->addedLicensingAuthorities()->createMany([
-            ['name' => 'National Identification Authority', 'license_type' => LicensingTypeEnum::both->value],
-            ['name' => 'Ghana Psychology Council', 'license_type' => LicensingTypeEnum::file->value],
-            ['name' => 'American Psychological Association', 'license_type' => LicensingTypeEnum::file->value],
-            ['name' => 'British Psychological Society', 'license_type' => LicensingTypeEnum::file->value],
-            ['name' => 'National Association of Social Workers', 'license_type' => LicensingTypeEnum::file->value],
-        ]);
     }
 
     private function createDemoUsers()

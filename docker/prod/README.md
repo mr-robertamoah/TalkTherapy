@@ -67,6 +67,14 @@ The container's command picks the role. Every role reads the same env.
 ```bash
 ENV=--env-file=/path/to/production.env      # never baked in
 docker run --rm $ENV talktherapy:<sha> migrate
+# A new server only, after the first migrate: the first super administrator and the reference data (SCRUM-572). Never
+# a seeder. Before it: log_bin_trust_function_creators=1 on MySQL (the migrations' triggers), working mail, and
+# TWO_FACTOR_ENABLED=true with TWO_FACTOR_ADMINS_REQUIRED_FROM in the past. Same env file (and --network, if the
+# database is a container) as migrate. At a terminal it asks for the password, hidden; record the id it prints.
+# Full steps, the scripted variant (--password-stdin) and --recover: "Setting up a new server" in
+# documentation/operations/production-checklist.md.
+docker run --rm -it $ENV talktherapy:<sha> php artisan talktherapy:bootstrap --username=... --email=... \
+  --first-name=... --last-name=...
 docker run -d $ENV -v /mnt/storage/app:/var/www/html/storage/app -p 80:80 talktherapy:<sha> web
 docker run -d $ENV -v /mnt/storage/app:/var/www/html/storage/app --stop-timeout 75 talktherapy:<sha> worker
 docker run -d $ENV -v /mnt/storage/app:/var/www/html/storage/app talktherapy:<sha> scheduler   # exactly one
