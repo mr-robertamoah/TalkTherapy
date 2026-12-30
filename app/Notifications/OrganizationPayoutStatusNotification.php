@@ -6,6 +6,7 @@ use App\Contracts\ShownInNotificationCenter;
 use App\Enums\CounsellorPayoutStatusEnum;
 use App\Models\OrganizationPayout;
 use App\Support\NotificationEntry;
+use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -64,18 +65,24 @@ class OrganizationPayoutStatusNotification extends Notification implements Shoul
     {
         $entry = self::present($this->toArray($notifiable));
 
+        // SCRUM-569 (QA): a simulated payout's subject leaves "simulated" to the label's "[Simulated] " prefix, so it isn't
+        // said twice ("[Simulated] Organisation payout: not sent"); the notification centre keeps its own title.
+        $succeeded = $this->status === CounsellorPayoutStatusEnum::succeeded->value;
+        $subject = $this->simulated ? ($succeeded ? 'Organisation payout: not sent' : 'An organisation payout failed') : $entry->title;
+
         $mail = (new MailMessage)
-            ->subject($entry->title)
+            ->subject($subject)
             ->greeting("Hello {$notifiable->name}!");
 
-        if ($this->status !== CounsellorPayoutStatusEnum::succeeded->value) {
+        if (! $succeeded) {
             $mail->error();
         }
 
-        return $mail
+        // SCRUM-569 (SCRUM-561 M7): a simulated payout's email carries the shared label too.
+        return SimulatedPayments::labelMail($mail
             ->line($entry->message)
             ->action('Open the organisation dashboard', route('organizations.dashboard', ['organizationId' => $this->organizationId]))
-            ->line("Thank you for choosing to 'TalkTherapy'.");
+            ->line("Thank you for choosing to 'TalkTherapy'."), $this->simulated);
     }
 
     /**

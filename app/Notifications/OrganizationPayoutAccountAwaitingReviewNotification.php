@@ -8,6 +8,7 @@ use App\Models\Organization;
 use App\Models\OrganizationPayoutAccount;
 use App\Models\OrganizationPayoutAccountEvent;
 use App\Support\NotificationEntry;
+use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -29,6 +30,9 @@ class OrganizationPayoutAccountAwaitingReviewNotification extends Notification i
 
     private ?string $bankName;
 
+    // SCRUM-569 (SCRUM-561 M7): an account added while payments were simulated -- its email carries the shared label.
+    private bool $simulated = false;
+
     // SCRUM-553: $sentBackBecause -- an OrganizationPayoutAccountEvent action (IDENTITY_CHANGED, ROSTER_CHANGED) when it
     // went back to review without an owner changing it.
     public function __construct(Organization $organization, OrganizationPayoutAccount $account, private bool $changed, private ?string $sentBackBecause = null)
@@ -37,6 +41,7 @@ class OrganizationPayoutAccountAwaitingReviewNotification extends Notification i
         $this->organizationName = $organization->name;
         $this->maskedAccountNumber = $account->masked_account_number;
         $this->bankName = $account->bank_name;
+        $this->simulated = (bool) $account->is_simulated;
         $this->afterCommit();
     }
 
@@ -50,12 +55,12 @@ class OrganizationPayoutAccountAwaitingReviewNotification extends Notification i
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
+        return SimulatedPayments::labelMail((new MailMessage)
             ->subject('An organisation payout account needs review')
             ->greeting("Hello {$notifiable->name},")
             ->line(self::message($this->toArray($notifiable)))
             ->line("Check that the account name matches the organisation's legal name before approving it.")
-            ->action('Review payout accounts', route('administrator.payouts'));
+            ->action('Review payout accounts', route('administrator.payouts')), $this->simulated);
     }
 
     /**

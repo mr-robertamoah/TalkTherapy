@@ -86,7 +86,9 @@ function askToWithdraw() {
         message: t('counsellors.profile.payouts.confirm.message'),
         confirmLabel: t('counsellors.profile.payouts.confirm.confirm', { amount: amountLabel.value }),
         variant: 'primary',
-    }, () => inertiaAsPromise(payoutForm, route('payout.trigger'), {
+    // SCRUM-569: the kind of balance shown -- the server refuses the payout if payments were switched since.
+    }, () => inertiaAsPromise(payoutForm.transform(() => ({ simulated: !!props.payoutOverview?.simulated })), route('payout.trigger'), {
+        staleKeys: ['simulated'],
         preserveScroll: true,
         onSuccess: () => emit('alert', { type: 'success', message: t('counsellors.profile.payouts.requested') }),
     }));

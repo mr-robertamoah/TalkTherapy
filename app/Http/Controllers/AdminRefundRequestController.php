@@ -3,13 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Enums\RefundStatusEnum;
+use App\Enums\RequestTypeEnum;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Resources\AdminFailedRefundResource;
 use App\Http\Resources\RefundRequestResource;
 use App\Models\Refund;
+use App\Models\Request as RefundRequest;
+use App\Models\Transaction;
 use App\Services\RequestService;
 use App\Support\AdminListFilters;
 use App\Support\AdminSearch;
+use App\Support\SimulatedPayments;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
@@ -26,6 +30,10 @@ use Inertia\Inertia;
 // (no prefix: page, from, to -- the day it was asked) and the failed refunds (failed_page, failed_from, failed_to -- the
 // day it failed). The page's search (`search`, the payer's names or a reference) applies to both, as before, and is
 // their name filter too. Each list is a closure, so a partial reload of one computes only that one.
+//
+// SCRUM-569 (SCRUM-561 M7): both lists are about real payments only. Refunds of simulated payments have their own
+// "Simulated" section with the same two lists (sim_*, sim_failed_*: requests waiting, failed refunds), shown while
+// payments are simulated or once there is any (the two simulated props are null otherwise); a real server never shows it.
 class AdminRefundRequestController extends Controller
 {
     public function index(Request $request)
@@ -38,6 +46,16 @@ class AdminRefundRequestController extends Controller
         $search = AdminSearch::term($request);
         $pendingList = AdminListFilters::fromRequest($request);
         $failedList = AdminListFilters::fromRequest($request, 'failed');
+        $simulatedPendingList = AdminListFilters::fromRequest($request, 'sim');
+        $simulatedFailedList = AdminListFilters::fromRequest($request, 'sim_failed');
+        // Worked out once, and only when a prop needs it; the simulated lists are null when the section isn't shown.
+        $shown = null;
+        $showSimulated = function () use (&$shown): bool {
+            return $shown ??= SimulatedPayments::adminSectionShown(
+                Refund::query()->whereSimulated(),
+                RefundRequest::query()->whereType(RequestTypeEnum::refund->value)->whereHasMorph('for', [Transaction::class], fn ($query) => $query->whereSimulated()),
+            );
+        };
 
         return Inertia::render('Admin/RefundRequests', [
             'refundRequests' => fn () => $pendingList->toProp(RefundRequestResource::collection(
@@ -46,6 +64,12 @@ class AdminRefundRequestController extends Controller
             'failedRefunds' => fn () => $failedList->toProp(AdminFailedRefundResource::collection(
                 $failedList->paginate($this->failedRefunds($search, $failedList))
             )),
+            'simulatedRefundRequests' => fn () => $showSimulated() ? $simulatedPendingList->toProp(RefundRequestResource::collection(
+                RequestService::new()->getPendingRefundRequestsForAdmin($user, $search, $simulatedPendingList, simulated: true)
+            )) : null,
+            'simulatedFailedRefunds' => fn () => $showSimulated() ? $simulatedFailedList->toProp(AdminFailedRefundResource::collection(
+                $simulatedFailedList->paginate($this->failedRefunds($search, $simulatedFailedList, simulated: true))
+            )) : null,
             'search' => $search ?? '',
         ]);
     }
@@ -53,12 +77,13 @@ class AdminRefundRequestController extends Controller
     // SCRUM-387 (review): the failed refunds too -- the admin overview counts them and links here. Nothing retries one,
     // so they are listed only, newest first. SCRUM-390: searched by the payer's names and username, or a reference --
     // the refund's own (the one its row shows) or the payment's.
-    private function failedRefunds(?string $search, AdminListFilters $list): Builder
+    // SCRUM-569: real refunds, or ($simulated) simulated ones.
+    private function failedRefunds(?string $search, AdminListFilters $list, bool $simulated = false): Builder
     {
         $failed = RefundStatusEnum::failed->value;
         $failures = fn ($query) => $query->where('status', $failed);
 
-        return Refund::query()->where('status', $failed)
+        return Refund::query()->whereSimulation($simulated)->where('status', $failed)
             ->when($search, fn ($query, $term) => $query->where(fn ($query) => $query
                 ->whereHas('requestedBy', fn ($query) => AdminSearch::person($query, $term))
                 ->orWhere(fn ($query) => $query->whereContains('refunds.reference', $term))

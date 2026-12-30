@@ -217,7 +217,7 @@ test('while simulated, an owner withdraws: M3\'s transfer step ends it "Simulate
     $simulated = sorShare($organization, 3000, simulated: true);
     $real = sorShare($organization, 2000, simulated: false);
 
-    $this->actingAs($owner)->post(route('organizations.payouts.store', ['organizationId' => $organization->id]))->assertSessionHasNoErrors();
+    $this->actingAs($owner)->post(route('organizations.payouts.store', ['organizationId' => $organization->id]), ['simulated' => SimulatedPayments::isOn()])->assertSessionHasNoErrors();
 
     Http::assertNothingSent();
     $payout = OrganizationPayout::query()->sole();
@@ -248,7 +248,7 @@ test('a failed simulated organisation payout tells the organisation, labelled, a
     [$organization, $owner, , $account] = sorOrganization(simulatedAccount: true);
     $share = sorShare($organization, 3000, simulated: true);
 
-    $this->actingAs($owner)->post(route('organizations.payouts.store', ['organizationId' => $organization->id]))->assertSessionHasNoErrors();
+    $this->actingAs($owner)->post(route('organizations.payouts.store', ['organizationId' => $organization->id]), ['simulated' => SimulatedPayments::isOn()])->assertSessionHasNoErrors();
     $payout = OrganizationPayout::query()->sole();
     // The account is set up again as real while the payout waits: the job refuses to send it.
     $account->forceFill(['is_simulated' => false, 'recipient_code' => 'RCP_sor_real'])->save();
@@ -269,7 +269,7 @@ test('a failed real organisation payout still emails the administrators', functi
     [$organization, $owner, , $account] = sorOrganization(simulatedAccount: false);
     sorShare($organization, 3000, simulated: false);
 
-    $this->actingAs($owner)->post(route('organizations.payouts.store', ['organizationId' => $organization->id]))->assertSessionHasNoErrors();
+    $this->actingAs($owner)->post(route('organizations.payouts.store', ['organizationId' => $organization->id]), ['simulated' => SimulatedPayments::isOn()])->assertSessionHasNoErrors();
     $payout = OrganizationPayout::query()->sole();
     $account->forceFill(['revision' => 2])->save();
 
@@ -288,7 +288,7 @@ test('a real organisation payout that fails while payments are simulated still e
     [$organization, $owner] = sorOrganization(simulatedAccount: false);
     sorShare($organization, 3000, simulated: false);
 
-    $this->actingAs($owner)->post(route('organizations.payouts.store', ['organizationId' => $organization->id]))->assertSessionHasNoErrors();
+    $this->actingAs($owner)->post(route('organizations.payouts.store', ['organizationId' => $organization->id]), ['simulated' => SimulatedPayments::isOn()])->assertSessionHasNoErrors();
     $payout = OrganizationPayout::query()->sole();
     expect($payout->is_simulated)->toBeFalse();
 

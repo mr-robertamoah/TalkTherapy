@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\Refund;
+use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -49,9 +50,10 @@ class RefundExecutionFailedNotification extends Notification implements ShouldQu
             $message->line('Reason: '.$this->reason);
         }
 
-        return $message
+        // SCRUM-569 (M7): never sent for a simulated refund today (SCRUM-568); labelled if it ever is.
+        return SimulatedPayments::labelMail($message
             ->line('No automatic retry will happen -- please investigate and decide next steps manually.')
-            ->line('Thank you for choosing to "TalkTherapy".');
+            ->line('Thank you for choosing to "TalkTherapy".'), (bool) $this->refund->is_simulated);
     }
 
     public function toArray(object $notifiable): array

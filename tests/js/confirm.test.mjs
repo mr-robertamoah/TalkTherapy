@@ -123,6 +123,15 @@ describe('visitAsPromise', () => {
         assert.equal(await visitAsPromise((cb) => { cb.onError({ other: 'x' }) }, { generic: GENERIC }), GENERIC)
     })
 
+    // SCRUM-569: an error on a field the page sends itself means the page is out of date -- "please reload".
+    it('resolves with the stale line for an error on a stale key, unless an error key has a message', async () => {
+        const options = { generic: GENERIC, staleKeys: ['simulated'], stale: 'Reload.', errorKeys: ['alert'] }
+
+        assert.equal(await visitAsPromise((cb) => { cb.onError({ simulated: 'Required.' }) }, options), 'Reload.')
+        assert.equal(await visitAsPromise((cb) => { cb.onError({ simulated: 'Required.', alert: 'Refused.' }) }, options), 'Refused.')
+        assert.equal(await visitAsPromise((cb) => { cb.onError({ other: 'x' }) }, options), GENERIC)
+    })
+
     it('always settles: a visit that only finishes (cancelled, interrupted) resolves with the generic line', async () => {
         assert.equal(await visitAsPromise((cb) => cb.onFinish({ cancelled: true }), { generic: GENERIC }), GENERIC)
     })

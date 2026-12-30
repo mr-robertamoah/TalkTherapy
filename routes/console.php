@@ -283,21 +283,30 @@ Artisan::command('demo:refresh-chat', function () {
 // pre-SCRUM-140 bug, with their owners, so someone can ask them to set the price again. Changes
 // nothing. Exits 1 when it finds any. Run it by hand or as a report -- never as a deploy gate: only
 // the owners can fix the data, and deploy.sh stays in maintenance mode on a failing step.
+//
+// SCRUM-569 (SCRUM-561 M7): therapies started while payments were simulated (free for good) are not counted -- they never
+// set the exit code. When there are any, they are listed after the real ones under their own "Simulated" heading.
 Artisan::command('payments:audit-paid-therapies', function () {
-    $rows = FindPaidTherapiesMissingPaymentDataAction::new()->execute();
+    [$simulated, $rows] = FindPaidTherapiesMissingPaymentDataAction::new()->execute()->partition(fn (array $row) => $row['simulated']);
+    $headers = ['Type', 'ID', 'Name', 'Owner', 'Missing'];
+    $toRows = fn ($rows) => $rows->map(fn (array $row) => [
+        $row['type'], $row['id'], $row['name'], $row['owner'], implode(', ', $row['missing']),
+    ])->values()->all();
 
     if ($rows->isEmpty()) {
         $this->info('No paid therapy or group therapy is missing its payment settings.');
-
-        return 0;
+    } else {
+        $this->table($headers, $toRows($rows));
+        $this->warn("{$rows->count()} record(s) need their owner to set the payment settings again.");
     }
 
-    $this->table(['Type', 'ID', 'Name', 'Owner', 'Missing'], $rows->map(fn (array $row) => [
-        $row['type'], $row['id'], $row['name'], $row['owner'], implode(', ', $row['missing']),
-    ])->all());
-    $this->warn("{$rows->count()} record(s) need their owner to set the payment settings again.");
+    if ($simulated->isNotEmpty()) {
+        $this->newLine();
+        $this->line("Simulated: {$simulated->count()} started while payments were simulated (free for good, not counted above).");
+        $this->table($headers, $toRows($simulated));
+    }
 
-    return 1;
+    return $rows->isEmpty() ? 0 : 1;
 })->purpose('List paid therapies and group therapies with missing payment settings (amount, currency, per)');
 
 // SCRUM-288 (Q7): who is paused for a missing guardian right now -- minors (and accounts with no

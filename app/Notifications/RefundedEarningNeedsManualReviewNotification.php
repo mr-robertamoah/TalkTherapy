@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Enums\CounsellorEarningStatusEnum;
 use App\Enums\OrganizationEarningStatusEnum;
 use App\Models\Transaction;
+use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -101,9 +102,10 @@ class RefundedEarningNeedsManualReviewNotification extends Notification implemen
             $mail->line('If an organisation payout in progress fails or has not been sent yet, its refunded share is reversed automatically.');
         }
 
-        return $mail
+        // SCRUM-569 (M7): never sent for a simulated payment today (SCRUM-568); labelled if it ever is.
+        return SimulatedPayments::labelMail($mail
             ->line('Please decide how to recover any amount that has already been paid out.')
-            ->line('Thank you for choosing to "TalkTherapy".');
+            ->line('Thank you for choosing to "TalkTherapy".'), (bool) $this->transaction->is_simulated);
     }
 
     public function toArray(object $notifiable): array

@@ -5,6 +5,10 @@ import AdminTable from '@/Components/Admin/AdminTable.vue'
 import AdminRow from '@/Components/Admin/AdminRow.vue'
 import AdminCell from '@/Components/Admin/AdminCell.vue'
 import AdminStatusPill from '@/Components/Admin/AdminStatusPill.vue'
+import AdminSimulatedSection from '@/Components/Admin/AdminSimulatedSection.vue'
+import CounsellorPayoutHistoryList from '@/Components/Admin/Payouts/CounsellorPayoutHistoryList.vue'
+import OrganizationPayoutHistoryList from '@/Components/Admin/Payouts/OrganizationPayoutHistoryList.vue'
+import PayableOrganizationsList from '@/Components/Admin/Payouts/PayableOrganizationsList.vue'
 import Alert from '@/Components/Alert.vue';
 import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
@@ -21,8 +25,8 @@ import AdminLayout from '@/Layouts/AdminLayout.vue';
 import Card from '@/Components/Card.vue';
 import SimulatedBadge from '@/Components/SimulatedBadge.vue';
 import { Head, Link, router, useForm } from '@inertiajs/vue3';
+import { t } from '@/Support/i18n';
 import { formatUtc, waiverStatusPill } from '@/Support/commissionFree.js';
-import { hasListFilters } from '@/Support/adminListFilters.js';
 // SCRUM-525: the shared formatting (Support/format.js), English as before -- administration stays English.
 import { formatDate, formatMoneyOrDash as formatMoney } from '@/Support/format.js';
 import { computed, ref, watch } from 'vue';
@@ -58,6 +62,14 @@ const props = defineProps({
     // organisation revenue share is switched off (the section is hidden).
     payableOrganizations: { type: Object, default: null },
     organizationPayouts: { type: Object, default: null },
+    // SCRUM-569 (SCRUM-561 M7): the Simulated tab (shown only while payments are simulated or once there is a simulated
+    // record) -- simulated counsellor payouts, organisations with a simulated balance and simulated organisation payouts,
+    // apart from the real ones in the other tabs. `paymentsSimulatedNow`: Pay out pays the simulated balance (true) or
+    // the real one (false).
+    paymentsSimulatedNow: { type: Boolean, default: false },
+    simulatedPayoutHistory: { type: Object, default: null },
+    simulatedPayableOrganizations: { type: Object, default: null },
+    simulatedOrganizationPayouts: { type: Object, default: null },
 })
 
 // SCRUM-554: the tabs. A click shows the tab at once and asks the server for its lists only (and the tabs, for the
@@ -75,12 +87,11 @@ function selectTab(key) {
 
 // SCRUM-554: each list's pager -- only the link's page number is used, merged into the current URL, and only that list
 // reloads (its links may be older than the URL: the other lists reload on their own).
+// The payout lists (counsellor history, organisations to pay out, organisation history -- real and simulated) page
+// themselves (Components/Admin/Payouts/*).
 const pagers = Object.fromEntries([
     ['feeWaivers', 'waivers'],
     ['organizationPayoutAccounts', 'accounts'],
-    ['payableOrganizations', 'payable'],
-    ['organizationPayouts', 'org_payouts'],
-    ['payoutHistory', 'history'],
 ].map(([prop, prefix]) => [prop, useAdminListFilters(prefix, { only: [prop] })]))
 
 // SCRUM-527: the platform fee and the minimum payouts are on their own page now (Admin/PlatformSettings.vue).
@@ -243,57 +254,34 @@ function askReviewAccount(account, approve) {
 
 // A payout on an organisation's behalf: the same holds and minimum as an owner's withdrawal (no bypass); the server
 // checks it all again. Confirmed first, with the amount.
-const payableRows = computed(() => props.payableOrganizations?.data ?? [])
-const organizationPayoutRows = computed(() => props.organizationPayouts?.data ?? [])
 const startingOrganizationPayout = ref(null)
 
-function organizationPayoutBlockedReason(organization) {
-    if (organization.holdMessage) return organization.holdMessage
-    if (!(organization.available > 0)) return 'Nothing in the payout account\'s currency to pay out.'
-    if (organization.minimum != null && organization.available < organization.minimum) {
-        return `Below the minimum payout of ${formatMoney(organization.minimum, organization.currency)}.`
-    }
-
-    return null
-}
-
+// SCRUM-569 (SCRUM-561 M7): a row from the Simulated tab runs a simulated payout -- the dialog says nothing is sent. The
+// post names the list (`simulated`), so the server refuses it if the switch changed since the page loaded.
 function askStartOrganizationPayout(organization) {
     const amount = formatMoney(organization.available, organization.currency)
 
     ask({
-        title: `Pay out ${amount} to ${organization.name}?`,
-        message: "The organisation's whole available balance is sent to its approved payout account, on its behalf. Every owner and admin is told when it is sent, or if it fails.",
-        confirmLabel: `pay out ${amount}`,
+        title: organization.simulated ? `Run a simulated payout of ${amount} for ${organization.name}?` : `Pay out ${amount} to ${organization.name}?`,
+        message: organization.simulated
+            ? 'Payments are simulated on this server: the payout goes through its steps, but nothing is sent and no real money moves. Every owner and admin is told when it finishes.'
+            : "The organisation's whole available balance is sent to its approved payout account, on its behalf. Every owner and admin is told when it is sent, or if it fails.",
+        confirmLabel: organization.simulated ? `run simulated payout of ${amount}` : `pay out ${amount}`,
         variant: 'primary',
     }, () => {
         startingOrganizationPayout.value = organization.id
 
         return inertiaAsPromise(router, route('admin.organization_payouts.store', { organizationId: organization.id }), {
+            data: { simulated: !!organization.simulated },
             preserveScroll: true,
             errorKeys: ['alert'],
+            staleKeys: ['simulated'],
             onSuccess: () => setSuccessAlertData({ message: `Payout requested for ${organization.name}.` }),
             onFinish: () => { startingOrganizationPayout.value = null },
         })
     })
 }
 
-const payableOrganizationColumns = [
-    { label: 'Organisation' },
-    { label: 'Available' },
-    { label: 'Other currencies' },
-    { label: 'Minimum' },
-    { label: 'Actions' },
-]
-
-const organizationPayoutColumns = [
-    { label: 'Organisation' },
-    { label: 'Amount' },
-    { label: 'Status' },
-    { label: 'Initiated by' },
-    { label: 'Reference' },
-    { label: 'Failure reason' },
-    { label: 'Date' },
-]
 
 
 // ---- Trigger payout on a counsellor's behalf ----
@@ -384,14 +372,17 @@ const payoutForm = useForm({})
 function triggerPayoutForSelectedCounsellor() {
     triggeringPayout.value = true
 
-    payoutForm.transform((data) => ({ ...data, counsellorId: selectedCounsellor.value.id })).post(route('payout.trigger'), {
+    // SCRUM-569: `simulated` is the kind of balance shown (the overview's) -- refused if payments were switched since.
+    payoutForm.transform((data) => ({ ...data, counsellorId: selectedCounsellor.value.id, simulated: !!counsellorOverview.value?.simulated })).post(route('payout.trigger'), {
         onSuccess: () => {
             setSuccessAlertData({ message: `Payout requested for ${selectedCounsellor.value.name}.` })
             selectedCounsellor.value = null
             counsellorOverview.value = null
         },
         onError: (errors) => {
+            // SCRUM-569: an error on a field the page sends itself (`simulated`) means the page is out of date.
             if (errors.alert) setFailedAlertData({ message: errors.alert })
+            else if (Object.keys(errors ?? {}).length) setFailedAlertData({ message: t('common.errors.reload') })
         },
         onFinish: () => {
             triggeringPayout.value = false
@@ -405,23 +396,7 @@ function triggerPayoutForSelectedCounsellor() {
 // searched (SCRUM-390: the counsellor's name or username, or the payout's reference). A payout just triggered shows on
 // the page the server sends back.
 
-// SCRUM-430: the history as the shared admin table; a payout's status as a pill.
-const historyColumns = [
-    { label: 'Counsellor' },
-    { label: 'Amount' },
-    { label: 'Status' },
-    { label: 'Initiated by' },
-    { label: 'Reference' },
-    { label: 'Failure reason' },
-    { label: 'Date' },
-]
-
-function statusTone(status) {
-    if (status === 'SUCCEEDED') return 'green'
-    if (status === 'FAILED') return 'red'
-
-    return 'gray'
-}
+// SCRUM-430: the history as the shared admin table; a payout's status as a pill (CounsellorPayoutHistoryList).
 </script>
 
 <template>
@@ -510,34 +485,10 @@ function statusTone(status) {
                     <section v-if="payoutHistory" aria-labelledby="payout-history-heading" class="space-y-4">
                         <div>
                             <h2 id="payout-history-heading" class="text-lg font-medium text-gray-900">Payout history</h2>
-                            <div class="mt-1 text-sm text-gray-600">All payouts across every counsellor, newest first.</div>
+                            <div class="mt-1 text-sm text-gray-600">All real payouts across every counsellor, newest first.<template v-if="tabs.some((t) => t.key === 'simulated')"> Simulated payouts are on the Simulated tab.</template></div>
                         </div>
 
-                        <AdminFilterBar
-                            prefix="history"
-                            prop="payoutHistory"
-                            :list="payoutHistory"
-                            dates
-                            date-label="Made"
-                            search-label="Search by the counsellor's name or username, or the reference"
-                            label="Payout history filters"
-                        />
-
-                        <div class="space-y-4">
-                            <AdminTable :columns="historyColumns" caption="Payout history" :empty="!payoutHistory.data.length" :empty-text="hasListFilters(payoutHistory.filters) ? 'No payouts match these filters.' : 'No payouts yet.'">
-                                <AdminRow v-for="payout in payoutHistory.data" :key="payout.id">
-                                    <AdminCell label="Counsellor"><span class="font-medium text-gray-900">{{ payout.counsellorName }}</span></AdminCell>
-                                    <AdminCell label="Amount" half>{{ formatMoney(payout.amount, payout.currency) }}</AdminCell>
-                                    <AdminCell label="Status" half><AdminStatusPill :label="payout.status.toLowerCase()" :tone="statusTone(payout.status)" /></AdminCell>
-                                    <AdminCell label="Initiated by" half>{{ payout.initiatedBy }}</AdminCell>
-                                    <AdminCell label="Reference"><span class="break-all">{{ payout.reference }}</span></AdminCell>
-                                    <AdminCell :label="payout.failureMessage ? 'Failure reason' : ''"><span class="text-red-700">{{ payout.failureMessage }}</span></AdminCell>
-                                    <AdminCell label="Date" half><span class="whitespace-nowrap">{{ formatUtc(payout.createdAt) }}</span></AdminCell>
-                                </AdminRow>
-                            </AdminTable>
-
-                            <Pagination :meta="payoutHistory.meta" label="Payout history pages" @navigate="pagers.payoutHistory.goToPage" />
-                        </div>
+                        <CounsellorPayoutHistoryList prefix="history" prop="payoutHistory" :list="payoutHistory" />
                     </section>
                 </div>
 
@@ -546,62 +497,22 @@ function statusTone(status) {
                     <Card v-if="payableOrganizations && organizationPayouts" as="section" aria-labelledby="org-payouts-heading">
                         <h2 id="org-payouts-heading" class="text-lg font-medium text-gray-900">Organisation payouts</h2>
                         <div class="mt-1 text-sm text-gray-600">
-                            Provider organisations with revenue share waiting to be paid. You can pay one out on its behalf -- the same
+                            Provider organisations with real revenue share waiting to be paid. You can pay one out on its behalf -- the same
                             holds and minimum apply as when an owner withdraws. Only the balance in the payout account's currency can be paid.
+                            <template v-if="paymentsSimulatedNow"> Payments are simulated on this server, so these real balances are paid out once payments are real again; Pay out on the Simulated tab runs a simulated payout.</template>
                         </div>
-                        <AdminFilterBar class="mt-6" prefix="payable" prop="payableOrganizations" :list="payableOrganizations" name-label="Organisation name" label="Filters for organisations to pay out" />
-
-                        <div class="mt-4">
-                            <AdminTable :columns="payableOrganizationColumns" caption="Organisations with revenue share to pay out" :empty="!payableRows.length" :empty-text="payableOrganizations.filters.name ? 'No organisation with revenue share waiting matches this name.' : 'No organisation has revenue share waiting.'">
-                                <AdminRow v-for="organization in payableRows" :key="organization.id">
-                                    <AdminCell label="Organisation">
-                                        <span v-if="organization.isDeleted" class="font-medium text-gray-900">{{ organization.name }} <span class="text-xs font-normal text-red-700">(deleted)</span></span>
-                                        <Link v-else :href="route('administrator.organizations.show', { organization: organization.id })" class="font-medium text-blue-700 underline underline-offset-2 hover:text-blue-900">{{ organization.name }}</Link>
-                                    </AdminCell>
-                                    <AdminCell label="Available" half>{{ organization.currency ? formatMoney(organization.available, organization.currency) : 'no payout account' }}</AdminCell>
-                                    <AdminCell label="Other currencies" half>
-                                        <span v-if="!organization.otherBalances.length">--</span>
-                                        <div v-for="balance in organization.otherBalances" :key="balance.currency">{{ formatMoney(balance.amount, balance.currency) }}</div>
-                                    </AdminCell>
-                                    <AdminCell label="Minimum" half>{{ organization.minimum != null ? formatMoney(organization.minimum, organization.currency) : '--' }}</AdminCell>
-                                    <AdminCell actions>
-                                        <PrimaryButton :disabled="startingOrganizationPayout === organization.id || !organization.canStart" @click="askStartOrganizationPayout(organization)">pay out</PrimaryButton>
-                                        <p v-if="organizationPayoutBlockedReason(organization)" class="w-full text-xs text-gray-600 md:max-w-[14rem] md:ml-auto">{{ organizationPayoutBlockedReason(organization) }}</p>
-                                    </AdminCell>
-                                </AdminRow>
-                            </AdminTable>
-                            <Pagination :meta="payableOrganizations.meta" label="Organisations to pay out pages" @navigate="pagers.payableOrganizations.goToPage" />
-                        </div>
+                        <PayableOrganizationsList
+                            class="mt-6"
+                            prefix="payable"
+                            prop="payableOrganizations"
+                            :list="payableOrganizations"
+                            :starting="startingOrganizationPayout"
+                            @pay-out="askStartOrganizationPayout"
+                        />
 
                         <h3 class="mt-8 text-base font-medium text-gray-900">Organisation payout history</h3>
-                        <p class="mt-1 text-sm text-gray-600">Every organisation payout, newest first.</p>
-                        <AdminFilterBar
-                            class="mt-4"
-                            prefix="org_payouts"
-                            prop="organizationPayouts"
-                            :list="organizationPayouts"
-                            name-label="Organisation name"
-                            dates
-                            date-label="Made"
-                            label="Organisation payout filters"
-                        />
-                        <div class="mt-4">
-                            <AdminTable :columns="organizationPayoutColumns" caption="Organisation payout history" :empty="!organizationPayoutRows.length" :empty-text="hasListFilters(organizationPayouts.filters) ? 'No organisation payouts match these filters.' : 'No organisation payouts yet.'">
-                                <AdminRow v-for="payout in organizationPayoutRows" :key="payout.id">
-                                    <AdminCell label="Organisation">
-                                        <span class="font-medium text-gray-900">{{ payout.organization.name }}</span>
-                                        <span v-if="payout.organization.isDeleted" class="text-xs text-red-700"> (deleted)</span>
-                                    </AdminCell>
-                                    <AdminCell label="Amount" half>{{ formatMoney(payout.amount, payout.currency) }}</AdminCell>
-                                    <AdminCell label="Status" half><AdminStatusPill :label="payout.status.toLowerCase()" :tone="statusTone(payout.status)" /></AdminCell>
-                                    <AdminCell label="Initiated by" half>{{ payout.initiatedBy ?? '--' }}</AdminCell>
-                                    <AdminCell label="Reference"><span class="break-all">{{ payout.reference }}</span></AdminCell>
-                                    <AdminCell :label="payout.failureReason ? 'Failure reason' : ''"><span class="text-red-700">{{ payout.failureReason }}</span></AdminCell>
-                                    <AdminCell label="Date" half><span class="whitespace-nowrap">{{ formatUtc(payout.createdAt) }}</span></AdminCell>
-                                </AdminRow>
-                            </AdminTable>
-                            <Pagination :meta="organizationPayouts.meta" label="Organisation payout pages" @navigate="pagers.organizationPayouts.goToPage" />
-                        </div>
+                        <p class="mt-1 text-sm text-gray-600">Every real organisation payout, newest first.</p>
+                        <OrganizationPayoutHistoryList class="mt-4" prefix="org_payouts" prop="organizationPayouts" :list="organizationPayouts" />
                     </Card>
                 </div>
 
@@ -737,6 +648,40 @@ function statusTone(status) {
                             <Pagination :meta="feeWaivers.meta" label="Commission-free period pages" @navigate="pagers.feeWaivers.goToPage" />
                         </div>
                     </Card>
+                </div>
+
+                <div v-else-if="selectedTab === 'simulated'" class="space-y-8">
+                    <!-- SCRUM-569 (SCRUM-561 M7): simulated records, apart from the real ones in the other tabs. -->
+                    <AdminSimulatedSection
+                        id="simulated-payouts-heading"
+                        :intro="paymentsSimulatedNow
+                            ? 'Payouts and balances made while payments are simulated on this server. Nothing here was or will be sent, and none of it is in the real lists or figures. Pay out below runs a simulated payout: it goes through its steps, but nothing is sent.'
+                            : 'Payouts and balances made while payments were simulated on this server. Nothing here was sent, none of it is in the real lists or figures, and no payout takes a simulated balance now that payments are real.'"
+                    >
+                        <Card v-if="simulatedPayableOrganizations && simulatedOrganizationPayouts" as="section" aria-labelledby="sim-org-payouts-heading">
+                            <h3 id="sim-org-payouts-heading" class="text-lg font-medium text-gray-900">Organisations with a simulated balance</h3>
+                            <p class="mt-1 text-sm text-gray-600">What simulated payments would have given provider organisations as revenue share, waiting to be paid.</p>
+                            <PayableOrganizationsList
+                                class="mt-6"
+                                prefix="sim_payable"
+                                prop="simulatedPayableOrganizations"
+                                :list="simulatedPayableOrganizations"
+                                caption="Organisations with a simulated balance to pay out"
+                                simulated
+                                :starting="startingOrganizationPayout"
+                                @pay-out="askStartOrganizationPayout"
+                            />
+
+                            <h3 class="mt-8 text-base font-medium text-gray-900">Simulated organisation payouts</h3>
+                            <OrganizationPayoutHistoryList class="mt-4" prefix="sim_org_payouts" prop="simulatedOrganizationPayouts" :list="simulatedOrganizationPayouts" caption="Simulated organisation payout history" simulated />
+                        </Card>
+
+                        <Card v-if="simulatedPayoutHistory" as="section" aria-labelledby="sim-payout-history-heading">
+                            <h3 id="sim-payout-history-heading" class="text-lg font-medium text-gray-900">Simulated counsellor payouts</h3>
+                            <p class="mt-1 mb-4 text-sm text-gray-600">Every simulated counsellor payout, newest first. A counsellor's simulated balance is shown when you pick them under Trigger a payout.</p>
+                            <CounsellorPayoutHistoryList prefix="sim_history" prop="simulatedPayoutHistory" :list="simulatedPayoutHistory" caption="Simulated payout history" simulated />
+                        </Card>
+                    </AdminSimulatedSection>
                 </div>
             </AdminTabs>
         </div>

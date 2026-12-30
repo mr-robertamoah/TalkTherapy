@@ -176,18 +176,22 @@ class Organization extends Model
     {
         return $this->hasOne(OrganizationInvoice::class)
             ->ofMany(['created_at' => 'max'], function ($query) {
-                $query->where('status', OrganizationInvoiceStatusEnum::failed->value);
+                // SCRUM-569 (SCRUM-561 M7): a real invoice only -- a simulated one never suspends billing (SCRUM-566),
+                // and the admin billing page lists simulated invoices in their own section.
+                $query->where('status', OrganizationInvoiceStatusEnum::failed->value)->whereReal();
             });
     }
 
     // SCRUM-387 (review): an organisation an administrator needs to look at for billing --
     // billing-suspended, or with a failed invoice (one that can be retried without being suspended).
     // The organisation billing page lists these, and the admin overview counts them.
+    // SCRUM-569 (SCRUM-561 M7): a failed REAL invoice only -- a failed simulated one is shown in the billing page's
+    // Simulated section, and isn't counted on the to-do list.
     public function scopeNeedsBillingAttention($query)
     {
         return $query->where(fn ($query) => $query
             ->whereNotNull('billing_suspended_at')
-            ->orWhereHas('invoices', fn ($query) => $query->where('status', OrganizationInvoiceStatusEnum::failed->value)));
+            ->orWhereHas('invoices', fn ($query) => $query->where('status', OrganizationInvoiceStatusEnum::failed->value)->whereReal()));
     }
 
     // SCRUM-182/TT-10.4: tagged fileables pivot, same pattern as Counsellor::avatarFile()/

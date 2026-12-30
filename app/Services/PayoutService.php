@@ -39,11 +39,14 @@ class PayoutService extends Service
     // catch or alert on if the guard is ever weakened or moved after the query).
     // SCRUM-554: 20 a page on the payouts page itself (history_page), filtered by status and the day it was made
     // (AdminListFilters, `history` prefix), and searched as before -- the search is the counsellor-name filter too.
-    public function getPayoutsForAdmin(GetModelsForAdminDTO $dto, AdminListFilters $list)
+    // SCRUM-569 (SCRUM-561 M7): real payouts by default; $simulated true lists the simulated ones instead (the admin
+    // payouts page's Simulated tab), never the two together.
+    public function getPayoutsForAdmin(GetModelsForAdminDTO $dto, AdminListFilters $list, bool $simulated = false)
     {
         EnsureIsAdminAction::new()->execute($dto, 'You must be an administrator to view payout history.');
 
         $query = CounsellorPayout::query()
+            ->whereSimulation($simulated)
             // SCRUM-390: the counsellor's name or account, or the payout's reference.
             ->when($list->search, fn ($query, $term) => $query->where(fn ($query) => $query
                 ->whereContains('reference', $term)

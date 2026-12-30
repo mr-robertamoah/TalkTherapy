@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Contracts\ShownInNotificationCenter;
 use App\Enums\OrganizationEarningStatusEnum;
 use App\Support\NotificationEntry;
+use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -53,7 +54,7 @@ class OrganizationShareRefundedAfterPayoutNotification extends Notification impl
 
         $mail = (new MailMessage)
             ->error()
-            ->subject($this->simulated ? 'A Simulated Refund Affects Your Organisation\'s Share' : 'A Refunded Payment Affects Your Organisation\'s Share')
+            ->subject('A Refunded Payment Affects Your Organisation\'s Share')
             ->greeting("Hello {$notifiable->name}!")
             ->line(sprintf(
                 'A payment from a client of one of %s counsellors was refunded after %s revenue share of it had already been paid out, or was already in a payout in progress, so it could not be reversed automatically.',
@@ -71,14 +72,16 @@ class OrganizationShareRefundedAfterPayoutNotification extends Notification impl
         }
 
         if ($this->simulated) {
-            $mail->line('Payments are simulated on this server, so this payment and its refund were simulated: no real money was paid out or taken back, and nothing needs following up.');
+            // SCRUM-569: the shared label says no money moved; this says what that means here.
+            $mail->line('Nothing needs following up.');
         } else {
             $mail->line('This needs manual follow-up. The TalkTherapy team has been told.');
         }
 
-        return $mail
+        // SCRUM-569 (M7): the shared label (subject prefix, first line).
+        return SimulatedPayments::labelMail($mail
             ->action('Go to My Organisations', route('organizations.mine.dashboard'))
-            ->line("Thank you for choosing to 'TalkTherapy'.");
+            ->line("Thank you for choosing to 'TalkTherapy'."), $this->simulated);
     }
 
     /**

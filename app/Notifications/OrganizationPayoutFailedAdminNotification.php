@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\OrganizationPayout;
+use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -30,8 +31,13 @@ class OrganizationPayoutFailedAdminNotification extends Notification implements 
 
     private string $reversed;
 
+    // SCRUM-569 (M7): whether the payout was simulated. RecordOrganizationPayoutStatusAction tells no administrator of
+    // a failed simulated payout (SCRUM-567); if one is ever sent, it carries the shared label.
+    private bool $simulated = false;
+
     public function __construct(OrganizationPayout $payout, int $returnedAmount, int $reversedAmount, private bool $organizationTold)
     {
+        $this->simulated = (bool) $payout->is_simulated;
         $this->organizationName = $payout->organization?->name;
         $this->amount = self::money($payout->currency, (int) $payout->amount);
         $this->reference = $payout->reference;
@@ -76,14 +82,14 @@ class OrganizationPayoutFailedAdminNotification extends Notification implements 
             $mail->line("{$this->reversed} was reversed instead, because those payments had been refunded.");
         }
 
-        return $mail
+        return SimulatedPayments::labelMail($mail
             ->line($this->organizationTold
                 ? "The organisation's owners and admins have been told."
                 : 'The organisation has no owners or admins to tell, so nobody there knows yet.')
             ->line('What you can do:')
             ->line('- If the reason looks temporary (Paystack or balance trouble), start the payout again for the organisation from the Organisation payouts tab, or an owner can start it again from their dashboard.')
             ->line("- If the reason is the account itself (closed, invalid, or the name doesn't match), you can't change the organisation's bank details. Reject its payout account on the Payout accounts tab with a reason, so an owner adds a new one; then review and approve that.")
-            ->action('Open organisation payouts', route('administrator.payouts', ['tab' => 'organisations', 'org_payouts_status' => 'FAILED']));
+            ->action('Open organisation payouts', route('administrator.payouts', ['tab' => 'organisations', 'org_payouts_status' => 'FAILED'])), $this->simulated);
     }
 
     private static function money(string $currency, int $amount): string

@@ -24,6 +24,7 @@ use App\Enums\CounsellorPayoutStatusEnum;
 use App\Enums\OrganizationAdminRoleEnum;
 use App\Enums\OrganizationInvoiceStatusEnum;
 use App\Enums\RefundStatusEnum;
+use App\Enums\RequestTypeEnum;
 use App\Enums\TherapyPaymentTypeEnum;
 use App\Enums\TransactionStatusEnum;
 use App\Jobs\ProcessOrganizationInvoiceSettlementJob;
@@ -41,12 +42,14 @@ use App\Models\OrganizationPaymentInstrument;
 use App\Models\OrganizationPayout;
 use App\Models\OrganizationPayoutAccount;
 use App\Models\Refund;
+use App\Models\Request as RefundRequest;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\OrganizationPayoutService;
 use App\Support\SimulatedPayments;
 use App\Traits\Simulatable;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -71,6 +74,7 @@ use Illuminate\Support\Str;
 const SPAR_POISON = 99_999_999;
 
 beforeEach(function () {
+    $this->withoutVite();
     config(['payments.organization_revenue_share.enabled' => true, 'payments.organization_payout_account.usable_after_hours' => 72]);
     Bus::fake();
     Notification::fake();
@@ -203,6 +207,29 @@ function sparPoison(array $world): void
         'transaction_id' => sparPayment($therapy, $client, SPAR_POISON, true)->id, 'amount' => SPAR_POISON,
         'status' => RefundStatusEnum::failed->value, 'is_simulated' => true,
     ]);
+    // SCRUM-569 (M7): the rest of what the admin finance pages and the platform figures would count if it were real -- a
+    // completed simulated refund, a refund request about a simulated payment (a request reads its payment's flag), a
+    // succeeded simulated payout (another counsellor's: the world counsellor's own payout state stays as it was), a
+    // simulated earning with a fee taken and a fee waived, a failed simulated invoice (yet another period), and a paid
+    // therapy started while simulated whose payment settings were wiped (the paid-therapies audit).
+    Refund::factory()->create([
+        'transaction_id' => sparPayment($therapy, $client, SPAR_POISON, true)->id, 'amount' => SPAR_POISON,
+        'status' => RefundStatusEnum::success->value, 'is_simulated' => true,
+    ]);
+    $request = new RefundRequest(['type' => RequestTypeEnum::refund->value, 'status' => 'PENDING', 'data' => ['reason' => 'Spar.']]);
+    $request->from()->associate($client);
+    $request->for()->associate(sparPayment($therapy, $client, SPAR_POISON, true));
+    $request->save();
+    $otherCounsellor = Counsellor::factory()->create(['user_id' => sparUser()]);
+    CounsellorPayout::factory()->create([
+        'counsellor_id' => $otherCounsellor->id, 'amount' => SPAR_POISON, 'status' => CounsellorPayoutStatusEnum::succeeded->value, 'is_simulated' => true,
+    ]);
+    CounsellorEarning::factory()->create([
+        'transaction_id' => sparPayment($therapy, $client, SPAR_POISON, true)->id, 'counsellor_id' => $otherCounsellor->id,
+        'gross_amount' => SPAR_POISON, 'fee_amount' => SPAR_POISON, 'waived_fee_amount' => SPAR_POISON, 'net_amount' => 0, 'currency' => 'GHS', 'is_simulated' => true,
+    ]);
+    sparInvoice($organization, 5, SPAR_POISON, true)->update(['status' => OrganizationInvoiceStatusEnum::failed->value, 'amount' => SPAR_POISON]);
+    sparPaidTherapy($client, $otherCounsellor, ['payment_data' => ['per' => 'PER_THERAPY'], 'payments_simulated_at' => now()->subDay()]);
     // The "started while simulated" marker on both payables (the therapy above carries it too). No M1 aggregate reads
     // a group, but the next one that does is covered.
     GroupTherapy::factory()->create(['payments_simulated_at' => now()->subDay()]);
@@ -302,6 +329,12 @@ function sparAggregates(): array
                 User::factory()->adult()->has(Administrator::factory()->state(['type' => AdministratorTypeEnum::super->value]))->create(),
             ))->firstWhere('key', 'failedRefunds')['count'];
         },
+        // SCRUM-569 (M7): and the organisations with a billing problem.
+        'admin to-do organisation billing' => function () {
+            Cache::flush();
+
+            return collect(GetAdminToDoCountsAction::new()->execute(sparAdmin()))->firstWhere('key', 'organizationBilling')['count'];
+        },
         'stale organisation charges reconciled' => fn () => ReconcileStalePendingOrganizationChargesAction::new()->execute(),
         'stuck refunds checked' => fn () => AlertStuckRefundsAction::new()->execute(),
         // Tier 3 (SCRUM-566): the organisation's reconciliation -- its real totals and real lists.
@@ -321,7 +354,45 @@ function sparAggregates(): array
                 GetOrganizationRetainerInvoicesAction::new()->query($dto, $real)->pluck('organization_invoices.id')->sort()->values()->all(),
             ];
         },
+        // Tier 3 (SCRUM-569, M7): the admin finance pages' real figures and lists, as the pages send them, and the paid-
+        // therapies audit's exit code (what a report or a script acts on).
+        'admin overview platform money' => function () {
+            Cache::flush();
+            $all = sparPageProps(route('administrator'))['stats']['periods']['all']['current'];
+
+            return [$all['money'], $all['commissionWaived']];
+        },
+        'admin payouts page, real lists' => fn () => [
+            sparIds(sparPageProps(route('administrator.payouts'))['payoutHistory']['data']),
+            collect(sparPageProps(route('administrator.payouts', ['tab' => 'organisations']))['payableOrganizations']['data'])
+                ->map(fn (array $row) => [$row['id'], $row['available'], $row['otherBalances']])->all(),
+            sparIds(sparPageProps(route('administrator.payouts', ['tab' => 'organisations']))['organizationPayouts']['data']),
+        ],
+        'admin refund requests page, real lists' => function () {
+            $props = sparPageProps(route('administrator.refund_requests'));
+
+            return [sparIds($props['refundRequests']['data']), sparIds($props['failedRefunds']['data'])];
+        },
+        'admin organisation billing page, real list' => fn () => collect(sparPageProps(route('administrator.organization_billing'))['organizations']['data'])
+            ->map(fn (array $row) => [$row['id'], $row['latestFailedInvoice']['id'] ?? null])->all(),
+        'paid-therapies audit exit code' => fn () => Artisan::call('payments:audit-paid-therapies'),
     ];
+}
+
+function sparAdmin(): User
+{
+    return User::factory()->adult()->has(Administrator::factory()->state(['type' => AdministratorTypeEnum::super->value]))->create();
+}
+
+// An admin page's props, as a super administrator gets them.
+function sparPageProps(string $url): array
+{
+    return test()->actingAs(sparAdmin())->get($url)->assertOk()->viewData('page')['props'];
+}
+
+function sparIds(array $rows): array
+{
+    return collect($rows)->pluck('id')->sort()->values()->all();
 }
 
 /** @return array{0: OrganizationDTO, 1: PaymentHistoryDTO} the owner's view of the organisation, real rows only */

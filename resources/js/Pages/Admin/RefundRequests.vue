@@ -7,22 +7,18 @@ import { hasListFilters } from '@/Support/adminListFilters'
 import axios from 'axios'
 import Alert from '@/Components/Alert.vue'
 import Pagination from '@/Components/Pagination.vue'
-import AdminTable from '@/Components/Admin/AdminTable.vue'
-import AdminRow from '@/Components/Admin/AdminRow.vue'
-import AdminCell from '@/Components/Admin/AdminCell.vue'
-import AdminActionButton from '@/Components/Admin/AdminActionButton.vue'
+import AdminSimulatedSection from '@/Components/Admin/AdminSimulatedSection.vue'
+import RefundRequestsTable from '@/Components/Admin/Refunds/RefundRequestsTable.vue'
+import FailedRefundsTable from '@/Components/Admin/Refunds/FailedRefundsTable.vue'
 import ConfirmDialog from '@/Components/ConfirmDialog.vue'
 import useAlert from '@/Composables/useAlert'
 import useConfirm from '@/Composables/useConfirm'
 import { refreshAdminBadges } from '@/Composables/useAdminBadges'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
-import SimulatedBadge from '@/Components/SimulatedBadge.vue'
-import { Head, usePage } from '@inertiajs/vue3'
+import { Head } from '@inertiajs/vue3'
 import { t } from '@/Support/i18n'
 // SCRUM-525: the shared formatting (Support/format.js), English as before -- administration stays English.
 import { formatMoneyOrDash as formatMoney } from '@/Support/format.js'
-// SCRUM-554: dates in UTC, the days the date filters use (as commission-free periods are shown).
-import { formatUtc } from '@/Support/commissionFree.js'
 
 // SCRUM-387: the admin area's shell (sidebar inside AuthenticatedLayout), kept across admin pages.
 defineOptions({ layout: AdminLayout })
@@ -43,46 +39,33 @@ const props = defineProps({
     // SCRUM-387: refunds the provider failed (AdminFailedRefundResource), newest first. Nothing retries one, so they
     // are only listed.
     failedRefunds: { type: Object, required: true },
+    // SCRUM-569 (SCRUM-561 M7): the same two lists for refunds of simulated payments, in their own Simulated section
+    // (sim_*, sim_failed_*) -- both null when it isn't shown (payments are real here and there has never been one).
+    // The lists above are about real payments only.
+    simulatedRefundRequests: { type: Object, default: null },
+    simulatedFailedRefunds: { type: Object, default: null },
 })
 
 const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
 
-// SCRUM-568 (SCRUM-561 M6): while payments are simulated on this server (the shared prop), a REAL payment's refund
-// can't be approved (RespondToRefundRequestAction refuses it) -- its row says so up front.
-const page = usePage()
-const realOnHold = (request) => !!page.props.paymentsSimulated && request.transaction && !request.transaction.isSimulated
-
+// SCRUM-568 (SCRUM-561 M6): a real payment's request says up front when it can't be approved while payments are
+// simulated (RefundRequestsTable).
 const requests = ref([...props.refundRequests.data])
+const simulatedRequests = ref([...(props.simulatedRefundRequests?.data ?? [])])
 const respondingId = ref(null)
 // SCRUM-513: approving and rejecting are both confirmed, each with a required reason (kept on the request; a
 // rejection's reason is sent to the client).
 const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
-// SCRUM-430: the shared admin tables.
-const requestColumns = [
-    { label: 'Client' },
-    { label: 'Transaction' },
-    { label: 'Reason' },
-    { label: 'Requested' },
-    { label: 'Actions', srOnly: true },
-]
-const failedColumns = [
-    { label: 'Client' },
-    { label: 'Amount' },
-    { label: 'Why it failed' },
-    { label: 'Failed' },
-    { label: 'Reference' },
-]
-
+// SCRUM-430: the shared admin tables (Components/Admin/Refunds).
 function clientName(item) {
     return item.from?.fullName ?? item.from?.username ?? '--'
 }
 
-const formatDate = (value) => formatUtc(value) || '--'
-
-// Answered: off this list, and the sidebar's badge drops (the server cleared its cached counts).
+// Answered: off its list, and the sidebar's badge drops (the server cleared its cached counts).
 function removeFromQueue(requestId) {
     requests.value = requests.value.filter((r) => r.id !== requestId)
+    simulatedRequests.value = simulatedRequests.value.filter((r) => r.id !== requestId)
     refreshAdminBadges({ force: true })
 }
 
@@ -128,17 +111,20 @@ async function respond(request, response, reason, done) {
 
 // A new page, search or filter replaces this page's copy of the list.
 watch(() => props.refundRequests, (page) => { requests.value = [...page.data] })
+watch(() => props.simulatedRefundRequests, (page) => { simulatedRequests.value = [...(page?.data ?? [])] })
 
 // SCRUM-390: the page's search, kept in the URL with the lists' filters. SCRUM-554: it changes both lists, so both
 // reload and start again from their first page. `search` is page-wide: the unprefixed list takes no search of its own.
-const pageFilters = useAdminListFilters('', { only: ['refundRequests', 'failedRefunds', 'search'] })
+const pageFilters = useAdminListFilters('', { only: ['refundRequests', 'failedRefunds', 'simulatedRefundRequests', 'simulatedFailedRefunds', 'search'] })
 
 // Each list's pager: only the link's page number, merged into the current URL; only that list reloads.
 const pendingPager = useAdminListFilters('', { only: ['refundRequests'] })
 const failedPager = useAdminListFilters('failed', { only: ['failedRefunds'] })
+const simulatedPendingPager = useAdminListFilters('sim', { only: ['simulatedRefundRequests'] })
+const simulatedFailedPager = useAdminListFilters('sim_failed', { only: ['simulatedFailedRefunds'] })
 
 function searchFor(term) {
-    pageFilters.apply({ search: term }, { replace: true, resetPages: ['failed'] })
+    pageFilters.apply({ search: term }, { replace: true, resetPages: ['failed', 'sim', 'sim_failed'] })
 }
 </script>
 
@@ -152,7 +138,8 @@ function searchFor(term) {
                 <div class="w-16 h-1 bg-blue-600 mt-2"></div>
                 <div class="mt-2 text-sm text-gray-600">
                     Clients awaiting a decision on their refund request, and refunds that failed. Approving does not itself move any
-                    money -- that happens once the refund is actually processed.
+                    money -- that happens once the refund is actually processed. Real payments only; refunds of simulated payments
+                    are in their own Simulated section below, when there are any.
                 </div>
             </div>
             <AdminSearchBox :model-value="search" label="Search by the payer's name or username, or the payment reference" @search="searchFor" />
@@ -161,41 +148,14 @@ function searchFor(term) {
                 <h2 id="pending-refunds-heading" class="text-lg font-medium text-gray-900">Waiting for a decision</h2>
                 <AdminFilterBar prop="refundRequests" :list="refundRequests" dates date-label="Asked" label="Refund request filters" />
 
-                <AdminTable :columns="requestColumns" caption="Pending refund requests" :empty="requests.length === 0" :empty-text="hasListFilters(refundRequests.filters) ? 'No pending refund requests match these filters.' : 'No refund requests are currently pending.'">
-                    <AdminRow v-for="request in requests" :key="request.id">
-                        <AdminCell label="Client"><span class="font-medium text-gray-900">{{ clientName(request) }}</span></AdminCell>
-                        <AdminCell label="Transaction">
-                            <template v-if="request.transaction">
-                                {{ formatMoney(request.transaction.amount, request.transaction.currency) }}
-                                <span v-if="request.transaction.subjectName" class="text-gray-500">({{ request.transaction.subjectName }})</span>
-                                <div v-if="request.transaction.isSimulated" class="mt-1"><SimulatedBadge /></div>
-                                <p v-else-if="realOnHold(request)" class="mt-1 text-xs text-amber-800">
-                                    A real payment. Payments are simulated on this server, so approve this once real payments are back on.
-                                </p>
-                            </template>
-                            <span v-else class="text-gray-400">--</span>
-                        </AdminCell>
-                        <AdminCell label="Reason"><div class="md:max-w-[240px] text-gray-600">{{ request.reason ?? '--' }}</div></AdminCell>
-                        <AdminCell label="Requested" half>
-                            <span class="whitespace-nowrap">{{ formatDate(request.requestedAt) }}</span>
-                            <div class="text-xs text-gray-500">{{ request.createdAt }}</div>
-                        </AdminCell>
-                        <AdminCell actions>
-                            <AdminActionButton
-                                tone="primary"
-                                :disabled="respondingId === request.id"
-                                :aria-label="`Approve the refund for ${clientName(request)}`"
-                                @click="() => askApprove(request)"
-                            >Approve</AdminActionButton>
-                            <AdminActionButton
-                                tone="danger"
-                                :disabled="respondingId === request.id"
-                                :aria-label="`Reject the refund for ${clientName(request)}`"
-                                @click="() => askReject(request)"
-                            >Reject</AdminActionButton>
-                        </AdminCell>
-                    </AdminRow>
-                </AdminTable>
+                <RefundRequestsTable
+                    :rows="requests"
+                    caption="Pending refund requests"
+                    :empty-text="hasListFilters(refundRequests.filters) ? 'No pending refund requests match these filters.' : 'No refund requests are currently pending.'"
+                    :responding-id="respondingId"
+                    @approve="askApprove"
+                    @reject="askReject"
+                />
 
                 <Pagination :meta="refundRequests.meta" label="Refund request pages" @navigate="pendingPager.goToPage" />
             </section>
@@ -210,20 +170,46 @@ function searchFor(term) {
                 </div>
                 <AdminFilterBar prefix="failed" prop="failedRefunds" :list="failedRefunds" dates date-label="Failed" label="Failed refund filters" />
 
-                <AdminTable :columns="failedColumns" caption="Failed refunds" :empty="failedRefunds.data.length === 0" :empty-text="hasListFilters(failedRefunds.filters) ? 'No failed refunds match these filters.' : 'No refunds have failed.'">
-                    <AdminRow v-for="refund in failedRefunds.data" :key="refund.id">
-                        <AdminCell label="Client"><span class="font-medium text-gray-900">{{ clientName(refund) }}</span></AdminCell>
-                        <AdminCell label="Amount" half>
-                            {{ formatMoney(refund.amount, refund.currency) }}
-                            <div v-if="refund.isSimulated" class="mt-1"><SimulatedBadge /></div>
-                        </AdminCell>
-                        <AdminCell label="Why it failed"><div class="md:max-w-[280px] text-gray-600">{{ refund.failureReason ?? '--' }}</div></AdminCell>
-                        <AdminCell label="Failed" half>{{ formatDate(refund.failedAt) }}</AdminCell>
-                        <AdminCell label="Reference"><span class="text-gray-500 break-all">{{ refund.reference }}</span></AdminCell>
-                    </AdminRow>
-                </AdminTable>
+                <FailedRefundsTable
+                    :rows="failedRefunds.data"
+                    caption="Failed refunds"
+                    :empty-text="hasListFilters(failedRefunds.filters) ? 'No failed refunds match these filters.' : 'No refunds have failed.'"
+                />
                 <Pagination :meta="failedRefunds.meta" label="Failed refund pages" @navigate="failedPager.goToPage" />
             </section>
+
+            <!-- SCRUM-569 (SCRUM-561 M7): refunds of simulated payments, apart from the real ones above. -->
+            <AdminSimulatedSection
+                v-if="simulatedRefundRequests && simulatedFailedRefunds"
+                id="simulated-refunds-heading"
+                intro="Refund requests and refunds of payments made while payments were simulated on this server. Approving one runs every step of the refund, but no money moves and nothing is sent to Paystack. None of these are in the real lists above."
+            >
+                <section aria-labelledby="simulated-pending-refunds-heading" class="space-y-4">
+                    <h3 id="simulated-pending-refunds-heading" class="text-base font-medium text-gray-900">Simulated: waiting for a decision</h3>
+                    <AdminFilterBar prefix="sim" prop="simulatedRefundRequests" :list="simulatedRefundRequests" dates date-label="Asked" label="Simulated refund request filters" />
+                    <RefundRequestsTable
+                        :rows="simulatedRequests"
+                        caption="Pending simulated refund requests"
+                        :empty-text="hasListFilters(simulatedRefundRequests.filters) ? 'No pending simulated refund requests match these filters.' : 'No simulated refund requests are pending.'"
+                        :responding-id="respondingId"
+                        @approve="askApprove"
+                        @reject="askReject"
+                    />
+                    <Pagination :meta="simulatedRefundRequests.meta" label="Simulated refund request pages" @navigate="simulatedPendingPager.goToPage" />
+                </section>
+
+                <section aria-labelledby="simulated-failed-refunds-heading" class="space-y-4">
+                    <h3 id="simulated-failed-refunds-heading" class="text-base font-medium text-gray-900">Simulated: failed refunds</h3>
+                    <p class="text-sm text-gray-600">Simulated refunds that could not be completed. No money was involved, so there is nothing to follow up with the provider.</p>
+                    <AdminFilterBar prefix="sim_failed" prop="simulatedFailedRefunds" :list="simulatedFailedRefunds" dates date-label="Failed" label="Simulated failed refund filters" />
+                    <FailedRefundsTable
+                        :rows="simulatedFailedRefunds.data"
+                        caption="Failed simulated refunds"
+                        :empty-text="hasListFilters(simulatedFailedRefunds.filters) ? 'No failed simulated refunds match these filters.' : 'No simulated refunds have failed.'"
+                    />
+                    <Pagination :meta="simulatedFailedRefunds.meta" label="Simulated failed refund pages" @navigate="simulatedFailedPager.goToPage" />
+                </section>
+            </AdminSimulatedSection>
         </div>
     </div>
 

@@ -102,7 +102,7 @@ test('a counsellor can trigger their own payout via the real HTTP endpoint', fun
         'status' => CounsellorEarningStatusEnum::pending->value,
     ]);
 
-    $response = $this->actingAs($counsellorUser)->post(route('payout.trigger'));
+    $response = $this->actingAs($counsellorUser)->post(route('payout.trigger'), ['simulated' => false]);
 
     $response->assertSessionHasNoErrors();
     $this->assertDatabaseHas('counsellor_payouts', ['counsellor_id' => $counsellor->id, 'status' => CounsellorPayoutStatusEnum::pending->value]);
@@ -127,6 +127,7 @@ test('a non-admin cannot trigger a payout for another counsellor by supplying th
     // $counsellorUser has no payout destination/earnings of their own -- if counsellorId were
     // wrongly honored for a non-admin, this would succeed against $otherCounsellor's balance.
     $response = $this->actingAs($counsellorUser)->post(route('payout.trigger'), [
+        'simulated' => false,
         'counsellorId' => $otherCounsellor->id,
     ]);
 
@@ -151,6 +152,7 @@ test('an admin can trigger a payout on a counsellor\'s behalf via the real HTTP 
     ]);
 
     $response = $this->actingAs($admin)->post(route('payout.trigger'), [
+        'simulated' => false,
         'counsellorId' => $counsellor->id,
     ]);
 

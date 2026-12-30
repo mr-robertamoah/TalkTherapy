@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\CounsellorPayout;
+use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -47,14 +48,9 @@ class PayoutFailedNotification extends Notification implements ShouldQueue
         $simulated = (bool) $this->payout->is_simulated;
 
         $message = (new MailMessage)
-            ->subject($simulated ? 'A Simulated Counsellor Payout Failed' : 'A Counsellor Payout Failed')
+            ->subject('A Counsellor Payout Failed')
             ->greeting("Hello {$recipientName}!")
             ->line("A payout of {$amount} for {$this->payout->counsellor->getName()} could not be completed.");
-
-        // SCRUM-565 (SCRUM-561): a simulated payout was never going to send money -- said plainly.
-        if ($simulated) {
-            $message->line('Payments are simulated on this server, so this payout was simulated: no real money was involved, and none was ever going to be sent.');
-        }
 
         if ($this->reason) {
             $message->line("Reason: {$this->reason}");
@@ -71,7 +67,9 @@ class PayoutFailedNotification extends Notification implements ShouldQueue
                     : 'The rest has been restored to the balance -- a new payout can be requested for it.');
         }
 
-        return $message->line('Thank you for choosing to "TalkTherapy".');
+        // SCRUM-565 (SCRUM-561): a simulated payout was never going to send money -- said plainly, with the label every
+        // simulated email carries (SCRUM-569).
+        return SimulatedPayments::labelMail($message->line('Thank you for choosing to "TalkTherapy".'), $simulated);
     }
 
     public function toArray(object $notifiable): array

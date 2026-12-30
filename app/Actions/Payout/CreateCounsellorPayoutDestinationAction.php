@@ -56,7 +56,7 @@ class CreateCounsellorPayoutDestinationAction extends Action
         // Only on a genuine CHANGE, not first-time onboarding -- see the notification's own
         // comment for why (nothing suspicious about a first-time setup).
         if ($hadExistingDestination) {
-            $counsellor->notify(new PayoutDestinationChangedNotification);
+            $counsellor->notify(new PayoutDestinationChangedNotification((bool) $payoutAccount->is_simulated));
         }
 
         return $payoutAccount;

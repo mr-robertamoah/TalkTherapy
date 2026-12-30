@@ -130,9 +130,9 @@ class RequestService extends Service
     }
 
     // TT-7.7c/SCRUM-251
-    public function getPendingRefundRequestsForAdmin(?User $user, ?string $search, AdminListFilters $list)
+    public function getPendingRefundRequestsForAdmin(?User $user, ?string $search, AdminListFilters $list, bool $simulated = false)
     {
-        return GetPendingRefundRequestsForAdminAction::new()->execute($user, $search, $list);
+        return GetPendingRefundRequestsForAdminAction::new()->execute($user, $search, $list, $simulated);
     }
 
     public function respondToRequest(RequestResponseDTO $requestResponseDTO)

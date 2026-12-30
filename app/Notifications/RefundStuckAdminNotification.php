@@ -7,6 +7,7 @@ use App\Contracts\ShownInNotificationCenter;
 use App\Enums\RefundStatusEnum;
 use App\Models\Refund;
 use App\Support\NotificationEntry;
+use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -33,8 +34,13 @@ class RefundStuckAdminNotification extends Notification implements SentOnlyToAdm
 
     private bool $knownToPaystack;
 
+    // SCRUM-569 (M7): the stuck-refund sweep checks real refunds only (AlertStuckRefundsAction); labelled if a simulated
+    // one is ever sent.
+    private bool $simulated = false;
+
     public function __construct(Refund $refund)
     {
+        $this->simulated = (bool) $refund->is_simulated;
         $this->refundId = $refund->id;
         $this->amount = (int) $refund->amount;
         $this->currency = (string) $refund->currency;
@@ -56,7 +62,7 @@ class RefundStuckAdminNotification extends Notification implements SentOnlyToAdm
     {
         $data = $this->toArray($notifiable);
 
-        return (new MailMessage)
+        return SimulatedPayments::labelMail((new MailMessage)
             ->error()
             ->subject('A refund is stuck')
             ->greeting("Hello {$notifiable->name},")
@@ -66,7 +72,7 @@ class RefundStuckAdminNotification extends Notification implements SentOnlyToAdm
                 ? 'Paystack has a refund id for it, but did not report a final outcome when asked.'
                 : 'Paystack never returned a refund id for it, so its status could not be looked up automatically.')
             ->line('What you can do: check the refund in the Paystack dashboard and follow up by hand. The daily check keeps asking Paystack and records the outcome once it is final. You will not be told about this refund again.')
-            ->action('Open refunds', route('administrator.refund_requests'));
+            ->action('Open refunds', route('administrator.refund_requests')), $this->simulated);
     }
 
     /**
