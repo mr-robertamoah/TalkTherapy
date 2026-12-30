@@ -20637,3 +20637,54 @@ to set one's own password, adults only in "Create user"):
   untouched).
 - **Undoing a link is out of scope** (follow-up, the user's decision); the confirm step says so.
 - **Browser QA (390px, demo super admin):** Guardianships list (paging, search, "Made by"); Link guardian with an existing under-18 child and an existing adult → confirm step → link made, child's DOB saved as verified, `guardian_linked` log row with old/new DOB, both people notified, list shows "Administration". A repeat link is refused in the confirm step with "already a guardian of this child". Found and fixed: the verified-DOB tick blocked review even for an unchanged date.
+
+## 2026-12-30 — SCRUM-578 (SCRUM-573 M5): Account setup log, notices to the other super administrators
+
+- **The log page is for super administrators only.** It shows the reasons given about children and the date of birth
+  change of a guardian link, like the super-only Read log. Other administrators get a plain **403**
+  (`abort_unless(isSuperAdmin(), 403)`, as `AdminTwoFactorController` does), as the ticket asked. The Read log instead
+  redirects them home. Non-administrators are still sent home by the `admin` middleware, like on every admin page. The
+  route is `administrator.account_setup_log` (`/administrator/account-setup-log`), in the admin group, with
+  `throttle:60,1` like the other single-list pages. Its sidebar item, "Account setup log", is in People, for super
+  administrators only.
+- **The admin list standard** (`AdminListFilters`): 20 rows a page, numbered pages in the URL, a `Show` select for the
+  action (the enum's labels, with "All" as the default), a range of days, and one search. The search matches the
+  administrator's, the subject's or the related person's names or username, through `whereIn` against one
+  `AdminSearch::person` subquery on users, including closed accounts. The people are eager-loaded, and a test keeps
+  the query count the same for 1 and 6 rows. The page gets each person's name and username, the reason (the page
+  shortens it until "Show all"), and old → new date of birth only on `guardian_linked` rows. It never gets the IP,
+  user agent or any email address.
+- **The notice to the other super administrators** is `AccountSetupAdminNotification`: queued, after commit,
+  database, plus mail when the email is verified. It is marked `SentOnlyToSuperAdministrators` and is always sent (a
+  staff alert). It goes out for "Add counsellor" (one notice, `counsellor_created`, not a second one for its
+  `counsellor_verified` row), "Verify now" (`counsellor_verified` or `revocation_lifted`), and "Link guardian". It says
+  who did what to whom in the app, linking to the log searched for the person's username. It never includes a date of
+  birth, an email address or the reason. Creating a user and resending an invite tell no one, to keep the noise down.
+- **Guardian-link emails to super administrators name nobody** (review, safeguarding). The email says only "A super
+  administrator linked a guardian to a child's account." The child and guardian are named in the app only. No
+  notification email links to the log with `?search=`, so no username travels in a URL by email; the in-app link
+  keeps the search. The notification stores plain strings (names, the subject's username, the action), not accounts,
+  so the queued job never reloads an account per recipient or fails on a missing one. Loading the people after the
+  commit happens inside the best-effort step, so it can't turn a saved link into an error.
+- **Each action's pill colour comes from the server** (`AdminAccountSetupEventActionEnum::tone()`, sent with the label),
+  not from a map in the page. A closed (soft-deleted) account shows on the log as "a deleted account", with no
+  username, as on the Read log.
+- **No index on `related_user_id`.** The search's `orWhereIn` on it scans the table. This is an admin-only log that
+  grows by a handful of rows per setup action, so the cost is small. Revisit with an index if it grows large.
+- **Recipients come from `NotifyUninvolvedAdminsAction::recipients(..., superOnly: true)`**, sent through
+  `Notification::send` inside `BestEffort`, not `execute()`. `execute()` logs "nobody could be told" as **critical**
+  when everyone is involved. With a single super administrator, as on a freshly bootstrapped server (SCRUM-572), that
+  would fire on every action, even though nobody missing this informational notice is normal. Suspended
+  administrators are left out by `whereAdmin()`, as everywhere else.
+- **No double notice on a lifted revocation.** The revoking administrator already gets
+  `CounsellorRevocationLiftedAdminNotification`, so they are treated as involved and left out of this one. The other
+  super administrators still get "A counsellor revocation was lifted". The revoker's name isn't in this notice.
+- **Carried over from the M4 review:** the new-person rules moved from `AdminCreateUserRequest` to
+  `App\Support\NewPersonRules::for()`, and their values to the `TakesNewPerson` trait. `AdminCreateUserRequest::NOT_ADULT`
+  stays as an alias. `AdminLinkGuardianRequest` now extends `FormRequest` with its own super-admin `authorize()`.
+  `AdminAddCounsellorRequest` still extends `AdminCreateUserRequest`, because its new person is exactly that form.
+  Behaviour is unchanged. In the browser, `newPersonPayload` trims the email for all three forms, and the guardian
+  modal's `payloadFor` only picks its fields. The server trims as well (`TrimStrings`).
+- **Seed:** `AccountSetupLogDemoSeeder` (local only, `RefusesOutsideLocal`) adds five rows by `suspension_demo_admin`
+  with `accountsetup_demo_*` people. It is skipped once they exist, because the log can't be cleared.
+- **Browser QA (390px and 1280px, demo super admin):** Account setup log lists the real rows newest first with action pills, admin, person, guardian and old → new DOB on guardian links; action filter + search narrow it via the URL; no horizontal scroll at 390px; the sidebar item shows for the super admin only and a normal admin gets 403. Found and fixed: the related person's name and @username ran together ("Efua Qaguardian@efua…"); the username is now on its own line like the others.

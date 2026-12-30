@@ -162,13 +162,13 @@ function review() {
     }, send)
 }
 
-const payloadFor = (party, withAdultFields) => {
+// An existing person's id, or a new one's fields (the child's without a date of birth or country).
+const payloadFor = (party, adult) => {
     if (party.mode === 'existing') return { mode: 'existing', id: party.person?.id }
 
-    const fields = withAdultFields ? NEW_PERSON_FIELDS : CHILD_FIELDS
-    const person = newPersonPayload(Object.fromEntries(NEW_PERSON_FIELDS.map((field) => [field, party[field]])))
+    const person = newPersonPayload(party)
 
-    return { mode: 'new', ...Object.fromEntries(fields.map((field) => [field, person[field]])), email: party.email.trim() }
+    return { mode: 'new', ...Object.fromEntries((adult ? NEW_PERSON_FIELDS : CHILD_FIELDS).map((field) => [field, person[field]])) }
 }
 
 // Field errors close the confirmation and show beside their fields; any other refusal stays in it.

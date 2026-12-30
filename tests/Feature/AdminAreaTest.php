@@ -42,6 +42,8 @@ const AAR_PAGES = [
     'administrator.suspensions' => 'Admin/Suspensions',
     'administrator.safeguarding_exceptions' => 'Admin/SafeguardingExceptions',
     'administrator.content-accesses' => 'Admin/ContentAccesses',
+    // SCRUM-578
+    'administrator.account_setup_log' => 'Admin/AccountSetupLog',
 ];
 
 test('every admin page sends a signed-in non-admin home with the message, and a guest to log in', function () {
@@ -67,7 +69,7 @@ test('every /administrator GET route carries the admin middleware', function () 
     $routes->each(fn ($route) => expect(in_array('admin', $route->gatherMiddleware(), true))->toBeTrue($route->uri()));
 });
 
-test('an ordinary admin opens every page except the super-admin-only read log', function () {
+test('an ordinary admin opens every page except the super-admin-only read log and account setup log', function () {
     $admin = aarAdmin();
 
     foreach (AAR_PAGES as $name => $component) {
@@ -75,6 +77,13 @@ test('an ordinary admin opens every page except the super-admin-only read log', 
 
         if ($name === 'administrator.content-accesses') {
             $response->assertRedirect(route('home'));
+
+            continue;
+        }
+
+        // SCRUM-578: refused outright.
+        if ($name === 'administrator.account_setup_log') {
+            $response->assertForbidden();
 
             continue;
         }
@@ -91,7 +100,7 @@ test('a super admin opens every page, the read log included', function () {
     }
 });
 
-test('the sidebar is grouped in order and the read log is for super admins only', function () {
+test('the sidebar is grouped in order and the read log and account setup log are for super admins only', function () {
     $admin = AdminNavigation::for(aarAdmin());
     $super = AdminNavigation::for(aarSuperAdmin());
 
@@ -103,7 +112,11 @@ test('the sidebar is grouped in order and the read log is for super admins only'
         'help-requests', 'reports', 'suspensions', 'safeguarding-exceptions', 'emergency-numbers',
         'payouts', 'platform-settings', 'recognition', 'refund-requests', 'organization-billing', 'testimonials', 'how-tos',
     ]);
-    expect($keys($super))->toContain('read-log');
+    expect($keys($super))->toContain('read-log')->toContain('account-setup-log');
+    // SCRUM-578: in People, after Organisations.
+    expect(array_column(collect($super)->firstWhere('key', 'people')['items'], 'key'))->toBe([
+        'users', 'counsellors', 'therapies', 'guardianships', 'counsellor-verification', 'organizations', 'account-setup-log',
+    ]);
     expect(AdminNavigation::for(User::factory()->create()))->toBe([]);
     expect(AdminNavigation::for(null))->toBe([]);
 

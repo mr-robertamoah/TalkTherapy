@@ -66,6 +66,8 @@ const NCH_ALWAYS_SENT = [
     Notifications\CounsellorVerifiedByAdminNotification::class,
     // The revocation they made was lifted by a super administrator (SCRUM-576, staff alert)
     Notifications\CounsellorRevocationLiftedAdminNotification::class,
+    // Another super administrator verified a counsellor or linked a guardian (SCRUM-578, staff alert)
+    Notifications\AccountSetupAdminNotification::class,
     // A verification request rejected, with the administrator's reason (SCRUM-526)
     Notifications\CounsellorVerificationRequestRejectedNotification::class, Notifications\OrganizationVerificationRequestRejectedNotification::class,
     // Mail-only: switching off the email would leave nothing at all

@@ -25,7 +25,7 @@ class AdminNavigation
             ['key' => 'overview', 'label' => 'Overview', 'items' => [
                 self::item('overview', 'Overview', 'administrator'),
             ]],
-            ['key' => 'people', 'label' => 'People', 'items' => [
+            ['key' => 'people', 'label' => 'People', 'items' => array_values(array_filter([
                 self::item('users', 'Users', 'administrator.users'),
                 self::item('counsellors', 'Counsellors', 'administrator.counsellors'),
                 // SCRUM-491: every therapy, to delete one.
@@ -36,7 +36,9 @@ class AdminNavigation
                 // SCRUM-526: every organisation, and its page (where its verification is decided); the badge is the
                 // organisations waiting to be verified. An organisation's page counts as Organisations.
                 self::item('organizations', 'Organisations', 'administrator.organizations', AdminRequestQueue::countKey(RequestTypeEnum::organization->value), 'administrator.organizations*'),
-            ]],
+                // SCRUM-578: what super administrators did with the account-setup tools (super administrators only).
+                $isSuper ? self::item('account-setup-log', 'Account setup log', 'administrator.account_setup_log') : null,
+            ]))],
             ['key' => 'requests', 'label' => 'Requests to resolve', 'items' => [
                 self::item('requests', 'Requests to resolve', 'administrator.requests', 'requests'),
             ]],

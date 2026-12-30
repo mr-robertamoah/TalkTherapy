@@ -9,6 +9,7 @@ use App\Actions\AccountSetup\MakeCounsellorAction;
 use App\Actions\AccountSetup\RecordAccountSetupEventAction;
 use App\Actions\AccountSetup\SendAccountInviteAction;
 use App\Actions\AccountSetup\VerifyCounsellorDirectlyAction;
+use App\Actions\Admin\NotifyUninvolvedAdminsAction;
 use App\Actions\EnsureIsSuperAdminAction;
 use App\DTOs\AdminAccountSetupDTO;
 use App\Enums\AdminAccountSetupEventActionEnum as Event;
@@ -16,10 +17,13 @@ use App\Exceptions\UserException;
 use App\Models\Counsellor;
 use App\Models\Guardianship;
 use App\Models\User;
+use App\Notifications\AccountSetupAdminNotification;
 use App\Notifications\CounsellorRevocationLiftedAdminNotification;
 use App\Notifications\CounsellorVerifiedByAdminNotification;
 use App\Support\BestEffort;
+use Closure;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 
 // SCRUM-573: a super administrator setting up accounts for people -- on a server with no demo data, the way test
 // parties are made (SCRUM-574: creating an adult's account and sending its invite again; counsellors and guardians
@@ -89,6 +93,7 @@ class AdminAccountSetupService extends Service
         });
 
         $this->tellVerified($counsellor, newProfile: true);
+        $this->tellOtherSuperAdmins($dto->user, Event::counsellorCreated, fn () => [$counsellor->user, null]);
 
         return $counsellor;
     }
@@ -120,7 +125,9 @@ class AdminAccountSetupService extends Service
         });
 
         $this->tellVerified($counsellor, newProfile: false);
-        $this->tellRevoker($counsellor, $action->liftedRevocation?->actor, $dto->user);
+        $this->tellRevoker($counsellor, $revoker = $action->liftedRevocation?->actor, $dto->user);
+        // The revoker, told above, isn't told twice.
+        $this->tellOtherSuperAdmins($dto->user, $action->liftedRevocation ? Event::revocationLifted : Event::counsellorVerified, fn () => [$counsellor->user, $revoker]);
 
         return $counsellor;
     }
@@ -153,9 +160,37 @@ class AdminAccountSetupService extends Service
     {
         $this->ensureCanManage($dto);
 
-        return LinkGuardianDirectlyAction::new()->execute($dto->user, $values);
+        $guardianship = LinkGuardianDirectlyAction::new()->execute($dto->user, $values);
+
+        $this->tellOtherSuperAdmins($dto->user, Event::guardianLinked, fn () => [
+            $guardianship->loadMissing(['guardian', 'ward'])->ward,
+            $guardianship->guardian,
+        ]);
+
+        return $guardianship;
     }
     // ---- end SCRUM-577 ------------------------------------------------------------------------------------------------
+
+    // SCRUM-578 (SCRUM-573 M5): the other super administrators -- never $admin, nor the related person when it is the
+    // revoker of a lifted revocation (CounsellorRevocationLiftedAdminNotification already told them) -- that $admin
+    // verified a counsellor or linked a guardian. $parties: [the subject, the related person or null], read here so that
+    // everything after the commit (loading them included) is best effort and can't fail the request. Through
+    // NotifyUninvolvedAdminsAction's recipients rather than its execute(): with no other super administrator (a server
+    // with one) there is simply nobody to tell, not the "nobody could be told" alert that execute() logs as critical.
+    private function tellOtherSuperAdmins(User $admin, Event $action, Closure $parties): void
+    {
+        BestEffort::attempt(function () use ($admin, $action, $parties) {
+            [$subject, $related] = $parties();
+
+            if (! $subject) {
+                return;
+            }
+
+            $involves = fn (User $other) => $other->is($admin) || ($action === Event::revocationLifted && $related && $other->is($related));
+
+            Notification::send(NotifyUninvolvedAdminsAction::recipients($involves, superOnly: true), AccountSetupAdminNotification::about($admin, $action, $subject, $related));
+        }, 'account-setup-admin', ['action' => $action->value, 'admin' => $admin->id]);
+    }
 
     private function ensureCanManage(AdminAccountSetupDTO $dto): void
     {

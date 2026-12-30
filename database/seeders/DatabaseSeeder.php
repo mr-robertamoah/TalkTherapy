@@ -372,6 +372,10 @@ class DatabaseSeeder extends Seeder
         // and one to pay, a counsellor and "Simulated Payments Demo Organisation" ready to withdraw, a simulated card and
         // invoices, and a refund request for an administrator. Made with the switch on for the seeder only.
         $this->call(SimulatedPaymentsDemoSeeder::class);
+
+        // SCRUM-578 (SCRUM-573 M5): rows in Admin -> People -> Account setup log, as if suspension_demo_admin had used
+        // the account-setup tools (accountsetup_demo_* accounts). After the suspension demo, which makes that admin.
+        $this->call(AccountSetupLogDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:

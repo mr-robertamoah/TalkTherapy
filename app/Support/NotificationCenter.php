@@ -7,6 +7,7 @@ use App\Contracts\ShownInNotificationCenter;
 use App\Models\Counsellor;
 use App\Models\DatabaseNotification;
 use App\Models\User;
+use App\Notifications\AccountSetupAdminNotification;
 use App\Notifications\CounsellorRevocationLiftedAdminNotification;
 use App\Notifications\CounsellorVerificationEndingAdminNotification;
 use App\Notifications\HelpRequestWaitingNotification;
@@ -51,6 +52,8 @@ final class NotificationCenter
         SuspensionAppealSubmittedNotification::class,
         SafeguardingExceptionRequestedNotification::class,
         SafeguardingExceptionEndingSoonNotification::class,
+        // SCRUM-578: another super administrator verified a counsellor or linked a guardian.
+        AccountSetupAdminNotification::class,
     ];
 
     // Hidden while SAFETY_FLAGS_ENABLED is off (SCRUM-32).
