@@ -141,6 +141,7 @@ const opened = {
     message_attachment: 'A file attached to a message you sent',
     license_document: 'Your licence or ID document',
     identity_document: 'Your age or identity document',
+    contact_message: 'A message you sent to TalkTherapy support',
 }
 
 const account = computed(() => props.data.account)

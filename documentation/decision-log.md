@@ -20698,3 +20698,39 @@ to set one's own password, adults only in "Create user"):
 - **Also removed, without asking:** the sender's edit (`POST /api/contacts/{id}`) and delete (`DELETE /api/contacts/{id}`)
   routes and their actions. Nothing in the UI used them, and a message that admins answer and whose reads are audited
   shouldn't change or vanish after it was sent. Only `api.contacts.create` remains. `ContactsApiLockdownTest` covers it.
+
+## 2026-12-30 — SCRUM-580 (SCRUM-560 M2): support messages data and the admin support inbox
+
+- **Reference format `SUP-000123`** (the message's id, zero-padded to six digits, growing past that). The suggested
+  `TT-000123` was not used: `TT-` already prefixes the implementation plan's items (`TT-8.6a`), so the two would mix in
+  searches of the docs and the decision log. The inbox search takes `SUP-000123`, `sup-123`, `#123` or `123`.
+- **Existing messages stay open** (the user's decision): the `status` column defaults to `open`, no backfill. The `type`
+  MySQL enum column is not altered; each type's plain name is in `lang/en/layout.php` (`layout.contact.types`), e.g.
+  `HELP` is "Problem using TalkTherapy".
+- **No sender chooser** (the user's decision): the form no longer sends `addedbyType`/`addedbyId`; a signed-in sender is
+  always their own account, decided on the server (any name/email in the request is ignored). Older rows sent as a
+  counsellor profile still show, labelled, and count as that counsellor's on "What we hold about you".
+- **Endpoint moved to the web routes:** `POST /support/messages` (`support.messages.store`), session + CSRF, guests and
+  signed-in alike. `api.contacts.create` is gone. Validation is one FormRequest (`CreateContactRequest`); the DTO,
+  `ContactService`, `EnsureCanCreateContactAction` and `EnsureContactDataIsValidAction` were deleted, and so were the
+  unused `Contact` scopes. A suspended account still can't send (the route isn't on the suspended allow-list, as before).
+- **Rate limit:** named limiter `contact-messages`, 5 a minute and 20 a day per IP, each with its own key.
+- **Honeypot (`website`):** when filled, the reply has the normal success shape (`contact.id/reference/type/created_at`,
+  with the id the next message would get) and nothing is stored. Validation still runs first, so a bot sending
+  nonsense gets the usual 422.
+- **What a message is about** (therapy, group or session, one per message: a session first, then a group, then a
+  therapy): kept only when the sender takes part in it at send time, dropped silently otherwise (an error would confirm
+  the id exists). Guests never. **Urgent help chats are never attached**, even for their own participant: the inbox
+  would otherwise link a help chat to a person, which SCRUM-398 keeps behind a logged reveal. The admin page names the
+  context by kind and number only ("Therapy #12"), never a private therapy's name, matching the Therapies list.
+- **All administrators read the inbox** (the user's decision), every opening recorded as `AdminContentAccess`
+  `contact_message`, owned by the sender (so an admin opening their own message isn't recorded, and a guest's always is).
+  The list records nothing and never carries a message's words. The sender sees the reads on "What we hold about you".
+- **Mark handled / Reopen ask no confirmation:** both can be undone. Asking for the status a message already has is
+  refused (422) inside a locked transaction, so two administrators pressing at once record one event.
+- **Sidebar:** "Support messages" under "Requests to resolve", badge `supportMessages` = open messages (shared,
+  cached count, forgotten after commit on send/handle/reopen). Overview item links to `?status=open`.
+- **Left for later milestones:** alerts and confirmation email (SCRUM-581), replies (SCRUM-582; `contact_events.body`
+  and `mail_failed_at` are already there), the `/support` page and the shared form (SCRUM-583; the modal was changed
+  only as far as needed: new route, chooser gone, field errors, reference shown, plain type names), retention,
+  anonymising, seed data and the feature doc (SCRUM-584).

@@ -109,13 +109,16 @@ return [
     'contact' => [
         'title' => 'Contact us',
         'sending' => 'Contacting us',
-        'contacting_as' => 'Contacting as :type',
-        'may_contact_as' => 'You may contact as',
-        'as_user' => 'Contacting as a user',
-        'as_counsellor' => 'Contacting as a counsellor',
         'about_heading' => 'What are you contacting us about',
         'type' => 'Type',
         'select_type' => 'Select a type',
+        // SCRUM-580: each type's name (the admin inbox; the form from SCRUM-583).
+        'types' => [
+            'HELP' => 'Problem using TalkTherapy',
+            'GENERAL' => 'General question',
+            'SUGGESTION' => 'Suggestion',
+            'SPONSORSHIP' => 'Sponsorship or partnership',
+        ],
         'type_hints' => [
             'suggestion' => 'Have any suggestion for us?',
             'general' => 'Have any general information for us?',
@@ -129,11 +132,10 @@ return [
         'content' => 'Content',
         'content_hint' => 'Give us enough information as possible.',
         'send' => 'Send',
-        'content_required' => 'Content is required. Please tell us something.',
-        'type_required' => 'Type is required. Select from the select box.',
-        'name_required' => 'Name is required since you are not a user of the app or have not logged in.',
-        'email_required' => 'Email is required since you are not a user of the app or have not logged in.',
         'sent' => 'Your message to us has successfully been sent.',
+        // SCRUM-580
+        'sent_reference' => 'Your message has been sent. Its reference is :reference.',
+        'too_many' => 'You have sent several messages in a short time. Please wait a little before sending another.',
     ],
     'create_therapy' => [
         'button' => 'Create therapy',
