@@ -22,17 +22,23 @@ use Throwable;
 class CreateAccountAction extends Action
 {
     // What else a caller may set on the new account, besides the username, email and password. Anything else is ignored.
-    private const OPTIONAL_DETAILS = ['google_id', 'google_linked_at', 'email_verified_at', 'dob'];
+    private const OPTIONAL_DETAILS = ['google_id', 'google_linked_at', 'email_verified_at', 'dob', 'firstName', 'lastName', 'country'];
 
     public const TOO_MANY = 'Too many accounts have been created from this network recently. Please try again later. If you need help urgently, please contact your local emergency services or a crisis line.';
 
     /**
-     * @param  Closure(): array{username: string, email?: ?string, password: ?string, google_id?: string, google_linked_at?: mixed, email_verified_at?: mixed, dob?: ?string}  $input
+     * @param  Closure(): array{username: string, email?: ?string, password: ?string, google_id?: string, google_linked_at?: mixed, email_verified_at?: mixed, dob?: ?string, firstName?: ?string, lastName?: ?string, country?: ?string}  $input
+     * @param  bool  $limited  false only for a super administrator creating an account for someone (SCRUM-574): the
+     *                         per-address limit is about anonymous sign-ups, and that path is throttled and audited itself
      *
      * @throws ValidationException
      */
-    public function execute(?string $ip, Closure $input): User
+    public function execute(?string $ip, Closure $input, bool $limited = true): User
     {
+        if (! $limited) {
+            return $this->create($input());
+        }
+
         // SCRUM-400: accounts aren't free -- every per-account limit (urgent help's included) relies on it.
         // Counted first, so requests at the same moment can't all slip under the limit; given back if this
         // one doesn't end in an account (a typo or a taken username never counts).

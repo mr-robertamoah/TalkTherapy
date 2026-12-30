@@ -20470,3 +20470,56 @@ The last milestone: `SimulatedPaymentsDemoSeeder` (simpay_demo_* accounts), the 
 - **`AdminPersonPicker.vue`** wraps it for M3/M4 (`role` prop, `v-model` + `select` event, `select` with null on
   "change"); each person is drawn by `AdminPersonSummary.vue` (result rows and the chosen person alike). The admin area
   has no translations, so its labels are English like the rest of it.
+
+---
+
+## 2026-12-30 — SCRUM-574 (SCRUM-573 M1): admin "Create user", account invites and the account-setup log
+
+**Decisions** (the user fixed: super administrators only, every environment, every action audited, an emailed invite
+to set one's own password, adults only in "Create user"):
+
+- **A separate `invites` password broker** (`config/auth.php`, table `account_invite_tokens`, 7 days by default via
+  `INVITE_EXPIRE_MINUTES`, under an hour falls back to 7 days; 60-second throttle) rather than reusing the password
+  reset broker. A reset link lasts an hour; an invite must last days, and asking for a password reset must never
+  replace (or be replaced by) an invite. The token only travels in the email (`AccountInviteNotification`, queued
+  like the app's other mail and `ShouldBeEncrypted`, since the token sits in the queue until sent). The administrator
+  never sees a token or password. `AnonymiseClosedAccountAction` clears an unused invite with the reset tokens.
+- **Accepting the invite verifies the email** (the link reached it) and is refused when the account already has a
+  password (sign in or reset instead). The account is not signed in from the invite page: they sign in afterwards, so
+  every sign-in rule (two-factor included) applies. An invalid or expired link says "ask your administrator for a new
+  link"; that message, and "already has a password", are shown only once the token is known to be good.
+- **No `Registered` event** for an admin-created account: its listener sends the verify-email message, which would be
+  a second email beside the invite. Exactly one email goes out.
+- **One audit table for the whole epic** (`admin_account_setup_events`, append-only by model and database triggers,
+  like `admin_content_accesses`), with all five actions in its enum now, instead of a table per action. The
+  administrator is a foreign key (accounts are only soft-deleted); the subject, counsellor and guardianship are plain
+  ids so a counsellor's purge never rewrites the trail. The user agent is cut to 255 characters.
+- **"Create user" makes adults only** (date of birth required, 18 or over); a child's account will be made only inside
+  "Link guardian" (M4), so a minor never exists without a guardian. The date of birth an administrator types is not
+  marked verified (`dob_verified_at` stays null): verification stays with the age-verification flow and, for minors,
+  M4's `ApplyVerifiedDobAction`.
+- **Country is optional**, validated against the app's own country list (`App\Support\Countries`, the name, as the
+  profile's picker saves it). Username is optional: blank makes `first_last_NNNN` from the name (ASCII, at most 20
+  characters before the suffix, `user_NNNN` for a name with no Latin letters), retried on a clash at insert; a typed
+  one goes through `UsernameRules::for()`.
+- **Skipping the per-address sign-up limit** for this path (`CreateAccountAction` `limited: false`): that limit is
+  about anonymous sign-ups from one network; the admin route has its own `throttle:10,1` and is audited.
+- **Resend invite** is refused within the broker's 60 seconds (429, nothing logged), and only offered for an account
+  still waiting (an email, never verified, no password, no Google sign-in).
+- **Review follow-ups (security and reviewer APPROVE, devops changes requested; all applied):**
+  - **The typed address is read back before anything is created**: "Create user" opens a confirmation (`ConfirmDialog`)
+    saying "An invite will be sent to <email> for <name>. Is this address right?". A mistyped address would hand
+    someone else the way into the account, and the administrator never sees the link to check it later.
+  - **"Waiting for an invite" is `User::awaitingInvite()`**, read from the account's state (an email, never verified,
+    no password, no Google sign-in, not closed), not from who created it. Any such account counts, which in practice is
+    only admin-created ones; sending one an invite only lets the address's owner set a password, as a reset could.
+  - **Any password set ends a waiting invite** (`SetNewPasswordAction` deletes its token, so a password reset closes it
+    too). Expired reset and invite tokens are cleared daily by the scheduler. The invite page sends
+    `Referrer-Policy: no-referrer` (the token is in its URL).
+  - **The audit table's `down()` refuses in production**, as `session_recording_consents` does: the log must not be
+    lost by a rollback.
+  - A unique clash at insert is told apart by the index that clashed (username: retry a generated one, or that
+    field's error; email: the email's error). The form shows the server's invite lifetime, not a fixed "7 days".
+- **Refactors with no behaviour change**: `CreateGuardianshipAction` (shared by the guardianship request, the
+  guardianship link and, next, M4), `SetNewPasswordAction` (password reset and invite).
+- **Browser QA (390px and desktop, demo super admin):** create user → confirm-email dialog → one invite email in Mailpit, audit row written, row shows "invite sent" with "Resend invite"; an immediate resend is refused with "wait a minute"; the invite page sets the password, verifies the email and sends the person to sign in; the used link then shows "ask your administrator for a new link"; the new account signs in.

@@ -202,6 +202,8 @@ class AnonymiseClosedAccountAction extends Action
             $this->renameInOthersNotices($user);
             if ($user->email) {
                 DB::table('password_reset_tokens')->where('email', $user->email)->delete();
+                // SCRUM-574: and an administrator's invite to it, never used.
+                DB::table('account_invite_tokens')->where('email', $user->email)->delete();
             }
             $user->tokens()->delete();
             $user->journalEntries()->delete();

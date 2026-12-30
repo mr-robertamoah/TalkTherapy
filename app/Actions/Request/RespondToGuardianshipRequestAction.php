@@ -3,15 +3,14 @@
 namespace App\Actions\Request;
 
 use App\Actions\Action;
+use App\Actions\Guardianship\CreateGuardianshipAction;
 use App\Actions\Guardianship\EnsureCanHaveNewGuardianAction;
-use App\Actions\Guardianship\HandleGuardianRestoredAction;
 use App\Actions\User\EnsureUserCanBeGuardianAction;
 use App\DTOs\CreateRequestDTO;
 use App\DTOs\RequestResponseDTO;
 use App\Enums\RequestStatusEnum;
 use App\Models\Request;
 use App\Notifications\GuardianshipEstablishedNotification;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 class RespondToGuardianshipRequestAction extends Action
@@ -87,29 +86,11 @@ class RespondToGuardianshipRequestAction extends Action
         return $request;
     }
 
+    // SCRUM-574: the row is made by CreateGuardianshipAction (shared with the guardianship link and, next, an
+    // administrator's direct link) -- under the ward's lock, so a paused ward is told once that their therapies have
+    // started again; false when the pair already exists (a redundant request still ends up accepted).
     private function createGuardianshipIfMissing(Request $request): bool
     {
-        // SCRUM-288: under the ward's lock, with locking reads (HandleGuardianRestoredAction::around()),
-        // so a paused ward is told once that their therapies have started again.
-        try {
-            return HandleGuardianRestoredAction::new()->around($request->from, HandleGuardianRestoredAction::GUARDIANSHIP_CREATED, function () use ($request) {
-                if ($request->from->guardians()->where('guardian_id', $request->to->id)->sharedLock()->first(['id'])) {
-                    return false;
-                }
-
-                // TT-4.10a/SCRUM-290: captured once, here, from the ward's OWN live isAdult() at
-                // this exact moment -- the snapshot written for a Guardianship row (also by
-                // PerformGuardianshipLinkAction). See the column's own migration for why this must
-                // be stable regardless of a later dob edit.
-                $request->from->guardians()->create([
-                    'guardian_id' => $request->to->id,
-                    'ward_was_minor_at_creation' => ! $request->from->isAdult(),
-                ]);
-
-                return true;
-            });
-        } catch (UniqueConstraintViolationException) {
-            return false;
-        }
+        return CreateGuardianshipAction::new()->execute($request->to, $request->from) !== null;
     }
 }

@@ -27,4 +27,15 @@ return [
         'expiry' => 'This password reset link will expire in :count minutes.',
         'not_you' => 'If you did not request a password reset, no further action is required.',
     ],
+    // SCRUM-574 (SCRUM-573): an account a super administrator created -- set your own password (App\Notifications\
+    // AccountInviteNotification).
+    'account_invite' => [
+        'subject' => 'Your TalkTherapy account is ready',
+        'intro' => 'An administrator at TalkTherapy has created an account for you. Choose a password to start using it -- this also confirms your email address.',
+        'username' => 'Your username is :username. You can sign in with it or with this email address.',
+        'action' => 'Set your password',
+        'expiry_days' => 'This link works for :count day. If it has expired, ask your administrator for a new one.|This link works for :count days. If it has expired, ask your administrator for a new one.',
+        'expiry_hours' => 'This link works for :count hours. If it has expired, ask your administrator for a new one.',
+        'not_you' => 'If you weren\'t expecting this, you can ignore it -- nobody can use the account until a password is set.',
+    ],
 ];

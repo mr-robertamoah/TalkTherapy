@@ -79,6 +79,9 @@ class AdminUserResource extends JsonResource
             'lastVerifiedEmail' => $request->user()?->isSuperAdmin() ? $this->last_verified_email : null,
             'lastVerifiedEmailAt' => $request->user()?->isSuperAdmin() ? $this->last_verified_email_at : null,
             // SCRUM-424: when a scheduled reset applies (super administrators only; loaded, never a query per row).
+            // SCRUM-574: an account set up by a super administrator, still waiting for its owner to use the emailed invite
+            // (no password, email not verified) -- the row offers "Resend invite" (super administrators only).
+            'invitePending' => $request->user()?->isSuperAdmin() ? $this->awaitingInvite() : null,
             'twoFactorResetDueAt' => $request->user()?->isSuperAdmin() && $this->relationLoaded('pendingTwoFactorReset') ? $this->pendingTwoFactorReset?->due_at : null,
         ];
     }

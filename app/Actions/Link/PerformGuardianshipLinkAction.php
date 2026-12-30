@@ -3,7 +3,7 @@
 namespace App\Actions\Link;
 
 use App\Actions\Action;
-use App\Actions\Guardianship\HandleGuardianRestoredAction;
+use App\Actions\Guardianship\CreateGuardianshipAction;
 use App\Actions\User\EnsureUserCanBeGuardianAction;
 use App\DTOs\CreateLinkDTO;
 use App\DTOs\CreateRequestDTO;
@@ -13,7 +13,6 @@ use App\Models\Link;
 use App\Models\User;
 use App\Support\LinkConfirmation;
 use App\Support\NarrowUserProjection;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 // SCRUM-418: opening a guardianship link only shows who is asking (preview()); confirming makes them the
@@ -59,24 +58,17 @@ class PerformGuardianshipLinkAction extends Action
 
             $ward = $this->wardOf($link);
 
-            // SCRUM-288: under the ward's lock, with locking reads (HandleGuardianRestoredAction::around()),
-            // so a paused ward is told once that their therapies have started again.
-            // The existence check is a courtesy for the common (sequential) case -- the
-            // guardianship(guardian_id, ward_id) unique index (SCRUM-99) is what actually prevents
-            // a duplicate row from the SAME user reusing this link twice. Without the catch, that
-            // race would surface as an uncaught UniqueConstraintViolationException instead of the
-            // same graceful "already a guardian" error the sequential case gets.
-            try {
-                HandleGuardianRestoredAction::new()->around($ward, HandleGuardianRestoredAction::GUARDIANSHIP_CREATED, function () use ($createLinkDTO, $ward) {
-                    $this->ensureCanBecomeGuardian($createLinkDTO->user, $ward, lock: true);
+            // SCRUM-288: under the ward's lock, with locking reads, so a paused ward is told once that their therapies
+            // have started again -- CreateGuardianshipAction (SCRUM-574), which runs the eligibility re-check under that
+            // lock first. A row already there (the SAME user reusing this link twice, the race the unique index
+            // catches) is the same graceful "already a guardian" error the sequential case gets.
+            $created = CreateGuardianshipAction::new()->execute(
+                $createLinkDTO->user,
+                $ward,
+                fn () => $this->ensureCanBecomeGuardian($createLinkDTO->user, $ward, lock: true),
+            );
 
-                    // TT-4.10a/SCRUM-290: the same snapshot RespondToGuardianshipRequestAction writes.
-                    $createLinkDTO->user->wards()->create([
-                        'ward_id' => $ward->id,
-                        'ward_was_minor_at_creation' => ! $ward->isAdult(),
-                    ]);
-                });
-            } catch (UniqueConstraintViolationException) {
+            if (! $created) {
                 throw new LinkException(self::ALREADY_GUARDIAN, 422);
             }
 

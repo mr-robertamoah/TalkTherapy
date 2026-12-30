@@ -826,6 +826,28 @@ Check every item before going live.
       stay as they are: labelled, kept out of every real total, never paid out, and never sent to Paystack. Real
       payments resume at once. See "Moving a server from simulated to real billing" above for the organisations'
       cards and invoices.
+- [ ] **Admin "Create user", account invites and the account-setup log (SCRUM-574, SCRUM-573 M1):** two migrations,
+  one optional env var, a queued email and two daily scheduled clean-ups.
+  - [ ] **MySQL triggers.** `admin_account_setup_events` is append-only, enforced by database triggers (as
+    `admin_content_accesses`). With binary logging on, MySQL needs `log_bin_trust_function_creators=1` before migrate
+    (a provider setting on managed MySQL, `my.cnf` on our own box). If migrate fails with error **1419**, set the flag
+    and run `php artisan migrate` again: the table is created only once, and the triggers are added on the re-run.
+  - [ ] **`INVITE_EXPIRE_MINUTES`** (optional): how long an invite link works. Default 10080 (7 days); under 60, or
+    not a number, falls back to 10080. After changing it: `php artisan config:clear` (or `optimize`) and
+    `php artisan queue:restart`.
+  - [ ] **Invites are emailed from the queue**: a running **worker**, real `MAIL_*` delivery (not a catcher), and the
+    right `APP_URL` (the link is built from it). Without a worker no invite goes out. An administrator can send one
+    again from the account's row ("Resend invite").
+  - [ ] **The scheduler** removes expired tokens daily (`auth:clear-resets` and `auth:clear-resets invites`); exactly
+    one scheduler must run.
+  - **Access logs:** the invite token is in the link's URL (`/invite/{token}?email=...`), so it appears in web-server
+    and proxy access logs while it is valid (up to 7 days). The page sends `Referrer-Policy: no-referrer`. Keep access
+    logs restricted, as for password-reset links.
+  - **Rollback:** a code-only rollback needs no database change (older code ignores both tables). The audit table's
+    `down()` refuses in production -- once the tools have been used there, never roll back past
+    `2026_12_30_100000_create_admin_account_setup_events_table.php`. `account_invite_tokens` can be rolled back on its
+    own (`migrate:rollback --path=database/migrations/2026_12_30_100001_create_account_invite_tokens_table.php`); any
+    pending invites then stop working and must be sent again.
 
 ## Setting up a new server (SCRUM-572)
 

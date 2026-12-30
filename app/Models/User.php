@@ -263,6 +263,16 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
         return filled($this->getRawOriginal('password'));
     }
 
+    // SCRUM-574 (SCRUM-573): waiting for its owner to set a password from an administrator's emailed invite -- an address
+    // to send to, never verified, no password, no Google sign-in, not closed. Read from the account's state, not from who
+    // made it: any password-less, unverified account with an email matches (in practice only the ones an administrator
+    // created -- sign-up always sets a password or a Google account). Sending one an invite is harmless either way: it
+    // only lets whoever holds that address set the password, which a password reset to it could do too.
+    public function awaitingInvite(): bool
+    {
+        return filled($this->email) && ! $this->hasVerifiedEmail() && ! $this->hasPassword() && blank($this->google_id) && ! $this->trashed();
+    }
+
     // SCRUM-455: whether the account could still be got into without its Google account -- a password, or a verified
     // email to set one through. Account recovery lets go of Google only when it can.
     public function canSignInWithoutGoogle(): bool

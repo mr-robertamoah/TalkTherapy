@@ -33,6 +33,16 @@ return [
         'title' => 'Reset Password',
         'submit' => 'Reset Password',
     ],
+    // SCRUM-574 (SCRUM-573): the link in an invite to an account an administrator created (AcceptInvite.vue).
+    'accept_invite' => [
+        'title' => 'Set your password',
+        'intro' => 'An administrator created a TalkTherapy account for you. Choose a password to start using it -- this also confirms your email address.',
+        'submit' => 'Set password',
+        'sign_in' => 'Go to sign in',
+        'invalid' => "This link has expired or isn't valid. Ask your administrator for a new link.",
+        'already_set_up' => 'This account already has a password. Sign in with it, or use "Forgot your password?" on the sign-in page.',
+        'done' => 'Your password is set and your email address is confirmed. You can sign in now.',
+    ],
     'verify_email' => [
         'title' => 'Email Verification',
         'intro' => "Please verify your email address by opening the link we emailed you. If you can't find it, we can send you another one. You can keep using TalkTherapy meanwhile; with a verified email you also get reminders by email and can reset your password.",

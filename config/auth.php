@@ -2,6 +2,10 @@
 
 use App\Models\User;
 
+// SCRUM-574: the account invite's lifetime in minutes (the `invites` broker below) -- under an hour, or not a number, is
+// 7 days, so a mistyped value never makes the links useless.
+$inviteExpireMinutes = (int) env('INVITE_EXPIRE_MINUTES', 10080);
+
 return [
 
     /*
@@ -97,6 +101,16 @@ return [
             'provider' => 'users',
             'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
             'expire' => 60,
+            'throttle' => 60,
+        ],
+
+        // SCRUM-574: an account a super administrator created gets an emailed link to set its own password (the
+        // invite) -- its own table, so it lasts days (INVITE_EXPIRE_MINUTES, above) and a password reset never replaces it. AcceptInviteController uses it. `php artisan auth:clear-resets invites` (scheduled
+        // daily) removes expired ones.
+        'invites' => [
+            'provider' => 'users',
+            'table' => 'account_invite_tokens',
+            'expire' => $inviteExpireMinutes >= 60 ? $inviteExpireMinutes : 10080,
             'throttle' => 60,
         ],
     ],
