@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Contracts\ShownInNotificationCenter;
 use App\Models\Organization;
 use App\Support\NotificationEntry;
+use App\Support\SupportEmail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\AnonymousNotifiable;
@@ -53,7 +54,7 @@ class OrganizationContactEmailChangedNotification extends Notification implement
             ->greeting($notifiable instanceof AnonymousNotifiable ? 'Hello!' : "Hello {$notifiable->name}!")
             ->line(self::message($this->toArray($notifiable)))
             ->line('For the next 30 days the previous address still gets the organisation\'s security notices.')
-            ->line('If you did not expect this change, contact TalkTherapy support straight away at '.config('mail.from.address').'.')
+            ->line('If you did not expect this change, contact TalkTherapy support straight away at '.SupportEmail::address().'.')
             ->action('Open the organisation dashboard', route('organizations.dashboard', ['organizationId' => $this->organizationId]));
     }
 

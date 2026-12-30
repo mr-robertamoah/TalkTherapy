@@ -1,0 +1,11 @@
+<?php
+
+// SCRUM-560: the support inbox.
+return [
+    // SCRUM-579 (the user's decision, 2026-12-30): the one support address -- shown on the privacy page, named in
+    // emails that say "contact TalkTherapy support", and (later milestones) the reply-to and alert fallback. Read
+    // through App\Support\SupportEmail::address(), which falls back to the default from-address (mail.from.address)
+    // when this is unset or isn't a valid address. Separate from safety.fallback_mailbox on purpose: that one
+    // gets urgent safety alerts nobody else is there for, and may be a different (smaller) set of people.
+    'email' => env('SUPPORT_EMAIL'),
+];
