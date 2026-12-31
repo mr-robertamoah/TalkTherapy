@@ -59,7 +59,7 @@ class ContactMessageConfirmationNotification extends Notification implements Sho
         }
 
         $mail->action(__('mail.support_confirmation.action'), url('/support').'#contact')
-            ->line(__('mail.support_confirmation.urgent'));
+            ->line(__('safety.support_confirmation.urgent'));
 
         return $unproven ? $mail->line(__('mail.support_confirmation.not_you')) : $mail;
     }

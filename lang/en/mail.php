@@ -47,7 +47,6 @@ return [
         'quote' => 'Please mention this reference if you write to us about it. We read every message and will reply by email.',
         'address' => 'You can also email us at :email.',
         'action' => 'Visit the support page',
-        'urgent' => 'If you need support urgently, please contact your local emergency services or a crisis line.',
         'not_you' => 'If you did not send a message to TalkTherapy, you can ignore this email -- someone may have typed your address by mistake.',
     ],
 ];
