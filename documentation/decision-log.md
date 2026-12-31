@@ -21443,3 +21443,42 @@ One branch and one PR for both tickets (the user's request): they share `Session
   confirmed and a retry joins. After a reload the bar showed "Join video" and the menu no longer offered "Join and
   start". The live update to the joiner's own page wasn't seen because the QA container's websocket never connected;
   the broadcast change is covered by review (useTherapyState refreshSession) rather than this QA.
+
+## 2026-12-31 -- SCRUM-598 + SCRUM-597: public and free sessions follow the payment gate
+
+- **The user's decision (SCRUM-598, option 1):** someone outside a PUBLIC therapy or group reads exactly what a member
+  who hasn't paid reads. Public reading stays (a designed feature): free sessions of a PER_SESSION therapy, a gate-off or
+  FREE therapy, and anything the strict gate doesn't cover are open as before; a session the strict gate closes is
+  closed to outsiders too. Private therapies stay refused to outsiders, as before. Admin oversight, help chats and the
+  private refusal run first, unchanged.
+- **One answer for both:** `EnsureStrictPaymentGateSatisfiedAction::appliesTo($therapy, $session)` says whether the gate
+  closes this content to someone with no payment standing. Members go on to `execute()` (payment, grant, retainer);
+  outsiders (`EnsureUserCanAccessTherapyContentAction`) get `public && ! appliesTo(...)`.
+- **An outsider never counts their own payment, grant or organisation retainer** -- none of that makes them a member
+  (e.g. someone who paid for a session and then left, or whose organisation's retainer covers the group's counsellor).
+  No join date either, so no late-joiner exemption: the same as an unpaid member who joined just now.
+- **Guardians and former members of a public strict group read as outsiders** (they aren't participants): no paid
+  session the gate closes, free sessions of a PER_SESSION group open. (A guardian's page-load access is unchanged.)
+- **A FREE session of a PER_SESSION therapy is never gated (SCRUM-597)**, for anyone: nothing can be paid for it
+  (`EnsureCanInitiateChargeAction` refuses), so gating it locked members out for good. One check,
+  `isFreeSessionExempt()`, used by the gate and by "My sessions". Applies to content reads, message sending, video
+  joining, the session resource, attendance and topic messages (all through the one content check). 1:1 therapies the
+  same.
+- **Under PER_THERAPY a session's FREE flag has no effect on the gate** (coordinator's decision after review): one
+  payment covers every session, so nothing opens to unpaid members or outsiders there.
+- **A suspended organisation's retainer member** can read a FREE session of a PER_SESSION therapy (free is never
+  gated), while that therapy's page load still blocks them (the suspension check runs with no session in view).
+- **Topic messages** (`GET /api/topics/{topicId}/messages`, review): a `sessionId` must be a session of the topic's own
+  therapy, or nothing is returned. With no `sessionId`, only messages of the sessions the viewer may read (each judged
+  like the session's own messages), plus any message not in a session, after the therapy-level check.
+- **Unchanged on purpose:** a public therapy's page and session/topic lists stay open to outsiders as before (a member
+  who hasn't paid sees those too). Video: outsiders still can't join (`EnsureVideoIsAvailableForSessionAction` refuses
+  non-participants first).
+- **Tests:** older strict-gate tests built their sessions with the factory default (`FREE`) and relied on them being
+  gated; they now create `PAID` sessions, and test topics now belong to their therapy. The unit test that pinned "a
+  public strict group is unaffected for a non-participant" now pins the new rule.
+- **Browser QA (390px, local):** a public, paid, per-session demo group (group 1) had its strict gate turned on for the
+  test, with one PAID and one FREE held session and a message in each. Signed in as `dobchange_demo_no_guardian` (not a
+  member): `GET /api/sessions/{paid}/messages` returned no messages and the free session returned its message; the
+  group page and its session list still load for them, as for any public group. The test data was removed and group 1's
+  `payment_data` restored afterwards.

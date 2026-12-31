@@ -245,6 +245,7 @@ test('an announced session is fetched by a participant, refused to an outsider a
 test('a client who has not paid a strict-gated therapy can not fetch its session', function () {
     $t = pahTherapy();
     $t['therapy']->update(['payment_type' => 'PAID', 'payment_data' => ['per' => 'PER_THERAPY', 'amount' => 50, 'currency' => 'GHS', 'inPersonAmount' => 60, 'strictPaymentGate' => true]]);
+    $t['session']->update(['payment_type' => 'PAID']);
 
     $this->actingAs($t['client'])->getJson(route('api.sessions.show', ['sessionId' => $t['session']->id]))->assertNotFound();
 });

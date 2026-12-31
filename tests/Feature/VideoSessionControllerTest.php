@@ -36,7 +36,7 @@ function fakeVideoProviderForRouteTest(): VideoProviderInterface
     };
 }
 
-function onlineInSessionTherapySessionForVideoRoute(array $therapyOverrides = []): array
+function onlineInSessionTherapySessionForVideoRoute(array $therapyOverrides = [], array $sessionOverrides = []): array
 {
     $client = User::factory()->adult()->create();
     $counsellorUser = User::factory()->adult()->create();
@@ -52,6 +52,7 @@ function onlineInSessionTherapySessionForVideoRoute(array $therapyOverrides = []
         'type' => 'ONLINE',
         'status' => 'IN_SESSION',
         'start_time' => now(),
+        ...$sessionOverrides,
     ]);
 
     return compact('client', 'counsellorUser', 'counsellor', 'therapy', 'session');
@@ -94,7 +95,7 @@ test('a client blocked by the strict payment gate cannot join video over the rou
         'public' => false,
         'payment_type' => 'PAID',
         'payment_data' => ['per' => 'PER_SESSION', 'amount' => 50, 'currency' => 'GHS', 'inPersonAmount' => 60, 'strictPaymentGate' => true],
-    ]);
+    ], ['payment_type' => 'PAID']);
 
     $response = $this
         ->actingAs($data['client'])
@@ -124,6 +125,7 @@ test('a strict-gated GroupTherapy\'s own creator cannot join video without havin
     $session = Session::factory()->create([
         'for_id' => $groupTherapy->id,
         'for_type' => GroupTherapy::class,
+        'payment_type' => 'PAID',
         'type' => 'ONLINE',
         'status' => 'IN_SESSION',
         'start_time' => now(),

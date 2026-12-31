@@ -149,8 +149,9 @@ test('a strictly gated group or therapy not yet paid for keeps its sessions\' na
     $group = msghGroup($gated);
     msghJoin($group, $client);
     $therapy = msghTherapy($client, attributes: $gated);
-    $groupSession = msghSession($group, ['name' => 'msgh secret group topic']);
-    $therapySession = msghSession($therapy, ['name' => 'msgh secret therapy topic', 'start_time' => now()->addDays(2), 'end_time' => now()->addDays(2)->addHour()]);
+    // PAID: a FREE session is never behind the gate (SCRUM-597).
+    $groupSession = msghSession($group, ['name' => 'msgh secret group topic', 'payment_type' => 'PAID']);
+    $therapySession = msghSession($therapy, ['name' => 'msgh secret therapy topic', 'payment_type' => 'PAID', 'start_time' => now()->addDays(2), 'end_time' => now()->addDays(2)->addHour()]);
 
     $this->actingAs($client)->get(route('sessions.mine'))
         ->assertOk()

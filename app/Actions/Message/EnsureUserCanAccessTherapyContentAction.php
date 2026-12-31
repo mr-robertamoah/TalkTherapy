@@ -76,8 +76,9 @@ class EnsureUserCanAccessTherapyContentAction extends Action
             return $therapy->isParticipant($user);
         }
 
-        if (! $therapy->public && $therapy->isNotParticipant($user)) {
-            return false;
+        if ($therapy->isNotParticipant($user)) {
+            // SCRUM-598: outside a public therapy, what an unpaid member who joined just now reads (decision log).
+            return $therapy->public && ! EnsureStrictPaymentGateSatisfiedAction::new()->appliesTo($therapy, $session);
         }
 
         $isTherapyClient = $therapy instanceof Therapy && $therapy->addedby->is($user);

@@ -35,10 +35,9 @@ class EnsureStrictPaymentGateSatisfiedAction extends Action
     // that Session, not the parent Therapy). Omit it for the PER_THERAPY-payable case.
     public function execute(Therapy|GroupTherapy $therapy, User $user, ?Session $session = null): void
     {
-        if (
-            ! $therapy->strictPaymentGate ||
-            $therapy->payment_type !== TherapyPaymentTypeEnum::paid->value
-        ) {
+        // Before the retainer check, as always: a suspended organisation's member is blocked on a PER_SESSION therapy's
+        // page load too (no session in view). A FREE session of a PER_SESSION therapy is never gated (SCRUM-597).
+        if (! $this->isStrictlyPaid($therapy) || $this->isFreeSessionExempt($therapy, $session)) {
             return;
         }
 
@@ -67,25 +66,46 @@ class EnsureStrictPaymentGateSatisfiedAction extends Action
             return;
         }
 
-        $per = data_get($therapy->payment_data, 'per');
-
-        // A PER_THERAPY-payable therapy is ALWAYS gated on the therapy itself, regardless of
-        // whether a specific Session also happens to be in context at this call site (e.g.
-        // MessageService's getSessionMessages() always has a $session, but a PER_THERAPY-payable
-        // therapy must still gate on the whole therapy, not that one session -- otherwise its
-        // chat would stay fully reachable even when strict-gated, the exact hole SCRUM-220
-        // exists to close).
-        if ($per === TherapyPerPaymentEnum::therapy->value) {
-            $this->ensureGrantedOrPaid($user, $therapy);
-
+        if (! $this->appliesTo($therapy, $session)) {
             return;
         }
 
-        // A PER_SESSION-payable therapy is gated per-Session -- with no concrete Session in
-        // context (e.g. a Discussion-adjacent call site), there's nothing to gate here.
-        if ($session && $per === TherapyPerPaymentEnum::session->value) {
-            $this->ensureGrantedOrPaid($user, $session);
+        // PER_THERAPY: always the therapy itself, even with a session in context (SCRUM-220). PER_SESSION: that session.
+        $this->ensureGrantedOrPaid($user, $this->isPerTherapy($therapy) ? $therapy : $session);
+    }
+
+    // SCRUM-597/598: whether the strict gate closes this content to someone with no payment standing for it -- a member
+    // (execute() then looks for their payment) or someone outside a public therapy (never anyone's payment). See the
+    // decision log (2026-12-31, SCRUM-598 + SCRUM-597).
+    public function appliesTo(Therapy|GroupTherapy $therapy, ?Session $session = null): bool
+    {
+        if (! $this->isStrictlyPaid($therapy) || $this->isFreeSessionExempt($therapy, $session)) {
+            return false;
         }
+
+        return $this->isPerTherapy($therapy) || ($session !== null && $this->isPerSession($therapy));
+    }
+
+    // SCRUM-597: a FREE session of a PER_SESSION therapy can't be paid for, so it is never gated. Under PER_THERAPY one
+    // payment covers every session and a session's FREE flag has no effect on the gate.
+    public function isFreeSessionExempt(Therapy|GroupTherapy $therapy, ?Session $session): bool
+    {
+        return $session?->payment_type === TherapyPaymentTypeEnum::free->value && $this->isPerSession($therapy);
+    }
+
+    private function isStrictlyPaid(Therapy|GroupTherapy $therapy): bool
+    {
+        return $therapy->strictPaymentGate && $therapy->payment_type === TherapyPaymentTypeEnum::paid->value;
+    }
+
+    private function isPerTherapy(Therapy|GroupTherapy $therapy): bool
+    {
+        return data_get($therapy->payment_data, 'per') === TherapyPerPaymentEnum::therapy->value;
+    }
+
+    private function isPerSession(Therapy|GroupTherapy $therapy): bool
+    {
+        return data_get($therapy->payment_data, 'per') === TherapyPerPaymentEnum::session->value;
     }
 
     private function ensureGrantedOrPaid(User $user, Therapy|GroupTherapy|Session $payable): void

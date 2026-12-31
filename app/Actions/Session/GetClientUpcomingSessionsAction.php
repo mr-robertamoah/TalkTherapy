@@ -51,11 +51,15 @@ class GetClientUpcomingSessionsAction extends Action
     private function markPaymentLocked(Collection $items, User $user): void
     {
         $locked = [];
+        $gate = EnsureStrictPaymentGateSatisfiedAction::new();
 
         foreach ($items as $session) {
             $for = $session->for;
 
-            if (! $for) {
+            // SCRUM-597: a FREE session the gate never closes.
+            if (! $for || $gate->isFreeSessionExempt($for, $session)) {
+                $session->paymentLocked = false;
+
                 continue;
             }
 
@@ -63,7 +67,7 @@ class GetClientUpcomingSessionsAction extends Action
 
             if (! array_key_exists($key, $locked)) {
                 try {
-                    EnsureStrictPaymentGateSatisfiedAction::new()->execute($for, $user);
+                    $gate->execute($for, $user);
                     $locked[$key] = false;
                 } catch (PaymentRequiredException|OrganizationBillingSuspendedException) {
                     $locked[$key] = true;

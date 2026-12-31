@@ -65,7 +65,7 @@ test('a client who has not paid a strict-gated therapy can not fetch its live me
         'payment_type' => 'PAID',
         'payment_data' => ['per' => 'PER_THERAPY', 'amount' => 50, 'currency' => 'GHS', 'inPersonAmount' => 60, 'strictPaymentGate' => true],
     ]);
-    $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class, 'status' => 'HELD']);
+    $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class, 'status' => 'HELD', 'payment_type' => 'PAID']);
     $message = Message::factory()->create([
         'for_id' => $session->id, 'for_type' => Session::class,
         'from_type' => Counsellor::class, 'from_id' => $counsellor->id,

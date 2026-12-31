@@ -44,7 +44,8 @@ function aacfSession(Therapy|GroupTherapy $for): Session
     return Session::factory()->create([
         'for_type' => $for::class, 'for_id' => $for->id, 'addedby_type' => Counsellor::class,
         'addedby_id' => $for instanceof Therapy ? $for->counsellor_id : $for->addedby_id,
-        'status' => SessionStatusEnum::in_session->value, 'payment_type' => 'FREE', 'type' => 'ONLINE',
+        // PAID: the gate is what these tests are about, and a FREE session is never behind it (SCRUM-597).
+        'status' => SessionStatusEnum::in_session->value, 'payment_type' => 'PAID', 'type' => 'ONLINE',
         'start_time' => now()->subMinutes(5), 'end_time' => now()->addMinutes(55),
     ]);
 }

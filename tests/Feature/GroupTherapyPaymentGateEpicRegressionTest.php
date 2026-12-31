@@ -54,6 +54,7 @@ test('the whole epic works end to end for one group and one member: blocked, pai
     // the shared content-access action directly (mirrors how MessageService's own read paths call
     // it -- exercised at the HTTP layer in that ticket's own test files already).
     $oldSession = Session::factory()->create([
+        'payment_type' => 'PAID',
         'for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class, 'start_time' => now()->subDays(10),
     ]);
     expect(EnsureUserCanAccessTherapyContentAction::new()->execute(
@@ -62,6 +63,7 @@ test('the whole epic works end to end for one group and one member: blocked, pai
 
     // Stage 3: content dated after the member's join is gated normally while unpaid.
     $newSession = Session::factory()->create([
+        'payment_type' => 'PAID',
         'for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class, 'start_time' => now()->subDay(),
     ]);
     expect(EnsureUserCanAccessTherapyContentAction::new()->execute(
@@ -111,7 +113,7 @@ test('individual Therapy strict-gate page-load and content-access behavior is co
         'payment_type' => 'PAID',
         'payment_data' => ['per' => 'PER_THERAPY', 'amount' => 50, 'currency' => 'GHS', 'inPersonAmount' => 60, 'strictPaymentGate' => true],
     ]);
-    $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class, 'start_time' => now()]);
+    $session = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $therapy->id, 'for_type' => Therapy::class, 'start_time' => now()]);
 
     // Page load: blocked while unpaid.
     $blocked = $this->actingAs($client)->get("/therapies/{$therapy->id}");

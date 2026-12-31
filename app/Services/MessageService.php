@@ -37,6 +37,7 @@ use App\Models\GroupTherapy;
 use App\Models\Message;
 use App\Models\Session;
 use App\Models\Therapy;
+use App\Models\TherapyTopic;
 use App\Models\User;
 use App\Support\AdminAuthority;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -171,6 +172,22 @@ class MessageService extends Service
         return MessageResource::collection($messages);
     }
 
+    // The topic's sessions (of its own therapy) whose content $user may read -- one check per distinct session.
+    /** @return array<int, int> */
+    private function readableTopicSessionIds(TherapyTopic $topic, Therapy|GroupTherapy|null $therapy, User $user): array
+    {
+        if (! $therapy) {
+            return [];
+        }
+
+        $sessionIds = $topic->messages()->withTrashed()->where('messages.for_type', Session::class)->distinct()->pluck('messages.for_id');
+        $access = EnsureUserCanAccessTherapyContentAction::new();
+
+        return $therapy->sessions()->whereKey($sessionIds)->get()
+            ->filter(fn (Session $session) => $access->execute($therapy, $user, $session, $session->start_time))
+            ->modelKeys();
+    }
+
     /**
      * Gets messages for a particular therapy topic
      *
@@ -182,13 +199,8 @@ class MessageService extends Service
             return [];
         }
 
-        $session = $getTherapyTopicMessagesDTO->topic->sessions()
-            ->where('session_id', $getTherapyTopicMessagesDTO->sessionId)->first();
-        // SCRUM-587: the topic's own therapy when no session matches, so the access check below always has the therapy
-        // to judge (an administrator's read is decided on it, never on a missing one).
         $topicable = $getTherapyTopicMessagesDTO->topic->topicable;
-        $therapy = $session?->for ?? ($topicable instanceof Therapy || $topicable instanceof GroupTherapy ? $topicable : null);
-
+        $therapy = $topicable instanceof Therapy || $topicable instanceof GroupTherapy ? $topicable : null;
         $user = $getTherapyTopicMessagesDTO->user;
 
         // SCRUM-74: same null-user-defaults-to-allow bug pattern as getSessionMessages().
@@ -196,11 +208,28 @@ class MessageService extends Service
             return [];
         }
 
+        // SCRUM-598 (review): a session asked for is one of the topic's own therapy, or nothing is read.
+        $session = null;
+
+        if ($getTherapyTopicMessagesDTO->sessionId) {
+            $session = $therapy?->sessions()->whereKey($getTherapyTopicMessagesDTO->sessionId)->first();
+
+            if (! $session) {
+                return [];
+            }
+        }
+
         // SCRUM-220/TT-7.5a: see getSessionMessages()'s identical comment -- same shared check,
         // same reason. TT-7.5b-b3/SCRUM-267: same session-level late-joiner comparison point too.
+        // SCRUM-587: with no session asked for, the topic's own therapy is judged (an administrator's read is decided on
+        // it, never on a missing one).
         if (! EnsureUserCanAccessTherapyContentAction::new()->execute($therapy, $user, $session, $session?->start_time)) {
             return [];
         }
+
+        // SCRUM-598 (review): with no session asked for, a topic's messages span several sessions -- only those of the
+        // sessions the viewer may read (each judged as getSessionMessages() would), plus any outside a session.
+        $readableSessionIds = $session ? null : $this->readableTopicSessionIds($getTherapyTopicMessagesDTO->topic, $therapy, $user);
 
         $query = $getTherapyTopicMessagesDTO->topic->messages()
             ->withTrashed()
@@ -223,6 +252,15 @@ class MessageService extends Service
             // SCRUM-209: messages have no session_id column -- they belong to a session through for_*.
             ->when($getTherapyTopicMessagesDTO->sessionId, function ($query) use ($getTherapyTopicMessagesDTO) {
                 $query->where('messages.for_type', Session::class)->where('messages.for_id', $getTherapyTopicMessagesDTO->sessionId);
+            })
+            ->when($readableSessionIds !== null, function ($query) use ($readableSessionIds) {
+                // Old rows with no for_type are kept; anything else in a topic must be on a session the viewer may read
+                // (a discussion message tagged with this topic is not shown here -- SCRUM-598 security re-check).
+                $query->where(fn ($query) => $query
+                    ->whereNull('messages.for_type')
+                    ->orWhere(fn ($query) => $query
+                        ->where('messages.for_type', Session::class)
+                        ->whereIn('messages.for_id', $readableSessionIds)));
             })
             ->when($getTherapyTopicMessagesDTO->replyId, function ($query) use ($getTherapyTopicMessagesDTO) {
                 $query->whereReplyId($getTherapyTopicMessagesDTO->replyId);
