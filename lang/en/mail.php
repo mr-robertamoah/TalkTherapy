@@ -49,4 +49,19 @@ return [
         'action' => 'Visit the support page',
         'not_you' => 'If you did not send a message to TalkTherapy, you can ignore this email -- someone may have typed your address by mistake.',
     ],
+    // SCRUM-582 (SCRUM-560 M4): an administrator's reply to a support message (App\Notifications\ContactReplyNotification),
+    // signed by the team, never by the administrator.
+    'support_reply' => [
+        'subject' => 'TalkTherapy support replied to your message :reference',
+        'greeting' => 'Hello :name!',
+        'intro' => 'Here is our reply to your message :reference (:type):',
+        'your_message' => 'You wrote to us:',
+        'action' => 'Write to us again',
+        'reply_to' => 'You can also reply to this email. Please keep the reference in the subject so we can find your message.',
+        'signature' => 'TalkTherapy support',
+        // Shown to the administrator above the reply form (AdminSupportMessageController): such an email leaves out the
+        // sender's message and name.
+        'unverified_guest' => 'This address was typed by a guest and has not been verified. The email won\'t repeat their message.',
+        'unverified_account' => 'This account\'s email address has not been verified. The email won\'t repeat their message.',
+    ],
 ];
