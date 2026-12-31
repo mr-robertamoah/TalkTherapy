@@ -20974,3 +20974,10 @@ to set one's own password, adults only in "Create user"):
   - **Ops docs:** `CONTACT_MESSAGE_RETENTION_DAYS` added to `.env.docker.example` and the production checklist. The
     checklist also gains the 30-day failed-jobs pruning, with a pre-promotion count of failed jobs older than 30 days,
     and a note on the PENDING payout `queue:retry` path.
+- **Browser QA (390px and 1280px):** the privacy policy's support-messages line and the closing-an-account paragraph
+  render with no sideways scroll. The phrase "messages you sent before signing in" read as if it meant earlier
+  messages; it now says "any you sent while signed out, from your account's verified email address". Golden path
+  re-run on this branch: a guest on /support#contact sent SUP-000005 and got the confirmation email (no content);
+  each admin got the alert; the normal admin replied (email to the guest, signed "TalkTherapy support") and marked it
+  handled; the reply box clears after sending. Pruning and account erasure were checked by tests only (no prune or
+  erasure run against the local database).
