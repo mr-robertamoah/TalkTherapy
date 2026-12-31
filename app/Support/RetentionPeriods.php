@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Actions\Contact\PruneContactMessagesAction;
 use App\Actions\Notification\PruneNotificationsAction;
 use App\Actions\Session\ClearOldSessionPinsAction;
 
@@ -28,6 +29,9 @@ class RetentionPeriods
             'sessionRecording' => config('video.recording.retention_days'),
             // SCRUM-494 (TT-3.4g): the longest a complaint may keep a recording past its due date (the privacy policy).
             'sessionRecordingHoldMax' => config('video.recording.complaint_hold_max_days'),
+            // SCRUM-584 (SCRUM-560 M6): a support message, after it was handled (null when the setting isn't usable -- the
+            // daily job then deletes nothing).
+            'contactMessage' => PruneContactMessagesAction::days(),
         ];
     }
 }

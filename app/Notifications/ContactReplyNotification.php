@@ -88,7 +88,7 @@ class ContactReplyNotification extends Notification implements ShouldQueue, Show
         $mail = (new MailMessage)
             ->subject(__('mail.support_reply.subject', ['reference' => $this->reference]))
             ->greeting($name ? __('mail.support_reply.greeting', ['name' => $name]) : __('mail.layout.hello'))
-            ->line(__('mail.support_reply.intro', ['reference' => $this->reference, 'type' => self::typeLabel($this->contactType)]));
+            ->line(__('mail.support_reply.intro', ['reference' => $this->reference, 'type' => ContactTypeEnum::labelFor($this->contactType)]));
 
         foreach (self::paragraphs((string) $reply->body) as $line) {
             $mail->line($line);
@@ -122,7 +122,7 @@ class ContactReplyNotification extends Notification implements ShouldQueue, Show
     public static function present(array $data): NotificationEntry
     {
         $reference = NotificationEntry::text($data, 'reference', '');
-        $type = is_string($data['type'] ?? null) ? self::typeLabel($data['type']) : null;
+        $type = is_string($data['type'] ?? null) ? ContactTypeEnum::labelFor($data['type']) : null;
 
         return new NotificationEntry(
             'TalkTherapy support replied',
@@ -173,11 +173,6 @@ class ContactReplyNotification extends Notification implements ShouldQueue, Show
         $this->loaded ??= ContactEvent::query()->with('contact')->whereKey($this->replyId)->where('event', ContactEvent::REPLIED)->first();
 
         return $this->loaded?->contact ? $this->loaded : null;
-    }
-
-    private static function typeLabel(string $type): string
-    {
-        return ContactTypeEnum::tryFrom($type)?->label() ?? $type;
     }
 
     // Each non-blank line as its own mail line (MailText keeps each one on one line, so this keeps the breaks).

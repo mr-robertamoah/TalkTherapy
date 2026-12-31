@@ -88,9 +88,7 @@ class ContactMessageReceivedAdminNotification extends Notification implements Se
 
     private static function typeLabel(array $data): string
     {
-        $type = NotificationEntry::text($data, 'type', '');
-
-        return ContactTypeEnum::tryFrom($type)?->label() ?? 'other';
+        return ContactTypeEnum::labelFor(NotificationEntry::text($data, 'type', ''), 'other');
     }
 
     private static function reference(array $data): string

@@ -49,7 +49,7 @@ class ContactMessageConfirmationNotification extends Notification implements Sho
             ->subject(__('mail.support_confirmation.subject', ['reference' => $reference]))
             ->greeting($unproven ? __('mail.layout.hello') : __('mail.support_confirmation.greeting', ['name' => $notifiable->name]))
             ->line(__('mail.support_confirmation.received', [
-                'type' => ContactTypeEnum::tryFrom($this->type)?->label() ?? $this->type,
+                'type' => ContactTypeEnum::labelFor($this->type),
                 'reference' => $reference,
             ]))
             ->line(__('mail.support_confirmation.quote'));
