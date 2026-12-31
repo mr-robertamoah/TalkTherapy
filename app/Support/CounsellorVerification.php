@@ -86,7 +86,9 @@ final class CounsellorVerification
         $state = $counsellor->verificationState();
         $isOwner = $viewer && (int) $counsellor->user_id === $viewer->id;
 
-        if (! $isOwner && ! $viewer?->isAdmin()) {
+        // SCRUM-587 (M3): an administrator's view only for a counsellor not caring for them or a ward -- their own
+        // counsellor's verification reads to them as it does to any client.
+        if (! $isOwner && (! $viewer?->isAdmin() || AdminAuthority::keptOffCounsellor($viewer, $counsellor))) {
             return ['state' => $state->publicValue()];
         }
 

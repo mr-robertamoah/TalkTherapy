@@ -6,6 +6,8 @@ use App\Actions\Admin\GetAdminToDoCountsAction;
 use App\Enums\FileTagEnum;
 use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
+use App\Support\AdminAuthority;
+use App\Support\AdminInvolvement;
 use App\Support\AdminRequestQueue;
 use App\Traits\HasTaggedFiles;
 use Illuminate\Database\Eloquent\Builder;
@@ -394,6 +396,44 @@ class Request extends Model
         $aboutSelf = $this->for_type === User::class && (int) $this->for_id === $user->id;
 
         return $fromSelf || $aboutSelf;
+    }
+
+    // SCRUM-587 (M3): whether an administrator is too close to this request to answer it as one -- the one rule the admin
+    // queue's answering (EnsureUserCanRespondToRequestAction::adminMayAnswer), its rows and its counts use. Sent by, or
+    // about, them or a ward (their account or a counsellor profile of theirs), or by or about a counsellor caring for them
+    // or a ward; or a refund of a payment for a therapy, group or session they aren't overseeing (AdminAuthority::over --
+    // a payment whose therapy can't be found counts as theirs: fails closed).
+    public function involvesAdmin(User $admin): bool
+    {
+        return $this->involvesAdminCache[$admin->id] ??= $this->computeInvolvesAdmin($admin);
+    }
+
+    // involvesAdmin()'s answers on this instance, by administrator: a list asks for each row more than once.
+    private array $involvesAdminCache = [];
+
+    private function computeInvolvesAdmin(User $admin): bool
+    {
+        $people = AdminInvolvement::people($admin);
+        $counsellors = [...AdminInvolvement::counsellorIds($admin), ...AdminInvolvement::careCounsellorIds($admin)];
+        $is = fn (?string $type, $id) => ($type === User::class && in_array((int) $id, $people, true))
+            || ($type === Counsellor::class && in_array((int) $id, $counsellors, true));
+
+        if ($is($this->from_type, $this->from_id) || $is($this->for_type, $this->for_id)) {
+            return true;
+        }
+
+        if ($this->type === RequestTypeEnum::refund->value) {
+            // The payment's therapy, group or session, deleted too (a refund can be asked for after it is gone).
+            $payment = $this->for;
+            $care = null;
+            if ($payment instanceof Transaction && in_array($payment->for_type, [Therapy::class, GroupTherapy::class, Session::class], true)) {
+                $care = ($payment->relationLoaded('for') ? $payment->for : null) ?? $payment->for_type::withTrashed()->find($payment->for_id);
+            }
+
+            return ! AdminAuthority::over($admin, $care);
+        }
+
+        return false;
     }
 
     public function scopeOwnAgeVerificationOf(Builder $query, User $user): Builder

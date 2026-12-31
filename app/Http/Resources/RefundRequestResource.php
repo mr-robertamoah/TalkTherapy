@@ -20,6 +20,13 @@ class RefundRequestResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        // SCRUM-587 (M3): a refund an administrator is involved in (their own, a ward's, or a payment for care they aren't
+        // overseeing -- Request::involvesAdmin) shows them only that it exists: another administrator answers it.
+        $viewer = $request->user();
+        if ($viewer?->isAdmin() && $this->resource->involvesAdmin($viewer)) {
+            return ['id' => $this->id, 'status' => $this->status, 'type' => $this->type, 'involved' => true];
+        }
+
         $transaction = $this->for;
 
         return [

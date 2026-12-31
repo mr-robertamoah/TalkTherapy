@@ -3,6 +3,7 @@
 namespace App\Actions\Contact;
 
 use App\Actions\Action;
+use App\Exceptions\AdminInvolvedException;
 use App\Exceptions\ContactException;
 use App\Models\Contact;
 use App\Models\ContactEvent;
@@ -29,6 +30,11 @@ class ReplyToContactAction extends Action
 
         if (! $contact) {
             throw new ContactException('This support message no longer exists.', 404);
+        }
+
+        // SCRUM-587 (M3): not a message from them, a ward or a counsellor caring for them, nor about care they're in.
+        if ($contact->involvesAdmin($admin)) {
+            throw AdminInvolvedException::supportMessage();
         }
 
         $recipient = self::recipient($contact);

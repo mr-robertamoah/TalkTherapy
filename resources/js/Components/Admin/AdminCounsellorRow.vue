@@ -51,7 +51,11 @@ function formatDate(value) {
             <div v-if="counsellor.verification?.expiresAt" class="mt-1 text-xs text-gray-500">until {{ formatDate(counsellor.verification.expiresAt) }}</div>
         </AdminCell>
 
-        <AdminCell actions>
+        <!-- SCRUM-587: a counsellor caring for the viewer (or a ward): no admin actions (the server refuses them too). -->
+        <AdminCell v-if="counsellor.viewerInvolved" actions>
+            <p class="text-xs text-gray-600">You're a client of this counsellor, so another administrator handles this.</p>
+        </AdminCell>
+        <AdminCell v-else actions>
             <!-- The admin view (verification history and revoke, statistics -- CounsellorModal), as the old card's "view". -->
             <AdminActionButton v-if="!counsellor.anonymous" tone="primary" :aria-label="`View: ${who}`" @click="$emit('view', counsellor)">View</AdminActionButton>
             <AdminActionButton v-if="mayVerifyNow" :aria-label="`Verify now: ${who}`" @click="$emit('verify', counsellor)">Verify now</AdminActionButton>

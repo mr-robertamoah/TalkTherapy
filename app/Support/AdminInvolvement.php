@@ -81,6 +81,26 @@ final class AdminInvolvement
         });
     }
 
+    // SCRUM-587 (M3): the accounts behind careCounsellorIds() -- for rules that see a person, not a counsellor profile
+    // (a suspension, a reported person).
+    /** @return array<int, int> */
+    public static function careCounsellorUserIds(User $viewer): array
+    {
+        return self::remember("care_counsellor_users:{$viewer->id}", fn () => ($ids = self::careCounsellorIds($viewer)) === []
+            ? []
+            : Counsellor::withTrashed()->whereKey($ids)->pluck('user_id')->map(fn ($id) => (int) $id)->unique()->values()->all());
+    }
+
+    // SCRUM-587 (M3): therapyIds() / groupIds() as ids, once a request -- AdminAuthority::over()'s quick "not involved"
+    // answer. A superset of TherapyTrait::involvesInOversight(): created by (a client), counselled by, or (a group) with a
+    // member -- former too -- who is them or a ward; a ward's therapy is created by the ward.
+    /** @return array<int, int> */
+    public static function careSubjectIds(User $viewer, string $type): array
+    {
+        return self::remember("care_subjects:{$viewer->id}:{$type}", fn () => ($type === GroupTherapy::class ? self::groupIds($viewer) : self::therapyIds($viewer))
+            ->pluck('id')->map(fn ($id) => (int) $id)->all());
+    }
+
     // The ids of every individual therapy (deleted too) they created or counsel.
     public static function therapyIds(User $viewer): Builder
     {
@@ -116,6 +136,9 @@ final class AdminInvolvement
             ->orWhere(fn ($query) => $query->where('addedby_type', Counsellor::class)->whereIn('addedby_id', $counsellors))
             ->orWhereIn('data->userId', $asJson($people))
             ->orWhereIn('data->counsellorId', $asJson($counsellors))
+            // SCRUM-587 (M3): about a counsellor caring for them or a ward (Report::involves).
+            ->orWhereIn('data->userId', $asJson(self::careCounsellorUserIds($viewer)))
+            ->orWhereIn('data->counsellorId', $asJson(self::careCounsellorIds($viewer)))
             ->orWhere(fn ($query) => $query->where('reportable_type', HelpRequest::class)->whereIn('reportable_id', HelpRequest::query()->select('id')->where(fn ($query) => $query
                 ->whereIn('user_id', $people)
                 ->orWhereIn('counsellor_id', $counsellors)
@@ -137,7 +160,7 @@ final class AdminInvolvement
     public static function suspensionIds(User $viewer): array
     {
         return self::remember("suspensions:{$viewer->id}", fn () => Suspension::query()
-            ->where(fn ($query) => $query->whereIn('user_id', self::people($viewer))->orWhereIn('report_id', self::reportIds($viewer)))
+            ->where(fn ($query) => $query->whereIn('user_id', [...self::people($viewer), ...self::careCounsellorUserIds($viewer)])->orWhereIn('report_id', self::reportIds($viewer)))
             ->with([
                 'report.addedby' => fn ($morph) => $morph->morphWith([Counsellor::class => ['user']]),
                 'report.reportable' => fn ($morph) => $morph->morphWith([Session::class => ['for'], HelpRequest::class => ['user']]),
@@ -158,9 +181,6 @@ final class AdminInvolvement
             ->orWhere(fn ($query) => $query->where('addedby_type', Counsellor::class)->whereIn('addedby_id', $counsellors));
     }
 
-    // Request-only memo: once per HTTP request (the request's own attributes, so the next request -- a test's next one
-    // -- starts afresh). Not memoised in the console (queue workers, the scheduler, tinker): there is no request
-    // boundary there, and a long-lived process must never reuse what it read for an earlier job.
     // SCRUM-587: drop every memoised answer on the current request -- for tests that change who takes part between two
     // direct checks (an HTTP test gets a new request, and with it a clean memo, each call).
     public static function forgetAll(): void
@@ -173,6 +193,9 @@ final class AdminInvolvement
         }
     }
 
+    // Request-only memo: once per HTTP request (the request's own attributes, so the next request -- a test's next one
+    // -- starts afresh). Not memoised in the console (queue workers, the scheduler, tinker): there is no request
+    // boundary there, and a long-lived process must never reuse what it read for an earlier job.
     // Public for AdminAuthority (SCRUM-587), which memoises its answers the same way.
     public static function remember(string $key, Closure $compute): mixed
     {

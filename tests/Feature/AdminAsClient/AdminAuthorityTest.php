@@ -174,6 +174,8 @@ it('works the answers out once a request, with no query per therapy or counsello
 
     foreach ($sessions as $session) {
         AdminAuthority::over($admin, $session);
+        $session->setRelation('for', $therapies->firstWhere('id', $session->for_id));
+        AdminAuthority::over($admin, $session);
     }
     AdminAuthority::overCounsellor($admin, $counsellors->first());
 

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\ReportOutcomeEnum;
 use App\Enums\ReportStatusEnum;
+use App\Support\AdminInvolvement;
 use Closure;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -181,6 +182,13 @@ class Report extends Model
         $wardIds = $user->wardIds();
         if ($wardIds->isNotEmpty() && collect([$this->reporterUser(), $this->reportedUser()])->filter()
             ->contains(fn (User $person) => $wardIds->contains($person->id))) {
+            return true;
+        }
+
+        // SCRUM-587 (M3): a report about a counsellor caring for them or a ward -- they'd be deciding on their own
+        // counsellor.
+        $reported = $this->reportedUser();
+        if ($reported && in_array((int) $reported->id, AdminInvolvement::careCounsellorUserIds($user), true)) {
             return true;
         }
 

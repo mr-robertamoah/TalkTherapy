@@ -18,6 +18,7 @@ use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\User;
 use App\Notifications\ContactReplyNotification;
+use App\Support\AdminInvolvement;
 use App\Support\AdminListFilters;
 use App\Support\AdminSearch;
 use Illuminate\Database\Eloquent\Builder;
@@ -57,10 +58,22 @@ class AdminSupportMessageController extends Controller
             ->when($list->option('type'), fn ($q, $type) => $q->where('type', $type))
             ->when($list->search, fn ($q, $term) => $this->search($q, $term));
 
+        // SCRUM-587 (M3): a message involving the viewer (Contact::involvesAdmin) shows only that it exists -- so a search,
+        // a type or a day range never finds it by what it hides: left out before paging.
+        if ($list->search || $list->option('type') || $list->from || $list->to) {
+            $query->whereNotIn('contacts.id', $this->involvedIds($query, $request->user()));
+        }
+
         $list->whereDateBetween($query, 'created_at');
         $this->order($query);
 
-        $messages = $list->paginate($query)->through(fn (Contact $contact) => [
+        $viewer = $request->user();
+        $messages = $list->paginate($query)->through(fn (Contact $contact) => $contact->involvesAdmin($viewer) ? [
+            'id' => $contact->id,
+            'involved' => true,
+            'status' => $contact->status->value,
+            'statusLabel' => $contact->status->label(),
+        ] : [
             'id' => $contact->id,
             'reference' => $contact->reference,
             'type' => $contact->type,
@@ -91,6 +104,13 @@ class AdminSupportMessageController extends Controller
 
         if (! $model) {
             return $this->gone($request);
+        }
+
+        // SCRUM-587 (M3): one involving the viewer is for another administrator (the inbox shows it only as involved).
+        if ($model->involvesAdmin($request->user())) {
+            $request->session()->put('failureAlert', __('admin.involvement.support_message'));
+
+            return Redirect::route('administrator.support_messages');
         }
 
         // Every opening, after the check above; never for the list. Not the page shown again straight after this
@@ -209,6 +229,31 @@ class AdminSupportMessageController extends Controller
                 ->where('subject_type', $contact->getMorphClass())
                 ->where('subject_id', $contact->id)
                 ->exists();
+    }
+
+    // SCRUM-587 (M3): of the messages $query would list, the ids $viewer sees only as "involved", found exactly
+    // (Contact::involvesAdmin) from an SQL superset: sent by one of their people or counsellors (own, a ward's, or caring
+    // for them), or about a therapy, group or session they might be involved in (AdminInvolvement).
+    /** @return array<int, int> */
+    private function involvedIds(Builder $query, User $viewer): array
+    {
+        $people = [...AdminInvolvement::people($viewer), ...AdminInvolvement::careCounsellorUserIds($viewer)];
+        $counsellors = [...AdminInvolvement::counsellorIds($viewer), ...AdminInvolvement::careCounsellorIds($viewer)];
+        $therapies = AdminInvolvement::therapyIds($viewer);
+        $groups = AdminInvolvement::groupIds($viewer);
+
+        return (clone $query)->reorder()->withoutEagerLoads()
+            ->where(fn (Builder $query) => $query
+                ->where(fn ($q) => $q->where('addedby_type', User::class)->whereIn('addedby_id', $people))
+                ->orWhere(fn ($q) => $q->where('addedby_type', Counsellor::class)->whereIn('addedby_id', $counsellors ?: [0]))
+                ->orWhere(fn ($q) => $q->where('about_type', Therapy::class)->whereIn('about_id', $therapies))
+                ->orWhere(fn ($q) => $q->where('about_type', GroupTherapy::class)->whereIn('about_id', $groups))
+                ->orWhere(fn ($q) => $q->where('about_type', Session::class)->whereIn('about_id', Session::withTrashed()->select('id')->where(fn ($q) => $q
+                    ->where(fn ($q) => $q->where('for_type', Therapy::class)->whereIn('for_id', $therapies))
+                    ->orWhere(fn ($q) => $q->where('for_type', GroupTherapy::class)->whereIn('for_id', $groups))))))
+            ->get()
+            ->filter(fn (Contact $contact) => $contact->involvesAdmin($viewer))
+            ->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
     }
 
     private function gone(Request $request)

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\CounsellorVerification\RevokeCounsellorVerificationAction;
 use App\Http\Resources\CounsellorVerificationEventResource;
 use App\Models\Counsellor;
+use App\Support\AdminAuthority;
 use App\Support\CounsellorVerification;
 use Illuminate\Http\Request;
 use Throwable;
@@ -22,6 +23,8 @@ class AdminCounsellorVerificationController extends Controller
 
         // Not one's own (who answered or revoked theirs is for the other administrators).
         abort_if((int) $counsellor->user_id === $request->user()->id, 404);
+        // SCRUM-587: nor a counsellor caring for them or a ward (the same answer: not theirs to see).
+        abort_if(AdminAuthority::keptOffCounsellor($request->user(), $counsellor), 404);
 
         return CounsellorVerificationEventResource::collection(
             $counsellor->verificationEvents()->with('actor')->latest('id')->paginate(self::PER_PAGE)

@@ -27,6 +27,8 @@ class EnsureCanUpdateTherapyTopicAction extends Action
     {
         $topicable = $dto->therapyTopic?->topicable;
 
-        return $dto->therapy ?? ($topicable instanceof Therapy || $topicable instanceof GroupTherapy ? $topicable : null);
+        // The topic's own therapy -- never one named by the request (a topic is only ever its own therapy's). None: no
+        // admin power over it (fails closed).
+        return $topicable instanceof Therapy || $topicable instanceof GroupTherapy ? $topicable : null;
     }
 }

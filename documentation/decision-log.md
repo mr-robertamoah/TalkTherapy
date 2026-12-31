@@ -21073,3 +21073,67 @@ One branch and one PR for both tickets (the user's request): they share `Session
   and refunds where `! over($admin, $transaction->for)`. The refund list is masked the same way.
 - **Follow-up (not in this branch yet):** `User::lacksGuardianCover` exempts administrators (`User.php:571`). A minor
   admin-client would skip the guardian-cover rule. Review it with M3.
+- **M3 (587): counsellors, money, the support inbox and badges.**
+  - **Counsellors.** `AdminAuthority::mayActOnCounsellor()` throws `AdminInvolvedException` ("You're a client of this
+    counsellor, so another administrator has to handle this.", `lang/en/admin.php`) for a counsellor caring for the
+    admin or a ward. It covers revoke, Verify now / account-setup verify, answering their verification request,
+    recognition decisions, fee waivers, pricing, payouts and the payout overview, profile edit/delete, statistics,
+    verification history and ringing them for someone else's urgent help. Where an existing rule already keeps everyone
+    else off, `refuseIfCaredForBy()` adds only the refusal.
+  - **Lists.** Admin lists don't mask a care counsellor's row: a client knows who their counsellor is. They mark it
+    `viewerInvolved` and offer no actions; on the recognition page their row is redacted like the admin's own.
+  - **Their counsellor's account.** `mayActOnPerson()` refuses edit, delete and two-factor reset on that account, and
+    on a ward's account ("wards count"). Cancelling a scheduled two-factor reset stays open: it only makes an account
+    safer.
+  - **Reports and suspensions.** One about their care counsellor now involves them (`Report::involves`,
+    `Suspension::involves`, and the `AdminInvolvement` supersets), so they can't review, suspend, lift or decide an
+    appeal on their own counsellor.
+  - **The lock is active care only**, as decided in M1: it lifts when the care ends (tested).
+- **M3: requests and refunds.** `Request::involvesAdmin()` is the one rule: sent by or about the admin or a ward
+  (account or counsellor profile), or by or about a counsellor caring for them, or a refund of a payment for a therapy,
+  group or session they don't oversee. A payment's subject is resolved even when deleted, so refunds after a therapy is
+  deleted still get answered.
+  - It drives `adminMayAnswer`, which now refuses with the involvement message (their own requests keep their old
+    refusal).
+  - Identity documents (F4): a ward's document is refused.
+  - The admin request queue and the refund list show such rows only as `involved`, with no sender, date or amount.
+    Search and date range leave them out before paging (`AdminRequestQueue::involvedIds`, exact from an SQL superset).
+  - **Not done here:** the failed-refunds list and payout history stay readable. They are read-only and every action
+    on them is refused. Masking them is a possible follow-up.
+- **M3: support inbox.** `Contact::involvesAdmin()`: sent by the admin, a ward, or a counsellor caring for them, or
+  about a therapy, group or session they don't oversee. Such admins aren't alerted, can't reply, change the status or
+  open the message, and the inbox shows it as `involved`, excluded from search, type and date filters.
+  - A message about a subject erased from the database counts only by its sender. Failing closed there would leave no
+    administrator able to answer it.
+- **M3: badges and overview.** The counts leave out what the viewer can't act on: involved queue requests, support
+  messages, reports and appeals. This is per viewer, cached a minute under the existing generation. The overview gains
+  "Waiting for another administrator", their total. This replaces the old own-age-verification deduction.
+  `NotifyUninvolvedAdminsAction` was checked: it never falls back to the involved admin, it logs critical and emails
+  the fallback mailbox.
+- **M3: organisations (the decision).** An organisation isn't anyone's care, so its lists and page stay global. A
+  platform admin can't act on one they or a ward run (organisation admin) or belong to as an active member: retry an
+  invoice, lift a billing suspension, review its payout account, or pay it out. Refused with their own message. The
+  organisation of their counsellor's retainer isn't counted: the organisation isn't the counsellor.
+- **M3: security re-review.**
+  - **F1:** `EnsureAddedbyIsValidAction` no longer lets admins add a record in anyone's name. No flow needed it. Two
+    tests expected the later 403 and now get the earlier 422.
+  - **F2:** guardianship removal refuses an admin whose guardianship it is, or a ward's (`overGuardianship`).
+  - **F3:** link changes are judged on the link's subject (`overLinkSubject`).
+  - **`EnsureIsCounsellorAction`** lost its admin pass. An admin without a counsellor profile failed further on anyway.
+  - **Group cards:** an admin without a counsellor profile now gets a person's card on a group (join, ask, full), not
+    "view".
+  - **`ReportResource`** shows who a report names, unmasked, only to an admin the report doesn't involve.
+  - **`CounsellorVerification::projection`** gives the admin view only for a counsellor not caring for them.
+- **M3: speed.** `over()` first checks a once-a-request superset of the therapies and groups the admin might be involved
+  in (`AdminInvolvement::careSubjectIds`), so list rows about other people's care cost no query. It is used only when
+  the subject is known to exist, so a missing therapy still fails closed. `Request::involvesAdmin` is remembered per
+  row, and the request list preloads each refund payment's subject.
+- **M3: ratchets.** The scan also covers top-level `app/Actions/*.php`, `Actions/User`, `Actions/Link`, `Http/Requests`,
+  `Http/Resources` and `app/Support`. Each remaining bare call has a reason; most are role gates or display. No
+  `pending-M3` route is left, and `ARRT_ALLOW_PENDING` is now false.
+- **M3: hygiene.** The misplaced "Request-only memo" comment moved back to `remember()`. `EnsureCanUpdateTherapyTopicAction`
+  judges a topic by its own therapy only (never one named by the request), and fails closed without one.
+- **Follow-ups:**
+  - `User::lacksGuardianCover` still exempts administrators.
+  - The failed-refunds and payout-history lists could mask a care counsellor's or ward's rows.
+  - Recognition suggestions redaction for care counsellors has no test of its own yet.

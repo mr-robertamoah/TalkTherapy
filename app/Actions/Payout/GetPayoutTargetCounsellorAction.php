@@ -6,6 +6,7 @@ use App\Actions\Action;
 use App\DTOs\TriggerPayoutDTO;
 use App\Exceptions\PayoutException;
 use App\Models\Counsellor;
+use App\Support\AdminAuthority;
 
 // TT-7.6c/SCRUM-227: resolves WHO a payout trigger is actually for -- an admin's counsellorId
 // input is only ever honored when the initiator is genuinely an admin (self-triggering a payout
@@ -16,7 +17,8 @@ class GetPayoutTargetCounsellorAction extends Action
 {
     public function execute(TriggerPayoutDTO $dto): Counsellor
     {
-        if ($dto->user?->isAdmin() && $dto->counsellorId) {
+        // SCRUM-587: on a counsellor's behalf only for an administrator that counsellor isn't caring for.
+        if ($dto->counsellorId && AdminAuthority::mayActOnCounsellor($dto->user, (int) $dto->counsellorId)) {
             $counsellor = Counsellor::find($dto->counsellorId);
 
             if (! $counsellor) {

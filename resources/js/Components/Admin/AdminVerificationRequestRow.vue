@@ -41,7 +41,11 @@ const status = computed(() => ({
         <AdminCell label="Sent" half>
             <span class="whitespace-nowrap">{{ request.createdAt }}</span>
         </AdminCell>
-        <AdminCell actions>
+        <!-- SCRUM-587: a request from a counsellor caring for the viewer (or a ward): another administrator answers it. -->
+        <AdminCell v-if="request.viewerInvolved" actions>
+            <p class="text-xs text-gray-600">You're a client of this counsellor, so another administrator handles this.</p>
+        </AdminCell>
+        <AdminCell v-else actions>
             <AdminActionButton :tone="request.status === 'PENDING' ? 'primary' : 'default'" :aria-label="`${request.status === 'PENDING' ? 'Review' : 'View'}: the verification request of ${who}`" @click="view = true">
                 {{ request.status === 'PENDING' ? 'Review' : 'View' }}
             </AdminActionButton>

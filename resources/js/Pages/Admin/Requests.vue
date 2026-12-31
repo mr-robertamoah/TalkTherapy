@@ -97,10 +97,16 @@ const columns = [
                         <div class="text-xs text-gray-500">#{{ request.id }}</div>
                     </AdminCell>
                     <AdminCell label="Sent">
-                        <span class="whitespace-nowrap">{{ request.createdAt }}</span>
+                        <span class="whitespace-nowrap">{{ request.createdAt ?? '--' }}</span>
                     </AdminCell>
                     <AdminCell label="Request">
+                        <!-- SCRUM-587: a request involving the viewer's own care: only that it exists. -->
+                        <p
+                            v-if="request.involved"
+                            class="px-2 py-1 rounded-md bg-gray-50 border border-gray-200 text-gray-700 text-xs"
+                        >Involves you or someone in your care: another administrator handles this.</p>
                         <RequestBadge
+                            v-else
                             :request="request"
                             class="!max-w-none !shadow-none !border-0 !p-0 !bg-transparent"
                             @on-data="responded"

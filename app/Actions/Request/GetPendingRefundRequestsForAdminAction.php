@@ -8,6 +8,7 @@ use App\Models\Request;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Support\AdminListFilters;
+use App\Support\AdminRequestQueue;
 use App\Support\AdminSearch;
 use Illuminate\Pagination\LengthAwarePaginator;
 
@@ -43,6 +44,12 @@ class GetPendingRefundRequestsForAdminAction extends Action
             ->with(['from', 'for.for'])
             ->latest()
             ->latest('id');
+
+        // SCRUM-587 (M3): a request involving the viewer shows only as "involved" (RefundRequestResource) -- so a search or a
+        // date range never finds it by what it hides: left out before paging.
+        if ($search || $list->from || $list->to) {
+            $query->whereNotIn('requests.id', AdminRequestQueue::involvedIds($query->clone()->withoutEagerLoads(), $user));
+        }
 
         return $list->paginate($list->whereDateBetween($query, 'requests.created_at'));
     }

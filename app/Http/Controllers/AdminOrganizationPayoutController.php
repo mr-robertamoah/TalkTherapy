@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\DTOs\OrganizationDTO;
 use App\Models\Organization;
 use App\Services\OrganizationPayoutService;
+use App\Support\AdminAuthority;
 use App\Support\SimulatedPayments;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
@@ -26,10 +27,14 @@ class AdminOrganizationPayoutController extends Controller
         try {
             SimulatedPayments::ensureSwitchIs($simulated);
 
+            // A soft-deleted organisation is found too, so the administrator gets its hold rather than "not found".
+            $organization = Organization::withTrashed()->find($organizationId);
+            // SCRUM-587 (M3): never their own organisation's payouts.
+            AdminAuthority::refuseIfOwnOrganization($request->user(), $organization);
+
             OrganizationPayoutService::new()->trigger(OrganizationDTO::new()->fromArray([
                 'user' => $request->user(),
-                // A soft-deleted organisation is found too, so the administrator gets its hold rather than "not found".
-                'organization' => Organization::withTrashed()->find($organizationId),
+                'organization' => $organization,
             ]));
 
             return Redirect::back();

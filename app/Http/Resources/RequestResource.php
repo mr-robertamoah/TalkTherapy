@@ -60,6 +60,22 @@ class RequestResource extends JsonResource
             ];
         }
 
+        // SCRUM-587 (M3): in the admin queue, a request involving the viewer's care (not their own) shows only that it
+        // exists -- another administrator answers it.
+        if ($request->routeIs('administrator.requests') && self::masksAsInvolvedAdmin($this->resource, $viewer)) {
+            return [
+                'id' => $this->id,
+                'from' => null,
+                'for' => null,
+                'to' => null,
+                'status' => $this->status,
+                'type' => $this->type,
+                'isRespondent' => false,
+                'involved' => true,
+                'createdAt' => null,
+            ];
+        }
+
         $isRespondent = $this->isRespondent($request, $viewer);
 
         return [
@@ -204,6 +220,17 @@ class RequestResource extends JsonResource
         }
 
         return $request->attributes->get($key);
+    }
+
+    // SCRUM-587 (M3): an admin queue request involving $viewer's care, not their own (Request::involvesAdmin) -- one
+    // answer for the row's mask here and AdminRequestController's rows. A safeguarding request has its own mask above.
+    public static function masksAsInvolvedAdmin(RequestModel $row, ?User $viewer): bool
+    {
+        return (bool) $viewer?->isAdmin()
+            && $row->type !== RequestTypeEnum::safeguardingException->value
+            && AdminRequestQueue::includes($row->type)
+            && ! $row->isOwnRequestOf($viewer)
+            && $row->involvesAdmin($viewer);
     }
 
     // SCRUM-387: one answer per row, shared by the top-level `isRespondent` and the per-type blocks

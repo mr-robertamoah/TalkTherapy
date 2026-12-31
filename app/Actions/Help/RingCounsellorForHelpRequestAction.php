@@ -10,6 +10,7 @@ use App\Exceptions\HelpException;
 use App\Models\Counsellor;
 use App\Models\HelpRequest;
 use App\Models\User;
+use App\Support\AdminAuthority;
 use App\Support\HelpBroadcast;
 
 // SCRUM-33 (TT-4.4b): an administrator rings one counsellor for a waiting request -- one who needn't be
@@ -22,6 +23,9 @@ class RingCounsellorForHelpRequestAction extends Action
     public function execute(?User $admin, ?HelpRequest $request, ?Counsellor $counsellor): HelpRequest
     {
         $request = EnsureCanHandleHelpRequestAction::new()->execute($admin, $request);
+
+        // SCRUM-587: nor a counsellor caring for them or a ward.
+        AdminAuthority::refuseIfCaredForBy($admin, $counsellor);
 
         // Never their own counsellor profile (security review), and only someone who could take it.
         if (! $counsellor || (int) $counsellor->user_id === (int) $admin->id || ! RingAvailableCounsellorsAction::eligibleForDirectRing($request, $counsellor)) {

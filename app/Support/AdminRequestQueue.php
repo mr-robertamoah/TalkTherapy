@@ -3,7 +3,10 @@
 namespace App\Support;
 
 use App\Enums\RequestTypeEnum;
+use App\Models\Counsellor;
+use App\Models\Request;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 
 // SCRUM-387: the request types waiting on an administrator -- the admin area's "requests to resolve"
 // queue, its counts and badges, and the only types an administrator may answer without being a
@@ -149,5 +152,30 @@ final class AdminRequestQueue
             fn (string $type) => ['value' => $type, 'label' => self::label($type), 'page' => self::page($type)],
             self::typesFor($viewer),
         );
+    }
+
+    // SCRUM-587 (M3): of the requests $query would list, the ids $viewer sees only as "involved" (Request::involvesAdmin;
+    // with $exceptOwn, not their own, which a list shows them in full). Found exactly, from an SQL superset: sent by or
+    // about one of their people or counsellors, or a refund (each refund's payment is checked). A list leaves these out
+    // of a search or a date range before paging -- a row shown only as "involved" must not be found by what it hides.
+    /** @return array<int, int> */
+    public static function involvedIds(Builder $query, User $viewer, bool $exceptOwn = false): array
+    {
+        $people = AdminInvolvement::people($viewer);
+        $counsellors = [...AdminInvolvement::counsellorIds($viewer), ...AdminInvolvement::careCounsellorIds($viewer)];
+        $party = fn (string $side) => fn (Builder $query) => $query
+            ->where(fn (Builder $query) => $query->where("requests.{$side}_type", User::class)->whereIn("requests.{$side}_id", $people))
+            ->orWhere(fn (Builder $query) => $query->where("requests.{$side}_type", Counsellor::class)->whereIn("requests.{$side}_id", $counsellors ?: [0]));
+
+        return (clone $query)
+            ->reorder()
+            ->where(fn (Builder $query) => $query
+                ->where($party('from'))
+                ->orWhere($party('for'))
+                ->orWhere('requests.type', RequestTypeEnum::refund->value))
+            ->with('for')
+            ->get(['requests.*'])
+            ->filter(fn (Request $request) => $request->involvesAdmin($viewer) && ! ($exceptOwn && $request->isOwnRequestOf($viewer)))
+            ->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
     }
 }

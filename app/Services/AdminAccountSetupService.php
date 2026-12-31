@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Notifications\AccountSetupAdminNotification;
 use App\Notifications\CounsellorRevocationLiftedAdminNotification;
 use App\Notifications\CounsellorVerifiedByAdminNotification;
+use App\Support\AdminAuthority;
 use App\Support\BestEffort;
 use Closure;
 use Illuminate\Support\Facades\DB;
@@ -113,6 +114,9 @@ class AdminAccountSetupService extends Service
             if (! $counsellor) {
                 throw new UserException(EnsureCanSetUpCounsellorAction::NOT_FOUND, 404);
             }
+
+            // SCRUM-587: never a counsellor caring for the administrator or a ward.
+            AdminAuthority::refuseIfCaredForBy($dto->user, $counsellor);
 
             // Their account locked first, as "Add counsellor" does (account, then requests, then the counsellor).
             EnsureCanSetUpCounsellorAction::new()->execute(

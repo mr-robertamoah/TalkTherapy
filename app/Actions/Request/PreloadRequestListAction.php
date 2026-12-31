@@ -10,6 +10,7 @@ use App\Models\GroupTherapy;
 use App\Models\OrganizationCounsellor;
 use App\Models\Request;
 use App\Models\Therapy;
+use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Database\Eloquent\Collection;
@@ -39,6 +40,8 @@ class PreloadRequestListAction extends Action
             Therapy::class => ['addedby', 'counsellor.user', 'counsellor.avatarFile'],
             // SCRUM-541: a compensation negotiation's organisation (RequestResource's revenueShareAllowed).
             OrganizationCounsellor::class => ['organization'],
+            // SCRUM-587 (M3): a refund's payment's therapy, group or session (Request::involvesAdmin, on admin lists).
+            Transaction::class => ['for'],
         ]);
         $rows->load(['from' => $withCounsellor, 'to' => $withCounsellor, 'for' => $withCounsellor]);
         $therapies = new Collection($rows->pluck('for')->filter(fn ($for) => $for instanceof Therapy)->unique(fn (Therapy $therapy) => spl_object_id($therapy))->values()->all());

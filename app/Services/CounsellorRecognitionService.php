@@ -21,6 +21,8 @@ use App\Models\Counsellor;
 use App\Models\CounsellorRecognition;
 use App\Models\Request;
 use App\Notifications\CounsellorRecognisedNotification;
+use App\Support\AdminAuthority;
+use App\Support\AdminInvolvement;
 use App\Support\AdminListFilters;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -62,11 +64,15 @@ class CounsellorRecognitionService extends Service
         $this->ensureCanView($dto);
 
         $result = GetRecognitionSuggestionsAction::new()->execute($this->month($dto));
-        $ownId = $this->ownCounsellorId($dto);
+        // SCRUM-587 (M3): and the rows of counsellors caring for the viewer or a ward, marked involved.
+        $care = AdminInvolvement::careCounsellorIds($dto->user);
+        $hidden = array_values(array_filter([$this->ownCounsellorId($dto), ...$care], fn ($id) => $id !== null));
 
-        if ($ownId !== null) {
+        if ($hidden !== []) {
             foreach (['suggestions', 'others'] as $list) {
-                $result[$list] = array_map(fn (array $row) => $row['counsellorId'] === $ownId ? $this->redactOwnRow($row) : $row, $result[$list]);
+                $result[$list] = array_map(fn (array $row) => in_array($row['counsellorId'], $hidden, true)
+                    ? [...$this->redactOwnRow($row), 'viewerInvolved' => in_array($row['counsellorId'], $care, true)]
+                    : $row, $result[$list]);
             }
         }
 
@@ -372,6 +378,9 @@ class CounsellorRecognitionService extends Service
         if ((int) $counsellor->user_id === $dto->user->id) {
             throw new CounsellorRecognitionException(self::NOT_YOURS_TO_DECIDE, 403);
         }
+
+        // SCRUM-587: nor about a counsellor caring for them or a ward.
+        AdminAuthority::refuseIfCaredForBy($dto->user, $counsellor);
 
         return $counsellor;
     }

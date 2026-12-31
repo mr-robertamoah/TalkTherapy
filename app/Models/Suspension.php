@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\SuspensionAppealDecisionEnum;
 use App\Enums\SuspensionScopeEnum;
+use App\Support\AdminInvolvement;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -72,6 +73,8 @@ class Suspension extends Model
     {
         return $this->user_id === $admin->id
             || $admin->wardIds()->contains($this->user_id)
+            // SCRUM-587 (M3): or a counsellor caring for them or a ward -- they'd be deciding on their own counsellor.
+            || in_array((int) $this->user_id, AdminInvolvement::careCounsellorUserIds($admin), true)
             || (bool) $this->report?->involves($admin);
     }
 

@@ -41,7 +41,11 @@ function formatDate(value) {
             <AdminStatusPill v-if="counsellor.hasPendingRequest" label="asked for" tone="blue" />
             <span v-else class="text-gray-500">not asked</span>
         </AdminCell>
-        <AdminCell actions>
+        <!-- SCRUM-587: a counsellor caring for the viewer (or a ward): no history or revoke for them. -->
+        <AdminCell v-if="counsellor.viewerInvolved" actions>
+            <p class="text-xs text-gray-600">You're a client of this counsellor, so another administrator handles this.</p>
+        </AdminCell>
+        <AdminCell v-else actions>
             <AdminActionButton :aria-label="`History & revoke: ${who}`" @click="$emit('open', counsellor)">History &amp; revoke</AdminActionButton>
         </AdminCell>
     </AdminRow>

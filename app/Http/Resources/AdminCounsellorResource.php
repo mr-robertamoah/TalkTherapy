@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\AdminAuthority;
 use App\Support\CounsellorVerification;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -31,6 +32,8 @@ class AdminCounsellorResource extends JsonResource
                 ! is_null($this->verification_revoked_at) && $request->user()?->isSuperAdmin(),
                 fn () => $this->revocationProjection(),
             ),
+            // SCRUM-587 (M3): a counsellor caring for the viewer (or a ward) -- the list offers no admin actions on them.
+            'viewerInvolved' => AdminAuthority::keptOffCounsellor($request->user(), $this->resource),
             // TODO add some stats
         ];
     }

@@ -262,3 +262,35 @@ test('forgetAll() drops the memo, so a direct check sees a change made in the sa
     AdminAuthority::forgetAll();
     expect(AdminAuthority::over($admin, $therapy))->toBeFalse();
 });
+
+test('a discussion message: refused to an involved administrator, read (and logged) by one it doesn\'t involve', function (string $as) {
+    [$admin, $for, $counsellor] = aardCare($as);
+    $discussion = Discussion::factory()->create(['for_id' => $for->id, 'for_type' => $for::class, 'addedby_type' => Counsellor::class, 'addedby_id' => $counsellor->id]);
+    $message = Message::factory()->create(['for_id' => $discussion->id, 'for_type' => Discussion::class, 'content' => 'aard discussion message']);
+
+    $this->actingAs($admin)->getJson(route('api.messages.show', ['messageId' => $message->id]))->assertNotFound();
+    expect(aardLogged($admin))->toBeFalse();
+
+    $outsider = aardAdmin();
+    $this->actingAs($outsider)->getJson(route('api.messages.show', ['messageId' => $message->id]))->assertOk();
+    expect(aardLogged($outsider))->toBeTrue();
+})->with(['guardian', 'former']);
+
+test('the topics list of a private therapy: nothing for a guardian-administrator, the list for an uninvolved one', function () {
+    [$admin, $therapy, $counsellor] = aardCare('guardian');
+    aardContent($therapy, $counsellor);
+
+    $this->actingAs($admin)->getJson(route('api.topics.get', ['therapyId' => $therapy->id]))->assertOk()->assertExactJson([]);
+    expect($this->actingAs(aardAdmin())->getJson(route('api.topics.get', ['therapyId' => $therapy->id]))->assertOk()->json('data.0.name'))->toBe('aard topic');
+});
+
+test('an administrator a private group doesn\'t involve reads its session messages, logged', function () {
+    $admin = aardAdmin();
+    $counsellor = aardCounsellor();
+    $group = GroupTherapy::factory()->create(['addedby_type' => Counsellor::class, 'addedby_id' => $counsellor->id, 'public' => false, 'payment_type' => 'FREE']);
+    $group->counsellors()->attach($counsellor->id, ['state' => CounsellorGroupTherapyStateEnum::active->value, 'role' => 'NORMAL']);
+    [$session] = aardContent($group, $counsellor);
+
+    expect($this->actingAs($admin)->getJson(route('api.session.messages.get', ['sessionId' => $session->id]))->assertOk()->json('data'))->not->toBeEmpty()
+        ->and(AdminContentAccess::query()->where('admin_user_id', $admin->id)->where('resource', AdminContentAccess::SESSION_MESSAGES)->exists())->toBeTrue();
+});

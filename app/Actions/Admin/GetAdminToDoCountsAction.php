@@ -27,6 +27,7 @@ use App\Models\Report;
 use App\Models\Request;
 use App\Models\Suspension;
 use App\Models\User;
+use App\Support\AdminInvolvement;
 use App\Support\AdminRequestQueue;
 use App\Support\BestEffort;
 use Illuminate\Support\Facades\Cache;
@@ -107,6 +108,8 @@ class GetAdminToDoCountsAction extends Action
             ['key' => 'failedPayouts', 'label' => 'Failed payouts not yet paid again', 'route' => 'administrator.payouts', 'params' => []],
             ['key' => 'failedRefunds', 'label' => 'Failed refunds', 'route' => 'administrator.refund_requests', 'params' => []],
             ['key' => 'organizationBilling', 'label' => 'Organisations billing-suspended or with a failed invoice', 'route' => 'administrator.organization_billing', 'params' => []],
+            // SCRUM-587 (M3): left out of the counts above because they involve the viewer or their care.
+            ['key' => 'waitingForAnotherAdmin', 'label' => 'Waiting for another administrator (they involve you or someone in your care)', 'route' => null, 'params' => []],
         ];
 
         if ($viewer->isSuperAdmin()) {
@@ -171,9 +174,15 @@ class GetAdminToDoCountsAction extends Action
 
         $counts = Cache::remember("admin-todo:{$generation}:shared", self::TTL_SECONDS, fn () => $this->sharedCounts());
 
-        // Person-scoped, so never under the shared key: the viewer's own age verification isn't
-        // theirs to answer (EnsureUserCanRespondToRequestAction), so it isn't on their list.
-        $counts['ageVerifications'] = max(0, $counts['ageVerifications'] - $this->ownPendingAgeVerifications($viewer));
+        // Person-scoped, so never under the shared key. SCRUM-587 (M3): what the viewer can't act on because it involves
+        // them -- their own (an age verification, SCRUM-387), a ward's, a counsellor caring for them, a payment for their
+        // care, a support message, report or appeal about it -- isn't on their list; the overview says how many wait for
+        // another administrator instead.
+        $involved = Cache::remember("admin-todo:{$generation}:involved:{$viewer->id}", self::TTL_SECONDS, fn () => $this->involvedCounts($viewer));
+        foreach ($involved as $key => $count) {
+            $counts[$key] = max(0, ($counts[$key] ?? 0) - $count);
+        }
+        $counts['waitingForAnotherAdmin'] = array_sum($involved);
 
         if ($viewer->isSuperAdmin()) {
             $counts = [
@@ -245,9 +254,34 @@ class GetAdminToDoCountsAction extends Action
         return $waiting->reject(fn (HelpRequest $request) => $request->involvesAdmin($viewer, $wardIds))->count();
     }
 
-    private function ownPendingAgeVerifications(User $viewer): int
+    // SCRUM-587 (M3): by count key, the pending items the shared counts include that $viewer can't act on (the same rules
+    // the lists mask by: Request::involvesAdmin, Contact::involvesAdmin, Report::involves, Suspension::involves).
+    /** @return array<string, int> */
+    private function involvedCounts(User $viewer): array
     {
-        return Request::query()->ownAgeVerificationOf($viewer)->wherePending()->count();
+        $types = AdminRequestQueue::sharedTypes();
+        $requests = Request::query()->whereIn('id', AdminRequestQueue::involvedIds(Request::query()->ofAdminQueueTypes($types)->wherePending(), $viewer))
+            ->selectRaw('type, count(*) as aggregate')->groupBy('type')->pluck('aggregate', 'type');
+
+        $counts = [];
+        foreach (AdminRequestQueue::countKeys($types) as $key => $type) {
+            $counts[$key] = (int) ($requests[$type] ?? 0);
+        }
+
+        $openContacts = Contact::query()->where('status', ContactStatusEnum::open->value)->get();
+        $counts['supportMessages'] = $openContacts->filter(fn (Contact $contact) => $contact->involvesAdmin($viewer))->count();
+
+        $counts['reports'] = Report::query()
+            ->whereIn('status', [ReportStatusEnum::open->value, ReportStatusEnum::under_review->value])
+            ->whereIn('id', AdminInvolvement::reportIds($viewer))
+            ->get()
+            ->filter(fn (Report $report) => $report->involves($viewer))
+            ->count();
+
+        $counts['suspensionAppeals'] = Suspension::query()->whereNotNull('appealed_at')->whereNull('appeal_decided_at')
+            ->whereIn('id', AdminInvolvement::suspensionIds($viewer) ?: [0])->count();
+
+        return array_filter($counts);
     }
 
     // Super administrators only, and the same for each of them.

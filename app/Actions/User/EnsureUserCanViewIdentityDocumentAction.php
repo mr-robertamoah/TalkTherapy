@@ -23,7 +23,8 @@ class EnsureUserCanViewIdentityDocumentAction extends Action
 {
     public function execute(User $user, ModelsRequest $request, File $file): void
     {
-        $isAuthorized = $user->isAdmin() || ($request->for instanceof User && $request->for->is($user));
+        // SCRUM-587 (M3, F4): an administrator only for a request not involving them -- never a ward's document.
+        $isAuthorized = ($user->isAdmin() && ! $request->involvesAdmin($user)) || ($request->for instanceof User && $request->for->is($user));
         $isAttachedToRequest = $request->files()->where('files.id', $file->id)->exists();
 
         if ($isAuthorized && $isAttachedToRequest) {

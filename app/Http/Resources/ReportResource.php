@@ -62,7 +62,9 @@ class ReportResource extends JsonResource
             return [...$data, 'userId' => null, 'reportedClient' => true];
         }
 
-        if (! is_array($data) || ! isset($data['userId']) || $viewer?->isAdmin()) {
+        // SCRUM-587 (M3): an administrator sees who it names only when the report doesn't involve them -- one who reported
+        // an anonymous member of their own group reads it masked, as any member would.
+        if (! is_array($data) || ! isset($data['userId']) || ($viewer?->isAdmin() && ! $this->involves($viewer))) {
             return $data;
         }
 

@@ -41,37 +41,44 @@ const formatDate = (value) => formatUtc(value) || '--'
 <template>
     <AdminTable :columns="columns" :caption="caption" :empty="rows.length === 0" :empty-text="emptyText">
         <AdminRow v-for="request in rows" :key="request.id">
-            <AdminCell label="Client"><span class="font-medium text-gray-900">{{ clientName(request) }}</span></AdminCell>
-            <AdminCell label="Transaction">
-                <template v-if="request.transaction">
-                    {{ formatMoney(request.transaction.amount, request.transaction.currency) }}
-                    <span v-if="request.transaction.subjectName" class="text-gray-500">({{ request.transaction.subjectName }})</span>
-                    <div v-if="request.transaction.isSimulated" class="mt-1"><SimulatedBadge /></div>
-                    <p v-else-if="realOnHold(request)" class="mt-1 text-xs text-amber-800">
-                        A real payment. Payments are simulated on this server, so approve this once real payments are back on.
-                    </p>
-                </template>
-                <span v-else class="text-gray-400">--</span>
+            <!-- SCRUM-587: a refund involving the viewer's own care (theirs, a ward's, or a payment for care they're in):
+                 only that it exists, and no buttons. -->
+            <AdminCell v-if="request.involved" label="Client">
+                <p class="text-gray-700 text-xs">Involves you or someone in your care: another administrator handles this.</p>
             </AdminCell>
-            <AdminCell label="Reason"><div class="md:max-w-[240px] text-gray-600">{{ request.reason ?? '--' }}</div></AdminCell>
-            <AdminCell label="Requested" half>
-                <span class="whitespace-nowrap">{{ formatDate(request.requestedAt) }}</span>
-                <div class="text-xs text-gray-500">{{ request.createdAt }}</div>
-            </AdminCell>
-            <AdminCell actions>
-                <AdminActionButton
-                    tone="primary"
-                    :disabled="respondingId === request.id"
-                    :aria-label="`Approve the refund for ${clientName(request)}`"
-                    @click="() => $emit('approve', request)"
-                >Approve</AdminActionButton>
-                <AdminActionButton
-                    tone="danger"
-                    :disabled="respondingId === request.id"
-                    :aria-label="`Reject the refund for ${clientName(request)}`"
-                    @click="() => $emit('reject', request)"
-                >Reject</AdminActionButton>
-            </AdminCell>
+            <template v-else>
+                <AdminCell label="Client"><span class="font-medium text-gray-900">{{ clientName(request) }}</span></AdminCell>
+                <AdminCell label="Transaction">
+                    <template v-if="request.transaction">
+                        {{ formatMoney(request.transaction.amount, request.transaction.currency) }}
+                        <span v-if="request.transaction.subjectName" class="text-gray-500">({{ request.transaction.subjectName }})</span>
+                        <div v-if="request.transaction.isSimulated" class="mt-1"><SimulatedBadge /></div>
+                        <p v-else-if="realOnHold(request)" class="mt-1 text-xs text-amber-800">
+                            A real payment. Payments are simulated on this server, so approve this once real payments are back on.
+                        </p>
+                    </template>
+                    <span v-else class="text-gray-400">--</span>
+                </AdminCell>
+                <AdminCell label="Reason"><div class="md:max-w-[240px] text-gray-600">{{ request.reason ?? '--' }}</div></AdminCell>
+                <AdminCell label="Requested" half>
+                    <span class="whitespace-nowrap">{{ formatDate(request.requestedAt) }}</span>
+                    <div class="text-xs text-gray-500">{{ request.createdAt }}</div>
+                </AdminCell>
+                <AdminCell actions>
+                    <AdminActionButton
+                        tone="primary"
+                        :disabled="respondingId === request.id"
+                        :aria-label="`Approve the refund for ${clientName(request)}`"
+                        @click="() => $emit('approve', request)"
+                    >Approve</AdminActionButton>
+                    <AdminActionButton
+                        tone="danger"
+                        :disabled="respondingId === request.id"
+                        :aria-label="`Reject the refund for ${clientName(request)}`"
+                        @click="() => $emit('reject', request)"
+                    >Reject</AdminActionButton>
+                </AdminCell>
+            </template>
         </AdminRow>
     </AdminTable>
 </template>

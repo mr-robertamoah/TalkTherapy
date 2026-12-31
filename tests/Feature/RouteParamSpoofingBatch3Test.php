@@ -59,12 +59,13 @@ test('HowToController::deleteHowTo applies to the URL\'s how-to, not a spoofed h
     expect(HowTo::find($unrelatedHowTo->id))->not->toBeNull();
 });
 
+// SCRUM-587 (M3): an administrator's power over a link is judged on what it is for, so each link here is for someone.
 test('LinkController::changeLinkStatus applies to the URL\'s link, not a spoofed linkId in the body', function () {
     $admin = anAdmin();
 
     Link::unguard();
-    $ownedLink = Link::create(['uuid' => (string) Str::uuid(), 'type' => LinkTypeEnum::guardianship->value, 'state' => LinkStateEnum::active->value, 'addedby_type' => User::class, 'addedby_id' => User::factory()->adult()->create()->id]);
-    $unrelatedLink = Link::create(['uuid' => (string) Str::uuid(), 'type' => LinkTypeEnum::guardianship->value, 'state' => LinkStateEnum::active->value, 'addedby_type' => User::class, 'addedby_id' => User::factory()->adult()->create()->id]);
+    $ownedLink = Link::create(['uuid' => (string) Str::uuid(), 'type' => LinkTypeEnum::guardianship->value, 'state' => LinkStateEnum::active->value, 'addedby_type' => User::class, 'addedby_id' => ($minor = User::factory()->create())->id, 'for_type' => User::class, 'for_id' => $minor->id]);
+    $unrelatedLink = Link::create(['uuid' => (string) Str::uuid(), 'type' => LinkTypeEnum::guardianship->value, 'state' => LinkStateEnum::active->value, 'addedby_type' => User::class, 'addedby_id' => ($minor = User::factory()->create())->id, 'for_type' => User::class, 'for_id' => $minor->id]);
     Link::reguard();
 
     $response = $this

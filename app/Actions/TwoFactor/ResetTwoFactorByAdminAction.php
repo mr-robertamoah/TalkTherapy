@@ -6,6 +6,7 @@ use App\Actions\Action;
 use App\Exceptions\TwoFactorException;
 use App\Models\TwoFactorReset;
 use App\Models\User;
+use App\Support\AdminAuthority;
 use Illuminate\Support\Facades\Log;
 
 // SCRUM-34c: a super administrator turns off someone's two-factor sign-in -- for a person who lost both their phone and
@@ -34,6 +35,9 @@ class ResetTwoFactorByAdminAction extends Action
         if ($user->isAdmin()) {
             throw new TwoFactorException('An administrator\'s two-factor sign-in can only be reset on the server.', 422);
         }
+
+        // SCRUM-587 (M3): not a ward's, nor a counsellor's caring for them or a ward.
+        AdminAuthority::mayActOnPerson($admin, $user);
 
         // SCRUM-424 (the user's decision): the cancel link goes to a verified email -- without one, nobody could stop a
         // reset someone talked the team into. The server command, after an identity check, is the way for them.
