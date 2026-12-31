@@ -21434,3 +21434,12 @@ One branch and one PR for both tickets (the user's request): they share `Session
 - **Frontend:** for the one asked to confirm, the chat page's join button reads "Join and start the session"
   (`sessionActionGates().joinConfirmsStart`); Confirm stays as its own (main) button.
 - **Help chats** never reach the confirm: their session is created `IN_SESSION`.
+- **Browser QA (390px, local):** a QA session in Video Call Demo Therapy (id 139, "SCRUM-557 QA session") was set to
+  wait for the counsellor to confirm a start the client asked for. As `video_call_demo_counsellor` on the therapy chat,
+  the session menu offered "Join and start the session" next to "Abandon session", with "Start session" still the
+  main button. Choosing it confirmed the start (session IN_SESSION, log line "Session start confirmed by joining its
+  video call." with session and user ids, the client's "has started" email in Mailpit). The local Daily call then
+  failed (502, "Unable to start the video call right now"), which is the accepted case above: the start stays
+  confirmed and a retry joins. After a reload the bar showed "Join video" and the menu no longer offered "Join and
+  start". The live update to the joiner's own page wasn't seen because the QA container's websocket never connected;
+  the broadcast change is covered by review (useTherapyState refreshSession) rather than this QA.
