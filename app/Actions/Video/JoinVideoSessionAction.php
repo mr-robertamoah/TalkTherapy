@@ -64,9 +64,15 @@ class JoinVideoSessionAction extends Action
             throw new VideoException('Payment is required to access video for this session.', 402);
         }
 
-        // SCRUM-557 (the user's decision): joining confirms a start waiting on this person -- after every check above
-        // (a minor's consent, the payment gate), so nothing is confirmed for a join that would be refused.
-        $session = $this->confirmStartIfAsked($session, $user);
+        // SCRUM-557 (the user's decision): a person's own join confirms a start waiting on them -- never an automatic
+        // rejoin, which nobody chose. After the authorization, consent and payment checks above, so none of those
+        // refusals confirms anything. The join can still fail after it (the guardian and consent re-checks under the
+        // join lock, a refused rejoin, a busy lock's 409, the provider's 502), leaving the session started with no call:
+        // the same as pressing Confirm and then not joining. Accepted -- joining again works, and a mistaken start is
+        // what the dispute and refund routes are for.
+        if ($rejoinVideoSessionId === null) {
+            $session = $this->confirmStartIfAsked($session, $user);
+        }
 
         // Resolved from the container (config('video.provider')-driven binding, see
         // VideoServiceProvider), not a `new` provider class -- keeps this action ignorant of
@@ -158,18 +164,32 @@ class JoinVideoSessionAction extends Action
     // whole call could take place on a session that can then never be ended, billed or starred. A refusal there is the
     // join's refusal. Someone else (whoever asked, a second member) just joins. Two people joining at once confirm it
     // once: the second finds it started and just joins. An administrator never confirms by joining on anyone's behalf --
-    // only a participant can join a call at all (EnsureVideoIsAvailableForSessionAction).
+    // only a participant can join a call at all (EnsureVideoIsAvailableForSessionAction). A help chat's audio call never
+    // gets here: its session is created IN_SESSION (CreateHelpChatAction), never waiting for a start.
     private function confirmStartIfAsked(Session $session, User $user): Session
     {
         if ($session->status !== SessionStatusEnum::in_session_confirmation->value || ! EnsureConfirmedByAnotherPersonAction::mayConfirm($session, $user)) {
             return $session;
         }
 
-        return SessionService::new()->confirmStartByJoiningVideo(CreateSessionDTO::new()->fromArray([
+        $confirmed = SessionService::new()->confirmStartByJoiningVideo(CreateSessionDTO::new()->fromArray([
             'user' => $user,
             'for' => $session->for,
             'session' => $session,
-        ])) ?? $session;
+        ]));
+
+        if ($confirmed) {
+            return $confirmed;
+        }
+
+        // Nothing confirmed: someone else changed the session since it was read (started it, or closed it). Joined as
+        // it is now -- a plain re-fetch (keeping its therapy), and only while it is still in progress.
+        $current = $session->fresh();
+        if (! $current || ! in_array($current->status, [SessionStatusEnum::in_session->value, SessionStatusEnum::in_session_confirmation->value], true)) {
+            throw new VideoException(EnsureVideoIsAvailableForSessionAction::NOT_IN_PROGRESS, 422);
+        }
+
+        return $current->setRelation('for', $session->for);
     }
 
     // TT-3.2f-j/SCRUM-327: display-only -- the provider token minted above is what actually

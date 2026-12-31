@@ -33,6 +33,8 @@ class EnsureVideoIsAvailableForSessionAction extends Action
 {
     public const NOT_ALLOWED_TO_JOIN = 'You are not allowed to join this session.';
 
+    public const NOT_IN_PROGRESS = 'Video is only available while the session is in progress.';
+
     public const GROUP_NEEDS_GUARDIAN_CONSENT = 'Video calls in a group need a parent or guardian\'s consent first.';
 
     public function execute(Session $session, User $user): void
@@ -65,7 +67,7 @@ class EnsureVideoIsAvailableForSessionAction extends Action
         }
 
         if (! in_array($session->status, [SessionStatusEnum::in_session->value, SessionStatusEnum::in_session_confirmation->value])) {
-            throw new VideoException('Video is only available while the session is in progress.', 422);
+            throw new VideoException(self::NOT_IN_PROGRESS, 422);
         }
     }
 

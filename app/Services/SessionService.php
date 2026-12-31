@@ -209,22 +209,26 @@ class SessionService extends Service
         return $session;
     }
 
+    // SCRUM-557 (review): starting a session that is already under way (someone confirmed it a moment ago, by pressing
+    // Confirm or by joining its call) changes nothing and tells no one -- the session as it is.
     public function getInSession(CreateSessionDTO $createSessionDTO)
     {
-        return $this->start($createSessionDTO);
+        return $this->start($createSessionDTO) ?? $createSessionDTO->session;
     }
 
     // SCRUM-557 (the user's decision): joining a session's video confirms its start. Video is open while the start
     // waits to be confirmed (IN_SESSION_CONFIRMATION), so without this a whole call could take place and the session
     // never be ended, billed or starred. JoinVideoSessionAction calls this for someone who may confirm the start
     // (EnsureConfirmedByAnotherPersonAction::mayConfirm) -- getInSession's own path and every one of its checks, under
-    // the same session lock. Only while the start still waits for it: someone else who confirmed it a moment earlier
-    // (or joined at the same time) lands first, and this does nothing (null). A refusal is the join's refusal.
+    // the same session lock. Only while the start still waits for it: a join that read the session before someone else
+    // confirmed it does nothing (null), as does one for a session that isn't waiting. A refusal is the join's refusal.
     public function confirmStartByJoiningVideo(CreateSessionDTO $createSessionDTO): ?Session
     {
         return $this->start($createSessionDTO, byJoiningVideo: true);
     }
 
+    // The session started (or its start asked for), or null when nothing changed: it is already under way, or -- joining
+    // its call -- its start isn't waiting to be confirmed.
     private function start(CreateSessionDTO $createSessionDTO, bool $byJoiningVideo = false): ?Session
     {
         EnsureSessionExistsAction::new()->execute($createSessionDTO);
@@ -234,7 +238,9 @@ class SessionService extends Service
         EnsureTherapyCanProceedAction::new()->execute($createSessionDTO->user, $createSessionDTO->session->for);
 
         $session = $this->underSessionLock($createSessionDTO, function () use ($createSessionDTO, $byJoiningVideo) {
-            if ($byJoiningVideo && $createSessionDTO->session->status !== SessionStatusEnum::in_session_confirmation->value) {
+            $status = $createSessionDTO->session->status;
+            if ($status === SessionStatusEnum::in_session->value
+                || ($byJoiningVideo && $status !== SessionStatusEnum::in_session_confirmation->value)) {
                 return null;
             }
 

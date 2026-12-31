@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Session\EnsureConfirmedByAnotherPersonAction;
+use App\Actions\Suspension\EnsureCanActAsCounsellorAction;
 use App\Actions\Video\EnsureVideoIsAvailableForSessionAction;
 use App\Actions\Video\JoinVideoSessionAction;
 use App\DTOs\CreateSessionDTO;
@@ -8,11 +9,14 @@ use App\Enums\SessionStatusEnum;
 use App\Enums\TherapyStatusEnum;
 use App\Events\SessionUpdatedEvent;
 use App\Exceptions\SessionException;
+use App\Exceptions\VideoException;
 use App\Models\Administrator;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
 use App\Models\Guardianship;
+use App\Models\Report;
 use App\Models\Session;
+use App\Models\Suspension;
 use App\Models\Therapy;
 use App\Models\User;
 use App\Models\VideoSession;
@@ -71,9 +75,23 @@ function vjcsAskedSession(Therapy|GroupTherapy $for, Counsellor $counsellor, Use
     ]);
 }
 
-function vjcsJoin($test, User $who, Session $session)
+function vjcsJoin($test, User $who, Session $session, array $body = [])
 {
-    return $test->actingAs($who)->postJson(route('sessions.video.join', $session->id));
+    return $test->actingAs($who)->postJson(route('sessions.video.join', $session->id), $body);
+}
+
+function vjcsSuspendCounsellor(Counsellor $counsellor): void
+{
+    $reporter = User::factory()->adult()->create();
+    $report = new Report(['description' => 'For the test.']);
+    $report->addedby()->associate($reporter);
+    $report->reportable()->associate($counsellor);
+    $report->save();
+
+    Suspension::query()->forceCreate([
+        'user_id' => $counsellor->user_id, 'report_id' => $report->id, 'scope' => 'counsellor',
+        'public_reason' => 'For the test.', 'starts_at' => now()->subDay(), 'ends_at' => now()->addDays(5),
+    ]);
 }
 
 test('the counsellor joining a start their client asked for confirms it, then joins', function () {
@@ -221,7 +239,7 @@ test('in a group, a minor member without a guardian\'s video consent is refused 
     Notification::assertNothingSent();
 });
 
-test('two people joining at once confirm the start once: the second finds it started and just joins', function () {
+test('a join that read the session before someone else confirmed its start does nothing, and then just joins', function () {
     [$counsellor, $group, $one, $two] = vjcsGroup();
     $session = vjcsAskedSession($group, $counsellor, $counsellor);
     // Both read the session while it still waited for its start.
@@ -234,11 +252,26 @@ test('two people joining at once confirm the start once: the second finds it sta
         'user' => $two, 'for' => $group, 'session' => $asReadByTwo,
     ])))->toBeNull();
 
-    vjcsJoin($this, $two, $session)->assertOk();
+    // The whole join on that stale read: nothing confirmed, so it re-reads the session and joins it as it is now.
+    expect(JoinVideoSessionAction::new()->execute($asReadByTwo, $two))->toHaveKey('videoSessionId');
 
     expect($session->fresh()->status)->toBe(SessionStatusEnum::in_session->value);
     Notification::assertSentToTimes($counsellor->user, SessionStatusChangedNotification::class, 1);
     Event::assertDispatchedTimes(SessionUpdatedEvent::class, 1);
+});
+
+test('a join that read the session before it was closed does nothing, and is refused', function () {
+    [$counsellor, $group, $one] = vjcsGroup();
+    $session = vjcsAskedSession($group, $counsellor, $counsellor);
+    $asRead = Session::query()->findOrFail($session->id);
+    Session::query()->whereKey($session->id)->update(['status' => SessionStatusEnum::failed->value]);
+
+    expect(fn () => JoinVideoSessionAction::new()->execute($asRead, $one))
+        ->toThrow(VideoException::class, EnsureVideoIsAvailableForSessionAction::NOT_IN_PROGRESS);
+
+    expect($session->fresh()->status)->toBe(SessionStatusEnum::failed->value)
+        ->and(VideoSession::query()->where('session_id', $session->id)->exists())->toBeFalse();
+    Notification::assertNothingSent();
 });
 
 test('joining a session already under way confirms nothing and tells no one', function () {
@@ -251,3 +284,43 @@ test('joining a session already under way confirms nothing and tells no one', fu
     Notification::assertNothingSent();
     Event::assertNotDispatched(SessionUpdatedEvent::class);
 });
+
+test('an automatic rejoin never confirms a start: only a person\'s own join does', function () {
+    [$client, $counsellor, $therapy] = vjcsTherapy();
+    $session = vjcsAskedSession($therapy, $counsellor, $counsellor);
+    $videoSessionId = vjcsJoin($this, $counsellor->user, $session)->assertOk()->json('videoSessionId');
+
+    vjcsJoin($this, $client, $session, ['rejoin' => true, 'videoSessionId' => $videoSessionId])->assertOk();
+
+    expect($session->fresh()->status)->toBe(SessionStatusEnum::in_session_confirmation->value);
+    Notification::assertNothingSent();
+    Event::assertNotDispatched(SessionUpdatedEvent::class);
+});
+
+test('pressing Confirm after joining already confirmed the start changes nothing and tells no one again', function () {
+    [$client, $counsellor, $therapy] = vjcsTherapy();
+    $session = vjcsAskedSession($therapy, $counsellor, $client);
+    vjcsJoin($this, $counsellor->user, $session)->assertOk();
+
+    $this->actingAs($counsellor->user)->postJson(route('api.sessions.in_session', ['sessionId' => $session->id]))
+        ->assertSuccessful()->assertJsonPath('session.status', SessionStatusEnum::in_session->value);
+
+    expect($session->fresh()->status)->toBe(SessionStatusEnum::in_session->value);
+    Notification::assertSentToTimes($client, SessionStatusChangedNotification::class, 1);
+    Event::assertDispatchedTimes(SessionUpdatedEvent::class, 1);
+});
+
+test('while the counsellor is suspended, neither side\'s join is let in, so nothing is confirmed', function (string $asker) {
+    [$client, $counsellor, $therapy] = vjcsTherapy();
+    vjcsSuspendCounsellor($counsellor);
+    [$askedBy, $joiner, $message] = $asker === 'client'
+        ? [$client, $counsellor->user, EnsureCanActAsCounsellorAction::SUSPENDED]
+        : [$counsellor, $client, EnsureCanActAsCounsellorAction::UNAVAILABLE];
+    $session = vjcsAskedSession($therapy, $counsellor, $askedBy);
+
+    vjcsJoin($this, $joiner, $session)->assertStatus(403)->assertJsonPath('message', $message);
+
+    expect($session->fresh()->status)->toBe(SessionStatusEnum::in_session_confirmation->value)
+        ->and(VideoSession::query()->where('session_id', $session->id)->exists())->toBeFalse();
+    Notification::assertNothingSent();
+})->with(['the client asked, the counsellor joins' => 'client', 'the counsellor asked, the client joins' => 'counsellor']);
