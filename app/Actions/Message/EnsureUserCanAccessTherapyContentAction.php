@@ -58,7 +58,9 @@ class EnsureUserCanAccessTherapyContentAction extends Action
             return $help !== null && ! $help->involvesAdmin($user);
         }
 
-        if ($user->isAdmin()) {
+        // SCRUM-587: an administrator's read (logged by the callers that serve it) never skips the payment gate of a therapy
+        // they take part in -- a client, member or counsellor there goes through the checks below like anyone taking part.
+        if ($user->isAdmin() && ! ($therapy && $therapy->isParticipant($user))) {
             return true;
         }
 

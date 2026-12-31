@@ -7,6 +7,7 @@ use App\DTOs\CreateTherapyDTO;
 use App\DTOs\GroupTherapyDTO;
 use App\Enums\TherapySessionTypeEnum;
 use App\Exceptions\TherapyException;
+use App\Support\AdminAuthority;
 
 class EnsureCanEndTherapyAction extends Action
 {
@@ -16,7 +17,7 @@ class EnsureCanEndTherapyAction extends Action
         $sessionsHeld = $therapy->sessionsHeld;
 
         if (
-            $dto->user->isAdmin() ||
+            AdminAuthority::over($dto->user, $therapy) ||
             ($sessionsHeld && $therapy->session_type == TherapySessionTypeEnum::periodic->value)
         ) {
             return;

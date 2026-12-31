@@ -46,6 +46,7 @@ use App\Models\User;
 use App\Notifications\SessionDeletedNotification;
 use App\Notifications\SessionStatusChangedNotification;
 use App\Notifications\SessionUpdatedNotification;
+use App\Support\AdminAuthority;
 use App\Support\InPerson;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -355,10 +356,12 @@ class SessionService extends Service
     // it can't interleave with closing it as a no-show (CloseSessionAsNoShowAction takes the same lock). The checks that
     // read its status run inside $change too. Billing stays where it is (ChangeSessionStatusAction, after the write).
     // SCRUM-471: a held session is final (its star and its billing stand on it) -- reopening or abandoning one is for an
-    // administrator only. Failing one is refused for everyone (CANNOT_FAIL). Run under the session lock.
+    // administrator only. Failing one is refused for everyone (CANNOT_FAIL). Run under the session lock. SCRUM-587: "an
+    // administrator" in these three guards is one the session's therapy or group doesn't involve (AdminAuthority::over);
+    // an administrator who is its client, a member or a guardian gets the participants' refusal.
     private function ensureNotHeldUnlessAdmin(CreateSessionDTO $createSessionDTO): void
     {
-        if ($createSessionDTO->session->status === SessionStatusEnum::held->value && ! $createSessionDTO->user->isAdmin()) {
+        if ($createSessionDTO->session->status === SessionStatusEnum::held->value && ! AdminAuthority::over($createSessionDTO->user, $createSessionDTO->session)) {
             throw new SessionException(self::HELD_IS_FINAL, 422);
         }
     }
@@ -372,7 +375,7 @@ class SessionService extends Service
     // Run under the session lock, against the status as it is now.
     private function ensureCanBeAbandoned(CreateSessionDTO $createSessionDTO): void
     {
-        if ($createSessionDTO->user->isAdmin()) {
+        if (AdminAuthority::over($createSessionDTO->user, $createSessionDTO->session)) {
             return;
         }
 
@@ -400,7 +403,7 @@ class SessionService extends Service
     // Run under the session lock, against the status as it is now.
     private function ensureNotSteppedBackUnlessAdmin(CreateSessionDTO $createSessionDTO): void
     {
-        if ($createSessionDTO->user->isAdmin()) {
+        if (AdminAuthority::over($createSessionDTO->user, $createSessionDTO->session)) {
             return;
         }
 

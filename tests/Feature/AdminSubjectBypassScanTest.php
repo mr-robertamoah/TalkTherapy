@@ -12,21 +12,7 @@ const ASBS_DIRECTORIES = ['Session', 'Therapy', 'GroupTherapy', 'Payout', 'Couns
 function asbsAllowlist(): array
 {
     return [
-        'Session/CreateSessionAction.php' => [1, 'M2: AdminAuthority::over'],
-        'Session/EnsureCanChangeSessionTopicAction.php' => [1, 'M2: AdminAuthority::over'],
-        'Session/EnsureCanCreateSessionAction.php' => [1, 'M2: AdminAuthority::over'],
-        'Session/EnsureCanDeleteSessionAction.php' => [1, 'M2: AdminAuthority::over'],
-        'Session/EnsureCanFailSessionAction.php' => [1, 'M2: AdminAuthority::over'],
-        'Session/EnsureCanUpdateSessionAction.php' => [1, 'M2: AdminAuthority::over'],
-        'Session/EnsureCanUpdateSessionStatusAction.php' => [1, 'M2: AdminAuthority::over'],
-        'Session/EnsureConfirmedByAnotherPersonAction.php' => [3, 'M2: AdminAuthority::over (asker gone; who may confirm)'],
-        'Session/EnsureSessionIsPastItsEndAction.php' => [1, 'M2: AdminAuthority::over'],
-        'Therapy/DeleteTherapyAction.php' => [2, 'M2: AdminAuthority::over (already involvesInOversight by hand)'],
-        'Therapy/EnsureCanEndTherapyAction.php' => [1, 'M2: AdminAuthority::over'],
-        'Therapy/EnsureCanSetStrictPaymentGateAction.php' => [1, 'M2: AdminAuthority::over'],
-        'Therapy/EnsureCanUpdateTherapyAction.php' => [1, 'M2: AdminAuthority::over'],
-        'Therapy/EnsureNoSessionAwaitsItsEndAction.php' => [1, 'M2: AdminAuthority::over'],
-        'GroupTherapy/EnsureCanSetGroupTherapyPaymentGateAction.php' => [1, 'M2: AdminAuthority::over'],
+        'Therapy/DeleteTherapyAction.php' => [1, 'only to log an involved administrator\'s ignored "delete the recordings now"; the power itself is AdminAuthority::over ($outsideAdmin)'],
         'Therapy/EnsureUserHasAccessToTherapyAction.php' => [1, 'read access to a therapy page: an administrator\'s read of someone else\'s therapy is logged (RecordAdminContentReadAction); reading is not overseeing'],
         'Therapy/ResolveTherapyCardStateAction.php' => [1, 'which button a discovery card shows (view); no power over the therapy'],
         'Therapy/EnsureIsCounsellorAction.php' => [1, 'M3: review -- lets an administrator act where a counsellor profile is required'],

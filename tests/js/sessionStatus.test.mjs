@@ -44,7 +44,7 @@ describe('sessionPhase', () => {
 
 describe('sessionActionGates (from the wall clock)', () => {
     // A session ending `end` minutes from now, started 60 minutes before that unless said otherwise.
-    const session = (status, end, { updatedById = null, viewerConfirms = undefined, type = 'ONLINE', start = end - 60 } = {}) => ({ status, updatedById, viewerConfirms, type, startTime: at(start), endTime: at(end) })
+    const session = (status, end, { updatedById = null, viewerConfirms = undefined, type = 'ONLINE', start = end - 60, viewerActsAsAdmin = undefined } = {}) => ({ status, updatedById, viewerConfirms, type, viewerActsAsAdmin, startTime: at(start), endTime: at(end) })
     const gates = (s, extra = {}) => sessionActionGates({ userId: 7, isParticipant: true, now, session: s, ...extra })
 
     it('lets a participant start a pending session, or confirm one someone else started, before its end', () => {
@@ -67,15 +67,24 @@ describe('sessionActionGates (from the wall clock)', () => {
 
     // SCRUM-556: the server lets only an administrator abandon a session past its end, or one waiting for its end to be
     // confirmed (how one closes a session whose 1:1 counsellor was suspended mid-way). Never a finished one.
+    // SCRUM-587: "an administrator" is the server's viewerActsAsAdmin on the session -- false for one who is its client.
     it('lets an administrator abandon it after its end, or while its end waits to be confirmed', () => {
-        const admin = { isAdmin: true }
-        assert.equal(gates(session('IN_SESSION', -30), admin).canAbandon, true)
-        assert.equal(gates(session('HELD_CONFIRMATION', -30, { updatedById: 9 }), admin).canAbandon, true)
-        assert.equal(gates(session('HELD_CONFIRMATION', 30, { updatedById: 9 }), admin).canAbandon, true)
-        assert.equal(gates(session('IN_SESSION', 30), admin).canAbandon, true)
-        assert.equal(gates(session('HELD', -30), admin).canAbandon, false)
-        assert.equal(gates(session('PENDING', 70, { start: 10 }), admin).canAbandon, false)
+        const admin = { viewerActsAsAdmin: true }
+        assert.equal(gates(session('IN_SESSION', -30, admin)).canAbandon, true)
+        assert.equal(gates(session('HELD_CONFIRMATION', -30, { updatedById: 9, ...admin })).canAbandon, true)
+        assert.equal(gates(session('HELD_CONFIRMATION', 30, { updatedById: 9, ...admin })).canAbandon, true)
+        assert.equal(gates(session('IN_SESSION', 30, admin)).canAbandon, true)
+        assert.equal(gates(session('HELD', -30, admin)).canAbandon, false)
+        assert.equal(gates(session('PENDING', 70, { start: 10, ...admin })).canAbandon, false)
         assert.equal(gates(session('HELD_CONFIRMATION', -30, { updatedById: 9 })).canAbandon, false)
+    })
+
+    it('treats an administrator the server says is involved (viewerActsAsAdmin false) like any participant', () => {
+        const involved = { viewerActsAsAdmin: false }
+        assert.equal(gates(session('IN_SESSION', -30, involved)).canAbandon, false)
+        assert.equal(gates(session('HELD_CONFIRMATION', -30, { updatedById: 9, ...involved })).canAbandon, false)
+        assert.equal(gates(session('IN_SESSION', 30, involved)).canAbandon, true)
+        assert.equal(gates(session('IN_SESSION', -30), { isAdmin: true }).canAbandon, false)
     })
 
     it('lets them end it after its end -- running, or confirming someone else ended it', () => {

@@ -11,6 +11,7 @@ use App\Enums\SessionRecordingStatusEnum;
 use App\Models\GroupTherapy;
 use App\Models\SessionRecording;
 use App\Models\Therapy;
+use App\Support\AdminAuthority;
 use App\Support\RecordingComplaintHold;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -24,7 +25,7 @@ class DeleteTherapyAction extends Action
         // SCRUM-491: decided before anything changes. An administrator "outside" the therapy is one it doesn't involve
         // in oversight (TherapyTrait::involvesInOversight -- a participant, a guardian of its client or a member...;
         // security review M1).
-        $outsideAdmin = (bool) $dto->user?->isAdmin() && ! $therapy->involvesInOversight($dto->user);
+        $outsideAdmin = $dto->user && AdminAuthority::over($dto->user, $therapy);
         $adminDeletesNow = $this->adminDeletesNow($dto, $therapy, $outsideAdmin);
 
         // SCRUM-556 (security M1): the therapy row, then its unfinished sessions, locked and checked in one transaction

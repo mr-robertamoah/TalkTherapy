@@ -10,6 +10,7 @@ use App\Enums\SessionTypeEnum;
 use App\Models\Counsellor;
 use App\Models\Therapy;
 use App\Models\User;
+use App\Support\AdminAuthority;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -65,6 +66,9 @@ class SessionResource extends JsonResource
             'viewerConfirms' => in_array($this->status, [SessionStatusEnum::in_session_confirmation->value, SessionStatusEnum::held_confirmation->value], true)
                 ? EnsureConfirmedByAnotherPersonAction::mayConfirm($this->resource, $request->user())
                 : null,
+            // SCRUM-587: whether the viewer acts as an administrator on this session's therapy or group (AdminAuthority::over) -- the page offers admin actions
+            // by this, never by the account's own isAdmin, so an administrator who is a client here sees a client's page.
+            'viewerActsAsAdmin' => $request->user() ? AdminAuthority::over($request->user(), $this->resource) : false,
             'name' => $this->name,
             'about' => $this->about,
             'type' => $this->type,

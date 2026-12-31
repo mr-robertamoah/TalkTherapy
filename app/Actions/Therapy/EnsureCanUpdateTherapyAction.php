@@ -7,6 +7,7 @@ use App\DTOs\CreateTherapyDTO;
 use App\DTOs\GroupTherapyDTO;
 use App\Exceptions\TherapyException;
 use App\Models\Therapy;
+use App\Support\AdminAuthority;
 
 class EnsureCanUpdateTherapyAction extends Action
 {
@@ -21,7 +22,7 @@ class EnsureCanUpdateTherapyAction extends Action
         }
 
         if (
-            $dto->user->isAdmin() ||
+            AdminAuthority::over($dto->user, $therapy) ||
             $dto->user->is($therapy->addedby) ||
             (
                 $dto->user->counsellor &&

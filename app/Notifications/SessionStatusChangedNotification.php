@@ -7,6 +7,7 @@ use App\Models\Counsellor;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\User;
+use App\Support\AdminAuthority;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\BroadcastMessage;
@@ -98,7 +99,9 @@ class SessionStatusChangedNotification extends Notification implements ShouldQue
     {
         $by = $this->session->updatedby;
 
-        return $by instanceof User && $by->isAdmin() && ! $this->session->isParticipant($by);
+        // SCRUM-587: AdminAuthority::over -- an administrator who is involved (a participant, or a guardian of one) closes
+        // it as who they are there.
+        return $by instanceof User && AdminAuthority::over($by, $this->session);
     }
 
     /**

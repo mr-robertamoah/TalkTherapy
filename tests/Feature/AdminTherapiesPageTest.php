@@ -202,7 +202,8 @@ test('statuses are shown as words', function () {
     expect(atpRows($this, atpAdmin())['data'][0]['statusLabel'])->toBe('In session');
 });
 
-test('a guardian of the client counts as involved: listed as such, and "recordings now" is ignored and not offered', function () {
+// SCRUM-587: a guardian-administrator gets what any guardian gets -- deleting their ward's therapy is refused.
+test('a guardian of the client counts as involved: listed as such, "recordings now" not offered, and the delete refused', function () {
     Log::spy();
     $admin = atpAdmin();
     $therapy = atpTherapy();
@@ -213,10 +214,10 @@ test('a guardian of the client counts as involved: listed as such, and "recordin
     $this->actingAs($admin)->get(route('therapies.get', ['therapyId' => $therapy->id]))
         ->assertInertia(fn ($page) => $page->where('canDeleteRecordingsNow', false));
 
-    $this->actingAs($admin)->deleteJson(route('therapies.delete', ['therapyId' => $therapy->id]), ['deleteRecordingsNow' => true])->assertOk();
+    $this->actingAs($admin)->deleteJson(route('therapies.delete', ['therapyId' => $therapy->id]), ['deleteRecordingsNow' => true])->assertStatus(422);
 
-    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available);
-    Log::shouldHaveReceived('notice')->withArgs(fn ($message) => str_contains($message, 'involved in a therapy'))->once();
+    expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available)
+        ->and(Therapy::query()->find($therapy->id))->not->toBeNull();
     Log::shouldNotHaveReceived('notice', [Mockery::on(fn ($message) => $message === 'An administrator deleted a therapy.'), Mockery::any()]);
 });
 

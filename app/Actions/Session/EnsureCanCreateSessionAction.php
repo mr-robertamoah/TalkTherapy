@@ -5,6 +5,7 @@ namespace App\Actions\Session;
 use App\Actions\Action;
 use App\DTOs\CreateSessionDTO;
 use App\Exceptions\SessionException;
+use App\Support\AdminAuthority;
 
 class EnsureCanCreateSessionAction extends Action
 {
@@ -13,7 +14,7 @@ class EnsureCanCreateSessionAction extends Action
         // SCRUM-210: authorize before anything that reveals the target's name or live status --
         // the target comes from client input with no visibility filter, and ids are guessable.
         // TODO not banned from creating or suspending from the app
-        $isAllowed = $createSessionDTO->user->isAdmin() || (
+        $isAllowed = AdminAuthority::over($createSessionDTO->user, $createSessionDTO->for) || (
             $createSessionDTO->user->counsellor &&
             $createSessionDTO->for->isCounsellor($createSessionDTO->user->counsellor)
         );

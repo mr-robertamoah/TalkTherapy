@@ -5,13 +5,14 @@ namespace App\Actions\Session;
 use App\Actions\Action;
 use App\DTOs\CreateSessionDTO;
 use App\Exceptions\SessionException;
+use App\Support\AdminAuthority;
 
 class EnsureCanUpdateSessionStatusAction extends Action
 {
     public function execute(CreateSessionDTO $createSessionDTO, string $type = 'start')
     {
         if (
-            $createSessionDTO->user->isAdmin() ||
+            AdminAuthority::over($createSessionDTO->user, $createSessionDTO->session) ||
             $createSessionDTO->session->isParticipant($createSessionDTO->user)
         ) {
             return;

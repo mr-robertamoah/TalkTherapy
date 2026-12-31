@@ -5,6 +5,7 @@ namespace App\Actions\Therapy;
 use App\Actions\Action;
 use App\DTOs\CreateTherapyDTO;
 use App\Exceptions\TherapyException;
+use App\Support\AdminAuthority;
 
 // SCRUM-219/TT-7.5a security-review finding: strictPaymentGate is meant to be a counsellor-
 // controlled setting (SCRUM-215 decision #1), but EnsureCanUpdateTherapyAction alone lets the
@@ -35,7 +36,7 @@ class EnsureCanSetStrictPaymentGateAction extends Action
         // provided, whether or not the value is actually changing -- an already-authorized
         // admin/counsellor resubmitting the unchanged value still passes below regardless.
         if (
-            $dto->user->isAdmin() ||
+            AdminAuthority::over($dto->user, $dto->therapy) ||
             ($dto->user->counsellor && $dto->therapy->counsellor_id && $dto->therapy->isCounsellor($dto->user->counsellor))
         ) {
             return;

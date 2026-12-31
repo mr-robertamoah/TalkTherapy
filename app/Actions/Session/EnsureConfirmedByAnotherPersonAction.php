@@ -36,7 +36,7 @@ class EnsureConfirmedByAnotherPersonAction extends Action
         if (! self::askerOf($session)) {
             // SCRUM-539 (security L1): whoever asked no longer resolves (their account is gone) -- fail closed: only an
             // administrator can confirm it.
-            if (! $createSessionDTO->user->isAdmin()) {
+            if (! AdminAuthority::over($createSessionDTO->user, $session)) {
                 throw new SessionException(__('sessions.errors.asker_gone'), 422);
             }
 
@@ -54,7 +54,7 @@ class EnsureConfirmedByAnotherPersonAction extends Action
     public static function mayConfirm(Session $session, ?User $viewer): bool
     {
         // Security N1: only someone taking part (or an administrator) -- never someone reading a public group's sessions.
-        if (! $viewer || (! $viewer->isAdmin() && ! $session->isParticipant($viewer))) {
+        if (! $viewer || (! AdminAuthority::over($viewer, $session) && ! $session->isParticipant($viewer))) {
             return false;
         }
 
@@ -62,7 +62,7 @@ class EnsureConfirmedByAnotherPersonAction extends Action
 
         // Whoever asked is gone (security L1): only an administrator.
         if (! $askerUser) {
-            return $viewer->isAdmin();
+            return AdminAuthority::over($viewer, $session);
         }
 
         // The other side (security review): in a group, two members -- or a counsellor's second account among them --

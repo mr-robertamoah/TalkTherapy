@@ -55,7 +55,7 @@ class GroupTherapyService extends Service
     // max counsellors and users, allow anyone, shareequally and counsellors payment share
     public function createGroupTherapy(GroupTherapyDTO $groupTherapyDTO)
     {
-        EnsureUserMeetsTherapyRequirementsAction::new()->execute($groupTherapyDTO->user);
+        EnsureUserMeetsTherapyRequirementsAction::new()->execute($groupTherapyDTO->user, asCounsellor: (bool) $groupTherapyDTO->counsellor);
 
         EnsureCanCreateTherapyAction::new()->execute($groupTherapyDTO->user);
 

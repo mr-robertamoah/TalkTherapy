@@ -69,7 +69,6 @@ export function sessionActionGates({
     accessPaused = false,
     therapyType = 'individual',
     needsGuardianVideoConsent = false,
-    isAdmin = false,
 } = {}) {
     const status = session?.status
     const window = session ? windowOf(session, now) : null
@@ -81,7 +80,9 @@ export function sessionActionGates({
     const afterEnd = !!window && window.beforeEnd < 0
 
     const canStart = !accessPaused && beforeEnd && ((status === 'PENDING' && notMine) || (status === 'IN_SESSION_CONFIRMATION' && otherSide))
-    const canAbandon = isAdmin
+    // SCRUM-587: the server says whether this viewer acts as an administrator on this session (SessionResource
+    // viewerActsAsAdmin) -- never an administrator who is its client, a member or a guardian of one.
+    const canAbandon = session?.viewerActsAsAdmin
         ? isDue && (status === 'PENDING' || ADMIN_CLOSABLE_STATUSES.includes(status))
         : isDue && ['PENDING', 'IN_SESSION', 'IN_SESSION_CONFIRMATION'].includes(status) && beforeEnd
     const canEnd = !accessPaused && isDue && afterEnd && (status === 'IN_SESSION' || (status === 'HELD_CONFIRMATION' && otherSide))

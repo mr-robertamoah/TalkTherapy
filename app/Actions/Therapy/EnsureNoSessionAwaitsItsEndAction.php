@@ -9,6 +9,7 @@ use App\Models\GroupTherapy;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\User;
+use App\Support\AdminAuthority;
 
 // SCRUM-556 (security M1): ending or deleting a therapy or group closes its unfinished sessions (TherapyTrait::endSessions)
 // -- one under way, or waiting for its end to be confirmed, as ABANDONED, never billed. So a client could delete their 1:1
@@ -16,6 +17,7 @@ use App\Models\User;
 // everyone but an administrator while a session waits for its end to be confirmed (HELD_CONFIRMATION), or is running
 // (IN_SESSION) past its end time -- the same sessions SessionService::ensureCanBeAbandoned keeps participants from
 // abandoning. End or confirm the session first.
+// SCRUM-587: "an administrator" here is one the therapy doesn't involve (AdminAuthority::over).
 //
 // Run inside the caller's transaction, after it has locked the therapy row: this locks the therapy's unfinished sessions
 // (the lock every session status change takes, SessionService::underSessionLock) and checks them as they are now, so an
@@ -33,7 +35,7 @@ class EnsureNoSessionAwaitsItsEndAction extends Action
             ->lockForUpdate()
             ->get(['id', 'status', 'end_time']);
 
-        if ($user?->isAdmin()) {
+        if ($user && AdminAuthority::over($user, $therapy)) {
             return;
         }
 

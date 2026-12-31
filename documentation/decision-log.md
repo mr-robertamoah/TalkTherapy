@@ -21018,3 +21018,34 @@ One branch and one PR for both tickets (the user's request): they share `Session
   against an allowlist with exact counts and a reason each. Permanent entries: reading a therapy page
   (`EnsureUserHasAccessToTherapyAction`: an admin's read is logged, reading isn't overseeing), the discovery card's
   button, and making someone a counsellor.
+- **M2 (587): care and session guards.** Every listed bypass now asks `AdminAuthority::over()`: the three in
+  `SessionService` (reopen a held session, abandon, step back), `EnsureSessionIsPastItsEndAction`,
+  `EnsureConfirmedByAnotherPersonAction` (asker gone, and who may confirm), the session create/update/delete/status/
+  fail/topic checks, `CreateSessionAction` (an admin who counsels the therapy adds a session as its counsellor),
+  `EnsureNoSessionAwaitsItsEndAction`, `EnsureCanEndTherapyAction` and both payment-gate checks. An involved admin gets
+  the client's (or outsider's) normal refusal; no message mentions an admin path. All lines were real admin bypasses
+  about a subject.
+- **M2: also `EnsureCanUpdateTherapyAction`, `DeleteTherapyAction` and the "closed by an administrator" wording**,
+  beyond the listed sites. Updating or deleting a therapy went through the same "or an administrator" bypass, so a
+  guardian-admin could delete their ward's therapy, and a counsellor-admin their client's. Now both are refused like
+  any guardian or counsellor; a client-admin still deletes their own therapy as its client (a "delete recordings now"
+  flag from them is ignored and logged, as before). Two existing tests encoded the old path and were updated
+  (`AdminTherapiesPageTest`, `SessionRecordingConsentFlowTest`). `SessionStatusChangedNotification` says "closed by an
+  administrator" only for an admin `over()` the session.
+- **M2: reading is not overseeing (content access narrowed).** `EnsureUserCanAccessTherapyContentAction` is also the
+  read gate for session messages, topics and attendance. Switching it to `over()` would have cut off a guardian-admin's
+  logged admin read, and reads with no resolvable therapy (two existing tests). The fix the ticket needs is the payment
+  gate: an admin who *takes part* (client, member, counsellor) now goes through the strict gate like anyone taking part.
+  An admin who doesn't take part still reads past it, logged by the callers, as the therapy page itself allows
+  (`EnsureUserHasAccessToTherapyAction`, kept on the scan allowlist for the same reason).
+- **M2: date of birth and verified email.** `EnsureUserMeetsTherapyRequirementsAction` no longer exempts an admin
+  asking for a therapy, or starting a group as a client. The exemption stays only for an admin starting a group as its
+  counsellor (`asCounsellor`). Admin-created test parties (SCRUM-573) don't go through this path.
+- **M2: the server decides the admin buttons.** `TherapyResource`, `GroupTherapyResource` and `SessionResource` send
+  `viewerActsAsAdmin` (`over()` for the viewer, false for guests). `BaseTherapyLayout.vue` (the admin "delete" panel),
+  `SessionBadge.vue` (admin close) and `sessionActionGates()` (admin abandon, now read from the session, no `isAdmin`
+  argument) use it. `MiniTherapyComponent` / `MiniGroupTherapyComponent` were left alone: their `isAdmin` only decides
+  whether a card links to a page an admin may read (the server's own read rule), and the mini resources would need a
+  per-row involvement query for nothing.
+- **M2: memo caveat.** `over()` is memoised per request per therapy. A request that changes who takes part (joining a
+  group) and then asks `over()` about the same group would read the earlier answer; no current flow does that.

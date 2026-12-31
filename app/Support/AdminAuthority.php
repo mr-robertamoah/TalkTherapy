@@ -24,15 +24,17 @@ final class AdminAuthority
             return false;
         }
 
-        $care = $subject instanceof Session ? self::careOf($subject) : $subject;
-        if (! $care) {
+        [$type, $id] = $subject instanceof Session ? [$subject->for_type, $subject->for_id] : [$subject ? $subject::class : null, $subject?->getKey()];
+        if (! in_array($type, [Therapy::class, GroupTherapy::class], true) || ! $id) {
             return false;
         }
 
-        return AdminInvolvement::remember(
-            "over:{$admin->id}:".$care::class.":{$care->getKey()}",
-            fn () => ! $care->involvesInOversight($admin, self::wardIds($admin)),
-        );
+        // Keyed by the therapy or group, so a list of its sessions asks once.
+        return AdminInvolvement::remember("over:{$admin->id}:{$type}:{$id}", function () use ($admin, $subject) {
+            $care = $subject instanceof Session ? self::careOf($subject) : $subject;
+
+            return $care !== null && ! $care->involvesInOversight($admin, self::wardIds($admin));
+        });
     }
 
     // An administrator acting on a counsellor (verification, recognition, suspension, payouts, their account...): never on
@@ -54,10 +56,6 @@ final class AdminAuthority
     {
         if ($session->relationLoaded('for') && $session->for) {
             return $session->for;
-        }
-
-        if (! in_array($session->for_type, [Therapy::class, GroupTherapy::class], true) || ! $session->for_id) {
-            return null;
         }
 
         return $session->for_type::withTrashed()->find($session->for_id);

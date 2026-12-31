@@ -244,9 +244,9 @@ const computedCanPerformActions = computed(() => {
 
 // SCRUM-556: an administrator may close (abandon) a session that is running or waiting to start or end, even after its
 // end time and while its counsellor is suspended -- the server's rule (SessionService::abandonSession). It isn't billed.
+// SCRUM-587: only one the server says acts as an administrator here (viewerActsAsAdmin) -- never its client or a member.
 const computedAdminCanClose = computed(() => {
-    const user = usePage().props.auth.user
-    return props.hasActions && !!user?.isAdmin && ADMIN_CLOSABLE_STATUSES.includes(props.session?.status)
+    return props.hasActions && !!props.session?.viewerActsAsAdmin && ADMIN_CLOSABLE_STATUSES.includes(props.session?.status)
 })
 
 function askAdminClose() {
