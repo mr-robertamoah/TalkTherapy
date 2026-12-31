@@ -153,7 +153,7 @@ function changeStatus(status) {
             <Card as="section">
                 <h2 class="font-semibold text-gray-900">Reply</h2>
                 <p v-if="message.canReply" class="mt-1 text-sm text-gray-600">
-                    Emailed to the sender with its reference, signed "TalkTherapy support" -- your name is not shown.
+                    Emailed to the sender with its reference, signed "TalkTherapy support", so your name is not shown.
                     Replying doesn't change the status.
                 </p>
                 <p v-else class="mt-1 text-sm text-gray-600">{{ message.cannotReplyReason }}</p>

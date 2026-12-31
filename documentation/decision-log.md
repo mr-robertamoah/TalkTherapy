@@ -20809,3 +20809,9 @@ to set one's own password, adults only in "Create user"):
   in-app notice) is wrapped and reported: a failure there never shows the administrator an error for a reply that was
   saved (which would invite a duplicate), and an email that couldn't be queued marks the reply not delivered. The page
   takes the reply limit and the no-address reason from the server.
+- **Browser QA (390px + desktop):** a normal admin replied to guest message SUP-000002. The reply showed in the history
+  (HTML shown as text), and the read log kept one row for that visit. Mailpit had the email to the typed address: Reply-To the
+  support address, signed "TalkTherapy support", no admin name, no repeat of the guest's message, `<b>` escaped. A
+  signed-in, verified user sent SUP-000003; the admin's reply email greeted them by name and repeated their message,
+  and their bell showed "TalkTherapy support replied" with the reference. Copy tweak from QA: the reply card's hint no
+  longer uses "--".
