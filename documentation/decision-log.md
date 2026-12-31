@@ -21477,3 +21477,8 @@ One branch and one PR for both tickets (the user's request): they share `Session
 - **Tests:** older strict-gate tests built their sessions with the factory default (`FREE`) and relied on them being
   gated; they now create `PAID` sessions, and test topics now belong to their therapy. The unit test that pinned "a
   public strict group is unaffected for a non-participant" now pins the new rule.
+- **Browser QA (390px, local):** a public, paid, per-session demo group (group 1) had its strict gate turned on for the
+  test, with one PAID and one FREE held session and a message in each. Signed in as `dobchange_demo_no_guardian` (not a
+  member): `GET /api/sessions/{paid}/messages` returned no messages and the free session returned its message; the
+  group page and its session list still load for them, as for any public group. The test data was removed and group 1's
+  `payment_data` restored afterwards.
