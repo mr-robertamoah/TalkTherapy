@@ -268,8 +268,11 @@ class GetAdminToDoCountsAction extends Action
             $counts[$key] = (int) ($requests[$type] ?? 0);
         }
 
-        $openContacts = Contact::query()->where('status', ContactStatusEnum::open->value)->get();
-        $counts['supportMessages'] = $openContacts->filter(fn (Contact $contact) => $contact->involvesAdmin($viewer))->count();
+        $counts['supportMessages'] = Contact::query()->where('status', ContactStatusEnum::open->value)
+            ->whereIn('id', AdminInvolvement::contactIds($viewer))
+            ->get()
+            ->filter(fn (Contact $contact) => $contact->involvesAdmin($viewer))
+            ->count();
 
         $counts['reports'] = Report::query()
             ->whereIn('status', [ReportStatusEnum::open->value, ReportStatusEnum::under_review->value])

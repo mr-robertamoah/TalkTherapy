@@ -1,6 +1,7 @@
 <script setup>
 // SCRUM-430: one counsellor in the verification renewals list. Its history and the revoke action
 // (CounsellorVerificationPanel) open in a dialog.
+import AdminInvolvedNote from '@/Components/Admin/AdminInvolvedNote.vue'
 import AdminRow from '@/Components/Admin/AdminRow.vue'
 import AdminCell from '@/Components/Admin/AdminCell.vue'
 import AdminStatusPill from '@/Components/Admin/AdminStatusPill.vue'
@@ -43,7 +44,7 @@ function formatDate(value) {
         </AdminCell>
         <!-- SCRUM-587: a counsellor caring for the viewer (or a ward): no history or revoke for them. -->
         <AdminCell v-if="counsellor.viewerInvolved" actions>
-            <p class="text-xs text-gray-600">You're a client of this counsellor, so another administrator handles this.</p>
+            <AdminInvolvedNote counsellor />
         </AdminCell>
         <AdminCell v-else actions>
             <AdminActionButton :aria-label="`History & revoke: ${who}`" @click="$emit('open', counsellor)">History &amp; revoke</AdminActionButton>

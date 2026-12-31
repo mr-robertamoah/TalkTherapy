@@ -6,20 +6,33 @@ use App\Actions\Request\EnsureUserCanRespondToRequestAction;
 use App\Actions\User\EnsureUserCanViewIdentityDocumentAction;
 use App\DTOs\CreateRequestDTO;
 use App\DTOs\RequestResponseDTO;
+use App\Enums\AdministratorTypeEnum;
+use App\Enums\OrganizationAdminRoleEnum;
+use App\Enums\OrganizationMemberStatusEnum;
+use App\Enums\ReportStatusEnum;
 use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
 use App\Exceptions\AdminInvolvedException;
 use App\Exceptions\CannotRespondToRequestException;
 use App\Exceptions\IdentityDocumentAccessDeniedException;
+use App\Http\Resources\RequestResource;
 use App\Models\Administrator;
+use App\Models\Contact;
 use App\Models\Counsellor;
 use App\Models\File;
 use App\Models\Guardianship;
+use App\Models\Organization;
+use App\Models\OrganizationInvoice;
+use App\Models\OrganizationMember;
+use App\Models\Report;
 use App\Models\Request;
+use App\Models\Suspension;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
+use Illuminate\Http\Request as HttpRequest;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 
@@ -127,4 +140,91 @@ test('a ward\'s identity document is not theirs to open; another administrator\'
     expect(fn () => $view($admin))->toThrow(IdentityDocumentAccessDeniedException::class);
     $view(aarrAdmin());
     $view($ward);
+});
+
+function aarrSuper(): User
+{
+    return User::factory()->adult()->has(Administrator::factory()->state(['type' => AdministratorTypeEnum::super->value]))->create();
+}
+
+test('a verification request sent `to` an involved super administrator is still not theirs to answer, and shows them only as involved, anywhere', function () {
+    $super = aarrSuper();
+    $counsellor = Counsellor::factory()->create(['user_id' => User::factory()->adult()->create()->id]);
+    Therapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $super->id, 'counsellor_id' => $counsellor->id]);
+    $request = Request::factory()->create(['type' => RequestTypeEnum::counsellor->value, 'status' => RequestStatusEnum::pending->value, 'from_type' => Counsellor::class, 'from_id' => $counsellor->id, 'for_type' => Counsellor::class, 'for_id' => $counsellor->id, 'to_type' => User::class, 'to_id' => $super->id, 'data' => []]);
+
+    expect(fn () => aarrRespond($super, $request))->toThrow(AdminInvolvedException::class, __('admin.involvement.request'))
+        ->and(EnsureUserCanRespondToRequestAction::new()->userCanRespond($super, $request))->toBeFalse();
+
+    $httpRequest = HttpRequest::create('/requests');
+    $httpRequest->setUserResolver(fn () => $super);
+    $row = (new RequestResource($request))->toArray($httpRequest);
+    expect($row['involved'])->toBeTrue()->and($row['from'])->toBeNull()->and($row['isRespondent'])->toBeFalse();
+
+    aarrRespond(aarrAdmin(), $request);
+});
+
+test('a refund for a therapy the administrator counsels is not theirs to answer', function () {
+    $admin = aarrAdmin();
+    $request = aarrRefund(User::factory()->adult()->create());
+    Therapy::query()->whereKey($request->for->for_id)->update(['counsellor_id' => Counsellor::factory()->create(['user_id' => $admin->id])->id]);
+
+    expect(fn () => aarrRespond($admin, $request->fresh()))->toThrow(AdminInvolvedException::class);
+    aarrRespond(aarrAdmin(), $request->fresh());
+});
+
+test('a refund not about care goes by the organisation rule, never failing closed for everyone; nor does a care subject erased from the database', function () {
+    $organization = Organization::factory()->create();
+    $runner = aarrAdmin();
+    $organization->admins()->attach($runner->id, ['role' => OrganizationAdminRoleEnum::admin->value]);
+    $invoice = OrganizationInvoice::factory()->create(['organization_id' => $organization->id]);
+    $payer = User::factory()->adult()->create();
+    $transaction = Transaction::factory()->create(['for_type' => OrganizationInvoice::class, 'for_id' => $invoice->id, 'user_id' => $payer->id, 'status' => 'SUCCESS', 'amount' => 100, 'currency' => 'GHS']);
+    $request = CreateRequestAction::new()->execute(CreateRequestDTO::new()->fromArray(['from' => $payer, 'to' => null, 'for' => $transaction, 'type' => RequestTypeEnum::refund->value, 'data' => ['reason' => 'x']]));
+
+    expect($request->involvesAdmin($runner))->toBeTrue()
+        ->and($request->fresh()->involvesAdmin(aarrAdmin()))->toBeFalse();
+
+    $erased = aarrRefund(User::factory()->adult()->create());
+    DB::table('therapies')->where('id', $erased->for->for_id)->delete();
+    aarrRespond(aarrAdmin(), $erased->fresh());
+    expect(true)->toBeTrue();
+});
+
+test('an organisation verification request involves an administrator who runs or belongs to that organisation', function () {
+    $organization = Organization::factory()->create();
+    $member = aarrAdmin();
+    OrganizationMember::factory()->create(['organization_id' => $organization->id, 'user_id' => aarrWardOf($member)->id, 'status' => OrganizationMemberStatusEnum::active->value]);
+    $request = Request::factory()->create(['type' => RequestTypeEnum::organization->value, 'status' => RequestStatusEnum::pending->value, 'from_type' => User::class, 'from_id' => User::factory()->create()->id, 'for_type' => Organization::class, 'for_id' => $organization->id, 'data' => []]);
+
+    expect(fn () => aarrRespond($member, $request))->toThrow(AdminInvolvedException::class)
+        ->and($request->fresh()->involvesAdmin(aarrAdmin()))->toBeFalse();
+});
+
+test('every badge leaves out what involves the viewer, two administrators in the same cache generation get their own counts, and the badges route says so', function () {
+    $admin = aarrAdmin();
+    $counsellor = Counsellor::factory()->create(['user_id' => User::factory()->adult()->create()->id]);
+    Therapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $admin->id, 'counsellor_id' => $counsellor->id]);
+    $ward = aarrWardOf($admin);
+
+    $contact = Contact::factory()->make(['content' => 'x', 'type' => 'GENERAL']);
+    $contact->forceFill(['name' => null, 'email' => null])->addedby()->associate($ward);
+    $contact->save();
+    $report = Report::factory()->create(['addedby_type' => User::class, 'addedby_id' => User::factory()->create()->id, 'data' => ['counsellorId' => $counsellor->id], 'status' => ReportStatusEnum::open->value]);
+    Suspension::create(['user_id' => $counsellor->user_id, 'report_id' => $report->id, 'scope' => 'counsellor', 'starts_at' => now()->subMinute(), 'public_reason' => 'x', 'appealed_at' => now()]);
+    aarrRefund($ward);
+
+    $other = aarrAdmin();
+    $mine = GetAdminToDoCountsAction::new()->counts($admin, overview: true);
+    $theirs = GetAdminToDoCountsAction::new()->counts($other, overview: true);
+
+    foreach (['supportMessages', 'reports', 'suspensionAppeals', 'refundRequests'] as $key) {
+        expect($mine[$key])->toBe($theirs[$key] - 1, $key);
+    }
+    expect($mine['waitingForAnotherAdmin'])->toBe(4)->and($theirs['waitingForAnotherAdmin'])->toBe(0);
+
+    $badges = $this->actingAs($admin)->getJson(route('admin.badges'))->assertOk()->json('badges');
+    expect($badges['supportMessages'])->toBe($mine['supportMessages'])
+        ->and($badges['reports'])->toBe($mine['reports'])
+        ->and($badges['suspensionAppeals'])->toBe($mine['suspensionAppeals']);
 });

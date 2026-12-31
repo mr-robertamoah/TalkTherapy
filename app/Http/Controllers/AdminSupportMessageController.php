@@ -53,7 +53,11 @@ class AdminSupportMessageController extends Controller
         );
 
         $query = Contact::query()
-            ->with(['addedby' => fn ($morphTo) => $morphTo->morphWith([Counsellor::class => ['user']])])
+            // SCRUM-587: `about` too -- Contact::involvesAdmin reads it for every row.
+            ->with([
+                'addedby' => fn ($morphTo) => $morphTo->morphWith([Counsellor::class => ['user']]),
+                'about' => fn ($morphTo) => $morphTo->morphWith([Session::class => ['for']]),
+            ])
             ->when($list->status, fn ($q, $status) => $q->where('status', $status))
             ->when($list->option('type'), fn ($q, $type) => $q->where('type', $type))
             ->when($list->search, fn ($q, $term) => $this->search($q, $term));
@@ -232,25 +236,13 @@ class AdminSupportMessageController extends Controller
     }
 
     // SCRUM-587 (M3): of the messages $query would list, the ids $viewer sees only as "involved", found exactly
-    // (Contact::involvesAdmin) from an SQL superset: sent by one of their people or counsellors (own, a ward's, or caring
-    // for them), or about a therapy, group or session they might be involved in (AdminInvolvement).
+    // (Contact::involvesAdmin) from AdminInvolvement::contactIds()'s SQL superset.
     /** @return array<int, int> */
     private function involvedIds(Builder $query, User $viewer): array
     {
-        $people = [...AdminInvolvement::people($viewer), ...AdminInvolvement::careCounsellorUserIds($viewer)];
-        $counsellors = [...AdminInvolvement::counsellorIds($viewer), ...AdminInvolvement::careCounsellorIds($viewer)];
-        $therapies = AdminInvolvement::therapyIds($viewer);
-        $groups = AdminInvolvement::groupIds($viewer);
-
         return (clone $query)->reorder()->withoutEagerLoads()
-            ->where(fn (Builder $query) => $query
-                ->where(fn ($q) => $q->where('addedby_type', User::class)->whereIn('addedby_id', $people))
-                ->orWhere(fn ($q) => $q->where('addedby_type', Counsellor::class)->whereIn('addedby_id', $counsellors ?: [0]))
-                ->orWhere(fn ($q) => $q->where('about_type', Therapy::class)->whereIn('about_id', $therapies))
-                ->orWhere(fn ($q) => $q->where('about_type', GroupTherapy::class)->whereIn('about_id', $groups))
-                ->orWhere(fn ($q) => $q->where('about_type', Session::class)->whereIn('about_id', Session::withTrashed()->select('id')->where(fn ($q) => $q
-                    ->where(fn ($q) => $q->where('for_type', Therapy::class)->whereIn('for_id', $therapies))
-                    ->orWhere(fn ($q) => $q->where('for_type', GroupTherapy::class)->whereIn('for_id', $groups))))))
+            ->whereIn('contacts.id', AdminInvolvement::contactIds($viewer))
+            ->with(['about' => fn ($morphTo) => $morphTo->morphWith([Session::class => ['for']])])
             ->get()
             ->filter(fn (Contact $contact) => $contact->involvesAdmin($viewer))
             ->pluck('id')->map(fn ($id) => (int) $id)->values()->all();

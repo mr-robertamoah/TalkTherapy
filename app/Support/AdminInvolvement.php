@@ -4,7 +4,10 @@ namespace App\Support;
 
 use App\Enums\CounsellorGroupTherapyStateEnum;
 use App\Enums\HelpRequestStatusEnum;
+use App\Enums\OrganizationCounsellorStatusEnum;
+use App\Enums\OrganizationMemberStatusEnum;
 use App\Enums\TherapyStatusEnum;
+use App\Models\Contact;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
 use App\Models\HelpRequest;
@@ -89,6 +92,74 @@ final class AdminInvolvement
         return self::remember("care_counsellor_users:{$viewer->id}", fn () => ($ids = self::careCounsellorIds($viewer)) === []
             ? []
             : Counsellor::withTrashed()->whereKey($ids)->pluck('user_id')->map(fn ($id) => (int) $id)->unique()->values()->all());
+    }
+
+    // SCRUM-587 (M3 review): the ONE party rule. Someone an administrator is too close to act on: they and their wards
+    // (people()), their own and their wards' counsellor profiles (counsellorIds()), the counsellors caring for them or a
+    // ward right now (careCounsellorIds()) and those counsellors' accounts (careCounsellorUserIds()). Requests, support
+    // messages and an admin's power over a person's account all ask this, from these once-a-request id lists.
+    /** @return array<int, int> */
+    public static function partyUserIds(User $viewer): array
+    {
+        return self::remember("party_users:{$viewer->id}", fn () => array_values(array_unique([...self::people($viewer), ...self::careCounsellorUserIds($viewer)])));
+    }
+
+    /** @return array<int, int> */
+    public static function partyCounsellorIds(User $viewer): array
+    {
+        return self::remember("party_counsellors:{$viewer->id}", fn () => array_values(array_unique([...self::counsellorIds($viewer), ...self::careCounsellorIds($viewer)])));
+    }
+
+    // Whether a morph (a request's from/for, a message's sender) is one of their parties.
+    public static function isParty(User $viewer, ?string $type, mixed $id): bool
+    {
+        return match ($type) {
+            User::class => in_array((int) $id, self::partyUserIds($viewer), true),
+            Counsellor::class => in_array((int) $id, self::partyCounsellorIds($viewer), true),
+            default => false,
+        };
+    }
+
+    // SCRUM-587 (M3 review): the organisations they or a ward run (organisation administrators), belong to as an active
+    // member, or work with through an active affiliation of their own or a ward's counsellor profile -- a platform
+    // administrator doesn't act on these (AdminAuthority::refuseIfOwnOrganization, organisation requests and payments).
+    /** @return array<int, int> */
+    public static function organizationIds(User $viewer): array
+    {
+        return self::remember("organizations:{$viewer->id}", function () use ($viewer) {
+            $people = self::people($viewer);
+
+            return DB::table('organization_admins')->whereIn('user_id', $people)->pluck('organization_id')
+                ->concat(DB::table('organization_members')->whereIn('user_id', $people)->where('status', OrganizationMemberStatusEnum::active->value)->pluck('organization_id'))
+                ->concat(DB::table('organization_counsellors')->whereIn('counsellor_id', self::counsellorIds($viewer) ?: [0])->where('status', OrganizationCounsellorStatusEnum::active->value)->pluck('organization_id'))
+                ->map(fn ($id) => (int) $id)->unique()->values()->all();
+        });
+    }
+
+    // SCRUM-587 (M3 review): the support messages they might be involved in (Contact::involvesAdmin), in SQL -- a
+    // superset the caller narrows with that rule: sent by one of their parties (deleted counsellor profiles too), or about
+    // a therapy, group or session (deleted too) they might be involved in.
+    public static function contactIds(User $viewer): Builder
+    {
+        $therapies = self::therapyIds($viewer);
+        $groups = self::groupIds($viewer);
+
+        return Contact::query()->select('contacts.id')->where(fn (Builder $query) => $query
+            ->where(fn ($q) => $q->where('addedby_type', User::class)->whereIn('addedby_id', self::partyUserIds($viewer)))
+            ->orWhere(fn ($q) => $q->where('addedby_type', Counsellor::class)->whereIn('addedby_id', self::partyCounsellorIds($viewer) ?: [0]))
+            ->orWhere(fn ($q) => $q->where('about_type', Therapy::class)->whereIn('about_id', $therapies))
+            ->orWhere(fn ($q) => $q->where('about_type', GroupTherapy::class)->whereIn('about_id', $groups))
+            ->orWhere(fn ($q) => $q->where('about_type', Session::class)->whereIn('about_id', Session::withTrashed()->select('id')->where(fn ($q) => $q
+                ->where(fn ($q) => $q->where('for_type', Therapy::class)->whereIn('for_id', $therapies))
+                ->orWhere(fn ($q) => $q->where('for_type', GroupTherapy::class)->whereIn('for_id', $groups))))));
+    }
+
+    // SCRUM-587 (M3 review): forget what was worked out about who cares for whom, after something in this request
+    // changed it (a therapy or group created, ended or deleted, a member or counsellor added or gone, a guardianship) --
+    // the model events and pivot writes that change care call this (AppServiceProvider, AddGroupTherapyMemberAction...).
+    public static function careChanged(): void
+    {
+        self::forgetAll();
     }
 
     // SCRUM-587 (M3): therapyIds() / groupIds() as ids, once a request -- AdminAuthority::over()'s quick "not involved"

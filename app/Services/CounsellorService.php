@@ -265,10 +265,15 @@ class CounsellorService extends Service
 
     public function getCounsellorStats(GetCounsellorStatsForAdminDTO $getCounsellorStatsForAdminDTO)
     {
-        // SCRUM-587: not a counsellor caring for the administrator or a ward (that refusal is its own message).
-        if (! AdminAuthority::mayActOnCounsellor($getCounsellorStatsForAdminDTO->user, $getCounsellorStatsForAdminDTO->counsellor)
-            && ! $getCounsellorStatsForAdminDTO->user?->counsellor?->is($getCounsellorStatsForAdminDTO->counsellor)) {
-            return [];
+        // SCRUM-587: their own profile's; otherwise not a counsellor caring for the administrator or a ward (that refusal
+        // is its own message).
+        $dto = $getCounsellorStatsForAdminDTO;
+        if (! $dto->user?->counsellor?->is($dto->counsellor)) {
+            AdminAuthority::refuseIfCaredForBy($dto->user, $dto->counsellor);
+
+            if (! AdminAuthority::overCounsellor($dto->user, $dto->counsellor)) {
+                return [];
+            }
         }
 
         return new AdminCounsellorStatsResource($getCounsellorStatsForAdminDTO->counsellor);

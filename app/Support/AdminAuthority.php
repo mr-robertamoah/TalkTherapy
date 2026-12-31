@@ -2,7 +2,6 @@
 
 namespace App\Support;
 
-use App\Enums\OrganizationMemberStatusEnum;
 use App\Exceptions\AdminInvolvedException;
 use App\Models\Counsellor;
 use App\Models\Discussion;
@@ -52,39 +51,21 @@ final class AdminAuthority
         });
     }
 
-    // An administrator acting on a counsellor (verification, recognition, suspension, payouts, their account...): never on
-    // a counsellor profile of their own or a ward's (AdminInvolvement::counsellorIds), nor on one caring for them or a
-    // ward right now (AdminInvolvement::careCounsellorIds -- the lock lifts once that care has ended).
-    public static function overCounsellor(User $admin, Counsellor|int $counsellor): bool
+    // THE CHECK for an admin power over a counsellor (verification, recognition, fee waivers, pricing, payouts, their
+    // profile...): an administrator, and the counsellor is neither a profile of their own or a ward's
+    // (AdminInvolvement::counsellorIds) nor caring for them or a ward right now (careCounsellorIds -- the lock lifts once
+    // that care has ended). Callers that let a counsellor act for themselves check that first; callers that should say
+    // why an administrator is refused call refuseIfCaredForBy() (THE GUARD) before this.
+    public static function overCounsellor(?User $admin, Counsellor|int|null $counsellor): bool
     {
-        if (! $admin->isAdmin()) {
+        if (! $admin?->isAdmin() || $counsellor === null) {
             return false;
         }
 
-        $id = (int) ($counsellor instanceof Counsellor ? $counsellor->getKey() : $counsellor);
+        $id = self::counsellorId($counsellor);
 
         return ! in_array($id, AdminInvolvement::counsellorIds($admin), true)
             && ! in_array($id, AdminInvolvement::careCounsellorIds($admin), true);
-    }
-
-    // SCRUM-587 (M3): an admin power over a counsellor (verify, revoke, recognise, waive fees, pay out, edit, delete...).
-    // True when $user may use it; throws the "client of this counsellor" refusal for an administrator a counsellor is
-    // caring for (or caring for a ward) right now; false for anyone else -- not an administrator, no counsellor, or one
-    // of their own (or a ward's) counsellor profiles, which a caller treats as the counsellor acting for themselves or
-    // refuses as it would anyone.
-    public static function mayActOnCounsellor(?User $user, Counsellor|int|null $counsellor): bool
-    {
-        if (! $user?->isAdmin() || $counsellor === null) {
-            return false;
-        }
-
-        $id = (int) ($counsellor instanceof Counsellor ? $counsellor->getKey() : $counsellor);
-
-        if (in_array($id, AdminInvolvement::careCounsellorIds($user), true)) {
-            throw AdminInvolvedException::counsellor();
-        }
-
-        return ! in_array($id, AdminInvolvement::counsellorIds($user), true);
     }
 
     // SCRUM-587 (M3, F2): an admin power over a guardianship -- never one where they, or a ward, is the guardian or the
@@ -115,62 +96,63 @@ final class AdminAuthority
     }
 
     // SCRUM-587 (M3, the decision for organisation billing and payouts): an organisation isn't anyone's care, but a
-    // platform administrator doesn't use their powers on one they (or a ward) run as an organisation administrator or
-    // belong to as a member -- its bill, its suspension, its payout account or payouts. Refused with its own message.
-    public static function refuseIfOwnOrganization(User $admin, ?Organization $organization): void
+    // platform administrator doesn't use their powers on one they (or a ward) run, belong to as an active member, or work
+    // with through an active affiliation of their own or a ward's counsellor profile (AdminInvolvement::organizationIds)
+    // -- its bill, its suspension, its payout account, its payouts, its verification. Refused with its own message.
+    public static function refuseIfOwnOrganization(?User $admin, Organization|int|null $organization): void
     {
-        if (! $organization) {
+        if (! $admin || $organization === null) {
             return;
         }
 
-        $people = AdminInvolvement::people($admin);
-        $runs = $organization->admins()->whereIn('users.id', $people)->exists();
-        $belongs = $organization->members()->whereIn('user_id', $people)->where('status', OrganizationMemberStatusEnum::active->value)->exists();
+        $id = (int) ($organization instanceof Organization ? $organization->getKey() : $organization);
 
-        if ($runs || $belongs) {
+        if (in_array($id, AdminInvolvement::organizationIds($admin), true)) {
             throw AdminInvolvedException::organisation();
         }
     }
 
-    // SCRUM-587 (M3): for a check that already keeps everyone else off (their own profile, a super administrator's...):
-    // refuses an administrator a counsellor is caring for (or caring for a ward), with the "client of this counsellor"
-    // message.
+    // THE GUARD (SCRUM-587, M3): an administrator a counsellor is caring for (or caring for a ward) is refused with the
+    // "client of this counsellor" message -- before overCounsellor(), or where another rule already keeps everyone else
+    // off (their own profile, a super administrator's...).
     public static function refuseIfCaredForBy(?User $user, Counsellor|int|null $counsellor): void
     {
-        if (self::keptOffCounsellor($user, $counsellor)) {
+        if (self::caredForBy($user, $counsellor)) {
             throw AdminInvolvedException::counsellor();
         }
     }
 
-    // SCRUM-587 (M3): whether $viewer is an administrator kept off $counsellor because the counsellor is caring for them
-    // or a ward -- for lists to mark the row "involved" and offer no admin actions (the server refuses them anyway).
-    public static function keptOffCounsellor(?User $viewer, Counsellor|int|null $counsellor): bool
+    // Whether $viewer is an administrator $counsellor is caring for (or caring for a ward) right now -- the guard's own
+    // question, and what lists mark "involved" (they offer no admin actions on that counsellor).
+    public static function caredForBy(?User $viewer, Counsellor|int|null $counsellor): bool
     {
         if (! $viewer?->isAdmin() || $counsellor === null) {
             return false;
         }
 
-        $id = (int) ($counsellor instanceof Counsellor ? $counsellor->getKey() : $counsellor);
-
-        return in_array($id, AdminInvolvement::careCounsellorIds($viewer), true);
+        return in_array(self::counsellorId($counsellor), AdminInvolvement::careCounsellorIds($viewer), true);
     }
 
     // SCRUM-587 (M3): an admin power over a person's account (edit, delete, reset their two-factor sign-in...). Throws for
-    // an administrator acting on a ward ("someone in your care"), or on the account of a counsellor caring for them;
-    // otherwise whether $user is an administrator. Their own account is left to the caller's own rules.
+    // a party of theirs (AdminInvolvement's party rule): the account of a counsellor caring for them ("client of this
+    // counsellor"), or a ward's ("someone in your care"). Otherwise whether $user is an administrator; their own account
+    // is left to the caller's own rules.
     public static function mayActOnPerson(?User $user, ?User $person): bool
     {
         if (! $user?->isAdmin() || ! $person) {
             return false;
         }
 
-        if (! $person->is($user) && in_array((int) $person->id, AdminInvolvement::people($user), true)) {
-            throw AdminInvolvedException::person();
+        if ($person->is($user)) {
+            return true;
         }
 
-        $profile = Counsellor::withTrashed()->where('user_id', $person->id)->value('id');
-        if ($profile !== null && in_array((int) $profile, AdminInvolvement::careCounsellorIds($user), true)) {
+        if (in_array((int) $person->id, AdminInvolvement::careCounsellorUserIds($user), true)) {
             throw AdminInvolvedException::counsellor();
+        }
+
+        if (AdminInvolvement::isParty($user, User::class, $person->id)) {
+            throw AdminInvolvedException::person();
         }
 
         return true;
@@ -189,6 +171,11 @@ final class AdminAuthority
         }
 
         return $subject->for_type::withTrashed()->find($subject->for_id);
+    }
+
+    private static function counsellorId(Counsellor|int $counsellor): int
+    {
+        return (int) ($counsellor instanceof Counsellor ? $counsellor->getKey() : $counsellor);
     }
 
     private static function wardIds(User $admin): Collection

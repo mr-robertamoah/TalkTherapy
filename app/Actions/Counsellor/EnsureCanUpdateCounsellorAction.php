@@ -12,11 +12,15 @@ class EnsureCanUpdateCounsellorAction extends Action
 {
     public function execute(UpdateCounsellorDTO|VerifyCounsellorDTO $updateCounsellorDTO)
     {
-        if (
-            // SCRUM-587: an administrator, never on a counsellor caring for them or a ward.
-            AdminAuthority::mayActOnCounsellor($updateCounsellorDTO->user, $updateCounsellorDTO->counsellor) ||
-            $updateCounsellorDTO->user?->is($updateCounsellorDTO->counsellor?->user)
-        ) {
+        // SCRUM-587: the counsellor themselves first; then an administrator, never on a counsellor caring for them or a
+        // ward (refused with its own message).
+        if ($updateCounsellorDTO->user?->is($updateCounsellorDTO->counsellor?->user)) {
+            return;
+        }
+
+        AdminAuthority::refuseIfCaredForBy($updateCounsellorDTO->user, $updateCounsellorDTO->counsellor);
+
+        if (AdminAuthority::overCounsellor($updateCounsellorDTO->user, $updateCounsellorDTO->counsellor)) {
             return;
         }
 

@@ -25,7 +25,7 @@ class EnsureUserCanRespondToRequestAction extends Action
 
         // SCRUM-587: an administrator kept off a queue request by their own care is told another administrator has to
         // answer it (not that they may never answer requests).
-        if ($this->involvesQueueAdmin($requestResponseDTO->user, $requestResponseDTO->request)) {
+        if ($requestResponseDTO->request->masksForAdmin($requestResponseDTO->user)) {
             throw AdminInvolvedException::request();
         }
 
@@ -65,8 +65,10 @@ class EnsureUserCanRespondToRequestAction extends Action
         // administrator (App\Support\AdminRequestQueue) -- never, as before, any request at all on
         // someone's behalf (a guardianship, a group membership, an organisation flow, a schedule
         // proposal...). Every other type needs its real party, administrator or not.
-        if ($user->isAdmin() && $this->adminMayAnswer($user, $request)) {
-            return true;
+        // SCRUM-587 (M3 review, H1): a request waiting on an administrator is answered by one only by this rule -- never
+        // as its `to` below (the verification requests are sent to the first super administrator, who may be involved).
+        if ($user->isAdmin() && AdminRequestQueue::waitsOnAdmin($request)) {
+            return $this->adminMayAnswer($user, $request);
         }
 
         $respondent = $request->to;
@@ -112,15 +114,5 @@ class EnsureUserCanRespondToRequestAction extends Action
         // counsellor verification, refund or dob change they raised or that is about them. SCRUM-587: nor one involving
         // a ward, a counsellor caring for them, or a payment for care they aren't overseeing (Request::involvesAdmin).
         return ! $request->isOwnAgeVerificationOf($user) && ! $request->isOwnRequestOf($user) && ! $request->involvesAdmin($user);
-    }
-
-    // An administrator, a queue type they could otherwise answer, and a request that involves them (not their own).
-    private function involvesQueueAdmin(User $user, ModelsRequest $request): bool
-    {
-        return $user->isAdmin()
-            && $request->type !== RequestTypeEnum::safeguardingException->value
-            && AdminRequestQueue::includes($request->type)
-            && ! $request->isOwnRequestOf($user) // their own keeps its own refusal (SCRUM-387)
-            && $request->involvesAdmin($user);
     }
 }

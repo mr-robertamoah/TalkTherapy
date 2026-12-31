@@ -399,10 +399,15 @@ class Request extends Model
     }
 
     // SCRUM-587 (M3): whether an administrator is too close to this request to answer it as one -- the one rule the admin
-    // queue's answering (EnsureUserCanRespondToRequestAction::adminMayAnswer), its rows and its counts use. Sent by, or
-    // about, them or a ward (their account or a counsellor profile of theirs), or by or about a counsellor caring for them
-    // or a ward; or a refund of a payment for a therapy, group or session they aren't overseeing (AdminAuthority::over --
-    // a payment whose therapy can't be found counts as theirs: fails closed).
+    // queue's answering (EnsureUserCanRespondToRequestAction), its rows and its counts use:
+    //  - sent by or about one of their parties (AdminInvolvement::isParty: them, a ward, a counsellor profile of theirs or
+    //    a ward's, a counsellor caring for them or a ward, that counsellor's account);
+    //  - about an organisation they or a ward run, belong to or work with (AdminInvolvement::organizationIds -- an
+    //    organisation's verification);
+    //  - a refund paid by one of their parties, or of a payment for a therapy, group or session they aren't overseeing
+    //    (AdminAuthority::over, deleted ones too). One erased from the database altogether is nobody's care any more and
+    //    is judged by its parties only (otherwise no administrator at all could answer it -- as the support inbox does). A
+    //    payment for something else (an organisation's bill or card) goes by the organisation rule.
     public function involvesAdmin(User $admin): bool
     {
         return $this->involvesAdminCache[$admin->id] ??= $this->computeInvolvesAdmin($admin);
@@ -413,27 +418,47 @@ class Request extends Model
 
     private function computeInvolvesAdmin(User $admin): bool
     {
-        $people = AdminInvolvement::people($admin);
-        $counsellors = [...AdminInvolvement::counsellorIds($admin), ...AdminInvolvement::careCounsellorIds($admin)];
-        $is = fn (?string $type, $id) => ($type === User::class && in_array((int) $id, $people, true))
-            || ($type === Counsellor::class && in_array((int) $id, $counsellors, true));
-
-        if ($is($this->from_type, $this->from_id) || $is($this->for_type, $this->for_id)) {
+        if (AdminInvolvement::isParty($admin, $this->from_type, $this->from_id) || AdminInvolvement::isParty($admin, $this->for_type, $this->for_id)) {
             return true;
         }
 
-        if ($this->type === RequestTypeEnum::refund->value) {
-            // The payment's therapy, group or session, deleted too (a refund can be asked for after it is gone).
-            $payment = $this->for;
-            $care = null;
-            if ($payment instanceof Transaction && in_array($payment->for_type, [Therapy::class, GroupTherapy::class, Session::class], true)) {
-                $care = ($payment->relationLoaded('for') ? $payment->for : null) ?? $payment->for_type::withTrashed()->find($payment->for_id);
-            }
-
-            return ! AdminAuthority::over($admin, $care);
+        $organizations = AdminInvolvement::organizationIds($admin);
+        if ($this->for_type === Organization::class && in_array((int) $this->for_id, $organizations, true)) {
+            return true;
         }
 
-        return false;
+        if ($this->type !== RequestTypeEnum::refund->value || ! ($payment = $this->for) instanceof Transaction) {
+            return false;
+        }
+
+        if (AdminInvolvement::isParty($admin, User::class, $payment->user_id)
+            || ($payment->organization_id && in_array((int) $payment->organization_id, $organizations, true))) {
+            return true;
+        }
+
+        if (in_array($payment->for_type, [Therapy::class, GroupTherapy::class, Session::class], true)) {
+            $care = ($payment->relationLoaded('for') ? $payment->for : null) ?? $payment->for_type::withTrashed()->find($payment->for_id);
+
+            return $care !== null && ! AdminAuthority::over($admin, $care);
+        }
+
+        $paidFor = $payment->for;
+        $organizationId = $paidFor instanceof Organization ? $paidFor->id : $paidFor?->getAttribute('organization_id');
+
+        return $organizationId !== null && in_array((int) $organizationId, $organizations, true);
+    }
+
+    // SCRUM-587 (M3 review, R2): the one rule for when an administrator sees a request only as "involved" and can't answer
+    // it as one: a request waiting on an administrator (AdminRequestQueue::waitsOnAdmin -- a dob change addressed to a
+    // guardian is that guardian's), not a safeguarding one (its own rule), not their own (their own keeps its own refusal
+    // and is shown to them), and involving them. RequestResource masks by it on every route, and answering refuses by it.
+    public function masksForAdmin(?User $viewer): bool
+    {
+        return (bool) $viewer?->isAdmin()
+            && $this->type !== RequestTypeEnum::safeguardingException->value
+            && AdminRequestQueue::waitsOnAdmin($this)
+            && ! $this->isOwnRequestOf($viewer)
+            && $this->involvesAdmin($viewer);
     }
 
     public function scopeOwnAgeVerificationOf(Builder $query, User $user): Builder

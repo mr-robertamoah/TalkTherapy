@@ -94,28 +94,22 @@ class Contact extends Model
     }
 
     // SCRUM-587 (M3): whether an administrator is too close to this message to handle it -- not alerted about it, can't
-    // reply or change its status, and sees it in the inbox only as "involved". Sent by them or a ward (their account or a
-    // counsellor profile of theirs), or by a counsellor caring for them or a ward; or about a therapy, group or session
-    // (deleted too) they don't oversee (AdminAuthority::over). One erased from the database altogether is nobody's care any
-    // more: only the sender rule is left (otherwise no administrator at all could answer the message).
+    // reply or change its status, and sees it in the inbox only as "involved". Sent by one of their parties
+    // (AdminInvolvement::isParty: them, a ward, a counsellor profile of theirs or a ward's, a counsellor caring for them or
+    // a ward, or that counsellor's account), or about a therapy, group or session (deleted too) they don't oversee
+    // (AdminAuthority::over). A subject erased from the database altogether is nobody's care any more: the message is then
+    // judged by its sender only (otherwise no administrator at all could answer it).
     public function involvesAdmin(User $admin): bool
     {
-        $people = AdminInvolvement::people($admin);
-        $sender = $this->addedby_type === Counsellor::class
-            ? Counsellor::withTrashed()->whereKey($this->addedby_id)->value('user_id')
-            : ($this->addedby_type === User::class ? $this->addedby_id : null);
-
-        if ($sender !== null && (in_array((int) $sender, $people, true) || in_array((int) $sender, AdminInvolvement::careCounsellorUserIds($admin), true))) {
+        if (AdminInvolvement::isParty($admin, $this->addedby_type, $this->addedby_id)) {
             return true;
         }
 
-        if (! $this->about_type) {
+        if (! in_array($this->about_type, [Therapy::class, GroupTherapy::class, Session::class], true)) {
             return false;
         }
 
-        $about = in_array($this->about_type, [Therapy::class, GroupTherapy::class, Session::class], true)
-            ? (($this->relationLoaded('about') ? $this->about : null) ?? $this->about_type::withTrashed()->find($this->about_id))
-            : null;
+        $about = ($this->relationLoaded('about') ? $this->about : null) ?? $this->about_type::withTrashed()->find($this->about_id);
 
         return $about !== null && ! AdminAuthority::over($admin, $about);
     }

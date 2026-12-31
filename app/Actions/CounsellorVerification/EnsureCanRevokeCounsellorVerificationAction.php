@@ -27,8 +27,10 @@ class EnsureCanRevokeCounsellorVerificationAction extends Action
 
     public function execute(?User $actor, ?Counsellor $counsellor, mixed $reason): string
     {
-        // SCRUM-587: never a counsellor caring for them or a ward (mayActOnCounsellor refuses that with its own message).
-        if (! AdminAuthority::mayActOnCounsellor($actor, $counsellor) || ! $counsellor || (int) $counsellor->user_id === $actor->id
+        // SCRUM-587: never a counsellor caring for them or a ward -- refused with its own message.
+        AdminAuthority::refuseIfCaredForBy($actor, $counsellor);
+
+        if (! AdminAuthority::overCounsellor($actor, $counsellor) || ! $counsellor || (int) $counsellor->user_id === $actor->id
             || ($counsellor->user?->isSuperAdmin() && ! $actor->isSuperAdmin())) {
             throw new CounsellorException(self::NOT_ALLOWED, 403);
         }

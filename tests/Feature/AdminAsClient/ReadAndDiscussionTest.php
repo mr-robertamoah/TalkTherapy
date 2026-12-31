@@ -26,6 +26,7 @@ use App\Models\User;
 use App\Notifications\SessionStatusChangedNotification;
 use App\Support\AdminAuthority;
 use App\Support\InPerson;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
 // SCRUM-587 (review): wards count -- an administrator who is a client, a guardian of the client, or a former member gets
@@ -251,16 +252,23 @@ test('an administrator with no date of birth still starts a group as its counsel
     expect(GroupTherapy::query()->where('name', 'aard group')->first())->addedby_type->toBe(Counsellor::class);
 });
 
-test('forgetAll() drops the memo, so a direct check sees a change made in the same test', function () {
+test('a guardianship made in the same request is seen at once; forgetAll() covers a raw write that bypasses the app', function () {
     [$admin, $therapy] = aardCare('uninvolved');
     expect(AdminAuthority::over($admin, $therapy))->toBeTrue();
 
+    // Through the model: its saved event forgets the memo (AppServiceProvider).
     Guardianship::query()->create(['guardian_id' => $admin->id, 'ward_id' => $therapy->addedby_id, 'ward_was_minor_at_creation' => false]);
-    $admin = $admin->fresh();
-    expect(AdminAuthority::over($admin, $therapy))->toBeTrue(); // still the memoised answer
+    expect(AdminAuthority::over($admin->fresh(), $therapy))->toBeFalse();
+
+    // A raw write tells nobody: the memo stands until forgotten.
+    [$other, $otherTherapy] = aardCare('uninvolved');
+    expect(AdminAuthority::over($other, $otherTherapy))->toBeTrue();
+    DB::table('guardianship')->insert(['guardian_id' => $other->id, 'ward_id' => $otherTherapy->addedby_id, 'ward_was_minor_at_creation' => false, 'created_at' => now(), 'updated_at' => now()]);
+    $other = $other->fresh();
+    expect(AdminAuthority::over($other, $otherTherapy))->toBeTrue();
 
     AdminAuthority::forgetAll();
-    expect(AdminAuthority::over($admin, $therapy))->toBeFalse();
+    expect(AdminAuthority::over($other, $otherTherapy))->toBeFalse();
 });
 
 test('a discussion message: refused to an involved administrator, read (and logged) by one it doesn\'t involve', function (string $as) {

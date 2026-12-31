@@ -2,10 +2,12 @@
 
 use App\Actions\EnsureAddedbyIsValidAction;
 use App\Actions\Link\EnsureCanUpdateLinkAction;
+use App\Actions\SafeguardingException\EnsureCanManageSafeguardingExceptionAction;
 use App\Actions\Therapy\ResolveTherapyCardStateAction;
 use App\Actions\User\EnsureCanUpdateGuardianshipAction;
 use App\DTOs\CreateLinkDTO;
 use App\DTOs\GetGuardianshipDTO;
+use App\Enums\AdministratorTypeEnum;
 use App\Enums\CounsellorGroupTherapyStateEnum;
 use App\Enums\LinkStateEnum;
 use App\Enums\LinkTypeEnum;
@@ -18,6 +20,7 @@ use App\Events\HelpRequestUpdatedEvent;
 use App\Exceptions\AddedbyIsInvalidException;
 use App\Exceptions\AdminInvolvedException;
 use App\Exceptions\LinkException;
+use App\Exceptions\SafeguardingExceptionRefusedException;
 use App\Exceptions\UserException;
 use App\Jobs\EscalateHelpRequestJob;
 use App\Models\Administrator;
@@ -145,4 +148,20 @@ test('an administrator without a counsellor profile gets a person\'s card on a g
     $rows = ResolveTherapyCardStateAction::new()->execute([$group], $admin);
 
     expect($rows[0]->viewerCard['action'])->toBe(TherapyCardActionEnum::join->value);
+});
+
+test('L3: a super administrator links no second guardian to their own ward, and decides no safeguarding exception for them', function () {
+    $super = User::factory()->adult()->has(Administrator::factory()->state(['type' => AdministratorTypeEnum::super->value]))->create();
+    $ward = User::factory()->create(['dob' => now()->subYears(12)->toDateString()]);
+    Guardianship::query()->create(['guardian_id' => $super->id, 'ward_id' => $ward->id, 'ward_was_minor_at_creation' => true]);
+
+    $this->actingAs($super)->postJson(route('admin.account_setup.guardianships.store'), [
+        'minor' => ['mode' => 'existing', 'id' => $ward->id],
+        'guardian' => ['mode' => 'existing', 'id' => User::factory()->adult()->create()->id],
+        'minorDob' => now()->subYears(12)->toDateString(),
+        'reason' => 'aasf: a reason long enough for the form.',
+    ])->assertForbidden()->assertJsonPath('message', __('admin.involvement.person'));
+    expect(Guardianship::query()->where('ward_id', $ward->id)->count())->toBe(1);
+
+    expect(fn () => EnsureCanManageSafeguardingExceptionAction::new()->execute($super, $ward))->toThrow(SafeguardingExceptionRefusedException::class, EnsureCanManageSafeguardingExceptionAction::COUNSELS_WARD);
 });

@@ -4,6 +4,7 @@ use App\Actions\Counsellor\EnsureCanDeleteCounsellorAction;
 use App\Actions\Counsellor\EnsureCanUpdateCounsellorAction;
 use App\Actions\Counsellor\EnsureUserCanSetCounsellorPricingAction;
 use App\Actions\CounsellorVerification\EnsureCanRevokeCounsellorVerificationAction;
+use App\Actions\License\EnsureUserCanViewLicenseDocumentAction;
 use App\Actions\Payout\GetPayoutTargetCounsellorAction;
 use App\Actions\Request\EnsureUserCanRespondToRequestAction;
 use App\Actions\TwoFactor\ResetTwoFactorByAdminAction;
@@ -16,15 +17,23 @@ use App\DTOs\TriggerPayoutDTO;
 use App\DTOs\UpdateCounsellorDTO;
 use App\Enums\AdministratorTypeEnum;
 use App\Enums\CounsellorGroupTherapyStateEnum;
+use App\Enums\LicensingAuthorityTypeEnum;
+use App\Enums\LicensingTypeEnum;
 use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
 use App\Enums\TherapyStatusEnum;
 use App\Exceptions\AdminInvolvedException;
 use App\Exceptions\CannotDeleteCounsellorException;
+use App\Exceptions\LicenseDocumentAccessDeniedException;
+use App\Http\Resources\AdminCounsellorResource;
+use App\Http\Resources\AdminCounsellorVerificationRequestResource;
 use App\Models\Administrator;
 use App\Models\Counsellor;
+use App\Models\File;
 use App\Models\GroupTherapy;
 use App\Models\Guardianship;
+use App\Models\License;
+use App\Models\LicensingAuthority;
 use App\Models\Report;
 use App\Models\Request;
 use App\Models\Suspension;
@@ -33,6 +42,7 @@ use App\Models\User;
 use App\Services\CounsellorRecognitionService;
 use App\Services\PlatformFeeWaiverService;
 use App\Support\AdminAuthority;
+use Illuminate\Http\Request as HttpRequest;
 use Illuminate\Support\Facades\Notification;
 
 // SCRUM-587 (M3): an administrator never acts on a counsellor caring for them or a ward right now -- verifying,
@@ -82,12 +92,13 @@ function aacgRefused(Closure $run): void
     expect($run)->toThrow(AdminInvolvedException::class, __('admin.involvement.counsellor'));
 }
 
-test('mayActOnCounsellor refuses an administrator a counsellor is caring for, through their therapy, a ward\'s or a group', function (string $for) {
+test('the guard refuses an administrator a counsellor is caring for, through their therapy, a ward\'s or a group', function (string $for) {
     [$admin, $counsellor] = aacgCared($for);
 
-    aacgRefused(fn () => AdminAuthority::mayActOnCounsellor($admin, $counsellor));
-    expect(AdminAuthority::mayActOnCounsellor(aacgAdmin(), $counsellor))->toBeTrue()
-        ->and(AdminAuthority::keptOffCounsellor($admin, $counsellor))->toBeTrue();
+    aacgRefused(fn () => AdminAuthority::refuseIfCaredForBy($admin, $counsellor));
+    expect(AdminAuthority::overCounsellor($admin, $counsellor))->toBeFalse()
+        ->and(AdminAuthority::caredForBy($admin, $counsellor))->toBeTrue()
+        ->and(AdminAuthority::overCounsellor(aacgAdmin(), $counsellor))->toBeTrue();
 })->with(['self', 'ward', 'group']);
 
 test('verification: no answering their verification request, revoking it, or verifying them directly', function () {
@@ -179,7 +190,7 @@ test('the lock lifts once their care with that counsellor has ended', function (
     $therapy->update(['status' => TherapyStatusEnum::ended->value]);
     AdminAuthority::forgetAll();
 
-    expect(AdminAuthority::mayActOnCounsellor($admin, $counsellor))->toBeTrue();
+    expect(AdminAuthority::overCounsellor($admin, $counsellor))->toBeTrue();
     EnsureCanRevokeCounsellorVerificationAction::new()->execute($admin, $counsellor, 'A reason that is long enough.');
 });
 
@@ -196,4 +207,35 @@ test('their counsellor\'s payout overview is not theirs to see; the admin lists 
 
     $other = collect($this->actingAs(aacgAdmin())->get(route('administrator.counsellors'))->viewData('page')['props']['counsellors']['data']);
     expect($other->firstWhere('id', $counsellor->id)['viewerInvolved'])->toBeFalse();
+});
+
+test('their counsellor\'s licence documents, contact details and revocation are not theirs to see', function () {
+    [$admin, $counsellor] = aacgCared();
+    $license = License::factory()->create([
+        'number' => 'AACG-1',
+        'licensing_authority_id' => LicensingAuthority::factory()->create(['name' => 'aacg Board', 'type' => LicensingAuthorityTypeEnum::values()[0], 'license_type' => LicensingTypeEnum::values()[0]])->id,
+        'for_type' => Counsellor::class, 'for_id' => $counsellor->id,
+        'addedby_type' => Counsellor::class, 'addedby_id' => $counsellor->id,
+    ]);
+    $file = File::factory()->create(['name' => 'id.jpg', 'path' => 'licenses', 'storage' => 'license_documents', 'mime' => 'image/jpeg']);
+    $license->files()->attach($file->id);
+
+    expect(fn () => EnsureUserCanViewLicenseDocumentAction::new()->execute($admin, $license, $file))->toThrow(LicenseDocumentAccessDeniedException::class);
+    EnsureUserCanViewLicenseDocumentAction::new()->execute(aacgAdmin(), $license, $file);
+
+    $request = Request::factory()->create(['type' => RequestTypeEnum::counsellor->value, 'status' => RequestStatusEnum::pending->value, 'from_type' => Counsellor::class, 'from_id' => $counsellor->id, 'for_type' => Counsellor::class, 'for_id' => $counsellor->id, 'data' => ['nationalIdLicense' => $license->id]]);
+    $as = function (User $viewer) {
+        $http = HttpRequest::create('/');
+        $http->setUserResolver(fn () => $viewer);
+
+        return $http;
+    };
+    $row = (new AdminCounsellorVerificationRequestResource($request))->toArray($as($admin));
+    expect($row['viewerInvolved'])->toBeTrue()
+        ->and($row)->not->toHaveKey('nationalIdLicense')
+        ->and($row['counsellor'])->not->toHaveKey('phone')->not->toHaveKey('email');
+
+    $counsellor->forceFill(['verification_revoked_at' => now()])->save();
+    expect((new AdminCounsellorResource($counsellor->fresh()))->resolve($as($admin)))->not->toHaveKey('revocation')
+        ->and((new AdminCounsellorResource($counsellor->fresh()))->resolve($as(aacgAdmin())))->toHaveKey('revocation');
 });

@@ -11,6 +11,7 @@ use App\Models\GroupTherapy;
 use App\Models\Request;
 use App\Models\Therapy;
 use App\Models\User;
+use App\Support\AdminInvolvement;
 use Illuminate\Support\Collection;
 
 // SCRUM-381 (the user's decision): only a super administrator grants, renews or ends a safeguarding
@@ -19,7 +20,8 @@ class EnsureCanManageSafeguardingExceptionAction extends Action
 {
     public const NOT_SUPER_ADMIN = 'Only the super administrator can grant, renew or end a safeguarding exception.';
 
-    public const COUNSELS_WARD = 'You counsel this person, so you can\'t decide a safeguarding exception for them.';
+    // SCRUM-587 (M3 review, L3): or is their guardian (counsels() counts a ward of theirs too).
+    public const COUNSELS_WARD = 'You counsel this person or are their guardian, so you can\'t decide a safeguarding exception for them.';
 
     // SCRUM-384: null unless remembering() was called -- then counsels() is worked out once per
     // administrator and minor on this instance.
@@ -126,6 +128,11 @@ class EnsureCanManageSafeguardingExceptionAction extends Action
 
     private function readCounsels(User $admin, User $ward): bool
     {
+        // SCRUM-587 (M3 review, L3): their own ward -- a guardian doesn't decide an exception to their own guardianship.
+        if (in_array((int) $ward->id, AdminInvolvement::people($admin), true)) {
+            return true;
+        }
+
         $counsellor = $admin->counsellor;
 
         if (! $counsellor) {

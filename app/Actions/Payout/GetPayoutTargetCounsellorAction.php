@@ -17,8 +17,13 @@ class GetPayoutTargetCounsellorAction extends Action
 {
     public function execute(TriggerPayoutDTO $dto): Counsellor
     {
-        // SCRUM-587: on a counsellor's behalf only for an administrator that counsellor isn't caring for.
-        if ($dto->counsellorId && AdminAuthority::mayActOnCounsellor($dto->user, (int) $dto->counsellorId)) {
+        // SCRUM-587: on a counsellor's behalf only for an administrator that counsellor isn't caring for (refused with its
+        // own message); their own counsellor id is their own payout, below.
+        if ($dto->counsellorId && (int) $dto->counsellorId !== $dto->user?->counsellor?->id) {
+            AdminAuthority::refuseIfCaredForBy($dto->user, (int) $dto->counsellorId);
+        }
+
+        if ($dto->counsellorId && AdminAuthority::overCounsellor($dto->user, (int) $dto->counsellorId)) {
             $counsellor = Counsellor::find($dto->counsellorId);
 
             if (! $counsellor) {

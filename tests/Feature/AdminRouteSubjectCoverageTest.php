@@ -84,7 +84,7 @@ function arrtClassification(): array
         'admin.account_setup.guardianships.store' => ['covered', 'tests/Feature/AdminAccountSetup/LinkGuardianTest.php', 'the guardian is the administrator'],
 
         // SCRUM-587 (M3): counsellors, money, the support inbox, badges and organisations.
-        'admin.badges' => ['covered', 'tests/Feature/AdminAsClient/RequestsAndRefundsTest.php', 'the counts leave it out'],
+        'admin.badges' => ['covered', 'tests/Feature/AdminAsClient/RequestsAndRefundsTest.php', 'and the badges route says so'],
         'administrator.counsellors' => ['covered', 'tests/Feature/AdminAsClient/CounsellorGuardsTest.php', 'the admin lists mark that counsellor involved'],
         'admin.counsellors' => ['covered', 'tests/Feature/AdminAsClient/CounsellorGuardsTest.php', 'the admin lists mark that counsellor involved'],
         'admin.counsellors.delete' => ['covered', 'tests/Feature/AdminAsClient/CounsellorGuardsTest.php', 'pricing, payouts, their profile and deleting it'],

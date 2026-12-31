@@ -15,6 +15,7 @@ use App\Http\Resources\AdminOrganizationPayoutAccountResource;
 use App\Http\Resources\OrganizationPayoutAccountResource;
 use App\Models\OrganizationAdminEvent;
 use App\Models\OrganizationPayoutAccount;
+use App\Support\AdminAuthority;
 use App\Support\AdminListFilters;
 use MrRobertAmoah\DTO\BaseDTO;
 
@@ -28,8 +29,11 @@ class OrganizationPayoutAccountService extends Service
         return SetOrganizationPayoutAccountAction::new()->execute($dto);
     }
 
+    // SCRUM-587 (M3): never an organisation of the administrator's own.
     public function review(ReviewOrganizationPayoutAccountDTO $dto): OrganizationPayoutAccount
     {
+        AdminAuthority::refuseIfOwnOrganization($dto->user, $dto->account?->organization_id);
+
         return ReviewOrganizationPayoutAccountAction::new()->execute($dto);
     }
 

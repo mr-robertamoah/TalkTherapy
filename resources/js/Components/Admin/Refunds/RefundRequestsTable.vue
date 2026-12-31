@@ -2,6 +2,7 @@
 // SCRUM-569 (SCRUM-561 M7): the refund requests page's "waiting for a decision" table, shared by the real requests and
 // the Simulated section's, so the two can't drift apart. The page owns the rows (it drops one once answered) and the
 // confirm dialogs: Approve and Reject emit the request.
+import AdminInvolvedNote from '@/Components/Admin/AdminInvolvedNote.vue'
 import AdminTable from '@/Components/Admin/AdminTable.vue'
 import AdminRow from '@/Components/Admin/AdminRow.vue'
 import AdminCell from '@/Components/Admin/AdminCell.vue'
@@ -43,8 +44,8 @@ const formatDate = (value) => formatUtc(value) || '--'
         <AdminRow v-for="request in rows" :key="request.id">
             <!-- SCRUM-587: a refund involving the viewer's own care (theirs, a ward's, or a payment for care they're in):
                  only that it exists, and no buttons. -->
-            <AdminCell v-if="request.involved" label="Client">
-                <p class="text-gray-700 text-xs">Involves you or someone in your care: another administrator handles this.</p>
+            <AdminCell v-if="request.involved" label="Request">
+                <AdminInvolvedNote />
             </AdminCell>
             <template v-else>
                 <AdminCell label="Client"><span class="font-medium text-gray-900">{{ clientName(request) }}</span></AdminCell>

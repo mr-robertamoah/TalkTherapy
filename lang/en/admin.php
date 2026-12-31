@@ -11,6 +11,5 @@ return [
         'organisation' => 'You or someone in your care is part of this organisation, so another administrator has to handle this.',
         'support_message' => 'This message involves you or your care, so another administrator has to handle it.',
         'row' => 'Involves you or someone in your care: another administrator handles this.',
-        'waiting' => ':count waiting for another administrator',
     ],
 ];

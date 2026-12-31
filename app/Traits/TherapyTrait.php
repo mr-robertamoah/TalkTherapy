@@ -344,6 +344,9 @@ trait TherapyTrait
     // its counsellors; or a guardian of its client or of any member, former ones too (the cautious
     // choice: it only ever keeps more administrators away, never fewer). $wardIds: theirs, when the
     // caller has them already.
+    // SCRUM-587: AdminAuthority::over() answers "not involved" straight away for a therapy or group outside
+    // AdminInvolvement::careSubjectIds() (therapyIds()/groupIds(), in SQL) -- those must stay a SUPERSET of this rule. A
+    // new way to be involved here needs adding there too (AdminAuthorityTest runs the involvement cases through both).
     public function involvesInOversight(User $user, ?Collection $wardIds = null): bool
     {
         if ($this->isParticipant($user)) {

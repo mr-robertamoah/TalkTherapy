@@ -32,6 +32,20 @@ class AdminCounsellorVerificationRequestResource extends JsonResource
             ? ($this->relationLoaded('from') ? $this->from : Counsellor::withTrashed()->find($this->from_id))
             : null;
 
+        // SCRUM-587 (M3 review): a request from a counsellor caring for the viewer (or a ward) -- who it is and where it
+        // stands, never their contact details, licences or document links: another administrator answers it.
+        if ($counsellor !== null && AdminAuthority::caredForBy($request->user(), $counsellor)) {
+            return [
+                'from' => $counsellor->getName(),
+                'counsellor' => ['id' => $counsellor->id, 'name' => $counsellor->getName(), 'username' => $counsellor->user?->username],
+                'viewerInvolved' => true,
+                'id' => $this->id,
+                'type' => $this->type,
+                'status' => $this->status,
+                'createdAt' => $this->created_at?->diffForHumans(),
+            ];
+        }
+
         return [
             'from' => $counsellor?->getName(),
             'counsellor' => [
@@ -45,8 +59,7 @@ class AdminCounsellorVerificationRequestResource extends JsonResource
                 // SCRUM-31: where their verification stands now (a renewal, an ended one...).
                 'verification' => $counsellor ? CounsellorVerification::projection($counsellor, $request->user()) : null,
             ],
-            // SCRUM-587 (M3): a counsellor caring for the viewer (or a ward) -- the list offers no admin actions on them.
-            'viewerInvolved' => $counsellor !== null && AdminAuthority::keptOffCounsellor($request->user(), $counsellor),
+            'viewerInvolved' => false,
             'id' => $this->id,
             'type' => $this->type,
             'status' => $this->status,

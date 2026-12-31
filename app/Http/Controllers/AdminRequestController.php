@@ -94,7 +94,7 @@ class AdminRequestController extends Controller
     {
         return $requests->mapWithKeys(fn (ModelsRequest $row) => [$row->id => [
             'ownAgeVerification' => $row->isOwnAgeVerificationOf($viewer),
-            'involved' => RequestResource::masksAsInvolvedAdmin($row, $viewer),
+            'involved' => $row->masksForAdmin($viewer),
             'respondedAt' => $row->responded_at?->toIso8601String(),
         ]])->all();
     }

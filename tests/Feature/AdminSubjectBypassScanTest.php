@@ -12,7 +12,7 @@
 const ASBS_ACTION_DIRECTORIES = [
     'Session', 'Therapy', 'GroupTherapy', 'Payout', 'Counsellor', 'CounsellorVerification', 'Recognition', 'Suspension', 'Contact',
     'Message', 'TherapyTopic', 'Discussion', 'Request', 'Transaction', 'SessionAttendance', 'Video', 'VideoConsent',
-    'User', 'Link',
+    'User', 'Link', 'License', 'AccountSetup', 'SafeguardingException',
 ];
 
 // Whole folders under app/ (recursively), and app/Actions' own top-level files.
@@ -24,17 +24,21 @@ const ASBS_MODELS = ['Therapy.php', 'GroupTherapy.php', 'Discussion.php'];
 function asbsAllowlist(): array
 {
     return [
+        'Actions/AccountSetup/EnsureCanSetUpCounsellorAction.php' => [1, 'an administrator\'s account is not set up as a counsellor here (a rule about the target)'],
+        'Actions/AccountSetup/LinkGuardianDirectlyAction.php' => [2, 'an administrator is never linked as a guardian or a ward here (rules about the targets); the actor\'s own care is refused by AdminInvolvement::people'],
+        'Actions/License/EnsureUserCanViewLicenseDocumentAction.php' => [1, 'an administrator\'s look at a licence, refused for a counsellor caring for them (caredForBy)'],
+        'Actions/SafeguardingException/EnsureCanManageSafeguardingExceptionAction.php' => [4, 'super administrators only; involvement is counsels() -- counselling the minor or being their guardian'],
         'Actions/Contact/ReplyToContactAction.php' => [1, 'who may use the support inbox at all; Contact::involvesAdmin is checked right after'],
         'Actions/Contact/TransitionContactStatusAction.php' => [1, 'who may use the support inbox at all; Contact::involvesAdmin is checked right after'],
         'Actions/Counsellor/EnsureCanCreateCounsellorAction.php' => [1, 'making someone a counsellor: no care subject yet'],
-        'Actions/Counsellor/EnsureCanDeleteCounsellorAction.php' => [1, 'super administrators only, together with AdminAuthority::mayActOnCounsellor'],
-        'Actions/CounsellorVerification/EnsureCanRevokeCounsellorVerificationAction.php' => [2, 'a super administrator\'s verification is only another super administrator\'s to revoke (the actor\'s involvement is mayActOnCounsellor)'],
+        'Actions/Counsellor/EnsureCanDeleteCounsellorAction.php' => [1, 'super administrators only, after the counsellor themselves and AdminAuthority::refuseIfCaredForBy, with overCounsellor'],
+        'Actions/CounsellorVerification/EnsureCanRevokeCounsellorVerificationAction.php' => [2, 'a super administrator\'s verification is only another super administrator\'s to revoke (the actor\'s involvement is refuseIfCaredForBy + overCounsellor)'],
         'Actions/CounsellorVerification/SendCounsellorVerificationRemindersAction.php' => [1, 'whether whoever approved a renewal is still an administrator, to remind them: a notice, no power'],
         'Actions/EnsureIsAdminAction.php' => [1, 'the generic role gate (is this an administrator at all)'],
         'Actions/EnsureIsSuperAdminAction.php' => [1, 'the generic role gate (is this a super administrator at all)'],
         'Actions/Message/EnsureUserCanAccessTherapyContentAction.php' => [1, 'a help chat\'s admin read, decided by HelpRequest::involvesAdmin (the help request\'s own involvement rule)'],
         'Actions/Request/EnsureCanManageRefundRequestsAction.php' => [1, 'who may open the refund list at all; its rows are masked by Request::involvesAdmin (RefundRequestResource, AdminRequestQueue::involvedIds)'],
-        'Actions/Request/EnsureUserCanRespondToRequestAction.php' => [2, 'the admin queue branch, decided by adminMayAnswer (Request::involvesAdmin) and the involvement refusal'],
+        'Actions/Request/EnsureUserCanRespondToRequestAction.php' => [1, 'a request waiting on an administrator is answered by one only by adminMayAnswer (Request::involvesAdmin)'],
         'Actions/Suspension/EnsureCanApplySuspensionAction.php' => [2, 'super administrators only; involvement checked by Report::involves (EnsureAdminCanReviewReportAction) -- and a super administrator can\'t be suspended (a rule about the target, not the actor)'],
         'Actions/Suspension/EnsureCanManageSuspensionAction.php' => [1, 'super administrators only; involvement checked by Suspension::involves right after'],
         'Actions/Therapy/DeleteTherapyAction.php' => [1, 'only to log an involved administrator\'s ignored "delete the recordings now"; the power itself is AdminAuthority::over ($outsideAdmin)'],
@@ -66,20 +70,20 @@ function asbsAllowlist(): array
         'Http/Resources/PostResource.php' => [1, 'whether a post is from an administrator (a label about the author)'],
         'Http/Resources/RefundRequestResource.php' => [2, 'the involved mask (Request::involvesAdmin) and the internal approval note for administrators'],
         'Http/Resources/ReportResource.php' => [2, 'the involved mask (Report::involves) and who a report names, unmasked only for an administrator it doesn\'t involve'],
-        'Http/Resources/RequestResource.php' => [3, 'the admin queue\'s answered-by, safeguarding mask and involved mask (masksAsInvolvedAdmin: Request::involvesAdmin)'],
+        'Http/Resources/RequestResource.php' => [2, 'the admin queue\'s answered-by and safeguarding mask (role display); the involved mask is Request::masksForAdmin'],
         'Http/Resources/UserMiniResource.php' => [1, 'whether the viewer is an administrator, for what a person\'s card shows them (display)'],
         'Http/Resources/UserResource.php' => [3, 'the signed-in user\'s own role flags (about themselves)'],
         'Services/AdminAccountSetupService.php' => [1, 'whether the revoker is still an administrator, to tell them -- a notice, no power'],
         'Services/CounsellorRecognitionService.php' => [1, 'who may open the recognition page at all; each decision refuses a counsellor caring for them (refuseIfCaredForBy), their rows are redacted'],
-        'Services/CounsellorService.php' => [1, 'who may list counsellors for the admin pages at all; each row says viewerInvolved, actions use mayActOnCounsellor'],
+        'Services/CounsellorService.php' => [1, 'who may list counsellors for the admin pages at all; each row says viewerInvolved, actions use refuseIfCaredForBy + overCounsellor'],
         'Services/PlatformFeeWaiverService.php' => [1, 'who may see the waivers linked to a recognition month at all (display); a counsellor\'s own waivers are refuseIfCaredForBy (findCounsellor)'],
         'Services/ReportService.php' => [1, 'which reports a list shows; each report\'s involvement is Report::involves'],
         'Services/RequestService.php' => [1, 'which requests a list shows an administrator; answering is adminMayAnswer (Request::involvesAdmin)'],
         'Services/UserService.php' => [1, 'the admin users list; involved rows marked by AdminInvolvement (SCRUM-555)'],
-        'Support/AdminAuthority.php' => [7, 'the rule itself: every power first asks whether the user is an administrator'],
+        'Support/AdminAuthority.php' => [6, 'the rule itself: every power first asks whether the user is an administrator'],
         'Support/AdminNavigation.php' => [2, 'which admin menu items show (role gates)'],
         'Support/AdminRequestQueue.php' => [2, 'which queue types a role sees (role gates)'],
-        'Support/CounsellorVerification.php' => [1, 'the admin view of a verification, refused for a counsellor caring for them (keptOffCounsellor)'],
+        'Support/CounsellorVerification.php' => [1, 'the admin view of a verification, refused for a counsellor caring for them (caredForBy)'],
         'Support/NotificationCenter.php' => [2, 'which notification categories a role gets (role gates)'],
         'Support/TwoFactorRequirement.php' => [1, 'administrators must use two-factor sign-in (a role rule)'],
     ];

@@ -10,7 +10,6 @@ use App\Http\Resources\AdminSimulatedOrganizationInvoiceResource;
 use App\Models\Organization;
 use App\Models\OrganizationInvoice;
 use App\Services\OrganizationService;
-use App\Support\AdminAuthority;
 use App\Support\AdminListFilters;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
@@ -50,11 +49,10 @@ class AdminOrganizationBillingController extends Controller
     public function retrySettlement(Request $request)
     {
         try {
-            $invoice = OrganizationInvoice::find($request->route('organizationInvoiceId'));
-            // SCRUM-587 (M3): never their own organisation's bill.
-            AdminAuthority::refuseIfOwnOrganization($request->user(), $invoice?->organization);
-
-            OrganizationService::new()->retryOrganizationInvoiceSettlement($request->user(), $invoice);
+            OrganizationService::new()->retryOrganizationInvoiceSettlement(
+                $request->user(),
+                OrganizationInvoice::find($request->route('organizationInvoiceId'))
+            );
 
             return Redirect::back();
         } catch (Throwable $th) {
@@ -74,13 +72,9 @@ class AdminOrganizationBillingController extends Controller
         ]);
 
         try {
-            $organization = Organization::find($request->route('organizationId'));
-            // SCRUM-587 (M3): never their own organisation's suspension.
-            AdminAuthority::refuseIfOwnOrganization($request->user(), $organization);
-
             OrganizationService::new()->liftOrganizationBillingSuspension(
                 $request->user(),
-                $organization,
+                Organization::find($request->route('organizationId')),
                 trim($validated['reason'])
             );
 

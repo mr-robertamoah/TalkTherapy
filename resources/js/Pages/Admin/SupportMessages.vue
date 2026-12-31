@@ -1,4 +1,5 @@
 <script setup>
+import AdminInvolvedNote from '@/Components/Admin/AdminInvolvedNote.vue'
 import { Head } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import Pagination from '@/Components/Pagination.vue'
@@ -67,7 +68,7 @@ const formatDate = (value) => formatUtc(value) || '--'
                              care): only that it exists. -->
                         <template v-if="message.involved">
                             <AdminCell label="Message">
-                                <p class="text-xs text-gray-700">Involves you or someone in your care: another administrator handles this.</p>
+                                <AdminInvolvedNote />
                             </AdminCell>
                             <AdminCell label="Status" half>
                                 <AdminStatusPill :label="message.statusLabel" :tone="message.status === 'open' ? 'amber' : 'green'" />

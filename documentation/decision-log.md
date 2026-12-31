@@ -21137,3 +21137,52 @@ One branch and one PR for both tickets (the user's request): they share `Session
   - `User::lacksGuardianCover` still exempts administrators.
   - The failed-refunds and payout-history lists could mask a care counsellor's or ward's rows.
   - Recognition suggestions redaction for care counsellors has no test of its own yet.
+- **M3 review fixes.**
+  - **H1:** an admin answers a request waiting on admins (`AdminRequestQueue::waitsOnAdmin`) only through
+    `adminMayAnswer`, never as its `to`. Verification requests are sent to the first super admin, who may be involved.
+    A date-of-birth change addressed to a guardian doesn't wait on admins, so a guardian-admin still answers it as the
+    guardian.
+  - **One masking rule.** `Request::masksForAdmin` decides when a request is masked as "involved" and refused, on every
+    route (the personal requests list too). It replaces `RequestResource::masksAsInvolvedAdmin` and
+    `involvesQueueAdmin` (R2).
+  - **One party rule** (M2/#3), from once-a-request id lists: `AdminInvolvement::partyUserIds` / `partyCounsellorIds` /
+    `isParty`. Parties are the admin, their wards, their own and wards' counsellor profiles, care counsellors and those
+    counsellors' accounts. Requests, the support inbox, `mayActOnPerson` and the queue pre-filters all use it.
+  - **Organisations** (L1, R9): `AdminInvolvement::organizationIds` counts organisations the admin or a ward runs,
+    belongs to as an active member, or works with through an active affiliation of their own or a ward's counsellor
+    profile. Decision: an affiliated counsellor counts, because the admin would be acting on an organisation that pays
+    them. A counsellor merely caring for the admin doesn't make their organisation the admin's.
+    - Organisation verification requests use this rule.
+    - The guard moved into the services. Platform admin payouts use `triggerAsAdministrator`; an owner withdrawing from
+      their own dashboard is unaffected.
+  - **Refunds** (R1): a refund that isn't about care (an organisation's bill or card) goes by the party and organisation
+    rules and never fails closed for everyone. A refund whose care subject was erased from the database is judged by
+    its parties only, as the support inbox does, so another admin can still answer it. The payer's own and an
+    organisation payer's involvement count too.
+  - **M1:** licence documents of a care counsellor return 404. Their verification request row is reduced (no contact
+    details, licences or links). The scan now covers `Actions/License`, `Actions/AccountSetup` and
+    `Actions/SafeguardingException`.
+  - **L3:** linking a guardian to the admin's own ward is refused. A safeguarding exception for their own ward is
+    refused (`counsels()` now counts guardianship; the message says so).
+  - **L4:** a care counsellor's revocation is hidden from the admin, as their verification is.
+  - **L5:** memoised answers are forgotten when care changes in the same request. `AppServiceProvider` model events
+    cover Therapy, GroupTherapy, Guardianship and Counsellor; pivot writes call `AdminInvolvement::careChanged()`
+    (joining or leaving a group, a group counsellor joining).
+    - `TherapyTrait::involvesInOversight` notes that `careSubjectIds` must stay its superset. A test runs the
+      involvement cases through both paths.
+    - New cases: another group counsellor (active and former), a group created by the admin's counsellor profile, and a
+      ward's therapy through a session.
+  - **R7/R8:** the counsellor helpers are now one check, `overCounsellor`, and one guard, `refuseIfCaredForBy`, plus
+    `caredForBy` (the guard's question, which lists also use). `mayActOnCounsellor` is gone. A counsellor acting on
+    their own profile is checked before the guard, which matters when an admin's own profile counsels their ward.
+  - **R10:** no flow relied on the removed admin passes. The frontend always sends the signed-in user or their own
+    counsellor profile as `addedby` (posts, discussions, reports, testimonials, links). An admin posts as their own
+    account, as before. Starting a discussion or offering help needs a counsellor profile.
+  - **R11:** the support inbox code now matches its comment: an erased subject is judged by the sender only. The SQL
+    pre-filter (`AdminInvolvement::contactIds`) includes deleted counsellor profiles and is shared with the badge count.
+    The inbox list eager-loads `about`.
+  - **Vue:** one `AdminInvolvedNote` component, with its text from `lang/en/admin.php`. The refund row's mobile label
+    reads "Request", and recognition rows show the note.
+- **Follow-ups (ticketed by the coordinator):**
+  - Read-only rows about the admin's own care in the failed-refunds and payout-history lists.
+  - `User::lacksGuardianCover`'s admin exemption (`User.php:571`).

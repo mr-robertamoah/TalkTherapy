@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\GroupTherapy\AddGroupTherapyMemberAction;
 use App\Enums\CounsellorGroupTherapyStateEnum;
 use App\Enums\SessionStatusEnum;
 use App\Enums\TherapyStatusEnum;
@@ -10,6 +11,7 @@ use App\Models\Guardianship;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\User;
+use App\Notifications\GroupTherapyMemberJoinedGuardianNotification;
 use App\Support\AdminAuthority;
 use App\Support\AdminInvolvement;
 use Illuminate\Support\Facades\DB;
@@ -93,7 +95,52 @@ it('is false for an administrator who takes part, took part, or is a guardian of
     'a former group member' => [fn (User $admin) => tap(aautGroup(), fn (GroupTherapy $group) => $group->users()->attach($admin->id, ['anonymous' => false, 'background_story' => 'x', 'left_at' => now()->subDay()]))],
     'a guardian of a group member' => [fn (User $admin) => tap(aautGroup(), fn (GroupTherapy $group) => $group->users()->attach(aautWardOf($admin)->id, ['anonymous' => false, 'background_story' => 'x']))],
     'a group\'s creator, as a client' => [fn (User $admin) => GroupTherapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $admin->id])],
+    'a group\'s other counsellor, active' => [fn (User $admin) => tap(aautGroup(), fn (GroupTherapy $group) => $group->counsellors()->attach(Counsellor::factory()->create(['user_id' => $admin->id])->id, ['state' => CounsellorGroupTherapyStateEnum::active->value, 'role' => 'NORMAL']))],
+    'a group\'s other counsellor, former' => [fn (User $admin) => tap(aautGroup(), fn (GroupTherapy $group) => $group->counsellors()->attach(Counsellor::factory()->create(['user_id' => $admin->id])->id, ['state' => CounsellorGroupTherapyStateEnum::inactive->value, 'role' => 'NORMAL']))],
+    'a group created by their counsellor profile' => [fn (User $admin) => aautGroup(Counsellor::factory()->create(['user_id' => $admin->id]))],
 ]);
+
+// The same cases through over()'s quick path (AdminInvolvement::careSubjectIds, nothing loaded) and its full rule: the
+// superset must hold whatever is involved.
+it('keeps the quick path a superset of the full rule', function (Closure $involve) {
+    $admin = aautAdmin();
+    $subject = $involve($admin);
+    AdminAuthority::forgetAll();
+
+    expect(AdminInvolvement::careSubjectIds($admin, $subject::class))->toContain($subject->id)
+        ->and(AdminAuthority::over($admin, $subject::query()->find($subject->id)))->toBeFalse();
+})->with([
+    'the client' => [fn (User $admin) => aautTherapy($admin)],
+    'the therapy\'s counsellor' => [fn (User $admin) => aautTherapy(User::factory()->adult()->create(), Counsellor::factory()->create(['user_id' => $admin->id]))],
+    'a guardian of the client' => [fn (User $admin) => aautTherapy(aautWardOf($admin))],
+    'a former group member' => [fn (User $admin) => tap(aautGroup(), fn (GroupTherapy $group) => $group->users()->attach($admin->id, ['anonymous' => false, 'background_story' => 'x', 'left_at' => now()->subDay()]))],
+    'a guardian of a group member' => [fn (User $admin) => tap(aautGroup(), fn (GroupTherapy $group) => $group->users()->attach(aautWardOf($admin)->id, ['anonymous' => false, 'background_story' => 'x']))],
+    'a group\'s other counsellor, former' => [fn (User $admin) => tap(aautGroup(), fn (GroupTherapy $group) => $group->counsellors()->attach(Counsellor::factory()->create(['user_id' => $admin->id])->id, ['state' => CounsellorGroupTherapyStateEnum::inactive->value, 'role' => 'NORMAL']))],
+    'a group created by their counsellor profile' => [fn (User $admin) => aautGroup(Counsellor::factory()->create(['user_id' => $admin->id]))],
+]);
+
+it('answers for a ward\'s therapy through a session whose therapy is loaded', function () {
+    $admin = aautAdmin();
+    $therapy = aautTherapy(aautWardOf($admin));
+    $session = aautSession($therapy)->setRelation('for', $therapy);
+
+    expect(AdminAuthority::over($admin, $session))->toBeFalse();
+});
+
+it('sees care that starts later in the same request, with nothing forgotten by hand', function () {
+    $admin = aautAdmin();
+    $group = aautGroup();
+    $counsellor = Counsellor::query()->findOrFail($group->addedby_id);
+    expect(AdminAuthority::over($admin, $group))->toBeTrue()
+        ->and(AdminAuthority::overCounsellor($admin, $counsellor))->toBeTrue();
+
+    AddGroupTherapyMemberAction::new()->execute($group->fresh(), $admin, false, GroupTherapyMemberJoinedGuardianNotification::VIA_BUTTON);
+    expect(AdminAuthority::over($admin, $group))->toBeFalse()
+        ->and(AdminAuthority::overCounsellor($admin, $counsellor))->toBeFalse();
+
+    $therapy = aautTherapy($admin);
+    expect(AdminAuthority::over($admin, $therapy))->toBeFalse();
+});
 
 it('answers for a session by its therapy even once that therapy is deleted, and fails closed when it is gone', function () {
     $admin = aautAdmin();

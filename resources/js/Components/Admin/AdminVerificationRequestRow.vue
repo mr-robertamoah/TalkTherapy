@@ -1,6 +1,7 @@
 <script setup>
 // SCRUM-430: one counsellor verification request in the admin list (was the VerificationRequest
 // card). "Review" opens the licence review modal, which answers it.
+import AdminInvolvedNote from '@/Components/Admin/AdminInvolvedNote.vue'
 import AdminRow from '@/Components/Admin/AdminRow.vue'
 import AdminCell from '@/Components/Admin/AdminCell.vue'
 import AdminStatusPill from '@/Components/Admin/AdminStatusPill.vue'
@@ -43,7 +44,7 @@ const status = computed(() => ({
         </AdminCell>
         <!-- SCRUM-587: a request from a counsellor caring for the viewer (or a ward): another administrator answers it. -->
         <AdminCell v-if="request.viewerInvolved" actions>
-            <p class="text-xs text-gray-600">You're a client of this counsellor, so another administrator handles this.</p>
+            <AdminInvolvedNote counsellor />
         </AdminCell>
         <AdminCell v-else actions>
             <AdminActionButton :tone="request.status === 'PENDING' ? 'primary' : 'default'" :aria-label="`${request.status === 'PENDING' ? 'Review' : 'View'}: the verification request of ${who}`" @click="view = true">
@@ -53,6 +54,7 @@ const status = computed(() => ({
     </AdminRow>
 
     <VerificationRequestModal
+        v-if="!request.viewerInvolved"
         :show="view"
         :request="request"
         @close="() => view = false"

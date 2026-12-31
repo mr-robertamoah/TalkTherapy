@@ -4,9 +4,14 @@ namespace App\Providers;
 
 use App\Contracts\PushSender;
 use App\Listeners\FailHealthCheckOnPendingMigrations;
+use App\Models\Counsellor;
+use App\Models\GroupTherapy;
+use App\Models\Guardianship;
+use App\Models\Therapy;
 use App\Models\User;
 use App\Notifications\TwoFactorResetRequestedNotification;
 use App\Services\AppService;
+use App\Support\AdminInvolvement;
 use App\Support\AppHost;
 use App\Support\Locales;
 use App\Support\MinishlinkPushSender;
@@ -85,6 +90,15 @@ class AppServiceProvider extends ServiceProvider
             config('services.paystack.secret_key'),
             config('services.paystack.public_key'),
         );
+
+        // SCRUM-587 (M3 review): an administrator's involvement answers are worked out once a request
+        // (AdminInvolvement::remember). A therapy or group created, changed (its counsellor, ended) or deleted, a
+        // guardianship or a counsellor profile changing, makes them stale -- forget them. Pivot writes (a member joining or
+        // leaving, a group counsellor joining) call AdminInvolvement::careChanged() themselves.
+        foreach ([Therapy::class, GroupTherapy::class, Guardianship::class, Counsellor::class] as $model) {
+            $model::saved(fn () => AdminInvolvement::careChanged());
+            $model::deleted(fn () => AdminInvolvement::careChanged());
+        }
 
         // SCRUM-424 (ops review): a two-factor reset by the team only applies once its warning email went out.
         Event::listen(NotificationSent::class, fn (NotificationSent $event) => TwoFactorResetRequestedNotification::markSent($event));
