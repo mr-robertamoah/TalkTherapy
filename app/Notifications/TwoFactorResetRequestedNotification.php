@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Contracts\ShownInNotificationCenter;
 use App\Models\TwoFactorReset;
 use App\Support\NotificationEntry;
+use App\Support\SupportPage;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\AnonymousNotifiable;
@@ -82,6 +83,7 @@ class TwoFactorResetRequestedNotification extends Notification implements Should
         }
 
         return $message
+            ->line(SupportPage::mailLine())
             // Readable for a week after it's due (code review): someone too late learns it applied and to contact support,
             // instead of a bare "invalid signature". The button only ever cancels a reset that's still waiting.
             ->action('Cancel this reset', URL::temporarySignedRoute('two_factor_reset.cancel.show', $due->copy()->addDays(7), ['reset' => $this->resetId]))

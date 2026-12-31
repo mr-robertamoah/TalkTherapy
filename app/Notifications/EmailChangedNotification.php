@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Support\MaskedEmail;
+use App\Support\SupportPage;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -118,9 +119,11 @@ class EmailChangedNotification extends Notification implements ShouldQueue
                 // SCRUM-433: with no email on the account, a long-remembered address isn't put back -- support then.
                 ->line('If you did NOT, stop it now: it cancels the change and signs your account out everywhere. Then reset your password'
                     .($this->accountHasEmail ? '.' : ' -- or, if the page says the account has no email to send it to, contact TalkTherapy support.'))
+                ->lineIf(! $this->accountHasEmail, SupportPage::mailLine())
                 ->action('This wasn\'t me', $this->stopUrl());
         } else {
-            $message->line('If you did NOT make this change, someone else may have access to your account: contact TalkTherapy support from this address straight away.');
+            $message->line('If you did NOT make this change, someone else may have access to your account: contact TalkTherapy support from this address straight away.')
+                ->line(SupportPage::mailLine());
         }
 
         return $message->line("Thank you for choosing to 'TalkTherapy'.");
@@ -137,6 +140,7 @@ class EmailChangedNotification extends Notification implements ShouldQueue
                 ? "The email address of a TalkTherapy account this address was once used for was changed on {$this->changedAt}."
                 : "A change of email address was requested on {$this->changedAt} for a TalkTherapy account this address was once used for. It takes effect once the new address is confirmed, and two days after that.")
             ->line('If that account is yours and you did NOT make this change, contact TalkTherapy support straight away and we\'ll look into it.')
+            ->line(SupportPage::mailLine())
             ->line('If it isn\'t your account, you can ignore this email.')
             ->line("Thank you for choosing to 'TalkTherapy'.");
     }

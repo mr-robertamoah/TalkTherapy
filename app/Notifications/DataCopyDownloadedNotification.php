@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Contracts\ShownInNotificationCenter;
 use App\Support\NotificationEntry;
+use App\Support\SupportPage;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\AnonymousNotifiable;
@@ -48,6 +49,7 @@ class DataCopyDownloadedNotification extends Notification implements ShouldQueue
             ->line("A copy of the data TalkTherapy holds about you was downloaded from your account on {$this->downloadedAt}.")
             ->line('If you did this, no further action is needed.')
             ->line('If you did NOT, change your password now and contact support -- someone else may have access to your account.')
+            ->line(SupportPage::mailLine())
             ->action('Open your profile', route('profile.show'))
             ->line("Thank you for choosing to 'TalkTherapy'.");
     }

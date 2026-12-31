@@ -92,7 +92,8 @@ function saveDestination() {
         },
         onError: (errors) => {
             if (errors.alert) {
-                setAlertData({ show: true, type: 'failed', message: errors.alert })
+                // SCRUM-583: alertCode `contact_support` (too many account checks) adds a "Contact support" link.
+                setAlertData({ show: true, type: 'failed', message: errors.alert, code: errors.alertCode ?? null })
             }
         },
     })
@@ -176,6 +177,7 @@ function saveDestination() {
     <Alert
         :show="alertData.show"
         :type="alertData.type"
+        :code="alertData.code"
         :message="alertData.message"
         :time="alertData.time"
         @close="clearAlertData"

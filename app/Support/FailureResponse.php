@@ -35,9 +35,18 @@ class FailureResponse
 
     // SCRUM-288: a stable code for a refusal the frontend must tell apart (HasErrorCode), only for the
     // app's own refusals that keep their status.
+    // SCRUM-583: or `contact_support` for a refusal that asks the person to contact support (AppException::withContactSupport).
     public static function code(Throwable $th): ?string
     {
-        return $th instanceof HasErrorCode && self::status($th) !== 500 ? $th->errorCode() : null;
+        if (self::status($th) === 500) {
+            return null;
+        }
+
+        if ($th instanceof HasErrorCode && ($code = $th->errorCode())) {
+            return $code;
+        }
+
+        return $th instanceof AppException && $th->asksToContactSupport() ? AppException::CONTACT_SUPPORT_CODE : null;
     }
 
     // The JSON body: the message, plus the code when there is one.
@@ -91,6 +100,8 @@ class FailureResponse
         // the flash up before any page rendered it.
         if ($request->isMethod('GET') && $request->hasSession()) {
             $request->session()->put('failureAlert', $message);
+            // SCRUM-583: and its code, so the layout can offer "Contact support" with it (pulled with it).
+            $code ? $request->session()->put('failureAlertCode', $code) : $request->session()->forget('failureAlertCode');
         }
 
         return $redirect;

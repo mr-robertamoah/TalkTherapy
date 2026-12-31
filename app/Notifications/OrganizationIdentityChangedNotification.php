@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Contracts\ShownInNotificationCenter;
 use App\Models\Organization;
 use App\Support\NotificationEntry;
+use App\Support\SupportPage;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\AnonymousNotifiable;
@@ -81,6 +82,7 @@ class OrganizationIdentityChangedNotification extends Notification implements Sh
 
         return $mail
             ->line('If you did not expect this change, contact TalkTherapy support straight away.')
+            ->line(SupportPage::mailLine())
             ->action('Open the organisation dashboard', route('organizations.dashboard', ['organizationId' => $this->organizationId]));
     }
 

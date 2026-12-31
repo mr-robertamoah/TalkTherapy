@@ -6,6 +6,7 @@ use App\Contracts\ShownInNotificationCenter;
 use App\Models\Organization;
 use App\Support\MailText;
 use App\Support\NotificationEntry;
+use App\Support\SupportPage;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -35,6 +36,7 @@ class OrganizationVerificationRequestRejectedNotification extends Notification i
             ->line('An administrator has reviewed the verification request of '.MailText::inline($this->organization->name).' and could not approve it. The reason given:')
             ->line(MailText::inline($this->reason))
             ->line('Please check the organisation\'s legal name and registration number, and contact us if you need it reviewed again.')
+            ->line(SupportPage::mailLine())
             ->action('My organisations', route('organizations.mine.dashboard'));
     }
 

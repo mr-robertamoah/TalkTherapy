@@ -12,6 +12,10 @@ return [
         'regards' => 'Regards',
         'trouble_clicking' => "If you're having trouble clicking the \":actionText\" button, copy and paste the URL below\ninto your web browser:",
     ],
+    // SCRUM-583: the line an email adds after saying "contact support" (App\Support\SupportPage::mailLine) -- the link follows.
+    'support' => [
+        'line' => 'To contact TalkTherapy support, use the form at',
+    ],
     'verify_email' => [
         'subject' => 'Verify your email for TalkTherapy',
         'confirm' => 'Please confirm this is your email address.',

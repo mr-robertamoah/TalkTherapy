@@ -94,10 +94,13 @@ export default function usePayment(therapy, therapyType = 'individual') {
             window.location.href = data.authorizationUrl
         } catch (err) {
             initiating.value = false
-            throw new Error(
+            const failure = new Error(
                 err.response?.data?.message ||
                 'Something unfortunate happened while starting your payment. Please try again later.'
             )
+            // SCRUM-583: the refusal's code (e.g. `contact_support`), for the caller to show a "Contact support" link.
+            failure.code = err.response?.data?.code ?? null
+            throw failure
         }
     }
 

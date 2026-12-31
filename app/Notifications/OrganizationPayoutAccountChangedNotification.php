@@ -8,6 +8,7 @@ use App\Models\OrganizationPayoutAccount;
 use App\Models\OrganizationPayoutAccountEvent;
 use App\Support\NotificationEntry;
 use App\Support\SimulatedPayments;
+use App\Support\SupportPage;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\AnonymousNotifiable;
@@ -92,7 +93,8 @@ class OrganizationPayoutAccountChangedNotification extends Notification implemen
         };
 
         if (in_array($this->event, [OrganizationPayoutAccountEvent::CREATED, OrganizationPayoutAccountEvent::CHANGED], true)) {
-            $mail->line('If you did not expect this change, contact TalkTherapy support straight away.');
+            $mail->line('If you did not expect this change, contact TalkTherapy support straight away.')
+                ->line(SupportPage::mailLine());
         }
 
         // SCRUM-569 (security review): an added or changed account is a takeover-style alert -- its warning stays first,

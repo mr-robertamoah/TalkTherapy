@@ -53,7 +53,9 @@ const { modalData, showModal, closeModal } = useModal()
 // SCRUM-538: why deleting, ending or leaving the therapy failed -- shown in its (still open) dialog; cleared whenever
 // another dialog opens or it closes.
 const therapyDialogError = ref('')
-watch(() => modalData.value.type, () => { therapyDialogError.value = '' })
+// SCRUM-583: the refusal's code -- `contact_support` adds a "Contact support" link under the dialog's error.
+const therapyDialogErrorCode = ref(null)
+watch(() => modalData.value.type, () => { therapyDialogError.value = ''; therapyDialogErrorCode.value = null })
 // SCRUM-513: abandoning the active session is asked first (ending the therapy has its own dialog below).
 const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 const { RequestTypeEnum } = useEnums()
@@ -636,6 +638,7 @@ async function leaveGroupTherapy() {
     .catch((err) => {
       goToLogin(err)
       therapyDialogError.value = failureMessage(err)
+      therapyDialogErrorCode.value = err.response?.data?.code ?? null
     })
 
   endLoader()
@@ -817,6 +820,7 @@ async function deleteTherapy() {
     // dialog, which stays open.
     onError: (errors) => {
       therapyDialogError.value = errors?.alert || t('common.errors.generic')
+      therapyDialogErrorCode.value = errors?.alertCode ?? null
     },
     // The server redirects home and flashes the success message there (successAlert); an alert set here was lost
     // with this page.
@@ -835,6 +839,7 @@ async function endTherapy() {
     // dialog, which stays open.
     onError: (errors) => {
       therapyDialogError.value = errors?.alert || t('common.errors.generic')
+      therapyDialogErrorCode.value = errors?.alertCode ?? null
     },
     onSuccess: (res) => {
 
@@ -944,7 +949,7 @@ async function clickedPaySession() {
   try {
     await payForSession(activeSession.value)
   } catch (err) {
-    setFailedAlertData({ message: err.message })
+    setFailedAlertData({ message: err.message, code: err.code })
   }
 }
 
@@ -1207,6 +1212,7 @@ function reportCreated() {}
         :confirm-label="therapyType === 'group' ? t('therapy.page.actions.delete_group') : t('therapy.page.actions.delete')"
         :busy="loader.show && loader.type == 'delete'"
         :error="therapyDialogError"
+        :error-code="therapyDialogErrorCode"
         @confirm="deleteTherapy"
         @cancel="closeModal"
       >
@@ -1230,6 +1236,7 @@ function reportCreated() {}
         :confirm-label="t('therapy.end_dialog.confirm')"
         :busy="loader.show"
         :error="therapyDialogError"
+        :error-code="therapyDialogErrorCode"
         @confirm="endTherapy"
         @cancel="closeModal"
       />
@@ -1256,6 +1263,7 @@ function reportCreated() {}
         :confirm-label="t('therapy.page.actions.leave')"
         :busy="loader.show && loader.type == 'leave group'"
         :error="therapyDialogError"
+        :error-code="therapyDialogErrorCode"
         @confirm="leaveGroupTherapy"
         @cancel="closeModal"
       >
@@ -1482,6 +1490,7 @@ function reportCreated() {}
       <Alert
         :show="alertData.show"
         :type="alertData.type"
+        :code="alertData.code"
         :message="alertData.message"
         :time="alertData.time"
         @close="clearAlertData"

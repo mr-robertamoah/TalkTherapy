@@ -15,7 +15,9 @@ export default function useAlert() {
         type: '',
         message: '',
         time: 2000,
-        data: {}
+        data: {},
+        // SCRUM-583: a refusal's code, when it has one (Alert.vue shows "Contact support" for `contact_support`).
+        code: null,
     })
 
     const clearAlertData = () => {
@@ -23,9 +25,11 @@ export default function useAlert() {
         alertData.value.type = ''
         alertData.value.message = ''
         alertData.value.time = 2000
+        alertData.value.code = null
     }
 
-    const setAlertData = ({ show = true, type = 'success', message = '', time = DEFAULT_TIME}) => {
+    const setAlertData = ({ show = true, type = 'success', message = '', time = DEFAULT_TIME, code = null }) => {
+        alertData.value.code = code
         alertData.value.type = type
         alertData.value.message = message
         alertData.value.time = time
@@ -33,6 +37,7 @@ export default function useAlert() {
     }
 
     const setSuccessAlertData = ({ message = '', time = DEFAULT_TIME, data = {} }) => {
+        alertData.value.code = null
         alertData.value.type = 'success'
         alertData.value.message = message
         alertData.value.time = time
@@ -40,7 +45,8 @@ export default function useAlert() {
         alertData.value.data = data
     }
 
-    const setFailedAlertData = ({ message = '', time = DEFAULT_TIME, data = {} }) => {
+    const setFailedAlertData = ({ message = '', time = DEFAULT_TIME, data = {}, code = null }) => {
+        alertData.value.code = code
         alertData.value.type = 'failed'
         alertData.value.message = message
         alertData.value.time = time

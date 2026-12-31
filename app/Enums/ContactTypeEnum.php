@@ -18,4 +18,16 @@ enum ContactTypeEnum: string
     {
         return __("layout.contact.types.{$this->value}");
     }
+
+    // SCRUM-583: the form's choices, in the order it lists them, each with its name and a line on when to pick it --
+    // shared with every page (HandleInertiaRequestsV2 `contactTypes`), so the form never hard-codes them.
+    /** @return list<array{value: string, label: string, hint: string}> */
+    public static function options(): array
+    {
+        return array_map(fn (self $type) => [
+            'value' => $type->value,
+            'label' => $type->label(),
+            'hint' => __("layout.contact.type_hints.{$type->value}"),
+        ], [self::general, self::help, self::suggestion, self::sponsorship]);
+    }
 }

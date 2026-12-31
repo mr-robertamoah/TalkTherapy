@@ -124,9 +124,10 @@ test('the honeypot answers like a sent message, stores nothing, and logs the hit
 
 test('what a message is about is kept for a participant', function () {
     $client = User::factory()->adult()->create();
-    $therapy = Therapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $client->id, 'public' => false]);
+    // SCRUM-583: not anonymous -- an anonymous one is never attached (SupportPageTest).
+    $therapy = Therapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $client->id, 'public' => false, 'anonymous' => false]);
     $session = Session::factory()->create(['for_type' => Therapy::class, 'for_id' => $therapy->id]);
-    $group = GroupTherapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => User::factory()->adult()->create()->id]);
+    $group = GroupTherapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => User::factory()->adult()->create()->id, 'anonymous' => false]);
     $group->users()->attach($client->id, ['anonymous' => false]);
 
     $this->actingAs($client);
@@ -144,7 +145,7 @@ test('what a message is about is kept for a participant', function () {
 
 test('a session in a group therapy is kept for a member of the group', function () {
     $member = User::factory()->adult()->create();
-    $group = GroupTherapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => User::factory()->adult()->create()->id]);
+    $group = GroupTherapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => User::factory()->adult()->create()->id, 'anonymous' => false]);
     $group->users()->attach($member->id, ['anonymous' => false]);
     $session = Session::factory()->create(['for_type' => GroupTherapy::class, 'for_id' => $group->id]);
 

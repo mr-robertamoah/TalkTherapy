@@ -2,6 +2,8 @@
 import { ref } from 'vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import usePayment from '@/Composables/usePayment';
+import ContactSupportLink from '@/Components/ContactSupportLink.vue';
+import { asksToContactSupport } from '@/Support/contactSupport';
 import { t } from '@/Support/i18n';
 
 // SCRUM-221/TT-7.5a: a client blocked by the strict payment gate (TherapyController's
@@ -27,11 +29,14 @@ const props = defineProps({
 // callers) -- passing a null ref is fine since initiate() itself never touches `therapy`.
 const { initiating, initiate } = usePayment(ref(null))
 const error = ref('')
+// SCRUM-583: the refusal's code -- `contact_support` adds a "Contact support" link.
+const errorCode = ref(null)
 
 async function payNow() {
   if (!props.payableId) return
 
   error.value = ''
+  errorCode.value = null
 
   try {
     await initiate(
@@ -40,6 +45,7 @@ async function payNow() {
     )
   } catch (err) {
     error.value = err.message
+    errorCode.value = err.code ?? null
   }
 }
 </script>
@@ -51,7 +57,7 @@ async function payNow() {
       <div class="text-sm text-blue-800 mb-4">{{ message || (payableType === 'group' ? 'This group requires payment before you can continue.' : 'This therapy requires payment before you can continue.') }}</div>
       <p v-if="simulated" class="text-sm text-violet-900 mb-4">{{ t('payments.simulated.banner_note') }}</p>
       <PrimaryButton :disabled="initiating" @click="payNow">{{ initiating ? 'redirecting…' : (simulated ? t('payments.simulated.continue') : 'pay now') }}</PrimaryButton>
-      <div v-if="error" class="text-sm text-red-600 mt-2">{{ error }}</div>
+      <div v-if="error" class="text-sm text-red-600 mt-2">{{ error }} <ContactSupportLink v-if="asksToContactSupport(errorCode)" /></div>
     </div>
   </div>
 </template>

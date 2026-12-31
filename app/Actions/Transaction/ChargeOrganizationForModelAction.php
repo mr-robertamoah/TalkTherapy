@@ -149,7 +149,7 @@ class ChargeOrganizationForModelAction extends Action
         );
 
         if ($breakdown['skipped']) {
-            throw new TransactionException('We could not work out this organization charge. Please contact support.', 422);
+            throw (new TransactionException('We could not work out this organization charge. Please contact support.', 422))->withContactSupport();
         }
 
         $minorUnitsAmount = array_sum(array_column($breakdown['lines'], 'net')) + array_sum(array_column($breakdown['lines'], 'fee'));

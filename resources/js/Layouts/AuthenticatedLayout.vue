@@ -69,6 +69,8 @@ watchEffect(() => {
       show: true,
       type: "failed",
       message: page.props.failureAlert,
+      // SCRUM-583: one that asks to contact support gets the link (Alert.vue).
+      code: page.props.failureAlertCode,
     });
   }
 
@@ -708,6 +710,7 @@ function goToTherapy(data) {
     :show="alertData.show"
     :type="alertData.type"
     :clickedData="alertData.data"
+    :code="alertData.code"
     :message="alertData.message"
     :time="alertData.time"
     @close="clearAlertData"

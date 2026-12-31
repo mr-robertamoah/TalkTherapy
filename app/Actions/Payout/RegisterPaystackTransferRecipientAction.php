@@ -44,7 +44,7 @@ class RegisterPaystackTransferRecipientAction extends Action
         $key = self::limiterKey($user);
 
         if (RateLimiter::tooManyAttempts($key, (int) config('payments.account_resolves_per_day'))) {
-            throw new PayoutException(self::TOO_MANY, 429);
+            throw (new PayoutException(self::TOO_MANY, 429))->withContactSupport();
         }
 
         RateLimiter::hit($key, 86400);

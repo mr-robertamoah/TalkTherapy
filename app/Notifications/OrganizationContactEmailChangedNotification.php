@@ -6,6 +6,7 @@ use App\Contracts\ShownInNotificationCenter;
 use App\Models\Organization;
 use App\Support\NotificationEntry;
 use App\Support\SupportEmail;
+use App\Support\SupportPage;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\AnonymousNotifiable;
@@ -55,6 +56,7 @@ class OrganizationContactEmailChangedNotification extends Notification implement
             ->line(self::message($this->toArray($notifiable)))
             ->line('For the next 30 days the previous address still gets the organisation\'s security notices.')
             ->line('If you did not expect this change, contact TalkTherapy support straight away at '.SupportEmail::address().'.')
+            ->line(SupportPage::mailLine())
             ->action('Open the organisation dashboard', route('organizations.dashboard', ['organizationId' => $this->organizationId]));
     }
 

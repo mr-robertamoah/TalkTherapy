@@ -685,7 +685,8 @@ test('who liked or commented is never sent: no starredby in the post, counsellor
         // SCRUM-485: localeOffer is that suggestion's offer wording (null without one).
         // SCRUM-561: paymentsSimulated is the server's "payments off" switch -- the same for everyone.
         // SCRUM-579: supportEmail is the one support address, from config -- the same for everyone.
-        'errors', 'auth', 'supportedCurrencies', 'locale', 'supportedLocales', 'suggestedLocale', 'localeOffer', 'videoProvider', 'features', 'passwordPolicy', 'paymentsSimulated', 'supportEmail', 'failureAlert',
+        // SCRUM-583: contactTypes is the Contact us form's types (the same for everyone); failureAlertCode a failed visit's code.
+        'errors', 'auth', 'supportedCurrencies', 'locale', 'supportedLocales', 'suggestedLocale', 'localeOffer', 'videoProvider', 'features', 'passwordPolicy', 'paymentsSimulated', 'supportEmail', 'contactTypes', 'failureAlert', 'failureAlertCode',
         // SCRUM-491: a success message after a redirect (pulled from the session), null without one.
         'successAlert', 'verificationStatus', 'twoFactorRequirement', 'adminNavigation', 'counsellorCreationStep', 'recentTherapies',
         'recentGroupTherapies', 'recognisedCounsellors', 'post', 'alert', 'paymentRequired',

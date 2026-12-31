@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Support\SimulatedPayments;
+use App\Support\SupportPage;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -39,6 +40,7 @@ class PayoutDestinationChangedNotification extends Notification implements Shoul
             ->greeting("Hello {$notifiable->getName()}!")
             ->line('The bank account or mobile money number your TalkTherapy payouts are sent to was just changed.')
             ->line('If you did NOT make this change, please contact support immediately -- someone else may have access to your account.')
+            ->line(SupportPage::mailLine())
             ->line('If you made this change, no further action is needed.');
 
         SimulatedPayments::labelMail($mail, $this->simulated, securityNotice: true);

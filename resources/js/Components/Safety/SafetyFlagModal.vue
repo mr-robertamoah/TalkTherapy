@@ -9,6 +9,8 @@ import Modal from '@/Components/Modal.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
 import EmergencyNumbersPanel from '@/Components/HelpNow/EmergencyNumbersPanel.vue'
+import ContactSupportLink from '@/Components/ContactSupportLink.vue'
+import { asksToContactSupport } from '@/Support/contactSupport'
 
 const props = defineProps({
     show: { type: Boolean, default: false },
@@ -40,6 +42,8 @@ const contactedNote = ref('')
 const guardianReason = ref('')
 const sending = ref(false)
 const error = ref('')
+// SCRUM-583: the refusal's code -- `contact_support` (too many flags in an hour) adds a "Contact support" link.
+const errorCode = ref(null)
 const fieldErrors = ref({})
 const done = ref(false)
 
@@ -66,6 +70,7 @@ function next() {
 async function send() {
     sending.value = true
     error.value = ''
+    errorCode.value = null
     fieldErrors.value = {}
     await axios.post(props.url, {
         urgency: urgency.value,
@@ -80,6 +85,7 @@ async function send() {
         .catch((err) => {
             fieldErrors.value = err.response?.status === 422 ? (err.response.data?.errors ?? {}) : {}
             error.value = err.response?.data?.message ?? 'The flag could not be raised. Please try again, or contact the TalkTherapy team directly.'
+            errorCode.value = err.response?.data?.code ?? null
         })
         .finally(() => { sending.value = false })
 }
@@ -173,7 +179,7 @@ async function send() {
 
                 <p class="text-xs text-gray-600">Urgency: <strong>{{ urgencies.find((option) => option.value === urgency)?.label }}</strong> · <button type="button" class="underline" @click="step = 'urgency'">change</button></p>
 
-                <div v-if="error" class="rounded-md border border-red-200 bg-red-50 p-2 text-sm text-red-700" role="alert">{{ error }}</div>
+                <div v-if="error" class="rounded-md border border-red-200 bg-red-50 p-2 text-sm text-red-700" role="alert">{{ error }} <ContactSupportLink v-if="asksToContactSupport(errorCode)" /></div>
 
                 <div class="flex justify-end gap-2">
                     <SecondaryButton type="button" :disabled="sending" @click="emit('close')">Cancel</SecondaryButton>
