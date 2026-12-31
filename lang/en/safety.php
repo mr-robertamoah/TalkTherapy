@@ -145,6 +145,11 @@ return [
         'send' => 'Send',
         'send_failed' => 'Your message could not be sent.',
     ],
+    // SCRUM-581 (SCRUM-560 M3): the urgent-help line in the support-message confirmation email
+    // (App\Notifications\ContactMessageConfirmationNotification).
+    'support_confirmation' => [
+        'urgent' => 'If you need support urgently, please contact your local emergency services or a crisis line.',
+    ],
     // SCRUM-583 (SCRUM-560 M5): the top of the help and support page (/support) -- this page and its form are slow, so
     // anyone who needs someone now is pointed to "I need help now" first. The button quotes help_now.button.
     'support_page' => [

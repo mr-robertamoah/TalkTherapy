@@ -70,6 +70,8 @@ const NCH_ALWAYS_SENT = [
     Notifications\AccountSetupAdminNotification::class,
     // A verification request rejected, with the administrator's reason (SCRUM-526)
     Notifications\CounsellorVerificationRequestRejectedNotification::class, Notifications\OrganizationVerificationRequestRejectedNotification::class,
+    // SCRUM-582: the support team's reply to a message the person sent
+    Notifications\ContactReplyNotification::class,
     // Mail-only: switching off the email would leave nothing at all
     Notifications\SessionFailedNotification::class, Notifications\DiscussionFailedNotification::class,
     Notifications\DiscussionCounsellorRemovedNotification::class, Notifications\TherapyAssistanceRequestSentNotification::class,
@@ -90,6 +92,8 @@ const NCH_ALWAYS_SENT = [
     Notifications\RefundedEarningNeedsManualReviewNotification::class, Notifications\OrganizationPayoutAccountAwaitingReviewNotification::class,
     Notifications\RefundStuckAdminNotification::class,
     Notifications\VisitorsStatusNotification::class, Notifications\OrganizationBillingSuspensionMayBeResolvedNotification::class,
+    // A support message arrived (SCRUM-581): the staff alert, and the sender's mail-only confirmation
+    Notifications\ContactMessageReceivedAdminNotification::class, Notifications\ContactMessageConfirmationNotification::class,
 ];
 
 function nchUser(array $attributes = []): User

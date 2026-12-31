@@ -330,6 +330,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/administrator/support-messages', [AdminSupportMessageController::class, 'index'])->name('administrator.support_messages')->middleware(['admin', 'throttle:60,1,administrator.support_messages']);
     Route::get('/administrator/support-messages/{contact}', [AdminSupportMessageController::class, 'show'])->name('administrator.support_messages.show')->whereNumber('contact')->middleware(['admin', 'throttle:60,1,administrator.support_messages.show']);
     Route::post('/administrator/support-messages/{contact}/status', [AdminSupportMessageController::class, 'transition'])->name('administrator.support_messages.transition')->whereNumber('contact')->middleware(['admin', 'throttle:30,1,administrator.support_messages.transition']);
+    // SCRUM-582 (SCRUM-560 M4): an administrator's reply, emailed to the sender.
+    Route::post('/administrator/support-messages/{contact}/replies', [AdminSupportMessageController::class, 'reply'])->name('administrator.support_messages.reply')->whereNumber('contact')->middleware(['admin', 'throttle:20,1,administrator.support_messages.reply']);
     Route::get('/administrator/content-accesses', [AdminContentAccessController::class, 'index'])->name('administrator.content-accesses')->middleware('admin')->middleware('throttle:60,1,administrator.content-accesses');
     // SCRUM-359: suspensions -- applied from a resolved report, lifted early, appeals decided.
     Route::get('/administrator/suspensions', [AdminSuspensionController::class, 'index'])->name('administrator.suspensions')->middleware('admin')->middleware('throttle:60,1,administrator.suspensions');
