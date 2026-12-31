@@ -21501,3 +21501,9 @@ One branch and one PR for both tickets (the user's request): they share `Session
   exemption). Not changed: the admin-path "link a guardian" tool still refuses an administrator as the child
   (`LinkGuardianDirectlyAction::WARD_ADMIN`) -- a minor administrator gets a guardian through the ordinary guardian
   request instead.
+- **SCRUM-603:** one check, `EnsureMessageTopicBelongsToItsTherapyAction`, on create and update (after the reply check):
+  a topic is accepted only on a session whose therapy or group (`for_type` and `for_id`) is the topic's `topicable`;
+  otherwise 422. A soft-deleted topic was already dropped by `TherapyTopic::find`. The one-off is an artisan command,
+  `messages:clear-mismatched-topics`, report-only by default (count and ids, never content); `--clear` sets
+  `therapy_topic_id` to null with a raw update (no `updated_at` change, so nothing reads as edited) and re-checks the
+  mismatch inside the update. Not run against any database here; run it on each server once this is deployed.
