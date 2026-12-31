@@ -20796,3 +20796,10 @@ to set one's own password, adults only in "Create user"):
   address, the HELP email also goes to the support address (one extra recipients query, HELP only).
 - **Frontend:** nothing to add -- the notification center shows the server's `present()` title/message/link for every
   type.
+- **Review fixes (security):** the per-address cap's key is a normalised address -- lower-cased, trimmed, quotes round
+  the local part dropped, a `+tag` dropped, and for gmail.com/googlemail.com (treated as one) the local part's dots
+  dropped -- so one inbox can't be reached under many spellings; the email still goes to the address as typed. And a
+  global cap on confirmations to unproven addresses (guests and unverified accounts together):
+  `support.guest_confirmations_global_per_day` (500), key `support-confirmation:global`, 24 hours; when reached the
+  message is stored, the email skipped and a warning logged (no address). Both caps are checked before either is
+  counted, and inside the try, so a cache failure can't fail a stored message.

@@ -12,4 +12,8 @@ return [
     // SCRUM-581: "we received your message" emails a day to one guest address (anyone can type someone else's) -- more
     // are still stored, just not confirmed. Counted per lower-cased address (hashed), NotifyContactMessageReceivedAction.
     'guest_confirmations_per_day' => 3,
+
+    // SCRUM-581 (security review): and to all such addresses together, a day. Over it the message is still stored, the
+    // email skipped and a warning logged.
+    'guest_confirmations_global_per_day' => 500,
 ];

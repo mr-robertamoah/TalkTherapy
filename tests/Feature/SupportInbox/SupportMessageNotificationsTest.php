@@ -268,3 +268,78 @@ test('a confirmation or alert that fails to send never fails the request, and is
     Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context = []) => str_contains($message, 'confirmation')
         && ! str_contains(json_encode($context), SMN_CONTENT))->atLeast()->once();
 });
+
+// Review fixes.
+
+test('one inbox under other spellings shares the guest cap: a +tag, Gmail dots, googlemail.com, quotes', function () {
+    Notification::fake();
+    config(['support.guest_confirmations_per_day' => 3]);
+
+    foreach (['Ama.Mensah@gmail.com', 'ama.mensah+support@gmail.com', 'amamensah@googlemail.com', '"ama.mensah"@gmail.com'] as $email) {
+        smnPost($this, smnGuest(['email' => $email]))->assertOk();
+    }
+
+    expect(Contact::count())->toBe(4);
+    Notification::assertSentOnDemandTimes(ContactMessageConfirmationNotification::class, 3);
+    // Sent to the address as typed, not the normalised one.
+    Notification::assertSentOnDemand(ContactMessageConfirmationNotification::class, fn ($n, $c, AnonymousNotifiable $notifiable) => $notifiable->routes['mail'] === 'ama.mensah+support@gmail.com');
+});
+
+test('a +tag outside Gmail shares the cap too, but dots there are a different address', function () {
+    Notification::fake();
+    config(['support.guest_confirmations_per_day' => 1]);
+
+    smnPost($this, smnGuest(['email' => 'ama@example.com']))->assertOk();
+    smnPost($this, smnGuest(['email' => 'ama+x@example.com']))->assertOk();
+    smnPost($this, smnGuest(['email' => 'a.ma@example.com']))->assertOk();
+
+    Notification::assertSentOnDemandTimes(ContactMessageConfirmationNotification::class, 2);
+});
+
+test('guest confirmations stop at the global daily cap; messages are still stored and a warning is logged without the address', function () {
+    Notification::fake();
+    Log::spy();
+    config(['support.guest_confirmations_global_per_day' => 2]);
+
+    foreach (['a1@example.com', 'a2@example.com', 'a3@example.com'] as $email) {
+        smnPost($this, smnGuest(['email' => $email]))->assertOk();
+    }
+    $unverified = User::factory()->adult()->unverified()->create();
+    $verified = User::factory()->adult()->create();
+    $this->actingAs($unverified);
+    smnPost($this, ['content' => SMN_CONTENT, 'type' => 'GENERAL'])->assertOk();
+    $this->actingAs($verified);
+    smnPost($this, ['content' => SMN_CONTENT, 'type' => 'GENERAL'])->assertOk();
+
+    expect(Contact::count())->toBe(5);
+    Notification::assertSentOnDemandTimes(ContactMessageConfirmationNotification::class, 2);
+    Notification::assertNotSentTo($unverified, ContactMessageConfirmationNotification::class);
+    // A verified account address isn't counted against it.
+    Notification::assertSentTo($verified, ContactMessageConfirmationNotification::class);
+    Log::shouldHaveReceived('warning')->withArgs(fn ($message, $context = []) => str_contains($message, 'unverified addresses')
+        && ! str_contains(json_encode($context), '@example.com'))->atLeast()->once();
+});
+
+test('a HELP message still succeeds when no administrator is verified and emailing the support address fails', function () {
+    Log::spy();
+    $admin = smnAdmin(['email_verified_at' => null]);
+    Event::listen(NotificationSending::class, function (NotificationSending $event) {
+        if ($event->notifiable instanceof AnonymousNotifiable && $event->notification instanceof ContactMessageReceivedAdminNotification) {
+            throw new RuntimeException('mail server down');
+        }
+    });
+
+    smnPost($this, smnGuest(['type' => 'HELP']))->assertOk();
+
+    expect(Contact::count())->toBe(1)
+        ->and(NotificationCenter::query($admin)->count())->toBe(1);
+    Log::shouldHaveReceived('warning')->withArgs(fn ($message) => str_contains($message, 'support address'))->once();
+});
+
+test('a confirmation queued for a message that has since been deleted is not sent', function () {
+    $contact = Contact::factory()->create(['type' => 'GENERAL']);
+    $notification = new ContactMessageConfirmationNotification($contact->id, 'GENERAL');
+    $contact->delete();
+
+    expect($notification->shouldSend(new AnonymousNotifiable, 'mail'))->toBeFalse();
+});

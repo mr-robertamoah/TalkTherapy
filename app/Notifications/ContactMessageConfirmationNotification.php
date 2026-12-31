@@ -24,6 +24,12 @@ class ContactMessageConfirmationNotification extends Notification implements Sho
         $this->afterCommit();
     }
 
+    // Queued: nothing about a message that is no longer there (as the administrators' alert).
+    public function shouldSend(object $notifiable, string $channel): bool
+    {
+        return Contact::query()->whereKey($this->contactId)->exists();
+    }
+
     /**
      * @return array<int, string>
      */
