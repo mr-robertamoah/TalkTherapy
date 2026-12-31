@@ -229,6 +229,11 @@ export const ENFORCED = [
     // SCRUM-583 (SCRUM-560 M5): the help and support page and the shared contact form.
     'resources/js/Pages/Support.vue',
     'resources/js/Components/ContactForm.vue',
+    // SCRUM-606: the therapy page's compact detail tiles and the sections rebuilt on them.
+    'resources/js/Components/DetailTile.vue',
+    'resources/js/Components/TherapyStats.vue',
+    'resources/js/Components/TherapyDetails.vue',
+    'resources/js/Components/TherapyOtherDetails.vue',
 ]
 
 export function rawText(vueSource) {

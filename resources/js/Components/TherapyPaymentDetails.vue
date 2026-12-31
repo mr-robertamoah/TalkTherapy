@@ -1,51 +1,25 @@
 <template>
   <!-- SCRUM-515: the "Payment" section's content (the page's disclosure is its card and heading). -->
   <div class="w-full" id="therapy_payment_details">
-    <h4 class="text-base font-semibold text-gray-900 capitalize">Payment per {{ therapy.per }}</h4>
+    <!-- SCRUM-606: the prices as compact tiles (two to a row on a phone), the type scale of the other sub-sections. -->
+    <h4 class="text-sm font-semibold text-gray-900">{{ therapy.paymentData?.per === 'PER_THERAPY' ? t('therapy.page.payment_details.per_therapy') : t('therapy.page.payment_details.per_session') }}</h4>
     <!-- SCRUM-547 (P8-7): the page's practisesWith prop (TherapyController / GroupTherapyController) -- names only. -->
     <p
       v-for="(row, index) in practisesWith"
       :key="index"
       class="mt-1 text-sm text-gray-600"
     >{{ t('payments.details.practises_with', { counsellor: row.counsellorName, organisation: row.organizationName }) }}</p>
-    <div class="my-4">
-      <div class="flex justify-start items-center mb-4">
-        <div
-          class="text-sm text-gray-600 p-2 border-b-2 border-stone-600 mr-2 min-w-[130px] text-end"
-        >
-          Online Amount:
-        </div>
-        <div class="p-2 border-stone-600 text-start min-w-[120px]">
-          {{ priceText(therapy.paymentData.amount) }}
-        </div>
-      </div>
-      <div
-        class="flex justify-start items-center mb-4"
-        v-if="therapy.allowInPerson"
-      >
-        <div
-          class="text-sm text-gray-600 p-2 border-b-2 border-stone-600 mr-2 min-w-[130px] text-end"
-        >
-          In-person Amount:
-        </div>
-        <div class="p-2 border-stone-600 text-start min-w-[120px]">
+    <div class="mt-3 space-y-3">
+      <dl class="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
+        <DetailTile :label="t('therapy.page.payment_details.online')">{{ priceText(therapy.paymentData.amount) }}</DetailTile>
+        <DetailTile v-if="therapy.allowInPerson" :label="t('therapy.page.payment_details.in_person')">
           {{ priceText(therapy.paymentData.inPersonAmount ?? therapy.paymentData.amount) }}
-        </div>
-      </div>
-      
-      <!-- Group therapy payment sharing info -->
-      <template v-if="therapyType === 'group' && therapy.paymentData.shareEqually === false">
-        <div class="flex justify-start items-center mb-4">
-          <div
-            class="text-sm text-gray-600 p-2 border-b-2 border-stone-600 mr-2 min-w-[130px] text-end"
-          >
-            Counsellor Share:
-          </div>
-          <div class="p-2 border-stone-600 text-start min-w-[120px]">
-            {{ therapy.paymentData.sharePercentage }}%
-          </div>
-        </div>
-      </template>
+        </DetailTile>
+        <!-- Group therapy payment sharing info -->
+        <DetailTile v-if="therapyType === 'group' && therapy.paymentData.shareEqually === false" :label="t('therapy.page.payment_details.counsellor_share')">
+          {{ therapy.paymentData.sharePercentage }}%
+        </DetailTile>
+      </dl>
 
       <div v-if="therapy.paymentData.per === 'PER_THERAPY' && therapy.orgRetainerCoverage" class="text-sm text-gray-600">
         This therapy is covered under {{ therapy.orgRetainerCoverage.organizationName ? `${therapy.orgRetainerCoverage.organizationName}'s` : "an organization's" }} plan with TalkTherapy -- no payment needed.
@@ -91,14 +65,14 @@
          anonymized), per this ticket's own scoped exception to the anonymity rule -- logged in
          documentation/decision-log.md. -->
     <div v-if="therapyType === 'group' && computedIsCounsellor && therapy.paymentRoster" class="mt-4 pt-4 border-t border-gray-200">
-      <div class="text-gray-600 tracking-wide font-semibold mb-2">Member Payment Status</div>
+      <div class="mb-2 text-sm font-semibold text-gray-900">Member Payment Status</div>
       <div
         v-for="member in therapy.paymentRoster"
         :key="member.id"
-        class="flex justify-between items-center py-1 border-b border-gray-100 last:border-b-0"
+        class="flex items-center justify-between gap-2 py-1 border-b border-gray-100 last:border-b-0"
       >
-        <div class="text-sm text-gray-700">{{ member.fullName }} <span v-if="member.username" class="text-gray-400">@{{ member.username }}</span></div>
-        <div class="text-sm font-semibold" :class="member.paymentStatus === 'FAILED' ? 'text-red-600' : (member.paymentStatus === 'SUCCESS' ? 'text-green-700' : 'text-gray-600')">
+        <div class="min-w-0 break-words text-sm text-gray-700">{{ member.fullName }} <span v-if="member.username" class="text-gray-400">@{{ member.username }}</span></div>
+        <div class="shrink-0 text-sm font-semibold" :class="member.paymentStatus === 'FAILED' ? 'text-red-600' : (member.paymentStatus === 'SUCCESS' ? 'text-green-700' : 'text-gray-600')">
           {{ paymentStatusLabel(member.paymentStatus) }}
         </div>
       </div>
@@ -194,6 +168,7 @@ import TextBox from '@/Components/TextBox.vue'
 import InputLabel from '@/Components/InputLabel.vue'
 import InputError from '@/Components/InputError.vue'
 import Alert from '@/Components/Alert.vue'
+import DetailTile from '@/Components/DetailTile.vue'
 import GroupSessionPaymentRoster from '@/Components/GroupSessionPaymentRoster.vue'
 import useAlert from '@/Composables/useAlert'
 import usePayment from '@/Composables/usePayment'

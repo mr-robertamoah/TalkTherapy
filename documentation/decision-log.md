@@ -21618,3 +21618,15 @@ One branch and one PR for both tickets (the user's request): they share `Session
   (anonymous members masked). QA found the counsellor listed as an unpaid member and the masked label title-cased; both
   were fixed and re-checked (6 members expected, the counsellor no longer listed; label shown as written). No
   horizontal scroll. The QA session was removed and group 1's `payment_data` restored afterwards.
+
+## 2026-12-31 -- UI batch: SCRUM-606, 591, 590, 602 (one branch, one commit per ticket)
+
+- **SCRUM-606 (therapy page sub-sections on mobile):** one shared tile, `Components/DetailTile.vue` (a `dt`/`dd` pair:
+  `text-xs`/`text-sm` and `px-3 py-2` on a phone, a step up from `sm`), used by Stats (2 columns, 4 from `sm`), Details
+  and the Payment prices (2 columns, 3 from `lg`); Other details became compact rows (1 column, 2 from `sm`) that say
+  "On"/"Off" in words, so the colour-only legend went. Sub-headings in every section are `text-sm font-semibold`; card
+  headings stay `text-lg` (PageSection's, unchanged app-wide). The page's section gaps and margins are `4` on a phone
+  and `6` from `sm` (they were `6` everywhere). The session/topic/discussion cards' "show actions"/"show details"
+  buttons are now 44px tall (they were text-height). The payment section's heading read "Payment per " with nothing
+  after it (`therapy.per` doesn't exist); it now says "Price per session" or "Price for the whole therapy" from
+  `paymentData.per`. `ActivityBadge.vue` is left as it was (only an unused import in `CounsellorModal.vue` remains).

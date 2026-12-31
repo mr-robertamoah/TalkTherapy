@@ -1,7 +1,7 @@
 <template>
   <!-- SCRUM-515: "About this therapy" -- collapsible sections instead of the old tab bar (which scrolled sideways and
        stuck to the top). Each section's content renders only while it's open, as each tab's did only while active. -->
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 sm:mt-6">
     <!-- The guided tour's empty anchor (it mounts into its target). -->
     <div id="therapy-info-id" class="relative"></div>
     <Card as="section" :padded="false" aria-labelledby="therapy-info-title">
@@ -22,7 +22,7 @@
 
         <!-- Participants -->
         <DisclosureSection v-model:open="open.therapy_participants" :title="t('therapy.page.sections.participants')">
-          <div class="w-full space-y-6" id="therapy_participants">
+          <div class="w-full space-y-4 sm:space-y-6" id="therapy_participants">
             <!-- Counsellors Section -->
             <div class="w-full">
               <h4 class="text-sm font-semibold text-gray-900">
@@ -31,7 +31,7 @@
         
               <!-- Individual Therapy Counsellor -->
               <template v-if="therapyType === 'individual'">
-                <div v-if="counsellor" class="my-4">
+                <div v-if="counsellor" class="my-3">
                   <CounsellorComponent
                     :counsellor="counsellor"
                     :has-view="false"
@@ -73,7 +73,7 @@
                     </div>
                   </template>
                 </div>
-                <div v-else class="my-4 flex justify-center items-start flex-col">
+                <div v-else class="my-3 flex justify-center items-start flex-col">
                   <PrimaryButton
                     @click="$emit('clicked-assistance-request')"
                     v-if="computedCanParticipate && therapy.status !== 'ENDED'"
@@ -89,7 +89,7 @@
 
               <!-- Group Therapy Counsellors -->
               <template v-else>
-                <div v-if="counsellors.length" class="my-4 flex flex-wrap justify-start gap-2 p-2 items-center">
+                <div v-if="counsellors.length" class="my-3 flex flex-wrap justify-start gap-2 items-center">
                   <CounsellorComponent
                     v-for="(counsellor, idx) in counsellors"
                     :key="idx"
@@ -122,7 +122,7 @@
               <h4 class="text-sm font-semibold text-gray-900">
                 {{ therapyType === 'group' ? (therapy.addedby.isUser ? 'User' : 'Counsellor') : 'User' }}
               </h4>
-              <div class="my-4">
+              <div class="my-3">
                 <UserComponent :user="userToShow" v-if="therapyType === 'individual' || (therapyType === 'group' && userToShow.isUser)" />
                 <CounsellorComponent :counsellor="userToShow" v-else-if="therapyType === 'group' && !userToShow.isUser" />
               </div>
@@ -137,7 +137,7 @@
                 </div>
               </div>
 
-              <div class="my-4 relative">
+              <div class="my-3 relative">
                 <!-- The creator, viewing a request someone else sent to join -->
                 <template v-if="computedIsUser && pendingMembershipRequest">
                   <FormLoader :show="membershipRequest.responding" :text="'responding'" />

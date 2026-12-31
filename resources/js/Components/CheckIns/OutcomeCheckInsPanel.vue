@@ -221,14 +221,14 @@ function days(iso) {
             </div>
 
             <!-- Over time. -->
-            <div v-if="charts.length" class="mt-6 grid grid-cols-1 gap-6 sm:grid-cols-2">
+            <div v-if="charts.length" class="mt-4 grid grid-cols-1 gap-4 sm:mt-6 sm:grid-cols-2 sm:gap-6">
                 <div v-for="chart in charts" :key="chart.measure.key" class="min-w-0">
                     <h3 class="font-semibold text-gray-900">{{ chart.measure.title }} over time</h3>
                     <OutcomeScoreChart class="mt-2" :measure="chart.measure" :points="chart.points" />
                 </div>
             </div>
 
-            <div v-if="done.length" class="mt-6">
+            <div v-if="done.length" class="mt-4 sm:mt-6">
                 <h3 class="font-semibold text-gray-900">Answered</h3>
                 <ul class="mt-2 space-y-2">
                     <li v-for="c in done" :id="`check-in-${c.id}`" :key="c.id" tabindex="-1" class="rounded-md border p-3 focus:outline-none" :class="[c.needsAttention && !c.acknowledgedAt ? 'border-amber-300 bg-amber-50' : 'border-gray-200', highlighted === c.id ? 'ring-2 ring-indigo-500' : '']">

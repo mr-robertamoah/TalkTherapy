@@ -1,71 +1,50 @@
 <template>
-  <!-- SCRUM-515: the "Other details" section's content (the page's disclosure is its card and heading). -->
+  <!-- SCRUM-515: the "Other details" section's content (the page's disclosure is its card and heading).
+       SCRUM-606: compact rows, one column on a phone and two from sm; each says "On" or "Off" in words, not only by
+       colour (so the old colour legend is gone). -->
   <div class="w-full" id="therapy_other_details">
+    <h4 class="mb-2 text-sm font-semibold text-gray-900">{{ t('therapy.page.settings.title') }}</h4>
 
-    <div>
-      <h4 class="text-base font-semibold text-gray-900 mb-3">Configuration Settings</h4>
-      
-      <div class="text-sm text-gray-600 mb-4 bg-gray-50 p-3 rounded-lg border border-gray-200">
-        <span class="font-medium text-gray-700">Legend:</span> 
-        <span class="inline-flex items-center ml-2">
-          <span class="w-3 h-3 bg-green-500 rounded-full mr-1"></span> Enabled
+    <ul class="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3">
+      <li
+        v-for="setting in settings"
+        :key="setting.key"
+        class="flex min-w-0 items-center justify-between gap-3 rounded-md border border-gray-200 bg-white px-3 py-2 sm:px-4 sm:py-3"
+      >
+        <div class="min-w-0">
+          <span class="block text-sm font-medium text-gray-800">{{ setting.label }}</span>
+          <span class="block text-xs text-gray-500 sm:text-sm">{{ setting.hint }}</span>
+        </div>
+        <span
+          class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold"
+          :class="setting.on ? 'bg-green-50 text-green-800' : 'bg-gray-100 text-gray-700'"
+        >
+          <span class="h-2 w-2 rounded-full" :class="setting.on ? 'bg-green-600' : 'bg-gray-400'" aria-hidden="true"></span>
+          {{ setting.on ? t('therapy.page.settings.on') : t('therapy.page.settings.off') }}
         </span>
-        <span class="inline-flex items-center ml-3">
-          <span class="w-3 h-3 bg-red-500 rounded-full mr-1"></span> Disabled
-        </span>
-      </div>
-      
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div class="bg-white p-4 rounded-lg shadow-sm border border-gray-200 flex items-center justify-between">
-          <div>
-            <span class="font-medium text-gray-800 capitalize">Anonymous</span>
-            <p class="text-sm text-gray-500">Hide user identity</p>
-          </div>
-          <div class="flex items-center">
-            <span :class="therapy.anonymous ? 'bg-green-500' : 'bg-red-500'" class="w-4 h-4 rounded-full"></span>
-          </div>
-        </div>
-        
-        <div class="bg-white p-4 rounded-lg shadow-sm border border-gray-200 flex items-center justify-between">
-          <div>
-            <span class="font-medium text-gray-800 capitalize">In-Person Sessions</span>
-            <p class="text-sm text-gray-500">Allow physical meetings</p>
-          </div>
-          <div class="flex items-center">
-            <span :class="therapy.allowInPerson ? 'bg-green-500' : 'bg-red-500'" class="w-4 h-4 rounded-full"></span>
-          </div>
-        </div>
-        
-        <div class="bg-white p-4 rounded-lg shadow-sm border border-gray-200 flex items-center justify-between">
-          <div>
-            <span class="font-medium text-gray-800 capitalize">Public Therapy</span>
-            <p class="text-sm text-gray-500">Visible to all users</p>
-          </div>
-          <div class="flex items-center">
-            <span :class="therapy.public ? 'bg-green-500' : 'bg-red-500'" class="w-4 h-4 rounded-full"></span>
-          </div>
-        </div>
-        
-        <!-- Group therapy specific attributes -->
-        <div v-if="therapyType === 'group'" class="bg-white p-4 rounded-lg shadow-sm border border-gray-200 flex items-center justify-between">
-          <div>
-            <span class="font-medium text-gray-800 capitalize">Open Join</span>
-            <p class="text-sm text-gray-500">Anyone can join without request</p>
-          </div>
-          <div class="flex items-center">
-            <span :class="therapy.allowAnyone ? 'bg-green-500' : 'bg-red-500'" class="w-4 h-4 rounded-full"></span>
-          </div>
-        </div>
-      </div>
-    </div>
+      </li>
+    </ul>
   </div>
 </template>
 
 <script setup>
-import BooleanAttribute from '@/Components/BooleanAttribute.vue'
+import { computed } from 'vue'
+import { t } from '@/Support/i18n'
 
-defineProps({
+const props = defineProps({
   therapy: { default: null },
   therapyType: { type: String, default: 'individual' },
+})
+
+const settings = computed(() => {
+  const group = props.therapyType === 'group'
+  const list = [
+    { key: 'anonymous', label: t('therapy.page.settings.anonymous'), hint: t('therapy.page.settings.anonymous_hint'), on: !!props.therapy?.anonymous },
+    { key: 'in_person', label: t('therapy.page.settings.in_person'), hint: t('therapy.page.settings.in_person_hint'), on: !!props.therapy?.allowInPerson },
+    { key: 'public', label: t('therapy.page.settings.public'), hint: t('therapy.page.settings.public_hint'), on: !!props.therapy?.public },
+  ]
+  if (group) list.push({ key: 'open_join', label: t('therapy.page.settings.open_join'), hint: t('therapy.page.settings.open_join_hint'), on: !!props.therapy?.allowAnyone })
+
+  return list
 })
 </script>

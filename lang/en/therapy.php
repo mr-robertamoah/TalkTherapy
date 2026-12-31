@@ -205,6 +205,43 @@ return [
             'stats' => 'Stats',
             'chat_history' => 'Chat history',
         ],
+        // SCRUM-606: the sections' compact tiles (TherapyStats, TherapyDetails, TherapyOtherDetails, TherapyPaymentDetails).
+        'stats' => [
+            'total' => 'Sessions created',
+            'held' => 'Sessions held',
+            'free_held' => 'Free sessions held',
+            'paid_held' => 'Paid sessions held',
+        ],
+        'details' => [
+            'payment_type' => 'Payment',
+            'session_type' => 'Sessions',
+            'status' => 'Status',
+            'max_sessions' => 'Most sessions',
+            'max_users' => 'Most members',
+            'max_counsellors' => 'Most counsellors',
+            'cases' => 'Therapy cases',
+            'no_cases' => 'No therapy cases have been added yet.',
+        ],
+        'settings' => [
+            'title' => 'Settings',
+            'on' => 'On',
+            'off' => 'Off',
+            'anonymous' => 'Anonymous',
+            'anonymous_hint' => 'Hides who the client is',
+            'in_person' => 'In-person sessions',
+            'in_person_hint' => 'Sessions can be held face to face',
+            'public' => 'Public',
+            'public_hint' => 'Anyone signed in can find it',
+            'open_join' => 'Open to join',
+            'open_join_hint' => 'Anyone can join without asking first',
+        ],
+        'payment_details' => [
+            'per_session' => 'Price per session',
+            'per_therapy' => 'Price for the whole therapy',
+            'online' => 'Online',
+            'in_person' => 'In person',
+            'counsellor_share' => 'Counsellor share',
+        ],
         'member_leave_hint' => 'To leave, use "More" at the top of the page.',
         // The confirmations behind "More" (DeleteTherapyAction: unfinished sessions end, recordings are deleted -- one
         // under an open complaint is kept for a short while -- and the therapy is gone for its people).

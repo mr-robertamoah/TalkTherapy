@@ -1,33 +1,22 @@
 <template>
-  <!-- SCRUM-515: the "Stats" section's content (the page's disclosure is its card and heading). -->
+  <!-- SCRUM-515: the "Stats" section's content (the page's disclosure is its card and heading).
+       SCRUM-606: compact tiles, two to a row on a phone, four from sm. -->
   <div class="w-full" id="therapy_stats">
-    <div class="my-4">
-      <ActivityBadge
-        :name="'total sessions'"
-        :value="therapy.sessionsCreated"
-        class="my-2 ml-6 mt-4"
-      />
-      <ActivityBadge
-        :name="'held sessions'"
-        :value="therapy.sessionsHeld"
-        class="my-2 mt-4"
-      />
-      <ActivityBadge
-        :name="'free sessions held'"
-        :value="therapy.freeSessions"
-        class="my-2 mt-4 ml-6"
-      />
-      <ActivityBadge
-        :name="'paid sessions held'"
-        :value="therapy.paidSessions"
-        class="my-2 mt-4"
-      />
-    </div>
+    <dl class="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+      <DetailTile :label="t('therapy.page.stats.total')">{{ formatNumber(therapy.sessionsCreated ?? 0) }}</DetailTile>
+      <DetailTile :label="t('therapy.page.stats.held')">{{ formatNumber(therapy.sessionsHeld ?? 0) }}</DetailTile>
+      <DetailTile :label="t('therapy.page.stats.free_held')">{{ formatNumber(therapy.freeSessions ?? 0) }}</DetailTile>
+      <DetailTile :label="t('therapy.page.stats.paid_held')">{{ formatNumber(therapy.paidSessions ?? 0) }}</DetailTile>
+    </dl>
   </div>
 </template>
 
 <script setup>
-import ActivityBadge from '@/Components/ActivityBadge.vue'
+import DetailTile from '@/Components/DetailTile.vue'
+import useFormat from '@/Composables/useFormat'
+import { t } from '@/Support/i18n'
+
+const { formatNumber } = useFormat()
 
 defineProps({
   therapy: { default: null },
