@@ -13,7 +13,12 @@ use App\Notifications\ContactReplyNotification;
 use App\Support\NotificationCenter;
 use Illuminate\Mail\Markdown;
 use Illuminate\Notifications\AnonymousNotifiable;
+use Illuminate\Notifications\Events\NotificationSending;
+use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Notifications\SendQueuedNotifications;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Notification;
 
 // SCRUM-582 (SCRUM-560 M4): administrators reply to a support message, as often as needed. Each reply is kept in its
@@ -169,7 +174,7 @@ test('a closed account still gets the email but no in-app notice; an erased one 
     $sender->forceFill(['anonymised_at' => now()])->saveQuietly();
     $admin = smrAdmin();
     $this->actingAs($admin)->followingRedirects()->post(route('administrator.support_messages.reply', ['contact' => $contact->id]), ['body' => 'Again.'])
-        ->assertOk()->assertInertia(fn ($page) => $page->where('errors.alert', ReplyToContactAction::NO_ADDRESS)->where('message.canReply', false));
+        ->assertOk()->assertInertia(fn ($page) => $page->where('errors.alert', ReplyToContactAction::NO_ADDRESS)->where('message.canReply', false)->where('message.cannotReplyReason', ReplyToContactAction::NO_ADDRESS));
     expect(ContactEvent::count())->toBe(1);
 });
 
@@ -300,4 +305,51 @@ test('a reply to a missing message goes back to the inbox', function () {
     $this->actingAs(smrAdmin())->followingRedirects()->post(route('administrator.support_messages.reply', ['contact' => 999999]), ['body' => 'Hello.'])
         ->assertOk()->assertInertia(fn ($page) => $page->component('Admin/SupportMessages')->where('failureAlert', 'That support message no longer exists.'));
     Notification::assertNothingSent();
+});
+
+test('the page gets the reply limit from the server', function () {
+    $this->actingAs(smrAdmin())->get(route('administrator.support_messages.show', ['contact' => smrContact()->id]))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('message.replyMax', 5000)->where('message.cannotReplyReason', null));
+});
+
+test('without fakes: a closed (not yet anonymised) account still gets the email, and no in-app notice', function () {
+    $sender = User::factory()->adult()->create();
+    $contact = smrContact([], $sender);
+    $sender->delete();
+    $sent = [];
+    Event::listen(NotificationSent::class, function (NotificationSent $event) use (&$sent) {
+        $sent[] = [$event->channel, $event->notifiable->id ?? null];
+    });
+
+    smrReply($this, smrAdmin(), $contact, 'Hello.')->assertSessionHasNoErrors();
+
+    expect($sent)->toBe([['mail', $sender->id]])
+        ->and(DB::table('notifications')->count())->toBe(0)
+        ->and(ContactEvent::sole()->mail_failed_at)->toBeNull();
+});
+
+test('an account anonymised before the email went: nothing is sent and the reply is marked not delivered', function () {
+    $sender = User::factory()->adult()->create();
+    $contact = smrContact([], $sender);
+    $reply = ContactEvent::create(['contact_id' => $contact->id, 'user_id' => smrAdmin()->id, 'event' => ContactEvent::REPLIED, 'body' => 'Hi']);
+    $notification = new ContactReplyNotification($reply->setRelation('contact', $contact));
+    $sender->forceFill(['anonymised_at' => now(), 'email' => null])->saveQuietly();
+
+    expect($notification->shouldSend($sender->fresh(), 'mail'))->toBeFalse()
+        ->and($reply->fresh()->mail_failed_at)->not->toBeNull()
+        ->and($notification->shouldSend($sender->fresh(), ContactReplyNotification::IN_APP))->toBeTrue();
+});
+
+test('a failure after the reply is saved is reported, not shown as an error; a failed email marks the reply', function () {
+    Exceptions::fake();
+    $sender = User::factory()->adult()->create();
+    $contact = smrContact([], $sender);
+    Event::listen(NotificationSending::class, fn () => throw new RuntimeException('transport down'));
+
+    $this->actingAs(smrAdmin())->followingRedirects()->post(route('administrator.support_messages.reply', ['contact' => $contact->id]), ['body' => 'Hello.'])
+        ->assertOk()->assertInertia(fn ($page) => $page->component('Admin/SupportMessage')->missing('errors.alert')
+        ->where('message.events.0.mailFailed', true));
+
+    expect(ContactEvent::sole()->body)->toBe('Hello.');
+    Exceptions::assertReported(fn (RuntimeException $e) => $e->getMessage() === 'transport down');
 });

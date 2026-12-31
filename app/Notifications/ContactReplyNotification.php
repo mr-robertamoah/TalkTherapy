@@ -17,12 +17,14 @@ use Illuminate\Support\Str;
 use Throwable;
 
 // SCRUM-582 (SCRUM-560 M4): an administrator's reply to a support message, emailed to the sender -- the reply, their
-// own message (only to a verified account's address -- see toMail()) and its reference, signed "TalkTherapy support" (never the administrator's name), with Reply-To the
-// support address. Queued; the mail is the only queued channel, so failed() always means the email didn't go and marks
-// that reply (mail_failed_at) for the inbox. A sender with an account also gets an in-app notice (type and reference
-// only, no words): ReplyToContactAction sends that part straight away through notifyNow(..., [self::IN_APP]).
-// Only ids, the reference and the type are kept on the queue; the words are read when the email is built, and a reply
-// erased in the meantime (account closed) sends nothing.
+// own message (only to a verified account's address -- see toMail()) and its reference, signed "TalkTherapy support"
+// (never the administrator's name), with Reply-To the support address. Queued; the mail is the only queued channel, so
+// failed() always means the email didn't go and marks that reply (mail_failed_at) for the inbox. A sender with an
+// account also gets an in-app notice (type and reference only, no words): ReplyToContactAction sends that part straight
+// away through notifyNow(..., [self::IN_APP]).
+// Only ids, the reference and the type are kept on the queue; the words are read when the email is built. A reply
+// deleted in the meantime sends nothing. A recipient with no address by then (an account anonymised after closing --
+// its email is nulled, so there is nowhere to send it) marks the reply as not delivered too (shouldSend()).
 class ContactReplyNotification extends Notification implements ShouldQueue, ShownInNotificationCenter
 {
     use Queueable;
@@ -55,7 +57,21 @@ class ContactReplyNotification extends Notification implements ShouldQueue, Show
 
     public function shouldSend(object $notifiable, string $channel): bool
     {
-        return $channel === self::IN_APP || $this->reply() !== null;
+        if ($channel === self::IN_APP) {
+            return true;
+        }
+
+        if ($this->reply() === null) {
+            return false;
+        }
+
+        if (! self::hasAddress($notifiable->routeNotificationFor('mail', $this))) {
+            $this->markNotDelivered();
+
+            return false;
+        }
+
+        return true;
     }
 
     public function toMail(object $notifiable): MailMessage
@@ -85,14 +101,14 @@ class ContactReplyNotification extends Notification implements ShouldQueue, Show
             }
         }
 
+        $mail->action(__('mail.support_reply.action'), self::supportUrl());
+
         if ($support !== '') {
-            $mail->replyTo($support, __('mail.support_reply.signature'));
+            $mail->replyTo($support, __('mail.support_reply.signature'))
+                ->line(__('mail.support_reply.reply_to'));
         }
 
-        return $mail
-            ->action(__('mail.support_reply.action'), self::supportUrl())
-            ->line(__('mail.support_reply.reply_to'))
-            ->salutation(__('mail.support_reply.signature'));
+        return $mail->salutation(__('mail.support_reply.signature'));
     }
 
     /**
@@ -119,6 +135,22 @@ class ContactReplyNotification extends Notification implements ShouldQueue, Show
 
     // The email didn't go (after the queue's retries): the inbox shows "Email not delivered" on this reply.
     public function failed(Throwable $e): void
+    {
+        $this->markNotDelivered();
+    }
+
+    // A mail route with at least one address in it: a string, or a list / [address => name] array
+    // (User::routeNotificationForMail() gives ['' => name] once the email is gone).
+    private static function hasAddress(mixed $route): bool
+    {
+        if (! is_array($route)) {
+            return filled($route);
+        }
+
+        return collect($route)->contains(fn ($value, $key) => filled(is_string($key) ? $key : $value));
+    }
+
+    private function markNotDelivered(): void
     {
         ContactEvent::query()->whereKey($this->replyId)->whereNull('mail_failed_at')->update(['mail_failed_at' => now()]);
     }

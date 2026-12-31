@@ -38,11 +38,11 @@ const eventLabels = {
 
 const formatDate = (value) => formatUtc(value) || '--'
 
-// SCRUM-582: the same ceiling as ReplyToContactRequest::BODY_MAX.
-const REPLY_MAX = 5000
+// SCRUM-582: the server's ceiling (ReplyToContactRequest::BODY_MAX).
+const replyMax = computed(() => props.message.replyMax)
 const replyForm = useForm({ body: '' })
 const replyLength = computed(() => replyForm.body.length)
-const canSend = computed(() => replyForm.body.trim().length > 0 && replyLength.value <= REPLY_MAX && !replyForm.processing)
+const canSend = computed(() => replyForm.body.trim().length > 0 && replyLength.value <= replyMax.value && !replyForm.processing)
 
 function sendReply() {
     replyForm.post(route('administrator.support_messages.reply', { contact: props.message.id }), {
@@ -156,7 +156,7 @@ function changeStatus(status) {
                     Emailed to the sender with its reference, signed "TalkTherapy support" -- your name is not shown.
                     Replying doesn't change the status.
                 </p>
-                <p v-else class="mt-1 text-sm text-gray-600">There is no email address left to reply to: the sender's account was closed and erased.</p>
+                <p v-else class="mt-1 text-sm text-gray-600">{{ message.cannotReplyReason }}</p>
                 <p v-if="message.canReply && message.replyAddressNote" class="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{{ message.replyAddressNote }}</p>
                 <form v-if="message.canReply" class="mt-4" @submit.prevent="sendReply">
                     <InputLabel for="support-reply" value="Your reply" />
@@ -164,13 +164,13 @@ function changeStatus(status) {
                         id="support-reply"
                         v-model="replyForm.body"
                         rows="6"
-                        :maxlength="REPLY_MAX"
+                        :maxlength="replyMax"
                         aria-describedby="support-reply-count"
                         class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm text-sm"
                     ></textarea>
                     <div class="mt-1 flex flex-wrap justify-between gap-2">
                         <InputError :message="replyForm.errors.body" />
-                        <span id="support-reply-count" class="ml-auto text-xs text-gray-500">{{ replyLength }} / {{ REPLY_MAX }}</span>
+                        <span id="support-reply-count" class="ml-auto text-xs text-gray-500">{{ replyLength }} / {{ replyMax }}</span>
                     </div>
                     <div class="mt-3">
                         <PrimaryButton type="submit" :disabled="!canSend">{{ replyForm.processing ? 'Sending...' : 'Send reply' }}</PrimaryButton>

@@ -99,6 +99,8 @@ class AdminSupportMessageController extends Controller
             RecordAdminContentReadAction::new()->execute($request->user(), AdminContentAccess::CONTACT_MESSAGE, $model, owner: $model->senderUser());
         }
 
+        $canReply = ReplyToContactAction::recipient($model) !== null;
+
         return Inertia::render('Admin/SupportMessage', [
             'message' => [
                 'id' => $model->id,
@@ -122,8 +124,10 @@ class AdminSupportMessageController extends Controller
                     // SCRUM-582: a reply's words, and whether its email could not be sent.
                     ...($event->event === ContactEvent::REPLIED ? ['body' => $event->body, 'mailFailed' => $event->mail_failed_at !== null] : []),
                 ])->all(),
-                // SCRUM-582: false when there is no address left to reply to (an erased account).
-                'canReply' => ReplyToContactAction::recipient($model) !== null,
+                // SCRUM-582: false, with the reason, when there is no address left to reply to (an erased account).
+                'canReply' => $canReply,
+                'cannotReplyReason' => $canReply ? null : ReplyToContactAction::NO_ADDRESS,
+                'replyMax' => ReplyToContactRequest::BODY_MAX,
                 'replyAddressNote' => $this->replyAddressNote($model),
             ],
         ]);

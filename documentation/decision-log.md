@@ -20803,3 +20803,9 @@ to set one's own password, adults only in "Create user"):
   original message" for guests, on purpose.
 - **Always sent:** not in `NotificationCategories::MAP` (a reply to something the person asked is transactional), so
   it is on `NotificationChoicesTest`'s always-sent list.
+- **Review fixes:** a recipient with no address left when the email is sent (an account anonymised after the reply was
+  queued; `User::routeNotificationForMail()` then gives `['' => name]`) sends nothing and marks the reply "Email not
+  delivered" (`shouldSend()`), like a failed send. Sending after the reply is saved (queueing the email, writing the
+  in-app notice) is wrapped and reported: a failure there never shows the administrator an error for a reply that was
+  saved (which would invite a duplicate), and an email that couldn't be queued marks the reply not delivered. The page
+  takes the reply limit and the no-address reason from the server.

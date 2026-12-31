@@ -8,8 +8,8 @@ use App\Models\Contact;
 use App\Models\ContactEvent;
 use App\Models\User;
 use App\Notifications\ContactReplyNotification;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Throwable;
 
 // SCRUM-582 (SCRUM-560 M4): an administrator replies to a support message -- as often as needed, open or handled (a
 // reply never changes the status: administrators mark it handled themselves). The reply is kept in the message's
@@ -35,26 +35,36 @@ class ReplyToContactAction extends Action
             throw new ContactException(self::NO_ADDRESS, 422);
         }
 
-        return DB::transaction(function () use ($admin, $contact, $body, $recipient) {
-            $reply = ContactEvent::create([
-                'contact_id' => $contact->id,
-                'user_id' => $admin->id,
-                'event' => ContactEvent::REPLIED,
-                'body' => $body,
-            ])->setRelation('contact', $contact);
+        $reply = ContactEvent::create([
+            'contact_id' => $contact->id,
+            'user_id' => $admin->id,
+            'event' => ContactEvent::REPLIED,
+            'body' => $body,
+        ])->setRelation('contact', $contact);
 
-            // Both wait for the commit (afterCommit): the email is queued, the in-app notice written then.
-            if ($recipient instanceof User) {
-                $recipient->notify(new ContactReplyNotification($reply));
-                if (! $recipient->trashed()) {
-                    DB::afterCommit(fn () => $recipient->notifyNow(new ContactReplyNotification($reply), [ContactReplyNotification::IN_APP]));
-                }
-            } else {
-                Notification::route('mail', $recipient)->notify(new ContactReplyNotification($reply));
+        // The reply is saved: a failure from here on (the queue unreachable, the in-app write) is reported, never shown
+        // to the administrator as an error -- they would send it again. An email that couldn't be queued marks the reply
+        // as not delivered, as its own failure does (ContactReplyNotification::failed()).
+        $mail = $recipient instanceof User ? $recipient : Notification::route('mail', $recipient);
+        self::attempt(fn () => $mail->notify(new ContactReplyNotification($reply)), $reply);
+
+        if ($recipient instanceof User && ! $recipient->trashed()) {
+            self::attempt(fn () => $recipient->notifyNow(new ContactReplyNotification($reply), [ContactReplyNotification::IN_APP]));
+        }
+
+        return $reply;
+    }
+
+    private static function attempt(callable $send, ?ContactEvent $markIfFailed = null): void
+    {
+        try {
+            $send();
+        } catch (Throwable $e) {
+            report($e);
+            if ($markIfFailed) {
+                rescue(fn () => ContactEvent::query()->whereKey($markIfFailed->id)->whereNull('mail_failed_at')->update(['mail_failed_at' => now()]));
             }
-
-            return $reply;
-        });
+        }
     }
 
     // Who the reply goes to: the sender's account (closed but not yet erased too -- it still has its address), or a
