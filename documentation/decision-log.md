@@ -21355,3 +21355,10 @@ One branch and one PR for both tickets (the user's request): they share `Session
     - Reasons are trimmed before their length is checked.
     - `resumeAfterPause` restarts and removes the marker in one transaction and logs the session ids. The caveats about
       a missed marker and servers that disagree are documented in the production checklist and monitoring.
+- **M6: seed and docs.** SCRUM-587 and SCRUM-558 ship as one PR, as the user asked (see this entry's header); the
+  implementation plan lists them as TT-4.44 and TT-2.14 under one roadmap row (Next+15). The demo seed
+  (`AdminClientAndSessionEndDemoSeeder`) gives `suspension_demo_normal_admin` a **new** counsellor,
+  `admin_client_demo_counsellor`, instead of an existing seeded one. The counsellor lock would otherwise put that
+  existing counsellor off-limits to this admin in every other demo that uses them. The SCRUM-558 sessions sit in
+  "Video Call Demo Therapy" as planned. Its live "Video Call Demo Session" stays first in the session bar until it is
+  ended, and the feature doc says so.

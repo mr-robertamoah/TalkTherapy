@@ -382,6 +382,11 @@ class DatabaseSeeder extends Seeder
         // (dobchange_demo_no_guardian), and one handled 400 days ago that the daily retention job deletes. After the
         // accounts it uses.
         $this->call(SupportInboxDemoSeeder::class);
+
+        // SCRUM-587 + SCRUM-558 (M6): suspension_demo_normal_admin as a client ("Admin Client Demo Therapy", with a
+        // disputed end they can't decide), and sessions in "Video Call Demo Therapy" whose end waits: 60 hours, past its
+        // deadline, disputed, and waiting since before. After the accounts it uses.
+        $this->call(AdminClientAndSessionEndDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:
