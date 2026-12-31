@@ -344,6 +344,9 @@ trait TherapyTrait
     // its counsellors; or a guardian of its client or of any member, former ones too (the cautious
     // choice: it only ever keeps more administrators away, never fewer). $wardIds: theirs, when the
     // caller has them already.
+    // SCRUM-587: AdminAuthority::over() answers "not involved" straight away for a therapy or group outside
+    // AdminInvolvement::careSubjectIds() (therapyIds()/groupIds(), in SQL) -- those must stay a SUPERSET of this rule. A
+    // new way to be involved here needs adding there too (AdminAuthorityTest runs the involvement cases through both).
     public function involvesInOversight(User $user, ?Collection $wardIds = null): bool
     {
         if ($this->isParticipant($user)) {
@@ -474,6 +477,32 @@ trait TherapyTrait
     // all (this column predates every existing row) or a genuinely not-applicable one (a
     // Counsellor-created GroupTherapy has no single "client" this applies to -- addedby isn't
     // even a User to check isAdult() on).
+    // SCRUM-558: whether its sessions can go on at all -- EnsureTherapyCanProceedAction's rules asked of nobody in
+    // particular (the platform deciding a session's end), as a yes/no: an individual therapy's counsellor isn't suspended
+    // and its client isn't a minor paused for a missing guardian; a group has an active counsellor who isn't suspended
+    // and neither its user creator nor any current member is a paused minor. The pause is read from the database in one
+    // query (User::wherePausedForMissingGuardian), never from a guardian relation an earlier read may have loaded.
+    public function canProceed(): bool
+    {
+        $counsellorsOk = $this instanceof GroupTherapy
+            ? $this->activeCounsellors()->contains(fn (Counsellor $counsellor) => ! $counsellor->isSuspended())
+            : $this->counsellor !== null && ! $this->counsellor->isSuspended();
+
+        if (! $counsellorsOk) {
+            return false;
+        }
+
+        $clientIds = collect([$this->addedby instanceof User ? $this->addedby->id : null])
+            ->merge($this instanceof GroupTherapy ? $this->users()->pluck('users.id') : [])
+            ->filter()->unique()->values()->all();
+
+        return $clientIds === [] || ! User::query()
+            ->whereKey($clientIds)
+            ->wherePausedForMissingGuardian()
+            ->get(['id', 'dob'])
+            ->contains(fn (User $user) => ! $user->isAdult());
+    }
+
     public function clientIsMinor(): bool
     {
         if (! is_null($this->client_was_minor_at_creation)) {

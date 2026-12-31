@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\AdminAuthority;
 use App\Support\CounsellorVerification;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -28,9 +29,12 @@ class AdminCounsellorResource extends JsonResource
             // SCRUM-576 (user decision A): the latest revocation (when, by whom, why) for a revoked counsellor, so a super
             // administrator sees it before lifting it with "Verify now" (the same as their verification history shows).
             'revocation' => $this->when(
-                ! is_null($this->verification_revoked_at) && $request->user()?->isSuperAdmin(),
+                // SCRUM-587 (M3 review): not to an administrator this counsellor is caring for (as the verification itself).
+                ! is_null($this->verification_revoked_at) && $request->user()?->isSuperAdmin() && ! AdminAuthority::involvedWithCounsellor($request->user(), $this->resource),
                 fn () => $this->revocationProjection(),
             ),
+            // SCRUM-587 (M3): a counsellor caring for the viewer (or a ward) -- the list offers no admin actions on them.
+            'viewerInvolved' => AdminAuthority::involvedWithCounsellor($request->user(), $this->resource),
             // TODO add some stats
         ];
     }

@@ -76,6 +76,67 @@ return [
         'field_errors' => 'Please check these fields: :fields.',
         'validation' => 'There has been a validation error. Please check your form.',
     ],
+    // SCRUM-558: what happened to a session's end that nobody confirmed (SessionEndOutcomeNotification). Never says the
+    // session took place: only that its end was confirmed, or who will decide it.
+    'end_outcome' => [
+        'greeting' => 'Hello :name,',
+        'action' => 'Open the therapy',
+        'a_session' => 'A session',
+        'reminder' => [
+            'title' => 'A session is waiting for its end to be confirmed',
+            'message' => '":name" is waiting for its end to be confirmed. If nobody confirms it by :deadline, it will be confirmed automatically.',
+            'message_no_date' => '":name" is waiting for its end to be confirmed. If nobody confirms it, it will be confirmed automatically.',
+        ],
+        'auto_confirmed' => [
+            'title' => 'A session\'s end was confirmed automatically',
+            'message' => 'The end of ":name" was confirmed automatically because nobody confirmed it within :hours hours of it being asked for.',
+            'contest_client' => 'If something was wrong with it, you can ask for a refund or report it.',
+            'contest_counsellor' => 'If something was wrong with it, you can report it.',
+        ],
+        'sent_for_review' => [
+            'title' => 'An administrator will decide a session\'s end',
+            'message' => 'The end of ":name" can\'t be confirmed automatically, so a TalkTherapy administrator will decide it. You don\'t need to do anything now.',
+        ],
+        'deadline' => 'If nobody confirms it by :deadline, TalkTherapy confirms it automatically.',
+        // SCRUM-558 (M5): someone in the session said something is wrong with how it ended -- never who, never what.
+        'disputed' => [
+            'title' => 'A concern was raised about a session\'s end',
+            'message' => 'Someone in ":name" raised a concern about how it ended, so a TalkTherapy administrator will decide it. It won\'t be confirmed automatically. You don\'t need to do anything now.',
+        ],
+        // SCRUM-558 (M5): an administrator decided it. Never their name or their reasons.
+        'decided_held' => [
+            'title' => 'A session\'s end was confirmed by TalkTherapy',
+            'message' => 'A TalkTherapy administrator reviewed ":name" and confirmed its end.',
+        ],
+        'decided_abandoned' => [
+            'title' => 'A session was closed by TalkTherapy',
+            'message' => 'A TalkTherapy administrator reviewed ":name" and closed it as abandoned. It isn\'t billed as a session.',
+            'refund_client' => 'If you paid for it, you can ask for a refund from your payments page.',
+        ],
+    ],
+    // SCRUM-558: on the session bar and the session list, while a session waits for its end to be confirmed. Never says
+    // the session took place.
+    'end_notice' => [
+        'review' => 'An administrator is deciding this session\'s end.',
+        'deadline' => 'Confirms automatically on :date unless someone confirms it or raises a concern.',
+        'due' => 'Confirms automatically within the hour unless someone confirms it or raises a concern first.',
+    ],
+    // SCRUM-558 (M5): "Something's wrong with this session" -- the confirming side (or whoever asked) asks an administrator
+    // to decide a session's end instead of confirming it.
+    'dispute' => [
+        'action' => 'Something\'s wrong with this session',
+        'title' => 'Something\'s wrong with this session?',
+        'message' => 'Tell the TalkTherapy team what went wrong. An administrator will decide whether this session took place, and it won\'t be confirmed automatically meanwhile. The other people in the session are told a concern was raised, but not what you wrote or who wrote it.',
+        'reason_label' => 'What went wrong (10 to 1000 characters)',
+        'confirm' => 'Send to the team',
+        'sent' => 'Sent. An administrator will look at this session.',
+        'errors' => [
+            'not_allowed' => 'You are not allowed to do that with this session.',
+            'not_waiting' => 'This session isn\'t waiting for its end to be confirmed any more.',
+            'already_in_review' => 'An administrator is already reviewing this session.',
+            'reason' => 'Say what went wrong in 10 to 1000 characters.',
+        ],
+    ],
     // SCRUM-539: the server's refusals when a session's start or end is asked for at the wrong time or by the wrong person.
     'errors' => [
         'cannot_end' => 'Only a session that has started can be ended.',
@@ -87,7 +148,14 @@ return [
         'start_waiting_to_end' => 'This session is waiting for its end to be confirmed, so it can\'t be started again.',
         'abandon_finished' => 'This session has already finished, so it can no longer be abandoned.',
         // SCRUM-556 (security M1): ending or deleting a therapy or group would close such a session unbilled.
-        'therapy_has_session_to_end' => 'A session here is waiting for its end to be confirmed, or has run past its end time. End the session, or confirm its end if the other side asked for it. If you are waiting for the other side to confirm, contact support.',
+        // SCRUM-558: no "contact support" any more -- an end nobody confirms is confirmed automatically at its deadline,
+        // or an administrator decides it. The first is for a session past its end (or waiting with no recorded time).
+        'therapy_has_session_to_end' => 'A session here is waiting for its end to be confirmed, or has run past its end time. End the session, or confirm its end if the other side asked for it. An end nobody confirms is confirmed automatically after a while, or decided by an administrator.',
+        'therapy_session_waiting_to_end' => 'A session here is waiting for its end to be confirmed. Confirm it if the other side asked for it; otherwise it is confirmed automatically on :deadline. You can end or delete this after that.',
+        'therapy_session_end_in_review' => 'A session here is waiting for an administrator to decide how it ended. You can end or delete this once that is done.',
         'start_finished' => 'This session has already finished, so it can\'t be started again.',
+        // SCRUM-558 (M5 review): while an administrator decides a session's end, nobody confirms, abandons or restarts it.
+        'end_in_review' => 'An administrator is deciding this session\'s end.',
+        'end_in_review_admin' => 'This session\'s end is waiting for a decision. Decide it from Sessions awaiting a decision.',
     ],
 ];

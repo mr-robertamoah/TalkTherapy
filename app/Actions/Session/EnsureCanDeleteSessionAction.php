@@ -5,6 +5,7 @@ namespace App\Actions\Session;
 use App\Actions\Action;
 use App\DTOs\CreateSessionDTO;
 use App\Exceptions\SessionException;
+use App\Support\AdminAuthority;
 
 class EnsureCanDeleteSessionAction extends Action
 {
@@ -12,7 +13,7 @@ class EnsureCanDeleteSessionAction extends Action
     {
         // SCRUM-339: authorize first, with a message that names nothing -- session ids are guessable
         // and loaded unfiltered, and session names are free text about therapy content.
-        $isAllowed = $createSessionDTO->user->isAdmin() || (
+        $isAllowed = AdminAuthority::over($createSessionDTO->user, $createSessionDTO->session) || (
             $createSessionDTO->user->counsellor &&
             $createSessionDTO->user->counsellor->is($createSessionDTO->session->addedby)
         );

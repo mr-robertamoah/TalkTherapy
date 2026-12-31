@@ -40,6 +40,7 @@ use App\Models\OrganizationInvoice;
 use App\Models\OrganizationMember;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\AdminAuthority;
 use App\Support\AdminListFilters;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
@@ -200,13 +201,19 @@ class OrganizationService extends Service
         return GetBillingSuspendedOrganizationsForAdminAction::new()->execute($user, $list);
     }
 
+    // SCRUM-587 (M3): never an organisation of the administrator's own (AdminAuthority::refuseIfOwnOrganization).
     public function retryOrganizationInvoiceSettlement(?User $user, ?OrganizationInvoice $invoice): ?Transaction
     {
+        AdminAuthority::refuseIfOwnOrganization($user, $invoice?->organization_id);
+
         return RetryOrganizationInvoiceSettlementAction::new()->execute($user, $invoice);
     }
 
+    // SCRUM-587 (M3): never an organisation of the administrator's own.
     public function liftOrganizationBillingSuspension(?User $user, ?Organization $organization, ?string $reason = null): Organization
     {
+        AdminAuthority::refuseIfOwnOrganization($user, $organization);
+
         return LiftOrganizationBillingSuspensionAction::new()->execute($user, $organization, $reason);
     }
 

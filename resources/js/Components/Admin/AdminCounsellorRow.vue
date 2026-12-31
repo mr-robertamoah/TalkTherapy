@@ -1,6 +1,7 @@
 <script setup>
 // SCRUM-430: one counsellor in the admin counsellors list (the public CounsellorComponent card is
 // left as it is for everywhere else). The page owns the view and delete dialogs; this row only asks for them.
+import AdminInvolvedNote from '@/Components/Admin/AdminInvolvedNote.vue'
 import AdminRow from '@/Components/Admin/AdminRow.vue'
 import AdminCell from '@/Components/Admin/AdminCell.vue'
 import AdminActionButton from '@/Components/Admin/AdminActionButton.vue'
@@ -51,7 +52,11 @@ function formatDate(value) {
             <div v-if="counsellor.verification?.expiresAt" class="mt-1 text-xs text-gray-500">until {{ formatDate(counsellor.verification.expiresAt) }}</div>
         </AdminCell>
 
-        <AdminCell actions>
+        <!-- SCRUM-587: a counsellor caring for the viewer (or a ward): no admin actions (the server refuses them too). -->
+        <AdminCell v-if="counsellor.viewerInvolved" actions>
+            <AdminInvolvedNote counsellor />
+        </AdminCell>
+        <AdminCell v-else actions>
             <!-- The admin view (verification history and revoke, statistics -- CounsellorModal), as the old card's "view". -->
             <AdminActionButton v-if="!counsellor.anonymous" tone="primary" :aria-label="`View: ${who}`" @click="$emit('view', counsellor)">View</AdminActionButton>
             <AdminActionButton v-if="mayVerifyNow" :aria-label="`Verify now: ${who}`" @click="$emit('verify', counsellor)">Verify now</AdminActionButton>

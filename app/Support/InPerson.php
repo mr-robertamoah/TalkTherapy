@@ -20,7 +20,7 @@ final class InPerson
     // member or user creator gets a neutral one.
     public static function refusalFor(?User $user, Therapy|GroupTherapy $therapy): string
     {
-        if ($therapy instanceof Therapy || ! $user || $user->isAdmin() || $therapy->isCounsellorUser($user)) {
+        if ($therapy instanceof Therapy || ! $user || AdminAuthority::over($user, $therapy) || $therapy->isCounsellorUser($user)) {
             return self::ADULTS_ONLY;
         }
 

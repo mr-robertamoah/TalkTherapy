@@ -6,6 +6,7 @@ use App\Actions\Action;
 use App\Actions\SafeguardingException\EnsureCanManageSafeguardingExceptionAction;
 use App\DTOs\RequestResponseDTO;
 use App\Enums\RequestTypeEnum;
+use App\Exceptions\AdminInvolvedException;
 use App\Exceptions\CannotRespondToRequestException;
 use App\Models\Organization;
 use App\Models\Request as ModelsRequest;
@@ -20,6 +21,12 @@ class EnsureUserCanRespondToRequestAction extends Action
     {
         if ($this->userCanRespond($requestResponseDTO->user, $requestResponseDTO->request)) {
             return;
+        }
+
+        // SCRUM-587: an administrator kept off a queue request by their own care is told another administrator has to
+        // answer it (not that they may never answer requests).
+        if ($requestResponseDTO->request->masksForAdmin($requestResponseDTO->user)) {
+            throw AdminInvolvedException::request();
         }
 
         throw new CannotRespondToRequestException(self::NOT_ALLOWED, 422);
@@ -58,8 +65,10 @@ class EnsureUserCanRespondToRequestAction extends Action
         // administrator (App\Support\AdminRequestQueue) -- never, as before, any request at all on
         // someone's behalf (a guardianship, a group membership, an organisation flow, a schedule
         // proposal...). Every other type needs its real party, administrator or not.
-        if ($user->isAdmin() && $this->adminMayAnswer($user, $request)) {
-            return true;
+        // SCRUM-587 (M3 review, H1): a request waiting on an administrator is answered by one only by this rule -- never
+        // as its `to` below (the verification requests are sent to the first super administrator, who may be involved).
+        if ($user->isAdmin() && AdminRequestQueue::waitsOnAdmin($request)) {
+            return $this->adminMayAnswer($user, $request);
         }
 
         $respondent = $request->to;
@@ -102,7 +111,8 @@ class EnsureUserCanRespondToRequestAction extends Action
         }
 
         // SCRUM-387 security re-check: never their own -- not just an age verification, but a
-        // counsellor verification, refund or dob change they raised or that is about them.
-        return ! $request->isOwnAgeVerificationOf($user) && ! $request->isOwnRequestOf($user);
+        // counsellor verification, refund or dob change they raised or that is about them. SCRUM-587: nor one involving
+        // a ward, a counsellor caring for them, or a payment for care they aren't overseeing (Request::involvesAdmin).
+        return ! $request->isOwnAgeVerificationOf($user) && ! $request->isOwnRequestOf($user) && ! $request->involvesAdmin($user);
     }
 }

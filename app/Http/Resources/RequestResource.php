@@ -60,6 +60,23 @@ class RequestResource extends JsonResource
             ];
         }
 
+        // SCRUM-587 (M3): a request waiting on an administrator that involves the viewer's care (not their own) shows them
+        // only that it exists, wherever it is listed (the admin queue, their own requests) -- another administrator
+        // answers it (RequestModel::masksForAdmin).
+        if ($this->resource->masksForAdmin($viewer)) {
+            return [
+                'id' => $this->id,
+                'from' => null,
+                'for' => null,
+                'to' => null,
+                'status' => $this->status,
+                'type' => $this->type,
+                'isRespondent' => false,
+                'involved' => true,
+                'createdAt' => null,
+            ];
+        }
+
         $isRespondent = $this->isRespondent($request, $viewer);
 
         return [

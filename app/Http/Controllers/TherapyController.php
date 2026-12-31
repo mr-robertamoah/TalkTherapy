@@ -24,6 +24,7 @@ use App\Http\Resources\TherapyTopicResource;
 use App\Models\Counsellor;
 use App\Models\Therapy;
 use App\Services\TherapyService;
+use App\Support\AdminAuthority;
 use App\Support\FailureResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
@@ -320,7 +321,7 @@ class TherapyController extends Controller
                     : [],
                 // SCRUM-491 (security review M1): the delete dialog's "recordings now" box -- only for an administrator
                 // the therapy doesn't involve in oversight (DeleteTherapyAction ignores it from anyone else).
-                'canDeleteRecordingsNow' => (bool) $request->user()?->isAdmin() && ! $therapy->involvesInOversight($request->user()),
+                'canDeleteRecordingsNow' => $request->user() !== null && AdminAuthority::over($request->user(), $therapy),
                 // SCRUM-493 (TT-3.4f): the session recordings this person may play (empty for anyone else).
                 'sessionRecordings' => ListSessionRecordingsAction::new()->forTherapy($therapy, $request->user()),
                 // TT-7.7e/SCRUM-253 (reviewer finding): nested-eager-load successfulRefund too --

@@ -65,6 +65,12 @@ class AdminRequestController extends Controller
             $query->whereNotIn('requests.id', $masked);
         }
 
+        // SCRUM-587 (M3): so are requests involving the viewer's care (Request::involvesAdmin; their own stay as before,
+        // shown in full with a note), shown only as "involved" (RequestResource) -- never found by a search or a day range.
+        if ($search || $list->from || $list->to) {
+            $query->whereNotIn('requests.id', AdminRequestQueue::involvedIds($query, $viewer, exceptOwn: true));
+        }
+
         $tooMany = $search ? AdminSearch::withoutInvolved($query, $viewer, $masks) : false;
 
         $requests = $list->paginate($query->latest('id'));
@@ -88,6 +94,7 @@ class AdminRequestController extends Controller
     {
         return $requests->mapWithKeys(fn (ModelsRequest $row) => [$row->id => [
             'ownAgeVerification' => $row->isOwnAgeVerificationOf($viewer),
+            'involved' => $row->masksForAdmin($viewer),
             'respondedAt' => $row->responded_at?->toIso8601String(),
         ]])->all();
     }

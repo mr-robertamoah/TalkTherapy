@@ -36,7 +36,9 @@ use App\Models\Discussion;
 use App\Models\GroupTherapy;
 use App\Models\Message;
 use App\Models\Session;
+use App\Models\Therapy;
 use App\Models\User;
+use App\Support\AdminAuthority;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 /**
@@ -142,7 +144,7 @@ class MessageService extends Service
         }
 
         if (
-            $user->isNotAdmin() &&
+            ! AdminAuthority::over($user, $getDiscussionMessagesDTO->discussion) &&
             $getDiscussionMessagesDTO->discussion->isNotParticipant($user->counsellor)
         ) {
             return [];
@@ -182,7 +184,10 @@ class MessageService extends Service
 
         $session = $getTherapyTopicMessagesDTO->topic->sessions()
             ->where('session_id', $getTherapyTopicMessagesDTO->sessionId)->first();
-        $therapy = $session?->for;
+        // SCRUM-587: the topic's own therapy when no session matches, so the access check below always has the therapy
+        // to judge (an administrator's read is decided on it, never on a missing one).
+        $topicable = $getTherapyTopicMessagesDTO->topic->topicable;
+        $therapy = $session?->for ?? ($topicable instanceof Therapy || $topicable instanceof GroupTherapy ? $topicable : null);
 
         $user = $getTherapyTopicMessagesDTO->user;
 
@@ -279,36 +284,32 @@ class MessageService extends Service
             return false;
         }
 
-        // This outer isNotAdmin() stays (rather than letting EnsureUserCanAccessTherapyContentAction
-        // own the admin bypass alone, as the other two consolidated call sites do) because the
-        // Discussion branch below doesn't route through that action at all and still needs its
-        // own admin exemption -- the Session branch's own internal isAdmin() check is therefore
-        // redundant here specifically, not dead code at the other two call sites.
-        if ($user->isNotAdmin()) {
-            $for = $message->for;
+        // SCRUM-587: no blanket administrator pass any more -- each branch decides an administrator's read on what the
+        // message belongs to (AdminAuthority::over, inside EnsureUserCanAccessTherapyContentAction for a session, and
+        // AdminAuthority::over for a discussion), so an administrator never reads their own care's messages as one.
+        $for = $message->for;
 
-            if ($for instanceof Session) {
-                // SCRUM-220/TT-7.5a: see getSessionMessages()'s identical comment -- same shared
-                // check, same reason.
-                //
-                // TT-7.5b-b3/SCRUM-267: unlike getSessionMessages()/getTherapyTopicMessages()
-                // above, this concerns ONE specific $message (itself, or its replies), not a whole
-                // session's worth of content -- so the late-joiner comparison point here is that
-                // message's own created_at, not the session's start_time. A message posted before
-                // a member joined stays visible; one posted after is gated normally.
-                if (! EnsureUserCanAccessTherapyContentAction::new()->execute($for->for, $user, $for, $message->created_at)) {
-                    return false;
-                }
-            } elseif ($for instanceof Discussion) {
-                if ($for->isNotParticipant($user->counsellor)) {
-                    return false;
-                }
-            } else {
-                // $for is null (the message's own Session/Discussion has been soft-deleted --
-                // Message::for() isn't withTrashed()) or an unexpected type -- deny by default
-                // instead of silently falling through to the unguarded query below.
+        if ($for instanceof Session) {
+            // SCRUM-220/TT-7.5a: see getSessionMessages()'s identical comment -- same shared
+            // check, same reason.
+            //
+            // TT-7.5b-b3/SCRUM-267: unlike getSessionMessages()/getTherapyTopicMessages()
+            // above, this concerns ONE specific $message (itself, or its replies), not a whole
+            // session's worth of content -- so the late-joiner comparison point here is that
+            // message's own created_at, not the session's start_time. A message posted before
+            // a member joined stays visible; one posted after is gated normally.
+            if (! EnsureUserCanAccessTherapyContentAction::new()->execute($for->for, $user, $for, $message->created_at)) {
                 return false;
             }
+        } elseif ($for instanceof Discussion) {
+            if (! AdminAuthority::over($user, $for) && $for->isNotParticipant($user->counsellor)) {
+                return false;
+            }
+        } else {
+            // $for is null (the message's own Session/Discussion has been soft-deleted --
+            // Message::for() isn't withTrashed()) or an unexpected type -- deny by default
+            // instead of silently falling through to the unguarded query below.
+            return false;
         }
 
         return true;

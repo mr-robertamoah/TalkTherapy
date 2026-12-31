@@ -5,11 +5,13 @@ namespace App\Http\Resources;
 use App\Actions\Session\EnsureConfirmedByAnotherPersonAction;
 use App\Actions\SessionAttendance\EnsureCanViewSessionAttendanceAction;
 use App\Actions\SessionAttendance\GetSessionAttendanceRegisterAction;
+use App\Actions\SessionEnd\EnsureCanDisputeSessionEndAction;
 use App\Enums\SessionStatusEnum;
 use App\Enums\SessionTypeEnum;
 use App\Models\Counsellor;
 use App\Models\Therapy;
 use App\Models\User;
+use App\Support\AdminAuthority;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -65,6 +67,19 @@ class SessionResource extends JsonResource
             'viewerConfirms' => in_array($this->status, [SessionStatusEnum::in_session_confirmation->value, SessionStatusEnum::held_confirmation->value], true)
                 ? EnsureConfirmedByAnotherPersonAction::mayConfirm($this->resource, $request->user())
                 : null,
+            // SCRUM-587: whether the viewer acts as an administrator on this session's therapy or group (AdminAuthority::over) -- the page offers admin actions
+            // by this, never by the account's own isAdmin, so an administrator who is a client here sees a client's page.
+            'viewerActsAsAdmin' => $request->user() ? AdminAuthority::over($request->user(), $this->resource) : false,
+            // SCRUM-558: when the platform confirms the end waiting on it if nobody does -- null when nothing waits, while an
+            // administrator is deciding it, or while automatic confirmation is switched off (Session::endDeadline).
+            'endDeadline' => $this->endDeadline()?->toIso8601String(),
+            // SCRUM-558 (M5): whether this viewer may say "Something's wrong with this session" (the server's own rule),
+            // and whether an administrator is already deciding its end. Only worked out while it waits for its end; the open
+            // review is read once for all of these (Session::openEndReview).
+            'viewerMayDispute' => $this->status === SessionStatusEnum::held_confirmation->value
+                && EnsureCanDisputeSessionEndAction::allows($this->resource, $request->user()),
+            'endInReview' => $this->status === SessionStatusEnum::held_confirmation->value
+                && $this->resource->hasOpenEndReview(),
             'name' => $this->name,
             'about' => $this->about,
             'type' => $this->type,

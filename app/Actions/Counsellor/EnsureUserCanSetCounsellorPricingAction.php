@@ -5,6 +5,7 @@ namespace App\Actions\Counsellor;
 use App\Actions\Action;
 use App\DTOs\CounsellorPricingDTO;
 use App\Exceptions\CounsellorException;
+use App\Support\AdminAuthority;
 
 class EnsureUserCanSetCounsellorPricingAction extends Action
 {
@@ -18,11 +19,15 @@ class EnsureUserCanSetCounsellorPricingAction extends Action
             throw new CounsellorException('You are not authorized to set this pricing.', 403);
         }
 
-        if ($dto->user->isAdmin()) {
+        // SCRUM-587: the counsellor themselves first; then an administrator, never on a counsellor caring for them or a
+        // ward (refused with its own message).
+        if ($dto->user->counsellor?->id === $dto->counsellor->id) {
             return;
         }
 
-        if ($dto->user->counsellor?->id !== $dto->counsellor->id) {
+        AdminAuthority::refuseIfCaredForBy($dto->user, $dto->counsellor);
+
+        if (! AdminAuthority::overCounsellor($dto->user, $dto->counsellor)) {
             throw new CounsellorException('You are not authorized to set this pricing.', 403);
         }
     }

@@ -1,4 +1,5 @@
 <script setup>
+import AdminInvolvedNote from '@/Components/Admin/AdminInvolvedNote.vue'
 import { Head } from '@inertiajs/vue3'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import Pagination from '@/Components/Pagination.vue'
@@ -63,30 +64,42 @@ const formatDate = (value) => formatUtc(value) || '--'
             <div class="space-y-4">
                 <AdminTable :columns="columns" caption="Support messages" :empty="messages.data.length === 0" :empty-text="hasListFilters(messages.filters) ? 'No messages match these filters.' : 'No support messages yet.'">
                     <AdminRow v-for="message in messages.data" :key="message.id">
-                        <AdminCell label="Reference" half><span class="whitespace-nowrap font-medium text-gray-900">{{ message.reference }}</span></AdminCell>
-                        <AdminCell label="Type" half>
-                            <span :class="message.type === 'HELP' && message.status === 'open' ? 'font-semibold text-gray-900' : 'text-gray-700'">{{ message.typeLabel }}</span>
-                        </AdminCell>
-                        <AdminCell label="From">
-                            <template v-if="message.sender.kind === 'guest'">
-                                <span class="text-gray-500">Guest:</span> <span class="break-words">{{ message.sender.name }}</span>
-                            </template>
-                            <template v-else>
-                                <span class="break-words">{{ message.sender.name }}</span>
-                                <span v-if="message.sender.username" class="text-gray-500"> @{{ message.sender.username }}</span>
-                            </template>
-                        </AdminCell>
-                        <AdminCell label="Sent" half><span class="whitespace-nowrap">{{ formatDate(message.createdAt) }}</span></AdminCell>
-                        <AdminCell label="Status" half>
-                            <AdminStatusPill :label="message.statusLabel" :tone="message.status === 'open' ? 'amber' : 'green'" />
-                        </AdminCell>
-                        <AdminCell actions>
-                            <AdminActionButton
-                                tone="primary"
-                                :href="route('administrator.support_messages.show', { contact: message.id })"
-                                :aria-label="`Open support message ${message.reference}`"
-                            >Open</AdminActionButton>
-                        </AdminCell>
+                        <!-- SCRUM-587: a message involving the viewer (theirs, a ward's, their counsellor's, or about their
+                             care): only that it exists. -->
+                        <template v-if="message.involved">
+                            <AdminCell label="Message">
+                                <AdminInvolvedNote />
+                            </AdminCell>
+                            <AdminCell label="Status" half>
+                                <AdminStatusPill :label="message.statusLabel" :tone="message.status === 'open' ? 'amber' : 'green'" />
+                            </AdminCell>
+                        </template>
+                        <template v-else>
+                            <AdminCell label="Reference" half><span class="whitespace-nowrap font-medium text-gray-900">{{ message.reference }}</span></AdminCell>
+                            <AdminCell label="Type" half>
+                                <span :class="message.type === 'HELP' && message.status === 'open' ? 'font-semibold text-gray-900' : 'text-gray-700'">{{ message.typeLabel }}</span>
+                            </AdminCell>
+                            <AdminCell label="From">
+                                <template v-if="message.sender.kind === 'guest'">
+                                    <span class="text-gray-500">Guest:</span> <span class="break-words">{{ message.sender.name }}</span>
+                                </template>
+                                <template v-else>
+                                    <span class="break-words">{{ message.sender.name }}</span>
+                                    <span v-if="message.sender.username" class="text-gray-500"> @{{ message.sender.username }}</span>
+                                </template>
+                            </AdminCell>
+                            <AdminCell label="Sent" half><span class="whitespace-nowrap">{{ formatDate(message.createdAt) }}</span></AdminCell>
+                            <AdminCell label="Status" half>
+                                <AdminStatusPill :label="message.statusLabel" :tone="message.status === 'open' ? 'amber' : 'green'" />
+                            </AdminCell>
+                            <AdminCell actions>
+                                <AdminActionButton
+                                    tone="primary"
+                                    :href="route('administrator.support_messages.show', { contact: message.id })"
+                                    :aria-label="`Open support message ${message.reference}`"
+                                >Open</AdminActionButton>
+                            </AdminCell>
+                        </template>
                     </AdminRow>
                 </AdminTable>
 

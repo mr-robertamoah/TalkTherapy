@@ -157,7 +157,7 @@ test('the admin list pages are throttled like the admin JSON routes, more loosel
     $plain = ['administrator.users', 'administrator.counsellors', 'administrator.requests', 'administrator.suspensions', 'administrator.reports',
         'administrator.content-accesses', 'administrator.therapies', 'administrator.organizations', 'administrator.testimonials',
         'administrator.how_tos', 'administrator.organization_billing', 'administrator.guardianships', 'administrator.account_setup_log',
-        'administrator.support_messages'];
+        'administrator.support_messages', 'administrator.session_end_reviews'];
     $throttles = fn (string $name) => collect(app('router')->getRoutes()->getByName($name)->gatherMiddleware())->filter(fn ($m) => str_starts_with($m, 'throttle:'))->values()->all();
 
     foreach ($busy as $name) {

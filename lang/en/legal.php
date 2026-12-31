@@ -175,6 +175,9 @@ return [
             // period sentence is shown only while that setting is usable; the rest always.
             'support_messages' => 'A message you send to TalkTherapy support, with our replies, can be read only by administrators, and each time one of them opens it, that is recorded. Closing your account deletes your support messages and our replies to them when your personal details are erased (including any you sent while signed out, from your account\'s verified email address).',
             'support_messages_period' => 'A support message is kept until the team has dealt with it, then deleted :days days after it was marked handled and last answered.',
+            // SCRUM-558 (M5): :days is config limits.session_end_review_note_retention_days (RetentionPeriods
+            // sessionEndConcern); shown only while that setting is usable.
+            'session_end_concern' => 'If you tell us something was wrong with how a session ended, only administrators read what you wrote (each time one of them opens it, that is recorded), and the other people in the session are told only that a concern was raised. Your words and your name on it are deleted :days days after an administrator decided it, or when your personal details are erased after you close your account; the decision itself is kept with the session.',
             'session_pin' => 'For an in-person session, the exact map pin of where it takes place is deleted :days days after the session ends; the written landmark is kept. Only the people in that therapy or group, and administrators, can see them.',
             'documents' => 'Verification and identity documents are deleted on the schedule below.',
         ],

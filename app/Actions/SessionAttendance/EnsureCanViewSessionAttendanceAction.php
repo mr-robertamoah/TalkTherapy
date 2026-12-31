@@ -8,6 +8,7 @@ use App\DTOs\SessionAttendanceDTO;
 use App\Exceptions\SessionAttendanceException;
 use App\Models\Session;
 use App\Models\User;
+use App\Support\AdminAuthority;
 
 // SCRUM-445: reading an in-person session's attendance. Whoever may read the session's content
 // (EnsureUserCanAccessTherapyContentAction, as getSession) gets a view; the register only goes to a counsellor of the
@@ -36,6 +37,6 @@ class EnsureCanViewSessionAttendanceAction extends Action
     // -- the register is never public, even when the therapy is).
     public static function readsAsAdministrator(Session $session, User $viewer): bool
     {
-        return $viewer->isAdmin() && ! $session->for->involvesInOversight($viewer);
+        return AdminAuthority::over($viewer, $session);
     }
 }

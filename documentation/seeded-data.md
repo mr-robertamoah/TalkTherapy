@@ -1412,3 +1412,38 @@ by its sender and text), except that the 400-day-old message is made again once 
 administrator. To add them to an existing local database:
 `docker compose exec -u www-data php php artisan db:seed --class=SupportInboxDemoSeeder`. See
 `documentation/features/support-inbox-and-help-center.md`.
+
+## Administrators as clients and session end confirmation (SCRUM-587 / SCRUM-558, `AdminClientAndSessionEndDemoSeeder`)
+
+Local and CI (testing) only, never on a server. `DatabaseSeeder` calls it after `SupportInboxDemoSeeder`, once the
+accounts it uses exist. Passwords: `password`. It writes the rows directly, so no email or in-app notice goes out while
+seeding.
+
+**SCRUM-587: an administrator who is a client.**
+
+| Account or record | What it is |
+|---|---|
+| `suspension_demo_normal_admin` (normal administrator, already seeded) | Client of **"Admin Client Demo Therapy"** (1:1, free, active). They can't see or decide its review, or act on its counsellor in the admin area. |
+| `admin_client_demo_counsellor` (Dr. Abena AdminClient, made here, verified) | Their counsellor. Locked for that administrator while the therapy is active. |
+| "Admin Client Demo: held session" | Held a week ago. |
+| "Admin Client Demo: disputed end" | Waiting for its end (asked for by the counsellor 80 hours ago), with an **open review** raised by the administrator as the client. It is never confirmed automatically while that is open. |
+| `suspension_demo_admin` (super administrator, already seeded) | Uninvolved: sees and decides that review. |
+
+**SCRUM-558: sessions whose end waits**, all in **"Video Call Demo Therapy"** (`video_call_demo_client`, counsellor
+`video_call_demo_counsellor`, who asked for each end):
+
+| Session | Seeded state | The next hourly `auto-confirm-session-ends` run |
+|---|---|---|
+| "Session End Demo: waiting 60 hours" | End asked for 60 hours ago (deadline in 12 hours) | Sends the client the reminder |
+| "Session End Demo: past its deadline" | End asked for 76 hours ago | Confirms it automatically |
+| "Session End Demo: disputed" | End asked for 30 hours ago, open review raised by the client (their words: "The call dropped after ten minutes...") | Leaves it for an administrator |
+| "Session End Demo: waiting since before" | No request time, ended 10 days ago | Sends it to review (`backlog`) |
+
+The `queue` container runs the scheduler, so these move on their own at :17 past the hour after seeding.
+
+Running the seeder again makes a fresh copy of a demo session only once the last one by that name has moved on
+(confirmed, decided or sent to review). The counsellor, the therapy and the held session are made only if missing, and
+anything whose account is missing is skipped. To add it to an existing local database:
+`docker compose exec -u www-data php php artisan db:seed --class=AdminClientAndSessionEndDemoSeeder`.
+
+See `documentation/features/admins-as-clients.md` and `documentation/features/session-end-confirmation.md`.

@@ -146,13 +146,15 @@ test('opening a message shows it and records the read, owned by the sender; the 
     expect(AdminContentAccess::count())->toBe(2);
 });
 
-test('a guest\'s message is recorded when opened too, and an administrator opening their own is not', function () {
+// SCRUM-587 (M3): an administrator's own message is for another administrator -- they don't open it from the inbox.
+test('a guest\'s message is recorded when opened too, and an administrator\'s own is not theirs to open', function () {
     $admin = smiAdmin();
     $guest = smiContact();
     $own = smiContact([], $admin);
 
     $this->actingAs($admin)->get(route('administrator.support_messages.show', ['contact' => $guest->id]))->assertOk();
-    $this->actingAs($admin)->get(route('administrator.support_messages.show', ['contact' => $own->id]))->assertOk();
+    $this->actingAs($admin)->get(route('administrator.support_messages.show', ['contact' => $own->id]))
+        ->assertRedirect(route('administrator.support_messages'));
 
     expect(AdminContentAccess::pluck('subject_id')->all())->toBe([$guest->id]);
 });

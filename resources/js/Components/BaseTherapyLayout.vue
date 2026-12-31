@@ -316,8 +316,10 @@ const props = defineProps({
 })
 
 // SCRUM-491 (the user's decision): an administrator who isn't in the therapy gets its actions panel with only
-// "delete" (EnsureCanUpdateTherapyAction lets administrators delete either kind of therapy).
-const computedIsAdminViewer = computed(() => !!usePage().props.auth.user?.isAdmin && !props.computedIsParticipant)
+// "delete" (EnsureCanUpdateTherapyAction lets administrators delete either kind of therapy). SCRUM-587: the server says
+// whether this viewer acts as an administrator here (viewerActsAsAdmin) -- never one who is its client, a member (former
+// ones too) or a guardian of one.
+const computedIsAdminViewer = computed(() => !!props.computedTherapy?.viewerActsAsAdmin)
 
 // SCRUM-525: the empty sessions/topics/discussions cards' next step -- the header's own actions (the same gates as
 // TherapyActions.vue), so a card only offers what the header does.

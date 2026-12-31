@@ -13,6 +13,7 @@ use App\Http\Resources\OrganizationPayoutResource;
 use App\Models\Organization;
 use App\Models\OrganizationPayout;
 use App\Models\OrganizationPayoutAccount;
+use App\Support\AdminAuthority;
 use App\Support\AdminListFilters;
 use App\Support\SimulatedPayments;
 use MrRobertAmoah\DTO\BaseDTO;
@@ -34,6 +35,15 @@ class OrganizationPayoutService extends Service
     public function trigger(OrganizationDTO $dto): OrganizationPayout
     {
         return TriggerOrganizationPayoutAction::new()->execute($dto);
+    }
+
+    // SCRUM-587 (M3): a platform administrator paying an organisation out from the admin area -- never one of their own
+    // (an owner withdrawing from their own organisation's dashboard goes through trigger() as its owner).
+    public function triggerAsAdministrator(OrganizationDTO $dto): OrganizationPayout
+    {
+        AdminAuthority::refuseIfOwnOrganization($dto->user, $dto->organization);
+
+        return $this->trigger($dto);
     }
 
     // The organisation dashboard's "Payouts" section, for any owner or admin of a provider organisation; null when

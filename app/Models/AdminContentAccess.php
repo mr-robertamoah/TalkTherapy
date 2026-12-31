@@ -53,6 +53,10 @@ class AdminContentAccess extends Model
     // sender (none for a guest).
     public const CONTACT_MESSAGE = 'contact_message';
 
+    // SCRUM-558 (M5): a session end review opened in the admin queue when it carries a participant's words (a concern they
+    // raised) -- about the review, owned by whoever raised it.
+    public const SESSION_END_REVIEW = 'session_end_review';
+
     public const RESOURCES = [
         self::THERAPY,
         self::SESSION,
@@ -70,6 +74,7 @@ class AdminContentAccess extends Model
         self::SAFETY_FLAG_REASON,
         self::SESSION_RECORDING,
         self::CONTACT_MESSAGE,
+        self::SESSION_END_REVIEW,
     ];
 
     protected $guarded = ['id'];

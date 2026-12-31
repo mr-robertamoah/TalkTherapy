@@ -205,6 +205,7 @@ defineProps({
                                 {{ ' ' }}<LocalizedText k="legal.privacy.retention.support_messages_period" :replacements="{ days: retentionDays.contactMessage }" />
                             </template>
                         </li>
+                        <LocalizedText v-if="retentionDays.sessionEndConcern" as="li" k="legal.privacy.retention.session_end_concern" :replacements="{ days: retentionDays.sessionEndConcern }" />
                         <LocalizedText as="li" k="legal.privacy.retention.documents" />
                     </ul>
                 </section>

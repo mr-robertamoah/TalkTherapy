@@ -1,7 +1,7 @@
 // SCRUM-514: resources/js/Support/sessionStatus.js -- run with `npm run test:js`.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { confirmsOtherSide, isRunning, othersOnline, sessionActionGates, sessionBarLayout, sessionPhase } from '../../resources/js/Support/sessionStatus.js'
+import { confirmsOtherSide, isRunning, othersOnline, sessionActionGates, sessionBarLayout, sessionEndNotice, sessionPhase } from '../../resources/js/Support/sessionStatus.js'
 
 const now = new Date('2026-12-13T12:00:00Z')
 const at = (minutes) => new Date(now.getTime() + minutes * 60000).toISOString()
@@ -44,7 +44,7 @@ describe('sessionPhase', () => {
 
 describe('sessionActionGates (from the wall clock)', () => {
     // A session ending `end` minutes from now, started 60 minutes before that unless said otherwise.
-    const session = (status, end, { updatedById = null, viewerConfirms = undefined, type = 'ONLINE', start = end - 60 } = {}) => ({ status, updatedById, viewerConfirms, type, startTime: at(start), endTime: at(end) })
+    const session = (status, end, { updatedById = null, viewerConfirms = undefined, type = 'ONLINE', start = end - 60, viewerActsAsAdmin = undefined } = {}) => ({ status, updatedById, viewerConfirms, type, viewerActsAsAdmin, startTime: at(start), endTime: at(end) })
     const gates = (s, extra = {}) => sessionActionGates({ userId: 7, isParticipant: true, now, session: s, ...extra })
 
     it('lets a participant start a pending session, or confirm one someone else started, before its end', () => {
@@ -67,15 +67,34 @@ describe('sessionActionGates (from the wall clock)', () => {
 
     // SCRUM-556: the server lets only an administrator abandon a session past its end, or one waiting for its end to be
     // confirmed (how one closes a session whose 1:1 counsellor was suspended mid-way). Never a finished one.
+    // SCRUM-587: "an administrator" is the server's viewerActsAsAdmin on the session -- false for one who is its client.
     it('lets an administrator abandon it after its end, or while its end waits to be confirmed', () => {
-        const admin = { isAdmin: true }
-        assert.equal(gates(session('IN_SESSION', -30), admin).canAbandon, true)
-        assert.equal(gates(session('HELD_CONFIRMATION', -30, { updatedById: 9 }), admin).canAbandon, true)
-        assert.equal(gates(session('HELD_CONFIRMATION', 30, { updatedById: 9 }), admin).canAbandon, true)
-        assert.equal(gates(session('IN_SESSION', 30), admin).canAbandon, true)
-        assert.equal(gates(session('HELD', -30), admin).canAbandon, false)
-        assert.equal(gates(session('PENDING', 70, { start: 10 }), admin).canAbandon, false)
+        const admin = { viewerActsAsAdmin: true }
+        assert.equal(gates(session('IN_SESSION', -30, admin)).canAbandon, true)
+        assert.equal(gates(session('HELD_CONFIRMATION', -30, { updatedById: 9, ...admin })).canAbandon, true)
+        assert.equal(gates(session('HELD_CONFIRMATION', 30, { updatedById: 9, ...admin })).canAbandon, true)
+        assert.equal(gates(session('IN_SESSION', 30, admin)).canAbandon, true)
+        assert.equal(gates(session('HELD', -30, admin)).canAbandon, false)
+        assert.equal(gates(session('PENDING', 70, { start: 10, ...admin })).canAbandon, false)
         assert.equal(gates(session('HELD_CONFIRMATION', -30, { updatedById: 9 })).canAbandon, false)
+    })
+
+    // SCRUM-558 (M5): "Something's wrong with this session" -- only by the server's word, only while its end waits.
+    it('offers a concern about the end only when the server says so, while it waits for its end', () => {
+        const waiting = { ...session('HELD_CONFIRMATION', -30, { updatedById: 9 }), viewerMayDispute: true }
+        assert.equal(gates(waiting).canDispute, true)
+        assert.equal(gates({ ...waiting, viewerMayDispute: false }).canDispute, false)
+        assert.equal(gates({ ...session('IN_SESSION', -30), viewerMayDispute: true }).canDispute, false)
+        const layout = sessionBarLayout(gates(waiting), { labels: { end: 'End', dispute: 'Something is wrong' } })
+        assert.ok(layout.menu.some((item) => item.key === 'dispute'))
+    })
+
+    it('treats an administrator the server says is involved (viewerActsAsAdmin false) like any participant', () => {
+        const involved = { viewerActsAsAdmin: false }
+        assert.equal(gates(session('IN_SESSION', -30, involved)).canAbandon, false)
+        assert.equal(gates(session('HELD_CONFIRMATION', -30, { updatedById: 9, ...involved })).canAbandon, false)
+        assert.equal(gates(session('IN_SESSION', 30, involved)).canAbandon, true)
+        assert.equal(gates(session('IN_SESSION', -30), { isAdmin: true }).canAbandon, false)
     })
 
     it('lets them end it after its end -- running, or confirming someone else ended it', () => {
@@ -135,7 +154,7 @@ describe('sessionActionGates (from the wall clock)', () => {
     })
 
     it('gives nothing without a session', () => {
-        assert.deepEqual(gates(null), { canStart: false, canAbandon: false, canEnd: false, canJoinVideo: false, videoNeedsConsent: false })
+        assert.deepEqual(gates(null), { canStart: false, canAbandon: false, canEnd: false, canDispute: false, canJoinVideo: false, videoNeedsConsent: false })
     })
 })
 
@@ -185,5 +204,30 @@ describe('confirmsOtherSide', () => {
         assert.equal(confirmsOtherSide({ session: { updatedById: 9 }, userId: 7 }), true)
         assert.equal(confirmsOtherSide({ session: { updatedById: 7, viewerConfirms: null }, userId: 7 }), false)
         assert.equal(confirmsOtherSide({ session: null, userId: 7 }), true)
+    })
+})
+
+// SCRUM-558: what a participant is told about an end waiting to be confirmed.
+describe('sessionEndNotice', () => {
+    it('says an administrator is deciding it, before any deadline', () => {
+        assert.deepEqual(sessionEndNotice({ status: 'HELD_CONFIRMATION', endInReview: true, endDeadline: '2027-01-03T10:00:00+00:00' }), { kind: 'review' })
+    })
+
+    it('gives the deadline while nobody has confirmed it', () => {
+        const before = Date.parse('2027-01-02T10:00:00+00:00')
+        assert.deepEqual(sessionEndNotice({ status: 'HELD_CONFIRMATION', endInReview: false, endDeadline: '2027-01-03T10:00:00+00:00' }, before), { kind: 'deadline', at: '2027-01-03T10:00:00+00:00' })
+    })
+
+    it('says it is due once the deadline has passed, instead of naming a past time', () => {
+        const after = Date.parse('2027-01-03T10:00:01+00:00')
+        assert.deepEqual(sessionEndNotice({ status: 'HELD_CONFIRMATION', endInReview: false, endDeadline: '2027-01-03T10:00:00+00:00' }, after), { kind: 'due' })
+        assert.deepEqual(sessionEndNotice({ status: 'HELD_CONFIRMATION', endInReview: true, endDeadline: '2027-01-03T10:00:00+00:00' }, after), { kind: 'review' })
+    })
+
+    it('says nothing without a deadline, or for any other status', () => {
+        assert.equal(sessionEndNotice({ status: 'HELD_CONFIRMATION', endInReview: false, endDeadline: null }), null)
+        assert.equal(sessionEndNotice({ status: 'HELD', endInReview: true, endDeadline: '2027-01-03T10:00:00+00:00' }), null)
+        assert.equal(sessionEndNotice({ status: 'IN_SESSION', endDeadline: '2027-01-03T10:00:00+00:00' }), null)
+        assert.equal(sessionEndNotice(null), null)
     })
 })

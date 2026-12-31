@@ -9,6 +9,7 @@ use App\DTOs\CreateSessionDTO;
 use App\Enums\SessionStatusEnum;
 use App\Enums\StarSourceEnum;
 use App\Models\GroupTherapy;
+use App\Models\SessionEndReview;
 use App\Models\User;
 use App\Support\BestEffortAfterCommit;
 
@@ -64,10 +65,30 @@ class ChangeSessionStatusAction extends Action
         $endsForTheFirstTime = ! $createSessionDTO->session->ended_at
             && $createSessionDTO->session->status !== SessionStatusEnum::held->value;
 
+        // SCRUM-558: the end's confirmation window starts when the session first waits for it (HELD_CONFIRMATION), and
+        // is cleared -- with its reminder -- if the session steps back out to a status that isn't final (only an
+        // administrator can do that). A final status keeps it, as history.
+        $previous = $createSessionDTO->session->status;
+        $endRequest = [];
+        if ($status === SessionStatusEnum::held_confirmation->value && $previous !== SessionStatusEnum::held_confirmation->value) {
+            $endRequest = ['end_requested_at' => now(), 'end_reminded_at' => null];
+        } elseif ($previous === SessionStatusEnum::held_confirmation->value && ! in_array($status, [...SessionStatusEnum::finished(), SessionStatusEnum::held_confirmation->value], true)) {
+            $endRequest = ['end_requested_at' => null, 'end_reminded_at' => null];
+        }
+
         $createSessionDTO->session->update([
             'status' => $status,
             'ended_at' => $endedAt,
+            ...$endRequest,
         ]);
+
+        // SCRUM-558 (M5 review): the backstop -- a session that stops waiting for its end, however it does, closes any
+        // open review of it undecided (superseded), so the queue never shows one with nothing left to decide.
+        // DecideSessionEndAction records its decision first, so its own review is already closed by then. Callers hold
+        // the session's row lock.
+        if ($previous === SessionStatusEnum::held_confirmation->value && $status !== SessionStatusEnum::held_confirmation->value) {
+            SessionEndReview::closeOpenFor($createSessionDTO->session->id);
+        }
 
         if ($createSessionDTO->session->updatedby) {
             $createSessionDTO->session->updatedby()->dissociate();

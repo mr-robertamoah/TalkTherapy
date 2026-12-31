@@ -13,6 +13,7 @@ use App\Models\Counsellor;
 use App\Models\GroupTherapy;
 use App\Models\Request;
 use App\Models\User;
+use App\Support\AdminInvolvement;
 
 // SCRUM-358/383: the one way a counsellor joins a group's team -- accepting an assistance invite
 // (RespondToGroupTherapyAssistanceRequestAction), the group's creator accepting the counsellor's own
@@ -46,6 +47,8 @@ class AddCounsellorToGroupTherapyAction extends Action
                 'role' => $existing?->pivot->role ?? CounsellorGroupTherapyRoleEnum::normal->value,
             ],
         ]);
+
+        AdminInvolvement::careChanged(); // SCRUM-587: who cares for its members changed.
 
         // Their other invites and offers for this group are answered by joining.
         $this->closePending($lockedGroup, $exceptRequestId, self::ANSWERED_REASON, $counsellor);

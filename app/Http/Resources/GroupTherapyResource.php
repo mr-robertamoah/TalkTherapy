@@ -15,6 +15,7 @@ use App\Enums\TherapyPerPaymentEnum;
 use App\Enums\TherapyStatusEnum;
 use App\Models\Counsellor;
 use App\Models\SafeguardingException;
+use App\Support\AdminAuthority;
 use App\Support\SimulatedPayments;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -170,6 +171,9 @@ class GroupTherapyResource extends JsonResource
             'activeDiscussion' => $activeDiscussion ? new DiscussionResource($activeDiscussion) : null,
             // SCRUM-288: the viewer's own state only -- never another member's.
             'viewerAccessPaused' => $this->pauseStateFor($user, counterparty: false)['viewer'],
+            // SCRUM-587: whether the viewer acts as an administrator here (AdminAuthority::over) -- the page offers admin actions
+            // by this, never by the account's own isAdmin, so an administrator who is a client here sees a client's page.
+            'viewerActsAsAdmin' => $user ? AdminAuthority::over($user, $this->resource) : false,
             // The user's decision (2026-11-05): a minor needs a guardian's video consent for group
             // video. SCRUM-313: true while they have none for the live session (the whole group's or
             // that session's), so the page offers "ask a parent or guardian" instead of "join video"

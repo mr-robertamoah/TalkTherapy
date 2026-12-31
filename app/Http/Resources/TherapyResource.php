@@ -13,6 +13,7 @@ use App\Enums\ConstantsEnum;
 use App\Enums\TherapyPaymentTypeEnum;
 use App\Models\SafeguardingException;
 use App\Models\User;
+use App\Support\AdminAuthority;
 use App\Support\SimulatedPayments;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -126,6 +127,9 @@ class TherapyResource extends JsonResource
             // request's user, so one query at most for a minor and none for an adult). SCRUM-382: the
             // gate's own rule (pauseStateFor()), so someone acting as its counsellor is never paused here.
             'viewerAccessPaused' => $pause['viewer'],
+            // SCRUM-587: whether the viewer acts as an administrator here (AdminAuthority::over) -- the page offers admin actions
+            // by this, never by the account's own isAdmin, so an administrator who is a client here sees a client's page.
+            'viewerActsAsAdmin' => $user ? AdminAuthority::over($user, $this->resource) : false,
             // Only for this therapy's own counsellor: their client's state (it makes them read-only too).
             'clientAccessPaused' => $this->when(! is_null($pause['client']), $pause['client']),
             // SCRUM-381: only for that counsellor, while their client is paused -- whether a request

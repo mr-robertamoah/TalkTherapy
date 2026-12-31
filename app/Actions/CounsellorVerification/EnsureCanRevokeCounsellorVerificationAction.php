@@ -6,6 +6,7 @@ use App\Actions\Action;
 use App\Exceptions\CounsellorException;
 use App\Models\Counsellor;
 use App\Models\User;
+use App\Support\AdminAuthority;
 use App\Support\CounsellorVerification;
 
 // SCRUM-31: any administrator may revoke a counsellor's verification (as any may accept one), except
@@ -26,7 +27,10 @@ class EnsureCanRevokeCounsellorVerificationAction extends Action
 
     public function execute(?User $actor, ?Counsellor $counsellor, mixed $reason): string
     {
-        if (! $actor?->isAdmin() || ! $counsellor || (int) $counsellor->user_id === $actor->id
+        // SCRUM-587: never a counsellor caring for them or a ward -- refused with its own message.
+        AdminAuthority::refuseIfCaredForBy($actor, $counsellor);
+
+        if (! AdminAuthority::overCounsellor($actor, $counsellor) || ! $counsellor || (int) $counsellor->user_id === $actor->id
             || ($counsellor->user?->isSuperAdmin() && ! $actor->isSuperAdmin())) {
             throw new CounsellorException(self::NOT_ALLOWED, 403);
         }

@@ -3,7 +3,13 @@
 namespace App\Support;
 
 use App\Enums\RequestTypeEnum;
+use App\Models\Counsellor;
+use App\Models\Organization;
+use App\Models\Request;
+use App\Models\Transaction;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 // SCRUM-387: the request types waiting on an administrator -- the admin area's "requests to resolve"
 // queue, its counts and badges, and the only types an administrator may answer without being a
@@ -149,5 +155,46 @@ final class AdminRequestQueue
             fn (string $type) => ['value' => $type, 'label' => self::label($type), 'page' => self::page($type)],
             self::typesFor($viewer),
         );
+    }
+
+    // SCRUM-587 (M3 review, H1): whether $request waits on an administrator -- a queue type, and for a type only an
+    // unaddressed request waits on (a dob change with no guardian), no `to`. The verification types wait on every
+    // administrator whoever their `to` is (they are sent to the first super administrator), so an administrator answers
+    // them only by the admin rule, never as their `to`.
+    public static function waitsOnAdmin(Request $request): bool
+    {
+        if (! self::includes($request->type)) {
+            return false;
+        }
+
+        return ! (self::unaddressedOnly([$request->type]) && ! is_null($request->to_id));
+    }
+
+    // SCRUM-587 (M3): of the requests $query would list, the ids $viewer sees only as "involved" (Request::involvesAdmin;
+    // with $exceptOwn, not their own, which a list shows them in full). Found exactly, from an SQL superset: sent by or
+    // about one of their parties (AdminInvolvement::isParty) or an organisation of theirs, or a refund (each refund's
+    // payment is checked, its subject loaded with it). A list leaves these out of a search or a date range before paging
+    // -- a row shown only as "involved" must not be found by what it hides.
+    /** @return array<int, int> */
+    public static function involvedIds(Builder $query, User $viewer, bool $exceptOwn = false): array
+    {
+        $users = AdminInvolvement::partyUserIds($viewer);
+        $counsellors = AdminInvolvement::partyCounsellorIds($viewer) ?: [0];
+        $party = fn (string $side) => fn (Builder $query) => $query
+            ->where(fn (Builder $query) => $query->where("requests.{$side}_type", User::class)->whereIn("requests.{$side}_id", $users))
+            ->orWhere(fn (Builder $query) => $query->where("requests.{$side}_type", Counsellor::class)->whereIn("requests.{$side}_id", $counsellors));
+
+        return (clone $query)
+            ->reorder()
+            ->withoutEagerLoads()
+            ->where(fn (Builder $query) => $query
+                ->where($party('from'))
+                ->orWhere($party('for'))
+                ->orWhere(fn (Builder $query) => $query->where('requests.for_type', Organization::class)->whereIn('requests.for_id', AdminInvolvement::organizationIds($viewer) ?: [0]))
+                ->orWhere('requests.type', RequestTypeEnum::refund->value))
+            ->with(['for' => fn (MorphTo $morph) => $morph->morphWith([Transaction::class => ['for']])])
+            ->get(['requests.*'])
+            ->filter(fn (Request $request) => $request->involvesAdmin($viewer) && ! ($exceptOwn && $request->isOwnRequestOf($viewer)))
+            ->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
     }
 }

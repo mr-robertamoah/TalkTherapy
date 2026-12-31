@@ -132,10 +132,10 @@ test('an admin can\'t create a self-apply link in someone else\'s name', functio
     oslPost($this, $owner, $organization, $other->id)->assertStatus(422);
     expect(Link::query()->where('type', LinkTypeEnum::organizationSelfApply->value)->exists())->toBeFalse();
 
-    // A platform administrator may name anyone as addedby elsewhere -- not on a self-apply link.
+    // SCRUM-587 (M3): a platform administrator can't name anyone else as addedby either (EnsureAddedbyIsValidAction).
     $platformAdmin = User::factory()->has(Administrator::factory())->create();
     $organization->admins()->attach($platformAdmin->id, ['role' => OrganizationAdminRoleEnum::admin->value]);
-    oslPost($this, $platformAdmin, $organization, $other->id)->assertStatus(403);
+    oslPost($this, $platformAdmin, $organization, $other->id)->assertStatus(422);
     expect(Link::query()->where('type', LinkTypeEnum::organizationSelfApply->value)->exists())->toBeFalse();
 });
 

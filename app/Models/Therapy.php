@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\TherapyStatusEnum;
+use App\Support\AdminAuthority;
 use App\Traits\Alertable;
 use App\Traits\Commentable;
 use App\Traits\Likeable;
@@ -100,7 +101,7 @@ class Therapy extends Model
             return false;
         }
 
-        return $this->showsPaymentStatusCache[$user->id] ??= $this->isParticipant($user) || $user->isAdmin();
+        return $this->showsPaymentStatusCache[$user->id] ??= $this->isParticipant($user) || AdminAuthority::over($user, $this);
     }
 
     // SCRUM-442: where an in-person session meets -- only for the client, the counsellor and administrators,
@@ -113,7 +114,7 @@ class Therapy extends Model
             return false;
         }
 
-        return $this->showsSessionLocationCache[$user->id] ??= $user->isAdmin() || $this->isParticipant($user);
+        return $this->showsSessionLocationCache[$user->id] ??= AdminAuthority::over($user, $this) || $this->isParticipant($user);
     }
 
     public function isNotParticipant(User $user)

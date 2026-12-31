@@ -16,6 +16,7 @@ use App\Models\PlatformFeeWaiver;
 use App\Models\PlatformFeeWaiverEvent;
 use App\Models\User;
 use App\Notifications\CounsellorFeeWaiverGrantedNotification;
+use App\Support\AdminAuthority;
 use App\Support\AdminListFilters;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -484,6 +485,9 @@ class PlatformFeeWaiverService extends Service
         if (! $counsellor) {
             throw new PlatformFeeWaiverException(self::COUNSELLOR_NOT_FOUND, 404);
         }
+
+        // SCRUM-587: never a counsellor caring for the administrator or a ward -- listing, creating, ending or deleting.
+        AdminAuthority::refuseIfCaredForBy($dto->user, $counsellor);
 
         return $counsellor;
     }

@@ -41,6 +41,8 @@ const AAR_PAGES = [
     'administrator.reports' => 'Admin/Reports',
     // SCRUM-580
     'administrator.support_messages' => 'Admin/SupportMessages',
+    // SCRUM-558 (M5)
+    'administrator.session_end_reviews' => 'Admin/SessionEndReviews',
     'administrator.suspensions' => 'Admin/Suspensions',
     'administrator.safeguarding_exceptions' => 'Admin/SafeguardingExceptions',
     'administrator.content-accesses' => 'Admin/ContentAccesses',
@@ -111,7 +113,7 @@ test('the sidebar is grouped in order and the read log and account setup log are
     $keys = fn (array $groups) => collect($groups)->flatMap(fn ($group) => array_column($group['items'], 'key'))->all();
     expect($keys($admin))->toBe([
         'overview', 'users', 'counsellors', 'therapies', 'guardianships', 'counsellor-verification', 'organizations', 'requests',
-        'support-messages', 'help-requests', 'reports', 'suspensions', 'safeguarding-exceptions', 'emergency-numbers',
+        'support-messages', 'session-end-reviews', 'help-requests', 'reports', 'suspensions', 'safeguarding-exceptions', 'emergency-numbers',
         'payouts', 'platform-settings', 'recognition', 'refund-requests', 'organization-billing', 'testimonials', 'how-tos',
     ]);
     expect($keys($super))->toContain('read-log')->toContain('account-setup-log');

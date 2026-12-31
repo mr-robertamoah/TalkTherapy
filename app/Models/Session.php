@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Enums\SessionEndReviewStatusEnum;
 use App\Enums\SessionStatusEnum;
 use App\Enums\SessionTypeEnum;
 use App\Enums\TherapyPaymentTypeEnum;
 use App\Traits\Starreable;
 use App\Traits\Timeable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
@@ -30,6 +32,8 @@ class Session extends Model
         'name', 'about', 'start_time', 'end_time', 'ended_at', 'payment_type',
         'type', 'status', 'longitude', 'latitude', 'landmark', 'therapy_id',
         'updatedby_type', 'updatedby_id',
+        // SCRUM-558: when its end was asked for, its one reminder, and the platform's confirmation.
+        'end_requested_at', 'end_reminded_at', 'end_auto_confirmed_at',
     ];
 
     // SCRUM-73: updatedby_anonymous is a snapshot set with updatedby (ChangeSessionStatusAction) --
@@ -38,9 +42,90 @@ class Session extends Model
         'end_time' => 'datetime',
         'start_time' => 'datetime',
         'ended_at' => 'datetime',
+        'end_requested_at' => 'datetime',
+        'end_reminded_at' => 'datetime',
+        'end_auto_confirmed_at' => 'datetime',
         'updatedby_anonymous' => 'boolean',
         'is_help_chat' => 'boolean',
     ];
+
+    protected static function booted(): void
+    {
+        // SCRUM-558 (M5 review): a session deleted (soft or for good -- a hard delete would only clear the review's
+        // session_id) takes its open end review out of the administrators' queue: closed undecided (superseded). A
+        // backstop only: SessionService::deleteSession refuses while a review is open. Model events don't fire for a
+        // query-builder delete (Session::query()->...->delete()), so any such bulk delete must call
+        // SessionEndReview::closeOpenFor() for each session itself.
+        static::deleting(fn (Session $session) => SessionEndReview::closeOpenFor($session->id));
+    }
+
+    // SCRUM-558: its end reviews (an administrator deciding whether it was held).
+    public function endReviews()
+    {
+        return $this->hasMany(SessionEndReview::class);
+    }
+
+    // SCRUM-558: who hears what happened to this session's end -- its client and counsellor (a group's active counsellors,
+    // user creator and current members: GroupTherapy::sessionParticipants()), and the guardians of a minor client or
+    // member through a guardianship that counts (SCRUM-288, Guardianship::active). Null-safe for a client or counsellor
+    // whose account is gone. M5 review: a client who is a minor paused for a missing guardian is left out in a one-to-one
+    // therapy as in a group (GroupTherapy::sessionClients) -- the pause stops everything they do and hear in it, and
+    // such a session goes to an administrator anyway (cannot_proceed). $except: leave that person out (whoever asked,
+    // for a reminder to the other side).
+    public function peopleToldAboutItsEnd(?User $except = null): Collection
+    {
+        $for = $this->for;
+
+        if ($for instanceof Therapy) {
+            $client = $for->addedby instanceof User && ! $for->addedby->trashed() ? $for->addedby : null;
+            $paused = $client && ! $client->isAdult() && $client->isPausedForMissingGuardian();
+            $clients = collect([$paused ? null : $client])->filter();
+            $people = $clients->merge([$for->counsellor?->user]);
+        } elseif ($for instanceof GroupTherapy) {
+            $clients = $for->sessionClients();
+            $people = $for->sessionParticipants();
+        } else {
+            return collect();
+        }
+
+        $minors = $clients->reject(fn (User $client) => $client->isAdult())->pluck('id')->all();
+        $guardians = $minors === [] ? collect() : User::query()
+            ->whereHas('wards', fn ($query) => $query->whereIn('ward_id', $minors)->active())
+            ->get();
+
+        return $people->merge($guardians)
+            ->filter(fn ($person) => $person instanceof User && ! $person->trashed())
+            ->reject(fn (User $person) => $except && $person->is($except))
+            ->unique('id')
+            ->values();
+    }
+
+    // SCRUM-558 (M5 review): its open end review, if any -- one query for a page's several questions (endDeadline,
+    // viewerMayDispute, endInReview, mayConfirm). A check under the session's lock asks endReviews() fresh instead.
+    public function openEndReview()
+    {
+        return $this->hasOne(SessionEndReview::class)->where('status', SessionEndReviewStatusEnum::open->value);
+    }
+
+    public function hasOpenEndReview(): bool
+    {
+        return $this->getRelationValue('openEndReview') !== null;
+    }
+
+    // SCRUM-558: when the platform confirms the end waiting on this session (HELD_CONFIRMATION) if nobody does first --
+    // end_requested_at plus the window (limits.session_end_auto_confirm_hours). Null when nothing waits, or no request
+    // time was recorded (the job gives such a session a fresh window, or a review), while an administrator is deciding
+    // it (an open review), or while automatic confirmation is switched off (limits.session_end_auto_confirm_enabled).
+    public function endDeadline(): ?CarbonInterface
+    {
+        // Nothing to say while the switch is off, or an administrator is deciding it.
+        if ($this->status !== SessionStatusEnum::held_confirmation->value || ! $this->end_requested_at
+            || ! config('limits.session_end_auto_confirm_enabled') || $this->hasOpenEndReview()) {
+            return null;
+        }
+
+        return $this->end_requested_at->copy()->addHours((int) config('limits.session_end_auto_confirm_hours'));
+    }
 
     // SCRUM-33: calendars and session lists leave a quick help chat's session out.
     public function scopeWithoutHelpChats($query)

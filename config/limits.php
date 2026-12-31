@@ -33,4 +33,16 @@ return [
     'invoice_pdf_max_characters' => (int) env('INVOICE_PDF_MAX_CHARACTERS', 150000),
     // SCRUM-445: how long after an in-person session's end its counsellor can still mark (or correct) attendance.
     'attendance_window_hours' => max(1, (int) env('ATTENDANCE_WINDOW_HOURS', 48)),
+
+    // SCRUM-558: a session's end waiting for the other side's confirmation (HELD_CONFIRMATION) is confirmed by the
+    // platform this many hours after it was asked for (AutoConfirmSessionEndsAction), with one reminder this many hours
+    // before. A session already waiting when this shipped gets a fresh window if it ended within the backlog days, and
+    // goes to an administrator's review if older. The switch turns the automatic confirmation (and its reminder) off.
+    'session_end_auto_confirm_enabled' => (bool) env('SESSION_END_AUTO_CONFIRM_ENABLED', true),
+    'session_end_auto_confirm_hours' => max(1, (int) env('SESSION_END_AUTO_CONFIRM_HOURS', 72)),
+    'session_end_reminder_hours' => max(1, (int) env('SESSION_END_REMINDER_HOURS', 24)),
+    'session_end_backlog_days' => max(1, (int) env('SESSION_END_BACKLOG_DAYS', 7)),
+    // SCRUM-558 (M5): how long a decided review keeps the participant's words and who raised them
+    // (PruneSessionEndReviewNotesAction; at least 30 -- a shorter one is refused and the run skipped).
+    'session_end_review_note_retention_days' => env('SESSION_END_REVIEW_NOTE_RETENTION_DAYS') ?: 365,
 ];

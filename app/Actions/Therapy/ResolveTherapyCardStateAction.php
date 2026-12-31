@@ -33,7 +33,6 @@ class ResolveTherapyCardStateAction extends Action
             return $rows;
         }
 
-        $isAdmin = (bool) $viewer?->isAdmin();
         $counsellor = $viewer?->counsellor;
         $counsellorMayHelp = $counsellor && $counsellor->mayTakeOnClients();
         $groups = $models->filter(fn ($row) => $row instanceof GroupTherapy);
@@ -66,14 +65,14 @@ class ResolveTherapyCardStateAction extends Action
         foreach ($models as $row) {
             $pending = $assistance->get($row::class.':'.$row->id);
             $row->viewerCard = $row instanceof GroupTherapy
-                ? $this->forGroup($row, $viewer, $isAdmin, $counsellor, $counsellorMayHelp, $pending, $membershipAsked->has($row->id))
-                : $this->forTherapy($row, $viewer, $isAdmin, $counsellor, $counsellorMayHelp, $pending);
+                ? $this->forGroup($row, $viewer, $counsellor, $counsellorMayHelp, $pending, $membershipAsked->has($row->id))
+                : $this->forTherapy($row, $viewer, $counsellor, $counsellorMayHelp, $pending);
         }
 
         return $rows;
     }
 
-    private function forTherapy(Therapy $therapy, ?User $viewer, bool $isAdmin, ?Counsellor $counsellor, bool $counsellorMayHelp, ?string $pending): array
+    private function forTherapy(Therapy $therapy, ?User $viewer, ?Counsellor $counsellor, bool $counsellorMayHelp, ?string $pending): array
     {
         if ($viewer && ($therapy->isUser($viewer) || ($counsellor && (int) $therapy->counsellor_id === $counsellor->id))) {
             return $this->card(TherapyCardActionEnum::open);
@@ -93,7 +92,7 @@ class ResolveTherapyCardStateAction extends Action
         return $this->card(TherapyCardActionEnum::view);
     }
 
-    private function forGroup(GroupTherapy $group, ?User $viewer, bool $isAdmin, ?Counsellor $counsellor, bool $counsellorMayHelp, ?string $pending, bool $asked): array
+    private function forGroup(GroupTherapy $group, ?User $viewer, ?Counsellor $counsellor, bool $counsellorMayHelp, ?string $pending, bool $asked): array
     {
         $activeCounsellors = $group->activeCounsellorsForList();
 
@@ -125,10 +124,9 @@ class ResolveTherapyCardStateAction extends Action
                 : $this->card(TherapyCardActionEnum::view);
         }
 
-        if ($isAdmin) {
-            return $this->card(TherapyCardActionEnum::view);
-        }
-
+        // SCRUM-587 (M3): an administrator without a counsellor profile gets a person's card -- join, ask, full -- like
+        // anyone (an administrator can be a client; reading a group's page as an administrator is still the page's own
+        // rule).
         if ($asked) {
             return $this->card(TherapyCardActionEnum::requestSent);
         }

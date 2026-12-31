@@ -106,7 +106,8 @@ class NotifyContactMessageReceivedAction extends Action
     private function alertAdmins(Contact $contact, ?User $sender): void
     {
         $notification = new ContactMessageReceivedAdminNotification($contact->id, (string) $contact->type);
-        $involves = fn (User $admin) => $sender !== null && $admin->is($sender);
+        // SCRUM-587 (M3): nor one it involves -- a ward's, their care counsellor's, or about care they're in.
+        $involves = fn (User $admin) => ($sender !== null && $admin->is($sender)) || $contact->involvesAdmin($admin);
         $fallback = $notification->isHelp() ? SupportEmail::address() : '';
 
         $result = NotifyUninvolvedAdminsAction::new()->execute($involves, $notification, about: 'a support message', fallbackMailbox: $fallback ?: null);

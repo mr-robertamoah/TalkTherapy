@@ -33,6 +33,7 @@ use App\Models\Guardianship;
 use App\Models\HelpRequest;
 use App\Models\Session;
 use App\Models\User;
+use App\Support\AdminAuthority;
 use App\Support\AdminInvolvement;
 use App\Support\AdminListFilters;
 use App\Support\AdminSearch;
@@ -90,6 +91,9 @@ class UserService extends Service
 
         EnsureUserExistsAction::new()->execute($updateUserDTO->updatedUser);
 
+        // SCRUM-587 (M3): not a ward's account, nor that of a counsellor caring for them or a ward.
+        AdminAuthority::mayActOnPerson($updateUserDTO->user, $updateUserDTO->updatedUser);
+
         // SCRUM-425: the email, the verified tick and administrators' accounts.
         EnsureCanUpdateUserByAdminAction::new()->execute($updateUserDTO->user, $updateUserDTO->updatedUser, $updateUserDTO->email, $updateUserDTO->emailVerified);
 
@@ -103,6 +107,9 @@ class UserService extends Service
         EnsureIsSuperAdminAction::new()->execute($updateUserDTO);
 
         EnsureUserExistsAction::new()->execute($updateUserDTO->updatedUser);
+
+        // SCRUM-587 (M3): not a ward's account, nor that of a counsellor caring for them or a ward.
+        AdminAuthority::mayActOnPerson($updateUserDTO->user, $updateUserDTO->updatedUser);
 
         // SCRUM-363 (security review): not a way round the block on deleting your own account while
         // suspended.

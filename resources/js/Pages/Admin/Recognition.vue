@@ -68,8 +68,10 @@ const atCap = computed(() => props.recognition.approvedCount >= props.recognitio
 const confirming = ref(null)
 const busyId = ref(null)
 
+// SCRUM-587: their own profile, or (viewerInvolved, from the server) a counsellor caring for them or a ward -- neither is
+// theirs to decide (the server refuses it too).
 function isOwn(row) {
-    return props.ownCounsellorId !== null && row.counsellorId === props.ownCounsellorId
+    return !!row.viewerInvolved || (props.ownCounsellorId !== null && row.counsellorId === props.ownCounsellorId)
 }
 
 function hasAlerts(row) {

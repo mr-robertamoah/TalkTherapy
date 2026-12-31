@@ -1434,14 +1434,21 @@ test('the administrator\'s choice is recorded with the deletion, so the reconcil
         ->and($counts['adminDeleted'])->toBe(1);
 });
 
+// SCRUM-587: an administrator who takes part deletes it only as who they are there -- its client may delete their own
+// therapy (the flag ignored and logged); its counsellor can't delete a client's therapy at all, administrator or not.
 test('an administrator who takes part in the therapy can\'t delete its recordings now', function () {
     Log::spy();
     $f = srcfSession();
     Administrator::factory()->create(['user_id' => $f['counsellorUser']->id, 'type' => AdministratorTypeEnum::super->value]);
+    Administrator::factory()->create(['user_id' => $f['client']->id, 'type' => AdministratorTypeEnum::super->value]);
     $recording = srcfRecordingIn($f, SessionRecordingStatusEnum::available);
     srcfComplaint($f['session']);
 
     srcfDeleteTherapy($f, $f['counsellorUser']->fresh(), deleteRecordingsNow: true);
+    expect(Therapy::query()->find($f['therapy']->id))->not->toBeNull();
+
+    srcfDeleteTherapy($f, $f['client']->fresh(), deleteRecordingsNow: true);
+    expect(Therapy::query()->find($f['therapy']->id))->toBeNull();
 
     expect($recording->fresh()->status)->toBe(SessionRecordingStatusEnum::available)
         ->and($recording->fresh()->admin_delete_requested_at)->toBeNull();

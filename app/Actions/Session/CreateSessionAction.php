@@ -7,13 +7,15 @@ use App\DTOs\CreateSessionDTO;
 use App\Enums\SessionStatusEnum;
 use App\Enums\SessionTypeEnum;
 use App\Enums\TherapyStatusEnum;
+use App\Support\AdminAuthority;
 use Carbon\Carbon;
 
 class CreateSessionAction extends Action
 {
     public function execute(CreateSessionDTO $createSessionDTO)
     {
-        $addedby = $createSessionDTO->user->isAdmin()
+        // SCRUM-587: an administrator the therapy involves (e.g. its counsellor) adds it as who they are there.
+        $addedby = AdminAuthority::over($createSessionDTO->user, $createSessionDTO->for)
             ? $createSessionDTO->user
             : $createSessionDTO->user->counsellor;
 

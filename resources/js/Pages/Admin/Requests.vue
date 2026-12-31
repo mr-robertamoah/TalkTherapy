@@ -5,6 +5,7 @@
 // answered it (`respondedBy`). Filters and the page are in the query string.
 // SCRUM-555: 20 a page with the shared filter bar (AdminListFilters): type, status (pending unless another, or "All",
 // is picked), the day sent, and the search -- page, type, status, from, to, search in the URL.
+import AdminInvolvedNote from '@/Components/Admin/AdminInvolvedNote.vue'
 import { computed } from 'vue'
 import AdminFilterBar from '@/Components/Admin/AdminFilterBar.vue'
 import useAdminListFilters from '@/Composables/useAdminListFilters'
@@ -97,10 +98,13 @@ const columns = [
                         <div class="text-xs text-gray-500">#{{ request.id }}</div>
                     </AdminCell>
                     <AdminCell label="Sent">
-                        <span class="whitespace-nowrap">{{ request.createdAt }}</span>
+                        <span class="whitespace-nowrap">{{ request.createdAt ?? '--' }}</span>
                     </AdminCell>
                     <AdminCell label="Request">
+                        <!-- SCRUM-587: a request involving the viewer's own care: only that it exists. -->
+                        <AdminInvolvedNote v-if="request.involved" />
                         <RequestBadge
+                            v-else
                             :request="request"
                             class="!max-w-none !shadow-none !border-0 !p-0 !bg-transparent"
                             @on-data="responded"

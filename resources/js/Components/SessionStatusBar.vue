@@ -18,6 +18,7 @@
 import { computed, ref } from 'vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import ActionMenu from '@/Components/ActionMenu.vue'
+import SessionEndNotice from '@/Components/SessionEndNotice.vue'
 import { t, tChoice } from '@/Support/i18n'
 import useFormat from '@/Composables/useFormat'
 import useNow from '@/Composables/useNow'
@@ -171,6 +172,8 @@ const root = ref(null)
                         @click="emit('action', 'details')"
                     >{{ item.name }}</button>
                     <p v-else class="mt-1 break-words font-semibold text-gray-900">{{ item.name }}</p>
+                    <!-- SCRUM-558: a session waiting for its end -- its deadline, or that an administrator is deciding it. -->
+                    <SessionEndNotice v-if="kind === 'session'" :session="item" />
 
                     <div v-if="participants" class="mt-1 flex flex-wrap items-center gap-2 text-sm text-gray-700">
                         <span v-if="group && others.length" class="flex -space-x-2" aria-hidden="true">

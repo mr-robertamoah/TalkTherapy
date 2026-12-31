@@ -69,7 +69,6 @@ export function sessionActionGates({
     accessPaused = false,
     therapyType = 'individual',
     needsGuardianVideoConsent = false,
-    isAdmin = false,
 } = {}) {
     const status = session?.status
     const window = session ? windowOf(session, now) : null
@@ -81,7 +80,9 @@ export function sessionActionGates({
     const afterEnd = !!window && window.beforeEnd < 0
 
     const canStart = !accessPaused && beforeEnd && ((status === 'PENDING' && notMine) || (status === 'IN_SESSION_CONFIRMATION' && otherSide))
-    const canAbandon = isAdmin
+    // SCRUM-587: the server says whether this viewer acts as an administrator on this session (SessionResource
+    // viewerActsAsAdmin) -- never an administrator who is its client, a member or a guardian of one.
+    const canAbandon = session?.viewerActsAsAdmin
         ? isDue && (status === 'PENDING' || ADMIN_CLOSABLE_STATUSES.includes(status))
         : isDue && ['PENDING', 'IN_SESSION', 'IN_SESSION_CONFIRMATION'].includes(status) && beforeEnd
     const canEnd = !accessPaused && isDue && afterEnd && (status === 'IN_SESSION' || (status === 'HELD_CONFIRMATION' && otherSide))
@@ -89,7 +90,11 @@ export function sessionActionGates({
     const videoLive = !!session && !accessPaused && isParticipant && session.type === 'ONLINE' && ['IN_SESSION', 'IN_SESSION_CONFIRMATION'].includes(status)
     const videoNeedsConsent = videoLive && therapyType === 'group' && !!needsGuardianVideoConsent
 
-    return { canStart, canAbandon, canEnd, canJoinVideo: videoLive && !videoNeedsConsent, videoNeedsConsent }
+    // SCRUM-558 (M5): "Something's wrong with this session" -- the server's own rule (SessionResource viewerMayDispute),
+    // only while it waits for its end to be confirmed.
+    const canDispute = status === 'HELD_CONFIRMATION' && !!session?.viewerMayDispute
+
+    return { canStart, canAbandon, canEnd, canDispute, canJoinVideo: videoLive && !videoNeedsConsent, videoNeedsConsent }
 }
 
 // Whether this viewer is the one to confirm the start or end someone asked for (IN_SESSION_CONFIRMATION /
@@ -106,7 +111,7 @@ export function confirmsOtherSide({ session = null, userId = null } = {}) {
 // The bar's main button and "⋯" menu from the gates: the main button is what the session needs next -- start it, or
 // end it -- and otherwise the page's own (`fallback`: "Open chat", "Join video"), which then moves into the menu.
 // `details` (if any) leads the menu; abandoning is always in the menu (it is confirmed, and never the main action).
-// labels: { start, end, abandon }. Returns { primary: { key, label } | null, menu: [{ key, label, danger? }] }.
+// labels: { start, end, abandon, dispute }. Returns { primary: { key, label } | null, menu: [{ key, label, danger? }] }.
 export function sessionBarLayout(gates, { fallback = null, details = null, labels = {} } = {}) {
     const start = { key: 'start', label: labels.start }
     const end = { key: 'end', label: labels.end }
@@ -117,6 +122,7 @@ export function sessionBarLayout(gates, { fallback = null, details = null, label
         primary !== fallback ? fallback : null,
         gates?.canStart && primary !== start ? start : null,
         gates?.canEnd && primary !== end ? end : null,
+        gates?.canDispute && labels.dispute ? { key: 'dispute', label: labels.dispute } : null,
         gates?.canAbandon ? { key: 'abandon', label: labels.abandon, danger: true } : null,
     ].filter(Boolean)
 
@@ -135,4 +141,21 @@ export function othersOnline(participants = []) {
 
         return true
     })
+}
+
+// SCRUM-558: what a participant is told about an end waiting to be confirmed (HELD_CONFIRMATION) -- an administrator is
+// deciding it (SessionResource endInReview), or when the platform confirms it if nobody does first (endDeadline). null
+// otherwise: nothing waits, the switch is off, or no deadline is known. Never says the session took place.
+// A deadline already passed is 'due': the hourly check confirms it next, so naming a past time would read as stale.
+export function sessionEndNotice(session, now = Date.now()) {
+    if (session?.status !== 'HELD_CONFIRMATION') return null
+    if (session.endInReview) return { kind: 'review' }
+    if (session.endDeadline) {
+        const at = Date.parse(session.endDeadline)
+        if (!Number.isNaN(at) && at <= now) return { kind: 'due' }
+
+        return { kind: 'deadline', at: session.endDeadline }
+    }
+
+    return null
 }

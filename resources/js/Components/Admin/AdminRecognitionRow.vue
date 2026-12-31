@@ -7,6 +7,7 @@
 // its dates (GMT), status and a needs-review alert; for a super administrator its reason and "end now" / "delete"
 // (SCRUM-538: asked by the page on the shared ConfirmDialog). Approving shows the page's `approve-options` slot (the optional waiver) in a row of its own below,
 // with the confirm and cancel buttons.
+import AdminInvolvedNote from '@/Components/Admin/AdminInvolvedNote.vue'
 import AdminRow from '@/Components/Admin/AdminRow.vue'
 import AdminCell from '@/Components/Admin/AdminCell.vue'
 import AdminStatusPill from '@/Components/Admin/AdminStatusPill.vue'
@@ -121,6 +122,8 @@ watch(approveBelow, async (open) => {
                 >confirm {{ confirming }}</AdminActionButton>
                 <AdminActionButton :disabled="busy" @click="emit('cancel')">cancel</AdminActionButton>
             </template>
+            <!-- SCRUM-587: a counsellor caring for the viewer (or a ward): not theirs to decide. -->
+            <AdminInvolvedNote v-else-if="row.viewerInvolved" counsellor />
             <template v-else>
                 <AdminActionButton v-if="canApprove" :aria-label="`Approve ${name}`" @click="emit('ask', 'approve')">approve</AdminActionButton>
                 <AdminActionButton v-if="canSkip" :aria-label="`Skip ${name}`" @click="emit('ask', 'skip')">skip</AdminActionButton>

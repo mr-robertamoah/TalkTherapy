@@ -43,6 +43,7 @@ use App\Models\Discussion;
 use App\Notifications\DiscussionDeletedNotification;
 use App\Notifications\DiscussionStatusChangedNotification;
 use App\Notifications\DiscussionUpdatedNotification;
+use App\Support\AdminAuthority;
 use App\Support\BestEffortAfterCommit;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -207,7 +208,7 @@ class DiscussionService extends Service
         $discussion = DB::transaction(function () use ($createDiscussionDTO, $status, &$firstHeld) {
             $locked = Discussion::query()->whereKey($createDiscussionDTO->discussion->id)->lockForUpdate()->firstOrFail();
 
-            if (in_array($locked->status, self::ENDED, true) && ! $createDiscussionDTO->user->isAdmin()) {
+            if (in_array($locked->status, self::ENDED, true) && ! AdminAuthority::over($createDiscussionDTO->user, $createDiscussionDTO->discussion)) {
                 throw new DiscussionException(self::ALREADY_ENDED, 422);
             }
 
@@ -299,7 +300,7 @@ class DiscussionService extends Service
         // same gate DiscussionController::showChat() applies. Anyone else gets the same empty list
         // as a nonexistent discussion, so this endpoint's response says nothing either way.
         $user = $getDiscussionsDTO->user;
-        if (! $user || ($user->isNotAdmin() && $getDiscussionsDTO->discussion->isNotParticipant($user->counsellor))) {
+        if (! $user || (! AdminAuthority::over($user, $getDiscussionsDTO->discussion) && $getDiscussionsDTO->discussion->isNotParticipant($user->counsellor))) {
             return [];
         }
 

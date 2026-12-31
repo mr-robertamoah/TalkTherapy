@@ -13,6 +13,8 @@
         <div class="capitalize text-gray-600 text-sm sm:text-base text-center font-bold tracking-wide px-2">
             {{ session.name }}
         </div>
+        <!-- SCRUM-558: a session waiting for its end -- its deadline, or that an administrator is deciding it. -->
+        <SessionEndNotice :session="session" class="mx-2" />
         <div class="text-gray-600 text-xs sm:text-sm my-2 p-2 px-4" v-if="session.about">
             <span>{{ showMore ? session.about : (session.about.length > 100 ? session.about.slice(0, 100) + '...' : session.about) }}</span>
             <button
@@ -101,6 +103,7 @@ import useModal from '@/Composables/useModal';
 import { usePage } from '@inertiajs/vue3';
 import { computed, getCurrentInstance, onBeforeUnmount, ref, watch, watchEffect } from 'vue';
 import SessionModal from './SessionModal.vue';
+import SessionEndNotice from './SessionEndNotice.vue';
 import MiniModal from './MiniModal.vue';
 import ConfirmDialog from './ConfirmDialog.vue';
 import useConfirm from '@/Composables/useConfirm';
@@ -244,9 +247,9 @@ const computedCanPerformActions = computed(() => {
 
 // SCRUM-556: an administrator may close (abandon) a session that is running or waiting to start or end, even after its
 // end time and while its counsellor is suspended -- the server's rule (SessionService::abandonSession). It isn't billed.
+// SCRUM-587: only one the server says acts as an administrator here (viewerActsAsAdmin) -- never its client or a member.
 const computedAdminCanClose = computed(() => {
-    const user = usePage().props.auth.user
-    return props.hasActions && !!user?.isAdmin && ADMIN_CLOSABLE_STATUSES.includes(props.session?.status)
+    return props.hasActions && !!props.session?.viewerActsAsAdmin && ADMIN_CLOSABLE_STATUSES.includes(props.session?.status)
 })
 
 function askAdminClose() {

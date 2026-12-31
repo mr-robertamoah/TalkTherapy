@@ -19,6 +19,7 @@ use App\Notifications\SafeguardingExceptionRequestedNotification;
 use App\Notifications\SafetyFlagRaisedNotification;
 use App\Notifications\SafetyFlagReAlertNotification;
 use App\Notifications\SafetyFlagWithdrawnNotification;
+use App\Notifications\SessionEndReviewAdminNotification;
 use App\Notifications\SuspensionAppealSubmittedNotification;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
@@ -45,6 +46,8 @@ final class NotificationCenter
         CounsellorRevocationLiftedAdminNotification::class,
         // SCRUM-581: a support message arrived.
         ContactMessageReceivedAdminNotification::class,
+        // SCRUM-558: a session's end waits for an administrator's decision.
+        SessionEndReviewAdminNotification::class,
         ...self::SUPER_ADMIN_ONLY,
     ];
 

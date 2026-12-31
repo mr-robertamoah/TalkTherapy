@@ -8,6 +8,7 @@ use App\Enums\CounsellorGroupTherapyStateEnum;
 use App\Enums\OrganizationCounsellorStatusEnum;
 use App\Enums\TherapyStatusEnum;
 use App\Exceptions\CannotDeleteCounsellorException;
+use App\Support\AdminAuthority;
 
 class EnsureCanDeleteCounsellorAction extends Action
 {
@@ -23,7 +24,14 @@ class EnsureCanDeleteCounsellorAction extends Action
         // counsellor's internal state (an in-session therapy? a pending affiliation?) just from
         // which error comes back for someone else's counsellorId -- so they must never run before
         // authorization succeeds.
-        if (! ($user?->isSuperAdmin() || $user?->is($counsellor?->user))) {
+        // SCRUM-587: the counsellor themselves first (an administrator's own profile, even one counselling a ward); then a
+        // super administrator, never on a counsellor caring for them or a ward.
+        $self = (bool) $user?->is($counsellor?->user);
+        if (! $self) {
+            AdminAuthority::refuseIfCaredForBy($user, $counsellor);
+        }
+
+        if (! ($self || ($user?->isSuperAdmin() && AdminAuthority::overCounsellor($user, $counsellor)))) {
             throw new CannotDeleteCounsellorException('You are either not authorized to delete this counsellor account or there are some sessions to finish.', 422);
         }
 

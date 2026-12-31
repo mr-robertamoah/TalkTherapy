@@ -42,6 +42,7 @@ use App\Models\Counsellor;
 use App\Models\LicensingAuthority;
 use App\Models\User;
 use App\Notifications\VerifyCounsellorEmailNotification;
+use App\Support\AdminAuthority;
 use App\Support\PreferenceMatch;
 use App\Support\PreferenceRanking;
 use Illuminate\Database\Eloquent\Builder;
@@ -209,12 +210,15 @@ class CounsellorService extends Service
         EnsureVerificationRequestDataIsValidAction::new()->execute($verifyCounsellorDTO);
 
         $licenseSerivce = LicenseService::new();
+        // Added by the counsellor themselves, or (SCRUM-587: EnsureCanUpdateCounsellorAction let only an administrator not
+        // kept off them through otherwise) by that administrator on their behalf.
+        $addedby = $verifyCounsellorDTO->user->is($verifyCounsellorDTO->counsellor->user)
+            ? $verifyCounsellorDTO->counsellor
+            : $verifyCounsellorDTO->user;
 
         $nationalIdLicense = $licenseSerivce->createLicense(
             CreateLicenseDTO::new()->fromArray([
-                'addedby' => $verifyCounsellorDTO->user->isAdmin()
-                    ? $verifyCounsellorDTO->user
-                    : $verifyCounsellorDTO->counsellor,
+                'addedby' => $addedby,
                 'for' => $verifyCounsellorDTO->counsellor,
                 'file' => $verifyCounsellorDTO->nationalIdFile,
                 'number' => $verifyCounsellorDTO->nationalIdNumber,
@@ -225,9 +229,7 @@ class CounsellorService extends Service
 
         $otherLicense = $licenseSerivce->createLicense(
             CreateLicenseDTO::new()->fromArray([
-                'addedby' => $verifyCounsellorDTO->user->isAdmin()
-                    ? $verifyCounsellorDTO->user
-                    : $verifyCounsellorDTO->counsellor,
+                'addedby' => $addedby,
                 'for' => $verifyCounsellorDTO->counsellor,
                 'file' => $verifyCounsellorDTO->licenseFile,
                 'number' => $verifyCounsellorDTO->licenseNumber,
@@ -263,8 +265,15 @@ class CounsellorService extends Service
 
     public function getCounsellorStats(GetCounsellorStatsForAdminDTO $getCounsellorStatsForAdminDTO)
     {
-        if (is_null($getCounsellorStatsForAdminDTO->user) || $getCounsellorStatsForAdminDTO->user?->isNotAdmin()) {
-            return [];
+        // SCRUM-587: their own profile's; otherwise not a counsellor caring for the administrator or a ward (that refusal
+        // is its own message).
+        $dto = $getCounsellorStatsForAdminDTO;
+        if (! $dto->user?->counsellor?->is($dto->counsellor)) {
+            AdminAuthority::refuseIfCaredForBy($dto->user, $dto->counsellor);
+
+            if (! AdminAuthority::overCounsellor($dto->user, $dto->counsellor)) {
+                return [];
+            }
         }
 
         return new AdminCounsellorStatsResource($getCounsellorStatsForAdminDTO->counsellor);

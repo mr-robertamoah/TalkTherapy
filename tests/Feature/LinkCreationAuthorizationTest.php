@@ -115,7 +115,11 @@ test('an admin can\'t issue a link in someone else\'s name', function () {
     $owner = Counsellor::factory()->create(['user_id' => User::factory()->adult()->create()->id]);
     $discussion = Discussion::factory()->create(['addedby_type' => Counsellor::class, 'addedby_id' => $owner->id]);
 
-    refusedFor350($this->actingAs($admin)->postJson(route('api.links.create'), linkPayloadFor350($admin, 'DISCUSSION', 'Discussion', $discussion->id, 'Counsellor', $owner->id)));
+    // SCRUM-587 (M3): refused even earlier now -- nobody, administrator or not, adds anything in someone else's name
+    // (EnsureAddedbyIsValidAction).
+    $this->actingAs($admin)->postJson(route('api.links.create'), linkPayloadFor350($admin, 'DISCUSSION', 'Discussion', $discussion->id, 'Counsellor', $owner->id))
+        ->assertStatus(422);
+    expect(Link::query()->where('for_type', Discussion::class)->where('for_id', $discussion->id)->exists())->toBeFalse();
 });
 
 test('the clean-up migration removes links their creators could never have issued', function () {

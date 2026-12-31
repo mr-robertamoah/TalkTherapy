@@ -4,9 +4,11 @@ namespace App\Actions\License;
 
 use App\Actions\Action;
 use App\Exceptions\LicenseDocumentAccessDeniedException;
+use App\Models\Counsellor;
 use App\Models\File;
 use App\Models\License;
 use App\Models\User;
+use App\Support\AdminAuthority;
 
 // SCRUM-300: gates the only retrieval path for a counsellor-verification document (national ID
 // scan, professional license) -- an admin (any reviewer), or the counsellor the license belongs
@@ -23,7 +25,9 @@ class EnsureUserCanViewLicenseDocumentAction extends Action
     public function execute(User $user, License $license, File $file): void
     {
         $isOwner = $user->counsellor && $license->for()->is($user->counsellor);
-        $isAuthorized = $user->isAdmin() || $isOwner;
+        // SCRUM-587 (M3 review): an administrator only for a counsellor not caring for them or a ward (the same 404).
+        $licensee = $license->for_type === Counsellor::class ? Counsellor::withTrashed()->find($license->for_id) : null;
+        $isAuthorized = $isOwner || ($user->isAdmin() && ! ($licensee && AdminAuthority::involvedWithCounsellor($user, $licensee)));
         $isAttachedToLicense = $license->files()->where('files.id', $file->id)->exists();
 
         if ($isAuthorized && $isAttachedToLicense && in_array($file->storage, self::LICENSE_DISKS, true)) {

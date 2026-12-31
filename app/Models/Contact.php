@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Enums\ContactStatusEnum;
 use App\Enums\ContactTypeEnum;
+use App\Support\AdminAuthority;
+use App\Support\AdminInvolvement;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -89,6 +91,27 @@ class Contact extends Model
     public function senderUser(): ?User
     {
         return $this->addedby instanceof Counsellor ? $this->addedby->user : $this->addedby;
+    }
+
+    // SCRUM-587 (M3): whether an administrator is too close to this message to handle it -- not alerted about it, can't
+    // reply or change its status, and sees it in the inbox only as "involved". Sent by one of their parties
+    // (AdminInvolvement::isParty: them, a ward, a counsellor profile of theirs or a ward's, a counsellor caring for them or
+    // a ward, or that counsellor's account), or about a therapy, group or session (deleted too) they don't oversee
+    // (AdminAuthority::over). A subject erased from the database altogether is nobody's care any more: the message is then
+    // judged by its sender only (otherwise no administrator at all could answer it).
+    public function involvesAdmin(User $admin): bool
+    {
+        if (AdminInvolvement::isParty($admin, $this->addedby_type, $this->addedby_id)) {
+            return true;
+        }
+
+        if (! in_array($this->about_type, [Therapy::class, GroupTherapy::class, Session::class], true)) {
+            return false;
+        }
+
+        $about = ($this->relationLoaded('about') ? $this->about : null) ?? $this->about_type::withTrashed()->find($this->about_id);
+
+        return $about !== null && ! AdminAuthority::over($admin, $about);
     }
 
     public function isOpen(): bool

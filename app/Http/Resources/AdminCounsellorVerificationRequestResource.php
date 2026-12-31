@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Enums\RequestStatusEnum;
 use App\Models\Counsellor;
 use App\Models\License;
+use App\Support\AdminAuthority;
 use App\Support\CounsellorVerification;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -31,6 +32,20 @@ class AdminCounsellorVerificationRequestResource extends JsonResource
             ? ($this->relationLoaded('from') ? $this->from : Counsellor::withTrashed()->find($this->from_id))
             : null;
 
+        // SCRUM-587 (M3 review): a request from a counsellor caring for the viewer (or a ward) -- who it is and where it
+        // stands, never their contact details, licences or document links: another administrator answers it.
+        if ($counsellor !== null && AdminAuthority::involvedWithCounsellor($request->user(), $counsellor)) {
+            return [
+                'from' => $counsellor->getName(),
+                'counsellor' => ['id' => $counsellor->id, 'name' => $counsellor->getName(), 'username' => $counsellor->user?->username],
+                'viewerInvolved' => true,
+                'id' => $this->id,
+                'type' => $this->type,
+                'status' => $this->status,
+                'createdAt' => $this->created_at?->diffForHumans(),
+            ];
+        }
+
         return [
             'from' => $counsellor?->getName(),
             'counsellor' => [
@@ -44,6 +59,7 @@ class AdminCounsellorVerificationRequestResource extends JsonResource
                 // SCRUM-31: where their verification stands now (a renewal, an ended one...).
                 'verification' => $counsellor ? CounsellorVerification::projection($counsellor, $request->user()) : null,
             ],
+            'viewerInvolved' => false,
             'id' => $this->id,
             'type' => $this->type,
             'status' => $this->status,

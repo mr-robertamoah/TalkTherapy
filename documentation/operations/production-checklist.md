@@ -641,6 +641,66 @@ Check every item before going live.
   - If the first number is more than expected, the counsellors and clients concerned may get "End session for you" for a
     session they've forgotten. Decide whether to close those by hand (as held or failed, with care: held bills) before
     deploying.
+  - **Superseded in part by SCRUM-558:** from that deploy, a session still waiting is also confirmed automatically
+    72 hours after its end was asked for (or reviewed by an administrator). See its entry below before deploying either.
+- [ ] **Sessions confirm their end automatically (SCRUM-558, M4):** two migrations,
+  `2026_12_31_100000_add_end_confirmation_columns_to_sessions_table.php` (three nullable timestamp columns and an index on
+  `sessions` -- an online, in-place change on MySQL 8) and `2026_12_31_100001_create_session_end_reviews_table.php` (a
+  new table). One new hourly schedule, `auto-confirm-session-ends` (at :17).
+  - **What it does.** A session waiting for its end to be confirmed (`HELD_CONFIRMATION`) is confirmed by the platform
+    72 hours after the end was asked for: it becomes held, which **bills it** (an organisation retainer's invoice line,
+    in the month of confirmation) and awards its star when both sides took part. One reminder goes out 24 hours before.
+    A session whose counsellor is suspended, whose minor client or member is paused for a missing guardian, or whose
+    asker (or every possible confirmer) has closed their account, goes to an administrator's review instead -- never
+    billed by the platform.
+  - **Env vars** (all optional; `config/limits.php`): `SESSION_END_AUTO_CONFIRM_ENABLED` (default `true`),
+    `SESSION_END_AUTO_CONFIRM_HOURS` (72), `SESSION_END_REMINDER_HOURS` (24), `SESSION_END_BACKLOG_DAYS` (7).
+    - **How a change takes effect.** On the EC2 deploy: edit `.env`, then `php artisan config:clear` (or `config:cache`)
+      and `php artisan queue:restart`. The scheduler reads config on each run, but queued notifications use the
+      worker's. With the production image: change the environment and redeploy the `scheduler` and `worker` roles.
+  - **The first run after deploy.** Sessions already waiting have no request time. One that ended within the backlog
+    days gets a fresh 72-hour window from the first run, and its people are told the deadline. Older ones go to review
+    (`backlog`), which emails every uninvolved administrator, one email per session. Count them before deploying:
+    `SELECT SUM(end_time >= UTC_TIMESTAMP() - INTERVAL 7 DAY) AS fresh_window, SUM(end_time < UTC_TIMESTAMP() - INTERVAL 7 DAY) AS to_review FROM sessions WHERE status = 'HELD_CONFIRMATION' AND deleted_at IS NULL AND is_help_chat = 0;`
+    If `to_review` is large, deploy with `SESSION_END_AUTO_CONFIRM_ENABLED=false` and close the old ones by hand first.
+  - **Switching it off and on again.** While it is off, the sweep only records when it was first seen off
+    (`platform_settings` key `SESSION_END_AUTO_CONFIRM_PAUSED_AT`). On the first run after switching back on, every
+    waiting session whose window lapsed (or was within its reminder time) starts a fresh full window instead of all
+    being confirmed and billed at once, and the marker is removed. Deleting that row by hand before re-enabling skips
+    the fresh window: don't.
+  - **The scheduler store.** The schedule uses `withoutOverlapping(30)->onOneServer()`. As for every schedule,
+    `SCHEDULER_CACHE_STORE` must be the shared `scheduler_database` store when more than one scheduler can run.
+  - **After deploying:** `php artisan queue:restart` (new notification classes).
+  - **M5 (disputes and the review queue):** code only, no further migration. One more optional env var,
+    `SESSION_END_REVIEW_NOTE_RETENTION_DAYS` (default 365, at least 30), and a daily schedule,
+    `prune-session-end-review-notes` (03:25), which clears a closed review's words and who raised them. Admins decide
+    open reviews under Requests to resolve, "Sessions awaiting a decision".
+    - **New routes:** `POST /api/sessions/{sessionId}/end-dispute` (`api.sessions.end_dispute`, 5 per 10 minutes per
+      person), and in the admin area `GET /administrator/session-end-reviews`, `GET .../{review}` and
+      `POST .../{review}/decision` (`administrator.session_end_reviews*`). Nothing to configure.
+    - **Email volume:** every dispute (and every session the sweep sends to review) emails each uninvolved
+      administrator once -- one email per review per administrator, no digest.
+    - **While a review is open the session's end is frozen:** nobody confirms, abandons or restarts it, administrators
+      included -- the session's "Close session" action is refused with a pointer to the queue. A session that stops
+      waiting some other way, or is deleted, closes its review undecided (`superseded`).
+    - **Encrypted columns:** `session_end_reviews.note` and `decision_reason` are encrypted with `APP_KEY`. The usual
+      rule applies: never change `APP_KEY` without moving the old one to `APP_PREVIOUS_KEYS`, or those become unreadable
+      (the review page fails to open).
+  - **Missed-marker caveat (the switch):** the "it was off" marker is written by an hourly run that sees the switch
+    off. Off for less than an hour, or with the scheduler down the whole time, leaves no marker -- lapsed sessions are
+    then confirmed (and billed) on the next run. To pause for a short window, leave it off for over an hour, or check
+    `SELECT * FROM platform_settings WHERE `key` = 'SESSION_END_AUTO_CONFIRM_PAUSED_AT';` before re-enabling. With
+    servers that disagree about the switch, the one running the scheduler decides.
+  - **Rollback.** First set `SESSION_END_AUTO_CONFIRM_ENABLED=false` and clear config, then roll back the code. Older
+    code ignores the new columns and table. Roll back the migrations (newest first, `--path=`) only after dumping
+    `session_end_reviews` -- the dump's `note` and `decision_reason` are ciphertext, so keep the `APP_KEY` that wrote
+    them with it.
+    - Roll back M4 and M5 together. Rolling back only M5 leaves the M4 sweep sending sessions to a review nobody can
+      open or decide. If only M5 must go, keep the switch off, and before re-enabling it under M4 alone, close by hand
+      the sessions whose open review would otherwise stay stuck (`SELECT session_id FROM session_end_reviews WHERE
+      status = 'open';`).
+    - Nothing in the code reverses an automatic confirmation: an invoice line it recorded stays on the organisation's
+      invoice. Correct one by hand if needed, before the invoice settles.
 - [ ] **Session undo guards and the revenue-share cooldown (SCRUM-556 / SCRUM-551):** code only -- no migration, no new
   scheduled job.
   - Participants can no longer abandon a session waiting for its end to be confirmed, or a running one past its end

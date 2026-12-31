@@ -11,6 +11,7 @@ use App\Models\Discussion;
 use App\Models\Link;
 use App\Models\Request;
 use App\Models\Therapy;
+use App\Support\AdminAuthority;
 
 // Returns null for full access. SCRUM-73/383: when the caller allows it ($getTherapyDTO->allowPreview,
 // the group's page only), someone with no other way into a private group may still see a reduced
@@ -98,7 +99,8 @@ class EnsureUserHasAccessToTherapyAction extends Action
                     $user->counsellor->hasPendingInvitationFor($therapy)
                 )
             ) ||
-            $user->isAdmin() ||
+            // SCRUM-587: an administrator only where they oversee it; a guardian keeps the guardian's access below.
+            AdminAuthority::over($user, $therapy) ||
             (
                 $therapy->is_therapy &&
                 $user->isGuardianOf($therapy->addedby)

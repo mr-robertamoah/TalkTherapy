@@ -48,6 +48,7 @@ import useAppLink from '@/Composables/useAppLink'
 import useEnums from '@/Composables/useEnums'
 import usePayment from '@/Composables/usePayment'
 import useConfirm, { failureMessage } from '@/Composables/useConfirm'
+import { askDisputeSession as askDisputeSessionDialog } from '@/Composables/useSessionDispute'
 
 const { modalData, showModal, closeModal } = useModal()
 // SCRUM-538: why deleting, ending or leaving the therapy failed -- shown in its (still open) dialog; cleared whenever
@@ -315,8 +316,6 @@ const sessionGates = computed(() => sessionActionGates({
   isParticipant: computedIsParticipant.value,
   accessPaused: !!(computedTherapy.value?.viewerAccessPaused || computedTherapy.value?.clientAccessPaused),
   therapyType: props.therapyType,
-  // SCRUM-556: an administrator may abandon it after its end too (the server's rule).
-  isAdmin: !!usePage().props.auth.user?.isAdmin,
 }))
 
 // The session bar: start or end it when that's due, otherwise "Open chat" for an online session (as its dialog's
@@ -328,6 +327,7 @@ const sessionBar = computed(() => sessionBarLayout(sessionGates.value, {
     start: t('therapy.status_bar.actions.start'),
     end: t('therapy.status_bar.actions.end'),
     abandon: t('therapy.status_bar.actions.abandon'),
+    dispute: t('sessions.dispute.action'),
   },
 }))
 
@@ -337,6 +337,20 @@ function sessionBarAction(key) {
   if (key === 'start') return clickedStartSession()
   if (key === 'end') return askEndSession()
   if (key === 'abandon') return askAbandonSession()
+  if (key === 'dispute') return askDisputeSession()
+}
+
+// SCRUM-558 (M5): "Something's wrong with this session" (useSessionDispute).
+function askDisputeSession() {
+  askDisputeSessionDialog({
+    ask,
+    t,
+    session: activeSession.value,
+    onSent: (data) => {
+      updateSessionOrTopic(data.session)
+      setSuccessAlertData({ message: data.message, time: 6000 })
+    },
+  })
 }
 
 // Review S1: once the other person has ended it, ending finalises it as held -- billed, and final.

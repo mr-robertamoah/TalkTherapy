@@ -11,6 +11,7 @@ use App\Models\GroupTherapy;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\User;
+use App\Support\AdminAuthority;
 use Illuminate\Support\Carbon;
 
 // SCRUM-220/TT-7.5a: the ONE shared check MessageService's getSessionMessages(),
@@ -58,7 +59,10 @@ class EnsureUserCanAccessTherapyContentAction extends Action
             return $help !== null && ! $help->involvesAdmin($user);
         }
 
-        if ($user->isAdmin()) {
+        // SCRUM-587: an administrator reads as one (logged by the callers that serve it) only where they oversee -- never
+        // a therapy they take part in (the payment gate below applies to them as to anyone taking part), nor one whose
+        // client or a member is their ward, nor a group they left. No therapy found: no admin read either (fails closed).
+        if (AdminAuthority::over($user, $therapy)) {
             return true;
         }
 

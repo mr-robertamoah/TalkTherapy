@@ -20981,3 +20981,418 @@ to set one's own password, adults only in "Create user"):
   each admin got the alert; the normal admin replied (email to the guest, signed "TalkTherapy support") and marked it
   handled; the reply box clears after sending. Pruning and account erasure were checked by tests only (no prune or
   erasure run against the local database).
+
+## 2026-12-31 -- SCRUM-587 + SCRUM-558: administrators as clients, and sessions whose end is never confirmed
+
+One branch and one PR for both tickets (the user's request): they share `SessionService`,
+`EnsureConfirmedByAnotherPersonAction`, `EnsureNoSessionAwaitsItsEndAction` and `NotifyUninvolvedAdminsAction`.
+
+- **M1 (587): one rule for "acts as an administrator".** `App\Support\AdminAuthority` (static, like `AdminBypass`,
+  no Policies/Gates): `over(User, Therapy|GroupTherapy|Session|null)` is `isAdmin() && ! involvesInOversight()`
+  (participant, former group member or counsellor, guardian of the client or any member). A session answers for its
+  therapy or group, deleted too. It fails closed: a null subject, or a session whose therapy can't be found, gives
+  `false` (an involved admin must never slip through because the subject is gone).
+- **M1: `overCounsellor()` also blocks a ward's counsellor profile**, not only the admin's own
+  (`AdminInvolvement::counsellorIds()` covers both). The ticket said "own profile"; wards count everywhere else in this
+  work (the approved default), so a guardian-admin can't verify or pay out their child's counsellor profile either.
+- **M1: "active care" for the counsellor lock** (`AdminInvolvement::careCounsellorIds()`, the user's decision: the lock
+  lasts only while care is active). An individual therapy counts while it isn't ENDED and isn't deleted, with the admin
+  or a ward as its client: its current `counsellor_id`. A group counts while it isn't ENDED and isn't deleted, and the
+  admin or a ward created it as a client or is a current member (`left_at` null): its ACTIVE pivot counsellors and a
+  counsellor who created it. Accepted assistance requests aren't read separately: accepting one is what sets
+  `counsellor_id` / adds the ACTIVE pivot row, and a pending one isn't care. An INACTIVE group counsellor no longer
+  counts. Because only active care counts, the history gap the architect noted (no record of former counsellors) no
+  longer matters.
+- **M1: memo per request.** Answers go through `AdminInvolvement::remember()` (made public): per admin + subject for
+  `over()`, and once per admin for the counsellor id sets, so a list of sessions asks once per therapy. Like the rest of
+  `AdminInvolvement`, nothing is memoised in queue workers or the scheduler.
+- **M1: confirming a session's start or end.** `EnsureConfirmedByAnotherPersonAction::counsellorSide()` now asks
+  `AdminAuthority::over()`. Before, an admin who was a guardian of the client, or a former member of a group, stood
+  on the counsellors' side and could confirm the client's request. Now they stand with the client.
+- **M1: two ratchet tests.** `AdminRouteSubjectCoverageTest` lists every admin route as `global` (with why),
+  `covered` (with the test file proving an involved admin is refused or not shown it) or `pending-M3`; a new admin
+  route fails until it is classified, and `ARRT_ALLOW_PENDING` flips to false at the end of M3. Organisation billing
+  routes are `pending-M3` so M3 makes the call explicitly (an organisation isn't care, but it may be the admin's own).
+  `AdminSubjectBypassScanTest` counts bare `isAdmin()`/`isNotAdmin()` calls (comments ignored) in
+  `app/Actions/{Session,Therapy,GroupTherapy,Payout,Counsellor,CounsellorVerification,Recognition,Suspension,Contact}`
+  against an allowlist with exact counts and a reason each. Permanent entries: reading a therapy page
+  (`EnsureUserHasAccessToTherapyAction`: an admin's read is logged, reading isn't overseeing), the discovery card's
+  button, and making someone a counsellor.
+- **M2 (587): care and session guards.** Every listed bypass now asks `AdminAuthority::over()`: the three in
+  `SessionService` (reopen a held session, abandon, step back), `EnsureSessionIsPastItsEndAction`,
+  `EnsureConfirmedByAnotherPersonAction` (asker gone, and who may confirm), the session create/update/delete/status/
+  fail/topic checks, `CreateSessionAction` (an admin who counsels the therapy adds a session as its counsellor),
+  `EnsureNoSessionAwaitsItsEndAction`, `EnsureCanEndTherapyAction` and both payment-gate checks. An involved admin gets
+  the client's (or outsider's) normal refusal; no message mentions an admin path. All lines were real admin bypasses
+  about a subject.
+- **M2: also `EnsureCanUpdateTherapyAction`, `DeleteTherapyAction` and the "closed by an administrator" wording**,
+  beyond the listed sites. Updating or deleting a therapy went through the same "or an administrator" bypass, so a
+  guardian-admin could delete their ward's therapy, and a counsellor-admin their client's. Now both are refused like
+  any guardian or counsellor; a client-admin still deletes their own therapy as its client (a "delete recordings now"
+  flag from them is ignored and logged, as before). Two existing tests encoded the old path and were updated
+  (`AdminTherapiesPageTest`, `SessionRecordingConsentFlowTest`). `SessionStatusChangedNotification` says "closed by an
+  administrator" only for an admin `over()` the session.
+- **M2: reading is not overseeing (content access narrowed)** -- superseded by the review below: content reads now go
+  through `over()` too.
+- **M2: date of birth and verified email.** `EnsureUserMeetsTherapyRequirementsAction` no longer exempts an admin
+  asking for a therapy, or starting a group as a client. The exemption stays only for an admin starting a group as its
+  counsellor (`asCounsellor`). Admin-created test parties (SCRUM-573) don't go through this path.
+- **M2: the server decides the admin buttons.** `TherapyResource`, `GroupTherapyResource` and `SessionResource` send
+  `viewerActsAsAdmin` (`over()` for the viewer, false for guests). `BaseTherapyLayout.vue` (the admin "delete" panel),
+  `SessionBadge.vue` (admin close) and `sessionActionGates()` (admin abandon, now read from the session, no `isAdmin`
+  argument) use it. `MiniTherapyComponent` / `MiniGroupTherapyComponent` were left alone: their `isAdmin` only decides
+  whether a card links to a page an admin may read (the server's own read rule), and the mini resources would need a
+  per-row involvement query for nothing.
+- **M2: memo caveat.** `over()` is memoised per request per therapy. A request that changes who takes part (joining a
+  group) and then asks `over()` about the same group would read the earlier answer; no current flow does that.
+- **M1/M2 review (the user's decision: wards count).** A guardian-admin, a former-member admin and a client-admin get
+  **no** admin power over that therapy or group, reading included:
+  - `EnsureUserCanAccessTherapyContentAction` lets an admin past only with `AdminAuthority::over()`. That covers session,
+    topic and reply messages, `getSession` and attendance. A participant still goes through the payment gate, and no
+    therapy means no admin read. `getTherapyTopicMessages` now takes the therapy from the topic itself when no session
+    matches, so the check always judges a real therapy. The two old tests that relied on the null-therapy admin read
+    now get a resolvable therapy.
+  - `MessageService::userCanSeeMessage` lost its blanket admin pass; each branch decides with `over()`.
+  - Other read and act checks now on `over()`: the sessions and topics lists, message editing, discussions
+    (`isManageableBy`, chat page, messages, roster, end/fail and the already-ended check), topic create/update, payment
+    status, session location, the in-person refusal wording, the therapy page (guardians keep their guardian access)
+    and the two hand-made copies of the rule (`canDeleteRecordingsNow`, attendance `readsAsAdministrator`).
+  - `over()` accepts a `Discussion`: it answers for the discussion's therapy or group, deleted too, failing closed
+    with none.
+- **Review: ratchets widened.** The scan now also covers `app/Actions/{Message,TherapyTopic,Discussion,Request,Transaction,
+  SessionAttendance,Video,VideoConsent}`, `app/Services`, non-admin controllers and the Therapy, GroupTherapy and
+  Discussion models. It counts `isSuperAdmin()` too: a super administrator can be a client as well, so a super-only power
+  over care needs the same check. Each remaining site has a reason, and the request/refund and counsellor ones are
+  marked M3. A `covered` admin route must now name a test whose name is in the cited file.
+- **Review: memo flush for tests.** `AdminAuthority::forgetAll()` (via `AdminInvolvement::forgetAll()`) drops the
+  memoised answers on the current request. A direct-action test that changes who takes part calls it; HTTP tests
+  get a fresh request each call. There is no global `beforeEach`: every test already boots a new application and
+  request.
+- **Correction: refund answering is NOT already safe** (the plan's PO note said it was). The fix lands in M3:
+  `EnsureUserCanRespondToRequestAction::adminMayAnswer` must refuse requests from `AdminInvolvement::people($admin)`,
+  and refunds where `! over($admin, $transaction->for)`. The refund list is masked the same way.
+- **Follow-up (not in this branch yet):** `User::lacksGuardianCover` exempts administrators (`User.php:571`). A minor
+  admin-client would skip the guardian-cover rule. Review it with M3.
+- **M3 (587): counsellors, money, the support inbox and badges.**
+  - **Counsellors.** `AdminAuthority::mayActOnCounsellor()` throws `AdminInvolvedException` ("You're a client of this
+    counsellor, so another administrator has to handle this.", `lang/en/admin.php`) for a counsellor caring for the
+    admin or a ward. It covers revoke, Verify now / account-setup verify, answering their verification request,
+    recognition decisions, fee waivers, pricing, payouts and the payout overview, profile edit/delete, statistics,
+    verification history and ringing them for someone else's urgent help. Where an existing rule already keeps everyone
+    else off, `refuseIfCaredForBy()` adds only the refusal.
+  - **Lists.** Admin lists don't mask a care counsellor's row: a client knows who their counsellor is. They mark it
+    `viewerInvolved` and offer no actions; on the recognition page their row is redacted like the admin's own.
+  - **Their counsellor's account.** `mayActOnPerson()` refuses edit, delete and two-factor reset on that account, and
+    on a ward's account ("wards count"). Cancelling a scheduled two-factor reset stays open: it only makes an account
+    safer.
+  - **Reports and suspensions.** One about their care counsellor now involves them (`Report::involves`,
+    `Suspension::involves`, and the `AdminInvolvement` supersets), so they can't review, suspend, lift or decide an
+    appeal on their own counsellor.
+  - **The lock is active care only**, as decided in M1: it lifts when the care ends (tested).
+- **M3: requests and refunds.** `Request::involvesAdmin()` is the one rule: sent by or about the admin or a ward
+  (account or counsellor profile), or by or about a counsellor caring for them, or a refund of a payment for a therapy,
+  group or session they don't oversee. A payment's subject is resolved even when deleted, so refunds after a therapy is
+  deleted still get answered.
+  - It drives `adminMayAnswer`, which now refuses with the involvement message (their own requests keep their old
+    refusal).
+  - Identity documents (F4): a ward's document is refused.
+  - The admin request queue and the refund list show such rows only as `involved`, with no sender, date or amount.
+    Search and date range leave them out before paging (`AdminRequestQueue::involvedIds`, exact from an SQL superset).
+  - **Not done here:** the failed-refunds list and payout history stay readable. They are read-only and every action
+    on them is refused. Masking them is a possible follow-up.
+- **M3: support inbox.** `Contact::involvesAdmin()`: sent by the admin, a ward, or a counsellor caring for them, or
+  about a therapy, group or session they don't oversee. Such admins aren't alerted, can't reply, change the status or
+  open the message, and the inbox shows it as `involved`, excluded from search, type and date filters.
+  - A message about a subject erased from the database counts only by its sender. Failing closed there would leave no
+    administrator able to answer it.
+- **M3: badges and overview.** The counts leave out what the viewer can't act on: involved queue requests, support
+  messages, reports and appeals. This is per viewer, cached a minute under the existing generation. The overview gains
+  "Waiting for another administrator", their total. This replaces the old own-age-verification deduction.
+  `NotifyUninvolvedAdminsAction` was checked: it never falls back to the involved admin, it logs critical and emails
+  the fallback mailbox.
+- **M3: organisations (the decision).** An organisation isn't anyone's care, so its lists and page stay global. A
+  platform admin can't act on one they or a ward run (organisation admin) or belong to as an active member: retry an
+  invoice, lift a billing suspension, review its payout account, or pay it out. Refused with their own message. The
+  organisation of their counsellor's retainer isn't counted: the organisation isn't the counsellor.
+- **M3: security re-review.**
+  - **F1:** `EnsureAddedbyIsValidAction` no longer lets admins add a record in anyone's name. No flow needed it. Two
+    tests expected the later 403 and now get the earlier 422.
+  - **F2:** guardianship removal refuses an admin whose guardianship it is, or a ward's (`overGuardianship`).
+  - **F3:** link changes are judged on the link's subject (`overLinkSubject`).
+  - **`EnsureIsCounsellorAction`** lost its admin pass. An admin without a counsellor profile failed further on anyway.
+  - **Group cards:** an admin without a counsellor profile now gets a person's card on a group (join, ask, full), not
+    "view".
+  - **`ReportResource`** shows who a report names, unmasked, only to an admin the report doesn't involve.
+  - **`CounsellorVerification::projection`** gives the admin view only for a counsellor not caring for them.
+- **M3: speed.** `over()` first checks a once-a-request superset of the therapies and groups the admin might be involved
+  in (`AdminInvolvement::careSubjectIds`), so list rows about other people's care cost no query. It is used only when
+  the subject is known to exist, so a missing therapy still fails closed. `Request::involvesAdmin` is remembered per
+  row, and the request list preloads each refund payment's subject.
+- **M3: ratchets.** The scan also covers top-level `app/Actions/*.php`, `Actions/User`, `Actions/Link`, `Http/Requests`,
+  `Http/Resources` and `app/Support`. Each remaining bare call has a reason; most are role gates or display. No
+  `pending-M3` route is left, and `ARRT_ALLOW_PENDING` is now false.
+- **M3: hygiene.** The misplaced "Request-only memo" comment moved back to `remember()`. `EnsureCanUpdateTherapyTopicAction`
+  judges a topic by its own therapy only (never one named by the request), and fails closed without one.
+- **Follow-ups:**
+  - `User::lacksGuardianCover` still exempts administrators.
+  - The failed-refunds and payout-history lists could mask a care counsellor's or ward's rows.
+  - Recognition suggestions redaction for care counsellors has no test of its own yet.
+- **M3 review fixes.**
+  - **H1:** an admin answers a request waiting on admins (`AdminRequestQueue::waitsOnAdmin`) only through
+    `adminMayAnswer`, never as its `to`. Verification requests are sent to the first super admin, who may be involved.
+    A date-of-birth change addressed to a guardian doesn't wait on admins, so a guardian-admin still answers it as the
+    guardian.
+  - **One masking rule.** `Request::masksForAdmin` decides when a request is masked as "involved" and refused, on every
+    route (the personal requests list too). It replaces `RequestResource::masksAsInvolvedAdmin` and
+    `involvesQueueAdmin` (R2).
+  - **One party rule** (M2/#3), from once-a-request id lists: `AdminInvolvement::partyUserIds` / `partyCounsellorIds` /
+    `isParty`. Parties are the admin, their wards, their own and wards' counsellor profiles, care counsellors and those
+    counsellors' accounts. Requests, the support inbox, `mayActOnPerson` and the queue pre-filters all use it.
+  - **Organisations** (L1, R9): `AdminInvolvement::organizationIds` counts organisations the admin or a ward runs,
+    belongs to as an active member, or works with through an active affiliation of their own or a ward's counsellor
+    profile. Decision: an affiliated counsellor counts, because the admin would be acting on an organisation that pays
+    them. A counsellor merely caring for the admin doesn't make their organisation the admin's.
+    - Organisation verification requests use this rule.
+    - The guard moved into the services. Platform admin payouts use `triggerAsAdministrator`; an owner withdrawing from
+      their own dashboard is unaffected.
+  - **Refunds** (R1): a refund that isn't about care (an organisation's bill or card) goes by the party and organisation
+    rules and never fails closed for everyone. A refund whose care subject was erased from the database is judged by
+    its parties only, as the support inbox does, so another admin can still answer it. The payer's own and an
+    organisation payer's involvement count too.
+  - **M1:** licence documents of a care counsellor return 404. Their verification request row is reduced (no contact
+    details, licences or links). The scan now covers `Actions/License`, `Actions/AccountSetup` and
+    `Actions/SafeguardingException`.
+  - **L3:** linking a guardian to the admin's own ward is refused. A safeguarding exception for their own ward is
+    refused (`counsels()` now counts guardianship; the message says so).
+  - **L4:** a care counsellor's revocation is hidden from the admin, as their verification is.
+  - **L5:** memoised answers are forgotten when care changes in the same request. `AppServiceProvider` model events
+    cover Therapy, GroupTherapy, Guardianship and Counsellor; pivot writes call `AdminInvolvement::careChanged()`
+    (joining or leaving a group, a group counsellor joining).
+    - `TherapyTrait::involvesInOversight` notes that `careSubjectIds` must stay its superset. A test runs the
+      involvement cases through both paths.
+    - New cases: another group counsellor (active and former), a group created by the admin's counsellor profile, and a
+      ward's therapy through a session.
+  - **R7/R8:** the counsellor helpers are now one check, `overCounsellor`, and one guard, `refuseIfCaredForBy`, plus
+    `caredForBy` (the guard's question, which lists also use). `mayActOnCounsellor` is gone. A counsellor acting on
+    their own profile is checked before the guard, which matters when an admin's own profile counsels their ward.
+  - **R10:** no flow relied on the removed admin passes. The frontend always sends the signed-in user or their own
+    counsellor profile as `addedby` (posts, discussions, reports, testimonials, links). An admin posts as their own
+    account, as before. Starting a discussion or offering help needs a counsellor profile.
+  - **R11:** the support inbox code now matches its comment: an erased subject is judged by the sender only. The SQL
+    pre-filter (`AdminInvolvement::contactIds`) includes deleted counsellor profiles and is shared with the badge count.
+    The inbox list eager-loads `about`.
+  - **Vue:** one `AdminInvolvedNote` component, with its text from `lang/en/admin.php`. The refund row's mobile label
+    reads "Request", and recognition rows show the note.
+- **Follow-ups (ticketed by the coordinator):**
+  - Read-only rows about the admin's own care in the failed-refunds and payout-history lists.
+  - `User::lacksGuardianCover`'s admin exemption (`User.php:571`).
+- **M4 (558): sessions confirm their end automatically after 72 hours.**
+  - **Data.** On `sessions`: `end_requested_at` (set on entering HELD_CONFIRMATION in `ChangeSessionStatusAction`;
+    cleared with the reminder if the session steps back out to a status that isn't final; a final status keeps it),
+    `end_reminded_at`, `end_auto_confirmed_at`, plus an index on (status, end_requested_at).
+    - `session_end_reviews`: `public_id`, `session_id`, reason (disputed / cannot_proceed / asker_gone / backlog),
+      `raised_by` morph, note, status, decision, `decided_by_id`, `decision_reason`, `decided_at`.
+    - "At most one open review per session" is enforced twice: under the session lock, and by a unique
+      `open_session_id` column (the safety_flags `open_client_key` pattern).
+    - Migrations use today's date, per the convention. They don't depend on the 2027-dated ones.
+  - **Config** (`config/limits.php`, env read only there, documented in both `.env` examples):
+    `session_end_auto_confirm_enabled` (the kill switch), `session_end_auto_confirm_hours` 72,
+    `session_end_reminder_hours` 24, `session_end_backlog_days` 7.
+  - **One path for the platform's confirmation.** `SessionService::confirmEndOnBehalfOfPlatform` runs the same
+    `ChangeSessionStatusAction` as a person's confirmation, under the session lock, with a re-check of status,
+    open review and deadline. A person confirming at the same moment lands first and the platform does nothing.
+    - Billing and the star happen only the first time a session is held (`endsForTheFirstTime`). Simulated payments
+      follow their usual path; recordings stop; the page is told.
+    - The star still needs both sides to have taken part (`AwardSessionHeldStarAction`), so an auto-confirmed session
+      nobody joined earns none.
+    - The invoice month is the month of confirmation.
+  - **The sweep** (`AutoConfirmSessionEndsAction`): hourly, `withoutOverlapping(30)`, `onOneServer`, named
+    `auto-confirm-session-ends`. It uses `lazyById` and a try/catch per session, and skips help chats and sessions with
+    an open review.
+    - At the deadline, these go to `SendSessionEndToReviewAction` instead of auto-billing: asker gone; cannot_proceed
+      (a 1:1 whose counsellor is suspended or whose client is a minor paused for a missing guardian; a group with no
+      unsuspended active counsellor or a paused minor member). The check happens at the deadline, not earlier, so a
+      temporary pause has the full window to clear.
+    - One reminder about 24h before the deadline goes to the other side of whoever asked.
+    - Backlog (no `end_requested_at`): a session that ended within 7 days gets a fresh window and everyone is told
+      the deadline; older ones go to review as `backlog`. Handled in the job, not the migration.
+    - The kill switch turns off everything, reminders included.
+  - **Reviews.** `SendSessionEndToReviewAction` is the single place a review is created. Participants are told an
+    administrator will decide (never why).
+    - Every admin `AdminAuthority::over()` the session is alerted (`SessionEndReviewAdminNotification`, admin-only,
+      reason label only). If none can be told, the support address is the fallback, logged critical.
+    - Until M5 builds the queue, the alert links to the admin overview.
+  - **Notices.** `SessionEndOutcomeNotification` covers reminder, auto_confirmed and sent_for_review. It is shown in
+    the notification center under the sessions category.
+    - It names no person (only the session's own name), so it has no WardRef.
+    - The wording never claims the session took place: "confirmed automatically because nobody confirmed it within
+      72 hours". After that, a client can ask for a refund or report it (no reopening).
+    - The HELD_CONFIRMATION status notice now gives the deadline. `SessionResource` sends `endDeadline`.
+    - The "can't end or delete this therapy" refusal no longer says "contact support" (and drops the
+      contact-support code). It gives the deadline, says an administrator is deciding, or falls back to the generic
+      line for a session past its end.
+  - **Upfront payments (for M5).** Closing a session as abandoned doesn't touch the client's upfront payment. Refunds
+    happen only through the client's own refund request (`EnsureTransactionIsRefundEligibleAction`). An admin
+    deciding "abandoned" in M5 must point the client to that path, or start a refund deliberately.
+  - **Dispute notes (for M5).** The `note` and `raised_by` fields will hold a participant's words. M5 must add them to
+    account anonymisation, the data export and pruning.
+- **M3 security re-check (follow-up commit).**
+  - **Ward list read fresh.** `AdminInvolvement::people()` reads a guardian's wards from the database, not from
+    `User::wardIds()` (cached on the instance for its lifetime). `careChanged()`/`forgetAll()` now take effect
+    whichever instance asks.
+  - **A ward's own counsellor profile counts as involved too.** Counsellor rows, licence documents and the reduced
+    verification row now use `AdminAuthority::involvedWithCounsellor` (not `overCounsellor`, and not the viewer's own
+    profile), not only "caring for them". The row note reads "You or someone in your care is involved with this
+    counsellor".
+  - **The safe side for date-of-birth changes.** An unaddressed date-of-birth change (it waits on admins) involving an
+    admin's ward is refused to them, including when they became the guardian after it was sent. A change addressed to
+    them as guardian is answered as the guardian, unmasked.
+  - **Erased refund subjects.** The "erased subject, judged by parties only" refund rule assumes a Therapy,
+    GroupTherapy or Session is never hard-deleted by the app (all soft-delete).
+- **M4 review fixes (558).**
+  - **Who can't be confirmed for.** `TherapyTrait::canProceed()` is a non-throwing "can its sessions go on" predicate,
+    built from the pause and suspension rules. For a group it now looks at the user creator and the current members
+    directly. `sessionParticipants()` had already dropped paused minors, so a group's paused minor never triggered.
+  - **Re-checked under the lock.** The "can proceed" and "who can confirm" checks run again inside the platform
+    confirmation's lock. A reason found there sends the session to review instead.
+  - **`asker_gone` is now `party_gone`.** It covers whoever asked, or every person who could confirm (each checked with
+    `EnsureConfirmedByAnotherPersonAction::mayConfirm`), having no account. Never auto-bill with nobody on the other
+    side. Nothing had been stored with the old value yet.
+  - **Who hears about it.** One helper, `Session::peopleToldAboutItsEnd()`, covers the client and counsellor (a
+    group's participants) and the guardians of a minor client or member. It is null-safe for a missing counsellor and
+    skips closed accounts. All three notices use it; the reminder leaves out the asker.
+  - **Reviews never go unnoticed.** Admins are alerted first, then participants, each best effort.
+  - **`endDeadline()`** is null while an open review exists or the switch is off.
+  - **Re-enabling after a pause** gives lapsed sessions a fresh window. The marker is the
+    `SESSION_END_AUTO_CONFIRM_PAUSED_AT` platform setting, written by the sweep while the switch is off. The
+    production checklist has the runbook.
+  - **Schedule and sweep.** The sweep runs at `hourlyAt(17)`. It skips sessions already reminded but not yet due.
+  - **Smaller changes.** `underSessionLock` now goes through `withSessionLock`. The automatic-confirmation notice is
+    worded for the reader's role: a client can ask for a refund or report it; a counsellor can report it. The notice
+    stores the window it used, and the reminder gives the deadline time in UTC.
+  - **Migrations.** No `->after()` in the sessions migration. `session_end_reviews.session_id` is nullable and set to
+    null on delete, so review history survives a session removed for good.
+  - **Not done: a digest of backlog alerts.** The pre-deploy count query plus deploying switched off covers a big
+    backlog.
+  - **L4.** The verification history and the verification projection use `involvedWithCounsellor`.
+- **Kept for M5:**
+  - Deciding a review must null `open_session_id`.
+  - A review's `note`, `raised_by` and `decision_reason` need adding to anonymisation, the data export and pruning.
+  - Mask `raised_by` for anonymous parties.
+  - An "abandoned" decision must point the client to a refund, or start one.
+  - No code reverses an organisation invoice line.
+
+- **M5 (558): dispute a session end, and the admin review queue.**
+  - **"Something's wrong with this session"** sits in the session bar's menu while the session's end waits for
+    confirmation. The server decides who sees it (`SessionResource.viewerMayDispute`, via
+    `EnsureCanDisputeSessionEndAction`): anyone the end's notices go to, meaning the client, counsellor, group members,
+    a minor's guardians, and whoever asked. Not shown once a review is open.
+    - The reason must be 10–1000 characters. `DisputeSessionEndAction` re-checks under the session lock and creates
+      the review through `SendSessionEndToReviewAction` (reason disputed, raised by the person).
+    - The route has its own counter, 5 per 10 minutes.
+    - The others get a "concern raised" notice. It never says who raised it or what they wrote; the raiser isn't sent
+      it.
+  - **Encryption at rest.** The note and the decision reason are encrypted, following the safety flag precedent
+    (clinical free text). Admin search finds reviews by reference only.
+  - **The queue** ("Sessions awaiting a decision", under Requests to resolve) follows the admin list standard: status
+    (open by default), reason, date opened, and reference search.
+    - A review of a session the viewer is involved in is left out before paging: AdminInvolvement's superset, then an
+      exact `over()` check. It is "not found" when opened or decided.
+    - The same goes for reviews whose session is gone, so they fail closed.
+    - Badge and overview count `sessionEndReviews` per viewer; involved ones count towards
+      `waitingForAnotherAdmin`. The M4 admin alert now links to the review.
+  - **The review page** shows the session, the therapy, and an anonymous client or member by alias only.
+    - A guardian who raised a concern is shown only as "a guardian of someone in the session", because their name
+      could identify the client.
+    - Also shown: the reason, the note, a timeline, and a warning when the therapy can't go on.
+    - Opening a review that has a note is recorded in the read log (new resource `session_end_review`, also in "What
+      we hold about you").
+  - **Deciding** (`DecideSessionEndAction`) is the only new admin power. Only an uninvolved admin can do it, under the
+    session lock, while the review is open and the session still waits. A reason of 10–1000 characters is required.
+    - **held:** goes through `ChangeSessionStatusAction`, so it is billed and starred once. It is allowed even when
+      the therapy can't go on (the admin decides; the page warns).
+    - **abandoned:** the admin closes it, with no billing and any star revoked.
+    - The review records the decision, who decided, why and when, and clears `open_session_id`. The decision is
+      logged without the reasons.
+    - Everyone is told the outcome, never who decided or why. On an abandoned session the client's notice links to
+      their payments page to ask for a refund. **Nothing is refunded automatically** (the user's earlier rule: a
+      client contests through a refund request).
+  - **Personal data.**
+    - Closing an account clears the note and `raised_by` on that person's reviews; the decision stays with the
+      session.
+    - The data copy lists their concerns: their words, status and decision, never the deciding admin or the reasons.
+    - A decided review's note and `raised_by` are cleared after `SESSION_END_REVIEW_NOTE_RETENTION_DAYS` (default 365,
+      minimum 30) by a daily prune at 03:25. The review row is kept as the session's audit, since billing rests on it.
+      This is shown in the privacy policy's retention list.
+  - **Not done.** The anonymous raiser is masked on the admin page; their notice to others never names them anyway.
+    No code reverses an organisation invoice line; the production checklist says so.
+- **SCRUM-558 M5 review fixes:**
+  - **An open review freezes the session's end.** While it is open, nobody confirms, abandons or restarts the session
+    through the session endpoints (`SessionService::ensureEndNotInReview`, under the lock). A participant is told "An
+    administrator is deciding this session's end"; an uninvolved administrator is pointed to the queue, so every
+    admin-made end of a disputed session goes through a recorded decision and reason. `mayConfirm` says no too, so the
+    page hides "Confirm".
+  - **Backstop: a new status, `superseded`** (closed undecided), rather than `decided` with a null decision. It keeps
+    "decided" meaning a person decided it, and the list can filter it apart. `ChangeSessionStatusAction` closes an open
+    review whenever a session leaves `HELD_CONFIRMATION`; Session's `deleting` event does the same for soft and hard
+    deletes. `decided_at` is set to when it closed, so the notes' retention applies to it. `DecideSessionEndAction`
+    records its decision before the status change, so the backstop finds nothing to close. The admin alert's
+    `shouldSend` already checks the review is still open.
+  - **One rule for "not yours to decide"** (`SessionEndReview::hiddenFromIds` / `isForAdmin`), used by the list, the
+    badge and counts, the page and deciding. It adds the user's counsellor rule: an admin whose own counsellor
+    profile, or a counsellor caring for them or a ward (active care), counsels the session's therapy or group (any of a
+    group's counsellors, its counsellor creator too) can't open or decide it. That part is exact in SQL; involvement
+    is the superset then `over()`, with sessions and their therapies eager-loaded.
+  - **Paused minors:** `peopleToldAboutItsEnd` now leaves out a client who is a minor paused for a missing guardian in
+    a one-to-one therapy as well as in a group (it reuses `GroupTherapy::sessionClients`). The pause stops everything
+    they do and hear there, and such a session goes to review anyway (`cannot_proceed` is now checked before "nobody
+    left to confirm"). Guardians count only through a guardianship that counts (`Guardianship::active`).
+  - **Who raised it:** an explicit guardianship check. Anyone who is neither in the session nor a guardian of its client
+    or a member shows as "someone no longer in the session".
+  - **Smaller fixes:**
+    - After deciding (or a refused decision), the page shown next doesn't record a second read.
+    - The search accepts a pasted `SER-` reference.
+    - Reasons are trimmed before their length is checked.
+    - `resumeAfterPause` restarts and removes the marker in one transaction and logs the session ids. The caveats about
+      a missed marker and servers that disagree are documented in the production checklist and monitoring.
+- **M6: seed and docs.** SCRUM-587 and SCRUM-558 ship as one PR, as the user asked (see this entry's header); the
+  implementation plan lists them as TT-4.44 and TT-2.14 under one roadmap row (Next+15). The demo seed
+  (`AdminClientAndSessionEndDemoSeeder`) gives `suspension_demo_normal_admin` a **new** counsellor,
+  `admin_client_demo_counsellor`, instead of an existing seeded one. The counsellor lock would otherwise put that
+  existing counsellor off-limits to this admin in every other demo that uses them. The SCRUM-558 sessions sit in
+  "Video Call Demo Therapy" as planned. Its live "Video Call Demo Session" stays first in the session bar until it is
+  ended, and the feature doc says so.
+- **SCRUM-558 security re-check and the end notice:**
+  - A session with an open review can't be deleted (`SessionService::deleteSession` runs `ensureEndNotInReview` under the
+    lock). Otherwise its counsellor could close a complaint about them, because the deleting hook supersedes the review.
+    The hook stays as the backstop. Bulk query-builder deletes must call `SessionEndReview::closeOpenFor` (code comment,
+    and `.claude/memory.md`).
+  - The admin page's "a guardian of someone in the session" now needs a guardianship that counts (`active()`).
+  - Participants see the end state on the session list (`SessionBadge`) and in the session bar (`SessionEndNotice`):
+    "An administrator is deciding this session's end.", or "Confirms automatically on {date} unless someone confirms it
+    or raises a concern."
+    - The date is in the **viewer's local time with its zone named**, through the existing `formatDateTime` helper,
+      rather than UTC. That is clearer to a person and still unambiguous. The emails keep UTC.
+    - The bar only shows the session it is about (a live one first, else the end waiting on this viewer), so the
+      session list is where the in-review line is always visible.
+- **Browser QA (390px and 1280px, local, demo seeder run with the user's OK):**
+  - `video_call_demo_client` on Video Call Demo Therapy: each waiting session shows its line under it -- the deadline
+    ("Confirms automatically on Fri, Jan 1, 6:42 AM GMT ..."), "An administrator is deciding this session's end." for a
+    disputed one, nothing for the backlog one. A deadline already past named a past time, so a third wording was added:
+    "Confirms automatically within the hour unless someone confirms it or raises a concern first." (`sessionEndNotice`
+    returns `due`; JS tests pin `now`). The client asked to end the live demo session; its bar showed the 72h deadline;
+    "Something's wrong with this session" opened the dialog (Send disabled until a reason), and sending it showed
+    "Sent. An administrator will look at this session."; no horizontal scroll.
+  - `video_call_demo_counsellor`: deleting the disputed session was refused (422, "An administrator is deciding this
+    session's end."), the session and its review stayed; their "concern raised" notice carries no words and no name.
+  - `suspension_demo_admin` (uninvolved super admin): queue listed 3 open reviews; the review page showed session,
+    therapy, client, counsellor, raised by, the words and the timeline, and recorded one read; deciding "abandoned"
+    with a reason closed the session (ABANDONED), the read log still had one row, the client's notice points to their
+    payments page for a refund, the counsellor's doesn't.
+  - `suspension_demo_normal_admin` (client of the demo counsellor): their own review is absent from the queue and its
+    URL sends them back to the list; the counsellor row says "You or someone in your care is involved with this
+    counsellor, so another administrator handles this." with no actions; the overview shows "Waiting for another
+    administrator ... 1 waiting"; their own therapy page shows the client view with no admin actions.
+  - One sweep run (`schedule:test --name=auto-confirm-session-ends`): the 60h session got its reminder, the past-deadline
+    one was confirmed automatically (counsellor email offers "report it" only), the backlog one went to review, the
+    disputed ones were untouched; admin alert emails went to uninvolved admins only.

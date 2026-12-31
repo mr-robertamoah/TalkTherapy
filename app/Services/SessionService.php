@@ -46,7 +46,9 @@ use App\Models\User;
 use App\Notifications\SessionDeletedNotification;
 use App\Notifications\SessionStatusChangedNotification;
 use App\Notifications\SessionUpdatedNotification;
+use App\Support\AdminAuthority;
 use App\Support\InPerson;
+use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -72,7 +74,8 @@ class SessionService extends Service
         // it -- this route is intentionally reachable by guests for PUBLIC therapies (mirroring
         // this endpoint's existing design), so a null $user must still see public sessions, but
         // must never fall through to the private/non-participant branch below.
-        $isAdmin = $user?->isNotAdmin() === false;
+        // SCRUM-587: an administrator lists a private therapy's sessions only where they oversee it.
+        $isAdmin = $user !== null && AdminAuthority::over($user, $therapy);
 
         if (! $isAdmin && ! $therapy->public && (! $user || $therapy->isNotParticipant($user))) {
             return [];
@@ -185,6 +188,8 @@ class SessionService extends Service
         $session = $this->underSessionLock($createSessionDTO, function () use ($createSessionDTO) {
             $this->ensureCanBeEnded($createSessionDTO);
 
+            $this->ensureEndNotInReview($createSessionDTO);
+
             EnsureConfirmedByAnotherPersonAction::new()->execute($createSessionDTO, SessionStatusEnum::held->value);
 
             return ChangeSessionStatusAction::new()->execute($createSessionDTO, SessionStatusEnum::held->value);
@@ -213,6 +218,8 @@ class SessionService extends Service
 
         $session = $this->underSessionLock($createSessionDTO, function () use ($createSessionDTO) {
             $this->ensureNotHeldUnlessAdmin($createSessionDTO);
+
+            $this->ensureEndNotInReview($createSessionDTO);
 
             $this->ensureNotSteppedBackUnlessAdmin($createSessionDTO);
 
@@ -249,6 +256,8 @@ class SessionService extends Service
         // SCRUM-471: under the session lock, as the other status changes, so the held check reads the status as it is.
         $session = $this->underSessionLock($createSessionDTO, function () use ($createSessionDTO) {
             $this->ensureNotHeldUnlessAdmin($createSessionDTO);
+
+            $this->ensureEndNotInReview($createSessionDTO);
 
             $this->ensureCanBeAbandoned($createSessionDTO);
 
@@ -304,7 +313,14 @@ class SessionService extends Service
 
         EnsureCanDeleteSessionAction::new()->execute($createSessionDTO);
 
-        $session = DeleteSessionAction::new()->execute($createSessionDTO);
+        // SCRUM-558 (M5 security re-check): a session whose end an administrator is deciding can't be deleted -- the
+        // person a concern is about could otherwise close it (Session's deleting hook would supersede the review). The
+        // hook stays as the backstop for any other delete.
+        $session = $this->underSessionLock($createSessionDTO, function () use ($createSessionDTO) {
+            $this->ensureEndNotInReview($createSessionDTO);
+
+            return DeleteSessionAction::new()->execute($createSessionDTO);
+        });
 
         Notification::send(
             $createSessionDTO->session->otherParticipants($createSessionDTO->user),
@@ -355,10 +371,12 @@ class SessionService extends Service
     // it can't interleave with closing it as a no-show (CloseSessionAsNoShowAction takes the same lock). The checks that
     // read its status run inside $change too. Billing stays where it is (ChangeSessionStatusAction, after the write).
     // SCRUM-471: a held session is final (its star and its billing stand on it) -- reopening or abandoning one is for an
-    // administrator only. Failing one is refused for everyone (CANNOT_FAIL). Run under the session lock.
+    // administrator only. Failing one is refused for everyone (CANNOT_FAIL). Run under the session lock. SCRUM-587: "an
+    // administrator" in these three guards is one the session's therapy or group doesn't involve (AdminAuthority::over);
+    // an administrator who is its client, a member or a guardian gets the participants' refusal.
     private function ensureNotHeldUnlessAdmin(CreateSessionDTO $createSessionDTO): void
     {
-        if ($createSessionDTO->session->status === SessionStatusEnum::held->value && ! $createSessionDTO->user->isAdmin()) {
+        if ($createSessionDTO->session->status === SessionStatusEnum::held->value && ! AdminAuthority::over($createSessionDTO->user, $createSessionDTO->session)) {
             throw new SessionException(self::HELD_IS_FINAL, 422);
         }
     }
@@ -372,7 +390,7 @@ class SessionService extends Service
     // Run under the session lock, against the status as it is now.
     private function ensureCanBeAbandoned(CreateSessionDTO $createSessionDTO): void
     {
-        if ($createSessionDTO->user->isAdmin()) {
+        if (AdminAuthority::over($createSessionDTO->user, $createSessionDTO->session)) {
             return;
         }
 
@@ -400,7 +418,7 @@ class SessionService extends Service
     // Run under the session lock, against the status as it is now.
     private function ensureNotSteppedBackUnlessAdmin(CreateSessionDTO $createSessionDTO): void
     {
-        if ($createSessionDTO->user->isAdmin()) {
+        if (AdminAuthority::over($createSessionDTO->user, $createSessionDTO->session)) {
             return;
         }
 
@@ -413,6 +431,22 @@ class SessionService extends Service
         if (in_array($status, [SessionStatusEnum::failed->value, SessionStatusEnum::abandoned->value], true)) {
             throw new SessionException(__('sessions.errors.start_finished'), 422);
         }
+    }
+
+    // SCRUM-558 (M5 review): while an administrator decides a session's end (an open review), the end is frozen -- nobody
+    // confirms it, abandons it or moves it back, an uninvolved administrator included: they decide it from the queue
+    // (DecideSessionEndAction), where the decision and its reason are recorded. Run under the session lock.
+    private function ensureEndNotInReview(CreateSessionDTO $createSessionDTO): void
+    {
+        $session = $createSessionDTO->session;
+
+        if ($session->status !== SessionStatusEnum::held_confirmation->value || ! $session->endReviews()->open()->exists()) {
+            return;
+        }
+
+        throw new SessionException(AdminAuthority::over($createSessionDTO->user, $session)
+            ? __('sessions.errors.end_in_review_admin')
+            : __('sessions.errors.end_in_review'), 422);
     }
 
     // SCRUM-539: ending is for a session under way (IN_SESSION), or confirming the other side's end (HELD_CONFIRMATION),
@@ -434,16 +468,68 @@ class SessionService extends Service
         }, 422);
     }
 
-    private function underSessionLock(CreateSessionDTO $createSessionDTO, callable $change)
+    // SCRUM-558: $change($locked) with the session's row locked (the lock every status change takes), on the session as
+    // it is now -- null when it is gone. For work that isn't a person's request (AutoConfirmSessionEndsAction,
+    // SendSessionEndToReviewAction), which re-checks what it read before.
+    // $orAsRead: a session deleted meanwhile is handed to $change as it was read (a person's request, underSessionLock)
+    // rather than giving null.
+    public function withSessionLock(Session $session, Closure $change, bool $orAsRead = false): mixed
     {
         // Read before the transaction, so the lock below is its first read (SCRUM-539).
-        $for = $createSessionDTO->session->for;
+        $for = $session->for;
 
-        return DB::transaction(function () use ($createSessionDTO, $change, $for) {
-            $createSessionDTO->session = Session::query()->whereKey($createSessionDTO->session->id)->lockForUpdate()->first() ?? $createSessionDTO->session;
-            $createSessionDTO->session->setRelation('for', $for);
+        return DB::transaction(function () use ($session, $change, $for, $orAsRead) {
+            $locked = Session::query()->whereKey($session->id)->lockForUpdate()->first() ?? ($orAsRead ? $session : null);
+            if (! $locked) {
+                return null;
+            }
+
+            if ($for) {
+                $locked->setRelation('for', $for);
+            }
+
+            return $change($locked);
+        });
+    }
+
+    // SCRUM-558: the platform confirms the end waiting on $session because nobody did in time -- the same change as a
+    // person confirming it (ChangeSessionStatusAction: held, ended_at, billed and starred only the first time it is held,
+    // simulated payments as ever), with end_auto_confirmed_at. Under the session lock, and only while it still waits for
+    // its end ($stillDue($locked) re-checks the caller's own conditions under the lock): a confirmation by a person at
+    // the same moment lands first and this does nothing. Its recordings stop, and the page hears of it. Null when nothing
+    // was confirmed. Who is told is the caller's (AutoConfirmSessionEndsAction).
+    public function confirmEndOnBehalfOfPlatform(Session $session, ?Closure $stillDue = null): ?Session
+    {
+        $confirmed = $this->withSessionLock($session, function (Session $locked) use ($stillDue) {
+            if ($locked->status !== SessionStatusEnum::held_confirmation->value
+                || $locked->endReviews()->open()->exists()
+                || ($stillDue && ! $stillDue($locked))) {
+                return null;
+            }
+
+            $session = ChangeSessionStatusAction::new()->execute(CreateSessionDTO::new()->fromArray(['session' => $locked]), SessionStatusEnum::held->value);
+            $session->update(['end_auto_confirmed_at' => now()]);
+
+            return $session;
+        });
+
+        if (! $confirmed) {
+            return null;
+        }
+
+        // As endSession: a recording can't outlive its session (stopped from the queue, kept).
+        EndSessionRecordingsAction::queue($confirmed->id);
+        broadcast(new SessionUpdatedEvent($confirmed));
+
+        return $confirmed;
+    }
+
+    private function underSessionLock(CreateSessionDTO $createSessionDTO, callable $change)
+    {
+        return $this->withSessionLock($createSessionDTO->session, function (Session $locked) use ($createSessionDTO, $change) {
+            $createSessionDTO->session = $locked;
 
             return $change();
-        });
+        }, orAsRead: true);
     }
 }

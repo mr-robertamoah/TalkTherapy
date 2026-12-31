@@ -14,6 +14,7 @@ import { t } from "@/Support/i18n";
 import { sessionActionGates, sessionBarLayout } from "@/Support/sessionStatus";
 import { followServerItem } from "@/Composables/followServerItem";
 import useNow from "@/Composables/useNow";
+import { askDisputeSession as askDisputeSessionDialog } from "@/Composables/useSessionDispute";
 
 const { goToLogin } = useAuth();
 const { alertData, clearAlertData, setAlertData, setFailedAlertData, setSuccessAlertData } = useAlert();
@@ -167,8 +168,6 @@ const sessionGates = computed(() =>
     accessPaused: !!(computedTherapy.value?.viewerAccessPaused || computedTherapy.value?.clientAccessPaused),
     therapyType: props.therapyType,
     needsGuardianVideoConsent: !!computedTherapy.value?.viewerNeedsGuardianVideoConsent,
-    // SCRUM-556: an administrator may abandon it after its end too (the server's rule).
-    isAdmin: !!usePage().props.auth.user?.isAdmin,
   })
 );
 
@@ -183,9 +182,23 @@ const sessionBar = computed(() => {
       start: t("therapy.status_bar.actions.start"),
       end: t("therapy.status_bar.actions.end"),
       abandon: t("therapy.status_bar.actions.abandon"),
+      dispute: t("sessions.dispute.action"),
     },
   });
 });
+
+// SCRUM-558 (M5): "Something's wrong with this session" (useSessionDispute).
+function askDisputeSession() {
+  askDisputeSessionDialog({
+    ask,
+    t,
+    session: activeSession.value,
+    onSent: (data) => {
+      updateSessionOrTopic(data.session);
+      setSuccessAlertData({ message: data.message, time: 6000 });
+    },
+  });
+}
 
 // Every key named (review N5): anything else does nothing.
 function clickedSessionAction(action) {
@@ -206,6 +219,7 @@ function clickedSessionAction(action) {
       () => clickedEndSession()
     );
   }
+  if (action === "dispute") return askDisputeSession();
   if (action === "abandon") {
     return ask(
       {

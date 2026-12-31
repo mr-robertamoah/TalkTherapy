@@ -63,6 +63,7 @@ class AdminContentAccessController extends Controller
         'safety_flag_reason' => "a safety flag's reason",
         'session_recording' => 'a session recording (complaint review)',
         'contact_message' => 'a support message',
+        'session_end_review' => 'a concern about a session\'s end',
     ];
 
     // SCRUM-555: 20 a page with the shared filter bar (AdminListFilters): the kind of read (`resource`), the day it

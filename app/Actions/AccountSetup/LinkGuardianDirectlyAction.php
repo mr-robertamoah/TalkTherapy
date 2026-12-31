@@ -9,12 +9,14 @@ use App\Actions\Request\SupersedePendingDobChangeRequestsAction;
 use App\Actions\User\ApplyVerifiedDobAction;
 use App\Enums\AdminAccountSetupEventActionEnum;
 use App\Enums\SuspensionScopeEnum;
+use App\Exceptions\AdminInvolvedException;
 use App\Exceptions\UserException;
 use App\Models\Guardianship;
 use App\Models\Suspension;
 use App\Models\User;
 use App\Notifications\GuardianLinkedByAdminNotification;
 use App\Notifications\GuardianshipEstablishedNotification;
+use App\Support\AdminInvolvement;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -221,6 +223,8 @@ class LinkGuardianDirectlyAction extends Action
         match (true) {
             ! $ward => throw new UserException(self::NOT_FOUND, 422),
             $ward->is($admin) => throw new UserException(self::SELF, 422),
+            // SCRUM-587 (M3 review, L3): never a child already in their care -- another administrator links their guardians.
+            in_array((int) $ward->id, AdminInvolvement::people($admin), true) => throw AdminInvolvedException::person(),
             $ward->is($guardian) => throw new UserException(self::SAME_PERSON, 422),
             $ward->isAdmin() => throw new UserException(self::WARD_ADMIN, 422),
             $ward->isAdult() => throw new UserException(self::WARD_ADULT, 422),

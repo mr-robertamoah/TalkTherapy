@@ -142,6 +142,7 @@ const opened = {
     license_document: 'Your licence or ID document',
     identity_document: 'Your age or identity document',
     contact_message: 'A message you sent to TalkTherapy support',
+    session_end_review: 'A concern you raised about how a session ended',
 }
 
 const account = computed(() => props.data.account)

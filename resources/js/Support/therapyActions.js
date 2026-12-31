@@ -15,7 +15,7 @@ export function therapyActions({
     isUser = false, // the client, or the group's creator
     isCounsellor = false, // a counsellor of this therapy
     isParticipant = false,
-    isAdminViewer = false, // an administrator who takes no part in it (SCRUM-491)
+    isAdminViewer = false, // an administrator who takes no part in it (SCRUM-491) -- the server's viewerActsAsAdmin (SCRUM-587)
     isInSession = false,
     signedIn = false,
     viewerIsCounsellor = false, // the viewer has a counsellor profile

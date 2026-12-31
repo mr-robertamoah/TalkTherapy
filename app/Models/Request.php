@@ -6,6 +6,8 @@ use App\Actions\Admin\GetAdminToDoCountsAction;
 use App\Enums\FileTagEnum;
 use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
+use App\Support\AdminAuthority;
+use App\Support\AdminInvolvement;
 use App\Support\AdminRequestQueue;
 use App\Traits\HasTaggedFiles;
 use Illuminate\Database\Eloquent\Builder;
@@ -394,6 +396,71 @@ class Request extends Model
         $aboutSelf = $this->for_type === User::class && (int) $this->for_id === $user->id;
 
         return $fromSelf || $aboutSelf;
+    }
+
+    // SCRUM-587 (M3): whether an administrator is too close to this request to answer it as one -- the one rule the admin
+    // queue's answering (EnsureUserCanRespondToRequestAction), its rows and its counts use:
+    //  - sent by or about one of their parties (AdminInvolvement::isParty: them, a ward, a counsellor profile of theirs or
+    //    a ward's, a counsellor caring for them or a ward, that counsellor's account);
+    //  - about an organisation they or a ward run, belong to or work with (AdminInvolvement::organizationIds -- an
+    //    organisation's verification);
+    //  - a refund paid by one of their parties, or of a payment for a therapy, group or session they aren't overseeing
+    //    (AdminAuthority::over, deleted ones too). One erased from the database altogether is nobody's care any more and
+    //    is judged by its parties only (otherwise no administrator at all could answer it -- as the support inbox does). A
+    //    payment for something else (an organisation's bill or card) goes by the organisation rule.
+    public function involvesAdmin(User $admin): bool
+    {
+        return $this->involvesAdminCache[$admin->id] ??= $this->computeInvolvesAdmin($admin);
+    }
+
+    // involvesAdmin()'s answers on this instance, by administrator: a list asks for each row more than once.
+    private array $involvesAdminCache = [];
+
+    private function computeInvolvesAdmin(User $admin): bool
+    {
+        if (AdminInvolvement::isParty($admin, $this->from_type, $this->from_id) || AdminInvolvement::isParty($admin, $this->for_type, $this->for_id)) {
+            return true;
+        }
+
+        $organizations = AdminInvolvement::organizationIds($admin);
+        if ($this->for_type === Organization::class && in_array((int) $this->for_id, $organizations, true)) {
+            return true;
+        }
+
+        if ($this->type !== RequestTypeEnum::refund->value || ! ($payment = $this->for) instanceof Transaction) {
+            return false;
+        }
+
+        if (AdminInvolvement::isParty($admin, User::class, $payment->user_id)
+            || ($payment->organization_id && in_array((int) $payment->organization_id, $organizations, true))) {
+            return true;
+        }
+
+        if (in_array($payment->for_type, [Therapy::class, GroupTherapy::class, Session::class], true)) {
+            $care = ($payment->relationLoaded('for') ? $payment->for : null) ?? $payment->for_type::withTrashed()->find($payment->for_id);
+
+            // Assumes a Therapy, GroupTherapy or Session is never hard-deleted in the app (all soft-delete, found above with
+            // withTrashed): only one erased from the database by hand reaches the parties-only answer below.
+            return $care !== null && ! AdminAuthority::over($admin, $care);
+        }
+
+        $paidFor = $payment->for;
+        $organizationId = $paidFor instanceof Organization ? $paidFor->id : $paidFor?->getAttribute('organization_id');
+
+        return $organizationId !== null && in_array((int) $organizationId, $organizations, true);
+    }
+
+    // SCRUM-587 (M3 review, R2): the one rule for when an administrator sees a request only as "involved" and can't answer
+    // it as one: a request waiting on an administrator (AdminRequestQueue::waitsOnAdmin -- a dob change addressed to a
+    // guardian is that guardian's), not a safeguarding one (its own rule), not their own (their own keeps its own refusal
+    // and is shown to them), and involving them. RequestResource masks by it on every route, and answering refuses by it.
+    public function masksForAdmin(?User $viewer): bool
+    {
+        return (bool) $viewer?->isAdmin()
+            && $this->type !== RequestTypeEnum::safeguardingException->value
+            && AdminRequestQueue::waitsOnAdmin($this)
+            && ! $this->isOwnRequestOf($viewer)
+            && $this->involvesAdmin($viewer);
     }
 
     public function scopeOwnAgeVerificationOf(Builder $query, User $user): Builder

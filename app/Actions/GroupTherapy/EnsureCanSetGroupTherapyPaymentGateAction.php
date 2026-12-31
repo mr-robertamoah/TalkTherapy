@@ -6,6 +6,7 @@ use App\Actions\Action;
 use App\Exceptions\TherapyException;
 use App\Models\GroupTherapy;
 use App\Models\User;
+use App\Support\AdminAuthority;
 
 // TT-7.5b-b0/SCRUM-264: GroupTherapy supports several concurrently-ACTIVE counsellors, unlike
 // individual Therapy's single `counsellor_id` -- TT-7.5a's EnsureCanSetStrictPaymentGateAction
@@ -40,7 +41,7 @@ class EnsureCanSetGroupTherapyPaymentGateAction extends Action
 {
     public function execute(GroupTherapy $groupTherapy, User $user): void
     {
-        if ($user->isAdmin()) {
+        if (AdminAuthority::over($user, $groupTherapy)) {
             return;
         }
 

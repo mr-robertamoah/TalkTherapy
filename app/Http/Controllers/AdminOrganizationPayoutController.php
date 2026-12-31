@@ -26,7 +26,7 @@ class AdminOrganizationPayoutController extends Controller
         try {
             SimulatedPayments::ensureSwitchIs($simulated);
 
-            OrganizationPayoutService::new()->trigger(OrganizationDTO::new()->fromArray([
+            OrganizationPayoutService::new()->triggerAsAdministrator(OrganizationDTO::new()->fromArray([
                 'user' => $request->user(),
                 // A soft-deleted organisation is found too, so the administrator gets its hold rather than "not found".
                 'organization' => Organization::withTrashed()->find($organizationId),

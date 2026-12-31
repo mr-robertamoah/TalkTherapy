@@ -15,6 +15,7 @@ use App\Exceptions\PayoutException;
 use App\Http\Resources\AdminCounsellorPayoutResource;
 use App\Models\CounsellorPayout;
 use App\Models\CounsellorPayoutAccount;
+use App\Support\AdminAuthority;
 use App\Support\AdminListFilters;
 
 class PayoutService extends Service
@@ -68,6 +69,9 @@ class PayoutService extends Service
         if (is_null($dto->counsellor)) {
             throw new PayoutException('Counsellor not found.', 404);
         }
+
+        // SCRUM-587 (M3): not a counsellor caring for the administrator or a ward.
+        AdminAuthority::refuseIfCaredForBy($dto->user, $dto->counsellor);
 
         return GetCounsellorPayoutOverviewAction::new()->execute($dto->counsellor);
     }

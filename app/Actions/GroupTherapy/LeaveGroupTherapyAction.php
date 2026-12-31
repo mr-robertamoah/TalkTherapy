@@ -18,6 +18,7 @@ use App\Models\VideoConsent;
 use App\Notifications\GroupTherapyMemberLeftGuardianNotification;
 use App\Notifications\GroupTherapyMemberLeftNotification;
 use App\Notifications\SafeguardingExceptionRequestDecidedNotification;
+use App\Support\AdminInvolvement;
 use App\Support\BestEffort;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -58,6 +59,7 @@ class LeaveGroupTherapyAction extends Action
             $wasMinor = $group->memberIsMinor($user);
 
             $group->allMemberships()->updateExistingPivot($user->id, ['left_at' => now()]);
+            AdminInvolvement::careChanged(); // SCRUM-587: who takes part changed.
 
             // SCRUM-313: their guardians' video consent was for them in this group -- it lapses (coming back needs new
             // consent). Not through InvalidateVideoConsentAction on purpose: no guardian withdrew it, and they're taken

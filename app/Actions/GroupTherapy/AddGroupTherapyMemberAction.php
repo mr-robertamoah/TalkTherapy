@@ -12,6 +12,7 @@ use App\Exceptions\CannotJoinGroupTherapyException;
 use App\Models\GroupTherapy;
 use App\Models\User;
 use App\Notifications\GroupTherapyMemberJoinedGuardianNotification;
+use App\Support\AdminInvolvement;
 use App\Support\BestEffort;
 use App\Support\InPerson;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -66,6 +67,9 @@ class AddGroupTherapyMemberAction extends Action
                 throw new CannotJoinGroupTherapyException(self::ALREADY_MEMBER, 422);
             }
         }
+
+        // SCRUM-587: who takes part changed -- an administrator's answers worked out earlier in this request are stale.
+        AdminInvolvement::careChanged();
 
         $this->afterJoining($lockedGroup, $user, $joinedVia);
 
