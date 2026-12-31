@@ -228,3 +228,28 @@ test('every badge leaves out what involves the viewer, two administrators in the
         ->and($badges['reports'])->toBe($mine['reports'])
         ->and($badges['suspensionAppeals'])->toBe($mine['suspensionAppeals']);
 });
+
+test('a guardian-administrator still answers a date-of-birth change addressed to them, as the guardian, unmasked', function () {
+    $guardian = aarrAdmin();
+    $ward = aarrWardOf($guardian, ['dob' => now()->subYears(15)->toDateString()]);
+    $request = Request::factory()->create([
+        'type' => RequestTypeEnum::dobChange->value, 'status' => RequestStatusEnum::pending->value,
+        'from_type' => User::class, 'from_id' => $ward->id, 'for_type' => User::class, 'for_id' => $ward->id,
+        'to_type' => User::class, 'to_id' => $guardian->id,
+        'data' => ['newDob' => now()->subYears(19)->toDateString(), 'priorDob' => now()->subYears(15)->toDateString()],
+    ]);
+
+    expect(EnsureUserCanRespondToRequestAction::new()->userCanRespond($guardian, $request))->toBeTrue()
+        ->and($request->masksForAdmin($guardian))->toBeFalse();
+    aarrRespond($guardian, $request);
+});
+
+test('an uninvolved super administrator named as a verification request\'s `to` answers it as an administrator', function () {
+    $super = aarrSuper();
+    $counsellor = Counsellor::factory()->create(['user_id' => User::factory()->adult()->create()->id]);
+    $request = Request::factory()->create(['type' => RequestTypeEnum::counsellor->value, 'status' => RequestStatusEnum::pending->value, 'from_type' => Counsellor::class, 'from_id' => $counsellor->id, 'for_type' => Counsellor::class, 'for_id' => $counsellor->id, 'to_type' => User::class, 'to_id' => $super->id, 'data' => []]);
+
+    expect(EnsureUserCanRespondToRequestAction::new()->userCanRespond($super, $request))->toBeTrue()
+        ->and($request->masksForAdmin($super))->toBeFalse();
+    aarrRespond($super, $request);
+});

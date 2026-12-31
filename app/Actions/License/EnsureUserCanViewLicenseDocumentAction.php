@@ -26,7 +26,8 @@ class EnsureUserCanViewLicenseDocumentAction extends Action
     {
         $isOwner = $user->counsellor && $license->for()->is($user->counsellor);
         // SCRUM-587 (M3 review): an administrator only for a counsellor not caring for them or a ward (the same 404).
-        $isAuthorized = $isOwner || ($user->isAdmin() && ! ($license->for_type === Counsellor::class && AdminAuthority::caredForBy($user, (int) $license->for_id)));
+        $licensee = $license->for_type === Counsellor::class ? Counsellor::withTrashed()->find($license->for_id) : null;
+        $isAuthorized = $isOwner || ($user->isAdmin() && ! ($licensee && AdminAuthority::involvedWithCounsellor($user, $licensee)));
         $isAttachedToLicense = $license->files()->where('files.id', $file->id)->exists();
 
         if ($isAuthorized && $isAttachedToLicense && in_array($file->storage, self::LICENSE_DISKS, true)) {

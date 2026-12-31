@@ -21236,3 +21236,17 @@ One branch and one PR for both tickets (the user's request): they share `Session
     deciding "abandoned" in M5 must point the client to that path, or start a refund deliberately.
   - **Dispute notes (for M5).** The `note` and `raised_by` fields will hold a participant's words. M5 must add them to
     account anonymisation, the data export and pruning.
+- **M3 security re-check (follow-up commit).**
+  - **Ward list read fresh.** `AdminInvolvement::people()` reads a guardian's wards from the database, not from
+    `User::wardIds()` (cached on the instance for its lifetime). `careChanged()`/`forgetAll()` now take effect
+    whichever instance asks.
+  - **A ward's own counsellor profile counts as involved too.** Counsellor rows, licence documents and the reduced
+    verification row now use `AdminAuthority::involvedWithCounsellor` (not `overCounsellor`, and not the viewer's own
+    profile), not only "caring for them". The row note reads "You or someone in your care is involved with this
+    counsellor".
+  - **The safe side for date-of-birth changes.** An unaddressed date-of-birth change (it waits on admins) involving an
+    admin's ward is refused to them, including when they became the guardian after it was sent. A change addressed to
+    them as guardian is answered as the guardian, unmasked.
+  - **Erased refund subjects.** The "erased subject, judged by parties only" refund rule assumes a Therapy,
+    GroupTherapy or Session is never hard-deleted by the app (all soft-delete).
+

@@ -34,7 +34,7 @@ class AdminCounsellorVerificationRequestResource extends JsonResource
 
         // SCRUM-587 (M3 review): a request from a counsellor caring for the viewer (or a ward) -- who it is and where it
         // stands, never their contact details, licences or document links: another administrator answers it.
-        if ($counsellor !== null && AdminAuthority::caredForBy($request->user(), $counsellor)) {
+        if ($counsellor !== null && AdminAuthority::involvedWithCounsellor($request->user(), $counsellor)) {
             return [
                 'from' => $counsellor->getName(),
                 'counsellor' => ['id' => $counsellor->id, 'name' => $counsellor->getName(), 'username' => $counsellor->user?->username],

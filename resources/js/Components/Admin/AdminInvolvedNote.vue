@@ -9,7 +9,7 @@ const props = defineProps({
     counsellor: { type: Boolean, default: false },
 })
 
-const text = computed(() => (props.counsellor ? t('admin.involvement.counsellor') : t('admin.involvement.row')))
+const text = computed(() => (props.counsellor ? t('admin.involvement.counsellor_row') : t('admin.involvement.row')))
 </script>
 
 <template>

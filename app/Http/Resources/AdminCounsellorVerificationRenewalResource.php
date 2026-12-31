@@ -20,7 +20,7 @@ class AdminCounsellorVerificationRenewalResource extends JsonResource
             'verification' => CounsellorVerification::projection($this->resource, $request->user()),
             'hasPendingRequest' => (bool) $this->pending_verification_request_exists,
             // SCRUM-587 (M3): a counsellor caring for the viewer (or a ward) -- the list offers no admin actions on them.
-            'viewerInvolved' => AdminAuthority::caredForBy($request->user(), $this->resource),
+            'viewerInvolved' => AdminAuthority::involvedWithCounsellor($request->user(), $this->resource),
         ];
     }
 }

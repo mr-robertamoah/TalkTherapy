@@ -80,7 +80,7 @@ function asbsAllowlist(): array
         'Services/ReportService.php' => [1, 'which reports a list shows; each report\'s involvement is Report::involves'],
         'Services/RequestService.php' => [1, 'which requests a list shows an administrator; answering is adminMayAnswer (Request::involvesAdmin)'],
         'Services/UserService.php' => [1, 'the admin users list; involved rows marked by AdminInvolvement (SCRUM-555)'],
-        'Support/AdminAuthority.php' => [6, 'the rule itself: every power first asks whether the user is an administrator'],
+        'Support/AdminAuthority.php' => [7, 'the rule itself: every power first asks whether the user is an administrator'],
         'Support/AdminNavigation.php' => [2, 'which admin menu items show (role gates)'],
         'Support/AdminRequestQueue.php' => [2, 'which queue types a role sees (role gates)'],
         'Support/CounsellorVerification.php' => [1, 'the admin view of a verification, refused for a counsellor caring for them (caredForBy)'],

@@ -30,9 +30,11 @@ use Illuminate\Support\Facades\DB;
 final class AdminInvolvement
 {
     /** @return array<int, int> the viewer's id and their wards' */
+    // Read from the database, not User::wardIds() (cached on the User instance for its lifetime): forgetAll()/careChanged()
+    // must make a guardianship made later in the same request count, whichever instance asks (SCRUM-587 M3 re-check).
     public static function people(User $viewer): array
     {
-        return self::remember("people:{$viewer->id}", fn () => $viewer->wardIds()->map(fn ($id) => (int) $id)->push((int) $viewer->id)->unique()->values()->all());
+        return self::remember("people:{$viewer->id}", fn () => $viewer->wards()->pluck('ward_id')->map(fn ($id) => (int) $id)->push((int) $viewer->id)->unique()->values()->all());
     }
 
     /** @return array<int, int> */

@@ -133,6 +133,16 @@ final class AdminAuthority
         return in_array(self::counsellorId($counsellor), AdminInvolvement::careCounsellorIds($viewer), true);
     }
 
+    // SCRUM-587 (M3 re-check): for a counsellor's admin rows and documents -- an administrator kept off $counsellor who
+    // isn't that counsellor themselves: one caring for them or a ward, or a ward's own counsellor profile (not
+    // overCounsellor()). Their own profile is left to the owner's view.
+    public static function involvedWithCounsellor(?User $viewer, Counsellor $counsellor): bool
+    {
+        return (bool) $viewer?->isAdmin()
+            && (int) $counsellor->user_id !== (int) $viewer->id
+            && ! self::overCounsellor($viewer, $counsellor);
+    }
+
     // SCRUM-587 (M3): an admin power over a person's account (edit, delete, reset their two-factor sign-in...). Throws for
     // a party of theirs (AdminInvolvement's party rule): the account of a counsellor caring for them ("client of this
     // counsellor"), or a ward's ("someone in your care"). Otherwise whether $user is an administrator; their own account

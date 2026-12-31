@@ -239,3 +239,17 @@ test('their counsellor\'s licence documents, contact details and revocation are 
     expect((new AdminCounsellorResource($counsellor->fresh()))->resolve($as($admin)))->not->toHaveKey('revocation')
         ->and((new AdminCounsellorResource($counsellor->fresh()))->resolve($as(aacgAdmin())))->toHaveKey('revocation');
 });
+
+test('a ward\'s own counsellor profile counts as involved on the admin rows, not only one caring for them', function () {
+    $admin = aacgAdmin();
+    $ward = User::factory()->adult()->create();
+    Guardianship::query()->create(['guardian_id' => $admin->id, 'ward_id' => $ward->id, 'ward_was_minor_at_creation' => false]);
+    $wardsProfile = Counsellor::factory()->create(['user_id' => $ward->id]);
+    $own = Counsellor::factory()->create(['user_id' => $admin->id]);
+    $http = HttpRequest::create('/');
+    $http->setUserResolver(fn () => $admin);
+
+    expect(AdminAuthority::involvedWithCounsellor($admin, $wardsProfile))->toBeTrue()
+        ->and(AdminAuthority::involvedWithCounsellor($admin, $own))->toBeFalse()
+        ->and((new AdminCounsellorResource($wardsProfile))->resolve($http)['viewerInvolved'])->toBeTrue();
+});

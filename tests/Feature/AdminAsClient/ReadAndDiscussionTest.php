@@ -258,13 +258,12 @@ test('a guardianship made in the same request is seen at once; forgetAll() cover
 
     // Through the model: its saved event forgets the memo (AppServiceProvider).
     Guardianship::query()->create(['guardian_id' => $admin->id, 'ward_id' => $therapy->addedby_id, 'ward_was_minor_at_creation' => false]);
-    expect(AdminAuthority::over($admin->fresh(), $therapy))->toBeFalse();
+    expect(AdminAuthority::over($admin, $therapy))->toBeFalse(); // the same instance: nothing cached on it counts
 
     // A raw write tells nobody: the memo stands until forgotten.
     [$other, $otherTherapy] = aardCare('uninvolved');
     expect(AdminAuthority::over($other, $otherTherapy))->toBeTrue();
     DB::table('guardianship')->insert(['guardian_id' => $other->id, 'ward_id' => $otherTherapy->addedby_id, 'ward_was_minor_at_creation' => false, 'created_at' => now(), 'updated_at' => now()]);
-    $other = $other->fresh();
     expect(AdminAuthority::over($other, $otherTherapy))->toBeTrue();
 
     AdminAuthority::forgetAll();

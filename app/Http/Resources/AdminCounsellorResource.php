@@ -30,11 +30,11 @@ class AdminCounsellorResource extends JsonResource
             // administrator sees it before lifting it with "Verify now" (the same as their verification history shows).
             'revocation' => $this->when(
                 // SCRUM-587 (M3 review): not to an administrator this counsellor is caring for (as the verification itself).
-                ! is_null($this->verification_revoked_at) && $request->user()?->isSuperAdmin() && ! AdminAuthority::caredForBy($request->user(), $this->resource),
+                ! is_null($this->verification_revoked_at) && $request->user()?->isSuperAdmin() && ! AdminAuthority::involvedWithCounsellor($request->user(), $this->resource),
                 fn () => $this->revocationProjection(),
             ),
             // SCRUM-587 (M3): a counsellor caring for the viewer (or a ward) -- the list offers no admin actions on them.
-            'viewerInvolved' => AdminAuthority::caredForBy($request->user(), $this->resource),
+            'viewerInvolved' => AdminAuthority::involvedWithCounsellor($request->user(), $this->resource),
             // TODO add some stats
         ];
     }
