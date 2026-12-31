@@ -177,7 +177,10 @@ const sessionBar = computed(() => {
   if (!computedIsParticipant.value) return { primary: null, menu: [] };
 
   return sessionBarLayout(sessionGates.value, {
-    fallback: sessionGates.value.canJoinVideo && !videoActive.value ? { key: "video", label: t("therapy.status_bar.actions.join_video") } : null,
+    // SCRUM-557: joining a start waiting on this person confirms it, so the button says so (Confirm stays the main one).
+    fallback: sessionGates.value.canJoinVideo && !videoActive.value
+      ? { key: "video", label: sessionGates.value.joinConfirmsStart ? t("therapy.status_bar.actions.join_and_start") : t("therapy.status_bar.actions.join_video") }
+      : null,
     labels: {
       start: t("therapy.status_bar.actions.start"),
       end: t("therapy.status_bar.actions.end"),

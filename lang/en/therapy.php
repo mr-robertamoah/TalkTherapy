@@ -88,6 +88,8 @@ return [
         'actions' => [
             'open_chat' => 'Open chat',
             'join_video' => 'Join video',
+            // SCRUM-557: joining a start the other side asked for confirms it.
+            'join_and_start' => 'Join and start the session',
             'session_details' => 'Session details',
             'discussion_details' => 'Discussion details',
             'start' => 'Start session',

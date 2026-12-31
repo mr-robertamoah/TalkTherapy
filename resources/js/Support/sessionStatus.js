@@ -59,7 +59,8 @@ export const isRunning = (phase) => phase === 'live' || phase === 'over'
 //              confirm. Never one that was only half started (IN_SESSION_CONFIRMATION): ending finalises it as held,
 //              and held is billed.
 //   video   -- an online session someone has started (a minor in a group needs a guardian's video consent first:
-//              videoNeedsConsent, and no canJoinVideo)
+//              videoNeedsConsent, and no canJoinVideo). SCRUM-557: joining a start waiting on this viewer confirms it
+//              (JoinVideoSessionAction), so the join says so then: joinConfirmsStart
 // "The other side": confirmsOtherSide below.
 export function sessionActionGates({
     session = null,
@@ -89,12 +90,21 @@ export function sessionActionGates({
 
     const videoLive = !!session && !accessPaused && isParticipant && session.type === 'ONLINE' && ['IN_SESSION', 'IN_SESSION_CONFIRMATION'].includes(status)
     const videoNeedsConsent = videoLive && therapyType === 'group' && !!needsGuardianVideoConsent
+    const canJoinVideo = videoLive && !videoNeedsConsent
 
     // SCRUM-558 (M5): "Something's wrong with this session" -- the server's own rule (SessionResource viewerMayDispute),
     // only while it waits for its end to be confirmed.
     const canDispute = status === 'HELD_CONFIRMATION' && !!session?.viewerMayDispute
 
-    return { canStart, canAbandon, canEnd, canDispute, canJoinVideo: videoLive && !videoNeedsConsent, videoNeedsConsent }
+    return {
+        canStart,
+        canAbandon,
+        canEnd,
+        canDispute,
+        canJoinVideo,
+        videoNeedsConsent,
+        joinConfirmsStart: canJoinVideo && status === 'IN_SESSION_CONFIRMATION' && otherSide,
+    }
 }
 
 // Whether this viewer is the one to confirm the start or end someone asked for (IN_SESSION_CONFIRMATION /

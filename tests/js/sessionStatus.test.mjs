@@ -154,7 +154,18 @@ describe('sessionActionGates (from the wall clock)', () => {
     })
 
     it('gives nothing without a session', () => {
-        assert.deepEqual(gates(null), { canStart: false, canAbandon: false, canEnd: false, canDispute: false, canJoinVideo: false, videoNeedsConsent: false })
+        assert.deepEqual(gates(null), { canStart: false, canAbandon: false, canEnd: false, canDispute: false, canJoinVideo: false, videoNeedsConsent: false, joinConfirmsStart: false })
+    })
+
+    // SCRUM-557: joining a start waiting on this viewer confirms it (the server's JoinVideoSessionAction), so the join says so.
+    it('says joining starts the session only for whoever is asked to confirm its start', () => {
+        assert.equal(gates(session('IN_SESSION_CONFIRMATION', 30, { updatedById: 9, viewerConfirms: true })).joinConfirmsStart, true)
+        // Whoever asked just opens the call and waits.
+        assert.equal(gates(session('IN_SESSION_CONFIRMATION', 30, { updatedById: 7, viewerConfirms: false })).joinConfirmsStart, false)
+        assert.equal(gates(session('IN_SESSION', 30, { viewerConfirms: null })).joinConfirmsStart, false)
+        // Not when they can't join at all.
+        assert.equal(gates(session('IN_SESSION_CONFIRMATION', 30, { updatedById: 9, viewerConfirms: true }), { isParticipant: false }).joinConfirmsStart, false)
+        assert.equal(gates(session('IN_SESSION_CONFIRMATION', 30, { updatedById: 9, viewerConfirms: true }), { therapyType: 'group', needsGuardianVideoConsent: true }).joinConfirmsStart, false)
     })
 })
 

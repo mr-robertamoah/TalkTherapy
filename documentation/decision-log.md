@@ -21396,3 +21396,50 @@ One branch and one PR for both tickets (the user's request): they share `Session
   - One sweep run (`schedule:test --name=auto-confirm-session-ends`): the 60h session got its reminder, the past-deadline
     one was confirmed automatically (counsellor email offers "report it" only), the backlog one went to review, the
     disputed ones were untouched; admin alert emails went to uninvolved admins only.
+
+## 2026-12-31 -- SCRUM-557: joining the video confirms a session's start
+
+- **Problem:** video is open while a session's start waits to be confirmed (`IN_SESSION_CONFIRMATION`), so a whole call
+  could take place without the other side ever confirming; the session could then only fail or be abandoned, never be
+  ended, billed or starred.
+- **The user's decision:** of the ticket's three options, joining the video counts as confirming the start.
+- **How:** a person's own join to the call (`JoinVideoSessionAction`) confirms the start when they may confirm it
+  (`EnsureConfirmedByAnotherPersonAction::mayConfirm`, the rule the Confirm button follows), through
+  `SessionService::confirmStartByJoiningVideo` -- `getInSession`'s own path (one private `start()`), so every check
+  applies (participant, suspension, paused minor, who asked, under the session lock). A refusal from it refuses the join
+  with its own reason.
+  - The confirm happens **after the join's authorization, consent and payment checks**, so none of those refusals
+    confirms anything.
+  - **Accepted:** the join can still fail after the confirm (the guardian and consent re-checks under the join lock, a
+    refused rejoin, a busy join lock's 409, the video provider's 502). The session is then started with no call --
+    exactly as if the person had pressed Confirm and not joined. Joining again works, and a mistaken start is covered by
+    the dispute and refund routes. Not worth a compensating "un-start".
+  - **An automatic rejoin never confirms** -- only a join the person chose. (Review.)
+  - When nothing was confirmed (someone else changed the session since it was read), the join re-reads it and goes on
+    only while it is still in progress.
+- **Starting is idempotent** (review): `getInSession` on a session already `IN_SESSION` (confirmed a moment earlier, by
+  the button or by joining) returns it unchanged -- no status write, no notice, no broadcast. Before, a second Confirm
+  rewrote the status and notified everyone again.
+- **Whoever asked** (and a second member in a group, who isn't the other side) just opens the call and waits; the
+  session stays `IN_SESSION_CONFIRMATION`. Unchanged.
+- **Administrators:** an uninvolved administrator isn't a participant, so they can't join the call at all (unchanged:
+  `EnsureVideoIsAvailableForSessionAction` refuses non-participants first) and never confirm by joining. An administrator
+  who is the client (or a member) confirms as any client would (SCRUM-587's sides).
+- **Race:** the confirm re-reads the status under the session lock and does nothing unless the start still waits, so
+  a join that read the session before someone else confirmed it just joins. No new lock.
+- **Notices:** the same `SessionStatusChangedNotification` to the others as the button. The `SessionUpdatedEvent` goes
+  to everyone (not `toOthers()`): the joiner's page made a video request, not a session change, so it learns of the
+  start from the broadcast. Recorded with a `Log::info` line ("Session start confirmed by joining its video call.",
+  session and user ids) rather than a new column -- no schema change.
+- **Frontend:** for the one asked to confirm, the chat page's join button reads "Join and start the session"
+  (`sessionActionGates().joinConfirmsStart`); Confirm stays as its own (main) button.
+- **Help chats** never reach the confirm: their session is created `IN_SESSION`.
+- **Browser QA (390px, local):** a QA session in Video Call Demo Therapy (id 139, "SCRUM-557 QA session") was set to
+  wait for the counsellor to confirm a start the client asked for. As `video_call_demo_counsellor` on the therapy chat,
+  the session menu offered "Join and start the session" next to "Abandon session", with "Start session" still the
+  main button. Choosing it confirmed the start (session IN_SESSION, log line "Session start confirmed by joining its
+  video call." with session and user ids, the client's "has started" email in Mailpit). The local Daily call then
+  failed (502, "Unable to start the video call right now"), which is the accepted case above: the start stays
+  confirmed and a retry joins. After a reload the bar showed "Join video" and the menu no longer offered "Join and
+  start". The live update to the joiner's own page wasn't seen because the QA container's websocket never connected;
+  the broadcast change is covered by review (useTherapyState refreshSession) rather than this QA.
