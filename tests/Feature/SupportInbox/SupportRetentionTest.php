@@ -1,10 +1,13 @@
 <?php
 
 use App\Actions\Contact\PruneContactMessagesAction;
+use App\Actions\Contact\ReplyToContactAction;
 use App\Actions\User\AnonymiseClosedAccountAction;
 use App\Enums\AdministratorTypeEnum;
 use App\Enums\ContactStatusEnum;
 use App\Enums\ContactTypeEnum;
+use App\Exceptions\ContactException;
+use App\Models\AdminContentAccess;
 use App\Models\Administrator;
 use App\Models\Contact;
 use App\Models\ContactEvent;
@@ -49,8 +52,12 @@ function smpHandled(int $daysAgo, ?User $admin = null, ?object $sender = null): 
 {
     $admin ??= smpAdmin();
 
-    return smpContact(['status' => ContactStatusEnum::handled, 'handled_at' => now()->subDays($daysAgo), 'handled_by' => $admin->id],
+    $contact = smpContact(['status' => ContactStatusEnum::handled, 'handled_at' => now()->subDays($daysAgo), 'handled_by' => $admin->id],
         $sender, [[ContactEvent::REPLIED, $admin], [ContactEvent::HANDLED, $admin]]);
+    // Its history happened when it was handled (a later step restarts the clock).
+    ContactEvent::query()->where('contact_id', $contact->id)->update(['created_at' => now()->subDays($daysAgo)]);
+
+    return $contact;
 }
 
 function smpClosedAndErased(User $user): void
@@ -188,10 +195,80 @@ test('the privacy policy and "What we hold about you" give the support message p
     config(['support.message_retention_days' => 200]);
 
     $this->get(route('privacy'))->assertOk()->assertInertia(fn ($page) => $page->where('retentionDays.contactMessage', 200));
-    expect(__('legal.privacy.retention.support_messages', ['days' => 200]))->toContain('200 days after it was marked handled');
+    $this->actingAs(User::factory()->adult()->create())->get(route('profile.your-data'))
+        ->assertOk()->assertInertia(fn ($page) => $page->where('retentionDays.contactMessage', 200));
+    expect(__('legal.privacy.retention.support_messages_period', ['days' => 200]))->toContain('200 days after it was marked handled and last answered')
+        ->and(__('legal.privacy.retention.support_messages'))->toContain('Closing your account deletes your support messages')
+        ->and(__('legal.privacy.retention.closed_account'))->toContain('your messages to TalkTherapy support');
 
     config(['support.message_retention_days' => 3]);
     $this->get(route('privacy'))->assertInertia(fn ($page) => $page->where('retentionDays.contactMessage', null));
+});
+
+test('a reply after the cutoff restarts the clock: handled 400 days ago and answered 10 days ago is kept', function () {
+    $admin = smpAdmin();
+    $contact = smpHandled(400, $admin);
+    $reply = ContactEvent::query()->create(['contact_id' => $contact->id, 'user_id' => $admin->id, 'event' => ContactEvent::REPLIED, 'body' => 'One more thing.']);
+    $reply->forceFill(['created_at' => now()->subDays(10)])->save();
+
+    expect(PruneContactMessagesAction::new()->execute())->toBe(0)
+        ->and(Contact::query()->find($contact->id))->not->toBeNull();
+
+    $reply->forceFill(['created_at' => now()->subDays(366)])->save();
+    expect(PruneContactMessagesAction::new()->execute())->toBe(1);
+});
+
+test('a message reopened while the run is under way is kept (the locked re-check)', function () {
+    $contact = smpHandled(400);
+    $reopened = false;
+    Contact::retrieved(function (Contact $retrieved) use ($contact, &$reopened) {
+        if (! $reopened && $retrieved->id === $contact->id) {
+            $reopened = true;
+            DB::table('contacts')->where('id', $contact->id)->update(['status' => ContactStatusEnum::open->value, 'handled_at' => null]);
+        }
+    });
+
+    expect(PruneContactMessagesAction::new()->execute())->toBe(0)
+        ->and($reopened)->toBeTrue()
+        ->and(Contact::query()->find($contact->id)?->status)->toBe(ContactStatusEnum::open);
+});
+
+test('administrators\' read records of a pruned message stay', function () {
+    $admin = smpAdmin();
+    $contact = smpHandled(400, smpAdmin());
+    $this->actingAs($admin)->get(route('administrator.support_messages.show', ['contact' => $contact->id]))->assertOk();
+    $reads = fn () => AdminContentAccess::query()->where('resource', AdminContentAccess::CONTACT_MESSAGE)->where('subject_id', $contact->id)->count();
+    expect($reads())->toBe(1);
+
+    expect(PruneContactMessagesAction::new()->execute())->toBe(1)
+        ->and($reads())->toBe(1);
+});
+
+test('a reply to a message deleted meanwhile is refused as gone, not a database error', function () {
+    $admin = smpAdmin();
+    $contact = smpContact();
+    Contact::query()->whereKey($contact->id)->delete();
+
+    expect(fn () => ReplyToContactAction::new()->execute($admin, $contact, 'Hello'))
+        ->toThrow(ContactException::class, 'This support message no longer exists.');
+    expect(ContactEvent::query()->where('contact_id', $contact->id)->count())->toBe(0);
+});
+
+test('erasing an account also deletes guest messages from its address -- only when that address is verified', function () {
+    $verified = User::factory()->adult()->create(['email' => 'smp.verified@example.com', 'email_verified_at' => now()]);
+    $mine = smpContact(['email' => '  SMP.Verified@Example.com '], events: [[ContactEvent::REPLIED, smpAdmin()]]);
+    $otherGuest = smpContact(['email' => 'smp.someone.else@example.com']);
+
+    $unverified = User::factory()->adult()->create(['email' => 'smp.victim@example.com', 'email_verified_at' => null]);
+    $victims = smpContact(['email' => 'smp.victim@example.com']);
+
+    smpClosedAndErased($verified);
+    smpClosedAndErased($unverified);
+
+    expect(Contact::query()->find($mine->id))->toBeNull()
+        ->and(ContactEvent::query()->where('contact_id', $mine->id)->count())->toBe(0)
+        ->and(Contact::query()->find($otherGuest->id))->not->toBeNull()
+        ->and(Contact::query()->find($victims->id))->not->toBeNull();
 });
 
 test('one type label for the inbox, notices and emails', function () {

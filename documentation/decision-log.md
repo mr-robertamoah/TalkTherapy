@@ -20957,3 +20957,20 @@ to set one's own password, adults only in "Create user"):
   The admin alert keeps its `other` fallback.
 - **Plan:** TT-8.6 and TT-8.6a-f added after TT-8.5, plus roadmap row Next+14. The hand-off doc for the whole epic is
   `documentation/features/support-inbox-and-help-center.md`.
+- **Review fixes:**
+  - **A reply restarts the clock.** A message is pruned only when `handled_at` is past the cutoff *and* none of its
+    events was written after the cutoff. Both the batch query and the locked re-check use this. The privacy wording
+    says "marked handled and last answered".
+  - **Replies lock the message.** `ReplyToContactAction` checks the message still exists under `lockForUpdate()` in a
+    transaction before storing the reply. A message pruned or erased meanwhile gives the same "no longer exists" (404)
+    as a status change, not a foreign-key error. Emails and in-app notices are still sent after commit.
+  - **Erasure also removes guest messages from the account's own address**, matched case-insensitively and trimmed,
+    but **only when that address is verified**. Otherwise someone could register a victim's address, unverified, and
+    erase the victim's guest messages by closing the account.
+  - **Privacy:** `closed_account` now lists support messages and replies. The support-messages line is split: the
+    erasure part always shows, and the period sentence only while the setting is usable.
+  - **Known limit:** messages *other* people sent about a therapy, group or session the erased person was in are their
+    data. They are kept (they show the context only as "Therapy #12") until their own retention.
+  - **Ops docs:** `CONTACT_MESSAGE_RETENTION_DAYS` added to `.env.docker.example` and the production checklist. The
+    checklist also gains the 30-day failed-jobs pruning, with a pre-promotion count of failed jobs older than 30 days,
+    and a note on the PENDING payout `queue:retry` path.

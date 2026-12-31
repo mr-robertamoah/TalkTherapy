@@ -46,7 +46,8 @@ use Illuminate\Support\Str;
 //  - its age and date-of-birth requests: the dates of birth in them, and any identity document
 //    still attached (a pending request's scan is otherwise never swept);
 //  - its notifications, password-reset token and API tokens, and the link from visit records to the account;
-//  - the support messages it sent (SCRUM-584), with their history and the administrators' replies to them. What an
+//  - the support messages it sent (SCRUM-584) -- signed in, or as a guest from its address once verified -- with their
+//    history and the administrators' replies to them. What an
 //    administrator did on other people's support messages (handled, reopened, replied) stays, still pointing at the
 //    account like other audit records -- shown as "Deleted user" once its name is gone;
 //  - the reasons on its safeguarding exceptions and on counsellors' requests for one (SCRUM-381);
@@ -220,7 +221,14 @@ class AnonymiseClosedAccountAction extends Action
             $contactIds = Contact::query()->where(fn ($query) => $query
                 ->where(fn ($query) => $query->where('addedby_type', $user->getMorphClass())->where('addedby_id', $user->id))
                 ->when($counsellor, fn ($query) => $query->orWhere(fn ($query) => $query->where('addedby_type', $counsellor->getMorphClass())->where('addedby_id', $counsellor->id))))
-                ->pluck('id');
+                ->pluck('id')
+                // Security review: and the ones they sent as a guest from the same address -- only once that address was
+                // proven theirs (verified), so registering someone else's address can't erase that person's messages.
+                ->merge($user->email && $user->email_verified_at
+                    ? Contact::query()->whereNull('addedby_type')->whereNotNull('email')
+                        ->whereRaw('LOWER(TRIM(email)) = ?', [Str::lower(trim($user->email))])->pluck('id')
+                    : [])
+                ->unique()->values();
             if ($contactIds->isNotEmpty()) {
                 ContactEvent::query()->whereIn('contact_id', $contactIds)->delete();
                 Contact::query()->whereKey($contactIds)->delete();

@@ -1396,7 +1396,7 @@ local database (it needs `suspension_demo_admin`, and is skipped once `accountse
 
 ## Support inbox (SCRUM-584 / SCRUM-560, `SupportInboxDemoSeeder`)
 
-Local and CI only, never on a server. `DatabaseSeeder` calls it last, after the accounts it uses. Four "Contact us"
+Local and CI (testing) only, never on a server. `DatabaseSeeder` calls it last, after the accounts it uses. Four "Contact us"
 messages for the support inbox. The replies below were written by the seeder, so no email or in-app notice went out.
 
 | Message | Sender | State |
@@ -1407,8 +1407,8 @@ messages for the support inbox. The replies below were written by the seeder, so
 | A sponsorship enquiry | Guest "Kofi Old Sponsor" (`old.sponsor.guest@example.com`, "Old Sponsor Ltd") | **Handled 400 days ago**, with a reply. This is past the 365-day retention, so the next daily `prune-contact-messages` run deletes it, with its history. |
 
 To see them, sign in as any administrator (`mr_robertamoah`, password: the value of `SUPER_PASSWORD` in `.env.docker`) and open
-Admin -> Support messages (`/administrator/support-messages`). Run it again and nothing changes: each message is found
-by its sender and text. A message whose account is missing is skipped, and so are the two handled ones when there is no
+Admin -> Support messages (`/administrator/support-messages`). Run it again and nothing changes (each message is found
+by its sender and text), except that the 400-day-old message is made again once the prune has deleted it. A message whose account is missing is skipped, and so are the two handled ones when there is no
 administrator. To add them to an existing local database:
 `docker compose exec -u www-data php php artisan db:seed --class=SupportInboxDemoSeeder`. See
 `documentation/features/support-inbox-and-help-center.md`.

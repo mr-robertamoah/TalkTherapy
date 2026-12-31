@@ -8,6 +8,7 @@ use App\Models\Contact;
 use App\Models\ContactEvent;
 use App\Models\User;
 use App\Notifications\ContactReplyNotification;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Throwable;
 
@@ -35,12 +36,20 @@ class ReplyToContactAction extends Action
             throw new ContactException(self::NO_ADDRESS, 422);
         }
 
-        $reply = ContactEvent::create([
-            'contact_id' => $contact->id,
-            'user_id' => $admin->id,
-            'event' => ContactEvent::REPLIED,
-            'body' => $body,
-        ])->setRelation('contact', $contact);
+        // SCRUM-584 (review): the message is locked while the reply is stored, so one deleted meanwhile (the retention
+        // prune, an account's erasure) gets the same "no longer exists" as a status change, never a database error.
+        $reply = DB::transaction(function () use ($admin, $contact, $body) {
+            if (! Contact::query()->lockForUpdate()->find($contact->id)) {
+                throw new ContactException('This support message no longer exists.', 404);
+            }
+
+            return ContactEvent::create([
+                'contact_id' => $contact->id,
+                'user_id' => $admin->id,
+                'event' => ContactEvent::REPLIED,
+                'body' => $body,
+            ]);
+        })->setRelation('contact', $contact);
 
         // The reply is saved: a failure from here on (the queue unreachable, the in-app write) is reported, never shown
         // to the administrator as an error -- they would send it again. An email that couldn't be queued marks the reply

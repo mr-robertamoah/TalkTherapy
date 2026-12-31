@@ -26,7 +26,7 @@ messages and replies in "What we hold about you" and in their data copy (SCRUM-5
 
 ## Test data
 
-Local only (`DatabaseSeeder` -> `SupportInboxDemoSeeder`, never on a server). Passwords are `password`, except
+Local and CI (testing) only (`DatabaseSeeder` -> `SupportInboxDemoSeeder`, never on a server). Passwords are `password`, except
 `mr_robertamoah`, which uses `SUPER_PASSWORD` from `.env.docker`. See `documentation/seeded-data.md` ("Support
 inbox").
 
@@ -40,7 +40,7 @@ inbox").
 
 To add only these messages to an existing local database:
 `docker compose exec -u www-data php php artisan db:seed --class=SupportInboxDemoSeeder`. Running it again changes
-nothing.
+nothing, except that the 400-day-old message is made again once the prune has deleted it.
 
 ## How to try it
 
@@ -82,11 +82,11 @@ Emails are caught by Mailpit: http://localhost:8027.
    `docker compose exec -u www-data php php artisan schedule:test --name=prune-contact-messages`. The seeded message
    from "Kofi Old Sponsor" (handled 400 days ago) and its history are gone from the inbox. The open ones and the one
    handled 3 days ago stay. The log has "Support messages pruned." with a count, never the text or the sender.
-2. The privacy page (http://localhost:8000/privacy#retention) has the line "A message you send to TalkTherapy support...
-   deleted 365 days after it was marked handled".
+2. The privacy page (http://localhost:8000/privacy#retention) has the support messages line, ending "deleted 365 days
+   after it was marked handled and last answered".
 3. Closing an account and its erasure (after `CLOSED_ACCOUNT_RETENTION_DAYS`, `anonymise-closed-accounts` at 01:30)
    deletes every support message the person sent, with its history and replies. That includes messages sent from their
-   counsellor profile. What an administrator did on other people's messages stays and shows "Deleted user" once that
+   counsellor profile, and guest messages from the account's email address if that address was verified. What an administrator did on other people's messages stays and shows "Deleted user" once that
    administrator's own account is erased.
 
 ## Limits and throttles
@@ -104,7 +104,7 @@ Emails are caught by Mailpit: http://localhost:8027.
 | Env var | Default | What |
 |---|---|---|
 | `SUPPORT_EMAIL` | `MAIL_FROM_ADDRESS` | The support address shown on the privacy page, in emails and as Reply-To. An invalid value falls back too |
-| `CONTACT_MESSAGE_RETENTION_DAYS` | 365 | Days after a message is marked handled before it is deleted. Under 30 the run is refused and an error logged |
+| `CONTACT_MESSAGE_RETENTION_DAYS` | 365 | Days after a message was marked handled and last answered before it is deleted. Under 30 the run is refused and an error logged |
 
 Also in `config/support.php`, not env: `guest_confirmations_per_day` (3) and `guest_confirmations_global_per_day` (500).
 
@@ -122,7 +122,9 @@ Scheduled jobs (`routes/console.php`, daily, on one server):
 - A message is about a therapy, group or session only when the sender takes part in it and isn't anonymous in it. It
   is never about an urgent help chat.
 - Open messages are kept until handled. A handled one is deleted with its history and replies a year after it was
-  handled. Reopening it restarts that clock. Records of administrators opening it stay (the read log is append-only)
+  handled and last answered. A later reply, or reopening it, restarts that clock. Records of administrators opening it stay (the read log is append-only)
   and then name "a deleted support message". The in-app notices about it hold only its type and reference and follow
   the notification retention.
-- Closing an account erases the person's messages and the replies to them when their details are erased.
+- Closing an account erases the person's messages and the replies to them when their details are erased, including
+  guest messages from the account's address if it was verified (an unverified address could be someone else's).
+  Other people's messages about a therapy the person was in are theirs, and are kept until their own retention.

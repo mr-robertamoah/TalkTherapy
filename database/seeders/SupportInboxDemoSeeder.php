@@ -8,6 +8,7 @@ use App\Models\Contact;
 use App\Models\ContactEvent;
 use App\Models\Therapy;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -19,7 +20,8 @@ use Illuminate\Support\Facades\DB;
 //   seeder, so no email or in-app notice went out);
 // - a guest's sponsorship enquiry handled 400 days ago -- past the one-year retention, so the next daily run of
 //   PruneContactMessagesAction (or `php artisan schedule:test`, "prune-contact-messages") deletes it.
-// Running it again changes nothing: each message is found by its sender and text. A message whose account is missing
+// Local and CI (testing) only. Running it again changes nothing -- each message is found by its sender and text --
+// except that the 400-day-old message is made again once the prune has deleted it. A message whose account is missing
 // is skipped.
 class SupportInboxDemoSeeder extends Seeder
 {
@@ -78,7 +80,7 @@ class SupportInboxDemoSeeder extends Seeder
         });
     }
 
-    private function guest(string $email, string $name, ContactTypeEnum $type, string $content, $at, ?string $organisation = null): Contact
+    private function guest(string $email, string $name, ContactTypeEnum $type, string $content, CarbonInterface $at, ?string $organisation = null): Contact
     {
         $contact = Contact::query()->whereNull('addedby_type')->where('email', $email)->where('content', $content)->first()
             ?? new Contact(['type' => $type->value, 'name' => $name, 'email' => $email, 'organisation' => $organisation, 'content' => $content]);
@@ -86,7 +88,7 @@ class SupportInboxDemoSeeder extends Seeder
         return $this->saveAt($contact, $at);
     }
 
-    private function fromAccount(User $sender, ContactTypeEnum $type, string $content, $at): Contact
+    private function fromAccount(User $sender, ContactTypeEnum $type, string $content, CarbonInterface $at): Contact
     {
         $contact = Contact::query()->where('addedby_type', $sender->getMorphClass())->where('addedby_id', $sender->id)
             ->where('content', $content)->first()
@@ -95,7 +97,7 @@ class SupportInboxDemoSeeder extends Seeder
         return $this->saveAt($contact, $at);
     }
 
-    private function saveAt(Contact $contact, $at): Contact
+    private function saveAt(Contact $contact, CarbonInterface $at): Contact
     {
         if (! $contact->exists) {
             $contact->forceFill(['created_at' => $at, 'updated_at' => $at])->save();
@@ -105,7 +107,7 @@ class SupportInboxDemoSeeder extends Seeder
     }
 
     // Marked handled by $admin at $at, after a reply a minute before -- once.
-    private function handle(Contact $contact, User $admin, $at, string $reply): void
+    private function handle(Contact $contact, User $admin, CarbonInterface $at, string $reply): void
     {
         if ($contact->events()->exists()) {
             return;

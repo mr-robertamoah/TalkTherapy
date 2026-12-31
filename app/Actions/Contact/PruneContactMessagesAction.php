@@ -6,11 +6,14 @@ use App\Actions\Action;
 use App\Enums\ContactStatusEnum;
 use App\Models\Contact;
 use App\Models\ContactEvent;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 // SCRUM-584 (SCRUM-560 M6, the user's decision): a support message is kept for a year after an administrator marked it
-// handled (config support.message_retention_days), then deleted for good with its history and replies (contact_events).
+// handled and last answered it (config support.message_retention_days), then deleted for good with its history and
+// replies (contact_events).
 // An open message is never deleted, however old -- someone is still waiting on it; reopening a handled one restarts
 // its clock (handled_at is cleared, and set again when it is next handled). Daily, in batches.
 // What stays: administrators' read records of it (admin_content_accesses, append-only -- they then name "a deleted
@@ -44,17 +47,12 @@ class PruneContactMessagesAction extends Action
         $before = now()->subDays($days);
         $pruned = 0;
 
-        Contact::query()
-            ->where('status', ContactStatusEnum::handled->value)
-            ->whereNotNull('handled_at')
-            ->where('handled_at', '<=', $before)
+        self::due($before)
             ->select('id')
             ->chunkById(self::BATCH, function ($contacts) use (&$pruned, $before) {
                 $pruned += DB::transaction(function () use ($contacts, $before) {
                     // Checked again inside the transaction: one reopened since the batch was read stays.
-                    $ids = Contact::query()->whereKey($contacts->modelKeys())
-                        ->where('status', ContactStatusEnum::handled->value)
-                        ->where('handled_at', '<=', $before)
+                    $ids = self::due($before)->whereKey($contacts->modelKeys())
                         ->lockForUpdate()
                         ->pluck('id');
 
@@ -69,5 +67,16 @@ class PruneContactMessagesAction extends Action
         Log::info('Support messages pruned.', ['pruned' => $pruned, 'handledBefore' => $before->toIso8601String()]);
 
         return $pruned;
+    }
+
+    // Handled before $before, and nothing has happened to it since -- a reply (or any step) after the cutoff restarts
+    // the clock (review: a follow-up reply to a long-handled message mustn't vanish the next night).
+    private static function due(CarbonInterface $before): Builder
+    {
+        return Contact::query()
+            ->where('status', ContactStatusEnum::handled->value)
+            ->whereNotNull('handled_at')
+            ->where('handled_at', '<=', $before)
+            ->whereDoesntHave('events', fn (Builder $events) => $events->where('created_at', '>', $before));
     }
 }
