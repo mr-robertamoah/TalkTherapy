@@ -21611,3 +21611,10 @@ One branch and one PR for both tickets (the user's request): they share `Session
   one) is left out of both payment rosters and of `expectedCount` (`GetGroupTherapyPaymentRosterAction::members()`,
   the payment gate's own "a counsellor never pays" rule; one more query, still flat). SCRUM-601 -- `SessionBadge.vue`
   no longer title-cases a gated session's label (`contentGated`): it is a sentence from lang/en.
+- **Browser QA (390px, local):** demo group 1 (public, paid, per session) had its strict gate turned on for the test,
+  with one PAID held session "QAB grief and loss". A signed-in outsider (`dobchange_demo_no_guardian`) and a guest saw
+  it only as "Session (payment needed to see the details)" -- no name or about text anywhere on the page. The group's
+  counsellor (`james_wilson`) saw the real name, and "Who has paid, by session" listed the session with its members
+  (anonymous members masked). QA found the counsellor listed as an unpaid member and the masked label title-cased; both
+  were fixed and re-checked (6 members expected, the counsellor no longer listed; label shown as written). No
+  horizontal scroll. The QA session was removed and group 1's `payment_data` restored afterwards.
