@@ -56,7 +56,7 @@ class SessionResource extends JsonResource
         // (SessionService::getSession) -- lists and the calendar never pay for it.
         $hasAttendance = $this->type === SessionTypeEnum::in_person->value && $this->relationLoaded('attendances');
 
-        return [
+        $data = [
             'id' => $this->id,
             'userId' => $this->addedby_type == Counsellor::class ? $this->addedby->user->id : $this->maskedUserId($this->addedby, $request->user()),
             'updatedById' => $this->updatedby_type == Counsellor::class ? $this->updatedby->user_id : $this->maskedUserId($this->updatedby, $request->user(), (bool) $this->updatedby_anonymous),
@@ -156,7 +156,26 @@ class SessionResource extends JsonResource
             // and the calendar UI needs one to route a click through to the right page
             // (therapies.get vs group.therapies.get) without inferring it from field presence.
             'forType' => $this->whenLoaded('for', fn () => $isIndividualTherapy ? 'individual' : 'group'),
+            'contentGated' => (bool) $this->resource->contentGated,
         ];
+
+        // SCRUM-601: a session the strict payment gate keeps from this viewer, in a list (SessionService::getSessions sets
+        // contentGated): only its time, status, kind and payment details -- never its name, what it is about, its topics,
+        // cases or place (a name or case can say what is talked about). The same as "My sessions" for an unpaid member.
+        if ($this->resource->contentGated) {
+            return array_merge($data, [
+                'name' => __('sessions.paid_session'),
+                'about' => null,
+                'topics' => [],
+                'currentTopic' => null,
+                'cases' => [],
+                'lng' => null,
+                'lat' => null,
+                'landmark' => null,
+            ]);
+        }
+
+        return $data;
     }
 
     // SCRUM-345 (security review): a client who adds or confirms a session in an anonymous therapy

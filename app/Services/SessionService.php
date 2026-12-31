@@ -23,6 +23,7 @@ use App\Actions\Session\EnsureSessionIsPastItsEndAction;
 use App\Actions\Session\EnsureSessionPaymentTypeCanChangeAction;
 use App\Actions\Session\EnsureTherapyExistsAction;
 use App\Actions\Session\GetCounsellorCalendarSessionsAction;
+use App\Actions\Session\GetGatedSessionIdsForViewerAction;
 use App\Actions\Session\SetCurrentTopicOfSessionAction;
 use App\Actions\Session\UnsetCurrentTopicOfSessionAction;
 use App\Actions\Session\UpdateSessionAction;
@@ -90,6 +91,10 @@ class SessionService extends Service
         $sessions = $query->latest()->paginate(PaginationEnum::preferencesPagination->value);
         // SCRUM-368: SessionResource asks each session's `for` who may see its payment status.
         $sessions->getCollection()->each->setRelation('for', $therapy);
+
+        // SCRUM-601: a session the strict payment gate keeps from this viewer is listed by its time, status and a "Paid
+        // session" label only (SessionResource) -- as "My sessions" does for an unpaid member.
+        GetGatedSessionIdsForViewerAction::new()->mark($therapy, $user, $sessions->getCollection());
 
         return SessionResource::collection($sessions);
     }

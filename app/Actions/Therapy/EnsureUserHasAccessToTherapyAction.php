@@ -11,6 +11,7 @@ use App\Models\Discussion;
 use App\Models\Link;
 use App\Models\Request;
 use App\Models\Therapy;
+use App\Models\User;
 use App\Support\AdminAuthority;
 
 // Returns null for full access. SCRUM-73/383: when the caller allows it ($getTherapyDTO->allowPreview,
@@ -52,7 +53,13 @@ class EnsureUserHasAccessToTherapyAction extends Action
             throw new TherapyAccessDeniedException(self::deniedMessage($therapy), 422);
         }
 
+        // SCRUM-601: a public therapy's page is open to anyone, but a client or member taking part in it is asked to pay
+        // on page load exactly as in a private one (the strict gate, below). Outsiders still see the public page.
         if ($therapy->public) {
+            if ($user && self::isClient($therapy, $user)) {
+                EnsureStrictPaymentGateSatisfiedAction::new()->execute($therapy, $user);
+            }
+
             return null;
         }
 
@@ -76,11 +83,7 @@ class EnsureUserHasAccessToTherapyAction extends Action
         // the group, they don't pay into it" precedent. isParticipant() already covers exactly
         // "addedby / counsellor / pivot member", so excluding the counsellor case here is
         // sufficient -- no separate pivot-membership lookup needed.
-        $isGroupTherapyMember = $therapy->is_group_therapy
-            && $therapy->isParticipant($user)
-            && ! ($user->counsellor && $therapy->isCounsellor($user->counsellor));
-
-        $isClient = ($therapy->is_therapy && $therapy->addedby->is($user)) || $isGroupTherapyMember;
+        $isClient = self::isClient($therapy, $user);
 
         if (
             $therapy->isParticipant($user) ||
@@ -152,6 +155,17 @@ class EnsureUserHasAccessToTherapyAction extends Action
         return $therapy->acceptsOffersFrom($counsellor)
             || (! $counsellor->isSuspended()
                 && Request::query()->whereFor($therapy)->whereAssistanceOfferFrom($counsellor)->wherePending()->exists());
+    }
+
+    // The one taking part as the client -- a 1:1 therapy's addedby, or a group's member who isn't one of its counsellors:
+    // the only participants the strict payment gate ever asks to pay.
+    private static function isClient($therapy, User $user): bool
+    {
+        $isGroupTherapyMember = $therapy->is_group_therapy
+            && $therapy->isParticipant($user)
+            && ! ($user->counsellor && $therapy->isCounsellor($user->counsellor));
+
+        return ($therapy->is_therapy && (bool) $therapy->addedby?->is($user)) || $isGroupTherapyMember;
     }
 
     private static function deniedMessage($therapy): string

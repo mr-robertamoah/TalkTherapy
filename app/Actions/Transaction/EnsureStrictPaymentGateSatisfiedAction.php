@@ -93,7 +93,7 @@ class EnsureStrictPaymentGateSatisfiedAction extends Action
         return $session?->payment_type === TherapyPaymentTypeEnum::free->value && $this->isPerSession($therapy);
     }
 
-    private function isStrictlyPaid(Therapy|GroupTherapy $therapy): bool
+    public function isStrictlyPaid(Therapy|GroupTherapy $therapy): bool
     {
         return $therapy->strictPaymentGate && $therapy->payment_type === TherapyPaymentTypeEnum::paid->value;
     }

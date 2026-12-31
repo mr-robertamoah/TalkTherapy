@@ -21533,3 +21533,18 @@ One branch and one PR for both tickets (the user's request): they share `Session
   session has a `SUCCESS` transaction (chosen over refunding). The session form shows `sessions.form.free_public_warning`
   when a session of a public therapy is set to free (warned in the form, not refused). The therapy forms now also hide
   the payment details when `priceLocked` (new on `TherapyResource`/`GroupTherapyResource`) is true.
+- **SCRUM-601 -- which sessions are masked:** those `EnsureStrictPaymentGateSatisfiedAction::appliesTo` gates and the
+  viewer may not read by the session-content rule (`EnsureUserCanAccessTherapyContentAction`, with the session's start
+  time, so the group late-joiner exemption counts) -- guests, outsiders of a public therapy, unpaid clients and members.
+  One action, `GetGatedSessionIdsForViewerAction` (`mark()` for session lists, `filterTopics()` for topic lists), used by
+  `api.sessions.get`, `api.topics.get` and the therapy and group pages' `recentSessions`/`recentTopics` (the pages list
+  sessions too, so they follow the same rule). Nothing is asked of a therapy without the strict gate.
+- **SCRUM-601 -- what a masked session shows:** `name` becomes "Paid session" (`sessions.paid_session`); `about`,
+  `topics`, `cases`, `currentTopic` and the place are emptied; time, status, kind and the payment fields stay (an unpaid
+  member still needs them to pay); `contentGated: true`. A topic is left out (before paging) when every session it is
+  tied to is masked; one with no session stays; a shown topic lists only the sessions the viewer may read
+  (`TherapyTopicResource` names a topic's sessions).
+- **SCRUM-601 -- page load:** a public therapy's client or member (not a counsellor of it) now goes through the strict
+  gate on page load like in a private one (redirected home with the payment prompt). This reverses the SCRUM-598
+  entry's "a member who hasn't paid sees those too" for the page itself; outsiders and guests still get the public page,
+  masked as above.

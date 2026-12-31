@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\Organization\GetCounsellorPractisesWithAction;
 use App\Actions\Recording\ListSessionRecordingsAction;
+use App\Actions\Session\GetGatedSessionIdsForViewerAction;
 use App\Actions\Therapy\GetTherapiesOpenToOffersAction;
 use App\Actions\Therapy\ResolveTherapyCardStateAction;
 use App\DTOs\AssistTherapyDTO;
@@ -329,8 +330,9 @@ class TherapyController extends Controller
                 // session in this bulk render (GroupTherapy sessions never touch it, so
                 // GroupTherapyController's own identical query doesn't need this).
                 // SCRUM-368: each session's `for` is this therapy -- set, not queried per session.
-                'recentSessions' => SessionResource::collection($therapy->sessions()->with('latestTransaction.successfulRefund')->latest()->take(5)->get()->each->setRelation('for', $therapy)),
-                'recentTopics' => TherapyTopicResource::collection($therapy->topics()->latest()->take(5)->get()),
+                // SCRUM-601: sessions and topics the strict payment gate keeps from this viewer show no name, topic or case.
+                'recentSessions' => SessionResource::collection(GetGatedSessionIdsForViewerAction::new()->mark($therapy, $request->user(), $therapy->sessions()->with('latestTransaction.successfulRefund')->latest()->take(5)->get()->each->setRelation('for', $therapy))),
+                'recentTopics' => TherapyTopicResource::collection(GetGatedSessionIdsForViewerAction::new()->filterTopics($therapy->topics(), $therapy, $request->user())->latest()->take(5)->get()),
             ]);
         } catch (PaymentRequiredException $th) {
             return $this->redirectForPaymentRequired($th, $request);

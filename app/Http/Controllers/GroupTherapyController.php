@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Organization\GetCounsellorPractisesWithAction;
+use App\Actions\Session\GetGatedSessionIdsForViewerAction;
 use App\Actions\Therapy\ResolveTherapyCardStateAction;
 use App\Actions\Therapy\ResolveTherapySponsorAction;
 use App\DTOs\GetTherapyDTO;
@@ -284,8 +285,9 @@ class GroupTherapyController extends Controller
                 'practisesWith' => fn () => ! $preview && $therapy->payment_type === TherapyPaymentTypeEnum::paid->value
                     ? GetCounsellorPractisesWithAction::new()->forPayable($therapy)
                     : [],
-                'recentSessions' => $preview ? [] : SessionResource::collection($therapy->sessions()->with('latestTransaction')->latest()->take(5)->get()->each->setRelation('for', $therapy)),
-                'recentTopics' => $preview ? [] : TherapyTopicResource::collection($therapy->topics()->latest()->take(5)->get()),
+                // SCRUM-601: sessions and topics the strict payment gate keeps from this viewer show no name, topic or case.
+                'recentSessions' => $preview ? [] : SessionResource::collection(GetGatedSessionIdsForViewerAction::new()->mark($therapy, $user, $therapy->sessions()->with('latestTransaction')->latest()->take(5)->get()->each->setRelation('for', $therapy))),
+                'recentTopics' => $preview ? [] : TherapyTopicResource::collection(GetGatedSessionIdsForViewerAction::new()->filterTopics($therapy->topics(), $therapy, $user)->latest()->take(5)->get()),
             ]);
         } catch (PaymentRequiredException $th) {
             // TT-7.5b-b2/SCRUM-266: mirrors TherapyController::getTherapy()'s own identical
