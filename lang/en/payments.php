@@ -116,6 +116,27 @@ return [
         // organisation's name only, never the terms.
         'practises_with' => ':counsellor practises with :organisation.',
     ],
+    // SCRUM-599: a per-session paid group's counsellors -- who has paid for each paid session
+    // (GroupSessionPaymentRoster.vue, GetGroupSessionPaymentRosterAction).
+    'session_roster' => [
+        'title' => 'Who has paid, by session',
+        'intro' => 'Each paid session, newest first, with every current member.',
+        'paid_count' => ':paid of :total paid or covered',
+        'standing' => [
+            'paid' => 'Paid',
+            'organisation' => 'Covered by an organisation',
+            'unpaid' => 'Not paid',
+            'joined_later' => 'Joined later',
+            'pending' => 'Payment started',
+            'failed' => 'Payment failed',
+        ],
+        'empty' => 'No paid sessions yet.',
+        'no_members' => 'No members yet.',
+        'loading' => 'Loading payments',
+        'load_failed' => 'Could not load who has paid. Try again in a moment.',
+        'pages' => 'Session payment pages',
+        'not_per_session' => 'This group is not paid for per session.',
+    ],
     'links' => [
         // TherapyPaymentDetails.vue, under a therapy's payment section.
         'all_payments' => 'See all your payments',

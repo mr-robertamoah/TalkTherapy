@@ -6,6 +6,7 @@ use App\Contracts\ShownInNotificationCenter;
 use App\Models\Session;
 use App\Support\MailText;
 use App\Support\NotificationEntry;
+use App\Support\SessionNotice;
 use App\Support\TherapyLink;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -38,7 +39,7 @@ class SessionMarkedAbsentNotification extends Notification implements ShouldQueu
         return (new MailMessage)
             ->subject('You were marked absent')
             ->greeting("Hello {$notifiable->name},")
-            ->line(MailText::inline(self::message($this->session->name, $this->session->start_time?->toFormattedDateString(), $this->isPaid())))
+            ->line(MailText::inline(self::message($this->nameFor($notifiable), $this->session->start_time?->toFormattedDateString(), $this->isPaid())))
             ->action('Open your therapy', TherapyLink::to($this->session->for));
     }
 
@@ -49,7 +50,8 @@ class SessionMarkedAbsentNotification extends Notification implements ShouldQueu
     {
         return [
             'session_id' => $this->session->id,
-            'sessionName' => $this->session->name,
+            // SCRUM-604: saved as this recipient may see it (the bell shows what the email said).
+            'sessionName' => $this->nameFor($notifiable),
             'sessionDate' => $this->session->start_time?->toIso8601String(),
             // Review: a refund is only mentioned for a paid session -- saved, so the bell says what the email said.
             'paid' => $this->isPaid(),
@@ -65,6 +67,12 @@ class SessionMarkedAbsentNotification extends Notification implements ShouldQueu
             self::message(NotificationEntry::text($data, 'sessionName', 'a session'), NotificationEntry::date($data['sessionDate'] ?? null), ($data['paid'] ?? false) === true),
             TherapyLink::fromIds($data),
         );
+    }
+
+    // SCRUM-604: "a paid session" for a member who may not read this gated paid session (the date follows).
+    private function nameFor(object $notifiable): string
+    {
+        return SessionNotice::hidesNameFrom($this->session, $notifiable) ? __('sessions.notice.a_paid_session') : (string) $this->session->name;
     }
 
     private function isPaid(): bool

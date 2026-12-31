@@ -31,6 +31,7 @@ field and a username field — either works with the same password for every see
 | Username | `mr_robertamoah` |
 | Email | `mr_robertamoah@yahoo.com` |
 | Password | value of `SUPER_PASSWORD` in your `.env.docker` |
+| Date of birth | 40 years ago (an adult: since SCRUM-589 administrators follow the guardian rules when they take part as clients) |
 
 Has an `Administrator` record with `type = super` — use this account for `/administrator` and
 anything admin-gated.

@@ -45,7 +45,8 @@ test('the roster lists every member with their own latest transaction status', f
 
 // The whole point of this action, per the architect's own mandatory finding: a per-member loop
 // calling latestTransactionFor() would issue one query per member -- this must stay flat at
-// exactly 2 queries (users, transactions) regardless of how many members the group has.
+// exactly 3 queries (users, transactions, and -- SCRUM-599 QA -- the group's active counsellors, left out of the
+// roster) regardless of how many members the group has.
 test('the roster resolves in a fixed number of queries regardless of member count', function () {
     $groupTherapy = GroupTherapy::factory()->create();
     $members = User::factory()->count(8)->create();
@@ -65,7 +66,7 @@ test('the roster resolves in a fixed number of queries regardless of member coun
     $queryCount = count(DB::getQueryLog());
     DB::disableQueryLog();
 
-    expect($queryCount)->toBe(2);
+    expect($queryCount)->toBe(3);
 });
 
 // latestOfMany-equivalent behavior: a member with more than one transaction must show their MOST

@@ -5,6 +5,8 @@ namespace App\Models;
 use App\Enums\RefundStatusEnum;
 use App\Enums\RequestTypeEnum;
 use App\Enums\TransactionStatusEnum;
+use App\Support\AdminAuthority;
+use App\Support\AdminInvolvement;
 use App\Traits\Simulatable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -54,6 +56,34 @@ class Transaction extends Model
         return $this->status === TransactionStatusEnum::success->value
             && is_null($this->organization_id)
             && in_array($this->for_type, self::CLIENT_SUBJECT_TYPES, true);
+    }
+
+    // SCRUM-587 (M3) / SCRUM-589: whether an administrator is too close to this payment to see it in full on an admin list
+    // or act on it (a refund of it, a failed refund): paid by one of their parties (AdminInvolvement::isParty), financed
+    // by an organisation of theirs, or for a therapy, group or session they aren't overseeing (AdminAuthority::over,
+    // deleted ones too). One erased from the database altogether is nobody's care any more and is judged by its parties
+    // only. A payment for something else (an organisation's bill or card) goes by the organisation rule.
+    public function involvesAdmin(User $admin): bool
+    {
+        $organizations = AdminInvolvement::organizationIds($admin);
+
+        if (AdminInvolvement::isParty($admin, User::class, $this->user_id)
+            || ($this->organization_id && in_array((int) $this->organization_id, $organizations, true))) {
+            return true;
+        }
+
+        if (in_array($this->for_type, [Therapy::class, GroupTherapy::class, Session::class], true)) {
+            $care = ($this->relationLoaded('for') ? $this->for : null) ?? $this->for_type::withTrashed()->find($this->for_id);
+
+            // Assumes a Therapy, GroupTherapy or Session is never hard-deleted in the app (all soft-delete, found above with
+            // withTrashed): only one erased from the database by hand reaches the parties-only answer.
+            return $care !== null && ! AdminAuthority::over($admin, $care);
+        }
+
+        $paidFor = $this->for;
+        $organizationId = $paidFor instanceof Organization ? $paidFor->id : $paidFor?->getAttribute('organization_id');
+
+        return $organizationId !== null && in_array((int) $organizationId, $organizations, true);
     }
 
     public function user()

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\RefundStatusEnum;
+use App\Support\AdminInvolvement;
 use App\Traits\Simulatable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -39,6 +40,15 @@ class Refund extends Model
     public function statusHistories()
     {
         return $this->hasMany(RefundStatusHistory::class);
+    }
+
+    // SCRUM-589: whether an administrator is too close to this refund to see it in full (the admin failed refunds list):
+    // asked by one of their parties, or of a payment involving them (Transaction::involvesAdmin -- the refund request
+    // queue's rule).
+    public function involvesAdmin(User $admin): bool
+    {
+        return AdminInvolvement::isParty($admin, User::class, $this->requested_by_id)
+            || (bool) $this->transaction?->involvesAdmin($admin);
     }
 
     public function isSuccessful(): bool

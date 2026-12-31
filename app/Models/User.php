@@ -548,9 +548,10 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     }
 
     // SCRUM-288: the one pause rule -- a minor (no date of birth counts as one) with no active
-    // guardian can read their therapies but not act in them. Adults are answered without a query;
-    // administrators are exempt. $exceptGuardianIds: would they be paused without these guardians
-    // (asked before one stops counting, and to tell whether one coming back resumed them).
+    // guardian can read their therapies but not act in them. Adults are answered without a query.
+    // SCRUM-589: an administrator is not exempt (one acting as a client is treated like anyone).
+    // $exceptGuardianIds: would they be paused without these guardians (asked before one stops
+    // counting, and to tell whether one coming back resumed them).
     // SCRUM-381: nor is a minor covered by a super administrator's safeguarding exception, checked
     // only once the guardian check has failed (most minors have a guardian: no extra query).
     public function isPausedForMissingGuardian(bool $fresh = false, array $exceptGuardianIds = []): bool
@@ -563,12 +564,13 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     }
 
     // SCRUM-382 review: the one "no guardian cover" rule, whether or not a safeguarding exception
-    // stands in -- a minor (no date of birth counts as one), not an administrator, with no active
-    // guardian. isPausedForMissingGuardian() is this minus any exception in force; granting one and
-    // its reminder ask this directly.
+    // stands in -- a minor (no date of birth counts as one) with no active guardian. SCRUM-589:
+    // administrators included -- one with an under-18 date of birth is a minor like anyone else.
+    // isPausedForMissingGuardian() is this minus any exception in force; granting one and its
+    // reminder ask this directly.
     public function lacksGuardianCover(bool $fresh = false, array $exceptGuardianIds = []): bool
     {
-        if ($this->isAdult() || $this->isAdmin()) {
+        if ($this->isAdult()) {
             return false;
         }
 
@@ -607,8 +609,8 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
         return $this;
     }
 
-    // SCRUM-500: fills the memos lacksGuardianCover() reads (administrator, active guardian) for many people at once -- a
-    // list asking Therapy::acceptsOffersFrom() per row (ResolveTherapyCardStateAction) runs at most two queries, whatever
+    // SCRUM-500: fills the memo lacksGuardianCover() reads (active guardian) for many people at once -- a
+    // list asking Therapy::acceptsOffersFrom() per row (ResolveTherapyCardStateAction) runs at most one query, whatever
     // the page size. The same queries as the per-person methods, by ward. Adults are skipped: the rule answers them
     // without a query. Every instance is primed, the same person loaded twice included (review nit 1); memos already
     // filled are kept.
@@ -621,11 +623,9 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
         }
 
         $ids = $minors->pluck('id')->unique()->values()->all();
-        $admins = Administrator::query()->whereIn('user_id', $ids)->pluck('user_id')->map(fn ($id) => (int) $id)->flip();
         $guarded = Guardianship::query()->whereIn('ward_id', $ids)->active()->pluck('ward_id')->map(fn ($id) => (int) $id)->flip();
 
         foreach ($minors as $minor) {
-            $minor->isAdminCache ??= $admins->has((int) $minor->id);
             $minor->hasActiveGuardianCache ??= $guarded->has((int) $minor->id);
         }
     }
@@ -951,7 +951,7 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     }
 
     // SCRUM-382 review: isPausedForMissingGuardian() as a query, for lists -- no date of birth or one
-    // under 18, not an administrator, no active guardian and no safeguarding exception in force. The
+    // under 18 (SCRUM-589: administrators too), no active guardian and no safeguarding exception in force. The
     // date filter only narrows it: callers still drop anyone isAdult() says is an adult.
     public function scopeWherePausedForMissingGuardian($query)
     {
@@ -959,7 +959,6 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
 
         return $query
             ->where(fn ($q) => $q->whereNull('dob')->orWhere('dob', '>', $adultFrom))
-            ->whereDoesntHave('administrator')
             ->whereDoesntHave('guardians', fn ($q) => $q->active())
             ->whereDoesntHave('safeguardingExceptions', fn ($q) => $q->active());
     }

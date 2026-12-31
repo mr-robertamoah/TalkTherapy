@@ -21482,3 +21482,139 @@ One branch and one PR for both tickets (the user's request): they share `Session
   member): `GET /api/sessions/{paid}/messages` returned no messages and the free session returned its message; the
   group page and its session list still load for them, as for any public group. The test data was removed and group 1's
   `payment_data` restored afterwards.
+
+## 2026-12-31 -- Hardening batch: SCRUM-592, 601, 599, 603, 589, 588 (one branch, one commit per ticket)
+
+- **SCRUM-588:** the "Contact us" honeypot log line records `address` (`ClientAddress::key()`, the registration
+  limiter's keyed hash, an IPv6 address by its /64), never `ip`. Linkable within one deployment, not reversible.
+- **SCRUM-589 -- masking:** a failed refund is "involved" for an administrator by the refund request queue's rule, now one
+  method (`Transaction::involvesAdmin`, used by `Request::involvesAdmin` and `Refund::involvesAdmin`), plus the person
+  who asked for the refund being one of their parties. A counsellor payout is "involved" when its counsellor is one the
+  administrator may not act on (`AdminAuthority::overCounsellor`: their own or a ward's profile, or one caring for them or
+  a ward right now), so it lifts when that care ends. As in the refund request queue: such a row always shows only
+  `{id, involved: true}`, and is left out before paging whenever a filter is set (search, status, dates) -- a filter
+  can't find a row by what it hides. With no filter it stays in the list, masked.
+- **SCRUM-589 -- guardian cover:** `User::lacksGuardianCover()` no longer exempts administrators, and its SQL mirrors
+  (`scopeWherePausedForMissingGuardian`, `Therapy::scopeOpenToOffersFor`) follow; `primeGuardianCover` no longer reads
+  administrators. Kept on purpose: an administrator starting a group **as its counsellor** is not acting as a client,
+  so group creation skips the client guardian-pause check for them (the old `EnsureUserMeetsTherapyRequirementsAction`
+  exemption). Likewise an administrator overseeing a therapy they take no part in is never paused there
+  (`TherapyTrait::pauseStateFor` asks `isParticipant` of a paused administrator): only taking part as a client or
+  member counts. Not changed: the admin-path "link a guardian" tool still refuses an administrator as the child
+  (`LinkGuardianDirectlyAction::WARD_ADMIN`) -- a minor administrator gets a guardian through the ordinary guardian
+  request instead.
+- **SCRUM-603:** one check, `EnsureMessageTopicBelongsToItsTherapyAction`, on create and update (after the reply check):
+  a topic is accepted only on a session whose therapy or group (`for_type` and `for_id`) is the topic's `topicable`;
+  otherwise 422. A soft-deleted topic was already dropped by `TherapyTopic::find`. The one-off is an artisan command,
+  `messages:clear-mismatched-topics`, report-only by default (count and ids, never content); `--clear` sets
+  `therapy_topic_id` to null with a raw update (no `updated_at` change, so nothing reads as edited) and re-checks the
+  mismatch inside the update. Not run against any database here; run it on each server once this is deployed.
+- **SCRUM-592 -- what locks the price:** the payment type, `per`, amount, currency and in-person amount
+  (`TherapyPrice::FIELDS` + payment type, since PAID -> FREE wipes the price too), for 1:1 therapies and groups alike,
+  once there is any `SUCCESS` transaction for the therapy/group or for one of its sessions (deleted sessions too;
+  simulated and organisation payments count; failed/pending don't) or a session has been held. Refused in
+  `EnsureTherapyPriceCanChangeAction` (422, `therapy.price.locked`) only when the update would actually change a value,
+  so resending the stored price with another change still works. The 1:1 check runs under the therapy row lock the
+  update already takes; the group check runs before its save (a payment completing in the same instant can slip by --
+  accepted, as payments don't take the group's row lock). The share fields (`shareEqually`, `sharePercentage`) and the
+  payment gate are not part of the lock.
+- **SCRUM-592 -- history:** no audit/history pattern existed for settings (only per-money-row status histories), so a
+  small `therapy_price_changes` table (`for` morph, `changed_by_id`, `old`/`new` JSON snapshots, timestamps) written by
+  `TherapyPrice::recordChange()` after each update whose price snapshot differs. No UI reads it yet.
+- **SCRUM-592 -- who may change the price (decided, unchanged):** whoever may update the therapy
+  (`EnsureCanUpdateTherapyAction`): its creator (a client, or for a group possibly a counsellor) or an administrator
+  overseeing it. Active counsellors who didn't create the group still can't change the price, only the payment gate --
+  with the lock that's no longer a fairness risk for counsellors who joined after members paid. Recorded per change via
+  `changed_by_id`.
+- **SCRUM-592 -- request validation:** `shareEqually` boolean, `sharePercentage` integer 0-100 on both group requests;
+  the domain bands (40-100 for a counsellor's group, 70+ for a client's) stay in `EnsureTherapyDataIsValidAction`.
+  `per` on the group requests is now `Rule::in(TherapyPerPaymentEnum)` like the 1:1 update request.
+- **SCRUM-592 -- sessions:** a session's PAID/FREE switch is refused (422, `sessions.payment_type_locked`) once that
+  session has a `SUCCESS` transaction (chosen over refunding). The session form shows `sessions.form.free_public_warning`
+  when a session of a public therapy is set to free (warned in the form, not refused). The therapy forms now also hide
+  the payment details when `priceLocked` (new on `TherapyResource`/`GroupTherapyResource`) is true.
+- **SCRUM-601 -- which sessions are masked:** those `EnsureStrictPaymentGateSatisfiedAction::appliesTo` gates and the
+  viewer may not read by the session-content rule (`EnsureUserCanAccessTherapyContentAction`, with the session's start
+  time, so the group late-joiner exemption counts) -- guests, outsiders of a public therapy, unpaid clients and members.
+  One action, `GetGatedSessionIdsForViewerAction` (`mark()` for session lists, `filterTopics()` for topic lists), used by
+  `api.sessions.get`, `api.topics.get` and the therapy and group pages' `recentSessions`/`recentTopics` (the pages list
+  sessions too, so they follow the same rule). Nothing is asked of a therapy without the strict gate.
+- **SCRUM-601 -- what a masked session shows:** `name` becomes "My sessions"' label (`my_sessions.payment_needed`,
+  review: one wording for the gated state); `about`,
+  `topics`, `cases`, `currentTopic` and the place are emptied; time, status, kind and the payment fields stay (an unpaid
+  member still needs them to pay); `contentGated: true`. A topic is left out (before paging) when every session it is
+  tied to is masked; one with no session stays; a shown topic lists only the sessions the viewer may read
+  (`TherapyTopicResource` names a topic's sessions).
+- **SCRUM-601 -- page load:** a public therapy's client or member (not a counsellor of it) now goes through the strict
+  gate on page load like in a private one (redirected home with the payment prompt). This reverses the SCRUM-598
+  entry's "a member who hasn't paid sees those too" for the page itself; outsiders and guests still get the public page,
+  masked as above.
+- **SCRUM-599 -- shape:** a separate, paged endpoint (`GET /api/group-therapies/{id}/session-payments`,
+  `GetGroupSessionPaymentRosterAction`) rather than another field on the group resource: paged by session (5 a page,
+  newest first, PAID sessions only), each with every current member (a group has at most `GROUP_THERAPY_MAX_USERS`, 25
+  by default, so members aren't paged within a session). The group resource only says whether to show it
+  (`seesSessionPaymentRoster`). UI: `GroupSessionPaymentRoster.vue` under the payment section, one collapsible card per
+  session ("3 of 8 paid or covered"), stacked rows that wrap at 390px.
+- **SCRUM-599 -- standing:** `paid` (own completed payment), `organisation` (a completed payment with an
+  `organization_id`, or a retainer of theirs covering this group's counsellors -- `GetRetainerCoveringOrganizationAction`,
+  the payment gate's own rule; asked once per member, only for members without a payment), else `unpaid` with the latest
+  attempt's status (pending/failed shown as such). Organisation names are not shown (the organisation's terms are
+  private). Refunds are not reflected, as in the per-therapy roster. "Current members" means everyone in the group now,
+  including those who joined after a session -- a late joiner shows as not paid for earlier sessions.
+- **SCRUM-599 -- privacy:** exactly the per-therapy roster's rule, now shared code
+  (`GetGroupTherapyPaymentRosterAction::members()` / `identity()`): only the group's own counsellors
+  (`GroupTherapy::isCounsellor`) -- not members, other counsellors or administrators (422 not allowed); a member's own
+  anonymous opt-in is masked, the group-level anonymous flag is not.
+- **Review fixes (reviewer, security, devops), one commit:**
+  - **SCRUM-592:** the group update now takes the group row lock and refreshes first, then decides the price lock,
+    snapshots, saves and records the change in one transaction (as the 1:1 update). **A payment under way locks too**
+    (the coordinator's decision): `TherapyPrice::lockingPayments()` counts SUCCESS and PENDING transactions started in
+    the last `TherapyPrice::PENDING_LOCK_MINUTES` (60 -- the code has no checkout expiry to reuse; an older pending one
+    was abandoned), for the price lock and the session paid/free lock alike. `priceLocked` is sent only to those who
+    may change the price (`TherapyPrice::mayEdit`: the creator or an overseeing administrator) -- to anyone else it
+    would say someone has paid. The free-session warning shows only where a free session is actually open (no strict
+    gate, or a strict per-session gate; `freeSessionIsPublic()`).
+  - **SCRUM-592 -- earnings (checked, no change):** a payment's counsellor earnings are written once, when it turns
+    SUCCESS (`RecordTransactionStatusAction` -> `GenerateCounsellorEarningsAction`, guarded by `earnings()->exists()`),
+    from the group's active counsellors and share at that moment; an organisation charge uses the split stored on the
+    transaction when it was made (`breakdown`). Nothing recomputes them later, so a later price, share or counsellor
+    change never moves money already earned.
+  - **SCRUM-601:** a name search leaves out the viewer's gated sessions before paging (security M1). A therapy's
+    `activeSession` is masked the same way (L1). `GetGatedSessionIdsForViewerAction` is now batched: one decision per
+    viewer class (guest/outsider, overseeing admin, counsellor, client/member), one retainer check, one payment decision
+    for PER_THERAPY, and two queries for the sessions paid for or granted under PER_SESSION (the gate's new
+    `paidSessionIds()`; reads only, no grant written), plus the late-joiner rule; `SessionResource` returns the masked
+    row before loading topics, cases or the current topic. "My sessions" now asks the same action, so a PER_SESSION
+    therapy's unpaid paid session is masked there too (it was only masked for PER_THERAPY). The public session and topic
+    list routes are throttled at 120 a minute.
+  - **SCRUM-599:** a member who joined after a session started shows "Joined later" (`GetGroupTherapyMemberJoinDateAction`)
+    and isn't counted among those expected to pay (`expectedCount`). Who sees the roster is one static rule,
+    `GetGroupSessionPaymentRosterAction::shownTo()`, used by the action and the group resource.
+  - **SCRUM-589:** `talktherapy:bootstrap` requires an adult date of birth for the administrator it creates (`--dob`,
+    asked at a terminal, refused when scripted without it); the seeded super administrator gets one (every other seeded
+    administrator already had one). `RequestService::ensureNoSuspendedCounsellorIsTakenOn` needs no change: it runs
+    only for counselling request types, which an administrator never answers as an administrator
+    (`EnsureUserCanRespondToRequestAction` lets them answer only the admin queue's types).
+  - **SCRUM-603:** the command reports `message id:topic id` pairs, so a `--clear` can be undone from its own report.
+- **SCRUM-604 (added to the batch, the user's decision: neutral wording):** one helper, `App\Support\SessionNotice`,
+  decides per recipient when the notification is sent (a queued one in the worker) whether to name the session --
+  the session lists' rule (`GetGatedSessionIdsForViewerAction`), so a member who may not read a gated paid session (and
+  a guardian, who reads a therapy's content as an outsider) gets "A paid session ... scheduled for <time>" (lang/en
+  `sessions.notice.*`), while members who may read it, its counsellors (a `Counsellor` notifiable is never gated) and
+  overseeing administrators keep the name. Applied to every notification that named a session: created, updated,
+  deleted, due, status changed, failed (mail; created/deleted/due broadcasts send `name: null`), marked absent and the
+  session end outcome (mail and the saved bell text, "a paid session" / "the paid session scheduled for <time>"), and
+  the guardian's video consent reminder. The therapy's or group's own name stays (members see it anyway). Session
+  events and the topic notification were already id-only, so nothing changed there. The neutral texts never say the
+  session took place; a status line still reports the real status. Notifications already sent are unchanged.
+- **Browser QA fixes:** SCRUM-599 -- an active counsellor of the group who is also listed as a member (seed data has
+  one) is left out of both payment rosters and of `expectedCount` (`GetGroupTherapyPaymentRosterAction::members()`,
+  the payment gate's own "a counsellor never pays" rule; one more query, still flat). SCRUM-601 -- `SessionBadge.vue`
+  no longer title-cases a gated session's label (`contentGated`): it is a sentence from lang/en.
+- **Browser QA (390px, local):** demo group 1 (public, paid, per session) had its strict gate turned on for the test,
+  with one PAID held session "QAB grief and loss". A signed-in outsider (`dobchange_demo_no_guardian`) and a guest saw
+  it only as "Session (payment needed to see the details)" -- no name or about text anywhere on the page. The group's
+  counsellor (`james_wilson`) saw the real name, and "Who has paid, by session" listed the session with its members
+  (anonymous members masked). QA found the counsellor listed as an unpaid member and the masked label title-cased; both
+  were fixed and re-checked (6 members expected, the counsellor no longer listed; label shown as written). No
+  horizontal scroll. The QA session was removed and group 1's `payment_data` restored afterwards.

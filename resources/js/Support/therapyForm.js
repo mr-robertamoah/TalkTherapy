@@ -27,12 +27,26 @@ export function therapyFormError(form) {
 // What an edit form hides once a session has been held -- unchanged from the old Update*TherapyFormModal: the session
 // type, the maximum sessions and the payment details (per, currency, amount, in-person amount). The payment type
 // select itself stays (the server refuses changing it: EnsureTherapyDataIsValidAction). A create form locks nothing.
-export function lockedAfterFirstSession({ editing, sessionsHeld }) {
+// SCRUM-592: the payment details also lock once someone has paid (`priceLocked`, from the server -- which refuses the
+// change itself: EnsureTherapyPriceCanChangeAction).
+export function lockedAfterFirstSession({ editing, sessionsHeld, priceLocked = false }) {
     const locked = !!editing && !!sessionsHeld
 
     return {
         sessionType: locked,
         maxSessions: locked,
-        paymentDetails: locked,
+        paymentDetails: locked || (!!editing && !!priceLocked),
     }
+}
+
+// SCRUM-592 (review): whether a FREE session of this public therapy is readable by anyone signed in -- the session
+// form's warning. Only where a free session is actually open: no strict payment gate at all, or a strict gate per
+// session (SCRUM-597: a free session of a per-session therapy is never gated). Under a strict per-therapy gate one
+// payment covers every session and a free one stays closed.
+export function freeSessionIsPublic(therapy) {
+    if (!therapy?.public) return false
+
+    const data = therapy.paymentData ?? {}
+
+    return !data.strictPaymentGate || data.per === 'PER_SESSION'
 }

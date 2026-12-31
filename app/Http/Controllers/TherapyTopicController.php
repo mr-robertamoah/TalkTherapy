@@ -42,6 +42,9 @@ class TherapyTopicController extends Controller
 
     public function getTherapyTopics(Request $request)
     {
+        // SCRUM-601 (security re-check): an array used to 500.
+        $request->validate(['name' => ['nullable', 'string', 'max:255']]);
+
         try {
             return TherapyTopicService::new()->getTherapyTopics(
                 GetTherapyTopicsDTO::new()->fromArray([

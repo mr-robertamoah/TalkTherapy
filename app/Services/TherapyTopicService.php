@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Actions\Session\GetGatedSessionIdsForViewerAction;
 use App\Actions\Therapy\EnsureTherapyCanProceedAction;
 use App\Actions\Therapy\EnsureTherapyExistsAction;
 use App\Actions\TherapyTopic\CreateTherapyTopicAction;
@@ -41,7 +42,9 @@ class TherapyTopicService extends Service
             return [];
         }
 
-        $query = $therapy->topics()
+        // SCRUM-601: a topic tied only to sessions the strict payment gate keeps from this viewer is left out (before
+        // paging): its name can say what is talked about there. A topic with no session, or with one they may read, stays.
+        $query = GetGatedSessionIdsForViewerAction::new()->filterTopics($therapy->topics(), $therapy, $user)
             ->when($getTherapyTopicsDTO->name, function ($query) use ($getTherapyTopicsDTO) {
                 $query->whereNameLike($getTherapyTopicsDTO->name);
             });

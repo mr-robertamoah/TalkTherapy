@@ -8,6 +8,7 @@ use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\User;
 use App\Support\AdminAuthority;
+use App\Support\SessionNotice;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\BroadcastMessage;
@@ -68,11 +69,16 @@ class SessionStatusChangedNotification extends Notification implements ShouldQue
         [$type, $url] = $this->session->getNotificationActionData();
         $name = $notifiable::class == Counsellor::class ? $notifiable->getName() : $notifiable->name;
 
+        // SCRUM-604: no session name for a member who may not read this gated paid session.
+        $hidden = SessionNotice::hidesNameFrom($this->session, $notifiable);
+
         return (new MailMessage)
             ->success()
-            ->subject("'{$this->session->name}' Session")
+            ->subject($hidden ? __('sessions.notice.subject') : "'{$this->session->name}' Session")
             ->greeting("Hello {$name}!")
-            ->line("The status for the session with name: '{$this->session->name}' changed.")
+            ->line($hidden
+                ? __('sessions.notice.status_changed', ['time' => SessionNotice::time($this->session)])
+                : "The status for the session with name: '{$this->session->name}' changed.")
             ->line("This session {$this->getSessionText()}")
             ->action("Visit {$type} Page now", $url)
             ->line("Thank you for choosing to 'TalkTherapy'.");

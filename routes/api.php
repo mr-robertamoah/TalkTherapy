@@ -61,8 +61,9 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
     return $request->user();
 });
 
-Route::get('/therapies/{therapyId}/topics', [TherapyTopicController::class, 'getTherapyTopics'])->name('api.topics.get');
-Route::get('/therapies/{therapyId}/sessions', [SessionController::class, 'getSessions'])->name('api.sessions.get');
+// SCRUM-601 (review): open to guests for public therapies, and each page works out the payment gate -- throttled.
+Route::get('/therapies/{therapyId}/topics', [TherapyTopicController::class, 'getTherapyTopics'])->name('api.topics.get')->middleware('throttle:120,1,api.topics.get');
+Route::get('/therapies/{therapyId}/sessions', [SessionController::class, 'getSessions'])->name('api.sessions.get')->middleware('throttle:120,1,api.sessions.get');
 
 Route::get('/therapies/random', [TherapyController::class, 'getRandomTherapies'])->name('api.therapies.random');
 Route::get('/therapies/public', [TherapyController::class, 'getPublicTherapies'])->name('api.therapies.public');
@@ -340,6 +341,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/discussions/{discussionId}/end', [DiscussionController::class, 'endDiscussion'])->name('api.discussions.end');
 
     Route::get('/group-therapies/{groupTherapyId}', [GroupTherapyController::class, 'getGroupTherapy'])->name('api.group.therapies.get');
+    // SCRUM-599: a per-session paid group's counsellors -- who has paid for each paid session.
+    Route::get('/group-therapies/{groupTherapyId}/session-payments', [GroupTherapyController::class, 'sessionPaymentRoster'])->name('api.group.therapies.session_payments')->whereNumber('groupTherapyId')->middleware('throttle:60,1,api.group.therapies.session_payments');
     Route::get('/counsellor/group-therapies', [GroupTherapyController::class, 'getCounsellorTherapies'])->name('api.group.therapies.counsellor');
     Route::patch('/group-therapies/{groupTherapyId}', [GroupTherapyController::class, 'updateGroupTherapy'])->name('api.group.therapies.update');
     Route::delete('/group-therapies/{groupTherapyId}', [GroupTherapyController::class, 'deleteGroupTherapy'])->name('api.group.therapies.delete');

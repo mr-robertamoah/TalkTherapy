@@ -24,6 +24,7 @@ use App\Actions\Therapy\EnsureCanEndTherapyAction;
 use App\Actions\Therapy\EnsureCanUpdateTherapyAction;
 use App\Actions\Therapy\EnsureTherapyDataIsValidAction;
 use App\Actions\Therapy\EnsureTherapyExistsAction;
+use App\Actions\Therapy\EnsureTherapyPriceCanChangeAction;
 use App\Actions\Therapy\EnsureUserHasAccessToTherapyAction;
 use App\Actions\Therapy\ResolveTherapyCardStateAction;
 use App\Actions\Therapy\ResolveTherapySponsorAction;
@@ -46,6 +47,7 @@ use App\Notifications\TherapyCreatedNotification;
 use App\Support\InPerson;
 use App\Support\PreferenceMatch;
 use App\Support\PreferenceRanking;
+use App\Support\TherapyPrice;
 use App\Support\VideoJoinLock;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -57,7 +59,11 @@ class GroupTherapyService extends Service
     {
         EnsureUserMeetsTherapyRequirementsAction::new()->execute($groupTherapyDTO->user, asCounsellor: (bool) $groupTherapyDTO->counsellor);
 
-        EnsureCanCreateTherapyAction::new()->execute($groupTherapyDTO->user);
+        // SCRUM-589: the guardian pause is about someone taking part as a client -- an administrator starting a group as its
+        // counsellor keeps the exemption EnsureUserMeetsTherapyRequirementsAction gives them; as a client they don't.
+        if (! ($groupTherapyDTO->counsellor && $groupTherapyDTO->user->isAdmin())) {
+            EnsureCanCreateTherapyAction::new()->execute($groupTherapyDTO->user);
+        }
 
         EnsureTherapyDataIsValidAction::new()->execute($groupTherapyDTO);
 
@@ -165,27 +171,34 @@ class GroupTherapyService extends Service
         // between EnsureTherapyDataIsValidAction's check and this save.
         $turningOnInPerson = $groupTherapyDTO->allowInPerson === true && ! $groupTherapyDTO->groupTherapy->allow_in_person;
 
-        if ($groupTherapyDTO->anonymous || $turningOnInPerson) {
-            return DB::transaction(function () use ($groupTherapyDTO, $turningOnInPerson) {
-                if ($turningOnInPerson) {
-                    GroupTherapy::query()->lockForUpdate()->findOrFail($groupTherapyDTO->groupTherapy->id);
+        // SCRUM-592 (review): saved under the group's row lock, taken and the row refreshed first (as
+        // TherapyService::updateTherapy) -- the price is decided from the locked row, and its change recorded in the same
+        // transaction. Lock order: the group row, then (SCRUM-334) its Session rows.
+        return DB::transaction(function () use ($groupTherapyDTO, $turningOnInPerson) {
+            $group = $groupTherapyDTO->groupTherapy;
+            GroupTherapy::query()->lockForUpdate()->findOrFail($group->id, ['id']);
+            $group->refresh();
 
-                    if (InPerson::hasMinorClient($groupTherapyDTO->groupTherapy->refresh())) {
-                        throw new TherapyCreationDataIsNotValidException(InPerson::refusalFor($groupTherapyDTO->user, $groupTherapyDTO->groupTherapy), 422);
-                    }
-                }
+            if ($turningOnInPerson && InPerson::hasMinorClient($group)) {
+                throw new TherapyCreationDataIsNotValidException(InPerson::refusalFor($groupTherapyDTO->user, $group), 422);
+            }
 
-                if ($groupTherapyDTO->anonymous) {
-                    VideoJoinLock::lockSessionRows($groupTherapyDTO->groupTherapy);
+            if ($groupTherapyDTO->anonymous) {
+                VideoJoinLock::lockSessionRows($group);
 
-                    EnsureGroupTherapyCanBecomeAnonymousAction::new()->execute($groupTherapyDTO->groupTherapy->refresh(), $groupTherapyDTO->anonymous);
-                }
+                EnsureGroupTherapyCanBecomeAnonymousAction::new()->execute($group->refresh(), $groupTherapyDTO->anonymous);
+            }
 
-                return UpdateGroupTherapyAction::new()->execute($groupTherapyDTO);
-            });
-        }
+            // SCRUM-592: the price locks once anyone has paid (or a payment is under way) or a session has been held;
+            // before then each change is recorded (who, when, old -> new).
+            EnsureTherapyPriceCanChangeAction::new()->execute($groupTherapyDTO);
+            $oldPrice = TherapyPrice::snapshot($group);
 
-        return UpdateGroupTherapyAction::new()->execute($groupTherapyDTO);
+            $updated = UpdateGroupTherapyAction::new()->execute($groupTherapyDTO);
+            TherapyPrice::recordChange($updated, $oldPrice, $groupTherapyDTO->user);
+
+            return $updated;
+        });
     }
 
     // TT-7.5b-b1/SCRUM-265: mirrors TherapyService::updateStrictPaymentGate()'s own precedent

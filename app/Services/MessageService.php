@@ -15,6 +15,7 @@ use App\Actions\Message\EnsureConfidentialMessageHasRecipientAction;
 use App\Actions\Message\EnsureIsFromUserAction;
 use App\Actions\Message\EnsureMessageDataIsValidAction;
 use App\Actions\Message\EnsureMessageExistsAction;
+use App\Actions\Message\EnsureMessageTopicBelongsToItsTherapyAction;
 use App\Actions\Message\EnsureReplyIsInSameConversationAction;
 use App\Actions\Message\EnsureUserCanAccessTherapyContentAction;
 use App\Actions\Message\ResolveTherapyMessageRecipientAction;
@@ -381,6 +382,8 @@ class MessageService extends Service
 
         EnsureReplyIsInSameConversationAction::new()->execute($createMessageDTO);
 
+        EnsureMessageTopicBelongsToItsTherapyAction::new()->execute($createMessageDTO);
+
         $message = CreateMessageAction::new()->execute($createMessageDTO);
 
         broadcast(new MessageSentEvent($message))->toOthers();
@@ -404,6 +407,8 @@ class MessageService extends Service
         EnsureConfidentialMessageHasRecipientAction::new()->execute($createMessageDTO);
 
         EnsureReplyIsInSameConversationAction::new()->execute($createMessageDTO);
+
+        EnsureMessageTopicBelongsToItsTherapyAction::new()->execute($createMessageDTO);
 
         $message = UpdateMessageAction::new()->execute($createMessageDTO);
 

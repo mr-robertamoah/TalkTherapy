@@ -6,6 +6,7 @@ use App\Contracts\ShownInNotificationCenter;
 use App\Models\Counsellor;
 use App\Models\Session;
 use App\Support\NotificationEntry;
+use App\Support\SessionNotice;
 use App\Support\TherapyLink;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
@@ -53,11 +54,16 @@ class SessionUpdatedNotification extends Notification implements ShouldQueue, Sh
         [$type, $url] = $this->session->getNotificationActionData();
         $name = $notifiable::class == Counsellor::class ? $notifiable->getName() : $notifiable->name;
 
+        // SCRUM-604: no session name for a member who may not read this gated paid session.
+        $hidden = SessionNotice::hidesNameFrom($this->session, $notifiable);
+
         return (new MailMessage)
             ->success()
-            ->subject("'{$this->session->name}' Session")
+            ->subject($hidden ? __('sessions.notice.subject') : "'{$this->session->name}' Session")
             ->greeting("Hello {$name}!")
-            ->line("The session with name: '{$this->session->name}' has been updated.")
+            ->line($hidden
+                ? __('sessions.notice.updated', ['time' => SessionNotice::time($this->session), 'therapy' => $this->session->for?->name])
+                : "The session with name: '{$this->session->name}' has been updated.")
             ->line("This session will start on {$startTime}. The session will last {$duration} minutes. Please take notice.")
             ->action("Visit {$type} Page", $url)
             ->line('You may receive other reminders before the starting time.')

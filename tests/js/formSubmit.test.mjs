@@ -3,7 +3,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { firstErrors, sendForm, VALIDATION_ALERT } from '../../resources/js/Support/formSubmit.js'
-import { lockedAfterFirstSession, therapyFormError } from '../../resources/js/Support/therapyForm.js'
+import { freeSessionIsPublic, lockedAfterFirstSession, therapyFormError } from '../../resources/js/Support/therapyForm.js'
 
 // A stand-in for useForm(): just what sendForm() touches.
 function fakeForm() {
@@ -139,5 +139,24 @@ describe('lockedAfterFirstSession', () => {
 
         assert.deepEqual(lockedAfterFirstSession({ editing: true, sessionsHeld: 0 }), open)
         assert.deepEqual(lockedAfterFirstSession({ editing: false, sessionsHeld: 3 }), open)
+    })
+
+    it('SCRUM-592: locks only the payment details once someone has paid, before any session is held', () => {
+        assert.deepEqual(lockedAfterFirstSession({ editing: true, sessionsHeld: 0, priceLocked: true }), {
+            sessionType: false,
+            maxSessions: false,
+            paymentDetails: true,
+        })
+        assert.equal(lockedAfterFirstSession({ editing: false, sessionsHeld: 0, priceLocked: true }).paymentDetails, false)
+    })
+})
+
+describe('freeSessionIsPublic', () => {
+    it('SCRUM-592: warns only where a free session of a public therapy is actually open', () => {
+        assert.equal(freeSessionIsPublic({ public: true, paymentData: { strictPaymentGate: false, per: 'PER_THERAPY' } }), true)
+        assert.equal(freeSessionIsPublic({ public: true, paymentData: { strictPaymentGate: true, per: 'PER_SESSION' } }), true)
+        assert.equal(freeSessionIsPublic({ public: true, paymentData: { strictPaymentGate: true, per: 'PER_THERAPY' } }), false)
+        assert.equal(freeSessionIsPublic({ public: false, paymentData: {} }), false)
+        assert.equal(freeSessionIsPublic(null), false)
     })
 })

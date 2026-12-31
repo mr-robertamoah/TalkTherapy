@@ -101,6 +101,9 @@ class DatabaseSeeder extends Seeder
             'email' => 'mr_robertamoah@yahoo.com',
             'password' => Hash::make(env('SUPER_PASSWORD', 'password')),
             'email_verified_at' => now(),
+            // SCRUM-589: an adult date of birth -- administrators follow the guardian rules when they take part as clients,
+            // and no date of birth counts as a minor. (Every other seeded administrator already has one.)
+            'dob' => now()->subYears(40)->toDateString(),
         ]);
 
         $superAdmin->administrator()->create([

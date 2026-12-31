@@ -6,6 +6,7 @@ use App\Contracts\ShownInNotificationCenter;
 use App\Models\Session;
 use App\Models\User;
 use App\Support\NotificationEntry;
+use App\Support\SessionNotice;
 use App\Support\TherapyLink;
 use Carbon\CarbonInterface;
 use Illuminate\Bus\Queueable;
@@ -70,7 +71,8 @@ class SessionEndOutcomeNotification extends Notification implements ShouldQueue,
             'type' => 'session.end_outcome',
             'kind' => $this->kind,
             'sessionId' => $this->session->id,
-            'sessionName' => $this->session->name,
+            // SCRUM-604: "the paid session scheduled for <time>" for a member who may not read this gated paid session.
+            'sessionName' => SessionNotice::nameFor($this->session, $notifiable),
             'deadline' => $this->deadline?->toJSON(),
             // The window it was confirmed after, as it was then (the setting may change later).
             'hours' => (int) config('limits.session_end_auto_confirm_hours'),

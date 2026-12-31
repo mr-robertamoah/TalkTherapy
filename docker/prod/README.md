@@ -74,7 +74,7 @@ docker run --rm $ENV talktherapy:<sha> migrate
 # Full steps, the scripted variant (--password-stdin) and --recover: "Setting up a new server" in
 # documentation/operations/production-checklist.md.
 docker run --rm -it $ENV talktherapy:<sha> php artisan talktherapy:bootstrap --username=... --email=... \
-  --first-name=... --last-name=...
+  --first-name=... --last-name=... --dob=YYYY-MM-DD
 docker run -d $ENV -v /mnt/storage/app:/var/www/html/storage/app -p 80:80 talktherapy:<sha> web
 docker run -d $ENV -v /mnt/storage/app:/var/www/html/storage/app --stop-timeout 75 talktherapy:<sha> worker
 docker run -d $ENV -v /mnt/storage/app:/var/www/html/storage/app talktherapy:<sha> scheduler   # exactly one

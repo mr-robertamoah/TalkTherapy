@@ -9,6 +9,7 @@ use App\Models\Session;
 use App\Models\Suspension;
 use App\Models\Therapy;
 use App\Models\User;
+use App\Support\ClientAddress;
 use Illuminate\Support\Facades\Log;
 
 // SCRUM-580 (SCRUM-560 M2): sending a "Contact us" message (POST /support/messages, a web route for guests and
@@ -119,7 +120,19 @@ test('the honeypot answers like a sent message, stores nothing, and logs the hit
         ->and($second->json('contact.id'))->toBeGreaterThan($first->json('contact.id'));
 
     Log::shouldHaveReceived('info')->withArgs(fn ($message, $context) => str_contains($message, 'honeypot')
-        && $context['type'] === 'GENERAL' && array_key_exists('ip', $context) && ! str_contains(json_encode($context), 'Buy cheap'))->twice();
+        && $context['type'] === 'GENERAL' && array_key_exists('address', $context) && ! str_contains(json_encode($context), 'Buy cheap'))->twice();
+});
+
+test('SCRUM-588: the honeypot log line keeps a keyed hash of the address, never the raw IP', function () {
+    Log::spy();
+
+    $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.77']);
+    smcPost($this, smcGuest(['website' => 'http://spam.example']))->assertOk();
+
+    Log::shouldHaveReceived('info')->withArgs(fn ($message, $context) => str_contains($message, 'honeypot')
+        && ! array_key_exists('ip', $context)
+        && $context['address'] === ClientAddress::key('203.0.113.77')
+        && ! str_contains(json_encode($context), '203.0.113.77'))->once();
 });
 
 test('what a message is about is kept for a participant', function () {

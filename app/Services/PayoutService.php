@@ -16,6 +16,7 @@ use App\Http\Resources\AdminCounsellorPayoutResource;
 use App\Models\CounsellorPayout;
 use App\Models\CounsellorPayoutAccount;
 use App\Support\AdminAuthority;
+use App\Support\AdminInvolvement;
 use App\Support\AdminListFilters;
 
 class PayoutService extends Service
@@ -53,6 +54,11 @@ class PayoutService extends Service
                 ->whereContains('reference', $term)
                 ->orWhereHas('counsellor', fn ($query) => $query->whereName($term))))
             ->when($list->status, fn ($query, $status) => $query->where('status', $status))
+            // SCRUM-589: a payout of a counsellor the viewer is too close to (their own or a ward's counsellor profile, or
+            // one caring for them or a ward -- AdminAuthority::overCounsellor) shows only as "involved"
+            // (AdminCounsellorPayoutResource), so a filter never finds it by what it hides: left out before paging.
+            ->when($list->search || $list->status || $list->from || $list->to, fn ($query) => $query
+                ->whereNotIn('counsellor_id', AdminInvolvement::partyCounsellorIds($dto->user)))
             ->with(['counsellor', 'initiatedBy', 'statusHistories'])
             ->latest()
             ->latest('id');

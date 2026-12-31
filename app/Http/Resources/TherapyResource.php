@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Actions\Organization\GetRetainerCoveringOrganizationAction;
 use App\Actions\OutcomeCheckIn\CheckInAccess;
 use App\Actions\Safety\EnsureCanFlagClientAction;
+use App\Actions\Session\GetGatedSessionIdsForViewerAction;
 use App\Actions\Therapy\ResolveTherapySponsorAction;
 use App\Actions\User\ConfirmItsYouAction;
 use App\Actions\VideoConsent\GetCurrentValidVideoConsentForTherapyAction;
@@ -15,6 +16,7 @@ use App\Models\SafeguardingException;
 use App\Models\User;
 use App\Support\AdminAuthority;
 use App\Support\SimulatedPayments;
+use App\Support\TherapyPrice;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -78,6 +80,9 @@ class TherapyResource extends JsonResource
             'counsellor' => $this->when($counsellor, new CounsellorMiniResource($counsellor)),
             'backgroundStory' => $this->background_story,
             'sessionsHeld' => $this->sessionsHeld,
+            // SCRUM-592: the price can no longer change (someone has paid, or a session was held) -- the edit form hides it.
+            // Only for those who may change the price (review: to anyone else it would say someone has paid).
+            'priceLocked' => $this->when(TherapyPrice::mayEdit($request->user(), $this->resource), fn () => TherapyPrice::isLocked($this->resource)),
             'status' => $this->status,
             'statusLabel' => $this->getStatusLabel(),
             'paymentData' => $this->payment_data,
@@ -117,7 +122,8 @@ class TherapyResource extends JsonResource
             'maxSessions' => $this->max_sessions,
             'topicsCount' => $this->topicsCount,
             'createdAt' => $this->created_at,
-            'activeSession' => $activeSession ? new SessionResource($activeSession) : null,
+            // SCRUM-601 (review L1): shown masked like a list's when the strict payment gate keeps it from this viewer.
+            'activeSession' => $activeSession ? new SessionResource(GetGatedSessionIdsForViewerAction::new()->mark($this->resource, $user, collect([$activeSession]))->first()) : null,
             'activeDiscussion' => $activeDiscussion ? new DiscussionResource($activeDiscussion) : null,
             'orgRetainerCoverage' => $this->orgRetainerCoverage($user),
             // SCRUM-180: the "Sponsored" badge -- only for its client (the key isn't there for anyone else).
