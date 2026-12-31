@@ -20815,3 +20815,9 @@ to set one's own password, adults only in "Create user"):
   controller status messages were left as they are.
 - **Footer:** Help center (now "Help and support") goes to `/support`; Terms removed until SCRUM-586; the three social
   icons removed. The guest layout's footer gets "Help and support" and "Contact us" (the same dialog).
+- **Browser QA (390px + desktop):**
+  - **Guest on /support:** the crisis card is at the top, then the FAQ (10), tours, and the form at #contact. No sideways scroll and no `href="#"`; the footer has no Terms link and no social icons.
+  - **Contact us on the login page:** the dialog opens there too (GuestLayout).
+  - **Prefill:** `video_call_demo_client` on `/support?topic=HELP&therapy=23#contact` got HELP selected and "Your therapy: Video Call Demo Therapy" (removable). Sending gave SUP-000004 with `about` Therapy 23.
+  - **Anonymous client:** `robert_miller` on `?therapy=7` saw the plain note and nothing attached.
+  - **Delete-therapy refusal:** while a session ran past its end, the server answered with `errors.alertCode = contact_support`. The page hides Delete during a running session, so the dialog's link was checked by the JS wiring test, not clicked.
