@@ -16,6 +16,8 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import SimulatedBadge from '@/Components/SimulatedBadge.vue';
 import SimulatedPayoutDetailsWarning from '@/Components/SimulatedPayoutDetailsWarning.vue';
 import useFormat from '@/Composables/useFormat';
+import ContactSupportLink from '@/Components/ContactSupportLink.vue';
+import { asksToContactSupport } from '@/Support/contactSupport';
 import { t } from '@/Support/i18n';
 
 const props = defineProps({
@@ -229,6 +231,8 @@ function submit() {
             </div>
 
             <InputError :message="form.errors.alert" role="alert" />
+            <!-- SCRUM-583: too many account checks asks them to contact support (errors.alertCode). -->
+            <p v-if="form.errors.alert && asksToContactSupport(form.errors.alertCode)" class="text-sm"><ContactSupportLink /></p>
         </form>
 
         <template #footer>

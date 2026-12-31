@@ -108,8 +108,6 @@ return [
     // The footer's Contact Us dialog (ContactUsModal). The type options themselves (GENERAL, HELP...) are the values sent.
     'contact' => [
         'title' => 'Contact us',
-        'sending' => 'Contacting us',
-        'about_heading' => 'What are you contacting us about',
         'type' => 'Type',
         // SCRUM-580: each type's name (the admin inbox; the form from SCRUM-583).
         'types' => [
@@ -125,17 +123,14 @@ return [
             'SUGGESTION' => 'An idea that would make TalkTherapy better.',
             'SPONSORSHIP' => 'You or your organisation would like to support or work with TalkTherapy.',
         ],
-        'details' => 'Details',
         'name' => 'Name',
         'email' => 'Email',
-        'organisation' => 'Organisation',
+        'organisation' => 'Organisation (optional)',
         // SCRUM-583: called "Message" here and in its validation errors (CreateContactRequest::attributes).
         'content' => 'Message',
         'content_hint' => 'Tell us as much as you can, so we can help the first time.',
         'send' => 'Send',
         'sent' => 'Your message to us has successfully been sent.',
-        // SCRUM-580
-        'sent_reference' => 'Your message has been sent. Its reference is :reference.',
         'expired' => 'This page has been open too long to send from. Your message is still here: copy it, reload the page and send it again.',
         'too_many' => 'You have sent several messages in a short time. Please wait a little before sending another.',
         // SCRUM-583 (SCRUM-560 M5): the shared form (ContactForm.vue) -- in the dialog and on the /support page.
@@ -144,7 +139,6 @@ return [
         'account_no_email' => 'Your account has no email address, so we can\'t email you a reply. Add one on',
         'account_profile' => 'your profile',
         'account_no_email_short' => 'None',
-        'organisation_optional' => 'Organisation (optional)',
         'about_item' => 'About',
         'about_therapy' => 'Your therapy: :name',
         'about_group' => 'Your group therapy: :name',

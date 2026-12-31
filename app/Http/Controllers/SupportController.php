@@ -33,10 +33,18 @@ class SupportController extends Controller
         }
 
         return Inertia::render('Support', [
-            'topic' => ContactTypeEnum::tryFrom((string) $request->query('topic'))?->value,
+            'topic' => $this->topic($request),
             'about' => $about,
             'aboutAnonymous' => $aboutAnonymous,
         ]);
+    }
+
+    // A type the form offers, or nothing (?topic[]=x included -- never cast an array).
+    private function topic(Request $request): ?string
+    {
+        $value = $request->query('topic');
+
+        return is_string($value) ? ContactTypeEnum::tryFrom($value)?->value : null;
     }
 
     // A positive whole number, or nothing (anything else in the address is ignored, not an error).

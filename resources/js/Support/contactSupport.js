@@ -3,17 +3,15 @@
 //
 // - supportUrl(): /support?topic=HELP&therapy=12#contact. The context comes from the page the person is on
 //   (pageContext), never from an error: the server only keeps it if they take part in it (ResolveContactAboutAction).
-// - A refusal that asks people to contact support carries code `contact_support` (AppException::withContactSupport). The
-//   axios interceptor (bootstrap.js) and the layout (a failed page visit) note its message here, and Alert.vue adds the
-//   link beside any error showing a noted message -- so the many places that show `err.response.data.message` get the
-//   link without each being changed.
+// - A refusal that asks people to contact support carries code `contact_support` (AppException::withContactSupport) --
+//   `code` in a JSON body, `errors.alertCode` after an Inertia visit, `failureAlertCode` for a failed page visit. Each
+//   place that shows such a refusal passes its code on: ContactSupportLink.vue (or Alert.vue's `code`, ConfirmDialog's
+//   `errorCode`) shows the link when asksToContactSupport(code).
 
 export const CONTACT_SUPPORT_CODE = 'contact_support'
 export const SUPPORT_PATH = '/support'
 
 const CONTEXT_KEYS = ['therapy', 'group', 'session']
-const MAX_NOTED = 20
-const noted = new Set()
 
 // A positive whole number (a page's id), else nothing.
 function idOf(value) {
@@ -52,23 +50,7 @@ export function pageContext(page) {
     return {}
 }
 
-export function asksToContactSupport(data) {
-    return data?.code === CONTACT_SUPPORT_CODE
-}
-
-// Notes a refusal's message (from a JSON body, or the layout's failed page visit) as one that asks to contact support.
-export function noteContactSupport(message) {
-    if (typeof message !== 'string' || !message) return
-
-    noted.delete(message)
-    noted.add(message)
-    if (noted.size > MAX_NOTED) noted.delete(noted.values().next().value)
-}
-
-export function noteIfContactSupport(data) {
-    if (asksToContactSupport(data)) noteContactSupport(data.message)
-}
-
-export function isContactSupportMessage(message) {
-    return typeof message === 'string' && noted.has(message)
+// Whether a refusal's code (a JSON body's `code`, an Inertia error bag's `alertCode`) asks to contact support.
+export function asksToContactSupport(code) {
+    return code === CONTACT_SUPPORT_CODE
 }

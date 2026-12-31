@@ -1,5 +1,5 @@
 import { usePage } from '@inertiajs/vue3'
-import { isContactSupportMessage, pageContext, supportUrl } from '@/Support/contactSupport'
+import { asksToContactSupport, pageContext, supportUrl } from '@/Support/contactSupport'
 
 // SCRUM-583 (SCRUM-560 M5): links to the /support page's contact form. url() takes { topic, therapy, group, session };
 // forPage() adds what the page on screen is about (a therapy's or group's own page) -- the context comes from the page,
@@ -15,5 +15,5 @@ export default function useContactSupport() {
         return supportUrl({ topic: 'HELP', ...pageContext(page), ...extra })
     }
 
-    return { url, forPage, isContactSupportMessage }
+    return { url, forPage, asksToContactSupport }
 }

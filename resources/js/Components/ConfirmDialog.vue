@@ -14,6 +14,8 @@ import WarningButton from '@/Components/WarningButton.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import TextBox from '@/Components/TextBox.vue';
+import ContactSupportLink from '@/Components/ContactSupportLink.vue';
+import { asksToContactSupport } from '@/Support/contactSupport';
 import { t } from '@/Support/i18n';
 
 const props = defineProps({
@@ -66,6 +68,11 @@ const props = defineProps({
     error: {
         type: String,
         default: '',
+    },
+    // SCRUM-583: the error's code, when it has one -- `contact_support` adds a "Contact support" link under it.
+    errorCode: {
+        type: String,
+        default: null,
     },
 });
 
@@ -133,6 +140,7 @@ function confirm() {
         </div>
 
         <InputError :id="`${fieldId}-error`" class="mt-3" :message="error" role="alert" />
+        <p v-if="error && asksToContactSupport(errorCode)" class="mt-1 text-sm"><ContactSupportLink /></p>
 
         <template #footer>
             <SecondaryButton :disabled="busy" @click="cancel">{{ cancelLabel }}</SecondaryButton>

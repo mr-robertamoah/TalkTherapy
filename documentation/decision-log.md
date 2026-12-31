@@ -20771,8 +20771,8 @@ to set one's own password, adults only in "Create user"):
 
 - **Page `/support` (route `support`), not `/help`** (urgent help lives under `/help/*`, SCRUM-33). It uses
   `AuthenticatedLayout`, like About and Home (that layout already works signed out), not Privacy's bare page: Privacy is
-  bare so a suspended account can read it, and `/support` is **not** opened to suspended accounts (they have the appeal
-  form on the suspended page; the POST route already refuses them, SCRUM-580).
+  bare so a suspended account can read it, and `/support` is **not** opened to suspended accounts (confirmed in
+  review: they have the appeal form on the suspended page; the POST route already refuses them, SCRUM-580).
 - **Crisis pointer first**, worded as "this page is slow; if you are in danger or need support right now use 'I need help
   now'", with the button opening the existing dialog. Its words live in `safety.php` (`safety.support_page.*`) so the
   loader gate keeps them English until a language is safety-reviewed. The HELP type's hint now also points there.
@@ -20796,16 +20796,22 @@ to set one's own password, adults only in "Create user"):
   when the account has no email: no reply can be emailed).
 - **Errors:** 419 keeps the text and asks to reload; 429 has its own line; other failures a generic line; all shown
   inline in the form (the page has no toast of its own). Success shows the reference inline, with "Send another".
-- **"Contact support" links in errors, without touching every caller:** a refusal marked
-  `AppException::withContactSupport()` gets code `contact_support` through `FailureResponse::code()` (an exception's own
-  `HasErrorCode` code wins). The axios interceptor notes such a message (bounded list) and `Alert.vue` adds a "Contact
-  support" link beside any error showing a noted message; failed page visits pass `failureAlertCode` for the layout.
-  The link's context is the page on screen (a therapy's or group's own page, never a preview), never the error.
-  Marked so far: a therapy with a session awaiting its end, too many payout-account checks, too many safety flags, an
-  organisation charge that couldn't be worked out.
+- **"Contact support" links in errors, by code (review fix):** a refusal marked `AppException::withContactSupport()` gets
+  code `contact_support` through `FailureResponse::code()` (an exception's own `HasErrorCode` code wins) -- `code` in a
+  JSON body, `errors.alertCode` after an Inertia visit, `failureAlertCode` (shared prop) for a failed page visit. Each
+  place that shows one passes the code to `ContactSupportLink.vue` (via `Alert.vue`'s `code`, `ConfirmDialog`'s
+  `errorCode`, or directly). The first version noted refusal *messages* in a registry and matched on text in
+  `Alert.vue`; review found none of the four marked refusals is shown through `Alert` that way (they appear inline in a
+  dialog, a modal, a form error or a banner), so the registry was dropped for explicit codes at those places. The link's
+  context is the page on screen (a therapy's or group's own page, never a preview), never the error.
+  Marked so far, and where each shows: a therapy with a session awaiting its end (end/delete therapy dialog), too many
+  payout-account checks (organisation payout form; counsellor payout destination toast), too many safety flags (the
+  flag modal), an organisation charge that couldn't be worked out (the payment-required banner and the therapy's pay
+  buttons, through `usePayment`'s error `code`).
+- **`?topic[]=...` (review fix):** only a string topic is read; an array is ignored like an unknown type (it was a 500).
 - **Emails:** every notification email that says "contact (TalkTherapy) support" or "contact us" adds one line, "To
   contact TalkTherapy support, use the form at [link]" (`SupportPage::mailLine()`, an app-built `HtmlString` so secured
-  Markdown keeps it a link) -- 15 notifications. In-app entries (e.g. `AccountEmailChangedByTeamNotification`) and
+  Markdown keeps it a link) -- 14 notification classes (16 places: `EmailChangedNotification` has three). In-app entries (e.g. `AccountEmailChangedByTeamNotification`) and
   controller status messages were left as they are.
 - **Footer:** Help center (now "Help and support") goes to `/support`; Terms removed until SCRUM-586; the three social
   icons removed. The guest layout's footer gets "Help and support" and "Contact us" (the same dialog).

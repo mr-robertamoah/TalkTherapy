@@ -2,14 +2,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import {
-    asksToContactSupport,
-    isContactSupportMessage,
-    noteContactSupport,
-    noteIfContactSupport,
-    pageContext,
-    supportUrl,
-} from '../../resources/js/Support/contactSupport.js'
+import { asksToContactSupport, pageContext, supportUrl } from '../../resources/js/Support/contactSupport.js'
 
 const ROOT = new URL('../../', import.meta.url).pathname
 const read = (path) => readFileSync(ROOT + path, 'utf8')
@@ -33,24 +26,36 @@ describe('pageContext', () => {
     })
 })
 
-describe('noting refusals that ask to contact support', () => {
-    it('notes only a contact_support code\'s message', () => {
-        noteIfContactSupport({ code: 'guardian_required', message: 'Paused.' })
-        noteIfContactSupport({ code: 'contact_support', message: 'Please contact support.' })
-        noteIfContactSupport(undefined)
-
-        assert.equal(asksToContactSupport({ code: 'contact_support' }), true)
-        assert.equal(isContactSupportMessage('Please contact support.'), true)
-        assert.equal(isContactSupportMessage('Paused.'), false)
-        assert.equal(isContactSupportMessage(undefined), false)
+describe('refusals that ask to contact support', () => {
+    it('are told apart by their code alone', () => {
+        assert.equal(asksToContactSupport('contact_support'), true)
+        for (const code of ['guardian_required', null, undefined, '', 'CONTACT_SUPPORT']) assert.equal(asksToContactSupport(code), false)
     })
 
-    it('keeps a bounded list, newest last', () => {
-        noteContactSupport('first')
-        for (let i = 0; i < 25; i++) noteContactSupport(`other ${i}`)
+    // Each place that shows one of the four marked refusals (AppException::withContactSupport) passes its code on.
+    it('every place that shows a marked refusal passes its code to a "Contact support" link', () => {
+        const wiring = {
+            // Ending or deleting a therapy (a session awaiting its end): Inertia errors.alertCode -> ConfirmDialog.
+            'resources/js/Pages/UnifiedTherapy.vue': [/therapyDialogErrorCode\.value = errors\?\.alertCode/, /:error-code="therapyDialogErrorCode"/],
+            'resources/js/Components/ConfirmDialog.vue': [/<ContactSupportLink/, /asksToContactSupport\(errorCode\)/],
+            // Too many safety flags: the JSON body's code.
+            'resources/js/Components/Safety/SafetyFlagModal.vue': [/errorCode\.value = err\.response\?\.data\?\.code/, /<ContactSupportLink v-if="asksToContactSupport\(errorCode\)"/],
+            // Too many payout account checks: an organisation's (inline) and a counsellor's (Alert).
+            'resources/js/Pages/Organization/Partials/PayoutAccountSection.vue': [/asksToContactSupport\(form\.errors\.alertCode\)/],
+            'resources/js/Components/UpdateCounsellorPayoutDestination.vue': [/code: errors\.alertCode/, /:code="alertData\.code"/],
+            // An organisation charge that couldn't be worked out: usePayment's error carries the code.
+            'resources/js/Composables/usePayment.js': [/failure\.code = err\.response\?\.data\?\.code/],
+            'resources/js/Components/PaymentRequiredBanner.vue': [/errorCode\.value = err\.code/, /<ContactSupportLink v-if="asksToContactSupport\(errorCode\)"/],
+            'resources/js/Components/TherapyPaymentDetails.vue': [/code: err\.code/, /:code="alertData\.code"/],
+            // A failed page visit: the layout's failureAlertCode.
+            'resources/js/Layouts/AuthenticatedLayout.vue': [/code: page\.props\.failureAlertCode/, /:code="alertData\.code"/],
+            'resources/js/Components/Alert.vue': [/asksToContactSupport\(props\.code\)/, /<ContactSupportLink/],
+        }
 
-        assert.equal(isContactSupportMessage('first'), false)
-        assert.equal(isContactSupportMessage('other 24'), true)
+        for (const [file, patterns] of Object.entries(wiring)) {
+            const source = read(file)
+            for (const pattern of patterns) assert.match(source, pattern, file)
+        }
     })
 })
 

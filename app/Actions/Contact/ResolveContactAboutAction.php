@@ -44,16 +44,26 @@ class ResolveContactAboutAction extends Action
         return ['about' => null, 'anonymous' => $anonymous];
     }
 
-    /** @return list<Session|GroupTherapy|Therapy> in the order they are preferred */
-    private function candidates(array $about): array
+    /**
+     * In the order they are preferred, each read only when the one before it didn't do (a match stops the reads).
+     *
+     * @return \Generator<int, Session|GroupTherapy|Therapy>
+     */
+    private function candidates(array $about): \Generator
     {
-        $id = fn (string $key) => ($about[$key] ?? null) ? (int) $about[$key] : null;
+        $finders = [
+            'session' => fn (int $id) => Session::query()->with('for')->find($id),
+            'group' => fn (int $id) => GroupTherapy::query()->find($id),
+            'therapy' => fn (int $id) => Therapy::query()->find($id),
+        ];
 
-        return array_values(array_filter([
-            $id('session') ? Session::query()->with('for')->find($id('session')) : null,
-            $id('group') ? GroupTherapy::query()->find($id('group')) : null,
-            $id('therapy') ? Therapy::query()->find($id('therapy')) : null,
-        ]));
+        foreach ($finders as $key => $find) {
+            $id = (int) ($about[$key] ?? 0);
+
+            if ($id > 0 && ($candidate = $find($id))) {
+                yield $candidate;
+            }
+        }
     }
 
     private function takesPartIn(User $sender, Session|GroupTherapy|Therapy $candidate): bool

@@ -171,6 +171,7 @@
     <Alert
       :show="alertData.show"
       :type="alertData.type"
+      :code="alertData.code"
       :message="alertData.message"
       :time="alertData.time"
       @close="clearAlertData"
@@ -238,7 +239,7 @@ async function clickedPay() {
   try {
     await payForTherapy()
   } catch (err) {
-    setFailedAlertData({ message: err.message })
+    setFailedAlertData({ message: err.message, code: err.code })
   }
 }
 

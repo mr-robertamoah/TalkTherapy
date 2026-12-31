@@ -9,12 +9,31 @@ use App\Http\Controllers\SupportController;
 use App\Models\Contact;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
+use App\Models\Organization;
+use App\Models\OrganizationAdminEvent;
+use App\Models\OrganizationPayoutAccount;
+use App\Models\OrganizationPayoutAccountEvent;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\User;
 use App\Notifications\DataCopyDownloadedNotification;
+use App\Notifications\EmailChangedNotification;
+use App\Notifications\GoogleSignInChangedNotification;
+use App\Notifications\JournalExportedNotification;
+use App\Notifications\OrganizationContactEmailChangedNotification;
+use App\Notifications\OrganizationIdentityChangedNotification;
+use App\Notifications\OrganizationPayoutAccountChangedForFormerContactNotification;
+use App\Notifications\OrganizationPayoutAccountChangedNotification;
+use App\Notifications\OrganizationRosterChangedNotification;
+use App\Notifications\OrganizationVerificationRequestRejectedNotification;
+use App\Notifications\PayoutDestinationChangedNotification;
+use App\Notifications\TherapyNotesExportedNotification;
+use App\Notifications\TwoFactorChangedNotification;
+use App\Notifications\TwoFactorResetRequestedNotification;
 use App\Support\FailureResponse;
 use App\Support\SupportPage;
+use Illuminate\Notifications\AnonymousNotifiable;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Route;
 
 // SCRUM-583 (SCRUM-560 M5): the help and support page (GET /support -- not /help, which is urgent help): for guests and
@@ -25,6 +44,11 @@ use Illuminate\Support\Facades\Route;
 function spsTherapy(User $client, array $attributes = []): Therapy
 {
     return Therapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $client->id, 'public' => false, 'anonymous' => false, ...$attributes]);
+}
+
+function spsMailUser(): User
+{
+    return User::factory()->adult()->create(['firstName' => 'Ama']);
 }
 
 function spsSupport($test, array $query = [])
@@ -59,6 +83,7 @@ test('a link may choose the form\'s type; anything else is ignored', function ()
     spsSupport($this, ['topic' => 'HELP'])->assertInertia(fn ($page) => $page->where('topic', 'HELP'));
     spsSupport($this, ['topic' => 'help'])->assertInertia(fn ($page) => $page->where('topic', null));
     spsSupport($this, ['topic' => 'NOPE', 'therapy' => 'x'])->assertOk()->assertInertia(fn ($page) => $page->where('topic', null)->where('about', null));
+    spsSupport($this, ['topic' => ['HELP'], 'therapy' => ['1']])->assertOk()->assertInertia(fn ($page) => $page->where('topic', null)->where('about', null));
 });
 
 test('every common question has a question and an answer, and the page lists exactly those', function () {
@@ -162,12 +187,46 @@ test('a refusal that asks to contact support carries the contact_support code --
         ->and(FailureResponse::code((new SessionException('Unexpected', 0))->withContactSupport()))->toBeNull();
 });
 
-test('emails that say "contact support" link to the support form', function () {
-    $user = User::factory()->adult()->create();
-    $html = (string) (new DataCopyDownloadedNotification('1 January 2027'))->toMail($user)->render();
+test('emails that say "contact support" link to the support form', function (Closure|MailMessage $mail) {
+    $mail = $mail instanceof Closure ? $mail() : $mail;
+    $html = (string) $mail->render();
     $url = route('support').'#contact';
 
     expect(SupportPage::url())->toBe($url)
         ->and($html)->toContain('href="'.$url.'"')
         ->and($html)->toContain(e(__('mail.support.line')));
+})->with([
+    'two-factor changed' => fn () => (new TwoFactorChangedNotification(TwoFactorChangedNotification::ENABLED))->toMail(spsMailUser()),
+    'journal exported' => fn () => (new JournalExportedNotification('1 January 2027'))->toMail(spsMailUser()),
+    'therapy notes exported' => fn () => (new TherapyNotesExportedNotification('1 January 2027'))->toMail(spsMailUser()),
+    'data copy downloaded' => fn () => (new DataCopyDownloadedNotification('1 January 2027'))->toMail(spsMailUser()),
+    'Google sign-in changed' => fn () => (new GoogleSignInChangedNotification(GoogleSignInChangedNotification::CONNECTED))->toMail(spsMailUser()),
+    'two-factor reset requested' => fn () => (new TwoFactorResetRequestedNotification('1', now()->addDays(2)->toJSON()))->toMail(spsMailUser()),
+    'payout destination changed' => fn () => (new PayoutDestinationChangedNotification)->toMail(Counsellor::factory()->create(['user_id' => spsMailUser()->id])),
+    'email changed (no stop link)' => fn () => (new EmailChangedNotification('Ama', 'n***@e***.org', '1 January 2027', stage: EmailChangedNotification::APPLIED))->toMail(spsMailUser()),
+    'email changed (stop link, account without email)' => fn () => (new EmailChangedNotification('Ama', 'n***@e***.org', '1 January 2027', userId: 1, pendingHash: 'abc', accountHasEmail: false))->toMail(spsMailUser()),
+    'email changed (a long-remembered address)' => fn () => (new EmailChangedNotification('Ama', 'n***@e***.org', '1 January 2027', stale: true))->toMail(spsMailUser()),
+    'organisation identity changed' => fn () => (new OrganizationIdentityChangedNotification(Organization::factory()->create(), ['legal_name'], ['legal_name' => 'Old'], false))->toMail(spsMailUser()),
+    'organisation payout account changed' => function () {
+        $account = OrganizationPayoutAccount::factory()->create();
+
+        return (new OrganizationPayoutAccountChangedNotification($account->organization, $account, OrganizationPayoutAccountEvent::CHANGED))->toMail(spsMailUser());
+    },
+    'organisation verification rejected' => fn () => (new OrganizationVerificationRequestRejectedNotification(Organization::factory()->create(), 'The number does not match.'))->toMail(spsMailUser()),
+    'organisation contact email changed' => fn () => (new OrganizationContactEmailChangedNotification(Organization::factory()->create(), 'old@talktherapy.test'))->toMail(spsMailUser()),
+    'organisation payout account changed, to a former contact' => fn () => (new OrganizationPayoutAccountChangedForFormerContactNotification(Organization::factory()->create()))->toMail((new AnonymousNotifiable)->route('mail', 'former@talktherapy.test')),
+    'organisation roster changed' => fn () => (new OrganizationRosterChangedNotification(Organization::factory()->create(), User::factory()->create(), new OrganizationAdminEvent(['action' => OrganizationAdminEvent::REMOVED, 'from_role' => 'admin']), null, false))->toMail(spsMailUser()),
+]);
+
+test('a session in a group where the sender is an anonymous member is never attached', function () {
+    $member = User::factory()->adult()->create();
+    $group = GroupTherapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => User::factory()->adult()->create()->id, 'anonymous' => false]);
+    $group->users()->attach($member->id, ['anonymous' => true]);
+    $session = Session::factory()->create(['for_type' => GroupTherapy::class, 'for_id' => $group->id]);
+
+    $this->actingAs($member);
+    spsSupport($this, ['session' => $session->id])->assertInertia(fn ($page) => $page->where('about', null)->where('aboutAnonymous', true));
+    $this->postJson(route('support.messages.store'), ['type' => 'HELP', 'content' => 'Something went wrong here.', 'session' => $session->id])->assertOk();
+
+    expect(Contact::sole()->about_type)->toBeNull();
 });

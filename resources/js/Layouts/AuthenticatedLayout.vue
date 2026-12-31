@@ -17,7 +17,6 @@ import useModal from '@/Composables/useModal';
 import ContactUsModal from '@/Components/ContactUsModal.vue';
 import { acquireCounsellorChannel, acquireUserChannel } from '@/Composables/sharedChannel';
 import { checkSession } from '@/Support/sessionEnded';
-import { noteIfContactSupport } from '@/Support/contactSupport';
 import NavCountBadge from '@/Components/NavCountBadge.vue';
 import { debounce } from 'lodash';
 import NotificationBell from '@/Components/Notifications/NotificationBell.vue';
@@ -66,12 +65,12 @@ watchEffect(() => {
 
   // SCRUM-371: a page visit that failed and was sent back here.
   if (page.props.failureAlert?.length) {
-    // SCRUM-583: one that asks to contact support gets the link (Alert.vue).
-    noteIfContactSupport({ code: page.props.failureAlertCode, message: page.props.failureAlert });
     setAlertData({
       show: true,
       type: "failed",
       message: page.props.failureAlert,
+      // SCRUM-583: one that asks to contact support gets the link (Alert.vue).
+      code: page.props.failureAlertCode,
     });
   }
 
@@ -711,6 +710,7 @@ function goToTherapy(data) {
     :show="alertData.show"
     :type="alertData.type"
     :clickedData="alertData.data"
+    :code="alertData.code"
     :message="alertData.message"
     :time="alertData.time"
     @close="clearAlertData"

@@ -14,9 +14,9 @@ if (typeof document !== 'undefined' && !document.getElementById(STACK_ID)) {
 
 <script setup>
 import { computed, onBeforeUnmount, watch } from 'vue';
-import { Link } from '@inertiajs/vue3';
 import { t } from '@/Support/i18n';
-import useContactSupport from '@/Composables/useContactSupport';
+import ContactSupportLink from '@/Components/ContactSupportLink.vue';
+import { asksToContactSupport } from '@/Support/contactSupport';
 
 const emits = defineEmits(['clicked', 'close'])
 
@@ -26,6 +26,8 @@ const props = defineProps({
     message: '',
     type: '',
     clickedData: {},
+    // SCRUM-583: the refusal's code, when it has one -- `contact_support` adds a "Contact support" link.
+    code: { type: String, default: null },
 })
 
 // SCRUM-512: an error is announced at once (role="alert") and stays until it's dismissed; anything else is a polite
@@ -33,10 +35,8 @@ const props = defineProps({
 // screen reader notices the message arriving.
 const isError = computed(() => ['failed', 'error'].includes(props.type))
 
-// SCRUM-583: an error that asks the person to contact support (code contact_support -- Support/contactSupport.js) gets a
-// link to the support form, saying which therapy or group page they were on.
-const { forPage, isContactSupportMessage } = useContactSupport()
-const supportHref = computed(() => (isError.value && isContactSupportMessage(props.message) ? forPage() : null))
+// SCRUM-583: an error whose code asks the person to contact support gets a link to the support form.
+const showsSupportLink = computed(() => isError.value && asksToContactSupport(props.code))
 
 let timer = null
 
@@ -101,7 +101,7 @@ function clickedClose() {
                     >
                         <div class="flex-1 text-center break-words" @click.self="() => emits('clicked', clickedData)">
                             {{ message }}
-                            <Link v-if="supportHref" :href="supportHref" class="ms-1 font-semibold underline rounded focus:outline-none focus:ring-2 focus:ring-white" @click="clickedClose">{{ t('layout.contact.support_link') }}</Link>
+                            <ContactSupportLink v-if="showsSupportLink" inverse class="ms-1" @click="clickedClose" />
                         </div>
                         <button
                             type="button"

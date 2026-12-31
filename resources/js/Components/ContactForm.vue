@@ -38,7 +38,7 @@ const data = ref(emptyData())
 const errors = ref(Object.fromEntries(FIELDS.map((field) => [field, ''])))
 const formError = ref('')
 const sent = ref(null)
-const about = ref(user.value ? (props.prefill.about ?? null) : null)
+const about = ref(prefilledAbout())
 const aboutRemoved = ref(false)
 
 const hint = computed(() => types.value.find((type) => type.value === data.value.type)?.hint ?? '')
@@ -52,6 +52,11 @@ const aboutLabel = computed(() => {
     })[about.value?.kind]?.() ?? ''
 })
 const id = (field) => `${props.idPrefix}-${field}`
+
+// What the page said the message is about (signed in only) -- again on "Send another message".
+function prefilledAbout() {
+    return user.value ? (props.prefill.about ?? null) : null
+}
 
 function emptyData() {
     return { content: '', type: defaultType(), name: '', organisation: '', email: '', website: '' }
@@ -103,6 +108,8 @@ async function send() {
 // Back to an empty form (the dialog calls this when it closes; "Send another message" too).
 function reset() {
     data.value = emptyData()
+    about.value = prefilledAbout()
+    aboutRemoved.value = false
     clearErrorData(errors, FIELDS)
     formError.value = ''
     sent.value = null
@@ -182,7 +189,7 @@ defineExpose({ reset })
         </template>
 
         <div>
-            <InputLabel :for="id('organisation')" :value="t('layout.contact.organisation_optional')" />
+            <InputLabel :for="id('organisation')" :value="t('layout.contact.organisation')" />
             <TextInput :id="id('organisation')" v-model="data.organisation" class="mt-1 block w-full" autocomplete="organization" />
             <InputError class="mt-2" :message="errors.organisation" />
         </div>
