@@ -7,6 +7,7 @@ use App\Actions\Contact\NotifyContactMessageReceivedAction;
 use App\Http\Requests\CreateContactRequest;
 use App\Http\Resources\ContactResource;
 use App\Models\Contact;
+use App\Support\ClientAddress;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
@@ -19,9 +20,10 @@ class SupportMessageController extends Controller
     public function store(CreateContactRequest $request)
     {
         // The honeypot was filled: answered like a message that was sent, so a bot learns nothing, and nothing is kept.
-        // Logged (never the words), so a person caught by it -- an autofilling browser -- can be spotted.
+        // Logged (never the words), so a person caught by it -- an autofilling browser -- can be spotted. SCRUM-588: the
+        // address as a keyed hash (ClientAddress, like the registration limiter), never the raw IP.
         if ($request->isBot()) {
-            Log::info('Contact us honeypot filled; message not stored.', ['ip' => $request->ip(), 'type' => $request->validated('type'), 'signed_in' => (bool) $request->user()]);
+            Log::info('Contact us honeypot filled; message not stored.', ['address' => ClientAddress::key($request->ip()), 'type' => $request->validated('type'), 'signed_in' => (bool) $request->user()]);
 
             return $this->successResponse($request, ['contact' => new ContactResource($this->decoy($request->validated('type')))]);
         }
