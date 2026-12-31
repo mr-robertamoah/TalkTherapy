@@ -17,7 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
 
 // SCRUM-587 (M2): an administrator who is a client or member is gated by their therapy's strict payment gate like anyone
-// taking part (the admin read past it is for administrators who don't take part), and the pages learn whether the viewer acts as
+// taking part (the admin read past it is only for administrators the therapy doesn't involve), and the pages learn whether the viewer acts as
 // an administrator from the server (viewerActsAsAdmin), never from the account's isAdmin.
 
 beforeEach(fn () => Notification::fake());
@@ -66,9 +66,9 @@ test('an unpaid client-admin is held at their therapy\'s strict payment gate; an
         ->and(EnsureUserCanAccessTherapyContentAction::new()->execute($therapy, aacfAdmin(), $session))->toBeTrue();
 });
 
-// Reading isn't overseeing: an administrator who doesn't take part still reads (logged by the callers that serve it);
-// only taking part sends them through the gate.
-test('a guardian-administrator of the client still reads as an administrator; a member-admin of a strict group is gated', function () {
+// Wards count: a guardian-administrator has no administrator read of their ward's therapy; a member-admin is gated like
+// any member; an administrator it doesn't involve reads past the gate.
+test('a guardian-administrator of the client reads nothing as an administrator; a member-admin of a strict group is gated', function () {
     $admin = aacfAdmin();
     $ward = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $admin->id, 'ward_id' => $ward->id, 'ward_was_minor_at_creation' => false]);
@@ -83,7 +83,7 @@ test('a guardian-administrator of the client still reads as an administrator; a 
     $memberAdmin = aacfAdmin();
     $group->users()->attach($memberAdmin->id, ['anonymous' => false, 'background_story' => 'x']);
 
-    expect(EnsureUserCanAccessTherapyContentAction::new()->execute($therapy, $admin, aacfSession($therapy)))->toBeTrue()
+    expect(EnsureUserCanAccessTherapyContentAction::new()->execute($therapy, $admin, aacfSession($therapy)))->toBeFalse()
         ->and(EnsureUserCanAccessTherapyContentAction::new()->execute($group, $memberAdmin, aacfSession($group)))->toBeFalse()
         ->and(EnsureUserCanAccessTherapyContentAction::new()->execute($group, aacfAdmin(), aacfSession($group)))->toBeTrue();
 });

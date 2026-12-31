@@ -73,7 +73,8 @@ class SessionService extends Service
         // it -- this route is intentionally reachable by guests for PUBLIC therapies (mirroring
         // this endpoint's existing design), so a null $user must still see public sessions, but
         // must never fall through to the private/non-participant branch below.
-        $isAdmin = $user?->isNotAdmin() === false;
+        // SCRUM-587: an administrator lists a private therapy's sessions only where they oversee it.
+        $isAdmin = $user !== null && AdminAuthority::over($user, $therapy);
 
         if (! $isAdmin && ! $therapy->public && (! $user || $therapy->isNotParticipant($user))) {
             return [];

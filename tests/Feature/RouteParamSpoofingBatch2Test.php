@@ -17,7 +17,8 @@ use App\Models\User;
 // UserController::deleteGuardianship/CounsellorController/AdministratorController were all
 // resolving their target record via a spoofable magic property instead of $request->route(...).
 // One representative test per controller, using an admin actor wherever the target action has an
-// isAdmin() bypass, to keep fixture setup minimal and focused on proving the URL wins.
+// isAdmin() bypass, to keep fixture setup minimal and focused on proving the URL wins. SCRUM-587: an administrator's
+// power over a topic is judged on its therapy (AdminAuthority::over), so each topic here belongs to one.
 
 // Suffixed (not just anAdmin()) because Pest test files share one global PHP namespace --
 // RouteParamSpoofingBatch3Test.php independently declares its own identically-named helper,
@@ -81,8 +82,8 @@ test('MessageController::getTopicMessages applies to the URL\'s topic, not a spo
 
     $counsellorUser = User::factory()->adult()->create();
     $counsellor = Counsellor::factory()->create(['user_id' => $counsellorUser->id]);
-    $ownedTopic = TherapyTopic::create(['name' => 'Owned Topic', 'counsellor_id' => $counsellor->id]);
-    $unrelatedTopic = TherapyTopic::create(['name' => 'Untouched Topic', 'counsellor_id' => $counsellor->id]);
+    $ownedTopic = TherapyTopic::query()->forceCreate(['name' => 'Owned Topic', 'counsellor_id' => $counsellor->id, 'topicable_type' => Therapy::class, 'topicable_id' => Therapy::factory()->create()->id]);
+    $unrelatedTopic = TherapyTopic::query()->forceCreate(['name' => 'Untouched Topic', 'counsellor_id' => $counsellor->id, 'topicable_type' => Therapy::class, 'topicable_id' => Therapy::factory()->create()->id]);
 
     Message::unguard();
     Message::factory()->create(['content' => 'Owned message', 'therapy_topic_id' => $ownedTopic->id]);
@@ -117,8 +118,8 @@ test('TherapyTopicController::deleteTherapyTopic applies to the URL\'s topic, no
     $admin = anAdminForBatch2();
     $counsellorUser = User::factory()->adult()->create();
     $counsellor = Counsellor::factory()->create(['user_id' => $counsellorUser->id]);
-    $ownedTopic = TherapyTopic::create(['name' => 'Owned', 'counsellor_id' => $counsellor->id]);
-    $unrelatedTopic = TherapyTopic::create(['name' => 'Untouched', 'counsellor_id' => $counsellor->id]);
+    $ownedTopic = TherapyTopic::query()->forceCreate(['name' => 'Owned', 'counsellor_id' => $counsellor->id, 'topicable_type' => Therapy::class, 'topicable_id' => Therapy::factory()->create()->id]);
+    $unrelatedTopic = TherapyTopic::query()->forceCreate(['name' => 'Untouched', 'counsellor_id' => $counsellor->id, 'topicable_type' => Therapy::class, 'topicable_id' => Therapy::factory()->create()->id]);
 
     $response = $this
         ->actingAs($admin)

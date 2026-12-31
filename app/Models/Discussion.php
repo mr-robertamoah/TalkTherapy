@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\DiscussionStatusEnum;
+use App\Support\AdminAuthority;
 use App\Traits\Starreable;
 use App\Traits\Timeable;
 use Illuminate\Database\Eloquent\Collection;
@@ -67,10 +68,11 @@ class Discussion extends Model
     }
 
     // SCRUM-343: who may manage a discussion (update, delete, start/end/fail, remove counsellors) --
-    // an admin or its creator, whether they act as themselves or as their counsellor account.
+    // an admin or its creator, whether they act as themselves or as their counsellor account. SCRUM-587: an admin only
+    // where they oversee the therapy or group it is about (AdminAuthority::over).
     public function isManageableBy(User $user): bool
     {
-        return $user->isAdmin()
+        return AdminAuthority::over($user, $this)
             || (bool) $this->addedby?->is($user)
             || (bool) $this->addedby?->is($user->counsellor);
     }

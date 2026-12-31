@@ -21032,12 +21032,8 @@ One branch and one PR for both tickets (the user's request): they share `Session
   flag from them is ignored and logged, as before). Two existing tests encoded the old path and were updated
   (`AdminTherapiesPageTest`, `SessionRecordingConsentFlowTest`). `SessionStatusChangedNotification` says "closed by an
   administrator" only for an admin `over()` the session.
-- **M2: reading is not overseeing (content access narrowed).** `EnsureUserCanAccessTherapyContentAction` is also the
-  read gate for session messages, topics and attendance. Switching it to `over()` would have cut off a guardian-admin's
-  logged admin read, and reads with no resolvable therapy (two existing tests). The fix the ticket needs is the payment
-  gate: an admin who *takes part* (client, member, counsellor) now goes through the strict gate like anyone taking part.
-  An admin who doesn't take part still reads past it, logged by the callers, as the therapy page itself allows
-  (`EnsureUserHasAccessToTherapyAction`, kept on the scan allowlist for the same reason).
+- **M2: reading is not overseeing (content access narrowed)** -- superseded by the review below: content reads now go
+  through `over()` too.
 - **M2: date of birth and verified email.** `EnsureUserMeetsTherapyRequirementsAction` no longer exempts an admin
   asking for a therapy, or starting a group as a client. The exemption stays only for an admin starting a group as its
   counsellor (`asCounsellor`). Admin-created test parties (SCRUM-573) don't go through this path.
@@ -21049,3 +21045,31 @@ One branch and one PR for both tickets (the user's request): they share `Session
   per-row involvement query for nothing.
 - **M2: memo caveat.** `over()` is memoised per request per therapy. A request that changes who takes part (joining a
   group) and then asks `over()` about the same group would read the earlier answer; no current flow does that.
+- **M1/M2 review (the user's decision: wards count).** A guardian-admin, a former-member admin and a client-admin get
+  **no** admin power over that therapy or group, reading included:
+  - `EnsureUserCanAccessTherapyContentAction` lets an admin past only with `AdminAuthority::over()`. That covers session,
+    topic and reply messages, `getSession` and attendance. A participant still goes through the payment gate, and no
+    therapy means no admin read. `getTherapyTopicMessages` now takes the therapy from the topic itself when no session
+    matches, so the check always judges a real therapy. The two old tests that relied on the null-therapy admin read
+    now get a resolvable therapy.
+  - `MessageService::userCanSeeMessage` lost its blanket admin pass; each branch decides with `over()`.
+  - Other read and act checks now on `over()`: the sessions and topics lists, message editing, discussions
+    (`isManageableBy`, chat page, messages, roster, end/fail and the already-ended check), topic create/update, payment
+    status, session location, the in-person refusal wording, the therapy page (guardians keep their guardian access)
+    and the two hand-made copies of the rule (`canDeleteRecordingsNow`, attendance `readsAsAdministrator`).
+  - `over()` accepts a `Discussion`: it answers for the discussion's therapy or group, deleted too, failing closed
+    with none.
+- **Review: ratchets widened.** The scan now also covers `app/Actions/{Message,TherapyTopic,Discussion,Request,Transaction,
+  SessionAttendance,Video,VideoConsent}`, `app/Services`, non-admin controllers and the Therapy, GroupTherapy and
+  Discussion models. It counts `isSuperAdmin()` too: a super administrator can be a client as well, so a super-only power
+  over care needs the same check. Each remaining site has a reason, and the request/refund and counsellor ones are
+  marked M3. A `covered` admin route must now name a test whose name is in the cited file.
+- **Review: memo flush for tests.** `AdminAuthority::forgetAll()` (via `AdminInvolvement::forgetAll()`) drops the
+  memoised answers on the current request. A direct-action test that changes who takes part calls it; HTTP tests
+  get a fresh request each call. There is no global `beforeEach`: every test already boots a new application and
+  request.
+- **Correction: refund answering is NOT already safe** (the plan's PO note said it was). The fix lands in M3:
+  `EnsureUserCanRespondToRequestAction::adminMayAnswer` must refuse requests from `AdminInvolvement::people($admin)`,
+  and refunds where `! over($admin, $transaction->for)`. The refund list is masked the same way.
+- **Follow-up (not in this branch yet):** `User::lacksGuardianCover` exempts administrators (`User.php:571`). A minor
+  admin-client would skip the guardian-cover rule. Review it with M3.

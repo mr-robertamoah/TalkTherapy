@@ -161,6 +161,18 @@ final class AdminInvolvement
     // Request-only memo: once per HTTP request (the request's own attributes, so the next request -- a test's next one
     // -- starts afresh). Not memoised in the console (queue workers, the scheduler, tinker): there is no request
     // boundary there, and a long-lived process must never reuse what it read for an earlier job.
+    // SCRUM-587: drop every memoised answer on the current request -- for tests that change who takes part between two
+    // direct checks (an HTTP test gets a new request, and with it a clean memo, each call).
+    public static function forgetAll(): void
+    {
+        $attributes = request()->attributes;
+        foreach (array_keys($attributes->all()) as $key) {
+            if (str_starts_with($key, 'admin_involvement.')) {
+                $attributes->remove($key);
+            }
+        }
+    }
+
     // Public for AdminAuthority (SCRUM-587), which memoises its answers the same way.
     public static function remember(string $key, Closure $compute): mixed
     {

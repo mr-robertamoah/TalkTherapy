@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Counsellor;
+use App\Models\Discussion;
 use App\Models\GroupTherapy;
 use App\Models\Session;
 use App\Models\Therapy;
@@ -16,22 +17,23 @@ use Illuminate\Support\Collection;
 final class AdminAuthority
 {
     // An administrator not involved in $subject's oversight (TherapyTrait::involvesInOversight: a participant, a former
-    // group member or counsellor, a guardian of its client or of any member). A session answers for its therapy or group
-    // (deleted too). Fails closed: no subject, or a session whose therapy can't be found, is never overseen.
-    public static function over(User $admin, Therapy|GroupTherapy|Session|null $subject): bool
+    // group member or counsellor, a guardian of its client or of any member). A session or a case discussion answers for
+    // its therapy or group (deleted too). Fails closed: no subject, or one whose therapy can't be found, is never overseen.
+    public static function over(User $admin, Therapy|GroupTherapy|Session|Discussion|null $subject): bool
     {
         if (! $admin->isAdmin()) {
             return false;
         }
 
-        [$type, $id] = $subject instanceof Session ? [$subject->for_type, $subject->for_id] : [$subject ? $subject::class : null, $subject?->getKey()];
+        $viaFor = $subject instanceof Session || $subject instanceof Discussion;
+        [$type, $id] = $viaFor ? [$subject->for_type, $subject->for_id] : [$subject ? $subject::class : null, $subject?->getKey()];
         if (! in_array($type, [Therapy::class, GroupTherapy::class], true) || ! $id) {
             return false;
         }
 
         // Keyed by the therapy or group, so a list of its sessions asks once.
-        return AdminInvolvement::remember("over:{$admin->id}:{$type}:{$id}", function () use ($admin, $subject) {
-            $care = $subject instanceof Session ? self::careOf($subject) : $subject;
+        return AdminInvolvement::remember("over:{$admin->id}:{$type}:{$id}", function () use ($admin, $subject, $viaFor) {
+            $care = $viaFor ? self::careOf($subject) : $subject;
 
             return $care !== null && ! $care->involvesInOversight($admin, self::wardIds($admin));
         });
@@ -52,13 +54,19 @@ final class AdminAuthority
             && ! in_array($id, AdminInvolvement::careCounsellorIds($admin), true);
     }
 
-    private static function careOf(Session $session): Therapy|GroupTherapy|null
+    // Tests only: forget every memoised answer (AdminInvolvement's too), as a new request would.
+    public static function forgetAll(): void
     {
-        if ($session->relationLoaded('for') && $session->for) {
-            return $session->for;
+        AdminInvolvement::forgetAll();
+    }
+
+    private static function careOf(Session|Discussion $subject): Therapy|GroupTherapy|null
+    {
+        if ($subject->relationLoaded('for') && $subject->for) {
+            return $subject->for;
         }
 
-        return $session->for_type::withTrashed()->find($session->for_id);
+        return $subject->for_type::withTrashed()->find($subject->for_id);
     }
 
     private static function wardIds(User $admin): Collection

@@ -235,16 +235,18 @@ test('an administrator reads the register, and each read is logged', function ()
         ->and($client->exists)->toBeTrue();
 });
 
-test('an administrator involved in the therapy (a guardian of its client) sees only their own mark, unlogged', function () {
+// SCRUM-587 (wards count): a guardian-administrator gets no administrator read of their ward's session -- what any
+// guardian gets: refused.
+test('an administrator involved in the therapy (a guardian of its client) reads nothing, unlogged', function () {
     [$client, $counsellor, $therapy] = attTherapy();
     $session = attSession($therapy);
     attRecord($this, $counsellor->user, $session, [['key' => 'client', 'status' => 'PRESENT']])->assertSuccessful();
     $admin = attAdmin();
     Guardianship::query()->create(['guardian_id' => $admin->id, 'ward_id' => $client->id]);
 
-    attRead($this, $admin, $session)->assertOk()->assertJsonPath('register', null)->assertJsonPath('viewerAttendance', null);
-    expect(attShow($this, $admin, $session))->not->toHaveKey('attendance')
-        ->and(AdminContentAccess::query()->where('admin_user_id', $admin->id)->where('resource', AdminContentAccess::SESSION_ATTENDANCE)->exists())->toBeFalse();
+    attRead($this, $admin, $session)->assertStatus(422)->assertJsonMissingPath('register');
+    $this->actingAs($admin)->getJson(route('api.sessions.show', ['sessionId' => $session->id]))->assertNotFound();
+    expect(AdminContentAccess::query()->where('admin_user_id', $admin->id)->where('resource', AdminContentAccess::SESSION_ATTENDANCE)->exists())->toBeFalse();
 });
 
 test('a missing session gets the same refusal as one the caller can\'t use', function () {

@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\CounsellorGroupTherapyStateEnum;
 use App\Enums\RequestTypeEnum;
 use App\Enums\TherapyStatusEnum;
+use App\Support\AdminAuthority;
 use App\Traits\Alertable;
 use App\Traits\Commentable;
 use App\Traits\Likeable;
@@ -277,7 +278,7 @@ class GroupTherapy extends Model
             return false;
         }
 
-        return $this->showsPaymentStatusCache[$user->id] ??= $this->isCounsellorUser($user) || $user->isAdmin();
+        return $this->showsPaymentStatusCache[$user->id] ??= $this->isCounsellorUser($user) || AdminAuthority::over($user, $this);
     }
 
     // SCRUM-442: where an in-person session meets -- only for its members, its counsellors (and creator) and
@@ -290,7 +291,7 @@ class GroupTherapy extends Model
             return false;
         }
 
-        return $this->showsSessionLocationCache[$user->id] ??= $user->isAdmin() || $this->isParticipant($user);
+        return $this->showsSessionLocationCache[$user->id] ??= AdminAuthority::over($user, $this) || $this->isParticipant($user);
     }
 
     // TT-3.2f-f/SCRUM-323: an ordinary member (not an active counsellor, not the creator) only

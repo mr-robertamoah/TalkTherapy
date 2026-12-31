@@ -5,6 +5,7 @@ namespace App\Actions\Discussion;
 use App\Actions\Action;
 use App\DTOs\CreateDiscussionDTO;
 use App\Exceptions\DiscussionException;
+use App\Support\AdminAuthority;
 
 class EnsureCanEndDiscussionAction extends Action
 {
@@ -15,7 +16,7 @@ class EnsureCanEndDiscussionAction extends Action
             throw DiscussionException::notAllowed();
         }
 
-        if (! $createDiscussionDTO->user->isAdmin() && ! now()->greaterThan($createDiscussionDTO->discussion->end_time)) {
+        if (! AdminAuthority::over($createDiscussionDTO->user, $createDiscussionDTO->discussion) && ! now()->greaterThan($createDiscussionDTO->discussion->end_time)) {
             throw new DiscussionException('You can only end this discussion once its end time has passed.', 422);
         }
     }

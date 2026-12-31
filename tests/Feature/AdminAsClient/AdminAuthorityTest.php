@@ -59,12 +59,6 @@ function aautWardOf(User $guardian): User
     return $ward;
 }
 
-// The memo lives on the request: a new "request" for each check made after the data changed.
-function aautForget(): void
-{
-    request()->attributes->replace([]);
-}
-
 it('is never true for someone who is not an administrator, involved or not', function () {
     $user = User::factory()->adult()->create();
     $therapy = aautTherapy(User::factory()->adult()->create());
@@ -139,7 +133,7 @@ it('keeps an administrator off a counsellor caring for them or a ward, only whil
         ->and(AdminAuthority::overCounsellor($admin, aautCounsellor()))->toBeTrue();
 
     $end($subject, $admin, $counsellor);
-    aautForget();
+    AdminAuthority::forgetAll();
 
     expect(AdminAuthority::overCounsellor($admin, $counsellor))->toBeTrue();
 })->with([
@@ -176,7 +170,7 @@ it('works the answers out once a request, with no query per therapy or counsello
     $therapies = collect(range(1, 3))->map(fn () => aautTherapy(User::factory()->adult()->create()));
     $sessions = $therapies->flatMap(fn (Therapy $therapy) => [aautSession($therapy), aautSession($therapy)]);
     $counsellors = $therapies->map->counsellor;
-    aautForget();
+    AdminAuthority::forgetAll();
 
     foreach ($sessions as $session) {
         AdminAuthority::over($admin, $session);

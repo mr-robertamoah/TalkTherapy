@@ -13,6 +13,7 @@ use App\Models\Counsellor;
 use App\Models\Discussion;
 use App\Models\Session;
 use App\Services\DiscussionService;
+use App\Support\AdminAuthority;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Throwable;
@@ -32,7 +33,7 @@ class DiscussionController extends Controller
         $user = $request->user();
 
         abort_if(
-            $user->isNotAdmin() && $discussion->isNotParticipant($user->counsellor),
+            ! AdminAuthority::over($user, $discussion) && $discussion->isNotParticipant($user->counsellor),
             403,
             'You are not allowed to view this discussion.'
         );

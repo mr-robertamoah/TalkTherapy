@@ -11,7 +11,8 @@ use Illuminate\Routing\Route;
 const ARRT_ALLOW_PENDING = true; // TODO(SCRUM-587 M3): set to false once every pending-M3 route below is guarded.
 
 // route name => ['global', why it has no care subject]
-//             | ['covered', the test file proving an involved administrator is refused / not shown it]
+//             | ['covered', the test file, a piece of the name of the test in it that proves an involved administrator is
+//                refused / not shown it]
 //             | ['pending-M3', what still needs a guard]
 function arrtClassification(): array
 {
@@ -44,43 +45,43 @@ function arrtClassification(): array
 
         // Subjects already checked for involvement (Report::involves, SafetyFlag::involvesAdmin, Suspension::involves,
         // HelpRequest::involvesAdmin, TherapyTrait::involvesInOversight, AdminInvolvement / AdminSearch::withoutInvolved).
-        'administrator.reports' => ['covered', 'tests/Feature/AdminListPagingReviewTest.php'],
-        'administrator.reports.show' => ['covered', 'tests/Feature/AdminReportReviewTest.php'],
-        'admin.reports.status' => ['covered', 'tests/Feature/AdminReportReviewTest.php'],
-        'admin.reports.party' => ['covered', 'tests/Feature/AdminReportReviewTest.php'],
-        'admin.reports.help_requester' => ['covered', 'tests/Feature/HelpReportTest.php'],
-        'admin.reports.recordings.play' => ['covered', 'tests/Feature/AdminReportReviewTest.php'],
-        'admin.reports.conversation' => ['covered', 'tests/Feature/AdminReportReviewTest.php'],
-        'admin.reports.attachments.show' => ['covered', 'tests/Feature/AdminReportReviewTest.php'],
-        'admin.suspensions.apply' => ['covered', 'tests/Feature/SuspensionTest.php'],
-        'administrator.suspensions' => ['covered', 'tests/Feature/SuspensionTest.php'],
-        'admin.suspensions.appeal' => ['covered', 'tests/Feature/SuspensionTest.php'],
-        'admin.suspensions.lift' => ['covered', 'tests/Feature/SuspensionTest.php'],
-        'administrator.safety_flags' => ['covered', 'tests/Feature/AdminListPagingSafetyTest.php'],
-        'admin.safety_flags.list' => ['covered', 'tests/Feature/AdminListPagingSafetyTest.php'],
-        'admin.safety_flags.acknowledge' => ['covered', 'tests/Feature/SafetyFlagHandlingTest.php'],
-        'admin.safety_flags.action' => ['covered', 'tests/Feature/SafetyFlagHandlingTest.php'],
-        'admin.safety_flags.note' => ['covered', 'tests/Feature/SafetyFlagHandlingTest.php'],
-        'admin.safety_flags.notice' => ['covered', 'tests/Feature/SafetyFlagHandlingTest.php'],
-        'admin.safety_flags.reason' => ['covered', 'tests/Feature/SafetyFlagHandlingTest.php'],
-        'admin.safety_flags.reassign' => ['covered', 'tests/Feature/SafetyFlagHandlingTest.php'],
-        'admin.safety_flags.resolve' => ['covered', 'tests/Feature/SafetyFlagHandlingTest.php'],
-        'admin.safety_flags.who' => ['covered', 'tests/Feature/SafetyFlagHandlingTest.php'],
-        'administrator.help_requests' => ['covered', 'tests/Feature/HelpAdminQueueTest.php'],
-        'admin.help_requests.queue' => ['covered', 'tests/Feature/HelpAdminQueueTest.php'],
-        'admin.help_requests.close' => ['covered', 'tests/Feature/HelpAdminQueueTest.php'],
-        'admin.help_requests.counsellors' => ['covered', 'tests/Feature/HelpAdminQueueTest.php'],
-        'admin.help_requests.invite' => ['covered', 'tests/Feature/HelpAdminQueueTest.php'],
-        'admin.help_requests.reveal' => ['covered', 'tests/Feature/HelpAdminQueueTest.php'],
-        'admin.help_requests.ring' => ['covered', 'tests/Feature/HelpAdminQueueTest.php'],
-        'administrator.safeguarding_exceptions' => ['covered', 'tests/Feature/SafeguardingExceptionTest.php'],
-        'admin.safeguarding_exceptions.grant' => ['covered', 'tests/Feature/SafeguardingExceptionTest.php'],
-        'admin.safeguarding_exceptions.end' => ['covered', 'tests/Feature/SafeguardingExceptionTest.php'],
-        'administrator.requests' => ['covered', 'tests/Feature/AdminRequestQueueTest.php'],
-        'administrator.therapies' => ['covered', 'tests/Feature/AdminTherapiesPageTest.php'],
-        'administrator.users' => ['covered', 'tests/Feature/AdminUserRowsTest.php'],
+        'administrator.reports' => ['covered', 'tests/Feature/AdminReportReviewTest.php', 'the JSON report list shows an admin a report they are part of only as existing'],
+        'administrator.reports.show' => ['covered', 'tests/Feature/AdminReportReviewTest.php', 'an admin who is part of the report cannot review it'],
+        'admin.reports.status' => ['covered', 'tests/Feature/AdminReportReviewTest.php', 'an admin who is part of the report cannot review it'],
+        'admin.reports.party' => ['covered', 'tests/Feature/AdminReportReviewTest.php', 'an admin who is part of the report cannot review it'],
+        'admin.reports.help_requester' => ['covered', 'tests/Feature/HelpReportTest.php', 'an involved admin sees only that it exists'],
+        'admin.reports.recordings.play' => ['covered', 'tests/Feature/AdminReportReviewTest.php', 'a guardian of the reporter, the reported person or the therapy client is part of the report'],
+        'admin.reports.conversation' => ['covered', 'tests/Feature/AdminReportReviewTest.php', 'a guardian of the reporter, the reported person or the therapy client is part of the report'],
+        'admin.reports.attachments.show' => ['covered', 'tests/Feature/AdminReportReviewTest.php', 'a guardian of the reporter, the reported person or the therapy client is part of the report'],
+        'admin.suspensions.apply' => ['covered', 'tests/Feature/SuspensionTest.php', 'only an uninvolved super admin can suspend'],
+        'administrator.suspensions' => ['covered', 'tests/Feature/SuspensionTest.php', 'an involved admin sees only that it exists'],
+        'admin.suspensions.appeal' => ['covered', 'tests/Feature/SuspensionTest.php', 'treated as involved even after the report is re-pointed'],
+        'admin.suspensions.lift' => ['covered', 'tests/Feature/SuspensionTest.php', 'treated as involved even after the report is re-pointed'],
+        'administrator.safety_flags' => ['covered', 'tests/Feature/AdminListPagingSafetyTest.php', 'a closed safety alert the viewer is involved in is neither listed nor counted'],
+        'admin.safety_flags.list' => ['covered', 'tests/Feature/SafetyFlagTest.php', 'leaves out involved ones'],
+        'admin.safety_flags.acknowledge' => ['covered', 'tests/Feature/SafetyFlagTest.php', 'administrators who are a former member, one of its counsellors, or a guardian of another member are involved'],
+        'admin.safety_flags.action' => ['covered', 'tests/Feature/SafetyFlagTest.php', 'administrators who are a former member, one of its counsellors, or a guardian of another member are involved'],
+        'admin.safety_flags.note' => ['covered', 'tests/Feature/SafetyFlagTest.php', 'administrators who are a former member, one of its counsellors, or a guardian of another member are involved'],
+        'admin.safety_flags.notice' => ['covered', 'tests/Feature/SafetyFlagTest.php', 'administrators who are a former member, one of its counsellors, or a guardian of another member are involved'],
+        'admin.safety_flags.reason' => ['covered', 'tests/Feature/SafetyFlagTest.php', 'administrators who are a former member, one of its counsellors, or a guardian of another member are involved'],
+        'admin.safety_flags.reassign' => ['covered', 'tests/Feature/SafetyFlagTest.php', 'to another uninvolved administrator'],
+        'admin.safety_flags.resolve' => ['covered', 'tests/Feature/SafetyFlagTest.php', 'administrators who are a former member, one of its counsellors, or a guardian of another member are involved'],
+        'admin.safety_flags.who' => ['covered', 'tests/Feature/SafetyFlagTest.php', 'administrators who are a former member, one of its counsellors, or a guardian of another member are involved'],
+        'administrator.help_requests' => ['covered', 'tests/Feature/HelpAdminQueueTest.php', 'an involved administrator sees and does nothing'],
+        'admin.help_requests.queue' => ['covered', 'tests/Feature/HelpAdminQueueTest.php', 'an involved administrator sees and does nothing'],
+        'admin.help_requests.close' => ['covered', 'tests/Feature/HelpAdminQueueTest.php', 'an involved administrator sees and does nothing'],
+        'admin.help_requests.counsellors' => ['covered', 'tests/Feature/HelpAdminQueueTest.php', 'an involved administrator sees and does nothing'],
+        'admin.help_requests.invite' => ['covered', 'tests/Feature/HelpAdminQueueTest.php', 'an involved administrator sees and does nothing'],
+        'admin.help_requests.reveal' => ['covered', 'tests/Feature/HelpAdminQueueTest.php', 'an involved administrator sees and does nothing'],
+        'admin.help_requests.ring' => ['covered', 'tests/Feature/HelpAdminQueueTest.php', 'an involved administrator sees and does nothing'],
+        'administrator.safeguarding_exceptions' => ['covered', 'tests/Feature/SafeguardingExceptionTest.php', 'an administrator involved with the minor sees summaries'],
+        'admin.safeguarding_exceptions.grant' => ['covered', 'tests/Feature/SafeguardingExceptionTest.php', 'a super administrator who co-counsels the minor can\'t answer the request'],
+        'admin.safeguarding_exceptions.end' => ['covered', 'tests/Feature/SafeguardingExceptionTest.php', 'a super administrator who co-counsels the minor can\'t answer the request'],
+        'administrator.requests' => ['covered', 'tests/Feature/AdminRequestQueueTest.php', 'an admin\'s own age verification is listed with no buttons'],
+        'administrator.therapies' => ['covered', 'tests/Feature/AdminTherapiesPageTest.php', 'the page shows an administrator the therapies they take part in as such'],
+        'administrator.users' => ['covered', 'tests/Feature/AdminUserRowsTest.php', 'an administrator involved in a suspension isn\'t told the account is suspended'],
         'administrator.guardianships' => ['global', 'read-only list of guardianship links; no action on anyone\'s care'],
-        'admin.account_setup.guardianships.store' => ['covered', 'tests/Feature/AdminAccountSetup/LinkGuardianTest.php'],
+        'admin.account_setup.guardianships.store' => ['covered', 'tests/Feature/AdminAccountSetup/LinkGuardianTest.php', 'the guardian is the administrator'],
 
         // Counsellors, money, the support inbox and badges: guarded in M3 (AdminAuthority::overCounsellor and friends).
         'admin.badges' => ['pending-M3', 'counts must leave out what this admin may not act on'],
@@ -160,13 +161,18 @@ it('keeps no classification for a route that no longer exists', function () {
     expect(array_values($stale))->toBe([]);
 });
 
-it('names a real test file for every covered route, and a reason for every global one', function () {
-    foreach (arrtClassification() as $key => [$kind, $detail]) {
+it('names a real test, in a real file, for every covered route, and a reason for every other one', function () {
+    foreach (arrtClassification() as $key => $entry) {
+        [$kind, $detail] = $entry;
         expect($kind)->toBeIn(['global', 'covered', 'pending-M3'], $key);
         expect($detail)->not->toBeEmpty($key);
 
         if ($kind === 'covered') {
             expect(base_path($detail))->toBeFile("{$key}: {$detail}");
+            $test = $entry[2] ?? '';
+            expect($test)->not->toBeEmpty("{$key}: name the covering test");
+            // The name as written in the file (an apostrophe is escaped there).
+            expect(str_contains(file_get_contents(base_path($detail)), str_replace("'", "\\'", $test)))->toBeTrue("{$key}: no test named like '{$test}' in {$detail}");
         }
     }
 });

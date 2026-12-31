@@ -17,6 +17,7 @@ use App\Enums\PaginationEnum;
 use App\Http\Resources\TherapyTopicResource;
 use App\Models\GroupTherapy;
 use App\Models\Therapy;
+use App\Support\AdminAuthority;
 
 class TherapyTopicService extends Service
 {
@@ -33,7 +34,8 @@ class TherapyTopicService extends Service
         // -- this route is intentionally reachable by guests for PUBLIC therapies, so a null
         // $user must still see public topics, but must never fall through to the
         // private/non-participant branch below.
-        $isAdmin = $user?->isNotAdmin() === false;
+        // SCRUM-587: an administrator lists a private therapy's topics only where they oversee it.
+        $isAdmin = $user !== null && AdminAuthority::over($user, $therapy);
 
         if (! $isAdmin && ! $therapy->public && (! $user || $therapy->isNotParticipant($user))) {
             return [];

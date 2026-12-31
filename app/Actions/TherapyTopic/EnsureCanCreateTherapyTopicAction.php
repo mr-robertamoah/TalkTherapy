@@ -6,13 +6,14 @@ use App\Actions\Action;
 use App\DTOs\CreateTherapyTopicDTO;
 use App\Exceptions\TherapyException;
 use App\Exceptions\TherapyTopicException;
+use App\Support\AdminAuthority;
 
 class EnsureCanCreateTherapyTopicAction extends Action
 {
     public function execute(CreateTherapyTopicDTO $createTherapyTopicDTO)
     {
         if (
-            $createTherapyTopicDTO->user->isAdmin() ||
+            AdminAuthority::over($createTherapyTopicDTO->user, $createTherapyTopicDTO->therapy) ||
             (
                 $createTherapyTopicDTO->user->counsellor &&
                 $createTherapyTopicDTO->therapy->isCounsellor($createTherapyTopicDTO->user->counsellor)
