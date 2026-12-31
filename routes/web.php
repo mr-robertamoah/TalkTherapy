@@ -69,6 +69,7 @@ use App\Http\Controllers\SafetyNoticeController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\SessionRecordingController;
 use App\Http\Controllers\SessionRecordingPlaybackController;
+use App\Http\Controllers\SupportController;
 use App\Http\Controllers\SupportMessageController;
 use App\Http\Controllers\SuspensionController;
 use App\Http\Controllers\TherapyController;
@@ -99,6 +100,8 @@ Route::get('/about', AboutController::class)
 Route::get('/privacy', PrivacyController::class)->name('privacy');
 // SCRUM-580 (SCRUM-560 M2): sending a "Contact us" message -- guests and signed-in people (moved from the API).
 Route::post('/support/messages', [SupportMessageController::class, 'store'])->name('support.messages.store')->middleware('throttle:contact-messages');
+// SCRUM-583 (SCRUM-560 M5): the help and support page -- guests and signed-in people (/help/* is urgent help, SCRUM-33).
+Route::get('/support', SupportController::class)->name('support');
 Route::get('/public-therapies', function () {
     return Inertia::render('PublicTherapies');
 })->name('public.therapies');

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\ContactTypeEnum;
 use App\Http\Resources\UserResource;
 use App\Support\AdminNavigation;
 use App\Support\InertiaHistory;
@@ -100,9 +101,13 @@ class HandleInertiaRequestsV2 extends Middleware
             'paymentsSimulated' => SimulatedPayments::isOn(),
             // SCRUM-579: the one support address (config/support.php) -- the privacy page's contact, later the Contact us page's.
             'supportEmail' => SupportEmail::address(),
+            // SCRUM-583: the "Contact us" form's types (value, name, when to pick it) -- the form is in both layouts.
+            'contactTypes' => fn () => ContactTypeEnum::options(),
             // SCRUM-371: a failed page visit's message (Controller::failureResponse), shown by the layout.
             // Pulled: shown on the first page that renders, then gone (FailureResponse puts it).
             'failureAlert' => fn () => $request->hasSession() ? $request->session()->pull('failureAlert') : null,
+            // SCRUM-583: the failure's code, when it has one the layout acts on (a "Contact support" link). Pulled, as failureAlert.
+            'failureAlertCode' => fn () => $request->hasSession() ? $request->session()->pull('failureAlertCode') : null,
             // SCRUM-491: a page visit that succeeded with something to say after a redirect (e.g. deleting a therapy whose
             // recordings an open complaint keeps for now), shown by the layout. Pulled, as failureAlert.
             'successAlert' => fn () => $request->hasSession() ? $request->session()->pull('successAlert') : null,

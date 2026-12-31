@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Contracts\ShownInNotificationCenter;
 use App\Support\NotificationEntry;
+use App\Support\SupportPage;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -59,6 +60,7 @@ class GoogleSignInChangedNotification extends Notification implements ShouldQueu
             ->line($message)
             ->line('If you did this, no further action is needed.')
             ->line(self::NOT_YOU[$this->change] ?? self::NOT_YOU[self::DISCONNECTED])
+            ->line(SupportPage::mailLine())
             ->action('Open your profile', route('profile.show'))
             ->line("Thank you for choosing to 'TalkTherapy'.");
     }

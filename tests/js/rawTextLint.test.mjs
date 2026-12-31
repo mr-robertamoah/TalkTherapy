@@ -226,6 +226,9 @@ export const ENFORCED = [
     'resources/js/Pages/Organization/Partials/PayoutAccountSection.vue',
     // SCRUM-545 (P8-5): the organisation payouts section.
     'resources/js/Pages/Organization/Partials/PayoutsSection.vue',
+    // SCRUM-583 (SCRUM-560 M5): the help and support page and the shared contact form.
+    'resources/js/Pages/Support.vue',
+    'resources/js/Components/ContactForm.vue',
 ]
 
 export function rawText(vueSource) {

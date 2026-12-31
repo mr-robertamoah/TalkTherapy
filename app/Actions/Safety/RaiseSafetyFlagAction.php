@@ -35,7 +35,7 @@ class RaiseSafetyFlagAction extends Action
         $counsellor = $counsellorUser->counsellor;
         $limitKey = "safety-flags:{$counsellor->id}";
         if (RateLimiter::tooManyAttempts($limitKey, max(1, (int) config('safety.flags_per_hour')))) {
-            throw new SafetyFlagException(self::TOO_MANY, 429);
+            throw (new SafetyFlagException(self::TOO_MANY, 429))->withContactSupport();
         }
 
         $urgency = SafetyFlagUrgencyEnum::from($input['urgency']);

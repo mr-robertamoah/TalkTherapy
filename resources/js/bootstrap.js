@@ -16,6 +16,7 @@ window.axios.defaults.withXSRFToken = true
 window.axios.defaults.headers.common['X-Requested-With'] = 'XMLHttpRequest';
 
 import { handleRefusal } from './Support/sessionEnded';
+import { noteIfContactSupport } from './Support/contactSupport';
 
 // SCRUM-359: once an account is suspended every API call is refused with this code -- send the
 // page to the one place a suspended account can go instead of failing call by call. The path is
@@ -37,6 +38,9 @@ window.axios.interceptors.response.use(undefined, (error) => {
     // close the live connection. Only on a page shown to someone signed in (sessionEnded.js); the caller still gets
     // the error.
     handleRefusal(error?.response?.status);
+
+    // SCRUM-583: a refusal that asks people to contact support -- wherever its message is shown, Alert.vue adds the link.
+    noteIfContactSupport(error?.response?.data);
 
     return Promise.reject(error);
 });

@@ -8,6 +8,7 @@ use App\Models\OrganizationAdminEvent;
 use App\Models\User;
 use App\Support\NotificationEntry;
 use App\Support\SupportEmail;
+use App\Support\SupportPage;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Bus\Queueable;
@@ -75,7 +76,8 @@ class OrganizationRosterChangedNotification extends Notification implements Shou
             $mail->line($line);
         }
 
-        $mail->line('If you did not expect this, contact TalkTherapy support straight away at '.SupportEmail::address().'.');
+        $mail->line('If you did not expect this, contact TalkTherapy support straight away at '.SupportEmail::address().'.')
+            ->line(SupportPage::mailLine());
 
         // The person removed can no longer open the dashboard.
         return $notifiable instanceof User && $notifiable->id === $this->subjectId && $this->action === OrganizationAdminEvent::REMOVED

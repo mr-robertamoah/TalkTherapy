@@ -20766,3 +20766,46 @@ to set one's own password, adults only in "Create user"):
   only as far as needed: new route, chooser gone, field errors, reference shown, plain type names), retention,
   anonymising, seed data and the feature doc (SCRUM-584).
 - **Browser QA (390px and 1280px):** guest on /about → Contact us → a 5-character message gets the field error; a real HELP message is stored and the toast shows SUP-000001. Normal admin (all admins read): inbox lists it with "Guest: name", no content, badge "1 waiting"; opening shows the content and records one read; Mark handled → Reopen both land in the history, and the read log still has exactly one row. A non-admin is sent home. No horizontal scroll at 390px. Noted for SCRUM-583: the form field is labelled "Content" but the error says "message".
+
+## 2026-12-31 -- SCRUM-583 (SCRUM-560 M5): the /support page, the shared form, footer and "contact support" links
+
+- **Page `/support` (route `support`), not `/help`** (urgent help lives under `/help/*`, SCRUM-33). It uses
+  `AuthenticatedLayout`, like About and Home (that layout already works signed out), not Privacy's bare page: Privacy is
+  bare so a suspended account can read it, and `/support` is **not** opened to suspended accounts (they have the appeal
+  form on the suspended page; the POST route already refuses them, SCRUM-580).
+- **Crisis pointer first**, worded as "this page is slow; if you are in danger or need support right now use 'I need help
+  now'", with the button opening the existing dialog. Its words live in `safety.php` (`safety.support_page.*`) so the
+  loader gate keeps them English until a language is safety-reviewed. The HELP type's hint now also points there.
+- **FAQ:** 10 entries in `lang/en/support.php`, drafted from what the app does; **for the user to review.** The page's
+  "Guided tours" section explains the round "?" button and links the pages that have one (Home for everyone; profile,
+  Preferences, any therapy when signed in) -- tours are per page, so there is nothing to start from `/support` itself.
+- **Security L2 (anonymous therapies) -- omit, with a plain note.** A "Contact support" link's therapy, group or session
+  is attached only if the signed-in sender takes part **and isn't shown as Anonymous in it** (`isMaskedToOthers`: an
+  anonymous therapy's client, an anonymous group member). Otherwise the message is sent unattached, and the page tells
+  them why (only them, and only for something they take part in -- a non-participant sees nothing, so ids can't be
+  probed). Chosen over a warning, which still lets one tap link the account to the therapy. The counsellor of an
+  anonymous therapy can still attach it: their name is shown in it anyway. One rule for page and send:
+  `ResolveContactAboutAction` (extracted from `CreateContactAction`), so the existing M2 tests now use non-anonymous
+  therapies (the factories default to anonymous).
+- **What the form shows about the attachment:** the therapy's, group's or session's own name ("Your therapy: ...") --
+  the sender's own data, shown only to them. Removable; nothing is attached then.
+- **Type options from the server:** `ContactTypeEnum::options()` (value, label, hint), shared prop `contactTypes` (the
+  dialog is in both layouts, so a page prop wouldn't reach it). Hints are now keyed by value and reworded plainly.
+- **"Content" is "Message"** on screen; the validation attribute was already `message`.
+- **Signed in:** name and email shown read-only from the account, with a link to the profile to change the email (a note
+  when the account has no email: no reply can be emailed).
+- **Errors:** 419 keeps the text and asks to reload; 429 has its own line; other failures a generic line; all shown
+  inline in the form (the page has no toast of its own). Success shows the reference inline, with "Send another".
+- **"Contact support" links in errors, without touching every caller:** a refusal marked
+  `AppException::withContactSupport()` gets code `contact_support` through `FailureResponse::code()` (an exception's own
+  `HasErrorCode` code wins). The axios interceptor notes such a message (bounded list) and `Alert.vue` adds a "Contact
+  support" link beside any error showing a noted message; failed page visits pass `failureAlertCode` for the layout.
+  The link's context is the page on screen (a therapy's or group's own page, never a preview), never the error.
+  Marked so far: a therapy with a session awaiting its end, too many payout-account checks, too many safety flags, an
+  organisation charge that couldn't be worked out.
+- **Emails:** every notification email that says "contact (TalkTherapy) support" or "contact us" adds one line, "To
+  contact TalkTherapy support, use the form at [link]" (`SupportPage::mailLine()`, an app-built `HtmlString` so secured
+  Markdown keeps it a link) -- 15 notifications. In-app entries (e.g. `AccountEmailChangedByTeamNotification`) and
+  controller status messages were left as they are.
+- **Footer:** Help center (now "Help and support") goes to `/support`; Terms removed until SCRUM-586; the three social
+  icons removed. The guest layout's footer gets "Help and support" and "Contact us" (the same dialog).

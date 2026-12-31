@@ -41,7 +41,7 @@ class EnsureNoSessionAwaitsItsEndAction extends Action
             || ($session->status === SessionStatusEnum::in_session->value && now()->greaterThan($session->end_time)));
 
         if ($awaitsItsEnd) {
-            throw new SessionException(__('sessions.errors.therapy_has_session_to_end'), 422);
+            throw (new SessionException(__('sessions.errors.therapy_has_session_to_end'), 422))->withContactSupport();
         }
     }
 }

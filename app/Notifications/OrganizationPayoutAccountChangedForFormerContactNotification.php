@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\Organization;
 use App\Support\SupportEmail;
+use App\Support\SupportPage;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -44,6 +45,7 @@ class OrganizationPayoutAccountChangedForFormerContactNotification extends Notif
             ->greeting('Hello!')
             ->line("The payout account of {$organization} was added or changed. You get this because this address was its contact email until recently.")
             ->line('Check the organisation dashboard. If you did not expect this, contact TalkTherapy support straight away at '.SupportEmail::address().'.')
+            ->line(SupportPage::mailLine())
             ->action('Open the organisation dashboard', route('organizations.dashboard', ['organizationId' => $this->organizationId]));
     }
 }

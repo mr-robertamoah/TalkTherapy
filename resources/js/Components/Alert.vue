@@ -14,7 +14,9 @@ if (typeof document !== 'undefined' && !document.getElementById(STACK_ID)) {
 
 <script setup>
 import { computed, onBeforeUnmount, watch } from 'vue';
+import { Link } from '@inertiajs/vue3';
 import { t } from '@/Support/i18n';
+import useContactSupport from '@/Composables/useContactSupport';
 
 const emits = defineEmits(['clicked', 'close'])
 
@@ -30,6 +32,11 @@ const props = defineProps({
 // status that hides itself after `time`. Both live regions are always on the page (empty when nothing shows), so a
 // screen reader notices the message arriving.
 const isError = computed(() => ['failed', 'error'].includes(props.type))
+
+// SCRUM-583: an error that asks the person to contact support (code contact_support -- Support/contactSupport.js) gets a
+// link to the support form, saying which therapy or group page they were on.
+const { forPage, isContactSupportMessage } = useContactSupport()
+const supportHref = computed(() => (isError.value && isContactSupportMessage(props.message) ? forPage() : null))
 
 let timer = null
 
@@ -92,7 +99,10 @@ function clickedClose() {
                         class="mb-2 pointer-events-auto relative flex items-center w-full max-w-[calc(100vw-2rem)] sm:w-[80%] md:w-[60%] min-h-[50px] rounded-lg py-2 ps-4 pe-12 text-sm text-white shadow-lg"
                         :class="boxClasses"
                     >
-                        <div class="flex-1 text-center break-words" @click.self="() => emits('clicked', clickedData)">{{ message }}</div>
+                        <div class="flex-1 text-center break-words" @click.self="() => emits('clicked', clickedData)">
+                            {{ message }}
+                            <Link v-if="supportHref" :href="supportHref" class="ms-1 font-semibold underline rounded focus:outline-none focus:ring-2 focus:ring-white" @click="clickedClose">{{ t('layout.contact.support_link') }}</Link>
+                        </div>
                         <button
                             type="button"
                             class="absolute top-1/2 end-1 -translate-y-1/2 inline-flex h-10 w-10 items-center justify-center rounded-md text-white hover:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-white"

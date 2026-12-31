@@ -5,16 +5,13 @@ namespace App\Actions\Contact;
 use App\Actions\Action;
 use App\Actions\Admin\GetAdminToDoCountsAction;
 use App\Models\Contact;
-use App\Models\GroupTherapy;
-use App\Models\Session;
-use App\Models\Therapy;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 // SCRUM-580 (SCRUM-560 M2): stores a "Contact us" message (CreateContactRequest has validated it). The sender is
 // $sender's own account, or a guest's name and email. What it is about is kept only when the sender takes part in it
-// right now -- a session, else a group, else a therapy, the first asked for that they are in -- and never an urgent
-// help chat; anything else is dropped without a word (an error would confirm the id exists). A guest's never is.
+// right now and that doesn't hide who they are (ResolveContactAboutAction); anything else is dropped without a word.
+// A guest's never is.
 class CreateContactAction extends Action
 {
     /**
@@ -34,7 +31,8 @@ class CreateContactAction extends Action
         if ($sender) {
             $contact->addedby()->associate($sender);
 
-            if ($context = $this->context($sender, $about)) {
+            // SCRUM-583: ResolveContactAboutAction is the one rule (the /support page's prefill uses it too).
+            if ($context = ResolveContactAboutAction::new()->execute($sender, $about)['about']) {
                 $contact->about()->associate($context);
             }
         }
@@ -46,32 +44,5 @@ class CreateContactAction extends Action
         });
 
         return $contact->refresh();
-    }
-
-    private function context(User $sender, array $about): Session|GroupTherapy|Therapy|null
-    {
-        if ($id = $about['session'] ?? null) {
-            $session = Session::query()->with('for')->find($id);
-            $parent = $session?->for;
-            if ($session && ! ($parent instanceof Therapy && $parent->isHelpChat()) && $session->isParticipant($sender)) {
-                return $session;
-            }
-        }
-
-        if ($id = $about['group'] ?? null) {
-            $group = GroupTherapy::query()->find($id);
-            if ($group?->isParticipant($sender)) {
-                return $group;
-            }
-        }
-
-        if ($id = $about['therapy'] ?? null) {
-            $therapy = Therapy::query()->find($id);
-            if ($therapy && ! $therapy->isHelpChat() && $therapy->isParticipant($sender)) {
-                return $therapy;
-            }
-        }
-
-        return null;
     }
 }
