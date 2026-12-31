@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Admin\RecordAdminContentReadAction;
+use App\Actions\Contact\ReplyToContactAction;
 use App\Actions\Contact\TransitionContactStatusAction;
 use App\Enums\ContactStatusEnum;
 use App\Enums\ContactTypeEnum;
 use App\Http\Middleware\EnsureUserIsAdmin;
+use App\Http\Requests\ReplyToContactRequest;
 use App\Models\AdminContentAccess;
 use App\Models\Contact;
 use App\Models\ContactEvent;
@@ -15,6 +17,7 @@ use App\Models\GroupTherapy;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\User;
+use App\Notifications\ContactReplyNotification;
 use App\Support\AdminListFilters;
 use App\Support\AdminSearch;
 use Illuminate\Database\Eloquent\Builder;
@@ -29,8 +32,9 @@ use Throwable;
 // CONTACT_MESSAGE, owned by the sender), and the sender sees that on "What we hold about you" (YourDataScope).
 class AdminSupportMessageController extends Controller
 {
-    // Flashed by transition() for the page it sends the administrator back to (see show()).
-    private const AFTER_STATUS_CHANGE = 'supportMessageStatusChanged';
+    // Flashed by transition() and reply() (and a refused reply, ReplyToContactRequest) for the page they send the
+    // administrator back to (see show()).
+    public const AFTER_STATUS_CHANGE = 'supportMessageStatusChanged';
 
     public const GONE = 'That support message no longer exists.';
 
@@ -115,7 +119,12 @@ class AdminSupportMessageController extends Controller
                     'event' => $event->event,
                     'by' => $event->user?->name ?? 'a deleted account',
                     'at' => $event->created_at,
+                    // SCRUM-582: a reply's words, and whether its email could not be sent.
+                    ...($event->event === ContactEvent::REPLIED ? ['body' => $event->body, 'mailFailed' => $event->mail_failed_at !== null] : []),
                 ])->all(),
+                // SCRUM-582: false when there is no address left to reply to (an erased account).
+                'canReply' => ReplyToContactAction::recipient($model) !== null,
+                'replyAddressNote' => $this->replyAddressNote($model),
             ],
         ]);
     }
@@ -146,6 +155,43 @@ class AdminSupportMessageController extends Controller
         } catch (Throwable $th) {
             return $back->withErrors(['alert' => $this->messageFor($th, $this->statusFor($th))]);
         }
+    }
+
+    // SCRUM-582 (SCRUM-560 M4): a reply, emailed to the sender (ReplyToContactAction). Back to the message's own page,
+    // which records no second read -- like transition().
+    public function reply(ReplyToContactRequest $request, int $contact)
+    {
+        if ($request->user()?->isNotAdmin() ?? true) {
+            return Redirect::route('home')->with('message', EnsureUserIsAdmin::MESSAGE);
+        }
+
+        $model = Contact::find($contact);
+        if (! $model) {
+            return $this->gone($request);
+        }
+
+        $back = Redirect::route('administrator.support_messages.show', ['contact' => $model->id])->with(self::AFTER_STATUS_CHANGE, $model->id);
+
+        try {
+            ReplyToContactAction::new()->execute($request->user(), $model, $request->validated('body'));
+
+            return $back;
+        } catch (Throwable $th) {
+            return $back->withErrors(['alert' => $this->messageFor($th, $this->statusFor($th))]);
+        }
+    }
+
+    // SCRUM-582 (security review): when the reply goes to an address nobody has verified, the email leaves out the
+    // sender's message (ContactReplyNotification::toVerifiedSender) -- the administrator is told why.
+    private function replyAddressNote(Contact $contact): ?string
+    {
+        $recipient = ReplyToContactAction::recipient($contact);
+
+        return match (true) {
+            is_string($recipient) => __('mail.support_reply.unverified_guest'),
+            $recipient instanceof User && ! ContactReplyNotification::toVerifiedSender($contact, $recipient) => __('mail.support_reply.unverified_account'),
+            default => null,
+        };
     }
 
     // The flash transition() leaves is only honoured when this administrator's opening of this message is already in the

@@ -20766,3 +20766,40 @@ to set one's own password, adults only in "Create user"):
   only as far as needed: new route, chooser gone, field errors, reference shown, plain type names), retention,
   anonymising, seed data and the feature doc (SCRUM-584).
 - **Browser QA (390px and 1280px):** guest on /about → Contact us → a 5-character message gets the field error; a real HELP message is stored and the toast shows SUP-000001. Normal admin (all admins read): inbox lists it with "Guest: name", no content, badge "1 waiting"; opening shows the content and records one read; Mark handled → Reopen both land in the history, and the read log still has exactly one row. A non-admin is sent home. No horizontal scroll at 390px. Noted for SCRUM-583: the form field is labelled "Content" but the error says "message".
+
+## 2026-12-31 — SCRUM-582 (SCRUM-560 M4): admin replies to support messages by email
+
+- **A reply never changes the status.** Administrators mark a message handled themselves (a reply can be a question
+  back, and a handled message can still get a follow-up reply). Replies are allowed on open and handled messages, any
+  number of times, by any administrator who can open the inbox.
+- **Who gets it:** a guest at the address they gave (`Notification::route('mail', ...)`); someone with an account at
+  their account's current address, verified or not (the same trust as a guest's typed address), plus an in-app notice.
+  A closed but not yet erased account still gets the email (it still has its address) but no in-app notice. An erased
+  account has no address left: the reply is refused (422) and the page hides the form with a line saying why.
+- **Email only on the queue; in-app sent at once.** A queued notification's `failed()` can't tell which channel
+  failed, so `ContactReplyNotification::via()` is mail only and `ReplyToContactAction` writes the in-app notice
+  separately with `notifyNow(..., ['database'])` after commit. So `failed()` always means the email didn't go and sets
+  `mail_failed_at` on that reply; the admin page shows "Email not delivered" on it. This only catches failures the
+  queue sees (provider refusals/timeouts), not later bounces -- the architect's "cut the undeliverable warning" note.
+- **What's on the queue:** the reply's id, the reference and the type -- never the words (read when the email is built;
+  a reply erased meanwhile sends nothing via `shouldSend()`). The in-app notice stores only the reference and type and
+  says "We replied to your message SUP-xxxxxx (type). The reply is in your email.", linking to `/support#contact` (the
+  page SCRUM-583 adds; the link 404s until it lands).
+- **Sender never sees the administrator's name:** the email is signed "TalkTherapy support", Reply-To the support
+  address (`SupportEmail::address()`), and contains the reply and the reference. Each line of the reply and the message is its own mail line, through `MailText`, so
+  line breaks survive and Markdown/HTML can't be injected. Wording in `lang/en/mail.php` (`support_reply`).
+- **Not a second read:** a reply (and a refused one, via `ReplyToContactRequest::failedValidation()`) returns to the
+  message's page with the same flash the status change uses, so no extra `AdminContentAccess` row is recorded.
+- **Throttle:** 20 replies a minute per administrator (`throttle:20,1,administrator.support_messages.reply`), a little
+  under the status change's 30, since each one sends an email.
+- **Notification center:** worded by `present()`; a user-facing type, not in `NotificationCenter::ADMIN_ONLY`.
+- **The sender's message is repeated only to a verified address (M3 security review).** A guest's address is only
+  typed, so echoing their words (or their typed name) would let anyone have text of their choosing sent from our
+  domain to someone else's inbox. The email includes "You wrote to us:" + the message, and greets by name, only when it
+  goes to the sender's own account with a verified email (`ContactReplyNotification::toVerifiedSender()`); guests and
+  unverified accounts get the reply, the type and the reference, and "Hello!". The admin reply form shows "This address
+  was typed by a guest and has not been verified." (or the unverified-account version), from `lang/en/mail.php`
+  `support_reply.unverified_*`, passed as the `replyAddressNote` prop. This deviates from the ticket's "contains the
+  original message" for guests, on purpose.
+- **Always sent:** not in `NotificationCategories::MAP` (a reply to something the person asked is transactional), so
+  it is on `NotificationChoicesTest`'s always-sent list.
