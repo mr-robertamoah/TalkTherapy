@@ -6,9 +6,12 @@ use App\Actions\Action;
 use App\Actions\Guardianship\EnsureMinorHasActiveGuardianAction;
 use App\Actions\Message\EnsureUserCanAccessTherapyContentAction;
 use App\Actions\Recording\GetSessionRecordingStateAction;
+use App\Actions\Session\EnsureConfirmedByAnotherPersonAction;
 use App\Actions\Therapy\EnsureTherapyCanProceedAction;
 use App\Contracts\VideoProviderInterface;
+use App\DTOs\CreateSessionDTO;
 use App\Enums\ConstantsEnum;
+use App\Enums\SessionStatusEnum;
 use App\Events\VideoSessionStatusChangedEvent;
 use App\Exceptions\AppException;
 use App\Exceptions\VideoException;
@@ -19,6 +22,7 @@ use App\Models\User;
 use App\Models\VideoSession;
 use App\Models\VideoSessionParticipant;
 use App\Models\VideoSessionSpeakingGrant;
+use App\Services\SessionService;
 use App\Support\SpeakingGrantCarry;
 use App\Support\VideoJoinLock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
@@ -59,6 +63,10 @@ class JoinVideoSessionAction extends Action
         if (! EnsureUserCanAccessTherapyContentAction::new()->execute($session->for, $user, $session)) {
             throw new VideoException('Payment is required to access video for this session.', 402);
         }
+
+        // SCRUM-557 (the user's decision): joining confirms a start waiting on this person -- after every check above
+        // (a minor's consent, the payment gate), so nothing is confirmed for a join that would be refused.
+        $session = $this->confirmStartIfAsked($session, $user);
 
         // Resolved from the container (config('video.provider')-driven binding, see
         // VideoServiceProvider), not a `new` provider class -- keeps this action ignorant of
@@ -141,6 +149,27 @@ class JoinVideoSessionAction extends Action
             // SCRUM-491 (TT-3.4d): the recording status, whether the joiner may ask, and a request awaiting their answer.
             'recording' => GetSessionRecordingStateAction::new()->execute($session, $user, $videoSession),
         ];
+    }
+
+    // SCRUM-557: video is open while a session's start waits to be confirmed (IN_SESSION_CONFIRMATION), so whoever asked
+    // can open the call and wait. When someone who may confirm that start joins (the other side of whoever asked --
+    // EnsureConfirmedByAnotherPersonAction::mayConfirm, the rule the Confirm button follows), joining confirms it first,
+    // through the same path as the button (SessionService::getInSession's checks, under the session lock): otherwise a
+    // whole call could take place on a session that can then never be ended, billed or starred. A refusal there is the
+    // join's refusal. Someone else (whoever asked, a second member) just joins. Two people joining at once confirm it
+    // once: the second finds it started and just joins. An administrator never confirms by joining on anyone's behalf --
+    // only a participant can join a call at all (EnsureVideoIsAvailableForSessionAction).
+    private function confirmStartIfAsked(Session $session, User $user): Session
+    {
+        if ($session->status !== SessionStatusEnum::in_session_confirmation->value || ! EnsureConfirmedByAnotherPersonAction::mayConfirm($session, $user)) {
+            return $session;
+        }
+
+        return SessionService::new()->confirmStartByJoiningVideo(CreateSessionDTO::new()->fromArray([
+            'user' => $user,
+            'for' => $session->for,
+            'session' => $session,
+        ])) ?? $session;
     }
 
     // TT-3.2f-j/SCRUM-327: display-only -- the provider token minted above is what actually
