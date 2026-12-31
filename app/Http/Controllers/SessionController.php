@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Session\GetGatedSessionIdsForViewerAction;
 use App\DTOs\CreateSessionDTO;
 use App\DTOs\GetCounsellorCalendarSessionsDTO;
 use App\DTOs\GetSessionsDTO;
@@ -76,7 +77,7 @@ class SessionController extends Controller
                 ])
             );
 
-            return $this->successResponse($request, ['session' => new SessionResource($session)]);
+            return $this->successResponse($request, ['session' => new SessionResource(GetGatedSessionIdsForViewerAction::new()->markOne($session, $request->user()))]);
         } catch (Throwable $th) {
 
             return $this->failureResponse($request, $th);
@@ -112,7 +113,7 @@ class SessionController extends Controller
                 ])
             );
 
-            return $this->successResponse($request, ['session' => new SessionResource($session)]);
+            return $this->successResponse($request, ['session' => new SessionResource(GetGatedSessionIdsForViewerAction::new()->markOne($session, $request->user()))]);
         } catch (Throwable $th) {
 
             return $this->failureResponse($request, $th);
@@ -132,7 +133,7 @@ class SessionController extends Controller
                 ])
             );
 
-            return $this->successResponse($request, ['session' => new SessionResource($session)]);
+            return $this->successResponse($request, ['session' => new SessionResource(GetGatedSessionIdsForViewerAction::new()->markOne($session, $request->user()))]);
         } catch (Throwable $th) {
 
             return $this->failureResponse($request, $th);
@@ -151,6 +152,9 @@ class SessionController extends Controller
 
     public function getSessions(Request $request)
     {
+        // SCRUM-601 (security re-check): an array used to 500.
+        $request->validate(['name' => ['nullable', 'string', 'max:255']]);
+
         return SessionService::new()->getSessions(
             GetSessionsDTO::new()->fromArray([
                 'therapy' => $this->getFor($request),
@@ -173,7 +177,7 @@ class SessionController extends Controller
                 ])
             );
 
-            return $this->successResponse($request, ['session' => new SessionResource($session)]);
+            return $this->successResponse($request, ['session' => new SessionResource(GetGatedSessionIdsForViewerAction::new()->markOne($session, $request->user()))]);
         } catch (Throwable $th) {
 
             return $this->failureResponse($request, $th);
@@ -193,7 +197,7 @@ class SessionController extends Controller
                 ])
             );
 
-            return $this->successResponse($request, ['session' => new SessionResource($session)]);
+            return $this->successResponse($request, ['session' => new SessionResource(GetGatedSessionIdsForViewerAction::new()->markOne($session, $request->user()))]);
         } catch (Throwable $th) {
 
             return $this->failureResponse($request, $th);
@@ -213,7 +217,7 @@ class SessionController extends Controller
                 ])
             );
 
-            return $this->successResponse($request, ['session' => new SessionResource($session)]);
+            return $this->successResponse($request, ['session' => new SessionResource(GetGatedSessionIdsForViewerAction::new()->markOne($session, $request->user()))]);
         } catch (Throwable $th) {
 
             return $this->failureResponse($request, $th);
@@ -233,7 +237,7 @@ class SessionController extends Controller
                 ])
             );
 
-            return $this->successResponse($request, ['session' => new SessionResource($session)]);
+            return $this->successResponse($request, ['session' => new SessionResource(GetGatedSessionIdsForViewerAction::new()->markOne($session, $request->user()))]);
         } catch (Throwable $th) {
 
             return $this->failureResponse($request, $th);
@@ -253,7 +257,7 @@ class SessionController extends Controller
                 ])
             );
 
-            return $this->successResponse($request, ['session' => new SessionResource($session)]);
+            return $this->successResponse($request, ['session' => new SessionResource(GetGatedSessionIdsForViewerAction::new()->markOne($session, $request->user()))]);
         } catch (Throwable $th) {
 
             return $this->failureResponse($request, $th);
@@ -273,7 +277,7 @@ class SessionController extends Controller
                 ])
             );
 
-            return $this->successResponse($request, ['session' => new SessionResource($session)]);
+            return $this->successResponse($request, ['session' => new SessionResource(GetGatedSessionIdsForViewerAction::new()->markOne($session, $request->user()))]);
         } catch (Throwable $th) {
 
             return $this->failureResponse($request, $th);

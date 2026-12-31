@@ -243,3 +243,26 @@ test('My sessions masks a PER_SESSION therapy\'s unpaid paid session, not a free
             $free->id => 'gsl mine free',
         ])->sortKeys()->all()));
 });
+
+test('security re-check: a status change answers an unpaid member with the masked session', function () {
+    $g = gslGroup('PER_SESSION');
+    $session = gslSession($g['group'], $g['counsellor'], 'PAID', 'gsl status secret');
+    $session->update(['status' => SessionStatusEnum::pending->value, 'start_time' => now()->subMinutes(5), 'end_time' => now()->addMinutes(55)]);
+    $start = fn (User $who) => $this->actingAs($who)->postJson(route('api.sessions.in_session', ['sessionId' => $session->id]));
+
+    $counsellor = $start($g['counsellor']->user)->assertSuccessful();
+    expect($counsellor->json('session.name'))->toBe('gsl status secret');
+
+    $member = $start($g['member'])->assertSuccessful();
+    expect($member->json('session.name'))->toBe(__('my_sessions.payment_needed'))
+        ->and($member->json('session.contentGated'))->toBeTrue()
+        ->and(json_encode($member->json()))->not->toContain('gsl status secret');
+});
+
+test('security re-check: the list endpoints refuse a non-string name with a 422, not a 500', function () {
+    $t = gslTherapy('PER_THERAPY');
+
+    $this->getJson(route('api.sessions.get', ['therapyId' => $t['therapy']->id]).'?name[]=x')->assertStatus(422)->assertJsonValidationErrors('name');
+    $this->getJson(route('api.topics.get', ['therapyId' => $t['therapy']->id]).'?name[]=x')->assertStatus(422)->assertJsonValidationErrors('name');
+    $this->getJson(route('api.sessions.get', ['therapyId' => $t['therapy']->id, 'name' => str_repeat('a', 256)]))->assertStatus(422);
+});

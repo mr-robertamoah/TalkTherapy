@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Session\GetGatedSessionIdsForViewerAction;
 use App\Actions\SessionEnd\DisputeSessionEndAction;
 use App\Exceptions\SessionException;
 use App\Http\Resources\SessionResource;
@@ -23,7 +24,7 @@ class SessionEndDisputeController extends Controller
 
             return $this->successResponse($request, [
                 'message' => __('sessions.dispute.sent'),
-                'session' => new SessionResource($session->fresh()),
+                'session' => new SessionResource(GetGatedSessionIdsForViewerAction::new()->markOne($session->fresh(), $request->user())),
             ]);
         } catch (Throwable $th) {
             return $this->failureResponse($request, $th);

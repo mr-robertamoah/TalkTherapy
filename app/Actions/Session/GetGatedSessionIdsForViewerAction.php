@@ -77,6 +77,17 @@ class GetGatedSessionIdsForViewerAction extends Action
         return $sessions->each(fn (Session $session) => $session->contentGated = in_array((int) $session->id, $gated, true));
     }
 
+    // SCRUM-601 (security re-check): one session about to be returned to $viewer (a status change, attendance, a
+    // dispute) -- marked like a list's, so a response never carries more than the list shows them.
+    public function markOne(Session $session, ?User $viewer): Session
+    {
+        if ($session->for) {
+            $this->mark($session->for, $viewer, collect([$session]));
+        }
+
+        return $session;
+    }
+
     // Narrows a query of $therapy's topics to those $viewer may see: none tied only to gated sessions. A topic with no
     // session, or with one they may read, stays -- listing only the sessions they may read (TherapyTopicResource names
     // a topic's sessions). Applied before paging.

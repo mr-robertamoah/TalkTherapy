@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Session\GetGatedSessionIdsForViewerAction;
 use App\DTOs\SessionAttendanceDTO;
 use App\Http\Requests\RecordSessionAttendanceRequest;
 use App\Http\Resources\SessionResource;
@@ -41,7 +42,7 @@ class SessionAttendanceController extends Controller
         try {
             $session = SessionAttendanceService::new()->closeAsNoShow($this->dto($request));
 
-            return $this->successResponse($request, ['session' => new SessionResource($session)]);
+            return $this->successResponse($request, ['session' => new SessionResource(GetGatedSessionIdsForViewerAction::new()->markOne($session, $request->user()))]);
         } catch (Throwable $th) {
             return $this->failureResponse($request, $th);
         }

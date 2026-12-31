@@ -950,6 +950,12 @@ Check every item before going live.
      those messages (no content, `updated_at` unchanged).
   3. Run the report again: it must say "No message has a topic of another therapy."
   4. Record the date, who ran it and the count in the release notes.
+- [ ] **Administrators without a date of birth (SCRUM-589):** no migration. On a server set up before this release
+  (the bootstrap didn't ask for one then), find administrators with no date of birth:
+  `SELECT u.id, u.username FROM users u JOIN administrators a ON a.user_id = u.id WHERE u.dob IS NULL;`
+  Set an adult date of birth for each (their profile, or the admin area) before they take part in a therapy as a
+  client or member: administrators now follow the guardian rules there, and no date of birth counts as a minor (paused
+  until a guardian is added). Overseeing as an administrator is unaffected.
 - [ ] **Paid sessions of public therapies (SCRUM-601):** no migration, no env vars. Behaviour change to tell support
   about: an unpaid client or member of a **public** therapy or group with the strict payment gate on now gets the
   payment prompt when opening its page (redirected home with "Pay to continue"), as in a private one. Outsiders still
