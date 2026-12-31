@@ -69,6 +69,9 @@ class SessionResource extends JsonResource
             // SCRUM-587: whether the viewer acts as an administrator on this session's therapy or group (AdminAuthority::over) -- the page offers admin actions
             // by this, never by the account's own isAdmin, so an administrator who is a client here sees a client's page.
             'viewerActsAsAdmin' => $request->user() ? AdminAuthority::over($request->user(), $this->resource) : false,
+            // SCRUM-558: when the platform confirms the end waiting on it if nobody does (null when nothing waits). A
+            // session whose end an administrator is deciding has none here either way -- the job skips it.
+            'endDeadline' => $this->endDeadline()?->toIso8601String(),
             'name' => $this->name,
             'about' => $this->about,
             'type' => $this->type,

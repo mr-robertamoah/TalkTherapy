@@ -87,7 +87,9 @@ class SessionStatusChangedNotification extends Notification implements ShouldQue
             SessionStatusEnum::in_session->value => 'has started.',
             SessionStatusEnum::held->value => 'has ended.',
             SessionStatusEnum::failed->value => 'has been failed. Meaning it did not take place.',
-            SessionStatusEnum::held_confirmation->value => "requires you to confirm that the session has ended. Please visit page and click the 'end session' button.",
+            // SCRUM-558: and when the platform confirms it if nobody does.
+            SessionStatusEnum::held_confirmation->value => "requires you to confirm that the session has ended. Please visit page and click the 'end session' button."
+                .(($deadline = $this->session->endDeadline()) ? ' '.__('sessions.end_outcome.deadline', ['deadline' => $deadline->toDayDateTimeString().' UTC']) : ''),
             SessionStatusEnum::in_session_confirmation->value => "requires you to confirm that the session has started. Please visit page and click the 'start session' button.",
             default => 'is currently pending.',
         };

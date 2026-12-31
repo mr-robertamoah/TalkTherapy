@@ -68,6 +68,8 @@ const NCH_ALWAYS_SENT = [
     Notifications\CounsellorRevocationLiftedAdminNotification::class,
     // Another super administrator verified a counsellor or linked a guardian (SCRUM-578, staff alert)
     Notifications\AccountSetupAdminNotification::class,
+    // A session's end waits for an administrator's decision (SCRUM-558, staff alert)
+    Notifications\SessionEndReviewAdminNotification::class,
     // A verification request rejected, with the administrator's reason (SCRUM-526)
     Notifications\CounsellorVerificationRequestRejectedNotification::class, Notifications\OrganizationVerificationRequestRejectedNotification::class,
     // SCRUM-582: the support team's reply to a message the person sent

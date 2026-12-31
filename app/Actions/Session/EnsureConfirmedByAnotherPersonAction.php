@@ -71,7 +71,9 @@ class EnsureConfirmedByAnotherPersonAction extends Action
             && self::counsellorSide($askerUser, $session->for) !== self::counsellorSide($viewer, $session->for);
     }
 
-    private static function askerOf(Session $session): ?User
+    // Whoever asked for the start or end waiting on $session (its updatedby, a counsellor's account), or null when gone.
+    // SCRUM-558: public for AutoConfirmSessionEndsAction (an end whose asker is gone goes to an administrator).
+    public static function askerOf(Session $session): ?User
     {
         $asker = $session->updatedby;
 

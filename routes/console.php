@@ -24,6 +24,7 @@ use App\Actions\Safety\SendDueSafetyNoticesAction;
 use App\Actions\Session\ClearOldSessionPinsAction;
 use App\Actions\Session\FailUnheldSessionsAction;
 use App\Actions\Session\NotifyParticipantsOfStartingSessionsAction;
+use App\Actions\SessionEnd\AutoConfirmSessionEndsAction;
 use App\Actions\Therapy\FindPaidTherapiesMissingPaymentDataAction;
 use App\Actions\Transaction\AlertStuckRefundsAction;
 use App\Actions\Transaction\ReconcileStalePendingOrganizationChargesAction;
@@ -153,6 +154,12 @@ Schedule::command('auth:clear-resets invites')->name('clear-expired-account-invi
 Schedule::call(fn () => NotifyParticipantsOfStartingSessionsAction::new()->execute())->name('notify-starting-sessions')->everyFiveMinutes()->onOneServer();
 
 Schedule::call(fn () => FailUnheldSessionsAction::new()->execute())->name('fail-unheld-sessions')->everyFourHours()->onOneServer();
+// SCRUM-558: a session's end nobody confirmed within limits.session_end_auto_confirm_hours is confirmed by the platform
+// (or sent to an administrator when it mustn't be billed without a person), with one reminder before. Hourly: the
+// window is days long. Each session is decided under its own lock, so overlapping runs couldn't double-bill anyway.
+Schedule::call(fn () => AutoConfirmSessionEndsAction::new()->execute())
+    ->name('auto-confirm-session-ends')->hourly()->withoutOverlapping(30)->onOneServer()
+    ->onFailure(fn () => Log::error('The automatic session end confirmation sweep failed.'));
 // SCRUM-33: help requests nobody answered expire; help chats past their time end.
 Schedule::call(fn () => SweepHelpRequestsAction::new()->execute())->name('sweep-help-requests')->everyMinute()->withoutOverlapping(5)->onOneServer()
     ->onFailure(fn () => Log::error('The urgent help sweep failed.'));

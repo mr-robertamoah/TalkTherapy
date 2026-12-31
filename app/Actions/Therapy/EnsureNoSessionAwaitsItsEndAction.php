@@ -7,6 +7,7 @@ use App\Enums\SessionStatusEnum;
 use App\Exceptions\SessionException;
 use App\Models\GroupTherapy;
 use App\Models\Session;
+use App\Models\SessionEndReview;
 use App\Models\Therapy;
 use App\Models\User;
 use App\Support\AdminAuthority;
@@ -33,17 +34,32 @@ class EnsureNoSessionAwaitsItsEndAction extends Action
             ->whereMorphedTo('for', $therapy)
             ->whereNotIn('status', SessionStatusEnum::finished())
             ->lockForUpdate()
-            ->get(['id', 'status', 'end_time']);
+            ->get(['id', 'status', 'end_time', 'end_requested_at']);
 
         if ($user && AdminAuthority::over($user, $therapy)) {
             return;
         }
 
-        $awaitsItsEnd = $sessions->contains(fn (Session $session) => $session->status === SessionStatusEnum::held_confirmation->value
-            || ($session->status === SessionStatusEnum::in_session->value && now()->greaterThan($session->end_time)));
+        $waiting = $sessions->filter(fn (Session $session) => $session->status === SessionStatusEnum::held_confirmation->value);
+        $runningPast = $sessions->contains(fn (Session $session) => $session->status === SessionStatusEnum::in_session->value && now()->greaterThan($session->end_time));
 
-        if ($awaitsItsEnd) {
-            throw (new SessionException(__('sessions.errors.therapy_has_session_to_end'), 422))->withContactSupport();
+        if ($waiting->isEmpty() && ! $runningPast) {
+            return;
         }
+
+        // SCRUM-558: what happens next, rather than "contact support": an administrator is deciding it, or it is confirmed
+        // automatically at its deadline (the generic line for a session past its end, or one waiting with no recorded
+        // request time -- the hourly job gives it one).
+        $inReview = SessionEndReview::query()->open()->whereIn('session_id', $waiting->modelKeys())->exists();
+        $deadline = $waiting->map(fn (Session $session) => $session->endDeadline())->filter()->min();
+
+        $message = match (true) {
+            $runningPast => __('sessions.errors.therapy_has_session_to_end'),
+            $inReview => __('sessions.errors.therapy_session_end_in_review'),
+            $deadline !== null => __('sessions.errors.therapy_session_waiting_to_end', ['deadline' => $deadline->toDayDateTimeString().' UTC']),
+            default => __('sessions.errors.therapy_has_session_to_end'),
+        };
+
+        throw new SessionException($message, 422);
     }
 }

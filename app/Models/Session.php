@@ -7,6 +7,7 @@ use App\Enums\SessionTypeEnum;
 use App\Enums\TherapyPaymentTypeEnum;
 use App\Traits\Starreable;
 use App\Traits\Timeable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
@@ -30,6 +31,8 @@ class Session extends Model
         'name', 'about', 'start_time', 'end_time', 'ended_at', 'payment_type',
         'type', 'status', 'longitude', 'latitude', 'landmark', 'therapy_id',
         'updatedby_type', 'updatedby_id',
+        // SCRUM-558: when its end was asked for, its one reminder, and the platform's confirmation.
+        'end_requested_at', 'end_reminded_at', 'end_auto_confirmed_at',
     ];
 
     // SCRUM-73: updatedby_anonymous is a snapshot set with updatedby (ChangeSessionStatusAction) --
@@ -38,9 +41,30 @@ class Session extends Model
         'end_time' => 'datetime',
         'start_time' => 'datetime',
         'ended_at' => 'datetime',
+        'end_requested_at' => 'datetime',
+        'end_reminded_at' => 'datetime',
+        'end_auto_confirmed_at' => 'datetime',
         'updatedby_anonymous' => 'boolean',
         'is_help_chat' => 'boolean',
     ];
+
+    // SCRUM-558: its end reviews (an administrator deciding whether it was held).
+    public function endReviews()
+    {
+        return $this->hasMany(SessionEndReview::class);
+    }
+
+    // SCRUM-558: when the platform confirms the end waiting on this session (HELD_CONFIRMATION) if nobody does first --
+    // end_requested_at plus the window (limits.session_end_auto_confirm_hours). Null when nothing waits, or no request
+    // time was recorded (the job gives such a session a fresh window, or a review).
+    public function endDeadline(): ?CarbonInterface
+    {
+        if ($this->status !== SessionStatusEnum::held_confirmation->value || ! $this->end_requested_at) {
+            return null;
+        }
+
+        return $this->end_requested_at->copy()->addHours((int) config('limits.session_end_auto_confirm_hours'));
+    }
 
     // SCRUM-33: calendars and session lists leave a quick help chat's session out.
     public function scopeWithoutHelpChats($query)

@@ -22,6 +22,8 @@ class NotificationCategories
         Notifications\SessionDeletedNotification::class => Category::sessions,
         Notifications\SessionDueNotification::class => Category::sessions,
         Notifications\SessionStatusChangedNotification::class => Category::sessions,
+        // SCRUM-558: a reminder, an automatic confirmation or a review of a session's end.
+        Notifications\SessionEndOutcomeNotification::class => Category::sessions,
         Notifications\SessionScheduleProposedNotification::class => Category::sessions,
         Notifications\SessionScheduleProposalAcceptedNotification::class => Category::sessions,
         Notifications\SessionScheduleProposalRejectedNotification::class => Category::sessions,

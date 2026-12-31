@@ -48,6 +48,7 @@ use App\Notifications\SessionStatusChangedNotification;
 use App\Notifications\SessionUpdatedNotification;
 use App\Support\AdminAuthority;
 use App\Support\InPerson;
+use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -436,6 +437,59 @@ class SessionService extends Service
             SessionStatusEnum::failed->value, SessionStatusEnum::abandoned->value => __('sessions.errors.already_finished'),
             default => __('sessions.errors.cannot_end'),
         }, 422);
+    }
+
+    // SCRUM-558: $change($locked) with the session's row locked (the lock every status change takes), on the session as
+    // it is now -- null when it is gone. For work that isn't a person's request (AutoConfirmSessionEndsAction,
+    // SendSessionEndToReviewAction), which re-checks what it read before.
+    public function withSessionLock(Session $session, Closure $change): mixed
+    {
+        $for = $session->for;
+
+        return DB::transaction(function () use ($session, $change, $for) {
+            $locked = Session::query()->whereKey($session->id)->lockForUpdate()->first();
+            if (! $locked) {
+                return null;
+            }
+
+            if ($for) {
+                $locked->setRelation('for', $for);
+            }
+
+            return $change($locked);
+        });
+    }
+
+    // SCRUM-558: the platform confirms the end waiting on $session because nobody did in time -- the same change as a
+    // person confirming it (ChangeSessionStatusAction: held, ended_at, billed and starred only the first time it is held,
+    // simulated payments as ever), with end_auto_confirmed_at. Under the session lock, and only while it still waits for
+    // its end ($stillDue($locked) re-checks the caller's own conditions under the lock): a confirmation by a person at
+    // the same moment lands first and this does nothing. Its recordings stop, and the page hears of it. Null when nothing
+    // was confirmed. Who is told is the caller's (AutoConfirmSessionEndsAction).
+    public function confirmEndOnBehalfOfPlatform(Session $session, ?Closure $stillDue = null): ?Session
+    {
+        $confirmed = $this->withSessionLock($session, function (Session $locked) use ($stillDue) {
+            if ($locked->status !== SessionStatusEnum::held_confirmation->value
+                || $locked->endReviews()->open()->exists()
+                || ($stillDue && ! $stillDue($locked))) {
+                return null;
+            }
+
+            $session = ChangeSessionStatusAction::new()->execute(CreateSessionDTO::new()->fromArray(['session' => $locked]), SessionStatusEnum::held->value);
+            $session->update(['end_auto_confirmed_at' => now()]);
+
+            return $session;
+        });
+
+        if (! $confirmed) {
+            return null;
+        }
+
+        // As endSession: a recording can't outlive its session (stopped from the queue, kept).
+        EndSessionRecordingsAction::queue($confirmed->id);
+        broadcast(new SessionUpdatedEvent($confirmed));
+
+        return $confirmed;
     }
 
     private function underSessionLock(CreateSessionDTO $createSessionDTO, callable $change)

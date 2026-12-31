@@ -21186,3 +21186,53 @@ One branch and one PR for both tickets (the user's request): they share `Session
 - **Follow-ups (ticketed by the coordinator):**
   - Read-only rows about the admin's own care in the failed-refunds and payout-history lists.
   - `User::lacksGuardianCover`'s admin exemption (`User.php:571`).
+- **M4 (558): sessions confirm their end automatically after 72 hours.**
+  - **Data.** On `sessions`: `end_requested_at` (set on entering HELD_CONFIRMATION in `ChangeSessionStatusAction`;
+    cleared with the reminder if the session steps back out to a status that isn't final; a final status keeps it),
+    `end_reminded_at`, `end_auto_confirmed_at`, plus an index on (status, end_requested_at).
+    - `session_end_reviews`: `public_id`, `session_id`, reason (disputed / cannot_proceed / asker_gone / backlog),
+      `raised_by` morph, note, status, decision, `decided_by_id`, `decision_reason`, `decided_at`.
+    - "At most one open review per session" is enforced twice: under the session lock, and by a unique
+      `open_session_id` column (the safety_flags `open_client_key` pattern).
+    - Migrations use today's date, per the convention. They don't depend on the 2027-dated ones.
+  - **Config** (`config/limits.php`, env read only there, documented in both `.env` examples):
+    `session_end_auto_confirm_enabled` (the kill switch), `session_end_auto_confirm_hours` 72,
+    `session_end_reminder_hours` 24, `session_end_backlog_days` 7.
+  - **One path for the platform's confirmation.** `SessionService::confirmEndOnBehalfOfPlatform` runs the same
+    `ChangeSessionStatusAction` as a person's confirmation, under the session lock, with a re-check of status,
+    open review and deadline. A person confirming at the same moment lands first and the platform does nothing.
+    - Billing and the star happen only the first time a session is held (`endsForTheFirstTime`). Simulated payments
+      follow their usual path; recordings stop; the page is told.
+    - The star still needs both sides to have taken part (`AwardSessionHeldStarAction`), so an auto-confirmed session
+      nobody joined earns none.
+    - The invoice month is the month of confirmation.
+  - **The sweep** (`AutoConfirmSessionEndsAction`): hourly, `withoutOverlapping(30)`, `onOneServer`, named
+    `auto-confirm-session-ends`. It uses `lazyById` and a try/catch per session, and skips help chats and sessions with
+    an open review.
+    - At the deadline, these go to `SendSessionEndToReviewAction` instead of auto-billing: asker gone; cannot_proceed
+      (a 1:1 whose counsellor is suspended or whose client is a minor paused for a missing guardian; a group with no
+      unsuspended active counsellor or a paused minor member). The check happens at the deadline, not earlier, so a
+      temporary pause has the full window to clear.
+    - One reminder about 24h before the deadline goes to the other side of whoever asked.
+    - Backlog (no `end_requested_at`): a session that ended within 7 days gets a fresh window and everyone is told
+      the deadline; older ones go to review as `backlog`. Handled in the job, not the migration.
+    - The kill switch turns off everything, reminders included.
+  - **Reviews.** `SendSessionEndToReviewAction` is the single place a review is created. Participants are told an
+    administrator will decide (never why).
+    - Every admin `AdminAuthority::over()` the session is alerted (`SessionEndReviewAdminNotification`, admin-only,
+      reason label only). If none can be told, the support address is the fallback, logged critical.
+    - Until M5 builds the queue, the alert links to the admin overview.
+  - **Notices.** `SessionEndOutcomeNotification` covers reminder, auto_confirmed and sent_for_review. It is shown in
+    the notification center under the sessions category.
+    - It names no person (only the session's own name), so it has no WardRef.
+    - The wording never claims the session took place: "confirmed automatically because nobody confirmed it within
+      72 hours". After that, a client can ask for a refund or report it (no reopening).
+    - The HELD_CONFIRMATION status notice now gives the deadline. `SessionResource` sends `endDeadline`.
+    - The "can't end or delete this therapy" refusal no longer says "contact support" (and drops the
+      contact-support code). It gives the deadline, says an administrator is deciding, or falls back to the generic
+      line for a session past its end.
+  - **Upfront payments (for M5).** Closing a session as abandoned doesn't touch the client's upfront payment. Refunds
+    happen only through the client's own refund request (`EnsureTransactionIsRefundEligibleAction`). An admin
+    deciding "abandoned" in M5 must point the client to that path, or start a refund deliberately.
+  - **Dispute notes (for M5).** The `note` and `raised_by` fields will hold a participant's words. M5 must add them to
+    account anonymisation, the data export and pruning.
