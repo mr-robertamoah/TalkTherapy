@@ -38,4 +38,15 @@ return [
         'expiry_hours' => 'This link works for :count hours. If it has expired, ask your administrator for a new one.',
         'not_you' => 'If you weren\'t expecting this, you can ignore it -- nobody can use the account until a password is set.',
     ],
+    // SCRUM-581 (SCRUM-560 M3): a support message arrived (App\Notifications\ContactMessageConfirmationNotification).
+    // Never the message's words.
+    'support_confirmation' => [
+        'subject' => 'We received your message (:reference)',
+        'greeting' => 'Hello :name,',
+        'received' => 'Thank you for contacting TalkTherapy. We have received your message (:type). Its reference is :reference.',
+        'quote' => 'Please mention this reference if you write to us about it. We read every message and will reply by email.',
+        'address' => 'You can also email us at :email.',
+        'action' => 'Visit the support page',
+        'not_you' => 'If you did not send a message to TalkTherapy, you can ignore this email -- someone may have typed your address by mistake.',
+    ],
 ];

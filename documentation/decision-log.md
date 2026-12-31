@@ -20766,3 +20766,47 @@ to set one's own password, adults only in "Create user"):
   only as far as needed: new route, chooser gone, field errors, reference shown, plain type names), retention,
   anonymising, seed data and the feature doc (SCRUM-584).
 - **Browser QA (390px and 1280px):** guest on /about → Contact us → a 5-character message gets the field error; a real HELP message is stored and the toast shows SUP-000001. Normal admin (all admins read): inbox lists it with "Guest: name", no content, badge "1 waiting"; opening shows the content and records one read; Mark handled → Reopen both land in the history, and the read log still has exactly one row. A non-admin is sent home. No horizontal scroll at 390px. Noted for SCRUM-583: the form field is labelled "Content" but the error says "message".
+
+## 2026-12-31 — SCRUM-581 (SCRUM-560 M3): support message confirmation email and admin alerts
+
+- **One place, after the save:** `NotifyContactMessageReceivedAction` runs from `SupportMessageController` once
+  `CreateContactAction` has stored the message -- never on the honeypot path, which returns earlier. Both emails and
+  the alert are queued (`afterCommit`) and best effort: any throw is caught and logged as a warning with the message id
+  and the error's class only (never its words, the sender, or an address); the request still returns the reference.
+- **Confirmation carries the type and reference only, for everyone** (decided when the milestone was planned): no copy of the
+  words, and for guests not even the name they typed -- anyone can type someone else's address, so the email mustn't
+  carry their text to it. Same wording for signed-in senders (simplest, consistent). It names the support address
+  (`SupportEmail::address()`, left out if empty), links `url('/support').'#contact'` (the page arrives in SCRUM-583),
+  and ends with the crisis-line sentence. Worded from `lang/en/mail.php` `support_confirmation`, in the recipient's
+  language for an account.
+- **Guest cap:** `support.guest_confirmations_per_day` (3), a `RateLimiter` keyed by a sha256 of the lower-cased,
+  trimmed address, 24 hours. Over the cap the message is stored, only the email is skipped (logged at info, id only).
+  **Extended to a signed-in account whose email isn't verified** (not in the ticket): its address is just as unproven
+  as a guest's, so it gets the same cap; a verified account email is not capped (the per-account route limiter of 20 a
+  day already bounds it). An account with no email gets no confirmation.
+- **Admin alert** `ContactMessageReceivedAdminNotification`, `SentOnlyToAdministrators` (in `NotificationCenter::ADMIN_ONLY`)
+  and always sent (not in `NotificationCategories`, like every staff alert). In the app for every type: "New support
+  message" / "A support message (<type label>) arrived: SUP-000123." linking to the message's admin page. Email only for
+  HELP, to administrators with a verified address. Through `NotifyUninvolvedAdminsAction`; "involved" = the signed-in
+  sender's own account (an administrator isn't alerted of their own message). A guest who types an administrator's
+  address is not treated as that administrator. Skipped at send time if the message has been deleted.
+- **Fallback mailbox for HELP only:** `SupportEmail::address()` is passed as the fallback only for HELP, so a non-HELP
+  message with no administrator to tell is logged (critical, by `NotifyUninvolvedAdminsAction`) but not emailed. The
+  ticket's "no admins with mail" is read literally too: when administrators were told in the app but none has a verified
+  address, the HELP email also goes to the support address (one extra recipients query, HELP only).
+- **Frontend:** nothing to add -- the notification center shows the server's `present()` title/message/link for every
+  type.
+- **Review fixes (security):** the per-address cap's key is a normalised address -- lower-cased, trimmed, quotes round
+  the local part dropped, a `+tag` dropped, and for gmail.com/googlemail.com (treated as one) the local part's dots
+  dropped -- so one inbox can't be reached under many spellings; the email still goes to the address as typed. And a
+  global cap on confirmations to unproven addresses (guests and unverified accounts together):
+  `support.guest_confirmations_global_per_day` (500), key `support-confirmation:global`, 24 hours; when reached the
+  message is stored, the email skipped and a warning logged (no address). Both caps are checked before either is
+  counted, and inside the try, so a cache failure can't fail a stored message.
+- **Browser QA (390px + desktop):** a guest sent a "Problem using TalkTherapy" message from the Contact us window and got
+  SUP-000002. Mailpit had the guest confirmation (type + reference, no message text, no name, support address,
+  /support#contact link) and one HELP email per verified admin (reference + link only). The normal admin's bell showed
+  "New support message" and tapping it opened the message's admin page. The /support link leads nowhere until
+  SCRUM-583 merges, so that ticket should land before develop is promoted to testing.
+- **Review alignment with SCRUM-582:** the confirmation greets by name (and drops the "not you?" line) only for an
+  account with a verified email; an unverified account gets the guest wording, matching `ContactReplyNotification`.
