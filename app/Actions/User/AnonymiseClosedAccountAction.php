@@ -3,6 +3,7 @@
 namespace App\Actions\User;
 
 use App\Actions\Action;
+use App\Actions\Admin\GetAdminToDoCountsAction;
 use App\Actions\File\DeleteAttachedFilesAction;
 use App\Actions\Recording\EraseUserSessionRecordingsAction;
 use App\Actions\Star\RevokeStarsGivenByUserAction;
@@ -10,6 +11,7 @@ use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
 use App\Enums\SafetyFlagNoticeStateEnum;
 use App\Models\Contact;
+use App\Models\ContactEvent;
 use App\Models\Counsellor;
 use App\Models\HelpRequest;
 use App\Models\OutcomeCheckIn;
@@ -43,8 +45,11 @@ use Illuminate\Support\Str;
 //    itself is purged after its own grace period, SCRUM-134);
 //  - its age and date-of-birth requests: the dates of birth in them, and any identity document
 //    still attached (a pending request's scan is otherwise never swept);
-//  - its notifications, password-reset token and API tokens, the name and email on contact
-//    messages it sent, and the link from visit records to the account;
+//  - its notifications, password-reset token and API tokens, and the link from visit records to the account;
+//  - the support messages it sent (SCRUM-584) -- signed in, or as a guest from its address once verified -- with their
+//    history and the administrators' replies to them. What an
+//    administrator did on other people's support messages (handled, reopened, replied) stays, still pointing at the
+//    account like other audit records -- shown as "Deleted user" once its name is gone;
 //  - the reasons on its safeguarding exceptions and on counsellors' requests for one (SCRUM-381);
 //  - the free text of safety flags about it -- reasons, notes, outcome (SCRUM-32) -- and its name in its
 //    guardians' safety notices;
@@ -210,8 +215,26 @@ class AnonymiseClosedAccountAction extends Action
             // SCRUM-472: already done when the account was closed (User::booted); again here, for accounts closed before.
             RevokeStarsGivenByUserAction::new()->onAccountClosed($user);
             OutcomeCheckIn::query()->where('client_user_id', $user->id)->update(['answers' => null, 'total_score' => null, 'band' => null]);
-            Contact::query()->where('addedby_type', $user->getMorphClass())->where('addedby_id', $user->id)
-                ->update(['name' => null, 'email' => null]);
+            // SCRUM-584 (SCRUM-560 M6): the support messages they sent -- as themselves or (older ones) as their counsellor
+            // profile -- go for good, with their history and the replies to them. Blanking the name and email (as before)
+            // left their words, and the replies, behind.
+            $contactIds = Contact::query()->where(fn ($query) => $query
+                ->where(fn ($query) => $query->where('addedby_type', $user->getMorphClass())->where('addedby_id', $user->id))
+                ->when($counsellor, fn ($query) => $query->orWhere(fn ($query) => $query->where('addedby_type', $counsellor->getMorphClass())->where('addedby_id', $counsellor->id))))
+                ->pluck('id')
+                // Security review: and the ones they sent as a guest from the same address -- only once that address was
+                // proven theirs (verified), so registering someone else's address can't erase that person's messages.
+                ->merge($user->email && $user->email_verified_at
+                    ? Contact::query()->whereNull('addedby_type')->whereNotNull('email')
+                        ->whereRaw('LOWER(TRIM(email)) = ?', [Str::lower(trim($user->email))])->pluck('id')
+                    : [])
+                ->unique()->values();
+            if ($contactIds->isNotEmpty()) {
+                ContactEvent::query()->whereIn('contact_id', $contactIds)->delete();
+                Contact::query()->whereKey($contactIds)->delete();
+                // An open one leaves the inbox's count.
+                GetAdminToDoCountsAction::forgetAfterCommit(['user' => $user->id]);
+            }
             DB::table('visitors')->where('user_id', $user->id)->update(['user_id' => null]);
 
             $user->forceFill([

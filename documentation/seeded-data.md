@@ -1393,3 +1393,22 @@ log (`/administrator/account-setup-log`). `suspension_demo_normal_admin` gets a 
 local database (it needs `suspension_demo_admin`, and is skipped once `accountsetup_demo_user` exists):
 `docker compose exec -u www-data php php artisan db:seed --class=AccountSetupLogDemoSeeder`. See
 `documentation/features/scrum-573-admin-account-setup.md`.
+
+## Support inbox (SCRUM-584 / SCRUM-560, `SupportInboxDemoSeeder`)
+
+Local and CI (testing) only, never on a server. `DatabaseSeeder` calls it last, after the accounts it uses. Four "Contact us"
+messages for the support inbox. The replies below were written by the seeder, so no email or in-app notice went out.
+
+| Message | Sender | State |
+|---|---|---|
+| "Problem using TalkTherapy" (`HELP`): can't sign in | Guest "Ama Support Guest" (`ama.support.guest@example.com`) | **Open**, 2 hours old. It is first in the inbox because open `HELP` messages come first. |
+| A general question about moving a session | `video_call_demo_client` (password `password`) | **Open**, a day old, about their "Video Call Demo Therapy". |
+| A suggestion about reminders | `dobchange_demo_no_guardian` (password `password`) | **Handled** 3 days ago by the first verified administrator (`mr_robertamoah` on a full seed), with one reply in its history. |
+| A sponsorship enquiry | Guest "Kofi Old Sponsor" (`old.sponsor.guest@example.com`, "Old Sponsor Ltd") | **Handled 400 days ago**, with a reply. This is past the 365-day retention, so the next daily `prune-contact-messages` run deletes it, with its history. |
+
+To see them, sign in as any administrator (`mr_robertamoah`, password: the value of `SUPER_PASSWORD` in `.env.docker`) and open
+Admin -> Support messages (`/administrator/support-messages`). Run it again and nothing changes (each message is found
+by its sender and text), except that the 400-day-old message is made again once the prune has deleted it. A message whose account is missing is skipped, and so are the two handled ones when there is no
+administrator. To add them to an existing local database:
+`docker compose exec -u www-data php php artisan db:seed --class=SupportInboxDemoSeeder`. See
+`documentation/features/support-inbox-and-help-center.md`.

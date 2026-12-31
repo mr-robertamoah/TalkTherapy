@@ -2,6 +2,7 @@
 
 use App\Actions\Alert\BroadcastStartedSessionsAndDiscussionsAction;
 use App\Actions\Cache\PruneExpiredDatabaseCacheAction;
+use App\Actions\Contact\PruneContactMessagesAction;
 use App\Actions\Counsellor\PurgeExpiredSoftDeletedCounsellorsAction;
 use App\Actions\CounsellorVerification\RecordEndedCounsellorVerificationsAction;
 use App\Actions\CounsellorVerification\SendCounsellorVerificationRemindersAction;
@@ -173,6 +174,15 @@ Schedule::call(fn () => PruneNotificationsAction::new()->execute())->name('prune
 // SCRUM-447 (TT-2.9f): in-person sessions' exact map pins, a set period after the session (the landmark stays).
 Schedule::call(fn () => ClearOldSessionPinsAction::new()->execute())->name('clear-old-session-pins')->dailyAt('02:45')->withoutOverlapping(60)->onOneServer()
     ->onFailure(fn () => Log::error('The session pin retention sweep failed.'));
+// SCRUM-584 (SCRUM-560 M6): handled support messages, with their replies, a year after they were handled (open ones never).
+Schedule::call(fn () => PruneContactMessagesAction::new()->execute())->name('prune-contact-messages')->dailyAt('03:15')->withoutOverlapping(60)->onOneServer()
+    ->onFailure(fn () => Log::error('The support message retention sweep failed.'));
+// SCRUM-584 (M3 security review): failed queue jobs keep their whole payload -- a guest's email address in a support
+// confirmation or reply, for one -- so they go after 30 days: long enough to look into a failure (the admin overview
+// counts them; monitoring.md) without keeping those addresses for ever.
+Schedule::command('queue:prune-failed --hours=720')->name('prune-failed-jobs')->dailyAt('03:45')
+    ->withoutOverlapping(30)->onOneServer()
+    ->onFailure(fn () => Log::error('The failed jobs prune failed.'));
 
 // SCRUM-504 review: expired rows in the database cache stores' tables (cache, scheduler_cache and their
 // locks), which the stores never delete themselves. Tables that don't exist are skipped.

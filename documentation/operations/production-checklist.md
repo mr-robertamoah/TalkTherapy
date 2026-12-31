@@ -285,6 +285,14 @@ Check every item before going live.
   created once). `2026_12_20_100000` adds a CHECK constraint on `session_recordings.status` (MySQL 8.0.16+). Never roll
   back past `2026_12_20_100001` once recording has been live: it drops the consent record (its `down()` refuses in
   production).
+- [ ] **Support messages and failed jobs (SCRUM-584):** `CONTACT_MESSAGE_RETENTION_DAYS` (default 365) is how long a
+  support message is kept after it was marked handled and last answered; open ones are never deleted
+  (`prune-contact-messages`, daily 03:15). Under 30 the run is refused and an error logged (1-29 pauses it). The privacy
+  policy reads the same value. From this deploy, `prune-failed-jobs` (daily 03:45) runs `queue:prune-failed --hours=720`:
+  **failed jobs are kept 30 days**, because their payloads can hold guests' email addresses.
+  **Before promoting to `main`**, check what the first nightly run will delete:
+  `SELECT COUNT(*), MIN(failed_at) FROM failed_jobs WHERE failed_at < NOW() - INTERVAL 30 DAY;` -- retry
+  (`php artisan queue:retry <uuid>`) or export anything still needed before then.
 - [ ] **Session recording providers and reconciler (SCRUM-490):**
   - **One Daily domain and API key per environment** -- never share production's with staging or local, and never run
     SCRUM-317's live tests against the production Daily account. New Daily rooms are named
@@ -564,7 +572,8 @@ Check every item before going live.
     A payout left PENDING with `send_attempted_at` set (a failed job and its alert) needs a manual look at Paystack by
     its `reference`, never a new payout. A PENDING payout whose `send_attempted_at` IS NULL never reached Paystack and
     is safe to re-run: `php artisan queue:failed` to find the job's UUID, then `php artisan queue:retry <uuid>` (it
-    re-checks every hold, the account and refunds before sending, under the same reference).
+    re-checks every hold, the account and refunds before sending, under the same reference). Failed jobs are kept only 30 days
+    (SCRUM-584, `prune-failed-jobs`): retry within that time, or re-dispatch the payout once it has been pruned.
   - Rolling back SCRUM-545: set the flag to `false` first. From then on the job sends nothing: a payout still queued
     that never reached Paystack is recorded FAILED ("Not sent: organisation payouts are switched off."), its shares go
     back to PENDING (REVERSED if refunded) and the owners and admins are told; one that may already have reached

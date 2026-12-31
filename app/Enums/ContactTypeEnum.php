@@ -19,6 +19,13 @@ enum ContactTypeEnum: string
         return __("layout.contact.types.{$this->value}");
     }
 
+    // SCRUM-584: a stored type's name, for a value that may not be one of the cases (an older row, a notice's data) --
+    // the value itself, or $fallback when given, if it isn't. The one place the inbox, the notices and emails word it.
+    public static function labelFor(?string $value, ?string $fallback = null): string
+    {
+        return self::tryFrom((string) $value)?->label() ?? $fallback ?? (string) $value;
+    }
+
     // SCRUM-583: the form's choices, in the order it lists them, each with its name and a line on when to pick it --
     // shared with every page (HandleInertiaRequestsV2 `contactTypes`), so the form never hard-codes them.
     /** @return list<array{value: string, label: string, hint: string}> */

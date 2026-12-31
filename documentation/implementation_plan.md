@@ -489,6 +489,13 @@ TT-7.2 is fully implemented.
 | TT-8.4b | `POST /profile/your-data/download` (`YourDataDownloadController`, `ExportYourDataAction`) with column allow-lists and the leak tests | Story | Medium | 8 | SCRUM-432 | TT-8.4a |
 | TT-8.4c | The "Other records" sentence from one place (`YourDataWording`), `DataCopyDownloadedNotification`, the page's download card, docs and QA | Task | Medium | 3 | SCRUM-432 | TT-8.4b |
 | TT-8.5 | ✅ **Done** (PR #346). Message counts follow the session-only rule; a counsellor's case-discussion messages counted on their own line; deleted sessions counted and listed (marked) | Task | Low | 2 | SCRUM-436 | TT-8.4 |
+| TT-8.6 | "Contact us" reaches someone: one support address, an audited admin support inbox, alerts and a confirmation, replies by email, a /support help page reachable everywhere, retention and erasure; split into TT-8.6a-f (doc: `documentation/features/support-inbox-and-help-center.md`) | Story | High | 21 | SCRUM-560 | — |
+| TT-8.6a | ✅ **Done** (PR #459). One support address: `SUPPORT_EMAIL` (`config/support.php`, `SupportEmail::address()`, falls back to the from-address), on the privacy page and in the organisation notices | Task | High | 2 | SCRUM-579 | — |
+| TT-8.6b | ✅ **Done** (PR #460). Support message data (status, handled by/at, what it is about, `contact_events`) and the admin inbox `/administrator/support-messages` (list standard, every open audited, mark handled/reopen, badge and to-do) | Story | High | 8 | SCRUM-580 | bugfix/contacts-api-leak |
+| TT-8.6c | ✅ **Done** (PR #461). Sending hardened: confirmation email (guests capped per address and in all), in-app alert to every administrator and email for "I need help", honeypot, 5 a minute and 20 a day per network address | Story | High | 5 | SCRUM-581 | TT-8.6a, TT-8.6b |
+| TT-8.6d | ✅ **Done** (PR #462). Administrators reply by email (Reply-To the support address, signed by the team), in-app too for accounts; an email that can't be sent is marked | Story | High | 5 | SCRUM-582 | TT-8.6a, TT-8.6b |
+| TT-8.6e | ✅ **Done** (PR #463). The `/support` page (FAQ, tours, crisis pointer, form at `#contact`), one shared form in both layouts, footer fixed, "contact support" links in errors and emails | Story | High | 8 | SCRUM-583 | TT-8.6a |
+| TT-8.6f | Retention (handled messages deleted 365 days after, open never; `CONTACT_MESSAGE_RETENTION_DAYS`), failed jobs pruned after 30 days, account erasure deletes the person's messages and replies, privacy wording, local demo seed, hand-off doc | Task | Medium | 3 | SCRUM-584 | TT-8.6b-e |
 
 TT-8.2 and TT-8.3 were pulled forward into the TT-12 box on 2026-11-15 (one PR with TT-12.8), not Sprint 7. TT-8.4 ships with TT-12.1 and TT-12.9 in one PR (2026-11-15).
 
@@ -734,6 +741,7 @@ SCRUM-507 (the PHP and Node upgrade) has to land before 31 December alongside wa
 | Next+11 | Commission-free periods and counsellor recognition | TT-7.10a–b (SCRUM-463, SCRUM-467–468), then SCRUM-464 | Asked for 2026-11-20, taken in ticket order: the fee decision and waiver storage, then super-admin management; counsellor recognition (SCRUM-464) reuses the same waiver table and fee decision. Then the revenue research (SCRUM-465) and the deployment plan (SCRUM-466) |
 | Next+12 | Counsellor recognition and per-counsellor waivers | TT-7.11a–f (SCRUM-464, SCRUM-470–476) | Planned 2026-11-22: star foundation first, then new star rules → post-interaction stars alongside recognition backend → admin page → per-counsellor waivers, then the showcase. SCRUM-465/466 (docs) fit alongside; SCRUM-469 keeps only platform stats |
 | Next+13 | Payments off for the first-access test | TT-7.12 M1–M8 (SCRUM-561) | Planned 2026-12-27 for February 2027: foundation first, then client, counsellor and organisation money paths in parallel, refunds and admin separation, seed and QA on the testing server. Runs alongside TT-14 waves 2/3 and TT-15; the testing server (separate devops ticket) is on the critical path |
+| Next+14 | "Contact us" reaches someone | TT-8.6a–f (SCRUM-560, SCRUM-579–584) | Planned 2026-12-30: the support address and the inbox first, then alerts, replies and the /support page in parallel, then retention, erasure, seed and the hand-off doc. Terms page (SCRUM-586) and the sender's own messages in "What we hold about you" (SCRUM-585) are their own tickets |
 
 ---
 

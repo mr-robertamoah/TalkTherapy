@@ -199,6 +199,12 @@ defineProps({
                         <LocalizedText as="li" k="legal.privacy.retention.help_chat" :replacements="{ days: retentionDays.helpChat }" />
                         <LocalizedText v-if="retentionDays.notifications" as="li" k="legal.privacy.retention.notifications" :replacements="{ days: retentionDays.notifications }" />
                         <LocalizedText v-if="retentionDays.sessionPin" as="li" k="legal.privacy.retention.session_pin" :replacements="{ days: retentionDays.sessionPin }" />
+                        <li>
+                            <LocalizedText k="legal.privacy.retention.support_messages" />
+                            <template v-if="retentionDays.contactMessage">
+                                {{ ' ' }}<LocalizedText k="legal.privacy.retention.support_messages_period" :replacements="{ days: retentionDays.contactMessage }" />
+                            </template>
+                        </li>
                         <LocalizedText as="li" k="legal.privacy.retention.documents" />
                     </ul>
                 </section>

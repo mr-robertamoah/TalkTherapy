@@ -20914,3 +20914,70 @@ to set one's own password, adults only in "Create user"):
   - **Prefill:** `video_call_demo_client` on `/support?topic=HELP&therapy=23#contact` got HELP selected and "Your therapy: Video Call Demo Therapy" (removable). Sending gave SUP-000004 with `about` Therapy 23.
   - **Anonymous client:** `robert_miller` on `?therapy=7` saw the plain note and nothing attached.
   - **Delete-therapy refusal:** while a session ran past its end, the server answered with `errors.alertCode = contact_support`. The page hides Delete during a running session, so the dialog's link was checked by the JS wiring test, not clicked.
+
+## 2026-12-31 -- SCRUM-584 (SCRUM-560 M6): support message retention, account erasure, seed and docs
+
+- **Retention:** `PruneContactMessagesAction`, modelled on `PruneHelpChatTranscriptsAction` (`MINIMUM_DAYS` 30,
+  `chunkById`, one transaction per batch, a count-only log line). It deletes handled messages whose `handled_at` is
+  older than `support.message_retention_days` (`CONTACT_MESSAGE_RETENTION_DAYS`, 365), with their `contact_events`.
+  The events are deleted explicitly, not left to the MySQL cascade. Open messages are never deleted. Reopening clears
+  `handled_at`, so it restarts the clock. Each batch re-checks the status under a lock, so a message reopened mid-run
+  stays. Scheduled `prune-contact-messages` daily at 03:15, `withoutOverlapping(60)->onOneServer()`, the same as the
+  other retention sweeps.
+- **What a prune leaves (following precedent, nothing new invented):** `admin_content_accesses` rows about the message
+  stay. They are append-only, and the read log then names "a deleted support message", as for every other deleted
+  subject. The in-app notices about it carry only the type and reference and follow `PruneNotificationsAction`, as the
+  help-chat prune leaves its notices. Side effect: a signed-in sender's "What we hold about you" stops listing those
+  reads once the message is gone (`YourDataScope` finds them through `contacts`). This is the same as other deleted
+  subjects and was left alone.
+- **`queue:prune-failed --hours=720` (30 days), daily at 03:45**, from the M3 security review (failed confirmation and
+  reply jobs keep guest addresses in their payload). It was not scheduled before. 30 days, not shorter, because the
+  admin overview's "failed jobs" count and `documentation/operations/monitoring.md` rely on those rows to diagnose
+  failures, and a weekly look should still find them. Not 7 days, which a holiday could outlast.
+- **Account erasure:** `AnonymiseClosedAccountAction` now hard-deletes the person's support messages and their
+  events, both the ones sent as themselves and older ones sent as their counsellor profile. Before, it only blanked
+  name and email, which left their words and the replies behind. It refreshes the inbox badge after commit.
+- **Administrator-authored rows (`contact_events.user_id`, `contacts.handled_by`) are kept, still pointing at the erased
+  administrator's account.** That is the precedent in the same action: "payment, complaint, suspension and audit
+  records keep pointing at it". The account row is soft-deleted and nameless, so the inbox shows "Deleted user", and
+  the users are never hard-deleted, so `nullOnDelete` never fires anyway. Nulling `user_id` would lose who replied for
+  no privacy gain. The reply text belongs to the sender's thread, which goes with the sender, not the administrator.
+- **Privacy policy:** a new retention line `legal.privacy.retention.support_messages` (`RetentionPeriods` key
+  `contactMessage`, which is `PruneContactMessagesAction::days()` and so null when the setting is refused, which hides
+  the line, as for notifications and map pins). It also says closing an account deletes the messages and replies. The
+  same `retentionDays` reach "What we hold about you" and the data copy, unchanged otherwise (its own listing is
+  SCRUM-585).
+- **Demo seed:** `SupportInboxDemoSeeder`, called last from `DatabaseSeeder` (local and testing only, `RefusesOutsideLocal`).
+  It reuses `video_call_demo_client` (open, about "Video Call Demo Therapy") and `dobchange_demo_no_guardian` (handled
+  with a reply), and adds two guest messages: an open HELP one and one handled 400 days ago, so the prune can be tried.
+  It is idempotent by sender plus text, and skips a message whose account (or, for handled ones, any administrator) is
+  missing, rather than creating accounts other seeders own.
+- **Cleanup:** the "type value -> label, or a fallback" logic was repeated in `Contact::typeLabel()`, both admin/reply
+  notifications and the confirmation. It is now `ContactTypeEnum::labelFor($value, $fallback)`, with the same outputs.
+  The admin alert keeps its `other` fallback.
+- **Plan:** TT-8.6 and TT-8.6a-f added after TT-8.5, plus roadmap row Next+14. The hand-off doc for the whole epic is
+  `documentation/features/support-inbox-and-help-center.md`.
+- **Review fixes:**
+  - **A reply restarts the clock.** A message is pruned only when `handled_at` is past the cutoff *and* none of its
+    events was written after the cutoff. Both the batch query and the locked re-check use this. The privacy wording
+    says "marked handled and last answered".
+  - **Replies lock the message.** `ReplyToContactAction` checks the message still exists under `lockForUpdate()` in a
+    transaction before storing the reply. A message pruned or erased meanwhile gives the same "no longer exists" (404)
+    as a status change, not a foreign-key error. Emails and in-app notices are still sent after commit.
+  - **Erasure also removes guest messages from the account's own address**, matched case-insensitively and trimmed,
+    but **only when that address is verified**. Otherwise someone could register a victim's address, unverified, and
+    erase the victim's guest messages by closing the account.
+  - **Privacy:** `closed_account` now lists support messages and replies. The support-messages line is split: the
+    erasure part always shows, and the period sentence only while the setting is usable.
+  - **Known limit:** messages *other* people sent about a therapy, group or session the erased person was in are their
+    data. They are kept (they show the context only as "Therapy #12") until their own retention.
+  - **Ops docs:** `CONTACT_MESSAGE_RETENTION_DAYS` added to `.env.docker.example` and the production checklist. The
+    checklist also gains the 30-day failed-jobs pruning, with a pre-promotion count of failed jobs older than 30 days,
+    and a note on the PENDING payout `queue:retry` path.
+- **Browser QA (390px and 1280px):** the privacy policy's support-messages line and the closing-an-account paragraph
+  render with no sideways scroll. The phrase "messages you sent before signing in" read as if it meant earlier
+  messages; it now says "any you sent while signed out, from your account's verified email address". Golden path
+  re-run on this branch: a guest on /support#contact sent SUP-000005 and got the confirmation email (no content);
+  each admin got the alert; the normal admin replied (email to the guest, signed "TalkTherapy support") and marked it
+  handled; the reply box clears after sending. Pruning and account erasure were checked by tests only (no prune or
+  erasure run against the local database).

@@ -16,4 +16,9 @@ return [
     // SCRUM-581 (security review): and to all such addresses together, a day. Over it the message is still stored, the
     // email skipped and a warning logged.
     'guest_confirmations_global_per_day' => 500,
+
+    // SCRUM-584 (SCRUM-560 M6, the user's decision): a handled support message, with its history and replies, is deleted
+    // this many days after it was handled (PruneContactMessagesAction, daily). An open one is never deleted. Under
+    // PruneContactMessagesAction::MINIMUM_DAYS the run is refused (a mistyped value must never shorten the year).
+    'message_retention_days' => env('CONTACT_MESSAGE_RETENTION_DAYS') ?: 365,
 ];

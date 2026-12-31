@@ -61,7 +61,7 @@ class Contact extends Model
 
     public function typeLabel(): string
     {
-        return $this->typeEnum()?->label() ?? (string) $this->type;
+        return ContactTypeEnum::labelFor($this->type);
     }
 
     // What the sender and the administrators call it: SUP-000123.

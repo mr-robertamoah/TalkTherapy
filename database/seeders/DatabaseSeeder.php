@@ -376,6 +376,12 @@ class DatabaseSeeder extends Seeder
         // SCRUM-578 (SCRUM-573 M5): rows in Admin -> People -> Account setup log, as if suspension_demo_admin had used
         // the account-setup tools (accountsetup_demo_* accounts). After the suspension demo, which makes that admin.
         $this->call(AccountSetupLogDemoSeeder::class);
+
+        // SCRUM-584 (SCRUM-560 M6): the support inbox -- an open HELP ("Problem using TalkTherapy") message from a guest,
+        // an open one from video_call_demo_client about their therapy, a handled one with a reply
+        // (dobchange_demo_no_guardian), and one handled 400 days ago that the daily retention job deletes. After the
+        // accounts it uses.
+        $this->call(SupportInboxDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:
