@@ -92,6 +92,8 @@ const NCH_ALWAYS_SENT = [
     Notifications\RefundedEarningNeedsManualReviewNotification::class, Notifications\OrganizationPayoutAccountAwaitingReviewNotification::class,
     Notifications\RefundStuckAdminNotification::class,
     Notifications\VisitorsStatusNotification::class, Notifications\OrganizationBillingSuspensionMayBeResolvedNotification::class,
+    // A support message arrived (SCRUM-581): the staff alert, and the sender's mail-only confirmation
+    Notifications\ContactMessageReceivedAdminNotification::class, Notifications\ContactMessageConfirmationNotification::class,
 ];
 
 function nchUser(array $attributes = []): User

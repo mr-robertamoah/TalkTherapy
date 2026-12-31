@@ -8,6 +8,7 @@ use App\Models\Counsellor;
 use App\Models\DatabaseNotification;
 use App\Models\User;
 use App\Notifications\AccountSetupAdminNotification;
+use App\Notifications\ContactMessageReceivedAdminNotification;
 use App\Notifications\CounsellorRevocationLiftedAdminNotification;
 use App\Notifications\CounsellorVerificationEndingAdminNotification;
 use App\Notifications\HelpRequestWaitingNotification;
@@ -42,6 +43,8 @@ final class NotificationCenter
         OrganizationPayoutAccountAwaitingReviewNotification::class,
         RefundStuckAdminNotification::class,
         CounsellorRevocationLiftedAdminNotification::class,
+        // SCRUM-581: a support message arrived.
+        ContactMessageReceivedAdminNotification::class,
         ...self::SUPER_ADMIN_ONLY,
     ];
 

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Contact\CreateContactAction;
+use App\Actions\Contact\NotifyContactMessageReceivedAction;
 use App\Http\Requests\CreateContactRequest;
 use App\Http\Resources\ContactResource;
 use App\Models\Contact;
@@ -26,6 +27,8 @@ class SupportMessageController extends Controller
         }
 
         $contact = CreateContactAction::new()->execute($request->user(), $request->values(), $request->about());
+        // SCRUM-581: a confirmation to the sender and an alert to the administrators (best effort, never for the honeypot).
+        NotifyContactMessageReceivedAction::new()->execute($contact, $request->user());
 
         return $this->successResponse($request, ['contact' => new ContactResource($contact)]);
     }
