@@ -101,6 +101,17 @@ Expected:
   administrator got "A session's end needs a decision".
 - "disputed" is unchanged.
 
+### What participants see
+
+On the therapy page's session list, and in the session bar (therapy page and chat page) when it shows that session, a
+session waiting for its end carries one line:
+- "Confirms automatically on {day, date, time and time zone} unless someone confirms it or raises a concern." This is in
+  the viewer's own time. For example "Session End Demo: waiting 60 hours" shows a date about 12 hours after seeding.
+- "An administrator is deciding this session's end." while a review is open, for example on "Session End Demo:
+  disputed".
+
+Nothing is shown while automatic confirmation is switched off, or for a session with no recorded request time.
+
 ### Raising a concern
 
 1. Sign in as `video_call_demo_client` and open "Video Call Demo Therapy" (`/therapies/{id}`, or its chat page).
@@ -146,7 +157,3 @@ While "Session End Demo: disputed" is open, posting to its end, abandon or start
 - Closing an account clears that person's words at once. Their data copy lists their concerns (`sessionEndConcerns`):
   their words, the status and the decision, never the deciding admin or the reasons.
 
-## Known gaps
-
-- The therapy page shows no deadline or "being reviewed" note yet: `SessionResource` sends `endDeadline` and
-  `endInReview`, but no page displays them. The deadline appears only in the end-request notice and the reminder.

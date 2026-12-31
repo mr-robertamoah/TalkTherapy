@@ -114,6 +114,12 @@ return [
             'refund_client' => 'If you paid for it, you can ask for a refund from your payments page.',
         ],
     ],
+    // SCRUM-558: on the session bar and the session list, while a session waits for its end to be confirmed. Never says
+    // the session took place.
+    'end_notice' => [
+        'review' => 'An administrator is deciding this session\'s end.',
+        'deadline' => 'Confirms automatically on :date unless someone confirms it or raises a concern.',
+    ],
     // SCRUM-558 (M5): "Something's wrong with this session" -- the confirming side (or whoever asked) asks an administrator
     // to decide a session's end instead of confirming it.
     'dispute' => [

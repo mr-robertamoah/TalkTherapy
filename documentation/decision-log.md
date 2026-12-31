@@ -21362,3 +21362,16 @@ One branch and one PR for both tickets (the user's request): they share `Session
   existing counsellor off-limits to this admin in every other demo that uses them. The SCRUM-558 sessions sit in
   "Video Call Demo Therapy" as planned. Its live "Video Call Demo Session" stays first in the session bar until it is
   ended, and the feature doc says so.
+- **SCRUM-558 security re-check and the end notice:**
+  - A session with an open review can't be deleted (`SessionService::deleteSession` runs `ensureEndNotInReview` under the
+    lock). Otherwise its counsellor could close a complaint about them, because the deleting hook supersedes the review.
+    The hook stays as the backstop. Bulk query-builder deletes must call `SessionEndReview::closeOpenFor` (code comment,
+    and `.claude/memory.md`).
+  - The admin page's "a guardian of someone in the session" now needs a guardianship that counts (`active()`).
+  - Participants see the end state on the session list (`SessionBadge`) and in the session bar (`SessionEndNotice`):
+    "An administrator is deciding this session's end.", or "Confirms automatically on {date} unless someone confirms it
+    or raises a concern."
+    - The date is in the **viewer's local time with its zone named**, through the existing `formatDateTime` helper,
+      rather than UTC. That is clearer to a person and still unambiguous. The emails keep UTC.
+    - The bar only shows the session it is about (a live one first, else the end waiting on this viewer), so the
+      session list is where the in-review line is always visible.

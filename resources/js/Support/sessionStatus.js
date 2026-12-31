@@ -142,3 +142,14 @@ export function othersOnline(participants = []) {
         return true
     })
 }
+
+// SCRUM-558: what a participant is told about an end waiting to be confirmed (HELD_CONFIRMATION) -- an administrator is
+// deciding it (SessionResource endInReview), or when the platform confirms it if nobody does first (endDeadline). null
+// otherwise: nothing waits, the switch is off, or no deadline is known. Never says the session took place.
+export function sessionEndNotice(session) {
+    if (session?.status !== 'HELD_CONFIRMATION') return null
+    if (session.endInReview) return { kind: 'review' }
+    if (session.endDeadline) return { kind: 'deadline', at: session.endDeadline }
+
+    return null
+}

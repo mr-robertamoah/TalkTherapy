@@ -52,7 +52,10 @@ class Session extends Model
     protected static function booted(): void
     {
         // SCRUM-558 (M5 review): a session deleted (soft or for good -- a hard delete would only clear the review's
-        // session_id) takes its open end review out of the administrators' queue: closed undecided (superseded).
+        // session_id) takes its open end review out of the administrators' queue: closed undecided (superseded). A
+        // backstop only: SessionService::deleteSession refuses while a review is open. Model events don't fire for a
+        // query-builder delete (Session::query()->...->delete()), so any such bulk delete must call
+        // SessionEndReview::closeOpenFor() for each session itself.
         static::deleting(fn (Session $session) => SessionEndReview::closeOpenFor($session->id));
     }
 

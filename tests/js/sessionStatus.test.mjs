@@ -1,7 +1,7 @@
 // SCRUM-514: resources/js/Support/sessionStatus.js -- run with `npm run test:js`.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { confirmsOtherSide, isRunning, othersOnline, sessionActionGates, sessionBarLayout, sessionPhase } from '../../resources/js/Support/sessionStatus.js'
+import { confirmsOtherSide, isRunning, othersOnline, sessionActionGates, sessionBarLayout, sessionEndNotice, sessionPhase } from '../../resources/js/Support/sessionStatus.js'
 
 const now = new Date('2026-12-13T12:00:00Z')
 const at = (minutes) => new Date(now.getTime() + minutes * 60000).toISOString()
@@ -204,5 +204,23 @@ describe('confirmsOtherSide', () => {
         assert.equal(confirmsOtherSide({ session: { updatedById: 9 }, userId: 7 }), true)
         assert.equal(confirmsOtherSide({ session: { updatedById: 7, viewerConfirms: null }, userId: 7 }), false)
         assert.equal(confirmsOtherSide({ session: null, userId: 7 }), true)
+    })
+})
+
+// SCRUM-558: what a participant is told about an end waiting to be confirmed.
+describe('sessionEndNotice', () => {
+    it('says an administrator is deciding it, before any deadline', () => {
+        assert.deepEqual(sessionEndNotice({ status: 'HELD_CONFIRMATION', endInReview: true, endDeadline: '2027-01-03T10:00:00+00:00' }), { kind: 'review' })
+    })
+
+    it('gives the deadline while nobody has confirmed it', () => {
+        assert.deepEqual(sessionEndNotice({ status: 'HELD_CONFIRMATION', endInReview: false, endDeadline: '2027-01-03T10:00:00+00:00' }), { kind: 'deadline', at: '2027-01-03T10:00:00+00:00' })
+    })
+
+    it('says nothing without a deadline, or for any other status', () => {
+        assert.equal(sessionEndNotice({ status: 'HELD_CONFIRMATION', endInReview: false, endDeadline: null }), null)
+        assert.equal(sessionEndNotice({ status: 'HELD', endInReview: true, endDeadline: '2027-01-03T10:00:00+00:00' }), null)
+        assert.equal(sessionEndNotice({ status: 'IN_SESSION', endDeadline: '2027-01-03T10:00:00+00:00' }), null)
+        assert.equal(sessionEndNotice(null), null)
     })
 })

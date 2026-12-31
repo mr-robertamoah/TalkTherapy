@@ -59,7 +59,8 @@ The app runs at http://localhost:8000. Emails are caught by Mailpit: http://loca
    (from their therapies list, or `/therapies/{id}`).
    - Expected: the page shows client actions only. There is no admin "delete" panel and no admin "Close session".
    - The disputed session offers no "Confirm end", and no "Something's wrong with this session" (a review is already
-     open). Ending it through the API is refused with "An administrator is deciding this session's end."
+     open). In the session list it reads "An administrator is deciding this session's end."
+   - Ending or deleting it through the API is refused with the same message.
 2. **Their review isn't theirs to decide.** As the same admin, open Admin -> Requests to resolve -> "Sessions awaiting a
    decision" (`/administrator/session-end-reviews`).
    - Expected: "Admin Client Demo: disputed end" is **not listed**, and the overview counts it under "Waiting for

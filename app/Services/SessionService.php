@@ -313,7 +313,14 @@ class SessionService extends Service
 
         EnsureCanDeleteSessionAction::new()->execute($createSessionDTO);
 
-        $session = DeleteSessionAction::new()->execute($createSessionDTO);
+        // SCRUM-558 (M5 security re-check): a session whose end an administrator is deciding can't be deleted -- the
+        // person a concern is about could otherwise close it (Session's deleting hook would supersede the review). The
+        // hook stays as the backstop for any other delete.
+        $session = $this->underSessionLock($createSessionDTO, function () use ($createSessionDTO) {
+            $this->ensureEndNotInReview($createSessionDTO);
+
+            return DeleteSessionAction::new()->execute($createSessionDTO);
+        });
 
         Notification::send(
             $createSessionDTO->session->otherParticipants($createSessionDTO->user),

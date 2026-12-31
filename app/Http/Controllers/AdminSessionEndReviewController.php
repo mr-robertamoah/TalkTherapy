@@ -183,8 +183,9 @@ class AdminSessionEndReviewController extends Controller
     }
 
     // Who raised a concern, as the therapy shows them to others (an anonymous client or member by their alias); a
-    // guardian of its client or a member only as that -- their name could tell who the client is; anyone else (a member
-    // who has since left, a guardianship that ended) as no longer in it.
+    // guardian of its client or a member (a guardianship that counts, SCRUM-288) only as that -- their name could tell
+    // who the client is; anyone else (a member who has since left, a guardianship that ended or no longer counts) as no
+    // longer in it.
     private function raisedBy(SessionEndReview $review, Therapy|GroupTherapy|null $for): ?string
     {
         $by = $review->raisedBy;
@@ -200,7 +201,7 @@ class AdminSessionEndReviewController extends Controller
             ->merge($for instanceof GroupTherapy ? $for->users()->pluck('users.id') : [])
             ->filter()->all() : [];
 
-        if ($clientIds !== [] && Guardianship::query()->where('guardian_id', $by->id)->whereIn('ward_id', $clientIds)->exists()) {
+        if ($clientIds !== [] && Guardianship::query()->where('guardian_id', $by->id)->whereIn('ward_id', $clientIds)->active()->exists()) {
             return 'a guardian of someone in the session';
         }
 

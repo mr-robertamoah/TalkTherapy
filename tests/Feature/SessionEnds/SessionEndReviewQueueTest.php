@@ -24,6 +24,7 @@ use App\Exceptions\SessionException;
 use App\Models\AdminContentAccess;
 use App\Models\Administrator;
 use App\Models\Counsellor;
+use App\Models\Guardianship;
 use App\Models\Organization;
 use App\Models\OrganizationCounsellor;
 use App\Models\OrganizationCounsellorCompensation;
@@ -319,4 +320,28 @@ test('a review closed undecided is listed under its own status, not as waiting',
 
     expect(serqRows($this, $admin))->toBe([])
         ->and(collect(serqRows($this, $admin, '?status=superseded'))->pluck('status')->all())->toBe(['superseded']);
+});
+
+test('a review closed undecided has its words cleared after the retention too', function () {
+    [, , , $session, $review] = serqDisputed();
+    $session->delete();
+    $review->refresh()->forceFill(['decided_at' => now()->subDays(366)])->save();
+
+    expect($review->status)->toBe(SessionEndReviewStatusEnum::superseded)
+        ->and(PruneSessionEndReviewNotesAction::new()->execute())->toBe(1)
+        ->and($review->fresh())->note->toBeNull()->raised_by_id->toBeNull();
+});
+
+test('who raised it: a guardian whose guardianship no longer counts is shown as no longer in the session', function () {
+    [$client, , , , $review] = serqDisputed();
+    $guardian = User::factory()->adult()->create();
+    Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $client->id, 'ward_was_minor_at_creation' => false]);
+    $review->raisedBy()->associate($guardian)->save();
+    $admin = serqAdmin();
+    $raisedBy = fn () => $this->actingAs($admin)->get(route('administrator.session_end_reviews.show', ['review' => $review->public_id]))->viewData('page')['props']['review']['raisedBy'];
+
+    expect($raisedBy())->toBe('a guardian of someone in the session');
+
+    Suspension::create(['user_id' => $guardian->id, 'report_id' => Report::factory()->create()->id, 'scope' => 'account', 'starts_at' => now()->subMinute(), 'public_reason' => 'serq']);
+    expect($raisedBy())->toBe('someone no longer in the session');
 });

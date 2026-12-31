@@ -22,6 +22,9 @@ groups charged per member) and the retainer invoice. Card charges store the spli
 - PSR-style PHP, formatted with Laravel Pint (`docker compose exec php ./vendor/bin/pint`).
 - Backend tests in Pest (`tests/`), run via `docker compose exec php php artisan test`.
 - Vue SFCs under `resources/js/Pages` (route-level) and `resources/js/Components` (shared).
+- SCRUM-558: deleting sessions in bulk with the query builder (no model events) must call
+  `SessionEndReview::closeOpenFor($sessionId)` for each, or an open session end review is left in the admin queue
+  about a session that is gone. `Session`'s `deleting` hook only covers model deletes.
 - Follow existing patterns before introducing new ones — this codebase already has parallel
   Therapy/GroupTherapy implementations from before the unification effort; don't add a third.
 

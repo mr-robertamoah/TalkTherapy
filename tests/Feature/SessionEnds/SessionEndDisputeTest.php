@@ -14,8 +14,10 @@ use App\Models\Administrator;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
 use App\Models\Guardianship;
+use App\Models\Report;
 use App\Models\Session;
 use App\Models\SessionEndReview;
+use App\Models\Suspension;
 use App\Models\Therapy;
 use App\Models\User;
 use App\Notifications\SessionEndOutcomeNotification;
@@ -202,4 +204,48 @@ test('a disputed session is never confirmed automatically, however long it waits
 
     expect($session->fresh())->status->toBe(SessionStatusEnum::held_confirmation->value)->end_auto_confirmed_at->toBeNull()
         ->and($session->fresh()->endDeadline())->toBeNull();
+});
+
+test('a disputed session can\'t be deleted by its counsellor or an administrator: the concern stays open', function () {
+    [$client, $counsellor, , $session] = sedpWaiting();
+    $session->update(['addedby_type' => Counsellor::class, 'addedby_id' => $counsellor->id]);
+    sedpDispute($this, $client, $session)->assertSuccessful();
+    $admin = User::factory()->adult()->has(Administrator::factory())->create();
+
+    $this->actingAs($counsellor->user)->deleteJson(route('api.sessions.delete', ['sessionId' => $session->id]))
+        ->assertStatus(422)->assertJsonPath('message', __('sessions.errors.end_in_review'));
+    $this->actingAs($admin)->deleteJson(route('api.sessions.delete', ['sessionId' => $session->id]))
+        ->assertStatus(422)->assertJsonPath('message', __('sessions.errors.end_in_review_admin'));
+
+    expect($session->fresh())->not->toBeNull()
+        ->and(SessionEndReview::query()->sole()->isOpen())->toBeTrue();
+});
+
+test('a guardian whose guardianship ended, or no longer counts, isn\'t told and can\'t raise a concern', function (string $how) {
+    $minor = User::factory()->create(['dob' => now()->subYears(15)->toDateString()]);
+    $guardian = User::factory()->adult()->create();
+    $former = User::factory()->adult()->create();
+    Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $minor->id, 'ward_was_minor_at_creation' => true]);
+    $link = Guardianship::query()->create(['guardian_id' => $former->id, 'ward_id' => $minor->id, 'ward_was_minor_at_creation' => true]);
+    if ($how === 'ended') {
+        $link->delete();
+    } else {
+        Suspension::create(['user_id' => $former->id, 'report_id' => Report::factory()->create()->id, 'scope' => 'account', 'starts_at' => now()->subMinute(), 'public_reason' => 'sedp']);
+    }
+    [, , , $session] = sedpWaiting($minor, ['client_was_minor_at_creation' => true]);
+
+    $told = $session->peopleToldAboutItsEnd();
+    expect($told->contains(fn (User $person) => $person->is($guardian)))->toBeTrue()
+        ->and($told->contains(fn (User $person) => $person->is($former)))->toBeFalse();
+    // Refused (a suspended account is stopped before it reaches the action at all).
+    expect(sedpDispute($this, $former, $session)->status())->toBeIn([403, 422])
+        ->and(SessionEndReview::query()->count())->toBe(0);
+})->with(['ended' => 'ended', 'their account is suspended' => 'suspended']);
+
+test('a 1:1 client who is a minor paused for a missing guardian isn\'t told about the end', function () {
+    $minor = User::factory()->create(['dob' => now()->subYears(15)->toDateString()]);
+    [, $counsellor, , $session] = sedpWaiting($minor, ['client_was_minor_at_creation' => true]);
+
+    expect($minor->isPausedForMissingGuardian())->toBeTrue()
+        ->and($session->peopleToldAboutItsEnd()->pluck('id')->all())->toBe([$counsellor->user_id]);
 });
