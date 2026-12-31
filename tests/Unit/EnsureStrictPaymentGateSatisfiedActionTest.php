@@ -42,7 +42,7 @@ test('PER_THERAPY with no session in context gates the therapy', function () {
 test('PER_THERAPY with a session in context still gates the therapy, not the session', function () {
     $user = User::factory()->create();
     $therapy = gateTherapy('PER_THERAPY');
-    $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class]);
+    $session = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $therapy->id, 'for_type' => Therapy::class]);
 
     expect(fn () => EnsureStrictPaymentGateSatisfiedAction::new()->execute($therapy, $user, $session))
         ->toThrow(PaymentRequiredException::class);
@@ -66,11 +66,22 @@ test('PER_SESSION with no session in context has nothing to gate', function () {
 test('PER_SESSION with a session in context gates that session', function () {
     $user = User::factory()->create();
     $therapy = gateTherapy('PER_SESSION');
-    $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class]);
+    $session = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $therapy->id, 'for_type' => Therapy::class]);
 
     expect(fn () => EnsureStrictPaymentGateSatisfiedAction::new()->execute($therapy, $user, $session))
         ->toThrow(PaymentRequiredException::class);
 });
+
+// SCRUM-597: nothing can be paid for a FREE session, so it is never gated -- under PER_SESSION or PER_THERAPY.
+test('a FREE session is never gated, whatever the therapy is paid per', function (string $per) {
+    $user = User::factory()->create();
+    $therapy = gateTherapy($per);
+    $session = Session::factory()->create(['payment_type' => 'FREE', 'for_id' => $therapy->id, 'for_type' => Therapy::class]);
+
+    expect(fn () => EnsureStrictPaymentGateSatisfiedAction::new()->execute($therapy, $user, $session))
+        ->not->toThrow(PaymentRequiredException::class)
+        ->and(EnsureStrictPaymentGateSatisfiedAction::new()->appliesTo($therapy, $session))->toBeFalse();
+})->with(['PER_SESSION', 'PER_THERAPY']);
 
 // TT-7.3b-f1/SCRUM-237: a retainer-covered engagement never produces a Transaction at all
 // (EnsureOrganizationCanPayForModelAction rejects that charge attempt outright), so without a
@@ -118,7 +129,7 @@ test('a retainer-covered client is granted access to a strict-gated PER_SESSION 
     $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
     $therapy = gateTherapy('PER_SESSION');
     $therapy->update(['counsellor_id' => $counsellor->id]);
-    $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class]);
+    $session = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $therapy->id, 'for_type' => Therapy::class]);
     anActiveRetainerMembershipCovering($counsellor, $user);
 
     expect(fn () => EnsureStrictPaymentGateSatisfiedAction::new()->execute($therapy, $user, $session))

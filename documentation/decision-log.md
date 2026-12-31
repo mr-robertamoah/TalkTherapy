@@ -21443,3 +21443,31 @@ One branch and one PR for both tickets (the user's request): they share `Session
   confirmed and a retry joins. After a reload the bar showed "Join video" and the menu no longer offered "Join and
   start". The live update to the joiner's own page wasn't seen because the QA container's websocket never connected;
   the broadcast change is covered by review (useTherapyState refreshSession) rather than this QA.
+
+## 2026-12-31 -- SCRUM-598 + SCRUM-597: public and free sessions follow the payment gate
+
+- **The user's decision (SCRUM-598, option 1):** someone outside a PUBLIC therapy or group reads exactly what a member
+  who hasn't paid reads. Public reading stays (a designed feature): free sessions, a gate-off or FREE therapy, and
+  anything the strict gate doesn't cover are open as before; a session the strict gate closes is closed to outsiders
+  too. Private therapies stay refused to outsiders, as before. Admin oversight, help chats and the private refusal run
+  first, unchanged.
+- **One answer for both:** `EnsureStrictPaymentGateSatisfiedAction::appliesTo($therapy, $session)` says whether the gate
+  closes this content to someone with no payment standing. Members go on to `execute()` (payment, grant, retainer);
+  outsiders (`EnsureUserCanAccessTherapyContentAction`) get `public && ! appliesTo(...)`.
+- **An outsider never counts their own payment, grant or organisation retainer** -- none of that makes them a member
+  (e.g. someone who paid for a session and then left, or whose organisation's retainer covers the group's counsellor).
+  No join date either, so no late-joiner exemption: the same as an unpaid member who joined just now.
+- **A FREE session is never gated (SCRUM-597)**, for anyone, whatever the therapy's `per`: nothing can be paid for it
+  (`EnsureCanInitiateChargeAction` refuses), so gating it locked members out for good. Under PER_THERAPY too -- a
+  counsellor chose to make that one session free. Applies to content reads, message sending, video joining, the session
+  resource, attendance and topic messages (all through the one check), and to "My sessions" (a free session's name is
+  shown even when its PER_THERAPY group is still unpaid). 1:1 therapies behave the same.
+- **Unchanged on purpose:** a PER_THERAPY strict therapy's page load (no session in view) still asks for payment, so an
+  unpaid member still meets the payment page first; the free session is open through the content routes. A public
+  therapy's page and session/topic lists stay open to outsiders as before (a member who hasn't paid sees those too).
+  A retainer-covered member of a billing-suspended organisation is still blocked from paid content and on a PER_SESSION
+  page load, but not from a FREE session (it is free).
+- **Video:** outsiders still can't join (`EnsureVideoIsAvailableForSessionAction` refuses non-participants first).
+- **Tests:** older strict-gate tests built their sessions with the factory default (`FREE`) and relied on them being
+  gated; they now create `PAID` sessions. The unit test that pinned "a public strict group is unaffected for a
+  non-participant" now pins the new rule.

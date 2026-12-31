@@ -71,11 +71,15 @@ test('a non-participant is denied content access to a non-public group therapy r
     expect(EnsureUserCanAccessTherapyContentAction::new()->execute($groupTherapy, $unrelatedUser))->toBeFalse();
 });
 
-test('a public strict-gated group therapy is unaffected for a non-participant', function () {
+// SCRUM-598 (the user's decision): no longer "unaffected" -- a non-participant of a public group reads what an unpaid
+// member reads: a PER_THERAPY strict gate closes its content to them, a FREE session stays open.
+test('a public strict-gated group therapy is closed to a non-participant like to an unpaid member, a free session open', function () {
     $groupTherapy = strictGatedPaidGroupTherapyForContent(['public' => true]);
     $unrelatedUser = User::factory()->create();
+    $freeSession = Session::factory()->create(['payment_type' => 'FREE', 'for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class]);
 
-    expect(EnsureUserCanAccessTherapyContentAction::new()->execute($groupTherapy, $unrelatedUser))->toBeTrue();
+    expect(EnsureUserCanAccessTherapyContentAction::new()->execute($groupTherapy, $unrelatedUser))->toBeFalse()
+        ->and(EnsureUserCanAccessTherapyContentAction::new()->execute($groupTherapy, $unrelatedUser, $freeSession))->toBeTrue();
 });
 
 test('a trust-based (non-strict) paid group therapy is unaffected', function () {
@@ -182,8 +186,8 @@ test('the historical exemption applies the same way for a PER_SESSION-payable gr
     ]);
     $member = User::factory()->create();
     $groupTherapy->users()->attach($member->id, ['anonymous' => false, 'created_at' => now()->subDays(5)]);
-    $oldSession = Session::factory()->create(['for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class, 'start_time' => now()->subDays(10)]);
-    $newSession = Session::factory()->create(['for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class, 'start_time' => now()->subDay()]);
+    $oldSession = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class, 'start_time' => now()->subDays(10)]);
+    $newSession = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class, 'start_time' => now()->subDay()]);
 
     expect(EnsureUserCanAccessTherapyContentAction::new()->execute($groupTherapy, $member, $oldSession, $oldSession->start_time))->toBeTrue()
         ->and(EnsureUserCanAccessTherapyContentAction::new()->execute($groupTherapy, $member, $newSession, $newSession->start_time))->toBeFalse();

@@ -76,8 +76,13 @@ class EnsureUserCanAccessTherapyContentAction extends Action
             return $therapy->isParticipant($user);
         }
 
-        if (! $therapy->public && $therapy->isNotParticipant($user)) {
-            return false;
+        if ($therapy->isNotParticipant($user)) {
+            // SCRUM-598 (the user's decision): someone outside a PUBLIC therapy or group reads exactly what a member who
+            // hasn't paid reads -- free sessions and anything the strict gate doesn't cover stay public (a designed
+            // feature), a session the gate closes is closed to them too. Never their own payment, grant or organisation
+            // retainer (none of that makes them a member), and no join date for the late-joiner exemption: the same as an
+            // unpaid member who joined just now.
+            return $therapy->public && ! EnsureStrictPaymentGateSatisfiedAction::new()->appliesTo($therapy, $session);
         }
 
         $isTherapyClient = $therapy instanceof Therapy && $therapy->addedby->is($user);

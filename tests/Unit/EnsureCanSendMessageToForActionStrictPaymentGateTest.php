@@ -47,6 +47,7 @@ function perTherapyStrictGatedTherapyForCreate(array $overrides = []): Therapy
 function aStrictGatedSession(Therapy $therapy): Session
 {
     return Session::factory()->create([
+        'payment_type' => 'PAID',
         'addedby_id' => $therapy->counsellor_id ? Counsellor::find($therapy->counsellor_id)->id : $therapy->addedby_id,
         'addedby_type' => $therapy->counsellor_id ? Counsellor::class : $therapy->addedby_type,
         'status' => SessionStatusEnum::in_session_confirmation->value,

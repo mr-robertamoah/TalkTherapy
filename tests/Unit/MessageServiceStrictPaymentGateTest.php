@@ -48,7 +48,7 @@ function perTherapyStrictGatedTherapy(array $overrides = []): Therapy
 test('getSessionMessages denies a client with no grant or successful transaction for a PER_SESSION-gated session', function () {
     $client = User::factory()->create();
     $therapy = perSessionStrictGatedTherapy(['addedby_id' => $client->id]);
-    $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class]);
+    $session = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $therapy->id, 'for_type' => Therapy::class]);
 
     $result = MessageService::new()->getSessionMessages(GetSessionMessagesDTO::new()->fromArray([
         'user' => $client,
@@ -62,7 +62,7 @@ test('getSessionMessages denies a client with no grant or successful transaction
 test('getSessionMessages grants and allows access once a successful transaction for that session exists', function () {
     $client = User::factory()->create();
     $therapy = perSessionStrictGatedTherapy(['addedby_id' => $client->id]);
-    $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class]);
+    $session = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $therapy->id, 'for_type' => Therapy::class]);
     Transaction::factory()->create([
         'for_type' => Session::class,
         'for_id' => $session->id,
@@ -86,7 +86,7 @@ test('getSessionMessages grants and allows access once a successful transaction 
 test('getSessionMessages keeps access for an existing session grant even after the transaction later fails', function () {
     $client = User::factory()->create();
     $therapy = perSessionStrictGatedTherapy(['addedby_id' => $client->id]);
-    $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class]);
+    $session = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $therapy->id, 'for_type' => Therapy::class]);
     $transaction = Transaction::factory()->create([
         'for_type' => Session::class,
         'for_id' => $session->id,
@@ -112,8 +112,8 @@ test('getSessionMessages keeps access for an existing session grant even after t
 test('a grant for a different session on the same PER_SESSION-gated therapy does not satisfy this session', function () {
     $client = User::factory()->create();
     $therapy = perSessionStrictGatedTherapy(['addedby_id' => $client->id]);
-    $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class]);
-    $otherSession = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class]);
+    $session = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $therapy->id, 'for_type' => Therapy::class]);
+    $otherSession = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $therapy->id, 'for_type' => Therapy::class]);
     PaymentAccessGrant::factory()->create([
         'user_id' => $client->id,
         'for_type' => Session::class,
@@ -131,7 +131,7 @@ test('a grant for a different session on the same PER_SESSION-gated therapy does
 test('getSessionMessages blocks a PER_THERAPY-gated therapy\'s chat directly, closing the still-reachable hole', function () {
     $client = User::factory()->create();
     $therapy = perTherapyStrictGatedTherapy(['addedby_id' => $client->id]);
-    $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class]);
+    $session = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $therapy->id, 'for_type' => Therapy::class]);
 
     $result = MessageService::new()->getSessionMessages(GetSessionMessagesDTO::new()->fromArray([
         'user' => $client,
@@ -144,7 +144,7 @@ test('getSessionMessages blocks a PER_THERAPY-gated therapy\'s chat directly, cl
 test('getSessionMessages allows a PER_THERAPY-gated therapy\'s chat once a therapy-level grant already exists (e.g. from page load)', function () {
     $client = User::factory()->create();
     $therapy = perTherapyStrictGatedTherapy(['addedby_id' => $client->id]);
-    $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class]);
+    $session = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $therapy->id, 'for_type' => Therapy::class]);
     PaymentAccessGrant::factory()->create([
         'user_id' => $client->id,
         'for_type' => Therapy::class,
@@ -168,7 +168,7 @@ test('getSessionMessages denies access when the retainer-covering organization i
     $counsellorUser = User::factory()->create();
     $counsellor = Counsellor::factory()->create(['user_id' => $counsellorUser->id]);
     $therapy = perTherapyStrictGatedTherapy(['addedby_id' => $client->id, 'counsellor_id' => $counsellor->id]);
-    $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class]);
+    $session = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $therapy->id, 'for_type' => Therapy::class]);
 
     $organization = Organization::factory()->create(['is_consumer' => true, 'verified_at' => now()]);
     OrganizationCounsellor::factory()->create([
@@ -195,7 +195,7 @@ test('getSessionMessages is unaffected for the counsellor of a strict-gated ther
     $counsellorUser = User::factory()->create();
     $counsellor = Counsellor::factory()->create(['user_id' => $counsellorUser->id]);
     $therapy = perSessionStrictGatedTherapy(['counsellor_id' => $counsellor->id]);
-    $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class]);
+    $session = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $therapy->id, 'for_type' => Therapy::class]);
 
     $result = MessageService::new()->getSessionMessages(GetSessionMessagesDTO::new()->fromArray([
         'user' => $counsellorUser,
@@ -208,7 +208,7 @@ test('getSessionMessages is unaffected for the counsellor of a strict-gated ther
 test('getMessageReplies applies the same PER_SESSION strict gate to a session-parented message', function () {
     $client = User::factory()->create();
     $therapy = perSessionStrictGatedTherapy(['addedby_id' => $client->id]);
-    $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class]);
+    $session = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $therapy->id, 'for_type' => Therapy::class]);
 
     Message::unguard();
     $message = Message::factory()->create(['for_id' => $session->id, 'for_type' => Session::class]);
@@ -230,7 +230,7 @@ test('getMessageReplies applies the same PER_SESSION strict gate to a session-pa
 test('getTherapyTopicMessages applies the same PER_SESSION strict gate', function () {
     $client = User::factory()->create();
     $therapy = perSessionStrictGatedTherapy(['addedby_id' => $client->id]);
-    $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class]);
+    $session = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $therapy->id, 'for_type' => Therapy::class]);
     $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
 
     TherapyTopic::unguard();

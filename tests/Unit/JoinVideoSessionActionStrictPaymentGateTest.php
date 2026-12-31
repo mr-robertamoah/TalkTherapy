@@ -68,6 +68,7 @@ function perTherapyStrictGatedTherapyForVideoJoin(array $overrides = []): Therap
 function onlineInSessionSessionForVideoPaymentGate(Therapy $therapy): Session
 {
     return Session::factory()->create([
+        'payment_type' => 'PAID',
         'for_id' => $therapy->id,
         'for_type' => Therapy::class,
         'type' => 'ONLINE',

@@ -5,6 +5,7 @@ namespace App\Actions\Session;
 use App\Actions\Action;
 use App\Actions\Transaction\EnsureStrictPaymentGateSatisfiedAction;
 use App\Enums\SessionStatusEnum;
+use App\Enums\TherapyPaymentTypeEnum;
 use App\Enums\TherapyStatusEnum;
 use App\Exceptions\OrganizationBillingSuspendedException;
 use App\Exceptions\PaymentRequiredException;
@@ -55,7 +56,10 @@ class GetClientUpcomingSessionsAction extends Action
         foreach ($items as $session) {
             $for = $session->for;
 
-            if (! $for) {
+            // SCRUM-597: a FREE session is never behind the gate, even in a PER_THERAPY group whose page asks for payment.
+            if (! $for || $session->payment_type === TherapyPaymentTypeEnum::free->value) {
+                $session->paymentLocked = false;
+
                 continue;
             }
 

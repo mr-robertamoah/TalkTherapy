@@ -84,7 +84,7 @@ test('one member\'s successful payment does not satisfy the gate for a different
 test('PER_SESSION with a session in context gates that session for GroupTherapy too', function () {
     $member = User::factory()->create();
     $groupTherapy = gateGroupTherapy('PER_SESSION');
-    $session = Session::factory()->create(['for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class]);
+    $session = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class]);
 
     expect(fn () => EnsureStrictPaymentGateSatisfiedAction::new()->execute($groupTherapy, $member, $session))
         ->toThrow(PaymentRequiredException::class);

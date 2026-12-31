@@ -37,7 +37,7 @@ function strictGatedGroupTherapyMember(array $groupOverrides = []): array
 
 test('getSessionMessages denies an unpaid member of a strict-gated group therapy', function () {
     [$groupTherapy, $member] = strictGatedGroupTherapyMember();
-    $session = Session::factory()->create(['for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class, 'start_time' => now()]);
+    $session = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class, 'start_time' => now()]);
 
     $result = MessageService::new()->getSessionMessages(GetSessionMessagesDTO::new()->fromArray([
         'user' => $member,
@@ -49,7 +49,7 @@ test('getSessionMessages denies an unpaid member of a strict-gated group therapy
 
 test('getSessionMessages allows a member once they have a successful transaction', function () {
     [$groupTherapy, $member] = strictGatedGroupTherapyMember();
-    $session = Session::factory()->create(['for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class, 'start_time' => now()]);
+    $session = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class, 'start_time' => now()]);
     Transaction::factory()->create([
         'for_type' => GroupTherapy::class,
         'for_id' => $groupTherapy->id,
@@ -69,6 +69,7 @@ test('getSessionMessages exempts an unpaid member from a session that predates t
     [$groupTherapy, $member] = strictGatedGroupTherapyMember();
     $groupTherapy->users()->updateExistingPivot($member->id, ['created_at' => now()->subDays(5)]);
     $oldSession = Session::factory()->create([
+        'payment_type' => 'PAID',
         'for_id' => $groupTherapy->id,
         'for_type' => GroupTherapy::class,
         'start_time' => now()->subDays(10),
@@ -86,6 +87,7 @@ test('getSessionMessages still gates a session dated after the member\'s own joi
     [$groupTherapy, $member] = strictGatedGroupTherapyMember();
     $groupTherapy->users()->updateExistingPivot($member->id, ['created_at' => now()->subDays(5)]);
     $newSession = Session::factory()->create([
+        'payment_type' => 'PAID',
         'for_id' => $groupTherapy->id,
         'for_type' => GroupTherapy::class,
         'start_time' => now()->subDay(),
@@ -105,6 +107,7 @@ test('getSessionMessages does not exempt a pre-join session when allowFreeHistor
     ]);
     $groupTherapy->users()->updateExistingPivot($member->id, ['created_at' => now()->subDays(5)]);
     $oldSession = Session::factory()->create([
+        'payment_type' => 'PAID',
         'for_id' => $groupTherapy->id,
         'for_type' => GroupTherapy::class,
         'start_time' => now()->subDays(10),
@@ -123,7 +126,7 @@ test('getSessionMessages is unaffected for an active counsellor of a strict-gate
     $counsellorUser = User::factory()->create();
     $counsellor = Counsellor::factory()->create(['user_id' => $counsellorUser->id]);
     $groupTherapy->counsellors()->attach($counsellor->id, ['state' => CounsellorGroupTherapyStateEnum::active->value, 'role' => 'NORMAL']);
-    $session = Session::factory()->create(['for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class, 'start_time' => now()]);
+    $session = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class, 'start_time' => now()]);
 
     $result = MessageService::new()->getSessionMessages(GetSessionMessagesDTO::new()->fromArray([
         'user' => $counsellorUser,
@@ -135,7 +138,7 @@ test('getSessionMessages is unaffected for an active counsellor of a strict-gate
 
 test('getTherapyTopicMessages denies an unpaid group therapy member', function () {
     [$groupTherapy, $member] = strictGatedGroupTherapyMember();
-    $session = Session::factory()->create(['for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class, 'start_time' => now()]);
+    $session = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class, 'start_time' => now()]);
     $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
 
     TherapyTopic::unguard();
@@ -159,6 +162,7 @@ test('getTherapyTopicMessages exempts an unpaid member from a topic\'s session t
     [$groupTherapy, $member] = strictGatedGroupTherapyMember();
     $groupTherapy->users()->updateExistingPivot($member->id, ['created_at' => now()->subDays(5)]);
     $oldSession = Session::factory()->create([
+        'payment_type' => 'PAID',
         'for_id' => $groupTherapy->id,
         'for_type' => GroupTherapy::class,
         'start_time' => now()->subDays(10),
@@ -181,7 +185,7 @@ test('getTherapyTopicMessages exempts an unpaid member from a topic\'s session t
 
 test('getMessageReplies denies an unpaid group therapy member', function () {
     [$groupTherapy, $member] = strictGatedGroupTherapyMember();
-    $session = Session::factory()->create(['for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class, 'start_time' => now()]);
+    $session = Session::factory()->create(['payment_type' => 'PAID', 'for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class, 'start_time' => now()]);
 
     Message::unguard();
     $message = Message::factory()->create(['for_id' => $session->id, 'for_type' => Session::class]);
@@ -208,6 +212,7 @@ test('getMessageReplies gates replies to a NEW message even inside a session tha
     [$groupTherapy, $member] = strictGatedGroupTherapyMember();
     $groupTherapy->users()->updateExistingPivot($member->id, ['created_at' => now()->subDays(5)]);
     $session = Session::factory()->create([
+        'payment_type' => 'PAID',
         'for_id' => $groupTherapy->id,
         'for_type' => GroupTherapy::class,
         'start_time' => now()->subDays(10),
@@ -232,6 +237,7 @@ test('creating a NEW message is still gated even inside a session that predates 
     [$groupTherapy, $member] = strictGatedGroupTherapyMember();
     $groupTherapy->users()->updateExistingPivot($member->id, ['created_at' => now()->subDays(5)]);
     $session = Session::factory()->create([
+        'payment_type' => 'PAID',
         'for_id' => $groupTherapy->id,
         'for_type' => GroupTherapy::class,
         'start_time' => now()->subDays(10),

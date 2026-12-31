@@ -35,10 +35,9 @@ class EnsureStrictPaymentGateSatisfiedAction extends Action
     // that Session, not the parent Therapy). Omit it for the PER_THERAPY-payable case.
     public function execute(Therapy|GroupTherapy $therapy, User $user, ?Session $session = null): void
     {
-        if (
-            ! $therapy->strictPaymentGate ||
-            $therapy->payment_type !== TherapyPaymentTypeEnum::paid->value
-        ) {
+        // Before the retainer check, as always: a suspended organisation's member is blocked on a PER_SESSION therapy's
+        // page load too (no session in view), not only on a session's content. A FREE session is never gated at all.
+        if (! $this->isStrictlyPaid($therapy) || $this->isFreeSession($session)) {
             return;
         }
 
@@ -67,25 +66,52 @@ class EnsureStrictPaymentGateSatisfiedAction extends Action
             return;
         }
 
-        $per = data_get($therapy->payment_data, 'per');
+        if (! $this->appliesTo($therapy, $session)) {
+            return;
+        }
 
         // A PER_THERAPY-payable therapy is ALWAYS gated on the therapy itself, regardless of
         // whether a specific Session also happens to be in context at this call site (e.g.
         // MessageService's getSessionMessages() always has a $session, but a PER_THERAPY-payable
         // therapy must still gate on the whole therapy, not that one session -- otherwise its
         // chat would stay fully reachable even when strict-gated, the exact hole SCRUM-220
-        // exists to close).
-        if ($per === TherapyPerPaymentEnum::therapy->value) {
-            $this->ensureGrantedOrPaid($user, $therapy);
+        // exists to close). A PER_SESSION-payable one is gated per-Session (appliesTo() has
+        // already established that a Session is in context then).
+        $this->ensureGrantedOrPaid($user, $this->isPerTherapy($therapy) ? $therapy : $session);
+    }
 
-            return;
+    // SCRUM-597/598: whether the strict gate closes this content to someone who has neither paid for it nor been granted
+    // it -- the one answer for a member (execute() then looks for their payment) and for someone outside a public therapy
+    // (EnsureUserCanAccessTherapyContentAction: never anyone's payment, so closed exactly when this says so).
+    // - Off unless the therapy is PAID and strict-gated.
+    // - A FREE session is never gated, whatever `per` says (SCRUM-597): nothing can be paid for it (EnsureCanInitiateChargeAction
+    //   refuses), so gating it would lock everyone out for good. Under PER_THERAPY too -- the counsellors chose to make that
+    //   one session free; the whole therapy's page load (no session in view) stays gated as before.
+    // - PER_THERAPY: always (the therapy is what is paid for). PER_SESSION: only with a concrete Session in context (e.g. a
+    //   Discussion-adjacent call site has none, so nothing to gate there).
+    public function appliesTo(Therapy|GroupTherapy $therapy, ?Session $session = null): bool
+    {
+        if (! $this->isStrictlyPaid($therapy) || $this->isFreeSession($session)) {
+            return false;
         }
 
-        // A PER_SESSION-payable therapy is gated per-Session -- with no concrete Session in
-        // context (e.g. a Discussion-adjacent call site), there's nothing to gate here.
-        if ($session && $per === TherapyPerPaymentEnum::session->value) {
-            $this->ensureGrantedOrPaid($user, $session);
-        }
+        return $this->isPerTherapy($therapy)
+            || ($session !== null && data_get($therapy->payment_data, 'per') === TherapyPerPaymentEnum::session->value);
+    }
+
+    private function isStrictlyPaid(Therapy|GroupTherapy $therapy): bool
+    {
+        return $therapy->strictPaymentGate && $therapy->payment_type === TherapyPaymentTypeEnum::paid->value;
+    }
+
+    private function isFreeSession(?Session $session): bool
+    {
+        return $session?->payment_type === TherapyPaymentTypeEnum::free->value;
+    }
+
+    private function isPerTherapy(Therapy|GroupTherapy $therapy): bool
+    {
+        return data_get($therapy->payment_data, 'per') === TherapyPerPaymentEnum::therapy->value;
     }
 
     private function ensureGrantedOrPaid(User $user, Therapy|GroupTherapy|Session $payable): void

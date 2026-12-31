@@ -87,7 +87,7 @@ function aardSession(Therapy|GroupTherapy $for, Counsellor $counsellor, array $a
 // A session with a message (and a reply to it) on a topic of the therapy.
 function aardContent(Therapy|GroupTherapy $for, Counsellor $counsellor): array
 {
-    $session = aardSession($for, $counsellor);
+    $session = aardSession($for, $counsellor, ['payment_type' => 'PAID']); // SCRUM-597: a FREE one is never payment-gated
     $topic = TherapyTopic::query()->forceCreate(['name' => 'aard topic', 'counsellor_id' => $counsellor->id, 'topicable_id' => $for->id, 'topicable_type' => $for::class]);
     $message = Message::factory()->create(['for_id' => $session->id, 'for_type' => Session::class, 'therapy_topic_id' => $topic->id, 'content' => 'aard message', 'from_type' => Counsellor::class, 'from_id' => $counsellor->id]);
     Message::factory()->create(['for_id' => $session->id, 'for_type' => Session::class, 'message_id' => $message->id, 'content' => 'aard reply']);
