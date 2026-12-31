@@ -14,7 +14,8 @@ use Illuminate\Notifications\Notification;
 // SCRUM-581 (SCRUM-560 M3): to the sender of a support message -- it arrived, and its reference (SUP-000123). Email only;
 // to a signed-in sender's account address, or to the address a guest typed (an AnonymousNotifiable). Never the message's
 // words, nor the name a guest typed: anyone can type someone else's address, so this mustn't carry their text to it.
-// The type and reference only, for everyone (the same email either way). Worded from lang/{locale}/mail.php.
+// The type and reference only, for everyone. The name is used only for an account with a verified email (an unverified
+// account's name and address are as unproven as a guest's -- same rule as ContactReplyNotification). Worded from lang/{locale}/mail.php.
 class ContactMessageConfirmationNotification extends Notification implements ShouldQueue
 {
     use Queueable;
@@ -42,11 +43,11 @@ class ContactMessageConfirmationNotification extends Notification implements Sho
     {
         $reference = Contact::formatReference($this->contactId);
         $support = SupportEmail::address();
-        $guest = $notifiable instanceof AnonymousNotifiable;
+        $unproven = $notifiable instanceof AnonymousNotifiable || ! $notifiable->hasVerifiedEmail();
 
         $mail = (new MailMessage)
             ->subject(__('mail.support_confirmation.subject', ['reference' => $reference]))
-            ->greeting($guest ? __('mail.layout.hello') : __('mail.support_confirmation.greeting', ['name' => $notifiable->name]))
+            ->greeting($unproven ? __('mail.layout.hello') : __('mail.support_confirmation.greeting', ['name' => $notifiable->name]))
             ->line(__('mail.support_confirmation.received', [
                 'type' => ContactTypeEnum::tryFrom($this->type)?->label() ?? $this->type,
                 'reference' => $reference,
@@ -60,6 +61,6 @@ class ContactMessageConfirmationNotification extends Notification implements Sho
         $mail->action(__('mail.support_confirmation.action'), url('/support').'#contact')
             ->line(__('mail.support_confirmation.urgent'));
 
-        return $guest ? $mail->line(__('mail.support_confirmation.not_you')) : $mail;
+        return $unproven ? $mail->line(__('mail.support_confirmation.not_you')) : $mail;
     }
 }

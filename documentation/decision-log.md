@@ -20808,3 +20808,5 @@ to set one's own password, adults only in "Create user"):
   /support#contact link) and one HELP email per verified admin (reference + link only). The normal admin's bell showed
   "New support message" and tapping it opened the message's admin page. The /support link leads nowhere until
   SCRUM-583 merges, so that ticket should land before develop is promoted to testing.
+- **Review alignment with SCRUM-582:** the confirmation greets by name (and drops the "not you?" line) only for an
+  account with a verified email; an unverified account gets the guest wording, matching `ContactReplyNotification`.

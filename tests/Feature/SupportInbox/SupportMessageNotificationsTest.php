@@ -343,3 +343,18 @@ test('a confirmation queued for a message that has since been deleted is not sen
 
     expect($notification->shouldSend(new AnonymousNotifiable, 'mail'))->toBeFalse();
 });
+
+test('the confirmation greets by name only an account with a verified email', function () {
+    $verified = User::factory()->adult()->create(['firstName' => 'Verified', 'lastName' => 'Smnname']);
+    $unverified = User::factory()->adult()->unverified()->create(['firstName' => 'Unproven', 'lastName' => 'Smnname']);
+    $contact = Contact::factory()->create();
+    $notification = new ContactMessageConfirmationNotification($contact->id, 'GENERAL');
+
+    $verifiedMail = $notification->toMail($verified);
+    $unverifiedMail = $notification->toMail($unverified);
+
+    expect($verifiedMail->greeting)->toContain('Verified')
+        ->and(smnMailText($verifiedMail))->not->toContain(__('mail.support_confirmation.not_you'))
+        ->and(smnMailText($unverifiedMail))->not->toContain('Unproven')
+        ->and(smnMailText($unverifiedMail))->toContain(__('mail.support_confirmation.not_you'));
+});
