@@ -254,10 +254,13 @@ class MessageService extends Service
                 $query->where('messages.for_type', Session::class)->where('messages.for_id', $getTherapyTopicMessagesDTO->sessionId);
             })
             ->when($readableSessionIds !== null, function ($query) use ($readableSessionIds) {
+                // Old rows with no for_type are kept; anything else in a topic must be on a session the viewer may read
+                // (a discussion message tagged with this topic is not shown here -- SCRUM-598 security re-check).
                 $query->where(fn ($query) => $query
                     ->whereNull('messages.for_type')
-                    ->orWhere('messages.for_type', '!=', Session::class)
-                    ->orWhereIn('messages.for_id', $readableSessionIds));
+                    ->orWhere(fn ($query) => $query
+                        ->where('messages.for_type', Session::class)
+                        ->whereIn('messages.for_id', $readableSessionIds)));
             })
             ->when($getTherapyTopicMessagesDTO->replyId, function ($query) use ($getTherapyTopicMessagesDTO) {
                 $query->whereReplyId($getTherapyTopicMessagesDTO->replyId);
