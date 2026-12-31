@@ -21607,3 +21607,7 @@ One branch and one PR for both tickets (the user's request): they share `Session
   the guardian's video consent reminder. The therapy's or group's own name stays (members see it anyway). Session
   events and the topic notification were already id-only, so nothing changed there. The neutral texts never say the
   session took place; a status line still reports the real status. Notifications already sent are unchanged.
+- **Browser QA fixes:** SCRUM-599 -- an active counsellor of the group who is also listed as a member (seed data has
+  one) is left out of both payment rosters and of `expectedCount` (`GetGroupTherapyPaymentRosterAction::members()`,
+  the payment gate's own "a counsellor never pays" rule; one more query, still flat). SCRUM-601 -- `SessionBadge.vue`
+  no longer title-cases a gated session's label (`contentGated`): it is a sentence from lang/en.

@@ -10,7 +10,8 @@
             <div v-if="session.status" class="text-xs rounded text-white p-1" :class="getStatusColor(session.status)">{{ statusLabel(session.status) }}</div>
             <div v-if="session.createdAt" class="text-xs text-nowrap my-2 w-fit ml-auto mr-2 text-gray-600">{{ toDiffForHumans(session.createdAt) }}</div>
         </div>
-        <div class="capitalize text-gray-600 text-sm sm:text-base text-center font-bold tracking-wide px-2">
+        <!-- SCRUM-601 (QA): a gated session's label is a sentence -- shown as written, not title-cased. -->
+        <div :class="{ capitalize: !session.contentGated }" class="text-gray-600 text-sm sm:text-base text-center font-bold tracking-wide px-2">
             {{ session.name }}
         </div>
         <!-- SCRUM-558: a session waiting for its end -- its deadline, or that an administrator is deciding it. -->

@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\GroupTherapy\GetGroupTherapyPaymentRosterAction;
 use App\Enums\ConstantsEnum;
 use App\Enums\CounsellorGroupTherapyStateEnum;
 use App\Enums\OrganizationCounsellorStatusEnum;
@@ -189,4 +190,21 @@ test('a member who joined after a session started shows as joined later, not as 
         ->and($rows[$early->id]['standing'])->toBe('unpaid')
         ->and($response->json('data.0.expectedCount'))->toBe(1)
         ->and($response->json('data.0.paidCount'))->toBe(0);
+});
+
+test('QA: a counsellor of the group also listed as a member is left out of both rosters and of who is expected to pay', function () {
+    ['group' => $group, 'counsellor' => $counsellor] = gsprGroup();
+    $helper = gsprCounsellor();
+    $group->counsellors()->attach($helper->id, ['state' => CounsellorGroupTherapyStateEnum::active->value, 'role' => 'NORMAL']);
+    $member = gsprMember($group, 'Realmember');
+    foreach ([$counsellor->user, $helper->user] as $both) {
+        $group->users()->attach($both->id, ['anonymous' => false, 'was_minor_at_join' => false, 'created_at' => now()->subMonth()]);
+    }
+    gsprSession($group, $counsellor, 'gspr counsellor check');
+
+    $response = gsprRoster($this, $counsellor->user, $group)->assertOk();
+    expect(collect($response->json('data.0.members'))->pluck('id')->all())->toBe([$member->id])
+        ->and($response->json('data.0.expectedCount'))->toBe(1);
+
+    expect(collect(GetGroupTherapyPaymentRosterAction::new()->execute(GroupTherapy::find($group->id)))->pluck('id')->all())->toBe([$member->id]);
 });

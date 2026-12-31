@@ -82,7 +82,12 @@ class GetGroupTherapyPaymentRosterAction extends Action
             $members = $members->push($groupTherapy->addedby);
         }
 
-        return $members->values();
+        // SCRUM-599 (QA): never one of the group's own active counsellors, even one also listed as a member -- they run
+        // the group and never pay into it (the payment gate's rule, EnsureUserHasAccessToTherapyAction::isClient). One
+        // query for the group's counsellors.
+        $counsellorUserIds = $groupTherapy->activeCounsellors()->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+
+        return $members->reject(fn (User $member) => in_array((int) $member->id, $counsellorUserIds, true))->values();
     }
 
     // Security review finding (user-confirmed, TT-7.4d-d): this roster's own approved
