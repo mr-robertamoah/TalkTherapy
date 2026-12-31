@@ -53,6 +53,11 @@ class EnsureConfirmedByAnotherPersonAction extends Action
     // offers the confirm actions by the server's own rule. Says nothing about the session's status: callers check it.
     public static function mayConfirm(Session $session, ?User $viewer): bool
     {
+        // SCRUM-558 (M5 review): an end an administrator is deciding is confirmed by nobody (SessionService refuses it too).
+        if ($session->status === SessionStatusEnum::held_confirmation->value && $session->hasOpenEndReview()) {
+            return false;
+        }
+
         // Security N1: only someone taking part (or an administrator) -- never someone reading a public group's sessions.
         if (! $viewer || (! AdminAuthority::over($viewer, $session) && ! $session->isParticipant($viewer))) {
             return false;

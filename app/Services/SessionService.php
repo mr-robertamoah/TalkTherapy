@@ -188,6 +188,8 @@ class SessionService extends Service
         $session = $this->underSessionLock($createSessionDTO, function () use ($createSessionDTO) {
             $this->ensureCanBeEnded($createSessionDTO);
 
+            $this->ensureEndNotInReview($createSessionDTO);
+
             EnsureConfirmedByAnotherPersonAction::new()->execute($createSessionDTO, SessionStatusEnum::held->value);
 
             return ChangeSessionStatusAction::new()->execute($createSessionDTO, SessionStatusEnum::held->value);
@@ -216,6 +218,8 @@ class SessionService extends Service
 
         $session = $this->underSessionLock($createSessionDTO, function () use ($createSessionDTO) {
             $this->ensureNotHeldUnlessAdmin($createSessionDTO);
+
+            $this->ensureEndNotInReview($createSessionDTO);
 
             $this->ensureNotSteppedBackUnlessAdmin($createSessionDTO);
 
@@ -252,6 +256,8 @@ class SessionService extends Service
         // SCRUM-471: under the session lock, as the other status changes, so the held check reads the status as it is.
         $session = $this->underSessionLock($createSessionDTO, function () use ($createSessionDTO) {
             $this->ensureNotHeldUnlessAdmin($createSessionDTO);
+
+            $this->ensureEndNotInReview($createSessionDTO);
 
             $this->ensureCanBeAbandoned($createSessionDTO);
 
@@ -418,6 +424,22 @@ class SessionService extends Service
         if (in_array($status, [SessionStatusEnum::failed->value, SessionStatusEnum::abandoned->value], true)) {
             throw new SessionException(__('sessions.errors.start_finished'), 422);
         }
+    }
+
+    // SCRUM-558 (M5 review): while an administrator decides a session's end (an open review), the end is frozen -- nobody
+    // confirms it, abandons it or moves it back, an uninvolved administrator included: they decide it from the queue
+    // (DecideSessionEndAction), where the decision and its reason are recorded. Run under the session lock.
+    private function ensureEndNotInReview(CreateSessionDTO $createSessionDTO): void
+    {
+        $session = $createSessionDTO->session;
+
+        if ($session->status !== SessionStatusEnum::held_confirmation->value || ! $session->endReviews()->open()->exists()) {
+            return;
+        }
+
+        throw new SessionException(AdminAuthority::over($createSessionDTO->user, $session)
+            ? __('sessions.errors.end_in_review_admin')
+            : __('sessions.errors.end_in_review'), 422);
     }
 
     // SCRUM-539: ending is for a session under way (IN_SESSION), or confirming the other side's end (HELD_CONFIRMATION),

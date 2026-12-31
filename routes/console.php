@@ -184,11 +184,11 @@ Schedule::call(fn () => PruneNotificationsAction::new()->execute())->name('prune
 Schedule::call(fn () => ClearOldSessionPinsAction::new()->execute())->name('clear-old-session-pins')->dailyAt('02:45')->withoutOverlapping(60)->onOneServer()
     ->onFailure(fn () => Log::error('The session pin retention sweep failed.'));
 // SCRUM-584 (SCRUM-560 M6): handled support messages, with their replies, a year after they were handled (open ones never).
-// SCRUM-558 (M5): a decided session end review's words and who raised them, after its retention.
-Schedule::call(fn () => PruneSessionEndReviewNotesAction::new()->execute())->name('prune-session-end-review-notes')->dailyAt('03:25')->withoutOverlapping(60)->onOneServer()
-    ->onFailure(fn () => Log::error('The session end review note prune failed.'));
 Schedule::call(fn () => PruneContactMessagesAction::new()->execute())->name('prune-contact-messages')->dailyAt('03:15')->withoutOverlapping(60)->onOneServer()
     ->onFailure(fn () => Log::error('The support message retention sweep failed.'));
+// SCRUM-558 (M5): a closed (decided or superseded) session end review's words and who raised them, after its retention.
+Schedule::call(fn () => PruneSessionEndReviewNotesAction::new()->execute())->name('prune-session-end-review-notes')->dailyAt('03:25')->withoutOverlapping(60)->onOneServer()
+    ->onFailure(fn () => Log::error('The session end review note prune failed.'));
 // SCRUM-584 (M3 security review): failed queue jobs keep their whole payload -- a guest's email address in a support
 // confirmation or reply, for one -- so they go after 30 days: long enough to look into a failure (the admin overview
 // counts them; monitoring.md) without keeping those addresses for ever.

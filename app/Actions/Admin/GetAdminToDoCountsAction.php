@@ -25,11 +25,9 @@ use App\Models\Organization;
 use App\Models\Refund;
 use App\Models\Report;
 use App\Models\Request;
-use App\Models\Session;
 use App\Models\SessionEndReview;
 use App\Models\Suspension;
 use App\Models\User;
-use App\Support\AdminAuthority;
 use App\Support\AdminInvolvement;
 use App\Support\AdminRequestQueue;
 use App\Support\BestEffort;
@@ -289,14 +287,8 @@ class GetAdminToDoCountsAction extends Action
             ->filter(fn (Report $report) => $report->involves($viewer))
             ->count();
 
-        // SCRUM-558 (M5): open reviews of sessions the viewer is involved in (or whose session is gone).
-        $counts['sessionEndReviews'] = SessionEndReview::query()->open()->get(['id', 'session_id'])
-            ->filter(function (SessionEndReview $review) use ($viewer) {
-                $session = $review->session_id ? Session::withTrashed()->find($review->session_id) : null;
-
-                return ! $session || ! AdminAuthority::over($viewer, $session);
-            })
-            ->count();
+        // SCRUM-558 (M5): open reviews that aren't the viewer's to decide (SessionEndReview::hiddenFromIds, the queue's rule).
+        $counts['sessionEndReviews'] = count(SessionEndReview::hiddenFromIds($viewer, SessionEndReview::query()->open()));
 
         $counts['suspensionAppeals'] = Suspension::query()->whereNotNull('appealed_at')->whereNull('appeal_decided_at')
             ->whereIn('id', AdminInvolvement::suspensionIds($viewer) ?: [0])->count();

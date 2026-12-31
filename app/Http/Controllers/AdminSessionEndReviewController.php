@@ -7,15 +7,14 @@ use App\Actions\SessionEnd\DecideSessionEndAction;
 use App\Enums\SessionEndReviewDecisionEnum;
 use App\Enums\SessionEndReviewReasonEnum;
 use App\Enums\SessionEndReviewStatusEnum;
+use App\Enums\SessionStatusEnum;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Models\AdminContentAccess;
 use App\Models\GroupTherapy;
-use App\Models\Session;
+use App\Models\Guardianship;
 use App\Models\SessionEndReview;
 use App\Models\Therapy;
 use App\Models\User;
-use App\Support\AdminAuthority;
-use App\Support\AdminInvolvement;
 use App\Support\AdminListFilters;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -26,12 +25,16 @@ use Throwable;
 
 // SCRUM-558 (M5): "Sessions awaiting a decision" -- the session end reviews (session_end_reviews), 20 a page with the
 // shared filter bar: status (open unless another, or "all", is asked for), reason, the day it was opened, and the search
-// (a review's reference). A review of a session the viewer is involved in (AdminAuthority::over) isn't theirs: left out
-// of the list before paging (from AdminInvolvement's superset, checked exactly), and "not found" when opened. Opening one
-// with a participant's words is recorded in the read log. Deciding it is DecideSessionEndAction.
+// (a review's reference, pasted with its "SER-" or not). A review that isn't the viewer's to decide
+// (SessionEndReview::hiddenFromIds: a session they are involved in, or whose counsellor is theirs or caring for them) is
+// left out of the list before paging, and "not found" when opened. Opening one with a participant's words is recorded in
+// the read log -- once: not again on the page shown after deciding it. Deciding it is DecideSessionEndAction.
 class AdminSessionEndReviewController extends Controller
 {
     public const GONE = 'That review no longer exists.';
+
+    // Flashed by decide() for the page it goes back to (see show()).
+    private const JUST_DECIDED = 'sessionEndReviewJustDecided';
 
     public function index(Request $request)
     {
@@ -43,7 +46,7 @@ class AdminSessionEndReviewController extends Controller
         $list = AdminListFilters::fromRequest(
             $request,
             options: ['reason' => self::reasonOptions()],
-            statuses: ['open' => 'waiting for a decision', 'decided' => 'decided'],
+            statuses: ['open' => 'waiting for a decision', 'decided' => 'decided', 'superseded' => 'closed undecided'],
             search: true,
             defaults: ['status' => SessionEndReviewStatusEnum::open->value],
         );
@@ -52,8 +55,8 @@ class AdminSessionEndReviewController extends Controller
             ->when($list->narrows('status'), fn (Builder $q) => $q->where('status', $list->status))
             ->when($list->option('reason'), fn (Builder $q, $reason) => $q->where('reason', $reason))
             // The reference shown on the page: the end of its public id (case-insensitive).
-            ->when($list->search, fn (Builder $q, $term) => $q->where('public_id', 'like', '%'.strtoupper(addcslashes($term, '%_\\')).'%'))
-            ->whereNotIn('session_end_reviews.id', $this->involvedIds($viewer));
+            ->when(self::searchTerm($list->search), fn (Builder $q, $term) => $q->where('public_id', 'like', '%'.addcslashes($term, '%_\\').'%'))
+            ->whereNotIn('session_end_reviews.id', SessionEndReview::hiddenFromIds($viewer) ?: [0]);
         $list->whereDateBetween($query, 'session_end_reviews.created_at');
 
         $reviews = $list->paginate($query->with('session:id,for_type,for_id')->latest('id'))->through(fn (SessionEndReview $review) => [
@@ -88,8 +91,10 @@ class AdminSessionEndReviewController extends Controller
         $session = $model->session;
         $for = in_array($session->for_type, [Therapy::class, GroupTherapy::class], true) ? $session->for_type::withTrashed()->find($session->for_id) : null;
 
-        // A participant's words: recorded each time the page is opened.
-        if ($model->note !== null) {
+        // A participant's words: recorded each time the page is opened -- not again on the page shown straight after
+        // deciding it (or after a refused decision), which the administrator was already reading.
+        $justDecided = $request->session()->get(self::JUST_DECIDED) === $model->public_id;
+        if ($model->note !== null && ! $justDecided) {
             RecordAdminContentReadAction::new()->execute($viewer, AdminContentAccess::SESSION_END_REVIEW, $model, $for instanceof Therapy || $for instanceof GroupTherapy ? $for : null, owner: $model->raisedBy instanceof User ? $model->raisedBy : null);
         }
 
@@ -116,7 +121,7 @@ class AdminSessionEndReviewController extends Controller
                     'endRequestedAt' => $session->end_requested_at,
                     'endRemindedAt' => $session->end_reminded_at,
                     'endAutoConfirmedAt' => $session->end_auto_confirmed_at,
-                    'stillWaiting' => $session->status === 'HELD_CONFIRMATION',
+                    'stillWaiting' => $session->status === SessionStatusEnum::held_confirmation->value,
                 ],
                 'therapy' => $for ? [
                     'kind' => $for instanceof GroupTherapy ? 'group' : 'individual',
@@ -146,6 +151,10 @@ class AdminSessionEndReviewController extends Controller
         }
 
         $back = Redirect::route('administrator.session_end_reviews.show', ['review' => $model->public_id]);
+        $request->session()->flash(self::JUST_DECIDED, $model->public_id);
+
+        // Trimmed before its length is checked, as DecideSessionEndAction counts it.
+        $request->merge(['reason' => is_string($request->input('reason')) ? trim($request->input('reason')) : $request->input('reason')]);
 
         $validated = validator($request->all(), [
             'decision' => ['required', Rule::enum(SessionEndReviewDecisionEnum::class)],
@@ -164,45 +173,18 @@ class AdminSessionEndReviewController extends Controller
         }
     }
 
-    // The review, when the viewer oversees its session (one they are involved in is "not found", as a missing one).
+    // The review, when it is the viewer's to open and decide (SessionEndReview::isForAdmin); otherwise "not found", as a
+    // missing one.
     private function find(string $publicId, User $viewer): ?SessionEndReview
     {
-        $review = SessionEndReview::query()->where('public_id', $publicId)->first();
-        if (! $review) {
-            return null;
-        }
+        $review = SessionEndReview::query()->where('public_id', $publicId)->with('session')->first();
 
-        $session = Session::withTrashed()->find($review->session_id);
-
-        return $session && AdminAuthority::over($viewer, $session) ? $review->setRelation('session', $session) : null;
-    }
-
-    // Of every review, the ids of those about a session $viewer is involved in: from AdminInvolvement's superset of the
-    // therapies and groups they might be involved in, checked exactly (AdminAuthority::over); and any whose session is
-    // gone (nothing to decide, and nothing to judge it by -- fails closed).
-    /** @return array<int, int> */
-    private function involvedIds(User $viewer): array
-    {
-        $therapies = AdminInvolvement::careSubjectIds($viewer, Therapy::class);
-        $groups = AdminInvolvement::careSubjectIds($viewer, GroupTherapy::class);
-
-        return SessionEndReview::query()
-            ->where(fn (Builder $q) => $q
-                ->whereNull('session_id')
-                ->orWhereIn('session_id', Session::withTrashed()->select('id')->where(fn ($q) => $q
-                    ->where(fn ($q) => $q->where('for_type', Therapy::class)->whereIn('for_id', $therapies ?: [0]))
-                    ->orWhere(fn ($q) => $q->where('for_type', GroupTherapy::class)->whereIn('for_id', $groups ?: [0])))))
-            ->get(['id', 'session_id'])
-            ->filter(function (SessionEndReview $review) use ($viewer) {
-                $session = $review->session_id ? Session::withTrashed()->find($review->session_id) : null;
-
-                return ! $session || ! AdminAuthority::over($viewer, $session);
-            })
-            ->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+        return $review && $review->isForAdmin($viewer) ? $review : null;
     }
 
     // Who raised a concern, as the therapy shows them to others (an anonymous client or member by their alias); a
-    // guardian (not in it) only as that -- their name could tell who the client is.
+    // guardian of its client or a member only as that -- their name could tell who the client is; anyone else (a member
+    // who has since left, a guardianship that ended) as no longer in it.
     private function raisedBy(SessionEndReview $review, Therapy|GroupTherapy|null $for): ?string
     {
         $by = $review->raisedBy;
@@ -214,7 +196,24 @@ class AdminSessionEndReviewController extends Controller
             return $for->displayNameOf($by);
         }
 
-        return 'a guardian of someone in the session';
+        $clientIds = $for ? collect([$for->addedby instanceof User ? $for->addedby->id : null])
+            ->merge($for instanceof GroupTherapy ? $for->users()->pluck('users.id') : [])
+            ->filter()->all() : [];
+
+        if ($clientIds !== [] && Guardianship::query()->where('guardian_id', $by->id)->whereIn('ward_id', $clientIds)->exists()) {
+            return 'a guardian of someone in the session';
+        }
+
+        return 'someone no longer in the session';
+    }
+
+    // The search box takes a reference as the pages show it ("SER-" and the end of its public id) or without the prefix.
+    private static function searchTerm(?string $search): ?string
+    {
+        $term = strtoupper(trim((string) $search));
+        $term = str_starts_with($term, 'SER-') ? substr($term, 4) : $term;
+
+        return $term === '' ? null : $term;
     }
 
     public static function reasonLabel(SessionEndReviewReasonEnum $reason): string

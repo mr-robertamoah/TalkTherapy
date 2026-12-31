@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Admin\GetAdminToDoCountsAction;
+use App\Actions\SessionEnd\DecideSessionEndAction;
 use App\Actions\SessionEnd\PruneSessionEndReviewNotesAction;
 use App\Actions\SessionEnd\SendSessionEndToReviewAction;
 use App\Actions\User\AnonymiseClosedAccountAction;
@@ -11,6 +12,7 @@ use App\Enums\OrganizationCounsellorCompensationBasisEnum;
 use App\Enums\OrganizationCounsellorCompensationTypeEnum;
 use App\Enums\OrganizationCounsellorStatusEnum;
 use App\Enums\OrganizationMemberBillingModeEnum;
+use App\Enums\SessionEndReviewDecisionEnum;
 use App\Enums\SessionEndReviewReasonEnum;
 use App\Enums\SessionEndReviewStatusEnum;
 use App\Enums\SessionStatusEnum;
@@ -18,6 +20,7 @@ use App\Enums\TherapyPaymentTypeEnum;
 use App\Enums\TherapyPerPaymentEnum;
 use App\Enums\TherapySessionTypeEnum;
 use App\Enums\TherapyStatusEnum;
+use App\Exceptions\SessionException;
 use App\Models\AdminContentAccess;
 use App\Models\Administrator;
 use App\Models\Counsellor;
@@ -28,8 +31,10 @@ use App\Models\OrganizationInvoiceLine;
 use App\Models\OrganizationMember;
 use App\Models\OrganizationMemberBillingConfig;
 use App\Models\OrganizationPaymentInstrument;
+use App\Models\Report;
 use App\Models\Session;
 use App\Models\SessionEndReview;
+use App\Models\Suspension;
 use App\Models\Therapy;
 use App\Models\User;
 use App\Notifications\SessionEndOutcomeNotification;
@@ -111,12 +116,14 @@ test('the queue lists open reviews 20 a page, filters by reason and finds one by
         ->and(collect(serqRows($this, $admin))->first())->not->toHaveKey('note');
 
     $reference = substr(SessionEndReview::query()->first()->public_id, -8);
-    expect(serqRows($this, $admin, '?search='.$reference))->toHaveCount(1);
+    expect(serqRows($this, $admin, '?search='.$reference))->toHaveCount(1)
+        // As the pages show it, pasted with its prefix, in any case.
+        ->and(serqRows($this, $admin, '?search='.urlencode(' ser-'.strtolower($reference).' ')))->toHaveCount(1);
 });
 
 test('the queue leaves out sessions the viewer is involved in, and its badge counts them as waiting for another administrator', function () {
     [$client, , , , $review] = serqDisputed();
-    $involved = serqAdmin();
+    $outsider = serqAdmin();
     Administrator::factory()->create(['user_id' => $client->id, 'type' => AdministratorTypeEnum::normal->value]);
     $client = $client->fresh();
 
@@ -125,8 +132,8 @@ test('the queue leaves out sessions the viewer is involved in, and its badge cou
 
     $mine = GetAdminToDoCountsAction::new()->counts($client, overview: true);
     expect($mine['sessionEndReviews'])->toBe(0)->and($mine['waitingForAnotherAdmin'])->toBeGreaterThanOrEqual(1)
-        ->and(GetAdminToDoCountsAction::new()->counts($involved)['sessionEndReviews'])->toBe(1)
-        ->and($this->actingAs($involved)->getJson(route('admin.badges'))->json('badges.sessionEndReviews'))->toBe(1);
+        ->and(GetAdminToDoCountsAction::new()->counts($outsider)['sessionEndReviews'])->toBe(1)
+        ->and($this->actingAs($outsider)->getJson(route('admin.badges'))->json('badges.sessionEndReviews'))->toBe(1);
 });
 
 test('an involved administrator gets not found on a review\'s page and can\'t decide it', function () {
@@ -226,4 +233,90 @@ test('the person\'s words: erased with their closed account, in their data copy,
     $other->delete();
     AnonymiseClosedAccountAction::new()->execute($other);
     expect($recent->fresh())->note->toBeNull()->raised_by_id->toBeNull();
+});
+
+test('an administrator whose own counsellor counsels the session\'s therapy can\'t see, open or decide its review', function () {
+    [, $counsellor, , $session, $review] = serqDisputed();
+    $admin = serqAdmin();
+    // The administrator is in therapy with the same counsellor (care still active).
+    Therapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $admin->id, 'counsellor_id' => $counsellor->id, 'payment_type' => 'FREE', 'status' => TherapyStatusEnum::in_session->value]);
+
+    expect(serqRows($this, $admin))->toBe([])
+        ->and(GetAdminToDoCountsAction::new()->counts($admin)['sessionEndReviews'] ?? 0)->toBe(0)
+        ->and($review->fresh()->isForAdmin($admin))->toBeFalse();
+    $this->actingAs($admin)->get(route('administrator.session_end_reviews.show', ['review' => $review->public_id]))
+        ->assertRedirect(route('administrator.session_end_reviews'));
+    $this->actingAs($admin)->post(route('administrator.session_end_reviews.decide', ['review' => $review->public_id]), ['decision' => 'abandoned', 'reason' => 'serq: my counsellor\'s session.'])
+        ->assertRedirect(route('administrator.session_end_reviews'));
+
+    expect($review->fresh()->isOpen())->toBeTrue()
+        ->and($session->fresh()->status)->toBe(SessionStatusEnum::held_confirmation->value);
+});
+
+test('decided held although its therapy can\'t go on (a suspended counsellor): allowed, the page warned first', function () {
+    [, $counsellor, , $session, $review] = serqDisputed();
+    $report = Report::factory()->create();
+    Suspension::create(['user_id' => $counsellor->user_id, 'report_id' => $report->id, 'scope' => 'counsellor', 'starts_at' => now()->subMinute(), 'public_reason' => 'serq']);
+    $admin = serqAdmin();
+
+    $props = $this->actingAs($admin)->get(route('administrator.session_end_reviews.show', ['review' => $review->public_id]))->viewData('page')['props']['review'];
+    expect($props['therapy']['cannotProceed'])->toBeTrue();
+
+    $this->actingAs($admin)->post(route('administrator.session_end_reviews.decide', ['review' => $review->public_id]), ['decision' => 'held', 'reason' => 'serq: it took place before the suspension.'])
+        ->assertSessionHasNoErrors();
+
+    expect($session->fresh()->status)->toBe(SessionStatusEnum::held->value)
+        ->and(OrganizationInvoiceLine::query()->where('session_id', $session->id)->count())->toBe(1);
+});
+
+test('deciding a review whose session was deleted is "not found", never a crash', function () {
+    [, , , $session, $review] = serqDisputed();
+    DB::table('sessions')->where('id', $session->id)->update(['deleted_at' => now()]);
+
+    expect(fn () => DecideSessionEndAction::new()->execute(serqAdmin(), $review->fresh(), SessionEndReviewDecisionEnum::held, 'serq: deciding a deleted one.'))
+        ->toThrow(SessionException::class, DecideSessionEndAction::NOT_FOUND);
+    expect($review->fresh()->isOpen())->toBeTrue();
+});
+
+test('who raised it: someone no longer in the session is shown as just that', function () {
+    [, , , , $review] = serqDisputed();
+    $review->raisedBy()->associate(User::factory()->adult()->create())->save();
+
+    $props = $this->actingAs(serqAdmin())->get(route('administrator.session_end_reviews.show', ['review' => $review->public_id]))->viewData('page')['props']['review'];
+
+    expect($props['raisedBy'])->toBe('someone no longer in the session');
+});
+
+test('the page shown straight after deciding doesn\'t record a second read', function () {
+    [, , , , $review] = serqDisputed();
+    $admin = serqAdmin();
+    $reads = fn () => AdminContentAccess::query()->where('admin_user_id', $admin->id)->where('resource', AdminContentAccess::SESSION_END_REVIEW)->count();
+
+    $this->actingAs($admin)->get(route('administrator.session_end_reviews.show', ['review' => $review->public_id]))->assertOk();
+    $this->actingAs($admin)->post(route('administrator.session_end_reviews.decide', ['review' => $review->public_id]), ['decision' => 'held', 'reason' => 'serq: both joined the call.'])
+        ->assertSessionHas('sessionEndReviewJustDecided', $review->public_id);
+    $this->actingAs($admin)->withSession(['sessionEndReviewJustDecided' => $review->public_id])
+        ->get(route('administrator.session_end_reviews.show', ['review' => $review->public_id]))->assertOk();
+    expect($reads())->toBe(1);
+
+    // Opened again later: recorded.
+    $this->actingAs($admin)->get(route('administrator.session_end_reviews.show', ['review' => $review->public_id]))->assertOk();
+    expect($reads())->toBe(2);
+});
+
+test('a reason is trimmed before its length is checked', function () {
+    [, , , , $review] = serqDisputed();
+
+    $this->actingAs(serqAdmin())->post(route('administrator.session_end_reviews.decide', ['review' => $review->public_id]), ['decision' => 'held', 'reason' => '   short    '])
+        ->assertSessionHasErrors('reason');
+    expect($review->fresh()->isOpen())->toBeTrue();
+});
+
+test('a review closed undecided is listed under its own status, not as waiting', function () {
+    [, , , $session, $review] = serqDisputed();
+    $admin = serqAdmin();
+    $session->delete();
+
+    expect(serqRows($this, $admin))->toBe([])
+        ->and(collect(serqRows($this, $admin, '?status=superseded'))->pluck('status')->all())->toBe(['superseded']);
 });

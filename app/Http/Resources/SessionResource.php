@@ -74,11 +74,12 @@ class SessionResource extends JsonResource
             // administrator is deciding it, or while automatic confirmation is switched off (Session::endDeadline).
             'endDeadline' => $this->endDeadline()?->toIso8601String(),
             // SCRUM-558 (M5): whether this viewer may say "Something's wrong with this session" (the server's own rule),
-            // and whether an administrator is already deciding its end. Only worked out while it waits for its end.
+            // and whether an administrator is already deciding its end. Only worked out while it waits for its end; the open
+            // review is read once for all of these (Session::openEndReview).
             'viewerMayDispute' => $this->status === SessionStatusEnum::held_confirmation->value
                 && EnsureCanDisputeSessionEndAction::allows($this->resource, $request->user()),
             'endInReview' => $this->status === SessionStatusEnum::held_confirmation->value
-                && $this->resource->endReviews()->open()->exists(),
+                && $this->resource->hasOpenEndReview(),
             'name' => $this->name,
             'about' => $this->about,
             'type' => $this->type,

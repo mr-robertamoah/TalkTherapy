@@ -21326,3 +21326,32 @@ One branch and one PR for both tickets (the user's request): they share `Session
       This is shown in the privacy policy's retention list.
   - **Not done.** The anonymous raiser is masked on the admin page; their notice to others never names them anyway.
     No code reverses an organisation invoice line; the production checklist says so.
+- **SCRUM-558 M5 review fixes:**
+  - **An open review freezes the session's end.** While it is open, nobody confirms, abandons or restarts the session
+    through the session endpoints (`SessionService::ensureEndNotInReview`, under the lock). A participant is told "An
+    administrator is deciding this session's end"; an uninvolved administrator is pointed to the queue, so every
+    admin-made end of a disputed session goes through a recorded decision and reason. `mayConfirm` says no too, so the
+    page hides "Confirm".
+  - **Backstop: a new status, `superseded`** (closed undecided), rather than `decided` with a null decision. It keeps
+    "decided" meaning a person decided it, and the list can filter it apart. `ChangeSessionStatusAction` closes an open
+    review whenever a session leaves `HELD_CONFIRMATION`; Session's `deleting` event does the same for soft and hard
+    deletes. `decided_at` is set to when it closed, so the notes' retention applies to it. `DecideSessionEndAction`
+    records its decision before the status change, so the backstop finds nothing to close. The admin alert's
+    `shouldSend` already checks the review is still open.
+  - **One rule for "not yours to decide"** (`SessionEndReview::hiddenFromIds` / `isForAdmin`), used by the list, the
+    badge and counts, the page and deciding. It adds the user's counsellor rule: an admin whose own counsellor
+    profile, or a counsellor caring for them or a ward (active care), counsels the session's therapy or group (any of a
+    group's counsellors, its counsellor creator too) can't open or decide it. That part is exact in SQL; involvement
+    is the superset then `over()`, with sessions and their therapies eager-loaded.
+  - **Paused minors:** `peopleToldAboutItsEnd` now leaves out a client who is a minor paused for a missing guardian in
+    a one-to-one therapy as well as in a group (it reuses `GroupTherapy::sessionClients`). The pause stops everything
+    they do and hear there, and such a session goes to review anyway (`cannot_proceed` is now checked before "nobody
+    left to confirm"). Guardians count only through a guardianship that counts (`Guardianship::active`).
+  - **Who raised it:** an explicit guardianship check. Anyone who is neither in the session nor a guardian of its client
+    or a member shows as "someone no longer in the session".
+  - **Smaller fixes:**
+    - After deciding (or a refused decision), the page shown next doesn't record a second read.
+    - The search accepts a pasted `SER-` reference.
+    - Reasons are trimmed before their length is checked.
+    - `resumeAfterPause` restarts and removes the marker in one transaction and logs the session ids. The caveats about
+      a missed marker and servers that disagree are documented in the production checklist and monitoring.

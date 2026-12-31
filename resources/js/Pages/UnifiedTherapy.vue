@@ -48,6 +48,7 @@ import useAppLink from '@/Composables/useAppLink'
 import useEnums from '@/Composables/useEnums'
 import usePayment from '@/Composables/usePayment'
 import useConfirm, { failureMessage } from '@/Composables/useConfirm'
+import { askDisputeSession as askDisputeSessionDialog } from '@/Composables/useSessionDispute'
 
 const { modalData, showModal, closeModal } = useModal()
 // SCRUM-538: why deleting, ending or leaving the therapy failed -- shown in its (still open) dialog; cleared whenever
@@ -339,30 +340,18 @@ function sessionBarAction(key) {
   if (key === 'dispute') return askDisputeSession()
 }
 
-// SCRUM-558 (M5): "Something's wrong with this session" -- what went wrong goes to an administrator, who decides the
-// session's end (it isn't confirmed automatically meanwhile). The dialog stays open with the server's message on failure.
+// SCRUM-558 (M5): "Something's wrong with this session" (useSessionDispute).
 function askDisputeSession() {
-  const session = activeSession.value
-  if (!session?.id) return
-
-  ask(
-    {
-      title: t('sessions.dispute.title'),
-      message: t('sessions.dispute.message'),
-      confirmLabel: t('sessions.dispute.confirm'),
-      variant: 'primary',
-      reason: 'required',
-      reasonLabel: t('sessions.dispute.reason_label'),
-      reasonMax: 1000,
+  askDisputeSessionDialog({
+    ask,
+    t,
+    session: activeSession.value,
+    onSent: (data) => {
+      updateSessionOrTopic(data.session)
+      setSuccessAlertData({ message: data.message, time: 6000 })
     },
-    async (reason) => {
-      const res = await axios.post(route('api.sessions.end_dispute', session.id), { reason })
-      updateSessionOrTopic(res.data.session)
-      setSuccessAlertData({ message: res.data.message, time: 6000 })
-    }
-  )
+  })
 }
-
 
 // Review S1: once the other person has ended it, ending finalises it as held -- billed, and final.
 function askEndSession() {

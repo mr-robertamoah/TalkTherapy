@@ -1,10 +1,18 @@
 <?php
 
+use App\Actions\Admin\GetAdminToDoCountsAction;
+use App\Actions\Session\ChangeSessionStatusAction;
+use App\Actions\Session\EnsureConfirmedByAnotherPersonAction;
+use App\Actions\SessionEnd\AutoConfirmSessionEndsAction;
+use App\DTOs\CreateSessionDTO;
+use App\Enums\CounsellorGroupTherapyStateEnum;
 use App\Enums\SessionEndReviewReasonEnum;
+use App\Enums\SessionEndReviewStatusEnum;
 use App\Enums\SessionStatusEnum;
 use App\Enums\TherapyStatusEnum;
 use App\Models\Administrator;
 use App\Models\Counsellor;
+use App\Models\GroupTherapy;
 use App\Models\Guardianship;
 use App\Models\Session;
 use App\Models\SessionEndReview;
@@ -12,6 +20,7 @@ use App\Models\Therapy;
 use App\Models\User;
 use App\Notifications\SessionEndOutcomeNotification;
 use App\Notifications\SessionEndReviewAdminNotification;
+use App\Services\SessionService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 
@@ -95,4 +104,102 @@ test('the route is rate limited on its own counter', function () {
     $throttles = collect(app('router')->getRoutes()->getByName('api.sessions.end_dispute')->gatherMiddleware())->filter(fn ($m) => str_starts_with($m, 'throttle:'))->values()->all();
 
     expect($throttles)->toBe(['throttle:5,10,api.sessions.end_dispute']);
+});
+
+// SCRUM-558 (M5 review): an open review freezes the session's end.
+
+// [counsellor, member one, member two, group, a group session waiting for its end (asked for by the counsellor)]
+function sedpGroupWaiting(): array
+{
+    $counsellor = Counsellor::factory()->create(['user_id' => User::factory()->adult()->create()->id]);
+    $group = GroupTherapy::factory()->create(['addedby_type' => Counsellor::class, 'addedby_id' => $counsellor->id, 'payment_type' => 'FREE', 'status' => TherapyStatusEnum::in_session->value]);
+    $group->counsellors()->attach($counsellor->id, ['state' => CounsellorGroupTherapyStateEnum::active->value, 'role' => 'NORMAL']);
+    [$one, $two] = [User::factory()->adult()->create(), User::factory()->adult()->create()];
+    $group->users()->attach($one->id, ['anonymous' => false, 'background_story' => 'sedp']);
+    $group->users()->attach($two->id, ['anonymous' => false, 'background_story' => 'sedp']);
+    $session = Session::factory()->create([
+        'for_type' => GroupTherapy::class, 'for_id' => $group->id, 'addedby_type' => Counsellor::class, 'addedby_id' => $counsellor->id,
+        'status' => SessionStatusEnum::held_confirmation->value, 'payment_type' => 'FREE', 'type' => 'ONLINE', 'name' => 'sedp group',
+        'start_time' => now()->subHours(12), 'end_time' => now()->subHours(11), 'end_requested_at' => now()->subHours(10),
+    ]);
+    $session->updatedby()->associate($counsellor)->save();
+
+    return [$counsellor, $one, $two, $group, $session->fresh()];
+}
+
+test('while one member\'s concern is open, another member can\'t confirm the end', function () {
+    [, $one, $two, , $session] = sedpGroupWaiting();
+    expect(EnsureConfirmedByAnotherPersonAction::mayConfirm($session, $two))->toBeTrue();
+
+    sedpDispute($this, $one, $session)->assertSuccessful();
+
+    $this->actingAs($two)->postJson(route('api.sessions.end', ['sessionId' => $session->id]))
+        ->assertStatus(422)->assertJsonPath('message', __('sessions.errors.end_in_review'));
+    expect($session->fresh()->status)->toBe(SessionStatusEnum::held_confirmation->value)
+        ->and(EnsureConfirmedByAnotherPersonAction::mayConfirm($session->fresh(), $two))->toBeFalse()
+        ->and(SessionEndReview::query()->sole()->isOpen())->toBeTrue();
+});
+
+test('an uninvolved administrator can\'t confirm, abandon or restart a disputed session through the session endpoints', function () {
+    [$client, , , $session] = sedpWaiting();
+    $admin = User::factory()->adult()->has(Administrator::factory())->create();
+    sedpDispute($this, $client, $session)->assertSuccessful();
+
+    foreach (['api.sessions.end', 'api.sessions.abandon', 'api.sessions.in_session'] as $route) {
+        $this->actingAs($admin)->postJson(route($route, ['sessionId' => $session->id]))
+            ->assertStatus(422)->assertJsonPath('message', __('sessions.errors.end_in_review_admin'));
+    }
+
+    expect($session->fresh()->status)->toBe(SessionStatusEnum::held_confirmation->value)
+        ->and(SessionEndReview::query()->sole()->isOpen())->toBeTrue();
+});
+
+test('a session that stops waiting another way closes its review undecided, and a new one can open when it waits again', function () {
+    [$client, $counsellor, , $session] = sedpWaiting();
+    $admin = User::factory()->adult()->has(Administrator::factory())->create();
+    sedpDispute($this, $client, $session)->assertSuccessful();
+    $first = SessionEndReview::query()->sole();
+
+    // The backstop: any change out of HELD_CONFIRMATION (here, a step back no endpoint allows while it is in review).
+    SessionService::new()->withSessionLock($session, fn (Session $locked) => ChangeSessionStatusAction::new()->execute(
+        CreateSessionDTO::new()->fromArray(['session' => $locked, 'user' => $admin]),
+        SessionStatusEnum::in_session->value,
+    ));
+
+    $first->refresh();
+    expect($first->status)->toBe(SessionEndReviewStatusEnum::superseded)
+        ->and($first->decided_at)->not->toBeNull()
+        ->and($first->open_session_id)->toBeNull()
+        ->and($first->decision)->toBeNull()
+        ->and((new SessionEndReviewAdminNotification($first->public_id, 'disputed'))->shouldSend($admin, 'mail'))->toBeFalse()
+        ->and(GetAdminToDoCountsAction::new()->counts($admin)['sessionEndReviews'] ?? 0)->toBe(0);
+
+    // It waits for its end again: a new concern opens a new review.
+    DB::table('sessions')->where('id', $session->id)->update(['status' => SessionStatusEnum::in_session->value]);
+    $this->actingAs($counsellor->user)->postJson(route('api.sessions.end', ['sessionId' => $session->id]))->assertSuccessful();
+    expect($session->fresh()->status)->toBe(SessionStatusEnum::held_confirmation->value);
+    sedpDispute($this, $client, $session)->assertSuccessful();
+
+    expect(SessionEndReview::query()->count())->toBe(2)
+        ->and(SessionEndReview::query()->open()->count())->toBe(1);
+});
+
+test('deleting a session, softly or for good, closes its open review', function (bool $forGood) {
+    [$client, , , $session] = sedpWaiting();
+    sedpDispute($this, $client, $session)->assertSuccessful();
+
+    $forGood ? $session->forceDelete() : $session->delete();
+
+    expect(SessionEndReview::query()->sole())->status->toBe(SessionEndReviewStatusEnum::superseded)->open_session_id->toBeNull();
+})->with(['soft' => false, 'for good' => true]);
+
+test('a disputed session is never confirmed automatically, however long it waits', function () {
+    [$client, , , $session] = sedpWaiting();
+    sedpDispute($this, $client, $session)->assertSuccessful();
+
+    $this->travel(5)->days();
+    AutoConfirmSessionEndsAction::new()->execute();
+
+    expect($session->fresh())->status->toBe(SessionStatusEnum::held_confirmation->value)->end_auto_confirmed_at->toBeNull()
+        ->and($session->fresh()->endDeadline())->toBeNull();
 });

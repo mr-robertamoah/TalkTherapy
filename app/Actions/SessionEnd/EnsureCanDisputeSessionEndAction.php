@@ -32,10 +32,11 @@ class EnsureCanDisputeSessionEndAction extends Action
     // The rule above as a yes/no, for the page (SessionResource viewerMayDispute).
     public static function allows(Session $session, ?User $user): bool
     {
+        // Cheapest first: who takes part (peopleToldAboutItsEnd) is worked out last, only when a concern could be raised.
         return $user !== null
             && $session->status === SessionStatusEnum::held_confirmation->value
-            && self::takesPart($session, $user)
-            && ! $session->endReviews()->open()->exists();
+            && ! $session->hasOpenEndReview()
+            && self::takesPart($session, $user);
     }
 
     private static function takesPart(Session $session, User $user): bool

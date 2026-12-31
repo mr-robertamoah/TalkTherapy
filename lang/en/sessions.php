@@ -147,5 +147,8 @@ return [
         'therapy_session_waiting_to_end' => 'A session here is waiting for its end to be confirmed. Confirm it if the other side asked for it; otherwise it is confirmed automatically on :deadline. You can end or delete this after that.',
         'therapy_session_end_in_review' => 'A session here is waiting for an administrator to decide how it ended. You can end or delete this once that is done.',
         'start_finished' => 'This session has already finished, so it can\'t be started again.',
+        // SCRUM-558 (M5 review): while an administrator decides a session's end, nobody confirms, abandons or restarts it.
+        'end_in_review' => 'An administrator is deciding this session\'s end.',
+        'end_in_review_admin' => 'This session\'s end is waiting for a decision. Decide it from Sessions awaiting a decision.',
     ],
 ];

@@ -14,6 +14,7 @@ import { t } from "@/Support/i18n";
 import { sessionActionGates, sessionBarLayout } from "@/Support/sessionStatus";
 import { followServerItem } from "@/Composables/followServerItem";
 import useNow from "@/Composables/useNow";
+import { askDisputeSession as askDisputeSessionDialog } from "@/Composables/useSessionDispute";
 
 const { goToLogin } = useAuth();
 const { alertData, clearAlertData, setAlertData, setFailedAlertData, setSuccessAlertData } = useAlert();
@@ -186,29 +187,17 @@ const sessionBar = computed(() => {
   });
 });
 
-
-// SCRUM-558 (M5): "Something"s wrong with this session" -- what went wrong goes to an administrator, who decides the
-// session"s end (it isn"t confirmed automatically meanwhile). The dialog stays open with the server"s message on failure.
+// SCRUM-558 (M5): "Something's wrong with this session" (useSessionDispute).
 function askDisputeSession() {
-  const session = activeSession.value
-  if (!session?.id) return
-
-  ask(
-    {
-      title: t("sessions.dispute.title"),
-      message: t("sessions.dispute.message"),
-      confirmLabel: t("sessions.dispute.confirm"),
-      variant: "primary",
-      reason: "required",
-      reasonLabel: t("sessions.dispute.reason_label"),
-      reasonMax: 1000,
+  askDisputeSessionDialog({
+    ask,
+    t,
+    session: activeSession.value,
+    onSent: (data) => {
+      updateSessionOrTopic(data.session);
+      setSuccessAlertData({ message: data.message, time: 6000 });
     },
-    async (reason) => {
-      const res = await axios.post(route("api.sessions.end_dispute", session.id), { reason })
-      updateSessionOrTopic(res.data.session)
-      setSuccessAlertData({ message: res.data.message, time: 6000 })
-    }
-  )
+  });
 }
 
 // Every key named (review N5): anything else does nothing.

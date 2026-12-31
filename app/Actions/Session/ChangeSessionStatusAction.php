@@ -9,6 +9,7 @@ use App\DTOs\CreateSessionDTO;
 use App\Enums\SessionStatusEnum;
 use App\Enums\StarSourceEnum;
 use App\Models\GroupTherapy;
+use App\Models\SessionEndReview;
 use App\Models\User;
 use App\Support\BestEffortAfterCommit;
 
@@ -80,6 +81,14 @@ class ChangeSessionStatusAction extends Action
             'ended_at' => $endedAt,
             ...$endRequest,
         ]);
+
+        // SCRUM-558 (M5 review): the backstop -- a session that stops waiting for its end, however it does, closes any
+        // open review of it undecided (superseded), so the queue never shows one with nothing left to decide.
+        // DecideSessionEndAction records its decision first, so its own review is already closed by then. Callers hold
+        // the session's row lock.
+        if ($previous === SessionStatusEnum::held_confirmation->value && $status !== SessionStatusEnum::held_confirmation->value) {
+            SessionEndReview::closeOpenFor($createSessionDTO->session->id);
+        }
 
         if ($createSessionDTO->session->updatedby) {
             $createSessionDTO->session->updatedby()->dissociate();

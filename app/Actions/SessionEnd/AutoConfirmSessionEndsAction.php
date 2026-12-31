@@ -12,6 +12,7 @@ use App\Models\Session;
 use App\Notifications\SessionEndOutcomeNotification;
 use App\Services\SessionService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Throwable;
@@ -119,15 +120,17 @@ class AutoConfirmSessionEndsAction extends Action
             return SessionEndReviewReasonEnum::partyGone;
         }
 
-        $confirmers = $session->peopleToldAboutItsEnd($asker)
-            ->filter(fn ($person) => EnsureConfirmedByAnotherPersonAction::mayConfirm($session, $person));
-        if ($confirmers->isEmpty()) {
-            return SessionEndReviewReasonEnum::partyGone;
+        // Before who could confirm it: a paused minor client isn't among those (Session::peopleToldAboutItsEnd), and the
+        // pause is the reason.
+        $for = $session->for;
+        if (! $for || ! $for->canProceed()) {
+            return SessionEndReviewReasonEnum::cannotProceed;
         }
 
-        $for = $session->for;
+        $confirmers = $session->peopleToldAboutItsEnd($asker)
+            ->filter(fn ($person) => EnsureConfirmedByAnotherPersonAction::mayConfirm($session, $person));
 
-        return $for && $for->canProceed() ? null : SessionEndReviewReasonEnum::cannotProceed;
+        return $confirmers->isEmpty() ? SessionEndReviewReasonEnum::partyGone : null;
     }
 
     // Once, to whoever has to confirm it (the other side of whoever asked, their guardians too).
@@ -180,7 +183,13 @@ class AutoConfirmSessionEndsAction extends Action
     }
 
     // The first run after the switch is back on: every session whose window lapsed while it was off -- or would lapse
-    // before its reminder could go out -- starts a fresh one now (its reminder comes again, before the new deadline).
+    // before its reminder could go out -- starts a fresh one now (its reminder comes again, before the new deadline). The
+    // restart and the marker's removal are one transaction, so a failure leaves the marker for the next run. Their old
+    // end_requested_at is overwritten, so the sessions' ids are logged.
+    // Caveats (documentation/operations): the marker is written by this job's own run while the switch is off -- off for
+    // less than an hour (no run saw it) or with the scheduler down meanwhile leaves no marker, and lapsed sessions are
+    // then confirmed on the next run. The switch is read from each process's config: with servers that disagree, the
+    // marker and the confirmations follow whichever runs the scheduler.
     private function resumeAfterPause(): void
     {
         $paused = PlatformSetting::query()->where('key', SettingsEnum::sessionEndAutoConfirmPausedAt->value)->first();
@@ -189,14 +198,24 @@ class AutoConfirmSessionEndsAction extends Action
         }
 
         $hours = (int) config('limits.session_end_auto_confirm_hours');
-        $restarted = Session::query()
-            ->where('status', SessionStatusEnum::held_confirmation->value)
-            ->whereNotNull('end_requested_at')
-            ->where('end_requested_at', '<=', now()->subHours(max(0, $hours - (int) config('limits.session_end_reminder_hours'))))
-            ->update(['end_requested_at' => now(), 'end_reminded_at' => null]);
+        $restarted = DB::transaction(function () use ($paused, $hours) {
+            $ids = Session::query()
+                ->where('status', SessionStatusEnum::held_confirmation->value)
+                ->whereNotNull('end_requested_at')
+                ->where('end_requested_at', '<=', now()->subHours(max(0, $hours - (int) config('limits.session_end_reminder_hours'))))
+                ->lockForUpdate()
+                ->pluck('id')
+                ->all();
 
-        $paused->delete();
+            if ($ids !== []) {
+                Session::query()->whereKey($ids)->update(['end_requested_at' => now(), 'end_reminded_at' => null]);
+            }
 
-        Log::info('Automatic session end confirmation is back on: waiting sessions got a fresh window.', ['paused_since' => $paused->value, 'sessions' => $restarted]);
+            $paused->delete();
+
+            return $ids;
+        });
+
+        Log::info('Automatic session end confirmation is back on: waiting sessions got a fresh window.', ['paused_since' => $paused->value, 'sessions' => count($restarted), 'session_ids' => $restarted]);
     }
 }

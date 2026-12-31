@@ -469,6 +469,19 @@ class GroupTherapy extends Model
     // clients only, checked in one query; guardians aren't added, as for a one-to-one session.
     public function sessionParticipants(): Collection
     {
+        return $this->activeCounsellors()->load('user')->map(fn (Counsellor $counsellor) => $counsellor->user)
+            ->toBase()
+            ->merge($this->sessionClients())
+            ->filter()
+            ->reject(fn (User $user) => $user->trashed())
+            ->unique('id')
+            ->values();
+    }
+
+    // The client side of sessionParticipants(): its user creator and current members, without a closed account or a
+    // minor paused for a missing guardian (one query). SCRUM-558 (M5 review): Session::peopleToldAboutItsEnd's too.
+    public function sessionClients(): Collection
+    {
         $clients = collect([$this->addedby instanceof User ? $this->addedby : null])->merge($this->users)->filter();
 
         $pausedIds = $clients->isEmpty() ? [] : User::query()
@@ -478,11 +491,7 @@ class GroupTherapy extends Model
             ->reject(fn (User $user) => $user->isAdult())
             ->modelKeys();
 
-        return $this->activeCounsellors()->load('user')->map(fn (Counsellor $counsellor) => $counsellor->user)
-            ->toBase()
-            ->merge($clients->reject(fn (User $user) => in_array($user->id, $pausedIds, true)))
-            ->filter()
-            ->reject(fn (User $user) => $user->trashed())
+        return $clients->reject(fn (User $user) => $user->trashed() || in_array($user->id, $pausedIds, true))
             ->unique('id')
             ->values();
     }

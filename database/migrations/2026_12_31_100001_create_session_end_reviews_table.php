@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Schema;
 // the therapy can't go on (cannot_proceed: its counsellor is suspended, or its minor client is paused), whoever asked to
 // end it, or everyone who could confirm it, is gone (party_gone), or it was already waiting long before this shipped (backlog). Never auto-confirmed while
 // open. An administrator not involved in it decides: held, or abandoned (SCRUM-558 M5).
-// open_session_id is the session's id while the review is open and null once decided -- unique, so a session has at most
+// open_session_id is the session's id while the review is open and null once closed -- unique, so a session has at most
 // one open review, enforced by the database too (the safety_flags open_client_key pattern); SendSessionEndToReviewAction
 // also checks under the session's row lock.
 return new class extends Migration
@@ -24,6 +24,7 @@ return new class extends Migration
             $table->string('reason', 20);
             $table->nullableMorphs('raised_by');
             $table->text('note')->nullable();
+            // open, decided or superseded (closed undecided: the session stopped waiting, or was deleted).
             $table->string('status', 10)->default('open');
             $table->string('decision', 10)->nullable();
             $table->foreignId('decided_by_id')->nullable()->constrained('users')->nullOnDelete();

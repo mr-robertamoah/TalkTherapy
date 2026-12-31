@@ -37,7 +37,10 @@ const columns = [
 ]
 
 const formatDate = (value) => formatUtc(value) || '--'
-const statusLabel = (review) => review.status === 'open' ? 'waiting' : (review.decision === 'held' ? 'decided: held' : 'decided: abandoned')
+// superseded: the session stopped waiting for its end some other way, or was deleted (closed undecided).
+const statusLabel = (review) => ({ open: 'waiting', superseded: 'closed undecided' })[review.status]
+    ?? (review.decision === 'held' ? 'decided: held' : 'decided: abandoned')
+const statusTone = (review) => ({ open: 'amber', superseded: 'gray' })[review.status] ?? 'green'
 </script>
 
 <template>
@@ -70,7 +73,7 @@ const statusLabel = (review) => review.status === 'open' ? 'waiting' : (review.d
                         <AdminCell label="Therapy" half><span class="text-gray-700">{{ review.kind === 'group' ? 'Group' : 'One-to-one' }}</span></AdminCell>
                         <AdminCell label="Opened" half><span class="whitespace-nowrap">{{ formatDate(review.createdAt) }}</span></AdminCell>
                         <AdminCell label="Status" half>
-                            <AdminStatusPill :label="statusLabel(review)" :tone="review.status === 'open' ? 'amber' : 'green'" />
+                            <AdminStatusPill :label="statusLabel(review)" :tone="statusTone(review)" />
                         </AdminCell>
                         <AdminCell actions>
                             <AdminActionButton

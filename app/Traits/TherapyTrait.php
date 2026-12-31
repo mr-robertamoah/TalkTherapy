@@ -480,18 +480,27 @@ trait TherapyTrait
     // SCRUM-558: whether its sessions can go on at all -- EnsureTherapyCanProceedAction's rules asked of nobody in
     // particular (the platform deciding a session's end), as a yes/no: an individual therapy's counsellor isn't suspended
     // and its client isn't a minor paused for a missing guardian; a group has an active counsellor who isn't suspended
-    // and neither its user creator nor any current member is a paused minor. Read fresh.
+    // and neither its user creator nor any current member is a paused minor. The pause is read from the database in one
+    // query (User::wherePausedForMissingGuardian), never from a guardian relation an earlier read may have loaded.
     public function canProceed(): bool
     {
-        $pausedMinor = fn ($person) => $person instanceof User && ! $person->isAdult() && $person->isPausedForMissingGuardian(true);
+        $counsellorsOk = $this instanceof GroupTherapy
+            ? $this->activeCounsellors()->contains(fn (Counsellor $counsellor) => ! $counsellor->isSuspended())
+            : $this->counsellor !== null && ! $this->counsellor->isSuspended();
 
-        if (! $this instanceof GroupTherapy) {
-            return $this->counsellor !== null && ! $this->counsellor->isSuspended() && ! $pausedMinor($this->addedby);
+        if (! $counsellorsOk) {
+            return false;
         }
 
-        return $this->activeCounsellors()->contains(fn (Counsellor $counsellor) => ! $counsellor->isSuspended())
-            && ! $pausedMinor($this->addedby)
-            && ! $this->users()->get()->contains($pausedMinor);
+        $clientIds = collect([$this->addedby instanceof User ? $this->addedby->id : null])
+            ->merge($this instanceof GroupTherapy ? $this->users()->pluck('users.id') : [])
+            ->filter()->unique()->values()->all();
+
+        return $clientIds === [] || ! User::query()
+            ->whereKey($clientIds)
+            ->wherePausedForMissingGuardian()
+            ->get(['id', 'dob'])
+            ->contains(fn (User $user) => ! $user->isAdult());
     }
 
     public function clientIsMinor(): bool

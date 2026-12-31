@@ -7,9 +7,9 @@ use App\Enums\SessionEndReviewStatusEnum;
 use App\Models\SessionEndReview;
 use Illuminate\Support\Facades\Log;
 
-// SCRUM-558 (M5): a decided session end review keeps a participant's words (its note) and who raised them for a year
-// after it was decided (config limits.session_end_review_note_retention_days), then those are cleared for good. The
-// review itself stays -- the session's history, and the audit of who decided it, when and why (the PruneContactMessages
+// SCRUM-558 (M5): a closed session end review (decided, or superseded -- closed undecided) keeps a participant's words
+// (its note) and who raised them for a year after it closed, its decided_at (config
+// limits.session_end_review_note_retention_days), then those are cleared for good. The review itself stays -- the session's history, and the audit of who decided it, when and why (the PruneContactMessages
 // pattern, minus deleting the row: a session's billing may rest on that decision). An open review is never touched.
 // Daily, in batches.
 class PruneSessionEndReviewNotesAction extends Action
@@ -39,7 +39,7 @@ class PruneSessionEndReviewNotesAction extends Action
         $pruned = 0;
 
         SessionEndReview::query()
-            ->where('status', SessionEndReviewStatusEnum::decided->value)
+            ->where('status', '!=', SessionEndReviewStatusEnum::open->value)
             ->where('decided_at', '<=', $before)
             ->where(fn ($q) => $q->whereNotNull('note')->orWhereNotNull('raised_by_id'))
             ->select('id')

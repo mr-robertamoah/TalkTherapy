@@ -28,6 +28,8 @@ const props = defineProps({
 const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
 
 const isOpen = computed(() => props.review.status === 'open')
+// Closed undecided: the session stopped waiting for its end some other way, or was deleted.
+const isSuperseded = computed(() => props.review.status === 'superseded')
 const form = useForm({ decision: '', reason: '' })
 const reasonLength = computed(() => form.reason.trim().length)
 const canDecide = computed(() => !!form.decision && reasonLength.value >= props.review.decisionReasonMin && form.reason.length <= props.review.decisionReasonMax && !form.processing)
@@ -39,7 +41,7 @@ const timeline = computed(() => [
     { label: 'End asked for', at: props.review.session.endRequestedAt },
     { label: 'Reminder sent', at: props.review.session.endRemindedAt },
     { label: 'Sent for review', at: props.review.createdAt },
-    { label: 'Decided', at: props.review.decidedAt },
+    { label: isSuperseded.value ? 'Closed undecided' : 'Decided', at: props.review.decidedAt },
 ].filter((step) => step.at))
 
 function decide() {
@@ -60,7 +62,7 @@ function decide() {
                 <Link :href="route('administrator.session_end_reviews')" class="text-sm text-gray-600 hover:underline">&larr; all sessions awaiting a decision</Link>
                 <div class="mt-2 flex flex-wrap items-center gap-3">
                     <h1 class="text-2xl font-bold text-gray-900 break-all">{{ review.reference }}</h1>
-                    <AdminStatusPill :label="isOpen ? 'waiting for a decision' : `decided: ${review.decision}`" :tone="isOpen ? 'amber' : 'green'" />
+                    <AdminStatusPill :label="isOpen ? 'waiting for a decision' : (isSuperseded ? 'closed undecided' : `decided: ${review.decision}`)" :tone="isOpen ? 'amber' : (isSuperseded ? 'gray' : 'green')" />
                 </div>
                 <div class="w-16 h-1 bg-blue-600 mt-2"></div>
                 <p v-if="review.note" class="mt-2 text-sm text-gray-600">Opening this review was recorded in the read log.</p>
@@ -146,6 +148,9 @@ function decide() {
                     </form>
                 </template>
                 <p v-else-if="isOpen" class="mt-1 text-sm text-gray-600">This session isn't waiting for its end any more, so there is nothing to decide.</p>
+                <p v-else-if="isSuperseded" class="mt-1 text-sm text-gray-600">
+                    Closed without a decision {{ formatDate(review.decidedAt) }}: the session stopped waiting for its end some other way, or was deleted.
+                </p>
                 <template v-else>
                     <p class="mt-1 text-sm text-gray-600">
                         Decided {{ review.decision === 'held' ? 'held' : 'abandoned' }} {{ formatDate(review.decidedAt) }}<template v-if="review.decidedBy"> by {{ review.decidedBy }}</template>.
