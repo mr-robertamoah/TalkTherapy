@@ -142,7 +142,7 @@ test('getTherapyTopicMessages denies an unpaid group therapy member', function (
     $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
 
     TherapyTopic::unguard();
-    $topic = TherapyTopic::create(['name' => 'Topic', 'counsellor_id' => $counsellor->id]);
+    $topic = TherapyTopic::create(['name' => 'Topic', 'counsellor_id' => $counsellor->id, 'topicable_type' => GroupTherapy::class, 'topicable_id' => $groupTherapy->id]);
     TherapyTopic::reguard();
     $topic->sessions()->attach($session->id);
 
@@ -170,7 +170,7 @@ test('getTherapyTopicMessages exempts an unpaid member from a topic\'s session t
     $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
 
     TherapyTopic::unguard();
-    $topic = TherapyTopic::create(['name' => 'Topic', 'counsellor_id' => $counsellor->id]);
+    $topic = TherapyTopic::create(['name' => 'Topic', 'counsellor_id' => $counsellor->id, 'topicable_type' => GroupTherapy::class, 'topicable_id' => $groupTherapy->id]);
     TherapyTopic::reguard();
     $topic->sessions()->attach($oldSession->id);
 

@@ -72,14 +72,19 @@ test('a non-participant is denied content access to a non-public group therapy r
 });
 
 // SCRUM-598 (the user's decision): no longer "unaffected" -- a non-participant of a public group reads what an unpaid
-// member reads: a PER_THERAPY strict gate closes its content to them, a FREE session stays open.
-test('a public strict-gated group therapy is closed to a non-participant like to an unpaid member, a free session open', function () {
-    $groupTherapy = strictGatedPaidGroupTherapyForContent(['public' => true]);
+// member reads: a PER_THERAPY strict gate closes all its content to them (a session's FREE flag included, SCRUM-597);
+// under PER_SESSION a FREE session stays open.
+test('a public strict-gated group therapy is closed to a non-participant like to an unpaid member', function () {
+    $perTherapy = strictGatedPaidGroupTherapyForContent(['public' => true]);
+    $perSession = strictGatedPaidGroupTherapyForContent(['public' => true, 'payment_data' => ['per' => 'PER_SESSION', 'amount' => 50, 'currency' => 'GHS', 'strictPaymentGate' => true]]);
     $unrelatedUser = User::factory()->create();
-    $freeSession = Session::factory()->create(['payment_type' => 'FREE', 'for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class]);
+    $session = fn (GroupTherapy $group, string $paymentType) => Session::factory()->create(['payment_type' => $paymentType, 'for_id' => $group->id, 'for_type' => GroupTherapy::class]);
+    $access = EnsureUserCanAccessTherapyContentAction::new();
 
-    expect(EnsureUserCanAccessTherapyContentAction::new()->execute($groupTherapy, $unrelatedUser))->toBeFalse()
-        ->and(EnsureUserCanAccessTherapyContentAction::new()->execute($groupTherapy, $unrelatedUser, $freeSession))->toBeTrue();
+    expect($access->execute($perTherapy, $unrelatedUser))->toBeFalse()
+        ->and($access->execute($perTherapy, $unrelatedUser, $session($perTherapy, 'FREE')))->toBeFalse()
+        ->and($access->execute($perSession, $unrelatedUser, $session($perSession, 'FREE')))->toBeTrue()
+        ->and($access->execute($perSession, $unrelatedUser, $session($perSession, 'PAID')))->toBeFalse();
 });
 
 test('a trust-based (non-strict) paid group therapy is unaffected', function () {

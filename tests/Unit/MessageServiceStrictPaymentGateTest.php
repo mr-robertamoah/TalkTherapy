@@ -234,7 +234,7 @@ test('getTherapyTopicMessages applies the same PER_SESSION strict gate', functio
     $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
 
     TherapyTopic::unguard();
-    $topic = TherapyTopic::create(['name' => 'Topic', 'counsellor_id' => $counsellor->id]);
+    $topic = TherapyTopic::create(['name' => 'Topic', 'counsellor_id' => $counsellor->id, 'topicable_type' => Therapy::class, 'topicable_id' => $therapy->id]);
     TherapyTopic::reguard();
     $topic->sessions()->attach($session->id);
 

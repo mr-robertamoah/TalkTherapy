@@ -72,16 +72,22 @@ test('PER_SESSION with a session in context gates that session', function () {
         ->toThrow(PaymentRequiredException::class);
 });
 
-// SCRUM-597: nothing can be paid for a FREE session, so it is never gated -- under PER_SESSION or PER_THERAPY.
-test('a FREE session is never gated, whatever the therapy is paid per', function (string $per) {
+// SCRUM-597: nothing can be paid for a FREE session of a PER_SESSION therapy, so it is never gated. Under PER_THERAPY
+// one payment covers every session: the FREE flag has no effect on the gate.
+test('a FREE session is never gated under PER_SESSION, and still gated under PER_THERAPY', function () {
     $user = User::factory()->create();
-    $therapy = gateTherapy($per);
-    $session = Session::factory()->create(['payment_type' => 'FREE', 'for_id' => $therapy->id, 'for_type' => Therapy::class]);
+    $perSession = gateTherapy('PER_SESSION');
+    $perTherapy = gateTherapy('PER_THERAPY');
+    $free = fn (Therapy $therapy) => Session::factory()->create(['payment_type' => 'FREE', 'for_id' => $therapy->id, 'for_type' => Therapy::class]);
+    $gate = EnsureStrictPaymentGateSatisfiedAction::new();
+    $freeOfPerSession = $free($perSession);
+    $freeOfPerTherapy = $free($perTherapy);
 
-    expect(fn () => EnsureStrictPaymentGateSatisfiedAction::new()->execute($therapy, $user, $session))
-        ->not->toThrow(PaymentRequiredException::class)
-        ->and(EnsureStrictPaymentGateSatisfiedAction::new()->appliesTo($therapy, $session))->toBeFalse();
-})->with(['PER_SESSION', 'PER_THERAPY']);
+    expect(fn () => $gate->execute($perSession, $user, $freeOfPerSession))->not->toThrow(PaymentRequiredException::class)
+        ->and($gate->appliesTo($perSession, $freeOfPerSession))->toBeFalse()
+        ->and(fn () => $gate->execute($perTherapy, $user, $freeOfPerTherapy))->toThrow(PaymentRequiredException::class)
+        ->and($gate->appliesTo($perTherapy, $freeOfPerTherapy))->toBeTrue();
+});
 
 // TT-7.3b-f1/SCRUM-237: a retainer-covered engagement never produces a Transaction at all
 // (EnsureOrganizationCanPayForModelAction rejects that charge attempt outright), so without a

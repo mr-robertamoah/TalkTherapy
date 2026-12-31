@@ -14,7 +14,8 @@ use App\Models\User;
 use App\Models\VideoSession;
 use Inertia\Testing\AssertableInertia;
 
-// SCRUM-597: a FREE session is never behind the strict payment gate, whatever the therapy's `per`.
+// SCRUM-597: a FREE session of a PER_SESSION therapy is never behind the strict payment gate; under PER_THERAPY one
+// payment covers every session and the FREE flag has no effect on the gate.
 // SCRUM-598: someone outside a PUBLIC therapy or group reads exactly what a member who hasn't paid reads.
 // Helpers are file-local and pfsg-prefixed (--parallel).
 
@@ -150,12 +151,12 @@ test('an unpaid member can join the video of a free session in a strict per-sess
     $this->actingAs($member)->postJson(route('sessions.video.join', ['sessionId' => pfsgSession($group, 'PAID')->id]))->assertStatus(402);
 });
 
-test('a free session in a strict per-therapy group is open too (the session is free), the group page still asks for payment', function () {
+test('under a strict per-therapy group a session\'s free flag opens nothing to an unpaid member', function () {
     ['group' => $group, 'member' => $member] = pfsgGroup(['public' => false, ...pfsgPaid('PER_THERAPY')]);
     $free = pfsgSession($group, 'FREE');
     $paid = pfsgSession($group, 'PAID');
 
-    expect(pfsgReads($this, $member, $free, pfsgMessage($free, 'pfsg free words')))->toBe(pfsgAllOpen())
+    expect(pfsgReads($this, $member, $free, pfsgMessage($free, 'pfsg free words')))->toBe(pfsgAllClosed())
         ->and(pfsgReads($this, $member, $paid, pfsgMessage($paid, 'pfsg paid words')))->toBe(pfsgAllClosed());
 
     $this->actingAs($member)->get(route('group.therapies.get', ['groupTherapyId' => $group->id]))
@@ -163,7 +164,7 @@ test('a free session in a strict per-therapy group is open too (the session is f
         ->assertSessionHas('paymentRequired', true);
 });
 
-test('my sessions shows a free session of an unpaid strict group with its name, a paid one locked', function () {
+test('my sessions keeps a free session of an unpaid strict per-therapy group locked, like a paid one', function () {
     ['group' => $group, 'member' => $member] = pfsgGroup(['public' => false, ...pfsgPaid('PER_THERAPY')]);
     $free = pfsgSession($group, 'FREE', ['name' => 'pfsg open session', 'status' => SessionStatusEnum::pending->value, 'start_time' => now()->addDay(), 'end_time' => now()->addDay()->addHour()]);
     $paid = pfsgSession($group, 'PAID', ['name' => 'pfsg closed session', 'status' => SessionStatusEnum::pending->value, 'start_time' => now()->addDays(2), 'end_time' => now()->addDays(2)->addHour()]);
@@ -171,10 +172,10 @@ test('my sessions shows a free session of an unpaid strict group with its name, 
     $this->actingAs($member)->get(route('sessions.mine'))
         ->assertOk()
         ->assertDontSee('pfsg closed session')
+        ->assertDontSee('pfsg open session')
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('sessions.items.0.id', $free->id)
-            ->where('sessions.items.0.paymentLocked', false)
-            ->where('sessions.items.0.name', 'pfsg open session')
+            ->where('sessions.items.0.paymentLocked', true)
             ->where('sessions.items.1.id', $paid->id)
             ->where('sessions.items.1.paymentLocked', true));
 });
@@ -211,14 +212,14 @@ test('outside a public strict per-session group, a paid session is closed and a 
     $this->actingAs($outsider)->getJson(route('api.session.messages.get', ['sessionId' => $paid->id]))->assertDontSee('pfsg paid words');
 });
 
-test('outside a public strict per-therapy group, every paid session is closed; a free one stays open', function () {
+test('outside a public strict per-therapy group, every session is closed, a free-flagged one included', function () {
     ['group' => $group] = pfsgGroup(pfsgPaid('PER_THERAPY'));
     $outsider = User::factory()->adult()->create();
     $paid = pfsgSession($group, 'PAID');
     $free = pfsgSession($group, 'FREE');
 
     expect(pfsgReads($this, $outsider, $paid, pfsgMessage($paid, 'pfsg paid words')))->toBe(pfsgAllClosed())
-        ->and(pfsgReads($this, $outsider, $free, pfsgMessage($free, 'pfsg free words')))->toBe(pfsgAllOpen());
+        ->and(pfsgReads($this, $outsider, $free, pfsgMessage($free, 'pfsg free words')))->toBe(pfsgAllClosed());
 });
 
 test('someone who paid for a public group\'s session but is not a member reads it as an outsider', function () {
@@ -292,20 +293,59 @@ test('an in-person paid session\'s attendance is closed outside a public strict 
     $this->actingAs($outsider)->getJson(route('api.session.attendance.index', ['sessionId' => $free->id]))->assertOk();
 });
 
-test('topic messages of a paid session are closed outside a public strict group, a free session\'s open', function () {
-    ['group' => $group] = pfsgGroup(pfsgPaid('PER_SESSION'));
-    $outsider = User::factory()->adult()->create();
+// SCRUM-598 (review): GET /api/topics/{topicId}/messages -- with no session asked for, only the messages of sessions the
+// viewer may read; a session asked for must be one of the topic's own therapy.
+function pfsgTopic(GroupTherapy $group): array
+{
     $counsellor = $group->counsellors()->first();
     $topic = $group->topics()->create(['name' => 'Sleep', 'description' => 'About sleep', 'counsellor_id' => $counsellor->id]);
+    $messages = [];
 
-    foreach (['PAID' => false, 'FREE' => true] as $paymentType => $open) {
+    foreach (['PAID', 'FREE'] as $paymentType) {
         $session = pfsgSession($group, $paymentType);
         $topic->sessions()->attach($session->id);
         $message = pfsgMessage($session, "pfsg {$paymentType} topic words");
         $message->update(['therapy_topic_id' => $topic->id]);
-
-        $ids = collect($this->actingAs($outsider)->getJson(route('api.topic.messages.get', ['topicId' => $topic->id, 'sessionId' => $session->id]))->assertOk()->json('data'))->pluck('id');
-
-        expect($ids->contains($message->id))->toBe($open);
+        $messages[$paymentType] = [$session, $message];
     }
+
+    return [$topic, $messages];
+}
+
+function pfsgTopicIds($test, User $user, $topic, ?int $sessionId = null): array
+{
+    $response = $test->actingAs($user)->getJson(route('api.topic.messages.get', ['topicId' => $topic->id, ...($sessionId ? ['sessionId' => $sessionId] : [])]))->assertOk();
+
+    return collect($response->json('data') ?? [])->pluck('id')->all();
+}
+
+test('topic messages: an outsider of a public strict per-session group and an unpaid member read only the free session\'s', function () {
+    ['group' => $group, 'member' => $member, 'counsellorUser' => $counsellorUser] = pfsgGroup(pfsgPaid('PER_SESSION'));
+    [$topic, $messages] = pfsgTopic($group);
+    [$paidSession, $paidMessage] = $messages['PAID'];
+    [$freeSession, $freeMessage] = $messages['FREE'];
+    $elsewhere = pfsgSession(pfsgGroup()['group'], 'FREE');
+
+    foreach ([User::factory()->adult()->create(), $member] as $user) {
+        expect(pfsgTopicIds($this, $user, $topic))->toBe([$freeMessage->id])
+            ->and(pfsgTopicIds($this, $user, $topic, $paidSession->id))->toBe([])
+            ->and(pfsgTopicIds($this, $user, $topic, $freeSession->id))->toBe([$freeMessage->id])
+            ->and(pfsgTopicIds($this, $user, $topic, $elsewhere->id))->toBe([]);
+    }
+
+    expect(pfsgTopicIds($this, $counsellorUser, $topic))->toEqualCanonicalizing([$paidMessage->id, $freeMessage->id]);
+});
+
+test('topic messages: a paid member reads the paid session\'s too; under per-therapy an unpaid member reads none', function () {
+    ['group' => $group, 'member' => $member] = pfsgGroup(pfsgPaid('PER_SESSION'));
+    [$topic, $messages] = pfsgTopic($group);
+    Transaction::factory()->create(['for_type' => Session::class, 'for_id' => $messages['PAID'][0]->id, 'user_id' => $member->id, 'status' => 'SUCCESS']);
+
+    expect(pfsgTopicIds($this, $member, $topic))->toEqualCanonicalizing([$messages['PAID'][1]->id, $messages['FREE'][1]->id]);
+
+    ['group' => $perTherapy, 'member' => $unpaid] = pfsgGroup(pfsgPaid('PER_THERAPY'));
+    [$perTherapyTopic] = pfsgTopic($perTherapy);
+
+    expect(pfsgTopicIds($this, $unpaid, $perTherapyTopic))->toBe([])
+        ->and(pfsgTopicIds($this, User::factory()->adult()->create(), $perTherapyTopic))->toBe([]);
 });
