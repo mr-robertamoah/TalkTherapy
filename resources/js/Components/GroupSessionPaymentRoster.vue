@@ -22,6 +22,7 @@ const standingText = (member) => ({
     pending: () => t('payments.session_roster.standing.pending'),
     failed: () => t('payments.session_roster.standing.failed'),
     unpaid: () => t('payments.session_roster.standing.unpaid'),
+    joined_later: () => t('payments.session_roster.standing.joined_later'),
 })[standingKey(member)]()
 
 const sessions = ref([])
@@ -64,7 +65,7 @@ onMounted(() => load())
                             <span class="block text-xs text-gray-500">{{ formatDateTime(session.startTime) }}</span>
                         </span>
                         <span class="text-xs font-semibold text-gray-700 whitespace-nowrap">
-                            {{ t('payments.session_roster.paid_count', { paid: session.paidCount, total: session.members.length }) }}
+                            {{ t('payments.session_roster.paid_count', { paid: session.paidCount, total: session.expectedCount }) }}
                         </span>
                     </summary>
                     <p v-if="!session.members.length" class="px-3 pb-3 text-sm text-gray-500">{{ t('payments.session_roster.no_members') }}</p>

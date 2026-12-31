@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Session\GetGatedSessionIdsForViewerAction;
 use App\Enums\CounsellorGroupTherapyStateEnum;
 use App\Enums\SessionStatusEnum;
 use App\Enums\TherapyStatusEnum;
@@ -96,7 +97,7 @@ test('outsiders and guests see a gated paid session only by its time, status and
     foreach ([User::factory()->adult()->create(), null] as $viewer) {
         $row = gslSessions($this, $viewer, $t['therapy'])[$session->id];
 
-        expect($row['name'])->toBe(__('sessions.paid_session'))
+        expect($row['name'])->toBe(__('my_sessions.payment_needed'))
             ->and($row['about'])->toBeNull()
             ->and($row['topics'])->toBe([])
             ->and($row['cases'])->toBe([])
@@ -123,7 +124,7 @@ test('an unpaid client of a public strict therapy sees the session list masked t
     $t = gslTherapy('PER_THERAPY');
     $session = gslSession($t['therapy'], $t['counsellor'], 'PAID', 'gsl unpaid view');
 
-    expect(gslSessions($this, $t['client'], $t['therapy'])[$session->id]['name'])->toBe(__('sessions.paid_session'));
+    expect(gslSessions($this, $t['client'], $t['therapy'])[$session->id]['name'])->toBe(__('my_sessions.payment_needed'));
 });
 
 test('under PER_SESSION only the paid session is masked; a free one shows in full; a non-strict therapy masks nothing', function () {
@@ -133,7 +134,7 @@ test('under PER_SESSION only the paid session is masked; a free one shows in ful
     $outsider = User::factory()->adult()->create();
 
     $rows = gslSessions($this, $outsider, $t['therapy']);
-    expect($rows[$paid->id]['name'])->toBe(__('sessions.paid_session'))
+    expect($rows[$paid->id]['name'])->toBe(__('my_sessions.payment_needed'))
         ->and($rows[$free->id]['name'])->toBe('gsl free one');
 
     // The client paid for that one session: theirs to read.
@@ -176,7 +177,7 @@ test('an unpaid client of a public strict therapy is asked to pay on page load; 
     $this->actingAs(User::factory()->adult()->create())->get("/therapies/{$t['therapy']->id}")
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('recentSessions.0.name', __('sessions.paid_session'))
+            ->where('recentSessions.0.name', __('my_sessions.payment_needed'))
             ->where('recentSessions.0.contentGated', true)
             ->where('recentTopics', []));
 
@@ -196,8 +197,49 @@ test('an unpaid member of a public strict group is asked to pay on page load; an
 
     $this->actingAs(User::factory()->adult()->create())->get("/group-therapies/{$g['group']->id}")
         ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page->where('recentSessions.0.name', __('sessions.paid_session')));
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('recentSessions.0.name', __('my_sessions.payment_needed')));
 
     $this->actingAs($g['counsellor']->user)->get("/group-therapies/{$g['group']->id}")->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('recentSessions.0.name', 'gsl group secret'));
+});
+
+test('review M1: a name search never finds a gated session by its hidden name', function () {
+    $t = gslTherapy('PER_THERAPY');
+    gslSession($t['therapy'], $t['counsellor'], 'PAID', 'gsl findable secret');
+    $search = fn (?User $viewer) => ($viewer ? $this->actingAs($viewer) : $this)
+        ->getJson(route('api.sessions.get', ['therapyId' => $t['therapy']->id, 'name' => 'findable']))->assertOk()->json('data');
+
+    expect($search(User::factory()->adult()->create()))->toBe([])
+        ->and(collect($search($t['counsellor']->user))->pluck('name')->all())->toBe(['gsl findable secret']);
+});
+
+test('the late-joiner exemption keeps an earlier session unmasked for a member who joined after it', function () {
+    $g = gslGroup('PER_THERAPY');
+    $g['group']->update(['payment_data' => [...$g['group']->payment_data, 'allowFreeHistoricalAccess' => true]]);
+    $before = gslSession($g['group'], $g['counsellor'], 'PAID', 'gsl before joining');
+    $after = gslSession($g['group'], $g['counsellor'], 'PAID', 'gsl after joining');
+    $after->update(['start_time' => now()->subMinutes(30), 'end_time' => now()->addMinutes(30)]);
+    $late = User::factory()->adult()->create();
+    $g['group']->users()->attach($late->id, ['anonymous' => false, 'was_minor_at_join' => false, 'created_at' => now()->subDay()]);
+
+    $gated = GetGatedSessionIdsForViewerAction::new()->execute(GroupTherapy::find($g['group']->id), $late, [$before, $after]);
+
+    expect($gated)->toBe([$after->id]);
+});
+
+test('My sessions masks a PER_SESSION therapy\'s unpaid paid session, not a free one or a paid-for one', function () {
+    $t = gslTherapy('PER_SESSION', ['public' => false]);
+    $upcoming = fn (string $paymentType, string $name) => tap(gslSession($t['therapy'], $t['counsellor'], $paymentType, $name))
+        ->update(['status' => SessionStatusEnum::pending->value, 'start_time' => now()->addDay(), 'end_time' => now()->addDay()->addHour()]);
+    $unpaid = $upcoming('PAID', 'gsl mine unpaid');
+    $paid = $upcoming('PAID', 'gsl mine paid');
+    $free = $upcoming('FREE', 'gsl mine free');
+    gslPay($paid, $t['client']);
+
+    $this->actingAs($t['client'])->get(route('sessions.mine'))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('sessions.items', fn ($items) => collect($items)->pluck('name', 'id')->sortKeys()->all() === collect([
+            $unpaid->id => __('my_sessions.payment_needed'),
+            $paid->id => 'gsl mine paid',
+            $free->id => 'gsl mine free',
+        ])->sortKeys()->all()));
 });

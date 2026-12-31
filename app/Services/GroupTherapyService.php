@@ -171,40 +171,34 @@ class GroupTherapyService extends Service
         // between EnsureTherapyDataIsValidAction's check and this save.
         $turningOnInPerson = $groupTherapyDTO->allowInPerson === true && ! $groupTherapyDTO->groupTherapy->allow_in_person;
 
-        // SCRUM-592: the price locks once anyone has paid or a session has been held; before then each change is
-        // recorded (who, when, old -> new).
-        EnsureTherapyPriceCanChangeAction::new()->execute($groupTherapyDTO);
-        $oldPrice = TherapyPrice::snapshot($groupTherapyDTO->groupTherapy);
+        // SCRUM-592 (review): saved under the group's row lock, taken and the row refreshed first (as
+        // TherapyService::updateTherapy) -- the price is decided from the locked row, and its change recorded in the same
+        // transaction. Lock order: the group row, then (SCRUM-334) its Session rows.
+        return DB::transaction(function () use ($groupTherapyDTO, $turningOnInPerson) {
+            $group = $groupTherapyDTO->groupTherapy;
+            GroupTherapy::query()->lockForUpdate()->findOrFail($group->id, ['id']);
+            $group->refresh();
 
-        $group = $this->saveGroupTherapyUpdate($groupTherapyDTO, $turningOnInPerson);
-        TherapyPrice::recordChange($group, $oldPrice, $groupTherapyDTO->user);
+            if ($turningOnInPerson && InPerson::hasMinorClient($group)) {
+                throw new TherapyCreationDataIsNotValidException(InPerson::refusalFor($groupTherapyDTO->user, $group), 422);
+            }
 
-        return $group;
-    }
+            if ($groupTherapyDTO->anonymous) {
+                VideoJoinLock::lockSessionRows($group);
 
-    private function saveGroupTherapyUpdate(GroupTherapyDTO $groupTherapyDTO, bool $turningOnInPerson): GroupTherapy
-    {
-        if ($groupTherapyDTO->anonymous || $turningOnInPerson) {
-            return DB::transaction(function () use ($groupTherapyDTO, $turningOnInPerson) {
-                if ($turningOnInPerson) {
-                    GroupTherapy::query()->lockForUpdate()->findOrFail($groupTherapyDTO->groupTherapy->id);
+                EnsureGroupTherapyCanBecomeAnonymousAction::new()->execute($group->refresh(), $groupTherapyDTO->anonymous);
+            }
 
-                    if (InPerson::hasMinorClient($groupTherapyDTO->groupTherapy->refresh())) {
-                        throw new TherapyCreationDataIsNotValidException(InPerson::refusalFor($groupTherapyDTO->user, $groupTherapyDTO->groupTherapy), 422);
-                    }
-                }
+            // SCRUM-592: the price locks once anyone has paid (or a payment is under way) or a session has been held;
+            // before then each change is recorded (who, when, old -> new).
+            EnsureTherapyPriceCanChangeAction::new()->execute($groupTherapyDTO);
+            $oldPrice = TherapyPrice::snapshot($group);
 
-                if ($groupTherapyDTO->anonymous) {
-                    VideoJoinLock::lockSessionRows($groupTherapyDTO->groupTherapy);
+            $updated = UpdateGroupTherapyAction::new()->execute($groupTherapyDTO);
+            TherapyPrice::recordChange($updated, $oldPrice, $groupTherapyDTO->user);
 
-                    EnsureGroupTherapyCanBecomeAnonymousAction::new()->execute($groupTherapyDTO->groupTherapy->refresh(), $groupTherapyDTO->anonymous);
-                }
-
-                return UpdateGroupTherapyAction::new()->execute($groupTherapyDTO);
-            });
-        }
-
-        return UpdateGroupTherapyAction::new()->execute($groupTherapyDTO);
+            return $updated;
+        });
     }
 
     // TT-7.5b-b1/SCRUM-265: mirrors TherapyService::updateStrictPaymentGate()'s own precedent

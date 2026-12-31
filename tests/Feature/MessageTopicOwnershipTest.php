@@ -125,7 +125,7 @@ test('the one-off check reports mismatched topics, changes nothing without --cle
     $updatedAt = $wrongTherapy->fresh()->updated_at;
 
     $this->artisan('messages:clear-mismatched-topics')
-        ->expectsOutputToContain("2 message(s) have a topic that is not their own therapy's: {$wrongTherapy->id}, {$onDiscussion->id}")
+        ->expectsOutputToContain("2 message(s) have a topic that is not their own therapy's (message id:topic id): {$wrongTherapy->id}:{$foreign->id}, {$onDiscussion->id}:{$own->id}")
         ->assertSuccessful();
     expect($wrongTherapy->fresh()->therapy_topic_id)->toBe($foreign->id);
 

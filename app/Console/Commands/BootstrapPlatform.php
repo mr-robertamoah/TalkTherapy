@@ -35,6 +35,7 @@ class BootstrapPlatform extends Command
                             {--email= : Their email address (marked verified)}
                             {--first-name= : Their first name}
                             {--last-name= : Their last name}
+                            {--dob= : Their date of birth, YYYY-MM-DD (an adult; asked at a terminal when left out)}
                             {--password-stdin : Read the password from the first line of standard input instead of asking}
                             {--recover : Create a new super administrator although closed or suspended ones exist}';
 
@@ -90,16 +91,29 @@ class BootstrapPlatform extends Command
             return self::FAILURE;
         }
 
+        // SCRUM-589 (review): a date of birth, like any account -- administrators follow the guardian rules when they take
+        // part as clients, and an account without one counts as a minor. Asked at a terminal; refused without it otherwise.
+        $dob = $this->option('dob');
+        if (($dob === null || $dob === '') && $this->input->isInteractive() && $terminal->attached()) {
+            $dob = $this->ask('Date of birth of the super administrator (YYYY-MM-DD, 18 or over)');
+        }
+
         $identity = Validator::make([
             'username' => $this->option('username'),
             'email' => $this->option('email'),
             'first_name' => $this->option('first-name'),
             'last_name' => $this->option('last-name'),
+            'dob' => $dob,
         ], [
             'username' => UsernameRules::for(),
             'email' => ['required', 'string', 'email', 'max:255', 'unique:'.User::class],
             'first_name' => ['required', 'string', 'max:255'],
             'last_name' => ['required', 'string', 'max:255'],
+            // 18 or over the way User::isAdult() counts it (no overflow on 29 February).
+            'dob' => ['required', 'date_format:Y-m-d', 'before_or_equal:'.now()->subYearsNoOverflow(18)->toDateString()],
+        ], [
+            'dob.required' => 'A date of birth is required: pass --dob=YYYY-MM-DD, or run this at a terminal to be asked.',
+            'dob.before_or_equal' => 'The super administrator must be 18 or over.',
         ]);
 
         // The identity first, so a typo is reported before anyone types a password.
@@ -131,6 +145,7 @@ class BootstrapPlatform extends Command
                 'email' => $identity['email'],
                 'firstName' => $identity['first_name'],
                 'lastName' => $identity['last_name'],
+                'dob' => $identity['dob'],
                 'password' => $hash,
                 'email_verified_at' => now(),
                 // SCRUM-35b: it has just met the whole policy, the breached-list check included (as signing up).

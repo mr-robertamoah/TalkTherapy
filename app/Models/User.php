@@ -548,9 +548,10 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     }
 
     // SCRUM-288: the one pause rule -- a minor (no date of birth counts as one) with no active
-    // guardian can read their therapies but not act in them. Adults are answered without a query;
-    // SCRUM-589: an administrator is not exempt (one acting as a client is treated like anyone). $exceptGuardianIds: would they be paused without these guardians
-    // (asked before one stops counting, and to tell whether one coming back resumed them).
+    // guardian can read their therapies but not act in them. Adults are answered without a query.
+    // SCRUM-589: an administrator is not exempt (one acting as a client is treated like anyone).
+    // $exceptGuardianIds: would they be paused without these guardians (asked before one stops
+    // counting, and to tell whether one coming back resumed them).
     // SCRUM-381: nor is a minor covered by a super administrator's safeguarding exception, checked
     // only once the guardian check has failed (most minors have a guardian: no extra query).
     public function isPausedForMissingGuardian(bool $fresh = false, array $exceptGuardianIds = []): bool
@@ -563,9 +564,10 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     }
 
     // SCRUM-382 review: the one "no guardian cover" rule, whether or not a safeguarding exception
-    // stands in -- a minor (no date of birth counts as one) with no active guardian. SCRUM-589: administrators
-    // included -- one with an under-18 date of birth is a minor like anyone else. isPausedForMissingGuardian() is this minus any exception in force; granting one and
-    // its reminder ask this directly.
+    // stands in -- a minor (no date of birth counts as one) with no active guardian. SCRUM-589:
+    // administrators included -- one with an under-18 date of birth is a minor like anyone else.
+    // isPausedForMissingGuardian() is this minus any exception in force; granting one and its
+    // reminder ask this directly.
     public function lacksGuardianCover(bool $fresh = false, array $exceptGuardianIds = []): bool
     {
         if ($this->isAdult()) {

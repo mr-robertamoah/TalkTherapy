@@ -2,9 +2,11 @@
 
 namespace App\Http\Resources;
 
+use App\Actions\GroupTherapy\GetGroupSessionPaymentRosterAction;
 use App\Actions\GroupTherapy\GetGroupTherapyPaymentRosterAction;
 use App\Actions\SafeguardingException\GetPausedGroupMembersAction;
 use App\Actions\Safety\EnsureCanFlagClientAction;
+use App\Actions\Session\GetGatedSessionIdsForViewerAction;
 use App\Actions\User\ConfirmItsYouAction;
 use App\Actions\Video\EnsureVideoIsAvailableForSessionAction;
 use App\Actions\VideoConsent\HasValidVideoConsentForSessionAction;
@@ -116,7 +118,8 @@ class GroupTherapyResource extends JsonResource
             'about' => $this->about,
             'sessionsHeld' => $this->sessionsHeld,
             // SCRUM-592: the price can no longer change (someone has paid, or a session was held) -- the edit form hides it.
-            'priceLocked' => TherapyPrice::isLocked($this->resource),
+            // Only for those who may change the price (review: to anyone else it would say someone has paid).
+            'priceLocked' => $this->when(TherapyPrice::mayEdit($request->user(), $this->resource), fn () => TherapyPrice::isLocked($this->resource)),
             'status' => $this->status,
             'statusLabel' => $this->getStatusLabel(),
             'paymentData' => $this->payment_data,
@@ -146,10 +149,7 @@ class GroupTherapyResource extends JsonResource
             'refundIsSimulated' => (bool) $viewerTransaction?->successfulRefund?->is_simulated,
             // SCRUM-599: the per-session twin -- fetched on its own, paged (api.group.therapies.session_payments, which
             // checks the same thing again).
-            'seesSessionPaymentRoster' => $this->payment_type === TherapyPaymentTypeEnum::paid->value
-                && ($this->payment_data['per'] ?? null) === TherapyPerPaymentEnum::session->value
-                && $user?->counsellor
-                && $this->isCounsellor($user->counsellor),
+            'seesSessionPaymentRoster' => GetGroupSessionPaymentRosterAction::shownTo($this->resource, $user),
             // TT-7.4d-d/SCRUM-261
             'paymentRoster' => $this->when(
                 $isRosterEligibleCounsellor,
@@ -176,7 +176,8 @@ class GroupTherapyResource extends JsonResource
             ...($this->resource->viewerSponsor ? ['sponsor' => $this->resource->viewerSponsor] : []),
             'topicsCount' => $this->topicsCount,
             'createdAt' => $this->created_at,
-            'activeSession' => $activeSession ? new SessionResource($activeSession) : null,
+            // SCRUM-601 (review L1): shown masked like a list's when the strict payment gate keeps it from this viewer.
+            'activeSession' => $activeSession ? new SessionResource(GetGatedSessionIdsForViewerAction::new()->mark($this->resource, $user, collect([$activeSession]))->first()) : null,
             'activeDiscussion' => $activeDiscussion ? new DiscussionResource($activeDiscussion) : null,
             // SCRUM-288: the viewer's own state only -- never another member's.
             'viewerAccessPaused' => $this->pauseStateFor($user, counterparty: false)['viewer'],

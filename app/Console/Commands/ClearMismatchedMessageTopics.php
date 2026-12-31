@@ -10,9 +10,9 @@ use Illuminate\Support\Facades\DB;
 // SCRUM-603: a one-off check for messages tagged with a topic that isn't their own therapy's -- written before the
 // server checked it (EnsureMessageTopicBelongsToItsTherapyAction): a message not on a session (a case discussion's), or
 // on a session of another therapy or group than the topic's. Deleted topics, sessions and messages are judged too (raw
-// tables, no soft-delete scopes). By default it only reports (counts and message ids, never content); --clear then
-// removes the topic from those messages, and nothing else (updated_at is left as it was, so no message reads as edited).
-// Safe to re-run: a second run finds nothing.
+// tables, no soft-delete scopes). By default it only reports (the count and message id:topic id pairs, never
+// content); --clear then removes the topic from those messages, and nothing else (updated_at is left as it was, so no
+// message reads as edited). Safe to re-run: a second run finds nothing.
 class ClearMismatchedMessageTopics extends Command
 {
     protected $signature = 'messages:clear-mismatched-topics
@@ -22,7 +22,11 @@ class ClearMismatchedMessageTopics extends Command
 
     public function handle(): int
     {
-        $ids = $this->mismatched()->orderBy('messages.id')->pluck('messages.id')->map(fn ($id) => (int) $id);
+        // message id => the topic it has now. Printed as id:topic pairs (review), so a --clear can be undone from the
+        // report it printed (UPDATE messages SET therapy_topic_id = <topic> WHERE id = <id>). Never any content.
+        $rows = $this->mismatched()->orderBy('messages.id')->pluck('messages.therapy_topic_id', 'messages.id')
+            ->mapWithKeys(fn ($topic, $id) => [(int) $id => (int) $topic]);
+        $ids = $rows->keys();
 
         if ($ids->isEmpty()) {
             $this->info('No message has a topic of another therapy.');
@@ -30,7 +34,8 @@ class ClearMismatchedMessageTopics extends Command
             return self::SUCCESS;
         }
 
-        $this->line($ids->count().' message(s) have a topic that is not their own therapy\'s: '.$ids->implode(', '));
+        $this->line($ids->count().' message(s) have a topic that is not their own therapy\'s (message id:topic id): '
+            .$rows->map(fn (int $topic, int $id) => "{$id}:{$topic}")->implode(', '));
 
         if (! $this->option('clear')) {
             $this->line('Nothing changed. Run again with --clear to remove the topic from them.');

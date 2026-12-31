@@ -3,6 +3,7 @@
 // group.sessions.create, the new session read from the page props) and editing (mode "edit": axios to
 // api.sessions.update, with the session's topics too). Either way the saved session is emitted as `saved`.
 // Replaces CreateSessionFormModal + UpdateSessionFormModal.
+import { freeSessionIsPublic } from '@/Support/therapyForm'
 import { computed, ref, useId, watch } from 'vue';
 import useScheduleTimes from '@/Composables/useScheduleTimes'
 import TextInput from '@/Components/TextInput.vue';
@@ -79,7 +80,7 @@ const sessionForm = useForm({
 const busy = computed(() => sessionForm.processing)
 // SCRUM-508: topics belong to 1:1 therapies only (SCRUM-379: api.topics.get resolves a Therapy by id), so a group
 // session's form has no topic picker. The session's own forType (when its therapy was loaded) agrees with the prop.
-const freeInPublicTherapy = computed(() => !!props.therapy?.public && String(sessionForm.paymentType ?? '').toUpperCase() === 'FREE')
+const freeInPublicTherapy = computed(() => freeSessionIsPublic(props.therapy) && String(sessionForm.paymentType ?? '').toUpperCase() === 'FREE')
 const forGroup = computed(() => props.therapyType === 'group' || props.session?.forType === 'group')
 
 watch(() => props.show, () => {

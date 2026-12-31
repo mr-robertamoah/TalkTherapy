@@ -5,7 +5,7 @@
 return [
     // SCRUM-592: refused by the server (EnsureTherapyPriceCanChangeAction).
     'price' => [
-        'locked' => 'The price can\'t be changed once someone has paid or a session has been held. The payment type, amount, currency, in-person amount and whether it is per therapy or per session stay as they are.',
+        'locked' => 'The price can\'t be changed once someone has paid (or started paying) or a session has been held. The payment type, amount, currency, in-person amount and whether it is per therapy or per session stay as they are.',
     ],
     'recordings' => [
         // Told to whoever deleted the therapy (TherapyController) when a hold keeps some recordings -- deliberately

@@ -17,22 +17,21 @@ use Illuminate\Pagination\LengthAwarePaginator;
 // SCRUM-599: the PER_SESSION twin of GetGroupTherapyPaymentRosterAction -- for each of a paid, per-session group's
 // PAID sessions (newest first, PER_PAGE a page), each current member's standing for that session: `paid` (their own
 // completed payment), `organisation` (a completed payment an organisation made for them, or their organisation's
-// retainer covering this group's counsellors -- no payment needed) or `unpaid` (with the latest attempt's status, if
-// any). Only this group's own counsellors (as the PER_THERAPY roster); members named by that roster's rule (a member's
-// own anonymous opt-in is masked). Queries: the page of sessions, their transactions in one, and the retainer
-// coverage once per member without a payment.
+// retainer covering this group's counsellors -- no payment needed), `joined_later` (they joined after it started:
+// GetGroupTherapyMemberJoinDateAction) or `unpaid` (with the latest attempt's status, if any). Only this group's own
+// counsellors (shownTo(), as the PER_THERAPY roster); members named by that roster's rule (a member's own anonymous
+// opt-in is masked). Queries: the page of sessions, their transactions in one, the members' join dates, and the
+// retainer coverage once per member without a payment.
 class GetGroupSessionPaymentRosterAction extends Action
 {
     public const PER_PAGE = 5;
 
     public function execute(GroupTherapy $group, ?User $viewer, int $page = 1): LengthAwarePaginator
     {
-        if (! $viewer?->counsellor || ! $group->isCounsellor($viewer->counsellor)) {
-            throw TherapyException::notAllowed();
-        }
-
-        if ($group->payment_type !== TherapyPaymentTypeEnum::paid->value || data_get($group->payment_data, 'per') !== TherapyPerPaymentEnum::session->value) {
-            throw new TherapyException(__('payments.session_roster.not_per_session'), 422);
+        if (! self::shownTo($group, $viewer)) {
+            throw self::isPaidPerSession($group)
+                ? TherapyException::notAllowed()
+                : new TherapyException(__('payments.session_roster.not_per_session'), 422);
         }
 
         $sessions = $group->sessions()
@@ -53,19 +52,25 @@ class GetGroupSessionPaymentRosterAction extends Action
             ->get(['id', 'for_id', 'user_id', 'organization_id', 'status', 'created_at'])
             ->groupBy(fn (Transaction $transaction) => $transaction->for_id.':'.$transaction->user_id);
 
+        $joinDates = GetGroupTherapyMemberJoinDateAction::new();
+        $joined = $members->mapWithKeys(fn (User $member) => [$member->id => $joinDates->execute($group, $member)]);
+
         $coverage = GetRetainerCoveringOrganizationAction::new();
         $retainer = [];
         $coveredByRetainer = function (User $member) use ($coverage, $group, &$retainer): bool {
             return $retainer[$member->id] ??= $coverage->execute($group, $member) !== null;
         };
 
-        $sessions->setCollection($sessions->getCollection()->map(function (Session $session) use ($members, $transactions, $coveredByRetainer) {
-            $rows = $members->map(function (User $member) use ($session, $transactions, $coveredByRetainer) {
+        $sessions->setCollection($sessions->getCollection()->map(function (Session $session) use ($members, $transactions, $coveredByRetainer, $joined) {
+            $rows = $members->map(function (User $member) use ($session, $transactions, $coveredByRetainer, $joined) {
                 $attempts = $transactions->get($session->id.':'.$member->id);
                 $paid = $attempts?->firstWhere('status', TransactionStatusEnum::success->value);
+                // Review: a member who joined after the session started was never expected to pay for it.
+                $joinedLater = $joined->get($member->id) && $session->start_time && $session->start_time->lt($joined->get($member->id));
 
                 $standing = match (true) {
                     $paid !== null => $paid->organization_id ? 'organisation' : 'paid',
+                    $joinedLater => 'joined_later',
                     $coveredByRetainer($member) => 'organisation',
                     default => 'unpaid',
                 };
@@ -83,10 +88,27 @@ class GetGroupSessionPaymentRosterAction extends Action
                 'status' => $session->status,
                 'startTime' => $session->start_time?->toIso8601String(),
                 'members' => $rows->all(),
-                'paidCount' => $rows->where('standing', '!=', 'unpaid')->count(),
+                'paidCount' => $rows->whereIn('standing', ['paid', 'organisation'])->count(),
+                // Those expected to pay for it: everyone but members who joined after it.
+                'expectedCount' => $rows->where('standing', '!=', 'joined_later')->count(),
             ];
         }));
 
         return $sessions;
+    }
+
+    // The one rule for who sees this roster (also GroupTherapyResource's seesSessionPaymentRoster): a paid, per-session
+    // group's own counsellors.
+    public static function shownTo(GroupTherapy $group, ?User $viewer): bool
+    {
+        return self::isPaidPerSession($group)
+            && (bool) $viewer?->counsellor
+            && $group->isCounsellor($viewer->counsellor);
+    }
+
+    private static function isPaidPerSession(GroupTherapy $group): bool
+    {
+        return $group->payment_type === TherapyPaymentTypeEnum::paid->value
+            && data_get($group->payment_data, 'per') === TherapyPerPaymentEnum::session->value;
     }
 }

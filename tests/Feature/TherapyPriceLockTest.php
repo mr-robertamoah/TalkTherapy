@@ -4,6 +4,7 @@ use App\Enums\CounsellorGroupTherapyStateEnum;
 use App\Enums\SessionStatusEnum;
 use App\Enums\TherapyStatusEnum;
 use App\Http\Resources\GroupTherapyResource;
+use App\Http\Resources\TherapyResource;
 use App\Models\Administrator;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
@@ -12,6 +13,8 @@ use App\Models\Therapy;
 use App\Models\TherapyPriceChange;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\TherapyPrice;
+use Illuminate\Http\Request as HttpRequest;
 use Illuminate\Support\Facades\Notification;
 
 // SCRUM-592: a therapy's or group's price (payment type, per, amount, currency, in-person amount) locks on the server
@@ -129,12 +132,23 @@ test('once a 1:1 therapy\'s session has been held, its price is refused even wit
     plkUpdateTherapy($this, $client, $therapy, ['amount' => 150])->assertStatus(422)->assertJsonPath('message', __('therapy.price.locked'));
 });
 
-test('a failed or pending payment does not lock the price', function () {
+test('a failed payment, or one pending for longer than the lock window, does not lock the price', function () {
     [$client, $counsellor, $therapy] = plkTherapy();
     plkPaid(plkSession($therapy, $counsellor), $client)->update(['status' => 'FAILED']);
-    plkPaid($therapy, $client)->update(['status' => 'PENDING']);
+    $stale = plkPaid($therapy, $client);
+    $stale->forceFill(['status' => 'PENDING', 'created_at' => now()->subMinutes(TherapyPrice::PENDING_LOCK_MINUTES + 1)])->save();
 
     plkUpdateTherapy($this, $client, $therapy, ['amount' => 150])->assertSuccessful();
+});
+
+test('a payment under way (recently pending) locks the price, and a session\'s paid/free switch', function () {
+    [$client, $counsellor, $therapy] = plkTherapy();
+    $session = plkSession($therapy, $counsellor);
+    plkPaid($session, $client)->update(['status' => 'PENDING']);
+
+    plkUpdateTherapy($this, $client, $therapy, ['amount' => 150])->assertStatus(422)->assertJsonPath('message', __('therapy.price.locked'));
+    $this->actingAs($counsellor->user)->patchJson(route('api.sessions.update', ['sessionId' => $session->id]), ['paymentType' => 'FREE'])
+        ->assertStatus(422)->assertJsonPath('message', __('sessions.payment_type_locked'));
 });
 
 test('once a member has paid for a group, its price, currency and per are refused', function () {
@@ -169,17 +183,32 @@ test('a group\'s price change before anyone pays is recorded, by an overseeing a
         ->and($changes[1]->new['per'])->toBe('PER_SESSION');
 });
 
-test('a group\'s session payment also locks its price, and the group resource says so', function () {
+test('a group\'s session payment also locks its price, and the group resource tells only who may change it', function () {
     [$counsellor, $group] = plkGroup();
-    $request = request();
+    $member = User::factory()->adult()->create();
+    $group->users()->attach($member->id, ['anonymous' => false]);
+    $as = fn (?User $viewer) => HttpRequest::create('/')->setUserResolver(fn () => $viewer);
+    $locked = fn (?User $viewer) => (new GroupTherapyResource(GroupTherapy::find($group->id)))->resolve($as($viewer))['priceLocked'] ?? 'absent';
 
-    expect((new GroupTherapyResource($group))->toArray($request)['priceLocked'])->toBeFalse();
+    expect($locked($counsellor->user))->toBeFalse();
 
     plkPaid(plkSession($group, $counsellor));
-    $fresh = GroupTherapy::find($group->id);
 
-    expect((new GroupTherapyResource($fresh))->toArray($request)['priceLocked'])->toBeTrue();
+    expect($locked($counsellor->user))->toBeTrue()
+        ->and($locked(User::factory()->adult()->has(Administrator::factory())->create()))->toBeTrue()
+        ->and($locked($member))->toBe('absent')
+        ->and($locked(User::factory()->adult()->create()))->toBe('absent');
     plkUpdateGroup($this, $counsellor->user, $group, ['amount' => 350])->assertStatus(422);
+});
+
+test('an outsider of a public 1:1 therapy is not told whether its price is locked', function () {
+    [$client, $counsellor, $therapy] = plkTherapy();
+    $therapy->update(['public' => true]);
+    plkPaid(plkSession($therapy, $counsellor), $client);
+    $as = fn (User $viewer) => HttpRequest::create('/')->setUserResolver(fn () => $viewer);
+
+    expect((new TherapyResource(Therapy::find($therapy->id)))->resolve($as(User::factory()->adult()->create())))->not->toHaveKey('priceLocked')
+        ->and((new TherapyResource(Therapy::find($therapy->id)))->resolve($as($client))['priceLocked'])->toBeTrue();
 });
 
 test('the group forms validate shareEqually, sharePercentage and per on the request', function () {

@@ -13,8 +13,10 @@ use App\Models\User;
 // $actor is the counsellor of an individual therapy whose client is one (the user's decision: that
 // counsellor is read-only too). Someone acting as the therapy's own counsellor is never the minor
 // it is paused for, so their own age isn't asked. In a group only the actor's own state matters:
-// the others carry on. Reads are never checked here. Adults and administrators are answered
-// without a query (User::isPausedForMissingGuardian()). $fresh re-reads (inside a lock).
+// the others carry on. Reads are never checked here. Adults are answered without a query
+// (User::isPausedForMissingGuardian()); SCRUM-589: an administrator is asked like anyone when
+// taking part as a client or member, and never when only overseeing (TherapyTrait::pauseStateFor()).
+// $fresh re-reads (inside a lock).
 class EnsureMinorHasActiveGuardianAction extends Action
 {
     // $actsAsCounsellor: when the caller knows the actor answers as a counsellor (a request addressed

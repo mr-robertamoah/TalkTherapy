@@ -21539,7 +21539,8 @@ One branch and one PR for both tickets (the user's request): they share `Session
   One action, `GetGatedSessionIdsForViewerAction` (`mark()` for session lists, `filterTopics()` for topic lists), used by
   `api.sessions.get`, `api.topics.get` and the therapy and group pages' `recentSessions`/`recentTopics` (the pages list
   sessions too, so they follow the same rule). Nothing is asked of a therapy without the strict gate.
-- **SCRUM-601 -- what a masked session shows:** `name` becomes "Paid session" (`sessions.paid_session`); `about`,
+- **SCRUM-601 -- what a masked session shows:** `name` becomes "My sessions"' label (`my_sessions.payment_needed`,
+  review: one wording for the gated state); `about`,
   `topics`, `cases`, `currentTopic` and the place are emptied; time, status, kind and the payment fields stay (an unpaid
   member still needs them to pay); `contentGated: true`. A topic is left out (before paging) when every session it is
   tied to is masked; one with no session stays; a shown topic lists only the sessions the viewer may read
@@ -21564,3 +21565,34 @@ One branch and one PR for both tickets (the user's request): they share `Session
   (`GetGroupTherapyPaymentRosterAction::members()` / `identity()`): only the group's own counsellors
   (`GroupTherapy::isCounsellor`) -- not members, other counsellors or administrators (422 not allowed); a member's own
   anonymous opt-in is masked, the group-level anonymous flag is not.
+- **Review fixes (reviewer, security, devops), one commit:**
+  - **SCRUM-592:** the group update now takes the group row lock and refreshes first, then decides the price lock,
+    snapshots, saves and records the change in one transaction (as the 1:1 update). **A payment under way locks too**
+    (the coordinator's decision): `TherapyPrice::lockingPayments()` counts SUCCESS and PENDING transactions started in
+    the last `TherapyPrice::PENDING_LOCK_MINUTES` (60 -- the code has no checkout expiry to reuse; an older pending one
+    was abandoned), for the price lock and the session paid/free lock alike. `priceLocked` is sent only to those who
+    may change the price (`TherapyPrice::mayEdit`: the creator or an overseeing administrator) -- to anyone else it
+    would say someone has paid. The free-session warning shows only where a free session is actually open (no strict
+    gate, or a strict per-session gate; `freeSessionIsPublic()`).
+  - **SCRUM-592 -- earnings (checked, no change):** a payment's counsellor earnings are written once, when it turns
+    SUCCESS (`RecordTransactionStatusAction` -> `GenerateCounsellorEarningsAction`, guarded by `earnings()->exists()`),
+    from the group's active counsellors and share at that moment; an organisation charge uses the split stored on the
+    transaction when it was made (`breakdown`). Nothing recomputes them later, so a later price, share or counsellor
+    change never moves money already earned.
+  - **SCRUM-601:** a name search leaves out the viewer's gated sessions before paging (security M1). A therapy's
+    `activeSession` is masked the same way (L1). `GetGatedSessionIdsForViewerAction` is now batched: one decision per
+    viewer class (guest/outsider, overseeing admin, counsellor, client/member), one retainer check, one payment decision
+    for PER_THERAPY, and two queries for the sessions paid for or granted under PER_SESSION (the gate's new
+    `paidSessionIds()`; reads only, no grant written), plus the late-joiner rule; `SessionResource` returns the masked
+    row before loading topics, cases or the current topic. "My sessions" now asks the same action, so a PER_SESSION
+    therapy's unpaid paid session is masked there too (it was only masked for PER_THERAPY). The public session and topic
+    list routes are throttled at 120 a minute.
+  - **SCRUM-599:** a member who joined after a session started shows "Joined later" (`GetGroupTherapyMemberJoinDateAction`)
+    and isn't counted among those expected to pay (`expectedCount`). Who sees the roster is one static rule,
+    `GetGroupSessionPaymentRosterAction::shownTo()`, used by the action and the group resource.
+  - **SCRUM-589:** `talktherapy:bootstrap` requires an adult date of birth for the administrator it creates (`--dob`,
+    asked at a terminal, refused when scripted without it); the seeded super administrator gets one (every other seeded
+    administrator already had one). `RequestService::ensureNoSuspendedCounsellorIsTakenOn` needs no change: it runs
+    only for counselling request types, which an administrator never answers as an administrator
+    (`EnsureUserCanRespondToRequestAction` lets them answer only the admin queue's types).
+  - **SCRUM-603:** the command reports `message id:topic id` pairs, so a `--clear` can be undone from its own report.

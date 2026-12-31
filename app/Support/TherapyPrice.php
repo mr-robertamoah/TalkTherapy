@@ -12,7 +12,8 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 
 // SCRUM-592: a therapy's or group's price -- its payment type and payment_data's per, amount, currency and in-person
-// amount. It locks once anyone has paid (a completed payment for the therapy or group, or for one of its sessions,
+// amount. It locks once anyone has paid or is paying (a completed, or recent pending, payment for the therapy or
+// group, or for one of its sessions,
 // whoever paid -- a member, an organisation, a simulated payment) or a session has been held, whichever comes first:
 // a change after that would leave the payments made attached to a price (or a kind of record: per therapy, per
 // session) that no longer applies. Before then, every change is recorded (TherapyPriceChange).
@@ -25,15 +26,43 @@ final class TherapyPrice
         return $therapy->sessionsHeld > 0 || self::hasCompletedPayment($therapy);
     }
 
+    // SCRUM-592 (review, the coordinator's decision): a payment under way locks the price too -- a PENDING one started
+    // within PENDING_LOCK_MINUTES (the codebase has no checkout expiry of its own; an hour is longer than any checkout
+    // takes). An older pending one was abandoned and no longer counts.
+    public const PENDING_LOCK_MINUTES = 60;
+
     public static function hasCompletedPayment(Therapy|GroupTherapy $therapy): bool
     {
-        return Transaction::query()
-            ->where('status', TransactionStatusEnum::success->value)
+        return self::lockingPayments(Transaction::query())
             ->where(fn (Builder $query) => $query
                 ->where(fn (Builder $query) => $query->where('for_type', $therapy::class)->where('for_id', $therapy->getKey()))
                 ->orWhere(fn (Builder $query) => $query->where('for_type', Session::class)->whereIn('for_id', Session::withTrashed()
                     ->select('id')->where('for_type', $therapy::class)->where('for_id', $therapy->getKey()))))
             ->exists();
+    }
+
+    // SCRUM-592 (review): who may change the price -- whoever may update the therapy (EnsureCanUpdateTherapyAction):
+    // its creator (a client, or a counsellor creator's account) or an administrator overseeing it. Only they are told
+    // whether it is locked (the edit form's `priceLocked`): it says someone has paid.
+    public static function mayEdit(?User $viewer, Therapy|GroupTherapy $therapy): bool
+    {
+        if (! $viewer) {
+            return false;
+        }
+
+        return AdminAuthority::over($viewer, $therapy)
+            || $viewer->is($therapy->addedby)
+            || ($viewer->counsellor && $viewer->counsellor->is($therapy->addedby));
+    }
+
+    // Narrows a transactions query to the payments that lock a price: completed, or pending and recent.
+    public static function lockingPayments(Builder $transactions): Builder
+    {
+        return $transactions->where(fn (Builder $query) => $query
+            ->where('status', TransactionStatusEnum::success->value)
+            ->orWhere(fn (Builder $query) => $query
+                ->where('status', TransactionStatusEnum::pending->value)
+                ->where('created_at', '>=', now()->subMinutes(self::PENDING_LOCK_MINUTES))));
     }
 
     /** @return array{paymentType: ?string, per: mixed, amount: ?float, currency: mixed, inPersonAmount: ?float} */

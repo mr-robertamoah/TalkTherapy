@@ -20,6 +20,7 @@ use App\Models\Session;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Http\Request as HttpRequest;
+use Illuminate\Support\Carbon;
 
 // SCRUM-599: a per-session paid group's own counsellors see, for each paid session, which members paid, which are
 // covered by an organisation, and which haven't paid -- with the PER_THERAPY roster's privacy (only this group's
@@ -44,10 +45,10 @@ function gsprGroup(string $per = 'PER_SESSION'): array
     return compact('group', 'counsellor');
 }
 
-function gsprMember(GroupTherapy $group, string $name, bool $anonymous = false): User
+function gsprMember(GroupTherapy $group, string $name, bool $anonymous = false, ?Carbon $joined = null): User
 {
     $member = User::factory()->adult()->create(['firstName' => $name, 'lastName' => 'Gspr', 'username' => strtolower($name).'_gspr']);
-    $group->users()->attach($member->id, ['anonymous' => $anonymous, 'was_minor_at_join' => false]);
+    $group->users()->attach($member->id, ['anonymous' => $anonymous, 'was_minor_at_join' => false, 'created_at' => $joined ?? now()->subMonth()]);
 
     return $member;
 }
@@ -173,4 +174,19 @@ test('the group resource tells only its counsellors that the roster is there', f
 
     expect($for($counsellor->user))->toBeTrue()
         ->and($for($member))->toBeFalse();
+});
+
+test('a member who joined after a session started shows as joined later, not as unpaid, and is not expected to pay', function () {
+    ['group' => $group, 'counsellor' => $counsellor] = gsprGroup();
+    $early = gsprMember($group, 'Earlyone');
+    $late = gsprMember($group, 'Lateone', joined: now()->subHours(2));
+    gsprSession($group, $counsellor, 'gspr before late', daysAgo: 3);
+
+    $response = gsprRoster($this, $counsellor->user, $group)->assertOk();
+    $rows = collect($response->json('data.0.members'))->keyBy('id');
+
+    expect($rows[$late->id]['standing'])->toBe('joined_later')
+        ->and($rows[$early->id]['standing'])->toBe('unpaid')
+        ->and($response->json('data.0.expectedCount'))->toBe(1)
+        ->and($response->json('data.0.paidCount'))->toBe(0);
 });

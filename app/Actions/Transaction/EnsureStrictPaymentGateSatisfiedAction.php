@@ -15,6 +15,7 @@ use App\Models\Organization;
 use App\Models\PaymentAccessGrant;
 use App\Models\Session;
 use App\Models\Therapy;
+use App\Models\Transaction;
 use App\Models\User;
 
 // SCRUM-219/220 (TT-7.5a): the ONE shared payment-gate-satisfaction check -- extracted from
@@ -137,6 +138,41 @@ class EnsureStrictPaymentGateSatisfiedAction extends Action
         }
 
         throw new PaymentRequiredException('Payment is required to access this content.', 402);
+    }
+
+    // SCRUM-601 (review, performance): of $sessionIds, the ones $user has paid for or been granted -- what
+    // ensureGrantedOrPaid() asks of one session, for many in two queries (a list's batch). Reads only: no grant is
+    // written here (opening the session does that).
+    /** @return array<int, int> */
+    public function paidSessionIds(User $user, array $sessionIds): array
+    {
+        if ($sessionIds === []) {
+            return [];
+        }
+
+        $granted = PaymentAccessGrant::query()
+            ->where('user_id', $user->id)
+            ->where('for_type', Session::class)
+            ->whereIn('for_id', $sessionIds)
+            ->pluck('for_id');
+
+        $paid = Transaction::query()
+            ->where('user_id', $user->id)
+            ->where('for_type', Session::class)
+            ->whereIn('for_id', $sessionIds)
+            ->where('status', TransactionStatusEnum::success->value)
+            ->pluck('for_id');
+
+        return $granted->concat($paid)->map(fn ($id) => (int) $id)->unique()->values()->all();
+    }
+
+    // SCRUM-601 (review): the retainer part of execute() on its own -- null when no organisation's retainer covers
+    // $user here, else whether that organisation's billing is suspended (which blocks rather than opens).
+    public function retainerBlocks(Therapy|GroupTherapy $therapy, User $user): ?bool
+    {
+        $organization = $this->getRetainerCoveringOrganization($therapy, $user);
+
+        return $organization ? $organization->isBillingSuspended() : null;
     }
 
     // Resolves the org covering $user's membership on a RETAINER basis for $therapy's

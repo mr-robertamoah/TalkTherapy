@@ -242,8 +242,9 @@ class Therapy extends Model
     // SCRUM-500: the private therapies $counsellor may offer to help (the SCRUM-501 list) -- acceptsOffersFrom() in
     // SQL, for private, open ones only (public ones are publicForOutsider()). Nothing while the counsellor may not take
     // on clients. The client has guardian cover as lacksGuardianCover() reads it: an adult (User::scopeWhereAdult) or
-    // an active guardianship (SCRUM-589: being an administrator doesn't count) (Guardianship::scopeActive()). Not the counsellor's own therapy, nor a
-    // ward's of theirs (any guardianship, as wardIds()). Grouped, so a caller's orWhere can't reach past it.
+    // an active guardianship (Guardianship::scopeActive()); SCRUM-589: being an administrator doesn't count. Not the
+    // counsellor's own therapy, nor a ward's of theirs (any guardianship, as wardIds()). Grouped, so a caller's
+    // orWhere can't reach past it.
     public function scopeOpenToOffersFor($query, Counsellor $counsellor)
     {
         if (! $counsellor->mayTakeOnClients()) {

@@ -32,6 +32,7 @@ function pbtOptions(array $overrides = []): array
         '--email' => 'first.admin@example.com',
         '--first-name' => 'First',
         '--last-name' => 'Admin',
+        '--dob' => '1985-04-12',
         ...$overrides,
     ];
 }
@@ -454,4 +455,32 @@ test('run on its own, the seeder skips a suspended super administrator', functio
 
     expect(Language::query()->whereNot('addedby_id', $active->id)->count())->toBe(0)
         ->and(Language::query()->count())->toBe(10);
+});
+
+test('SCRUM-589: it records the date of birth, refuses a minor, and refuses none when nobody can be asked', function () {
+    pbtTerminal(attached: false, stdin: PBT_PASSWORD);
+
+    $this->artisan('talktherapy:bootstrap', pbtOptions(['--dob' => null, '--password-stdin' => true, '--no-interaction' => true]))
+        ->expectsOutputToContain('A date of birth is required')
+        ->assertFailed();
+    $this->artisan('talktherapy:bootstrap', pbtOptions(['--dob' => now()->subYears(17)->toDateString(), '--password-stdin' => true]))
+        ->expectsOutputToContain('must be 18 or over')
+        ->assertFailed();
+    pbtNothingCreated();
+
+    $this->artisan('talktherapy:bootstrap', pbtOptions(['--password-stdin' => true]))->assertSuccessful();
+    expect(User::query()->sole()->dob->toDateString())->toBe('1985-04-12')
+        ->and(User::query()->sole()->isAdult())->toBeTrue();
+});
+
+test('SCRUM-589: at a terminal it asks for the date of birth when --dob is left out', function () {
+    pbtTerminal(attached: true);
+
+    $this->artisan('talktherapy:bootstrap', pbtOptions(['--dob' => null]))
+        ->expectsQuestion('Date of birth of the super administrator (YYYY-MM-DD, 18 or over)', '1979-01-31')
+        ->expectsQuestion('Password for the super administrator (at least 12 characters: upper and lower case, a number and a symbol)', PBT_PASSWORD)
+        ->expectsQuestion('The same password again', PBT_PASSWORD)
+        ->assertSuccessful();
+
+    expect(User::query()->sole()->isAdult())->toBeTrue();
 });

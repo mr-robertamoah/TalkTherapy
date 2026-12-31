@@ -10,6 +10,7 @@ use App\Enums\SessionStatusEnum;
 use App\Enums\SessionTypeEnum;
 use App\Models\Counsellor;
 use App\Models\Therapy;
+use App\Models\Transaction;
 use App\Models\User;
 use App\Support\AdminAuthority;
 use Illuminate\Http\Request;
@@ -24,7 +25,6 @@ class SessionResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $currentTopic = $this->currentTopic;
         $isIndividualTherapy = $this->for_type === Therapy::class;
         // TT-7.7b/SCRUM-250 (security-engineer finding, HIGH): `latestTransaction` is "latest
         // across ALL eligible payers, not scoped to the current viewer" (see its own comment on
@@ -49,6 +49,13 @@ class SessionResource extends JsonResource
         // see Session::showsPaymentStatusTo().
         // Only asked when there is a status to show (most sessions are free, with no transaction).
         $showsPaymentStatus = $this->latestTransaction && $this->showsPaymentStatusTo($request->user());
+        $payment = $this->paymentFields($viewerTransaction, $showsPaymentStatus, $isIndividualTherapy);
+
+        if ($this->resource->contentGated) {
+            return $this->gatedArray($payment);
+        }
+
+        $currentTopic = $this->currentTopic;
         // SCRUM-442: the meeting place only for the therapy's or group's own participants and administrators --
         // the session list is readable by guests for a public therapy. Asked only when there is a place.
         $showsLocation = $this->hasLocation() && $this->showsLocationTo($request->user());
@@ -56,7 +63,7 @@ class SessionResource extends JsonResource
         // (SessionService::getSession) -- lists and the calendar never pay for it.
         $hasAttendance = $this->type === SessionTypeEnum::in_person->value && $this->relationLoaded('attendances');
 
-        $data = [
+        return [
             'id' => $this->id,
             'userId' => $this->addedby_type == Counsellor::class ? $this->addedby->user->id : $this->maskedUserId($this->addedby, $request->user()),
             'updatedById' => $this->updatedby_type == Counsellor::class ? $this->updatedby->user_id : $this->maskedUserId($this->updatedby, $request->user(), (bool) $this->updatedby_anonymous),
@@ -91,6 +98,39 @@ class SessionResource extends JsonResource
             'cases' => TherapyCaseResource::collection($this->cases),
             'startTime' => $this->start_time,
             'endTime' => $this->end_time,
+            ...$payment,
+            'landmark' => $showsLocation ? $this->landmark : null,
+            // SCRUM-445: the viewer's own mark (never who marked it); the register only for a counsellor of the therapy
+            // or group, or an uninvolved administrator (getSession logs an administrator's read).
+            'viewerAttendance' => $this->when($hasAttendance, fn () => $request->user()
+                ? $this->attendances->firstWhere('user_id', $request->user()->id)?->toOwnView()
+                : null),
+            'attendance' => $this->when(
+                $hasAttendance && EnsureCanViewSessionAttendanceAction::seesRegister($this->resource, $request->user()),
+                fn () => GetSessionAttendanceRegisterAction::new()->execute($this->resource),
+            ),
+            'isSession' => true,
+            'createdAt' => $this->created_at,
+            // SCRUM-212: only present when the caller eager-loaded `for` -- the counsellor
+            // calendar aggregate is the first consumer that needs to know which Therapy/
+            // GroupTherapy a session belongs to; every other existing call site already knows its
+            // one parent from context and never eager-loads this, so this stays a MissingValue
+            // (omitted) for them.
+            'for' => $this->whenLoaded('for', fn () => $isIndividualTherapy
+                ? new TherapyMiniResource($this->for)
+                : new GroupTherapyMiniResource($this->for)),
+            // SCRUM-213/TT-2.6b: neither mini resource above exposes an explicit discriminator,
+            // and the calendar UI needs one to route a click through to the right page
+            // (therapies.get vs group.therapies.get) without inferring it from field presence.
+            'forType' => $this->whenLoaded('for', fn () => $isIndividualTherapy ? 'individual' : 'group'),
+            'contentGated' => false,
+        ];
+    }
+
+    // The payment fields, shared by the full row and a gated one (an unpaid member still needs them to pay).
+    private function paymentFields(?Transaction $viewerTransaction, bool $showsPaymentStatus, bool $isIndividualTherapy): array
+    {
+        return [
             'paymentType' => $this->payment_type,
             // SCRUM-263/368: null for anyone the payment isn't about -- for a group, anyone but its
             // counsellors and administrators (members use viewerPaymentStatus); for an individual
@@ -132,50 +172,35 @@ class SessionResource extends JsonResource
             'refundIsSimulated' => (bool) ($isIndividualTherapy
                 ? ($showsPaymentStatus ? $this->latestTransaction?->successfulRefund?->is_simulated : false)
                 : $viewerTransaction?->successfulRefund?->is_simulated),
-            'landmark' => $showsLocation ? $this->landmark : null,
-            // SCRUM-445: the viewer's own mark (never who marked it); the register only for a counsellor of the therapy
-            // or group, or an uninvolved administrator (getSession logs an administrator's read).
-            'viewerAttendance' => $this->when($hasAttendance, fn () => $request->user()
-                ? $this->attendances->firstWhere('user_id', $request->user()->id)?->toOwnView()
-                : null),
-            'attendance' => $this->when(
-                $hasAttendance && EnsureCanViewSessionAttendanceAction::seesRegister($this->resource, $request->user()),
-                fn () => GetSessionAttendanceRegisterAction::new()->execute($this->resource),
-            ),
+        ];
+    }
+
+    // SCRUM-601: a session the strict payment gate keeps from this viewer, in a list (GetGatedSessionIdsForViewerAction
+    // sets contentGated): only its time, status, kind and payment details -- never its name, what it is about, its
+    // topics, cases or place (a name or case can say what is talked about). The same label as "My sessions" for an
+    // unpaid member. Returned before any of those are loaded.
+    private function gatedArray(array $payment): array
+    {
+        return [
+            'id' => $this->id,
+            'name' => __('my_sessions.payment_needed'),
+            'about' => null,
+            'type' => $this->type,
+            'lng' => null,
+            'lat' => null,
+            'status' => $this->status,
+            'topics' => [],
+            'currentTopic' => null,
+            'cases' => [],
+            'startTime' => $this->start_time,
+            'endTime' => $this->end_time,
+            ...$payment,
+            'landmark' => null,
             'isSession' => true,
             'createdAt' => $this->created_at,
-            // SCRUM-212: only present when the caller eager-loaded `for` -- the counsellor
-            // calendar aggregate is the first consumer that needs to know which Therapy/
-            // GroupTherapy a session belongs to; every other existing call site already knows its
-            // one parent from context and never eager-loads this, so this stays a MissingValue
-            // (omitted) for them.
-            'for' => $this->whenLoaded('for', fn () => $isIndividualTherapy
-                ? new TherapyMiniResource($this->for)
-                : new GroupTherapyMiniResource($this->for)),
-            // SCRUM-213/TT-2.6b: neither mini resource above exposes an explicit discriminator,
-            // and the calendar UI needs one to route a click through to the right page
-            // (therapies.get vs group.therapies.get) without inferring it from field presence.
-            'forType' => $this->whenLoaded('for', fn () => $isIndividualTherapy ? 'individual' : 'group'),
-            'contentGated' => (bool) $this->resource->contentGated,
+            'forType' => $this->whenLoaded('for', fn () => $this->for_type === Therapy::class ? 'individual' : 'group'),
+            'contentGated' => true,
         ];
-
-        // SCRUM-601: a session the strict payment gate keeps from this viewer, in a list (SessionService::getSessions sets
-        // contentGated): only its time, status, kind and payment details -- never its name, what it is about, its topics,
-        // cases or place (a name or case can say what is talked about). The same as "My sessions" for an unpaid member.
-        if ($this->resource->contentGated) {
-            return array_merge($data, [
-                'name' => __('sessions.paid_session'),
-                'about' => null,
-                'topics' => [],
-                'currentTopic' => null,
-                'cases' => [],
-                'lng' => null,
-                'lat' => null,
-                'landmark' => null,
-            ]);
-        }
-
-        return $data;
     }
 
     // SCRUM-345 (security review): a client who adds or confirms a session in an anonymous therapy

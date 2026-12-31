@@ -934,6 +934,28 @@ Check every item before going live.
     replies); dump them first (`mysqldump <db> contact_events contacts`). Old pages post to `/api/contacts`, which this
     release removed, so roll back code and assets together.
 
+- [ ] **Price lock and price history (SCRUM-592):** one migration, `2027_01_05_000001_create_therapy_price_changes_table.php`
+  (a new table; plain `php artisan migrate`, no trigger or binlog requirement). No new env vars.
+  - **What changes.** A therapy's or group's price (payment type, amount, currency, in-person amount, per therapy/per
+    session) can no longer be changed once anyone has paid (or a payment started within the last hour is pending) or a
+    session has been held; a session's paid/free switch locks once that session has a payment. Each price change
+    before that is recorded in `therapy_price_changes`.
+  - **Rollback:** roll back the code, not the migration -- old code ignores the table. Rolling back the migration
+    deletes the price history; dump it first (`mysqldump <db> therapy_price_changes`).
+- [ ] **Message topics belong to their therapy (SCRUM-603):** no migration. Once per server, after the deploy:
+  1. Report: `php artisan messages:clear-mismatched-topics`. It changes nothing and prints the count and
+     `message id:topic id` pairs (never content). **Keep that output** (it is how to undo step 2:
+     `UPDATE messages SET therapy_topic_id = <topic id> WHERE id = <message id>`).
+  2. Off-peak, if it found any: `php artisan messages:clear-mismatched-topics --clear`. It removes only the topic from
+     those messages (no content, `updated_at` unchanged).
+  3. Run the report again: it must say "No message has a topic of another therapy."
+  4. Record the date, who ran it and the count in the release notes.
+- [ ] **Paid sessions of public therapies (SCRUM-601):** no migration, no env vars. Behaviour change to tell support
+  about: an unpaid client or member of a **public** therapy or group with the strict payment gate on now gets the
+  payment prompt when opening its page (redirected home with "Pay to continue"), as in a private one. Outsiders still
+  see the public page, but a paid session they can't read is listed as "Session (payment needed to see the details)",
+  with no name, topics or cases. `GET /api/therapies/{id}/sessions` and `/topics` are now throttled (120 a minute).
+
 ## Setting up a new server (SCRUM-572)
 
 The only setup a new server gets -- the first-access test server and production alike. **No seeder runs on a server,
@@ -964,7 +986,7 @@ In order:
 
   ```bash
   docker run --rm -it $ENV talktherapy:<sha> php artisan talktherapy:bootstrap \
-    --username=<username> --email=<email> --first-name=<first name> --last-name=<last name>
+    --username=<username> --email=<email> --first-name=<first name> --last-name=<last name> --dob=<YYYY-MM-DD>
   ```
 
   Scripted, with the password piped in and never written to disk:
@@ -972,7 +994,8 @@ In order:
   ```bash
   read -rs PW
   printf '%s\n' "$PW" | docker run --rm -i $ENV talktherapy:<sha> php artisan talktherapy:bootstrap \
-    --username=<username> --email=<email> --first-name=<first name> --last-name=<last name> --password-stdin
+    --username=<username> --email=<email> --first-name=<first name> --last-name=<last name> --dob=<YYYY-MM-DD> \
+    --password-stdin
   unset PW
   ```
 
@@ -988,7 +1011,9 @@ In order:
     belong to any account yet. It never promotes an existing account. The success line repeats the email: check it
     for a typo before going on.
   - **The account** has its email marked verified and a verified super administrator record, like the local seed's.
-    It needs no date of birth (administrators are exempt from the guardian rules).
+    **It needs a date of birth** (`--dob=YYYY-MM-DD`, 18 or over; asked at a terminal when left out, refused without
+    it when scripted): since SCRUM-589 administrators follow the guardian rules like anyone when they take part in a
+    therapy as a client or member, and an account without a date of birth counts as a minor there.
   - **Safe to run again:** once an active super administrator exists (an account that isn't closed or suspended), it
     creates no account, changes none (their password above all), asks for no password and ignores the options -- it
     only adds reference data that's missing, matched by name, never changing or deleting a row an admin edited. It

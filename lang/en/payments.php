@@ -126,6 +126,7 @@ return [
             'paid' => 'Paid',
             'organisation' => 'Covered by an organisation',
             'unpaid' => 'Not paid',
+            'joined_later' => 'Joined later',
             'pending' => 'Payment started',
             'failed' => 'Payment failed',
         ],

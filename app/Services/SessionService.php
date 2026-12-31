@@ -84,17 +84,22 @@ class SessionService extends Service
             return [];
         }
 
-        $query = $therapy->sessions()->with('latestTransaction')->when($getSessionsDTO->name, function ($query) use ($getSessionsDTO) {
-            $query->whereNameLike($getSessionsDTO->name);
+        $gate = GetGatedSessionIdsForViewerAction::new();
+        // SCRUM-601 (review M1): a name search never finds a session whose name is hidden from this viewer -- those are
+        // left out before paging.
+        $hidden = $getSessionsDTO->name ? $gate->allGatedIds($therapy, $user) : [];
+
+        $query = $therapy->sessions()->with('latestTransaction')->when($getSessionsDTO->name, function ($query) use ($getSessionsDTO, $hidden) {
+            $query->whereNameLike($getSessionsDTO->name)->whereKeyNot($hidden);
         });
 
         $sessions = $query->latest()->paginate(PaginationEnum::preferencesPagination->value);
         // SCRUM-368: SessionResource asks each session's `for` who may see its payment status.
         $sessions->getCollection()->each->setRelation('for', $therapy);
 
-        // SCRUM-601: a session the strict payment gate keeps from this viewer is listed by its time, status and a "Paid
-        // session" label only (SessionResource) -- as "My sessions" does for an unpaid member.
-        GetGatedSessionIdsForViewerAction::new()->mark($therapy, $user, $sessions->getCollection());
+        // SCRUM-601: a session the strict payment gate keeps from this viewer is listed by its time, status and a
+        // "Payment needed" label only (SessionResource) -- as "My sessions" does for an unpaid member.
+        $gate->mark($therapy, $user, $sessions->getCollection());
 
         return SessionResource::collection($sessions);
     }

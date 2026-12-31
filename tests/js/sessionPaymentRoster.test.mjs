@@ -7,6 +7,7 @@ describe('standingKey', () => {
     it('keeps paid and organisation as the server says', () => {
         assert.equal(standingKey({ standing: 'paid', paymentStatus: 'SUCCESS' }), 'paid')
         assert.equal(standingKey({ standing: 'organisation', paymentStatus: null }), 'organisation')
+        assert.equal(standingKey({ standing: 'joined_later', paymentStatus: null }), 'joined_later')
     })
 
     it('tells an unpaid member\'s started or failed attempt apart from no attempt', () => {
@@ -20,8 +21,8 @@ describe('standingKey', () => {
 
 describe('standingTone', () => {
     it('has a solid tone for every standing, and falls back to unpaid', () => {
-        for (const key of ['paid', 'organisation', 'pending', 'failed', 'unpaid']) {
-            assert.match(standingTone(key), /^bg-\w+-50 /)
+        for (const key of ['paid', 'organisation', 'joined_later', 'pending', 'failed', 'unpaid']) {
+            assert.match(standingTone(key), /^bg-(\w+-50|white) /)
             assert.ok(!standingTone(key).includes('/'))
         }
         assert.equal(standingTone('nope'), standingTone('unpaid'))

@@ -3,10 +3,8 @@
 // SCRUM-525 (UI-16): a session's card (Components/SessionBadge.vue) and the one session form
 // (Components/SessionFormModal.vue).
 return [
-    // SCRUM-601: what a session list shows instead of the name of a paid session the viewer hasn't paid for.
-    'paid_session' => 'Paid session',
     // SCRUM-592: refused by the server (EnsureSessionPaymentTypeCanChangeAction).
-    'payment_type_locked' => 'This session has been paid for, so it can\'t be switched between paid and free.',
+    'payment_type_locked' => 'Someone has paid (or started paying) for this session, so it can\'t be switched between paid and free.',
     // A session's status, as its card's chip shows it.
     'status' => [
         'pending' => 'Pending',

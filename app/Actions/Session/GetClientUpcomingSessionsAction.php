@@ -3,11 +3,8 @@
 namespace App\Actions\Session;
 
 use App\Actions\Action;
-use App\Actions\Transaction\EnsureStrictPaymentGateSatisfiedAction;
 use App\Enums\SessionStatusEnum;
 use App\Enums\TherapyStatusEnum;
-use App\Exceptions\OrganizationBillingSuspendedException;
-use App\Exceptions\PaymentRequiredException;
 use App\Models\GroupTherapy;
 use App\Models\Session;
 use App\Models\Therapy;
@@ -44,38 +41,23 @@ class GetClientUpcomingSessionsAction extends Action
         ];
     }
 
-    // Security review: a therapy or group whose page the strict payment gate keeps closed to $user keeps its sessions'
-    // names closed too (a name can describe what is talked about). The row stays -- the time is theirs to know, and
-    // opening it leads to the page that asks for payment -- but ClientSessionResource drops the name. Same check, and
-    // same "the whole therapy" (PER_THERAPY) case, as EnsureUserHasAccessToTherapyAction's page load.
+    // Security review: a session the strict payment gate keeps closed to $user keeps its name closed too (a name can
+    // describe what is talked about). The row stays -- the time is theirs to know, and opening it leads to the page
+    // that asks for payment -- but ClientSessionResource drops the name. SCRUM-601 (review): the same answer as the
+    // therapy's own session lists (GetGatedSessionIdsForViewerAction) -- per session for a PER_SESSION therapy (a paid
+    // session they haven't paid for), the whole therapy for PER_THERAPY; a FREE session of a PER_SESSION therapy never.
     private function markPaymentLocked(Collection $items, User $user): void
     {
-        $locked = [];
-        $gate = EnsureStrictPaymentGateSatisfiedAction::new();
+        $gated = GetGatedSessionIdsForViewerAction::new();
 
-        foreach ($items as $session) {
-            $for = $session->for;
+        $items->filter(fn (Session $session) => $session->for !== null)
+            ->groupBy(fn (Session $session) => $session->for_type.':'.$session->for_id)
+            ->each(function (Collection $sessions) use ($gated, $user) {
+                $locked = $gated->execute($sessions->first()->for, $user, $sessions);
+                $sessions->each(fn (Session $session) => $session->paymentLocked = in_array((int) $session->id, $locked, true));
+            });
 
-            // SCRUM-597: a FREE session the gate never closes.
-            if (! $for || $gate->isFreeSessionExempt($for, $session)) {
-                $session->paymentLocked = false;
-
-                continue;
-            }
-
-            $key = $for::class.':'.$for->id;
-
-            if (! array_key_exists($key, $locked)) {
-                try {
-                    $gate->execute($for, $user);
-                    $locked[$key] = false;
-                } catch (PaymentRequiredException|OrganizationBillingSuspendedException) {
-                    $locked[$key] = true;
-                }
-            }
-
-            $session->paymentLocked = $locked[$key];
-        }
+        $items->each(fn (Session $session) => $session->paymentLocked ??= false);
     }
 
     private function query(User $user): Builder
