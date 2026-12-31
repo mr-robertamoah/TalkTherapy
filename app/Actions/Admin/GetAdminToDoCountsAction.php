@@ -9,12 +9,14 @@ use App\Actions\Request\PreloadRequestListAction;
 use App\Actions\SafeguardingException\EnsureCanManageSafeguardingExceptionAction;
 use App\Actions\SafeguardingException\FindNoLongerNeededSafeguardingRequestsAction;
 use App\Actions\Safety\GetSafetyFlagsAction;
+use App\Enums\ContactStatusEnum;
 use App\Enums\CounsellorEarningStatusEnum;
 use App\Enums\CounsellorPayoutStatusEnum;
 use App\Enums\HelpRequestStatusEnum;
 use App\Enums\RefundStatusEnum;
 use App\Enums\ReportStatusEnum;
 use App\Enums\RequestTypeEnum;
+use App\Models\Contact;
 use App\Models\Counsellor;
 use App\Models\CounsellorPayout;
 use App\Models\Guardianship;
@@ -98,6 +100,8 @@ class GetAdminToDoCountsAction extends Action
             // SCRUM-31: verifications ending soon with no re-verification asked for yet.
             ['key' => 'counsellorVerificationRenewals', 'label' => 'Counsellor verifications ending soon, not yet renewed', 'route' => 'administrator.counsellor_verification', 'params' => ['view' => 'renewals']],
             ['key' => 'reports', 'label' => 'Reports open or under review', 'route' => 'administrator.reports', 'params' => []],
+            // SCRUM-580 (SCRUM-560 M2).
+            ['key' => 'supportMessages', 'label' => 'Support messages not yet handled', 'route' => 'administrator.support_messages', 'params' => ['status' => ContactStatusEnum::open->value]],
             ['key' => 'suspensionAppeals', 'label' => 'Suspension appeals awaiting a decision', 'route' => 'administrator.suspensions', 'params' => []],
             ['key' => 'pausedMinors', 'label' => 'Paused minors with an open therapy and no exception', 'route' => 'administrator.safeguarding_exceptions', 'params' => []],
             ['key' => 'failedPayouts', 'label' => 'Failed payouts not yet paid again', 'route' => 'administrator.payouts', 'params' => []],
@@ -144,6 +148,7 @@ class GetAdminToDoCountsAction extends Action
             $organizationVerifications => $counts[$organizationVerifications],
             'refunds' => $counts['refundRequests'] + $counts['failedRefunds'],
             'reports' => $counts['reports'],
+            'supportMessages' => $counts['supportMessages'],
             'suspensionAppeals' => $counts['suspensionAppeals'],
             'failedPayouts' => $counts['failedPayouts'],
             'organizationBilling' => $counts['organizationBilling'],
@@ -206,6 +211,8 @@ class GetAdminToDoCountsAction extends Action
             ...array_map(fn (string $type) => (int) ($byType[$type] ?? 0), $countKeys),
             'counsellorVerificationRenewals' => Counsellor::query()->whereRenewalDue()->count(),
             'reports' => Report::query()->whereIn('status', [ReportStatusEnum::open->value, ReportStatusEnum::under_review->value])->count(),
+            // SCRUM-580: open support messages (forgotten when one is sent, handled or reopened).
+            'supportMessages' => Contact::query()->where('status', ContactStatusEnum::open->value)->count(),
             'suspensionAppeals' => Suspension::query()->whereNotNull('appealed_at')->whereNull('appeal_decided_at')->count(),
             // A failed payout's earnings go back to pending but stay pointing at it until a later
             // payout claims them, so "still has pending earnings" means it hasn't been paid again yet.

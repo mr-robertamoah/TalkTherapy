@@ -41,6 +41,9 @@ class AdminNavigation
             ]))],
             ['key' => 'requests', 'label' => 'Requests to resolve', 'items' => [
                 self::item('requests', 'Requests to resolve', 'administrator.requests', 'requests'),
+                // SCRUM-580 (SCRUM-560 M2): "Contact us" messages (the badge is the open ones). A message's own page
+                // counts as Support messages.
+                self::item('support-messages', 'Support messages', 'administrator.support_messages', 'supportMessages', 'administrator.support_messages*'),
             ]],
             ['key' => 'safety', 'label' => 'Safety', 'items' => array_values(array_filter([
                 // SCRUM-33 (TT-4.4b): people waiting for urgent help (the badge is live).

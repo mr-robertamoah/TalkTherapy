@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Models\AdminContentAccess;
+use App\Models\Contact;
 use App\Models\Discussion;
 use App\Models\GroupTherapy;
 use App\Models\HelpRequest;
@@ -38,6 +39,8 @@ class AdminContentAccessController extends Controller
         'license' => License::class,
         'request' => ModelsRequest::class,
         'help' => HelpRequest::class,
+        // SCRUM-580
+        'support_message' => Contact::class,
         // SCRUM-32: safety flags deliberately not filterable by id (security review: an involved super
         // administrator mustn't be able to pick out the flag about someone close to them).
     ];
@@ -59,6 +62,7 @@ class AdminContentAccessController extends Controller
         'safety_flag_identity' => 'who a safety flag is about',
         'safety_flag_reason' => "a safety flag's reason",
         'session_recording' => 'a session recording (complaint review)',
+        'contact_message' => 'a support message',
     ];
 
     // SCRUM-555: 20 a page with the shared filter bar (AdminListFilters): the kind of read (`resource`), the day it
@@ -158,6 +162,7 @@ class AdminContentAccessController extends Controller
                 ModelsRequest::class => 'request',
                 HelpRequest::class => 'help request',
                 SafetyFlag::class => 'safety flag',
+                Contact::class => 'support message',
                 default => 'item',
             };
         }
@@ -173,6 +178,7 @@ class AdminContentAccessController extends Controller
             $subject instanceof ModelsRequest => 'A verification request',
             $subject instanceof HelpRequest => "Urgent help request #{$subject->id}",
             $subject instanceof SafetyFlag => 'A safety flag',
+            $subject instanceof Contact => "Support message {$subject->reference}",
             default => 'A document',
         };
     }

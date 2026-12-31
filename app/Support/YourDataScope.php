@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Enums\RequestTypeEnum;
 use App\Models\AdminContentAccess;
+use App\Models\Contact;
 use App\Models\Counsellor;
 use App\Models\Discussion;
 use App\Models\GroupTherapy;
@@ -185,8 +186,19 @@ class YourDataScope
             ->orWhere(fn (Builder $q) => self::accessTo($q, self::TOPIC_RESOURCES, new TherapyTopic, self::ownTopicIds($user)))
             ->orWhere(fn (Builder $q) => self::accessTo($q, self::MESSAGE_RESOURCES, new Message, self::sentMessageIds($user, $counsellor)))
             ->orWhere(fn (Builder $q) => self::accessTo($q, [AdminContentAccess::IDENTITY_DOCUMENT], new Request, self::identityRequestIds($user)))
+            // SCRUM-580: an administrator opening a support message they sent.
+            ->orWhere(fn (Builder $q) => self::accessTo($q, [AdminContentAccess::CONTACT_MESSAGE], new Contact, self::sentContactIds($user, $counsellor)))
             ->when($counsellor, fn (Builder $q) => $q
                 ->orWhere(fn (Builder $q) => self::accessTo($q, [AdminContentAccess::LICENSE_DOCUMENT], new License, self::licenseIds($counsellor)))));
+    }
+
+    // SCRUM-580: the "Contact us" messages the person sent, as themselves or (older messages) as their counsellor profile.
+    private static function sentContactIds(User $user, ?Counsellor $counsellor): QueryBuilder
+    {
+        return DB::table('contacts')->select('id')->where(fn (QueryBuilder $q) => $q
+            ->where(fn (QueryBuilder $q) => $q->where('addedby_type', $user->getMorphClass())->where('addedby_id', $user->id))
+            ->when($counsellor, fn (QueryBuilder $q) => $q
+                ->orWhere(fn (QueryBuilder $q) => $q->where('addedby_type', $counsellor->getMorphClass())->where('addedby_id', $counsellor->id))));
     }
 
     private static function accessTo(Builder $q, array $resources, Model $subject, QueryBuilder $subjectIds): Builder

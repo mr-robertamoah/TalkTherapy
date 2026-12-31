@@ -6,8 +6,8 @@ use App\Models\User;
 
 // The contact messages sent through "Contact us" may hold sensitive details. GET /api/contacts listed every message
 // (content, and guests' names and emails) to any signed-in account, and senders could still edit or delete a message
-// after sending it. All three routes are gone; only sending (api.contacts.create) remains. SCRUM-560 adds the admin
-// inbox that reads them.
+// after sending it. All three routes are gone. SCRUM-580 (SCRUM-560 M2) moved sending to the web routes
+// (support.messages.store) and added the admin inbox that reads them.
 
 function calMessage(array $attributes = []): Contact
 {
@@ -28,7 +28,7 @@ test('no signed-in account can list contact messages', function () {
 
     $this->actingAs(User::factory()->adult()->create())
         ->getJson('/api/contacts')
-        ->assertStatus(405)
+        ->assertNotFound()
         ->assertDontSee('Something private')
         ->assertDontSee('guest@example.test');
 });
@@ -43,8 +43,9 @@ test('a sender can no longer edit or delete a message after sending it', functio
     expect($contact->fresh()->content)->toBe('Something private about my therapy.');
 });
 
-test('the only contacts route left is sending one', function () {
+test('no contacts API route is left; sending is a web route', function () {
     $names = collect(app('router')->getRoutes()->getRoutesByName())->keys()->filter(fn ($name) => str_starts_with($name, 'api.contacts'));
 
-    expect($names->values()->all())->toBe(['api.contacts.create']);
+    expect($names->values()->all())->toBe([])
+        ->and(app('router')->getRoutes()->getByName('support.messages.store')->methods())->toBe(['POST']);
 });

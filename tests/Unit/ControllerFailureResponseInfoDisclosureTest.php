@@ -4,7 +4,6 @@ use App\Exceptions\TherapyException;
 use App\Http\Controllers\AboutController;
 use App\Http\Controllers\AdministratorController;
 use App\Http\Controllers\CommentController;
-use App\Http\Controllers\ContactController;
 use App\Http\Controllers\DiscussionController;
 use App\Http\Controllers\GroupTherapyController;
 use App\Http\Controllers\HowToController;
@@ -13,6 +12,7 @@ use App\Http\Controllers\LinkController;
 use App\Http\Controllers\PostController;
 use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SessionController;
+use App\Http\Controllers\SupportMessageController;
 use App\Http\Controllers\TestimonialController;
 use App\Http\Controllers\TherapyController;
 use App\Http\Controllers\TherapyTopicController;
@@ -36,7 +36,7 @@ $controllers = [
     AboutController::class,
     AdministratorController::class,
     CommentController::class,
-    ContactController::class,
+    SupportMessageController::class,
     DiscussionController::class,
     GroupTherapyController::class,
     HowToController::class,

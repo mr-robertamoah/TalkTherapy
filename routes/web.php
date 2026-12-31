@@ -22,6 +22,7 @@ use App\Http\Controllers\AdminReportController;
 use App\Http\Controllers\AdminRequestController;
 use App\Http\Controllers\AdminSafeguardingExceptionController;
 use App\Http\Controllers\AdminSafetyFlagController;
+use App\Http\Controllers\AdminSupportMessageController;
 use App\Http\Controllers\AdminSuspensionController;
 use App\Http\Controllers\CounsellorController;
 use App\Http\Controllers\CounsellorDashboardController;
@@ -68,6 +69,7 @@ use App\Http\Controllers\SafetyNoticeController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\SessionRecordingController;
 use App\Http\Controllers\SessionRecordingPlaybackController;
+use App\Http\Controllers\SupportMessageController;
 use App\Http\Controllers\SuspensionController;
 use App\Http\Controllers\TherapyController;
 use App\Http\Controllers\TransactionController;
@@ -95,6 +97,8 @@ Route::get('/about', AboutController::class)
     ->name('about');
 // SCRUM-361
 Route::get('/privacy', PrivacyController::class)->name('privacy');
+// SCRUM-580 (SCRUM-560 M2): sending a "Contact us" message -- guests and signed-in people (moved from the API).
+Route::post('/support/messages', [SupportMessageController::class, 'store'])->name('support.messages.store')->middleware('throttle:contact-messages');
 Route::get('/public-therapies', function () {
     return Inertia::render('PublicTherapies');
 })->name('public.therapies');
@@ -319,6 +323,10 @@ Route::middleware('auth')->group(function () {
     // SCRUM-398: who asked for urgent help, on a report about their request (logged every time).
     Route::post('/administrator/reports/{report}/help-requester', [AdminReportController::class, 'revealHelpRequester'])->name('admin.reports.help_requester')->whereNumber('report')->middleware(['admin', 'throttle:20,1,admin.reports.help_requester']);
     // SCRUM-360: the admin content-read log (super admins only).
+    // SCRUM-580 (SCRUM-560 M2): the support inbox -- every administrator; opening a message is recorded in the read log.
+    Route::get('/administrator/support-messages', [AdminSupportMessageController::class, 'index'])->name('administrator.support_messages')->middleware(['admin', 'throttle:60,1,administrator.support_messages']);
+    Route::get('/administrator/support-messages/{contact}', [AdminSupportMessageController::class, 'show'])->name('administrator.support_messages.show')->whereNumber('contact')->middleware(['admin', 'throttle:60,1,administrator.support_messages.show']);
+    Route::post('/administrator/support-messages/{contact}/status', [AdminSupportMessageController::class, 'transition'])->name('administrator.support_messages.transition')->whereNumber('contact')->middleware(['admin', 'throttle:30,1,administrator.support_messages.transition']);
     Route::get('/administrator/content-accesses', [AdminContentAccessController::class, 'index'])->name('administrator.content-accesses')->middleware('admin')->middleware('throttle:60,1,administrator.content-accesses');
     // SCRUM-359: suspensions -- applied from a resolved report, lifted early, appeals decided.
     Route::get('/administrator/suspensions', [AdminSuspensionController::class, 'index'])->name('administrator.suspensions')->middleware('admin')->middleware('throttle:60,1,administrator.suspensions');

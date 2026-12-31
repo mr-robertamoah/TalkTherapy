@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeMount, ref, unref, watch, watchEffect } from 'vue';
+import { computed, ref, unref } from 'vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import TextBox from '@/Components/TextBox.vue';
@@ -9,13 +9,15 @@ import Modal from '@/Components/Modal.vue';
 import useAlert from "@/Composables/useAlert";
 import Alert from "./Alert.vue";
 import PrimaryButton from "./PrimaryButton.vue";
-import Select from "./Select.vue";
 import { usePage } from '@inertiajs/vue3';
-import useAuth from '@/Composables/useAuth';
 import useErrorHandler from '@/Composables/useErrorHandler';
 import { t } from '@/Support/i18n';
 
-const { goToLogin } = useAuth()
+// SCRUM-580 (SCRUM-560 M2): posts to the web route (support.messages.store). The server decides who it is from: a
+// signed-in person's own account, or a guest's name and email. `website` is a honeypot, hidden from people. SCRUM-583
+// replaces this form with the shared one on the /support page.
+const FIELDS = ['content', 'type', 'name', 'organisation', 'email']
+
 const { clearErrorData, setErrorData } = useErrorHandler()
 const { alertData, clearAlertData, setSuccessAlertData, setFailedAlertData } = useAlert()
 
@@ -31,32 +33,23 @@ const props = defineProps({
 const emits = defineEmits(['closeModal', 'onSuccess'])
 
 const loading = ref(false)
-const getting = ref({
-    show: false,
-    type: '',
-})
 const contactData = ref({
     'content': '',
     'type': 'GENERAL',
     'name': '',
     'organisation': '',
     'email': '',
-    'addedbyType': 'User',
-    'addedbyId': user ? user.id : '',
+    'website': '',
 })
-const contactErrors = ref({
-    'content': '',
-    'type': '',
-    'name': '',
-    'organisation': '',
-    'email': '',
-    'addedbyType': '',
-    'addedbyId': '',
-})
+const contactErrors = ref(Object.fromEntries(FIELDS.map((field) => [field, ''])))
 
-const computedIsCounsellor = computed(() => {
-    return !!user?.counsellor
-})
+const typeOptions = computed(() => [
+    { value: 'GENERAL', name: t('layout.contact.types.GENERAL') },
+    { value: 'SPONSORSHIP', name: t('layout.contact.types.SPONSORSHIP') },
+    { value: 'HELP', name: t('layout.contact.types.HELP') },
+    { value: 'SUGGESTION', name: t('layout.contact.types.SUGGESTION') },
+])
+
 const computedType = computed(() => {
     return {
         SUGGESTION: t('layout.contact.type_hints.suggestion'),
@@ -67,50 +60,14 @@ const computedType = computed(() => {
 })
 
 async function createContact() {
-    if (!contactData.value.content) {
-        setFailedAlertData({
-            message: t('layout.contact.content_required'),
-        });
-        return
-    }
-
-    if (!contactData.value.type) {
-        setFailedAlertData({
-            message: t('layout.contact.type_required'),
-        });
-        return
-    }
-    
-    if (
-        (!contactData.value.addedbyType || !contactData.value.addedbyId) && user
-    ) {
-        contactData.value.addedbyId = user.id
-        contactData.value.addedbyType = 'User'
-    }
-
-    if (!user && !contactData.value.name) {
-        setFailedAlertData({
-            message: t('layout.contact.name_required'),
-        });
-        return
-    }
-
-    if (!user && !contactData.value.email) {
-        setFailedAlertData({
-            message: t('layout.contact.email_required'),
-        });
-        return
-    }
-
-    clearErrorData(contactErrors, [
-        'content', 'name', 'email', 'organisation'
-    ])
+    clearErrorData(contactErrors, FIELDS)
 
     loading.value = true
-    await axios.post(route(`api.contacts.create`), {...unref(contactData)})
+    await axios.post(route('support.messages.store'), { ...unref(contactData) })
         .then((res) => {
+            const reference = res.data?.contact?.reference
             setSuccessAlertData({
-                message: t('layout.contact.sent'),
+                message: reference ? t('layout.contact.sent_reference', { reference }) : t('layout.contact.sent'),
             })
 
             if (res.data.contact)
@@ -120,7 +77,18 @@ async function createContact() {
         })
         .catch((err) => {
             if (err.response?.status == 422 && err.response?.data?.errors) {
-                setErrorData(contactErrors, err.response.data.errors, ['name', 'organisation', 'email', 'type'])
+                setErrorData(contactErrors, err.response.data.errors, FIELDS)
+                return
+            }
+
+            // The page's session ended (CSRF token expired): the form stays open with their words in it.
+            if (err.response?.status == 419) {
+                setFailedAlertData({ message: t('layout.contact.expired') })
+                return
+            }
+
+            if (err.response?.status == 429) {
+                setFailedAlertData({ message: t('layout.contact.too_many') })
                 return
             }
 
@@ -134,7 +102,6 @@ async function createContact() {
             setFailedAlertData({
                 message: t('common.errors.try_later'),
             })
-        
         })
 
     loading.value = false
@@ -146,19 +113,9 @@ function clearData() {
     contactData.value.email = ''
     // Back to the form's starting type, so a reopened form isn't left without one.
     contactData.value.type = 'GENERAL'
-    contactData.value.addedbyId = user ? user.id : ''
-    contactData.value.addedbyType = 'User'
     contactData.value.organisation = ''
-}
-
-function setGetting(type) {
-    getting.value.type = type
-    getting.value.show = true
-}
-
-function clearGetting() {
-    getting.value.type = ''
-    getting.value.show = false
+    contactData.value.website = ''
+    clearErrorData(contactErrors, FIELDS)
 }
 
 function closeModal() {
@@ -182,51 +139,25 @@ function closeModal() {
                     @submit.prevent="createContact"
                 >
                     <div class="px-4 pb-4">
-                        <div class="mb-4 text-sm text-gray-600" v-if="user">
-                            <div class="p-4 rounded bg-gray-200 shadow-sm">
-                                {{ t('layout.contact.contacting_as', { type: contactData.addedbyType }) }}
-                            </div>
-                            <div v-if="computedIsCounsellor" class="p-4 rounded bg-gray-200 shadow-sm mt-4">
-                                <div class="text-left text-sm font-bold mb-2">{{ t('layout.contact.may_contact_as') }}</div>
-                                <div
-                                    class="bg-white rounded p-2 mx-auto w-[80%] cursor-pointer my-2"
-                                    v-if="contactData.addedbyType !== 'User'"
-                                    @dblclick="() => {
-                                        contactData.addedbyType = 'User'
-                                        contactData.addedbyId = user.id
-                                    }"
-                                >
-                                    {{ t('layout.contact.as_user') }}
-                                </div>
-                                <div
-                                    class="bg-white rounded p-2 mx-auto w-[80%] cursor-pointer my-2"
-                                    v-if="contactData.addedbyType !== 'Counsellor'"
-                                    @dblclick="() => {
-                                        contactData.addedbyType = 'Counsellor'
-                                        contactData.addedbyId = user.counsellor?.id
-                                    }"
-                                >
-                                    {{ t('layout.contact.as_counsellor') }}
-                                </div>
-                            </div>
-
-                            <InputError class="mt-2" :message="contactErrors.addedbyId ?? contactErrors.addedbyType" />
+                        <!-- SCRUM-580: a honeypot -- hidden from people and screen readers; a bot that fills it is answered as if sent. -->
+                        <div class="absolute -left-[10000px] top-auto w-px h-px overflow-hidden" aria-hidden="true">
+                            <input id="contact-website" v-model="contactData.website" type="text" name="website" tabindex="-1" autocomplete="off" />
                         </div>
-                        
+
                         <div class="p-4 mb-4 rounded bg-gray-200 shadow-sm">
                             <div class="text-left text-sm font-bold mb-2">{{ t('layout.contact.about_heading') }}</div>
                             <div class="mt-4 mx-auto max-w-[400px]">
                                 <InputLabel for="type" :value="t('layout.contact.type')" />
 
-                                <Select
+                                <!-- SCRUM-580: a plain select, so the types' names keep their own capitals. -->
+                                <select
                                     id="type"
-                                    class="mt-1 block w-full"
                                     v-model="contactData.type"
-                                    autocomplete="type"
-                                    :options="['GENERAL', 'SPONSORSHIP', 'HELP', 'SUGGESTION']"
-                                    :default-option="t('layout.contact.select_type')"
+                                    class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm"
                                     required
-                                />
+                                >
+                                    <option v-for="option in typeOptions" :key="option.value" :value="option.value">{{ option.name }}</option>
+                                </select>
 
                                 <div class="mt-2 text-xs text-gray-500" v-if="computedType">{{ computedType }}</div>
                                 <InputError class="mt-2" :message="contactErrors.type" />

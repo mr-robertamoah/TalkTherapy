@@ -62,6 +62,18 @@ class RouteServiceProvider extends ServiceProvider
             return Limit::perMinute(12)->by($request->user()?->id ?: $request->ip());
         });
 
+        // SCRUM-580 (SCRUM-560 M2): "Contact us" is open to guests -- 5 a minute and 20 a day, per account when signed
+        // in (people behind one address, a school or an office, don't share a limit), else per address. Each limit has its
+        // own key: two limits sharing one would count every message twice against the smaller.
+        RateLimiter::for('contact-messages', function (Request $request) {
+            $sender = $request->user() ? 'u'.$request->user()->id : 'ip'.$request->ip();
+
+            return [
+                Limit::perMinute(5)->by("minute:{$sender}"),
+                Limit::perDay(20)->by("day:{$sender}"),
+            ];
+        });
+
         $this->routes(function () {
             Route::middleware('api')
                 ->prefix('api')

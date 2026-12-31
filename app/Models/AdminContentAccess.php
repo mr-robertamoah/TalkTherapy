@@ -49,6 +49,10 @@ class AdminContentAccess extends Model
     // session.
     public const SESSION_RECORDING = 'session_recording';
 
+    // SCRUM-580 (SCRUM-560 M2): a "Contact us" message opened in the support inbox -- about the message, owned by its
+    // sender (none for a guest).
+    public const CONTACT_MESSAGE = 'contact_message';
+
     public const RESOURCES = [
         self::THERAPY,
         self::SESSION,
@@ -65,6 +69,7 @@ class AdminContentAccess extends Model
         self::SAFETY_FLAG_IDENTITY,
         self::SAFETY_FLAG_REASON,
         self::SESSION_RECORDING,
+        self::CONTACT_MESSAGE,
     ];
 
     protected $guarded = ['id'];

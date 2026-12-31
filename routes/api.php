@@ -8,7 +8,6 @@ use App\Http\Controllers\AdminReportController;
 use App\Http\Controllers\AdminTwoFactorController;
 use App\Http\Controllers\AlertController;
 use App\Http\Controllers\CommentController;
-use App\Http\Controllers\ContactController;
 use App\Http\Controllers\CounsellorController;
 use App\Http\Controllers\DiscussionController;
 use App\Http\Controllers\GroupTherapyController;
@@ -77,9 +76,6 @@ Route::get('/counsellors/random', [CounsellorController::class, 'getRandomCounse
 Route::get('/counsellors', [CounsellorController::class, 'getCounsellors'])->name('api.counsellors')->middleware('throttle:60,1,api.counsellors');
 
 Route::get('/testimonials', [TestimonialController::class, 'getTestimonials'])->name('api.testimonials');
-
-// Public (guests can write), so it's throttled as abuse protection.
-Route::post('/contacts', [ContactController::class, 'createContact'])->name('api.contacts.create')->middleware('throttle:5,1,api.contacts.create');
 
 // Unauthenticated by design -- Paystack's server calls this directly, not a browser. Trust
 // boundary is the signature check inside TransactionService::handleWebhook(), not auth:sanctum.
