@@ -8,4 +8,8 @@ return [
     // when this is unset or isn't a valid address. Separate from safety.fallback_mailbox on purpose: that one
     // gets urgent safety alerts nobody else is there for, and may be a different (smaller) set of people.
     'email' => env('SUPPORT_EMAIL'),
+
+    // SCRUM-581: "we received your message" emails a day to one guest address (anyone can type someone else's) -- more
+    // are still stored, just not confirmed. Counted per lower-cased address (hashed), NotifyContactMessageReceivedAction.
+    'guest_confirmations_per_day' => 3,
 ];
