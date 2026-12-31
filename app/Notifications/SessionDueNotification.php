@@ -7,6 +7,7 @@ use App\Models\Counsellor;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Support\NotificationEntry;
+use App\Support\SessionNotice;
 use App\Support\TherapyLink;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -52,11 +53,16 @@ class SessionDueNotification extends Notification implements ShouldQueue, ShownI
     {
         $name = $notifiable::class == Counsellor::class ? $notifiable->getName() : $notifiable->name;
 
+        // SCRUM-604: no session name for a member who may not read this gated paid session.
+        $hidden = SessionNotice::hidesNameFrom($this->session, $notifiable);
+
         return (new MailMessage)
             ->success()
-            ->subject("'{$this->session->name}' Session")
+            ->subject($hidden ? __('sessions.notice.subject') : "'{$this->session->name}' Session")
             ->greeting("Hello {$name}!")
-            ->line("The session with name: '{$this->session->name}' which was created for "."'{$this->session->for->name}' ".$this->notificationActionData[0].' is about to start.')
+            ->line($hidden
+                ? __('sessions.notice.due', ['time' => SessionNotice::time($this->session), 'therapy' => $this->session->for->name])
+                : "The session with name: '{$this->session->name}' which was created for "."'{$this->session->for->name}' ".$this->notificationActionData[0].' is about to start.')
             ->line('This session will be starting in less than 30 minutes. Please do not disappoint. Be on time.')
             ->action("Visit {$this->notificationActionData[0]} Page now", $this->notificationActionData[1])
             ->line("Thank you for choosing to 'TalkTherapy'.");
@@ -86,7 +92,8 @@ class SessionDueNotification extends Notification implements ShouldQueue, ShownI
             'forType' => $item,
             'session' => [
                 'id' => $this->session->id,
-                'name' => $this->session->name,
+                // SCRUM-604: null for a member who may not read this gated paid session.
+                'name' => SessionNotice::hidesNameFrom($this->session, $notifiable) ? null : $this->session->name,
             ],
         ]);
     }

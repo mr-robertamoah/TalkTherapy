@@ -3,6 +3,20 @@
 // SCRUM-525 (UI-16): a session's card (Components/SessionBadge.vue) and the one session form
 // (Components/SessionFormModal.vue).
 return [
+    // SCRUM-604: session notifications to a member who may not read a gated paid session (App\Support\SessionNotice) --
+    // no session or topic name, and never a claim that it took place.
+    'notice' => [
+        'name' => 'the paid session scheduled for :time',
+        'a_paid_session' => 'a paid session',
+        'no_time' => 'a time to be confirmed',
+        'subject' => 'A paid session',
+        'created' => 'A paid session was scheduled for :time in :therapy.',
+        'updated' => 'A paid session in :therapy was changed. It is now scheduled for :time.',
+        'deleted' => 'A paid session that was scheduled for :time in :therapy has been deleted.',
+        'due' => 'A paid session in :therapy, scheduled for :time, is about to start.',
+        'status_changed' => 'The status of a paid session scheduled for :time changed.',
+        'failed' => 'A paid session scheduled for :time in :therapy did not go ahead.',
+    ],
     // SCRUM-592: refused by the server (EnsureSessionPaymentTypeCanChangeAction).
     'payment_type_locked' => 'Someone has paid (or started paying) for this session, so it can\'t be switched between paid and free.',
     // A session's status, as its card's chip shows it.

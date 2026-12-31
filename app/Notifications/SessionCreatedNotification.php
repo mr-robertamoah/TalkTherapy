@@ -6,6 +6,7 @@ use App\Contracts\ShownInNotificationCenter;
 use App\Models\Counsellor;
 use App\Models\Session;
 use App\Support\NotificationEntry;
+use App\Support\SessionNotice;
 use App\Support\TherapyLink;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
@@ -53,11 +54,16 @@ class SessionCreatedNotification extends Notification implements ShouldQueue, Sh
         $name = $notifiable::class == Counsellor::class ? $notifiable->getName() : $notifiable->name;
         [$type, $url] = $this->session->getNotificationActionData();
 
+        // SCRUM-604: no session name for a member who may not read this gated paid session.
+        $hidden = SessionNotice::hidesNameFrom($this->session, $notifiable);
+
         return (new MailMessage)
             ->success()
-            ->subject("'{$this->session->name}' Session")
+            ->subject($hidden ? __('sessions.notice.subject') : "'{$this->session->name}' Session")
             ->greeting("Hello {$name}!")
-            ->line("A session with name: '{$this->session->name}' has been created for '{$this->session->for->name}' ".($this->session->for->isTherapy ? 'Therapy.' : 'Group Therapy.'))
+            ->line($hidden
+                ? __('sessions.notice.created', ['time' => SessionNotice::time($this->session), 'therapy' => $this->session->for->name])
+                : "A session with name: '{$this->session->name}' has been created for '{$this->session->for->name}' ".($this->session->for->isTherapy ? 'Therapy.' : 'Group Therapy.'))
             ->line("This session will start on {$startTime}. The session will last {$duration} minutes. Please take notice.")
             ->action("Visit {$type} Page", $url)
             ->line('You may receive other reminders before the starting time.')
@@ -85,7 +91,8 @@ class SessionCreatedNotification extends Notification implements ShouldQueue, Sh
         return new BroadcastMessage([
             'session' => [
                 'id' => $this->session->id,
-                'name' => $this->session->name,
+                // SCRUM-604: null for a member who may not read this gated paid session.
+                'name' => SessionNotice::hidesNameFrom($this->session, $notifiable) ? null : $this->session->name,
                 'startTime' => $this->session->start_time,
                 'endTime' => $this->session->end_time,
                 'status' => $this->session->status,

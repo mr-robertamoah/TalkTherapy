@@ -21596,3 +21596,14 @@ One branch and one PR for both tickets (the user's request): they share `Session
     only for counselling request types, which an administrator never answers as an administrator
     (`EnsureUserCanRespondToRequestAction` lets them answer only the admin queue's types).
   - **SCRUM-603:** the command reports `message id:topic id` pairs, so a `--clear` can be undone from its own report.
+- **SCRUM-604 (added to the batch, the user's decision: neutral wording):** one helper, `App\Support\SessionNotice`,
+  decides per recipient when the notification is sent (a queued one in the worker) whether to name the session --
+  the session lists' rule (`GetGatedSessionIdsForViewerAction`), so a member who may not read a gated paid session (and
+  a guardian, who reads a therapy's content as an outsider) gets "A paid session ... scheduled for <time>" (lang/en
+  `sessions.notice.*`), while members who may read it, its counsellors (a `Counsellor` notifiable is never gated) and
+  overseeing administrators keep the name. Applied to every notification that named a session: created, updated,
+  deleted, due, status changed, failed (mail; created/deleted/due broadcasts send `name: null`), marked absent and the
+  session end outcome (mail and the saved bell text, "a paid session" / "the paid session scheduled for <time>"), and
+  the guardian's video consent reminder. The therapy's or group's own name stays (members see it anyway). Session
+  events and the topic notification were already id-only, so nothing changed there. The neutral texts never say the
+  session took place; a status line still reports the real status. Notifications already sent are unchanged.

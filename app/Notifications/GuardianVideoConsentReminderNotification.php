@@ -7,6 +7,7 @@ use App\Enums\VideoConsentReminderWindowEnum;
 use App\Models\Session;
 use App\Models\User;
 use App\Support\NotificationEntry;
+use App\Support\SessionNotice;
 use App\Support\TherapyLink;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -71,10 +72,13 @@ class GuardianVideoConsentReminderNotification extends Notification implements S
                 ->line("Thank you for choosing to 'TalkTherapy'.");
         }
 
+        // SCRUM-604: the gated-session rule applies to a guardian too (they read a therapy's content as an outsider).
+        $session = SessionNotice::nameFor($this->session, $notifiable);
+
         return (new MailMessage)
-            ->subject("Video Consent Needed for '{$this->session->name}'")
+            ->subject("Video Consent Needed for '{$session}'")
             ->greeting("Hello {$notifiable->name}!")
-            ->line("The session '{$this->session->name}' for '{$this->session->for->name}' is starting {$timing}, and video consent has not yet been given.")
+            ->line("The session '{$session}' for '{$this->session->for->name}' is starting {$timing}, and video consent has not yet been given.")
             ->line('Without your consent, the client will not be able to join the video call for this session.')
             ->action('Give Video Consent', url("therapies/{$this->session->for_id}"))
             ->line("Thank you for choosing to 'TalkTherapy'.");
@@ -108,7 +112,8 @@ class GuardianVideoConsentReminderNotification extends Notification implements S
         return new BroadcastMessage([
             'session' => [
                 'id' => $this->session->id,
-                'name' => $this->session->name,
+                // SCRUM-604: null for a recipient who may not read this gated paid session.
+                'name' => SessionNotice::hidesNameFrom($this->session, $notifiable) ? null : $this->session->name,
             ],
             'window' => $this->window,
         ]);
