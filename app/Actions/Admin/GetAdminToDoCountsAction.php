@@ -25,8 +25,11 @@ use App\Models\Organization;
 use App\Models\Refund;
 use App\Models\Report;
 use App\Models\Request;
+use App\Models\Session;
+use App\Models\SessionEndReview;
 use App\Models\Suspension;
 use App\Models\User;
+use App\Support\AdminAuthority;
 use App\Support\AdminInvolvement;
 use App\Support\AdminRequestQueue;
 use App\Support\BestEffort;
@@ -103,6 +106,8 @@ class GetAdminToDoCountsAction extends Action
             ['key' => 'reports', 'label' => 'Reports open or under review', 'route' => 'administrator.reports', 'params' => []],
             // SCRUM-580 (SCRUM-560 M2).
             ['key' => 'supportMessages', 'label' => 'Support messages not yet handled', 'route' => 'administrator.support_messages', 'params' => ['status' => ContactStatusEnum::open->value]],
+            // SCRUM-558 (M5).
+            ['key' => 'sessionEndReviews', 'label' => 'Sessions awaiting a decision', 'route' => 'administrator.session_end_reviews', 'params' => []],
             ['key' => 'suspensionAppeals', 'label' => 'Suspension appeals awaiting a decision', 'route' => 'administrator.suspensions', 'params' => []],
             ['key' => 'pausedMinors', 'label' => 'Paused minors with an open therapy and no exception', 'route' => 'administrator.safeguarding_exceptions', 'params' => []],
             ['key' => 'failedPayouts', 'label' => 'Failed payouts not yet paid again', 'route' => 'administrator.payouts', 'params' => []],
@@ -152,6 +157,7 @@ class GetAdminToDoCountsAction extends Action
             'refunds' => $counts['refundRequests'] + $counts['failedRefunds'],
             'reports' => $counts['reports'],
             'supportMessages' => $counts['supportMessages'],
+            'sessionEndReviews' => $counts['sessionEndReviews'],
             'suspensionAppeals' => $counts['suspensionAppeals'],
             'failedPayouts' => $counts['failedPayouts'],
             'organizationBilling' => $counts['organizationBilling'],
@@ -222,6 +228,8 @@ class GetAdminToDoCountsAction extends Action
             'reports' => Report::query()->whereIn('status', [ReportStatusEnum::open->value, ReportStatusEnum::under_review->value])->count(),
             // SCRUM-580: open support messages (forgotten when one is sent, handled or reopened).
             'supportMessages' => Contact::query()->where('status', ContactStatusEnum::open->value)->count(),
+            // SCRUM-558 (M5): sessions whose end waits for an administrator's decision.
+            'sessionEndReviews' => SessionEndReview::query()->open()->count(),
             'suspensionAppeals' => Suspension::query()->whereNotNull('appealed_at')->whereNull('appeal_decided_at')->count(),
             // A failed payout's earnings go back to pending but stay pointing at it until a later
             // payout claims them, so "still has pending earnings" means it hasn't been paid again yet.
@@ -279,6 +287,15 @@ class GetAdminToDoCountsAction extends Action
             ->whereIn('id', AdminInvolvement::reportIds($viewer))
             ->get()
             ->filter(fn (Report $report) => $report->involves($viewer))
+            ->count();
+
+        // SCRUM-558 (M5): open reviews of sessions the viewer is involved in (or whose session is gone).
+        $counts['sessionEndReviews'] = SessionEndReview::query()->open()->get(['id', 'session_id'])
+            ->filter(function (SessionEndReview $review) use ($viewer) {
+                $session = $review->session_id ? Session::withTrashed()->find($review->session_id) : null;
+
+                return ! $session || ! AdminAuthority::over($viewer, $session);
+            })
             ->count();
 
         $counts['suspensionAppeals'] = Suspension::query()->whereNotNull('appealed_at')->whereNull('appeal_decided_at')

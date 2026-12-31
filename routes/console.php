@@ -25,6 +25,7 @@ use App\Actions\Session\ClearOldSessionPinsAction;
 use App\Actions\Session\FailUnheldSessionsAction;
 use App\Actions\Session\NotifyParticipantsOfStartingSessionsAction;
 use App\Actions\SessionEnd\AutoConfirmSessionEndsAction;
+use App\Actions\SessionEnd\PruneSessionEndReviewNotesAction;
 use App\Actions\Therapy\FindPaidTherapiesMissingPaymentDataAction;
 use App\Actions\Transaction\AlertStuckRefundsAction;
 use App\Actions\Transaction\ReconcileStalePendingOrganizationChargesAction;
@@ -183,6 +184,9 @@ Schedule::call(fn () => PruneNotificationsAction::new()->execute())->name('prune
 Schedule::call(fn () => ClearOldSessionPinsAction::new()->execute())->name('clear-old-session-pins')->dailyAt('02:45')->withoutOverlapping(60)->onOneServer()
     ->onFailure(fn () => Log::error('The session pin retention sweep failed.'));
 // SCRUM-584 (SCRUM-560 M6): handled support messages, with their replies, a year after they were handled (open ones never).
+// SCRUM-558 (M5): a decided session end review's words and who raised them, after its retention.
+Schedule::call(fn () => PruneSessionEndReviewNotesAction::new()->execute())->name('prune-session-end-review-notes')->dailyAt('03:25')->withoutOverlapping(60)->onOneServer()
+    ->onFailure(fn () => Log::error('The session end review note prune failed.'));
 Schedule::call(fn () => PruneContactMessagesAction::new()->execute())->name('prune-contact-messages')->dailyAt('03:15')->withoutOverlapping(60)->onOneServer()
     ->onFailure(fn () => Log::error('The support message retention sweep failed.'));
 // SCRUM-584 (M3 security review): failed queue jobs keep their whole payload -- a guest's email address in a support

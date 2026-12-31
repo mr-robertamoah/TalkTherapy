@@ -83,6 +83,10 @@ function arrtClassification(): array
         'administrator.guardianships' => ['global', 'read-only list of guardianship links; no action on anyone\'s care'],
         'admin.account_setup.guardianships.store' => ['covered', 'tests/Feature/AdminAccountSetup/LinkGuardianTest.php', 'the guardian is the administrator'],
 
+        // SCRUM-558 (M5): sessions whose end waits for an administrator.
+        'administrator.session_end_reviews' => ['covered', 'tests/Feature/SessionEnds/SessionEndReviewQueueTest.php', 'the queue leaves out sessions the viewer is involved in'],
+        'administrator.session_end_reviews.show' => ['covered', 'tests/Feature/SessionEnds/SessionEndReviewQueueTest.php', 'an involved administrator gets not found'],
+        'administrator.session_end_reviews.decide' => ['covered', 'tests/Feature/SessionEnds/SessionEndReviewQueueTest.php', 'an involved administrator gets not found'],
         // SCRUM-587 (M3): counsellors, money, the support inbox, badges and organisations.
         'admin.badges' => ['covered', 'tests/Feature/AdminAsClient/RequestsAndRefundsTest.php', 'and the badges route says so'],
         'administrator.counsellors' => ['covered', 'tests/Feature/AdminAsClient/CounsellorGuardsTest.php', 'the admin lists mark that counsellor involved'],

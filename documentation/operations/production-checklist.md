@@ -671,6 +671,10 @@ Check every item before going live.
   - **The scheduler store.** The schedule uses `withoutOverlapping(30)->onOneServer()`. As for every schedule,
     `SCHEDULER_CACHE_STORE` must be the shared `scheduler_database` store when more than one scheduler can run.
   - **After deploying:** `php artisan queue:restart` (new notification classes).
+  - **M5 (disputes and the review queue):** code only, no further migration. One more optional env var,
+    `SESSION_END_REVIEW_NOTE_RETENTION_DAYS` (default 365, at least 30), and a daily schedule,
+    `prune-session-end-review-notes` (03:25), which clears a decided review's words and who raised them. Admins decide
+    open reviews under Requests to resolve, "Sessions awaiting a decision".
   - **Rollback.** First set `SESSION_END_AUTO_CONFIRM_ENABLED=false` and clear config, then roll back the code. Older
     code ignores the new columns and table. Roll back the migrations (newest first, `--path=`) only after dumping
     `session_end_reviews`.

@@ -79,6 +79,16 @@ describe('sessionActionGates (from the wall clock)', () => {
         assert.equal(gates(session('HELD_CONFIRMATION', -30, { updatedById: 9 })).canAbandon, false)
     })
 
+    // SCRUM-558 (M5): "Something's wrong with this session" -- only by the server's word, only while its end waits.
+    it('offers a concern about the end only when the server says so, while it waits for its end', () => {
+        const waiting = { ...session('HELD_CONFIRMATION', -30, { updatedById: 9 }), viewerMayDispute: true }
+        assert.equal(gates(waiting).canDispute, true)
+        assert.equal(gates({ ...waiting, viewerMayDispute: false }).canDispute, false)
+        assert.equal(gates({ ...session('IN_SESSION', -30), viewerMayDispute: true }).canDispute, false)
+        const layout = sessionBarLayout(gates(waiting), { labels: { end: 'End', dispute: 'Something is wrong' } })
+        assert.ok(layout.menu.some((item) => item.key === 'dispute'))
+    })
+
     it('treats an administrator the server says is involved (viewerActsAsAdmin false) like any participant', () => {
         const involved = { viewerActsAsAdmin: false }
         assert.equal(gates(session('IN_SESSION', -30, involved)).canAbandon, false)
@@ -144,7 +154,7 @@ describe('sessionActionGates (from the wall clock)', () => {
     })
 
     it('gives nothing without a session', () => {
-        assert.deepEqual(gates(null), { canStart: false, canAbandon: false, canEnd: false, canJoinVideo: false, videoNeedsConsent: false })
+        assert.deepEqual(gates(null), { canStart: false, canAbandon: false, canEnd: false, canDispute: false, canJoinVideo: false, videoNeedsConsent: false })
     })
 })
 

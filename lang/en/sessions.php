@@ -98,6 +98,37 @@ return [
             'message' => 'The end of ":name" can\'t be confirmed automatically, so a TalkTherapy administrator will decide it. You don\'t need to do anything now.',
         ],
         'deadline' => 'If nobody confirms it by :deadline, TalkTherapy confirms it automatically.',
+        // SCRUM-558 (M5): someone in the session said something is wrong with how it ended -- never who, never what.
+        'disputed' => [
+            'title' => 'A concern was raised about a session\'s end',
+            'message' => 'Someone in ":name" raised a concern about how it ended, so a TalkTherapy administrator will decide it. It won\'t be confirmed automatically. You don\'t need to do anything now.',
+        ],
+        // SCRUM-558 (M5): an administrator decided it. Never their name or their reasons.
+        'decided_held' => [
+            'title' => 'A session\'s end was confirmed by TalkTherapy',
+            'message' => 'A TalkTherapy administrator reviewed ":name" and confirmed its end.',
+        ],
+        'decided_abandoned' => [
+            'title' => 'A session was closed by TalkTherapy',
+            'message' => 'A TalkTherapy administrator reviewed ":name" and closed it as abandoned. It isn\'t billed as a session.',
+            'refund_client' => 'If you paid for it, you can ask for a refund from your payments page.',
+        ],
+    ],
+    // SCRUM-558 (M5): "Something's wrong with this session" -- the confirming side (or whoever asked) asks an administrator
+    // to decide a session's end instead of confirming it.
+    'dispute' => [
+        'action' => 'Something\'s wrong with this session',
+        'title' => 'Something\'s wrong with this session?',
+        'message' => 'Tell the TalkTherapy team what went wrong. An administrator will decide whether this session took place, and it won\'t be confirmed automatically meanwhile. The other people in the session are told a concern was raised, but not what you wrote or who wrote it.',
+        'reason_label' => 'What went wrong (10 to 1000 characters)',
+        'confirm' => 'Send to the team',
+        'sent' => 'Sent. An administrator will look at this session.',
+        'errors' => [
+            'not_allowed' => 'You are not allowed to do that with this session.',
+            'not_waiting' => 'This session isn\'t waiting for its end to be confirmed any more.',
+            'already_in_review' => 'An administrator is already reviewing this session.',
+            'reason' => 'Say what went wrong in 10 to 1000 characters.',
+        ],
     ],
     // SCRUM-539: the server's refusals when a session's start or end is asked for at the wrong time or by the wrong person.
     'errors' => [

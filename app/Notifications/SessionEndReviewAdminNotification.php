@@ -15,7 +15,7 @@ use Illuminate\Notifications\Notification;
 
 // SCRUM-558: to every administrator the session doesn't involve (SendSessionEndToReviewAction) -- a session's end waits for
 // an administrator to decide. Why only (the reason's label), never who is in it, the session's or therapy's name, or a
-// participant's words; the administrators' review page shows those (SCRUM-558 M5). By email too, and to the support
+// participant's words; the administrators' review page shows those (AdminSessionEndReviewController). By email too, and to the support
 // address when no administrator can be told (NotifyUninvolvedAdminsAction's fallback).
 class SessionEndReviewAdminNotification extends Notification implements SentOnlyToAdministrators, ShouldQueue, ShownInNotificationCenter
 {
@@ -49,7 +49,7 @@ class SessionEndReviewAdminNotification extends Notification implements SentOnly
             ->subject($entry->title)
             ->greeting($notifiable instanceof AnonymousNotifiable ? 'Hello,' : "Hello {$notifiable->name},")
             ->line($entry->message)
-            ->action('Open the admin area', route('administrator'));
+            ->action('Open the review', route('administrator.session_end_reviews.show', ['review' => $this->reviewPublicId]));
     }
 
     public function toArray(object $notifiable): array
@@ -67,6 +67,6 @@ class SessionEndReviewAdminNotification extends Notification implements SentOnly
             default => 'it can\'t be confirmed automatically',
         };
 
-        return new NotificationEntry('A session\'s end needs a decision', "A session's end is waiting for an administrator: {$why}. Decide whether it was held or closes as abandoned.", NotificationEntry::link('administrator', []));
+        return new NotificationEntry('A session\'s end needs a decision', "A session's end is waiting for an administrator: {$why}. Decide whether it was held or closes as abandoned.", NotificationEntry::link('administrator.session_end_reviews.show', ['review' => $data['reviewId'] ?? null]));
     }
 }

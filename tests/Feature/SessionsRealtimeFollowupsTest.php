@@ -102,6 +102,8 @@ test('the privacy page states the configured retention periods, read on each req
             'sessionRecordingHoldMax' => 60,
             // SCRUM-584
             'contactMessage' => 200,
+            // SCRUM-558 (M5)
+            'sessionEndConcern' => 365,
         ]));
 });
 

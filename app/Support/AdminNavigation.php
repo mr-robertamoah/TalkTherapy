@@ -44,6 +44,9 @@ class AdminNavigation
                 // SCRUM-580 (SCRUM-560 M2): "Contact us" messages (the badge is the open ones). A message's own page
                 // counts as Support messages.
                 self::item('support-messages', 'Support messages', 'administrator.support_messages', 'supportMessages', 'administrator.support_messages*'),
+                // SCRUM-558 (M5): sessions whose end waits for an administrator (the badge is the open ones the viewer
+                // may decide). A review's own page counts as this.
+                self::item('session-end-reviews', 'Sessions awaiting a decision', 'administrator.session_end_reviews', 'sessionEndReviews', 'administrator.session_end_reviews*'),
             ]],
             ['key' => 'safety', 'label' => 'Safety', 'items' => array_values(array_filter([
                 // SCRUM-33 (TT-4.4b): people waiting for urgent help (the badge is live).

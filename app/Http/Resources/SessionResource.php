@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Actions\Session\EnsureConfirmedByAnotherPersonAction;
 use App\Actions\SessionAttendance\EnsureCanViewSessionAttendanceAction;
 use App\Actions\SessionAttendance\GetSessionAttendanceRegisterAction;
+use App\Actions\SessionEnd\EnsureCanDisputeSessionEndAction;
 use App\Enums\SessionStatusEnum;
 use App\Enums\SessionTypeEnum;
 use App\Models\Counsellor;
@@ -72,6 +73,12 @@ class SessionResource extends JsonResource
             // SCRUM-558: when the platform confirms the end waiting on it if nobody does -- null when nothing waits, while an
             // administrator is deciding it, or while automatic confirmation is switched off (Session::endDeadline).
             'endDeadline' => $this->endDeadline()?->toIso8601String(),
+            // SCRUM-558 (M5): whether this viewer may say "Something's wrong with this session" (the server's own rule),
+            // and whether an administrator is already deciding its end. Only worked out while it waits for its end.
+            'viewerMayDispute' => $this->status === SessionStatusEnum::held_confirmation->value
+                && EnsureCanDisputeSessionEndAction::allows($this->resource, $request->user()),
+            'endInReview' => $this->status === SessionStatusEnum::held_confirmation->value
+                && $this->resource->endReviews()->open()->exists(),
             'name' => $this->name,
             'about' => $this->about,
             'type' => $this->type,

@@ -90,7 +90,11 @@ export function sessionActionGates({
     const videoLive = !!session && !accessPaused && isParticipant && session.type === 'ONLINE' && ['IN_SESSION', 'IN_SESSION_CONFIRMATION'].includes(status)
     const videoNeedsConsent = videoLive && therapyType === 'group' && !!needsGuardianVideoConsent
 
-    return { canStart, canAbandon, canEnd, canJoinVideo: videoLive && !videoNeedsConsent, videoNeedsConsent }
+    // SCRUM-558 (M5): "Something's wrong with this session" -- the server's own rule (SessionResource viewerMayDispute),
+    // only while it waits for its end to be confirmed.
+    const canDispute = status === 'HELD_CONFIRMATION' && !!session?.viewerMayDispute
+
+    return { canStart, canAbandon, canEnd, canDispute, canJoinVideo: videoLive && !videoNeedsConsent, videoNeedsConsent }
 }
 
 // Whether this viewer is the one to confirm the start or end someone asked for (IN_SESSION_CONFIRMATION /
@@ -107,7 +111,7 @@ export function confirmsOtherSide({ session = null, userId = null } = {}) {
 // The bar's main button and "⋯" menu from the gates: the main button is what the session needs next -- start it, or
 // end it -- and otherwise the page's own (`fallback`: "Open chat", "Join video"), which then moves into the menu.
 // `details` (if any) leads the menu; abandoning is always in the menu (it is confirmed, and never the main action).
-// labels: { start, end, abandon }. Returns { primary: { key, label } | null, menu: [{ key, label, danger? }] }.
+// labels: { start, end, abandon, dispute }. Returns { primary: { key, label } | null, menu: [{ key, label, danger? }] }.
 export function sessionBarLayout(gates, { fallback = null, details = null, labels = {} } = {}) {
     const start = { key: 'start', label: labels.start }
     const end = { key: 'end', label: labels.end }
@@ -118,6 +122,7 @@ export function sessionBarLayout(gates, { fallback = null, details = null, label
         primary !== fallback ? fallback : null,
         gates?.canStart && primary !== start ? start : null,
         gates?.canEnd && primary !== end ? end : null,
+        gates?.canDispute && labels.dispute ? { key: 'dispute', label: labels.dispute } : null,
         gates?.canAbandon ? { key: 'abandon', label: labels.abandon, danger: true } : null,
     ].filter(Boolean)
 

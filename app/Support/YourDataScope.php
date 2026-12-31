@@ -13,6 +13,7 @@ use App\Models\Message;
 use App\Models\OutcomeCheckIn;
 use App\Models\Request;
 use App\Models\Session;
+use App\Models\SessionEndReview;
 use App\Models\SessionRecording;
 use App\Models\Therapy;
 use App\Models\TherapyTopic;
@@ -188,6 +189,8 @@ class YourDataScope
             ->orWhere(fn (Builder $q) => self::accessTo($q, [AdminContentAccess::IDENTITY_DOCUMENT], new Request, self::identityRequestIds($user)))
             // SCRUM-580: an administrator opening a support message they sent.
             ->orWhere(fn (Builder $q) => self::accessTo($q, [AdminContentAccess::CONTACT_MESSAGE], new Contact, self::sentContactIds($user, $counsellor)))
+            // SCRUM-558 (M5): an administrator opening a concern they raised about a session's end.
+            ->orWhere(fn (Builder $q) => self::accessTo($q, [AdminContentAccess::SESSION_END_REVIEW], new SessionEndReview, DB::table('session_end_reviews')->select('id')->where('raised_by_type', $user->getMorphClass())->where('raised_by_id', $user->id)))
             ->when($counsellor, fn (Builder $q) => $q
                 ->orWhere(fn (Builder $q) => self::accessTo($q, [AdminContentAccess::LICENSE_DOCUMENT], new License, self::licenseIds($counsellor)))));
     }

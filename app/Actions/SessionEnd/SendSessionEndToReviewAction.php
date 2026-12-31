@@ -3,6 +3,7 @@
 namespace App\Actions\SessionEnd;
 
 use App\Actions\Action;
+use App\Actions\Admin\GetAdminToDoCountsAction;
 use App\Actions\Admin\NotifyUninvolvedAdminsAction;
 use App\Enums\SessionEndReviewReasonEnum;
 use App\Enums\SessionStatusEnum;
@@ -47,6 +48,9 @@ class SendSessionEndToReviewAction extends Action
             return null;
         }
 
+        // The admin to-do counts and badge include open reviews.
+        GetAdminToDoCountsAction::forgetAfterCommit(['session_end_review' => $review->public_id]);
+
         // The administrators first: a failure telling the participants must never leave a review nobody knows about.
         BestEffortAfterCommit::run(fn () => NotifyUninvolvedAdminsAction::new()->execute(
             fn (User $admin) => ! AdminAuthority::over($admin, $session),
@@ -55,10 +59,12 @@ class SendSessionEndToReviewAction extends Action
             fallbackMailbox: SupportEmail::address() ?: null,
         ));
 
-        // Then its people (guardians of a minor too), best effort.
+        // Then its people (guardians of a minor too), best effort. A concern raised by one of them (SCRUM-558 M5) is told to
+        // everyone else as just that -- never who raised it or what they wrote.
+        $disputed = $reason === SessionEndReviewReasonEnum::disputed;
         BestEffortAfterCommit::run(fn () => Notification::send(
-            $session->peopleToldAboutItsEnd(),
-            new SessionEndOutcomeNotification($session, SessionEndOutcomeNotification::SENT_FOR_REVIEW),
+            $session->peopleToldAboutItsEnd($disputed && $raisedBy instanceof User ? $raisedBy : null),
+            new SessionEndOutcomeNotification($session, $disputed ? SessionEndOutcomeNotification::DISPUTED : SessionEndOutcomeNotification::SENT_FOR_REVIEW),
         ));
 
         return $review;

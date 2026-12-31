@@ -21,6 +21,7 @@ use App\Models\SafeguardingException;
 use App\Models\SafetyFlag;
 use App\Models\SafetyFlagEvent;
 use App\Models\SafetyFlagNote;
+use App\Models\SessionEndReview;
 use App\Models\Therapy;
 use App\Models\TwoFactorReset;
 use App\Models\User;
@@ -235,6 +236,10 @@ class AnonymiseClosedAccountAction extends Action
                 // An open one leaves the inbox's count.
                 GetAdminToDoCountsAction::forgetAfterCommit(['user' => $user->id]);
             }
+            // SCRUM-558 (M5): a concern they raised about a session's end -- their words and their name on it; the review
+            // (and an administrator's decision) stays with the session.
+            SessionEndReview::query()->where('raised_by_type', $user->getMorphClass())->where('raised_by_id', $user->id)
+                ->update(['note' => null, 'raised_by_type' => null, 'raised_by_id' => null]);
             DB::table('visitors')->where('user_id', $user->id)->update(['user_id' => null]);
 
             $user->forceFill([

@@ -17,7 +17,10 @@ use Illuminate\Support\Carbon;
 // SCRUM-558: what happened to a session's end that nobody confirmed (AutoConfirmSessionEndsAction), to the people in it.
 //  - reminder: it is still waiting for its end to be confirmed, and will be confirmed automatically at the deadline;
 //  - auto_confirmed: nobody confirmed it within the window, so TalkTherapy confirmed it;
-//  - sent_for_review: an administrator will decide it (it can't be confirmed automatically).
+//  - sent_for_review: an administrator will decide it (it can't be confirmed automatically);
+//  - disputed: someone in it raised a concern (SCRUM-558 M5) -- to everyone else, never who or what was written;
+//  - decided_held / decided_abandoned: an administrator decided it (never their name or reasons); an abandoned
+//    session's client is pointed to their payments page, to ask for a refund.
 // Never says the session took place -- only that its end was confirmed, or by whom it will be decided. Names no person
 // (the session's and therapy's own names only, which aren't anyone's), so no WardRef. Text in lang/en/sessions.php.
 class SessionEndOutcomeNotification extends Notification implements ShouldQueue, ShownInNotificationCenter
@@ -29,6 +32,13 @@ class SessionEndOutcomeNotification extends Notification implements ShouldQueue,
     public const AUTO_CONFIRMED = 'auto_confirmed';
 
     public const SENT_FOR_REVIEW = 'sent_for_review';
+
+    // SCRUM-558 (M5): someone raised a concern (to the others, never who or what); an administrator decided it.
+    public const DISPUTED = 'disputed';
+
+    public const DECIDED_HELD = 'decided_held';
+
+    public const DECIDED_ABANDONED = 'decided_abandoned';
 
     public function __construct(public Session $session, public string $kind, public ?CarbonInterface $deadline = null)
     {
@@ -49,7 +59,7 @@ class SessionEndOutcomeNotification extends Notification implements ShouldQueue,
             ->subject($entry->title)
             ->greeting(__('sessions.end_outcome.greeting', ['name' => $notifiable->name]))
             ->line($entry->message)
-            ->action(__('sessions.end_outcome.action'), $this->session->for ? TherapyLink::to($this->session->for) : route('home'));
+            ->action(__('sessions.end_outcome.action'), $entry->url ?? ($this->session->for ? TherapyLink::to($this->session->for) : route('home')));
     }
 
     public function toArray(object $notifiable): array
@@ -85,11 +95,20 @@ class SessionEndOutcomeNotification extends Notification implements ShouldQueue,
         [$title, $message] = match ($data['kind'] ?? null) {
             self::AUTO_CONFIRMED => [__('sessions.end_outcome.auto_confirmed.title'), __('sessions.end_outcome.auto_confirmed.message', ['name' => $name, 'hours' => $hours]).' '.$contest],
             self::SENT_FOR_REVIEW => [__('sessions.end_outcome.sent_for_review.title'), __('sessions.end_outcome.sent_for_review.message', ['name' => $name])],
+            self::DISPUTED => [__('sessions.end_outcome.disputed.title'), __('sessions.end_outcome.disputed.message', ['name' => $name])],
+            self::DECIDED_HELD => [__('sessions.end_outcome.decided_held.title'), __('sessions.end_outcome.decided_held.message', ['name' => $name])],
+            self::DECIDED_ABANDONED => [__('sessions.end_outcome.decided_abandoned.title'), __('sessions.end_outcome.decided_abandoned.message', ['name' => $name])
+                .(($data['role'] ?? 'client') === 'client' ? ' '.__('sessions.end_outcome.decided_abandoned.refund_client') : '')],
             default => [__('sessions.end_outcome.reminder.title'), $deadline
                 ? __('sessions.end_outcome.reminder.message', ['name' => $name, 'deadline' => $deadline])
                 : __('sessions.end_outcome.reminder.message_no_date', ['name' => $name])],
         };
 
-        return new NotificationEntry($title, $message, TherapyLink::fromIds($data));
+        // An abandoned session's client is pointed to their payments (a refund is theirs to ask for -- never automatic).
+        $link = ($data['kind'] ?? null) === self::DECIDED_ABANDONED && ($data['role'] ?? 'client') === 'client'
+            ? NotificationEntry::link('payments', [])
+            : TherapyLink::fromIds($data);
+
+        return new NotificationEntry($title, $message, $link);
     }
 }

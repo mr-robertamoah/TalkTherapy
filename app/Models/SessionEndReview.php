@@ -22,7 +22,14 @@ class SessionEndReview extends Model
         'status' => SessionEndReviewStatusEnum::class,
         'decision' => SessionEndReviewDecisionEnum::class,
         'decided_at' => 'datetime',
+        // A participant's words about their session, and an administrator's reasons: encrypted at rest, as a safety
+        // flag's reason and notes are (SCRUM-32).
+        'note' => 'encrypted',
+        'decision_reason' => 'encrypted',
     ];
+
+    // Never on the wire from a raw model: the admin pages build what they show (AdminSessionEndReviewController).
+    protected $hidden = ['note', 'decision_reason', 'raised_by_type', 'raised_by_id', 'open_session_id'];
 
     protected $attributes = [
         'status' => 'open',
@@ -44,12 +51,17 @@ class SessionEndReview extends Model
     // Who raised it: a participant (a dispute), or null when the platform did.
     public function raisedBy(): MorphTo
     {
-        return $this->morphTo('raised_by');
+        return $this->morphTo(__FUNCTION__, 'raised_by_type', 'raised_by_id');
     }
 
     public function decidedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'decided_by_id')->withTrashed();
+    }
+
+    public function isOpen(): bool
+    {
+        return $this->status === SessionEndReviewStatusEnum::open;
     }
 
     public function scopeOpen(Builder $query): Builder

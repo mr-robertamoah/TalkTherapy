@@ -12,6 +12,7 @@ use App\Models\Message;
 use App\Models\OutcomeCheckIn;
 use App\Models\Session;
 use App\Models\SessionAttendance;
+use App\Models\SessionEndReview;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
@@ -139,6 +140,18 @@ class ExportYourDataAction extends Action
             'status' => $attendance->status,
             'markedAt' => $attendance->marked_at?->toIso8601String(),
         ]);
+        // SCRUM-558 (M5): concerns they raised about a session's end -- their words, why it was reviewed, and what was
+        // decided (never who decided it, nor their reasons).
+        yield ',"sessionEndConcerns":';
+        yield from $this->list(SessionEndReview::query()->where('raised_by_type', $user->getMorphClass())->where('raised_by_id', $user->id)
+            ->select(['id', 'session_id', 'reason', 'note', 'status', 'decision', 'created_at', 'decided_at']), fn (SessionEndReview $review) => [
+                'sessionId' => $review->session_id,
+                'raisedAt' => $review->created_at?->toIso8601String(),
+                'whatYouWrote' => $review->note,
+                'status' => $review->status->value,
+                'decision' => $review->decision?->value,
+                'decidedAt' => $review->decided_at?->toIso8601String(),
+            ]);
         yield ',"teamAccess":';
         yield from $this->list(YourDataScope::teamAccess($user, $counsellor)->select(['id', 'resource', 'created_at']), fn (AdminContentAccess $access) => [
             'at' => $access->created_at?->toIso8601String(),

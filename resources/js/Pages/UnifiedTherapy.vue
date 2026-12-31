@@ -326,6 +326,7 @@ const sessionBar = computed(() => sessionBarLayout(sessionGates.value, {
     start: t('therapy.status_bar.actions.start'),
     end: t('therapy.status_bar.actions.end'),
     abandon: t('therapy.status_bar.actions.abandon'),
+    dispute: t('sessions.dispute.action'),
   },
 }))
 
@@ -335,7 +336,33 @@ function sessionBarAction(key) {
   if (key === 'start') return clickedStartSession()
   if (key === 'end') return askEndSession()
   if (key === 'abandon') return askAbandonSession()
+  if (key === 'dispute') return askDisputeSession()
 }
+
+// SCRUM-558 (M5): "Something's wrong with this session" -- what went wrong goes to an administrator, who decides the
+// session's end (it isn't confirmed automatically meanwhile). The dialog stays open with the server's message on failure.
+function askDisputeSession() {
+  const session = activeSession.value
+  if (!session?.id) return
+
+  ask(
+    {
+      title: t('sessions.dispute.title'),
+      message: t('sessions.dispute.message'),
+      confirmLabel: t('sessions.dispute.confirm'),
+      variant: 'primary',
+      reason: 'required',
+      reasonLabel: t('sessions.dispute.reason_label'),
+      reasonMax: 1000,
+    },
+    async (reason) => {
+      const res = await axios.post(route('api.sessions.end_dispute', session.id), { reason })
+      updateSessionOrTopic(res.data.session)
+      setSuccessAlertData({ message: res.data.message, time: 6000 })
+    }
+  )
+}
+
 
 // Review S1: once the other person has ended it, ending finalises it as held -- billed, and final.
 function askEndSession() {

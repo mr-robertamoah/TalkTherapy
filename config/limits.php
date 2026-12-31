@@ -42,4 +42,7 @@ return [
     'session_end_auto_confirm_hours' => max(1, (int) env('SESSION_END_AUTO_CONFIRM_HOURS', 72)),
     'session_end_reminder_hours' => max(1, (int) env('SESSION_END_REMINDER_HOURS', 24)),
     'session_end_backlog_days' => max(1, (int) env('SESSION_END_BACKLOG_DAYS', 7)),
+    // SCRUM-558 (M5): how long a decided review keeps the participant's words and who raised them
+    // (PruneSessionEndReviewNotesAction; at least 30 -- a shorter one is refused and the run skipped).
+    'session_end_review_note_retention_days' => env('SESSION_END_REVIEW_NOTE_RETENTION_DAYS') ?: 365,
 ];

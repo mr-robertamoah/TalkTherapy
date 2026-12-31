@@ -21282,3 +21282,47 @@ One branch and one PR for both tickets (the user's request): they share `Session
   - An "abandoned" decision must point the client to a refund, or start one.
   - No code reverses an organisation invoice line.
 
+- **M5 (558): dispute a session end, and the admin review queue.**
+  - **"Something's wrong with this session"** sits in the session bar's menu while the session's end waits for
+    confirmation. The server decides who sees it (`SessionResource.viewerMayDispute`, via
+    `EnsureCanDisputeSessionEndAction`): anyone the end's notices go to, meaning the client, counsellor, group members,
+    a minor's guardians, and whoever asked. Not shown once a review is open.
+    - The reason must be 10–1000 characters. `DisputeSessionEndAction` re-checks under the session lock and creates
+      the review through `SendSessionEndToReviewAction` (reason disputed, raised by the person).
+    - The route has its own counter, 5 per 10 minutes.
+    - The others get a "concern raised" notice. It never says who raised it or what they wrote; the raiser isn't sent
+      it.
+  - **Encryption at rest.** The note and the decision reason are encrypted, following the safety flag precedent
+    (clinical free text). Admin search finds reviews by reference only.
+  - **The queue** ("Sessions awaiting a decision", under Requests to resolve) follows the admin list standard: status
+    (open by default), reason, date opened, and reference search.
+    - A review of a session the viewer is involved in is left out before paging: AdminInvolvement's superset, then an
+      exact `over()` check. It is "not found" when opened or decided.
+    - The same goes for reviews whose session is gone, so they fail closed.
+    - Badge and overview count `sessionEndReviews` per viewer; involved ones count towards
+      `waitingForAnotherAdmin`. The M4 admin alert now links to the review.
+  - **The review page** shows the session, the therapy, and an anonymous client or member by alias only.
+    - A guardian who raised a concern is shown only as "a guardian of someone in the session", because their name
+      could identify the client.
+    - Also shown: the reason, the note, a timeline, and a warning when the therapy can't go on.
+    - Opening a review that has a note is recorded in the read log (new resource `session_end_review`, also in "What
+      we hold about you").
+  - **Deciding** (`DecideSessionEndAction`) is the only new admin power. Only an uninvolved admin can do it, under the
+    session lock, while the review is open and the session still waits. A reason of 10–1000 characters is required.
+    - **held:** goes through `ChangeSessionStatusAction`, so it is billed and starred once. It is allowed even when
+      the therapy can't go on (the admin decides; the page warns).
+    - **abandoned:** the admin closes it, with no billing and any star revoked.
+    - The review records the decision, who decided, why and when, and clears `open_session_id`. The decision is
+      logged without the reasons.
+    - Everyone is told the outcome, never who decided or why. On an abandoned session the client's notice links to
+      their payments page to ask for a refund. **Nothing is refunded automatically** (the user's earlier rule: a
+      client contests through a refund request).
+  - **Personal data.**
+    - Closing an account clears the note and `raised_by` on that person's reviews; the decision stays with the
+      session.
+    - The data copy lists their concerns: their words, status and decision, never the deciding admin or the reasons.
+    - A decided review's note and `raised_by` are cleared after `SESSION_END_REVIEW_NOTE_RETENTION_DAYS` (default 365,
+      minimum 30) by a daily prune at 03:25. The review row is kept as the session's audit, since billing rests on it.
+      This is shown in the privacy policy's retention list.
+  - **Not done.** The anonymous raiser is masked on the admin page; their notice to others never names them anyway.
+    No code reverses an organisation invoice line; the production checklist says so.

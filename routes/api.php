@@ -33,6 +33,7 @@ use App\Http\Controllers\SafetyFlagController;
 use App\Http\Controllers\SchedulerHealthController;
 use App\Http\Controllers\SessionAttendanceController;
 use App\Http\Controllers\SessionController;
+use App\Http\Controllers\SessionEndDisputeController;
 use App\Http\Controllers\SessionNoteController;
 use App\Http\Controllers\SessionScheduleProposalController;
 use App\Http\Controllers\TestimonialController;
@@ -235,6 +236,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/sessions/{sessionId}/topics/set', [SessionController::class, 'setCurrentTopic'])->name('api.session.topic.set')->middleware('throttle:30,1,session-actions');
     Route::post('/sessions/{sessionId}/topics/unset', [SessionController::class, 'unsetCurrentTopic'])->name('api.session.topic.unset')->middleware('throttle:30,1,session-actions');
     Route::post('/sessions/{sessionId}/abandon', [SessionController::class, 'abandonSession'])->name('api.sessions.abandon')->middleware('throttle:30,1,session-actions');
+    // SCRUM-558 (M5): "Something's wrong with this session" -- its own, tighter counter.
+    Route::post('/sessions/{sessionId}/end-dispute', [SessionEndDisputeController::class, 'store'])->name('api.sessions.end_dispute')->whereNumber('sessionId')->middleware('throttle:5,10,api.sessions.end_dispute');
 
     // SCRUM-212/TT-2.6a: a counsellor's own sessions aggregated across every Therapy/GroupTherapy
     // they're currently assigned to, date-range bounded for a calendar week/month view.

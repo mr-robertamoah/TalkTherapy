@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Actions\Contact\PruneContactMessagesAction;
 use App\Actions\Notification\PruneNotificationsAction;
 use App\Actions\Session\ClearOldSessionPinsAction;
+use App\Actions\SessionEnd\PruneSessionEndReviewNotesAction;
 
 // SCRUM-368: how long things are kept, in days, read from config on each call -- never copies that could drift from
 // what the scheduled jobs actually do. SCRUM-50: shared by the privacy policy and "What we hold about you".
@@ -32,6 +33,8 @@ class RetentionPeriods
             // SCRUM-584 (SCRUM-560 M6): a support message, after it was handled (null when the setting isn't usable -- the
             // daily job then deletes nothing).
             'contactMessage' => PruneContactMessagesAction::days(),
+            // SCRUM-558 (M5): a concern raised about a session's end -- its words and who raised it, after it was decided.
+            'sessionEndConcern' => PruneSessionEndReviewNotesAction::days(),
         ];
     }
 }
