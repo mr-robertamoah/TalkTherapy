@@ -89,7 +89,9 @@ return [
         ],
         'auto_confirmed' => [
             'title' => 'A session\'s end was confirmed automatically',
-            'message' => 'The end of ":name" was confirmed automatically because nobody confirmed it within :hours hours of it being asked for. If something was wrong with it, you can ask for a refund or report it.',
+            'message' => 'The end of ":name" was confirmed automatically because nobody confirmed it within :hours hours of it being asked for.',
+            'contest_client' => 'If something was wrong with it, you can ask for a refund or report it.',
+            'contest_counsellor' => 'If something was wrong with it, you can report it.',
         ],
         'sent_for_review' => [
             'title' => 'An administrator will decide a session\'s end',

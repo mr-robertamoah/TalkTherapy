@@ -54,12 +54,43 @@ class Session extends Model
         return $this->hasMany(SessionEndReview::class);
     }
 
+    // SCRUM-558: who hears what happened to this session's end -- its client and counsellor (a group's counsellors, user
+    // creator and current members: GroupTherapy::sessionParticipants()), and the guardians of a minor client or member.
+    // Null-safe for a client or counsellor whose account is gone. $except: leave that person out (whoever asked, for a
+    // reminder to the other side).
+    public function peopleToldAboutItsEnd(?User $except = null): Collection
+    {
+        $for = $this->for;
+
+        if ($for instanceof Therapy) {
+            $clients = collect([$for->addedby instanceof User ? $for->addedby : null])->filter();
+            $people = $clients->merge([$for->counsellor?->user]);
+        } elseif ($for instanceof GroupTherapy) {
+            $clients = collect([$for->addedby instanceof User ? $for->addedby : null])->merge($for->users)->filter();
+            $people = $for->sessionParticipants();
+        } else {
+            return collect();
+        }
+
+        $minors = $clients->reject(fn (User $client) => $client->isAdult())->pluck('id')->all();
+        $guardians = $minors === [] ? collect() : User::query()->whereHas('wards', fn ($query) => $query->whereIn('ward_id', $minors))->get();
+
+        return $people->merge($guardians)
+            ->filter(fn ($person) => $person instanceof User && ! $person->trashed())
+            ->reject(fn (User $person) => $except && $person->is($except))
+            ->unique('id')
+            ->values();
+    }
+
     // SCRUM-558: when the platform confirms the end waiting on this session (HELD_CONFIRMATION) if nobody does first --
     // end_requested_at plus the window (limits.session_end_auto_confirm_hours). Null when nothing waits, or no request
-    // time was recorded (the job gives such a session a fresh window, or a review).
+    // time was recorded (the job gives such a session a fresh window, or a review), while an administrator is deciding
+    // it (an open review), or while automatic confirmation is switched off (limits.session_end_auto_confirm_enabled).
     public function endDeadline(): ?CarbonInterface
     {
-        if ($this->status !== SessionStatusEnum::held_confirmation->value || ! $this->end_requested_at) {
+        // Nothing to say while the switch is off, or an administrator is deciding it.
+        if ($this->status !== SessionStatusEnum::held_confirmation->value || ! $this->end_requested_at
+            || ! config('limits.session_end_auto_confirm_enabled') || $this->endReviews()->open()->exists()) {
             return null;
         }
 

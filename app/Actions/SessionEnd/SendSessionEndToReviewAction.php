@@ -22,9 +22,9 @@ use Illuminate\Support\Facades\Notification;
 // an end the platform won't confirm by itself (AutoConfirmSessionEndsAction: the therapy can't go on, whoever asked is
 // gone, or it waited since before this shipped). Under the session's row lock, only while it still waits for its end
 // (HELD_CONFIRMATION) and has no open review (the database's open_session_id unique backs this up). Then, after commit:
-// the people in the session are told an administrator will decide (never why, never who), and every administrator the
-// session doesn't involve is alerted (AdminAuthority::over), with the support address as the fallback when none can be
-// (NotifyUninvolvedAdminsAction logs that as critical). Null when it no longer waits, or already has a review.
+// every administrator the session doesn't involve is alerted (AdminAuthority::over), with the support address as the
+// fallback when none can be (NotifyUninvolvedAdminsAction logs that as critical); then the people in the session (and
+// a minor's guardians) are told an administrator will decide (never why, never who) -- each step best effort. Null when it no longer waits, or already has a review.
 class SendSessionEndToReviewAction extends Action
 {
     public function execute(Session $session, SessionEndReviewReasonEnum $reason, ?Model $raisedBy = null, ?string $note = null): ?SessionEndReview
@@ -47,14 +47,18 @@ class SendSessionEndToReviewAction extends Action
             return null;
         }
 
-        $participants = collect($session->for ? $session->users : [])->filter(fn ($user) => $user instanceof User)->unique('id')->values();
-        Notification::send($participants, new SessionEndOutcomeNotification($session, SessionEndOutcomeNotification::SENT_FOR_REVIEW));
-
+        // The administrators first: a failure telling the participants must never leave a review nobody knows about.
         BestEffortAfterCommit::run(fn () => NotifyUninvolvedAdminsAction::new()->execute(
             fn (User $admin) => ! AdminAuthority::over($admin, $session),
             new SessionEndReviewAdminNotification($review->public_id, $reason->value),
             about: 'a session end waiting for review',
             fallbackMailbox: SupportEmail::address() ?: null,
+        ));
+
+        // Then its people (guardians of a minor too), best effort.
+        BestEffortAfterCommit::run(fn () => Notification::send(
+            $session->peopleToldAboutItsEnd(),
+            new SessionEndOutcomeNotification($session, SessionEndOutcomeNotification::SENT_FOR_REVIEW),
         ));
 
         return $review;

@@ -442,12 +442,15 @@ class SessionService extends Service
     // SCRUM-558: $change($locked) with the session's row locked (the lock every status change takes), on the session as
     // it is now -- null when it is gone. For work that isn't a person's request (AutoConfirmSessionEndsAction,
     // SendSessionEndToReviewAction), which re-checks what it read before.
-    public function withSessionLock(Session $session, Closure $change): mixed
+    // $orAsRead: a session deleted meanwhile is handed to $change as it was read (a person's request, underSessionLock)
+    // rather than giving null.
+    public function withSessionLock(Session $session, Closure $change, bool $orAsRead = false): mixed
     {
+        // Read before the transaction, so the lock below is its first read (SCRUM-539).
         $for = $session->for;
 
-        return DB::transaction(function () use ($session, $change, $for) {
-            $locked = Session::query()->whereKey($session->id)->lockForUpdate()->first();
+        return DB::transaction(function () use ($session, $change, $for, $orAsRead) {
+            $locked = Session::query()->whereKey($session->id)->lockForUpdate()->first() ?? ($orAsRead ? $session : null);
             if (! $locked) {
                 return null;
             }
@@ -494,14 +497,10 @@ class SessionService extends Service
 
     private function underSessionLock(CreateSessionDTO $createSessionDTO, callable $change)
     {
-        // Read before the transaction, so the lock below is its first read (SCRUM-539).
-        $for = $createSessionDTO->session->for;
-
-        return DB::transaction(function () use ($createSessionDTO, $change, $for) {
-            $createSessionDTO->session = Session::query()->whereKey($createSessionDTO->session->id)->lockForUpdate()->first() ?? $createSessionDTO->session;
-            $createSessionDTO->session->setRelation('for', $for);
+        return $this->withSessionLock($createSessionDTO->session, function (Session $locked) use ($createSessionDTO, $change) {
+            $createSessionDTO->session = $locked;
 
             return $change();
-        });
+        }, orAsRead: true);
     }
 }

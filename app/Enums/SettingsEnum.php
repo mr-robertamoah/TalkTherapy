@@ -35,4 +35,9 @@ enum SettingsEnum: string
     case recognitionCapInteractionPerPost = 'RECOGNITION_CAP_INTERACTION_PER_POST';
     case recognitionCapInteractionPerDay = 'RECOGNITION_CAP_INTERACTION_PER_DAY';
     case recognitionCapInteractionPerClient = 'RECOGNITION_CAP_INTERACTION_PER_CLIENT';
+
+    // SCRUM-558: when automatic session end confirmation was first seen switched off (limits.session_end_auto_confirm_enabled),
+    // written by AutoConfirmSessionEndsAction and cleared when it next runs switched on -- the sessions whose window lapsed
+    // meanwhile get a fresh one then, instead of all being confirmed (and billed) at once. Not an admin setting.
+    case sessionEndAutoConfirmPausedAt = 'SESSION_END_AUTO_CONFIRM_PAUSED_AT';
 }

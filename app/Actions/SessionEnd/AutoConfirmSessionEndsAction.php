@@ -6,15 +6,12 @@ use App\Actions\Action;
 use App\Actions\Session\EnsureConfirmedByAnotherPersonAction;
 use App\Enums\SessionEndReviewReasonEnum;
 use App\Enums\SessionStatusEnum;
-use App\Models\Counsellor;
-use App\Models\GroupTherapy;
+use App\Enums\SettingsEnum;
+use App\Models\PlatformSetting;
 use App\Models\Session;
-use App\Models\Therapy;
-use App\Models\User;
 use App\Notifications\SessionEndOutcomeNotification;
 use App\Services\SessionService;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Throwable;
@@ -24,32 +21,41 @@ use Throwable;
 // not one with an open review (an administrator decides that one).
 //  - Asked for more than session_end_auto_confirm_hours ago: confirmed by the platform (SessionService::
 //    confirmEndOnBehalfOfPlatform -- billed and starred once, as if the other side had confirmed it), and everyone in it
-//    is told it was confirmed automatically. Except when it must not be billed without a person: its therapy can't go on
-//    (its counsellor is suspended, or its client -- a group's member -- is a minor paused for a missing guardian:
-//    cannot_proceed), or whoever asked has no account any more (asker_gone) -- those go to an administrator
-//    (SendSessionEndToReviewAction).
-//  - Within session_end_reminder_hours of that: one reminder, to the side that has to confirm it (end_reminded_at).
+//    (guardians of a minor too: Session::peopleToldAboutItsEnd) is told it was confirmed automatically. Except when it
+//    must not be billed without a person -- its therapy can't go on (TherapyTrait::canProceed: a suspended counsellor,
+//    a minor paused for a missing guardian: cannot_proceed), or whoever asked, or everyone who could confirm it, has no
+//    account any more (party_gone). Those go to an administrator (SendSessionEndToReviewAction). All of it is decided
+//    again under the session's row lock, so what changed meanwhile counts.
+//  - Within session_end_reminder_hours of that, not yet reminded: one reminder, to the side that has to confirm it.
 //  - Waiting with no request time (it waited before this shipped): ended within session_end_backlog_days -- a fresh window
 //    from now, and its people are told the deadline; older -- an administrator's review (backlog), never billed blindly.
-// Each session is decided under its row lock against itself as it is now, so a person confirming, stepping it back or
-// disputing it at the same moment wins (or is waited for). One failing never stops the rest (logged). Nothing at all
-// while limits.session_end_auto_confirm_enabled is off.
+// One session failing never stops the rest (logged). While limits.session_end_auto_confirm_enabled is off it does
+// nothing but note when it was first seen off; the first run after it is switched back on gives every session whose
+// window lapsed (or nearly) meanwhile a fresh window -- never a burst of confirmations.
 class AutoConfirmSessionEndsAction extends Action
 {
     public function execute(): void
     {
         if (! config('limits.session_end_auto_confirm_enabled')) {
+            PlatformSetting::query()->firstOrCreate(['key' => SettingsEnum::sessionEndAutoConfirmPausedAt->value], ['value' => now()->toIso8601String()]);
+
             return;
         }
 
+        $this->resumeAfterPause();
+
         $hours = (int) config('limits.session_end_auto_confirm_hours');
         $remindFrom = now()->subHours(max(0, $hours - (int) config('limits.session_end_reminder_hours')));
+        $dueFrom = now()->subHours($hours);
 
         Session::query()
             ->where('status', SessionStatusEnum::held_confirmation->value)
             ->where('is_help_chat', false)
             ->whereDoesntHave('endReviews', fn (Builder $query) => $query->open())
-            ->where(fn (Builder $query) => $query->whereNull('end_requested_at')->orWhere('end_requested_at', '<=', $remindFrom))
+            ->where(fn (Builder $query) => $query
+                ->whereNull('end_requested_at')
+                ->orWhere('end_requested_at', '<=', $dueFrom)
+                ->orWhere(fn (Builder $query) => $query->where('end_requested_at', '<=', $remindFrom)->whereNull('end_reminded_at')))
             ->lazyById(100)
             ->each(function (Session $session) {
                 try {
@@ -69,22 +75,8 @@ class AutoConfirmSessionEndsAction extends Action
             return;
         }
 
-        $deadline = $session->endDeadline();
-
-        if ($deadline && now()->greaterThanOrEqualTo($deadline)) {
-            $reason = match (true) {
-                EnsureConfirmedByAnotherPersonAction::askerOf($session) === null => SessionEndReviewReasonEnum::askerGone,
-                ! self::canProceed($session) => SessionEndReviewReasonEnum::cannotProceed,
-                default => null,
-            };
-
-            if ($reason) {
-                SendSessionEndToReviewAction::new()->execute($session, $reason);
-
-                return;
-            }
-
-            $this->confirm($session);
+        if (now()->greaterThanOrEqualTo($session->end_requested_at->copy()->addHours((int) config('limits.session_end_auto_confirm_hours')))) {
+            $this->confirmOrReview($session);
 
             return;
         }
@@ -92,23 +84,58 @@ class AutoConfirmSessionEndsAction extends Action
         $this->remind($session);
     }
 
-    private function confirm(Session $session): void
+    // Under the lock: still due, and nothing that sends it to an administrator -- then confirmed; or sent to review.
+    private function confirmOrReview(Session $session): void
     {
-        $confirmed = SessionService::new()->confirmEndOnBehalfOfPlatform(
-            $session,
-            fn (Session $locked) => ($deadline = $locked->endDeadline()) !== null && now()->greaterThanOrEqualTo($deadline),
-        );
+        $reason = null;
+        $confirmed = SessionService::new()->confirmEndOnBehalfOfPlatform($session, function (Session $locked) use (&$reason) {
+            if (! $locked->end_requested_at || now()->lessThan($locked->end_requested_at->copy()->addHours((int) config('limits.session_end_auto_confirm_hours')))) {
+                return false;
+            }
+
+            $reason = self::reviewReason($locked);
+
+            return $reason === null;
+        });
+
+        if ($reason) {
+            SendSessionEndToReviewAction::new()->execute($session, $reason);
+
+            return;
+        }
 
         if ($confirmed) {
-            Notification::send(self::everyone($confirmed), new SessionEndOutcomeNotification($confirmed, SessionEndOutcomeNotification::AUTO_CONFIRMED));
+            Notification::send($confirmed->peopleToldAboutItsEnd(), new SessionEndOutcomeNotification($confirmed, SessionEndOutcomeNotification::AUTO_CONFIRMED));
         }
     }
 
-    // Once, to whoever has to confirm it (the other side of whoever asked).
+    // Why the platform mustn't confirm it by itself, or null: whoever asked is gone, nobody left can confirm it (the
+    // confirming side's accounts are all gone), or its therapy can't go on.
+    private static function reviewReason(Session $session): ?SessionEndReviewReasonEnum
+    {
+        $asker = EnsureConfirmedByAnotherPersonAction::askerOf($session);
+
+        if (! $asker || $asker->trashed()) {
+            return SessionEndReviewReasonEnum::partyGone;
+        }
+
+        $confirmers = $session->peopleToldAboutItsEnd($asker)
+            ->filter(fn ($person) => EnsureConfirmedByAnotherPersonAction::mayConfirm($session, $person));
+        if ($confirmers->isEmpty()) {
+            return SessionEndReviewReasonEnum::partyGone;
+        }
+
+        $for = $session->for;
+
+        return $for && $for->canProceed() ? null : SessionEndReviewReasonEnum::cannotProceed;
+    }
+
+    // Once, to whoever has to confirm it (the other side of whoever asked, their guardians too).
     private function remind(Session $session): void
     {
         $reminded = SessionService::new()->withSessionLock($session, function (Session $locked) {
-            if ($locked->status !== SessionStatusEnum::held_confirmation->value || ! $locked->end_requested_at || $locked->end_reminded_at) {
+            if ($locked->status !== SessionStatusEnum::held_confirmation->value || ! $locked->end_requested_at || $locked->end_reminded_at
+                || $locked->endReviews()->open()->exists()) {
                 return null;
             }
 
@@ -122,9 +149,8 @@ class AutoConfirmSessionEndsAction extends Action
         }
 
         $asker = EnsureConfirmedByAnotherPersonAction::askerOf($reminded);
-        $recipients = $asker ? $reminded->otherParticipants($asker) : self::everyone($reminded);
 
-        Notification::send($recipients, new SessionEndOutcomeNotification($reminded, SessionEndOutcomeNotification::REMINDER, $reminded->endDeadline()));
+        Notification::send($reminded->peopleToldAboutItsEnd($asker), new SessionEndOutcomeNotification($reminded, SessionEndOutcomeNotification::REMINDER, $reminded->endDeadline()));
     }
 
     // A session waiting since before end_requested_at existed.
@@ -149,35 +175,28 @@ class AutoConfirmSessionEndsAction extends Action
         });
 
         if ($started) {
-            Notification::send(self::everyone($started), new SessionEndOutcomeNotification($started, SessionEndOutcomeNotification::REMINDER, $started->endDeadline()));
+            Notification::send($started->peopleToldAboutItsEnd(), new SessionEndOutcomeNotification($started, SessionEndOutcomeNotification::REMINDER, $started->endDeadline()));
         }
     }
 
-    // Whether the therapy could go on, as EnsureTherapyCanProceedAction asks it of a person: an individual therapy's
-    // counsellor isn't suspended and its client isn't a minor paused for a missing guardian; a group has an active
-    // counsellor who isn't suspended and no current member (nor a client creator) paused. Read fresh.
-    private static function canProceed(Session $session): bool
+    // The first run after the switch is back on: every session whose window lapsed while it was off -- or would lapse
+    // before its reminder could go out -- starts a fresh one now (its reminder comes again, before the new deadline).
+    private function resumeAfterPause(): void
     {
-        $for = $session->for;
-
-        if ($for instanceof Therapy) {
-            return ! $for->counsellor?->isSuspended()
-                && ! ($for->addedby instanceof User && $for->addedby->isPausedForMissingGuardian(true));
+        $paused = PlatformSetting::query()->where('key', SettingsEnum::sessionEndAutoConfirmPausedAt->value)->first();
+        if (! $paused) {
+            return;
         }
 
-        if ($for instanceof GroupTherapy) {
-            $counsellors = $for->activeCounsellors();
+        $hours = (int) config('limits.session_end_auto_confirm_hours');
+        $restarted = Session::query()
+            ->where('status', SessionStatusEnum::held_confirmation->value)
+            ->whereNotNull('end_requested_at')
+            ->where('end_requested_at', '<=', now()->subHours(max(0, $hours - (int) config('limits.session_end_reminder_hours'))))
+            ->update(['end_requested_at' => now(), 'end_reminded_at' => null]);
 
-            return $counsellors->contains(fn (Counsellor $counsellor) => ! $counsellor->isSuspended())
-                && ! $for->sessionParticipants()->contains(fn ($person) => $person instanceof User && ! $for->isCounsellorUser($person) && $person->isPausedForMissingGuardian(true));
-        }
+        $paused->delete();
 
-        return false;
-    }
-
-    /** @return Collection<int, User> */
-    private static function everyone(Session $session): Collection
-    {
-        return collect($session->for ? $session->users : [])->filter(fn ($user) => $user instanceof User)->unique('id')->values();
+        Log::info('Automatic session end confirmation is back on: waiting sessions got a fresh window.', ['paused_since' => $paused->value, 'sessions' => $restarted]);
     }
 }

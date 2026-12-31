@@ -62,7 +62,7 @@ class SessionEndReviewAdminNotification extends Notification implements SentOnly
         $why = match (SessionEndReviewReasonEnum::tryFrom((string) ($data['reason'] ?? ''))) {
             SessionEndReviewReasonEnum::disputed => 'someone in it said something is wrong with it',
             SessionEndReviewReasonEnum::cannotProceed => 'its therapy can\'t go on right now, so it can\'t be confirmed automatically',
-            SessionEndReviewReasonEnum::askerGone => 'whoever asked to end it no longer has an account',
+            SessionEndReviewReasonEnum::partyGone => 'whoever asked to end it, or everyone who could confirm it, no longer has an account',
             SessionEndReviewReasonEnum::backlog => 'it has waited since before end confirmation by time began',
             default => 'it can\'t be confirmed automatically',
         };

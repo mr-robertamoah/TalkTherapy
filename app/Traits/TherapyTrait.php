@@ -477,6 +477,23 @@ trait TherapyTrait
     // all (this column predates every existing row) or a genuinely not-applicable one (a
     // Counsellor-created GroupTherapy has no single "client" this applies to -- addedby isn't
     // even a User to check isAdult() on).
+    // SCRUM-558: whether its sessions can go on at all -- EnsureTherapyCanProceedAction's rules asked of nobody in
+    // particular (the platform deciding a session's end), as a yes/no: an individual therapy's counsellor isn't suspended
+    // and its client isn't a minor paused for a missing guardian; a group has an active counsellor who isn't suspended
+    // and neither its user creator nor any current member is a paused minor. Read fresh.
+    public function canProceed(): bool
+    {
+        $pausedMinor = fn ($person) => $person instanceof User && ! $person->isAdult() && $person->isPausedForMissingGuardian(true);
+
+        if (! $this instanceof GroupTherapy) {
+            return $this->counsellor !== null && ! $this->counsellor->isSuspended() && ! $pausedMinor($this->addedby);
+        }
+
+        return $this->activeCounsellors()->contains(fn (Counsellor $counsellor) => ! $counsellor->isSuspended())
+            && ! $pausedMinor($this->addedby)
+            && ! $this->users()->get()->contains($pausedMinor);
+    }
+
     public function clientIsMinor(): bool
     {
         if (! is_null($this->client_was_minor_at_creation)) {

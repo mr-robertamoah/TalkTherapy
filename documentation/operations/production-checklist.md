@@ -641,6 +641,41 @@ Check every item before going live.
   - If the first number is more than expected, the counsellors and clients concerned may get "End session for you" for a
     session they've forgotten. Decide whether to close those by hand (as held or failed, with care: held bills) before
     deploying.
+  - **Superseded in part by SCRUM-558:** from that deploy, a session still waiting is also confirmed automatically
+    72 hours after its end was asked for (or reviewed by an administrator). See its entry below before deploying either.
+- [ ] **Sessions confirm their end automatically (SCRUM-558, M4):** two migrations,
+  `2026_12_31_100000_add_end_confirmation_columns_to_sessions_table.php` (three nullable timestamp columns and an index on
+  `sessions` -- an online, in-place change on MySQL 8) and `2026_12_31_100001_create_session_end_reviews_table.php` (a
+  new table). One new hourly schedule, `auto-confirm-session-ends` (at :17).
+  - **What it does.** A session waiting for its end to be confirmed (`HELD_CONFIRMATION`) is confirmed by the platform
+    72 hours after the end was asked for: it becomes held, which **bills it** (an organisation retainer's invoice line,
+    in the month of confirmation) and awards its star when both sides took part. One reminder goes out 24 hours before.
+    A session whose counsellor is suspended, whose minor client or member is paused for a missing guardian, or whose
+    asker (or every possible confirmer) has closed their account, goes to an administrator's review instead -- never
+    billed by the platform.
+  - **Env vars** (all optional; `config/limits.php`): `SESSION_END_AUTO_CONFIRM_ENABLED` (default `true`),
+    `SESSION_END_AUTO_CONFIRM_HOURS` (72), `SESSION_END_REMINDER_HOURS` (24), `SESSION_END_BACKLOG_DAYS` (7).
+    - **How a change takes effect.** On the EC2 deploy: edit `.env`, then `php artisan config:clear` (or `config:cache`)
+      and `php artisan queue:restart`. The scheduler reads config on each run, but queued notifications use the
+      worker's. With the production image: change the environment and redeploy the `scheduler` and `worker` roles.
+  - **The first run after deploy.** Sessions already waiting have no request time. One that ended within the backlog
+    days gets a fresh 72-hour window from the first run, and its people are told the deadline. Older ones go to review
+    (`backlog`), which emails every uninvolved administrator, one email per session. Count them before deploying:
+    `SELECT SUM(end_time >= UTC_TIMESTAMP() - INTERVAL 7 DAY) AS fresh_window, SUM(end_time < UTC_TIMESTAMP() - INTERVAL 7 DAY) AS to_review FROM sessions WHERE status = 'HELD_CONFIRMATION' AND deleted_at IS NULL AND is_help_chat = 0;`
+    If `to_review` is large, deploy with `SESSION_END_AUTO_CONFIRM_ENABLED=false` and close the old ones by hand first.
+  - **Switching it off and on again.** While it is off, the sweep only records when it was first seen off
+    (`platform_settings` key `SESSION_END_AUTO_CONFIRM_PAUSED_AT`). On the first run after switching back on, every
+    waiting session whose window lapsed (or was within its reminder time) starts a fresh full window instead of all
+    being confirmed and billed at once, and the marker is removed. Deleting that row by hand before re-enabling skips
+    the fresh window: don't.
+  - **The scheduler store.** The schedule uses `withoutOverlapping(30)->onOneServer()`. As for every schedule,
+    `SCHEDULER_CACHE_STORE` must be the shared `scheduler_database` store when more than one scheduler can run.
+  - **After deploying:** `php artisan queue:restart` (new notification classes).
+  - **Rollback.** First set `SESSION_END_AUTO_CONFIRM_ENABLED=false` and clear config, then roll back the code. Older
+    code ignores the new columns and table. Roll back the migrations (newest first, `--path=`) only after dumping
+    `session_end_reviews`.
+    - Nothing in the code reverses an automatic confirmation: an invoice line it recorded stays on the organisation's
+      invoice. Correct one by hand if needed, before the invoice settles.
 - [ ] **Session undo guards and the revenue-share cooldown (SCRUM-556 / SCRUM-551):** code only -- no migration, no new
   scheduled job.
   - Participants can no longer abandon a session waiting for its end to be confirmed, or a running one past its end

@@ -156,9 +156,10 @@ Schedule::call(fn () => NotifyParticipantsOfStartingSessionsAction::new()->execu
 Schedule::call(fn () => FailUnheldSessionsAction::new()->execute())->name('fail-unheld-sessions')->everyFourHours()->onOneServer();
 // SCRUM-558: a session's end nobody confirmed within limits.session_end_auto_confirm_hours is confirmed by the platform
 // (or sent to an administrator when it mustn't be billed without a person), with one reminder before. Hourly: the
-// window is days long. Each session is decided under its own lock, so overlapping runs couldn't double-bill anyway.
+// window is days long; at :17, away from the every-minute and on-the-hour closures that run inline before it. Each session
+// is decided under its own lock, so overlapping runs couldn't double-bill anyway.
 Schedule::call(fn () => AutoConfirmSessionEndsAction::new()->execute())
-    ->name('auto-confirm-session-ends')->hourly()->withoutOverlapping(30)->onOneServer()
+    ->name('auto-confirm-session-ends')->hourlyAt(17)->withoutOverlapping(30)->onOneServer()
     ->onFailure(fn () => Log::error('The automatic session end confirmation sweep failed.'));
 // SCRUM-33: help requests nobody answered expire; help chats past their time end.
 Schedule::call(fn () => SweepHelpRequestsAction::new()->execute())->name('sweep-help-requests')->everyMinute()->withoutOverlapping(5)->onOneServer()

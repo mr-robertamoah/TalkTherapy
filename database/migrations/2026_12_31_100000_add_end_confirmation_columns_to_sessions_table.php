@@ -13,9 +13,9 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('sessions', function (Blueprint $table) {
-            $table->timestamp('end_requested_at')->nullable()->after('ended_at');
-            $table->timestamp('end_reminded_at')->nullable()->after('end_requested_at');
-            $table->timestamp('end_auto_confirmed_at')->nullable()->after('end_reminded_at');
+            $table->timestamp('end_requested_at')->nullable();
+            $table->timestamp('end_reminded_at')->nullable();
+            $table->timestamp('end_auto_confirmed_at')->nullable();
             $table->index(['status', 'end_requested_at'], 'sessions_status_end_requested_at_index');
         });
     }

@@ -21249,4 +21249,36 @@ One branch and one PR for both tickets (the user's request): they share `Session
     them as guardian is answered as the guardian, unmasked.
   - **Erased refund subjects.** The "erased subject, judged by parties only" refund rule assumes a Therapy,
     GroupTherapy or Session is never hard-deleted by the app (all soft-delete).
+- **M4 review fixes (558).**
+  - **Who can't be confirmed for.** `TherapyTrait::canProceed()` is a non-throwing "can its sessions go on" predicate,
+    built from the pause and suspension rules. For a group it now looks at the user creator and the current members
+    directly. `sessionParticipants()` had already dropped paused minors, so a group's paused minor never triggered.
+  - **Re-checked under the lock.** The "can proceed" and "who can confirm" checks run again inside the platform
+    confirmation's lock. A reason found there sends the session to review instead.
+  - **`asker_gone` is now `party_gone`.** It covers whoever asked, or every person who could confirm (each checked with
+    `EnsureConfirmedByAnotherPersonAction::mayConfirm`), having no account. Never auto-bill with nobody on the other
+    side. Nothing had been stored with the old value yet.
+  - **Who hears about it.** One helper, `Session::peopleToldAboutItsEnd()`, covers the client and counsellor (a
+    group's participants) and the guardians of a minor client or member. It is null-safe for a missing counsellor and
+    skips closed accounts. All three notices use it; the reminder leaves out the asker.
+  - **Reviews never go unnoticed.** Admins are alerted first, then participants, each best effort.
+  - **`endDeadline()`** is null while an open review exists or the switch is off.
+  - **Re-enabling after a pause** gives lapsed sessions a fresh window. The marker is the
+    `SESSION_END_AUTO_CONFIRM_PAUSED_AT` platform setting, written by the sweep while the switch is off. The
+    production checklist has the runbook.
+  - **Schedule and sweep.** The sweep runs at `hourlyAt(17)`. It skips sessions already reminded but not yet due.
+  - **Smaller changes.** `underSessionLock` now goes through `withSessionLock`. The automatic-confirmation notice is
+    worded for the reader's role: a client can ask for a refund or report it; a counsellor can report it. The notice
+    stores the window it used, and the reminder gives the deadline time in UTC.
+  - **Migrations.** No `->after()` in the sessions migration. `session_end_reviews.session_id` is nullable and set to
+    null on delete, so review history survives a session removed for good.
+  - **Not done: a digest of backlog alerts.** The pre-deploy count query plus deploying switched off covers a big
+    backlog.
+  - **L4.** The verification history and the verification projection use `involvedWithCounsellor`.
+- **Kept for M5:**
+  - Deciding a review must null `open_session_id`.
+  - A review's `note`, `raised_by` and `decision_reason` need adding to anonymisation, the data export and pruning.
+  - Mask `raised_by` for anonymous parties.
+  - An "abandoned" decision must point the client to a refund, or start one.
+  - No code reverses an organisation invoice line.
 

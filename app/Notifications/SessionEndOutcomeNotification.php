@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Contracts\ShownInNotificationCenter;
 use App\Models\Session;
+use App\Models\User;
 use App\Support\NotificationEntry;
 use App\Support\TherapyLink;
 use Carbon\CarbonInterface;
@@ -11,6 +12,7 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
+use Illuminate\Support\Carbon;
 
 // SCRUM-558: what happened to a session's end that nobody confirmed (AutoConfirmSessionEndsAction), to the people in it.
 //  - reminder: it is still waiting for its end to be confirmed, and will be confirmed automatically at the deadline;
@@ -52,13 +54,20 @@ class SessionEndOutcomeNotification extends Notification implements ShouldQueue,
 
     public function toArray(object $notifiable): array
     {
+        $for = $this->session->for;
+
         return [
             'type' => 'session.end_outcome',
             'kind' => $this->kind,
             'sessionId' => $this->session->id,
             'sessionName' => $this->session->name,
             'deadline' => $this->deadline?->toJSON(),
-            ...($this->session->for ? TherapyLink::ids($this->session->for) : []),
+            // The window it was confirmed after, as it was then (the setting may change later).
+            'hours' => (int) config('limits.session_end_auto_confirm_hours'),
+            // What they can do about an automatic confirmation: a counsellor can report it; a client (or their guardian)
+            // can ask for a refund too.
+            'role' => $for && $notifiable instanceof User && $notifiable->counsellor && $for->isCounsellor($notifiable->counsellor) ? 'counsellor' : 'client',
+            ...($for ? TherapyLink::ids($for) : []),
         ];
     }
 
@@ -66,11 +75,15 @@ class SessionEndOutcomeNotification extends Notification implements ShouldQueue,
     public static function present(array $data): NotificationEntry
     {
         $name = NotificationEntry::text($data, 'sessionName', __('sessions.end_outcome.a_session'));
-        $deadline = NotificationEntry::date($data['deadline'] ?? null);
-        $hours = (int) config('limits.session_end_auto_confirm_hours');
+        // With its time, in UTC, as the status notice gives it.
+        $deadline = is_string($data['deadline'] ?? null) ? rescue(fn () => Carbon::parse($data['deadline'])->utc()->toDayDateTimeString().' UTC', null, report: false) : null;
+        $hours = (int) ($data['hours'] ?? config('limits.session_end_auto_confirm_hours'));
+        $contest = ($data['role'] ?? 'client') === 'counsellor'
+            ? __('sessions.end_outcome.auto_confirmed.contest_counsellor')
+            : __('sessions.end_outcome.auto_confirmed.contest_client');
 
         [$title, $message] = match ($data['kind'] ?? null) {
-            self::AUTO_CONFIRMED => [__('sessions.end_outcome.auto_confirmed.title'), __('sessions.end_outcome.auto_confirmed.message', ['name' => $name, 'hours' => $hours])],
+            self::AUTO_CONFIRMED => [__('sessions.end_outcome.auto_confirmed.title'), __('sessions.end_outcome.auto_confirmed.message', ['name' => $name, 'hours' => $hours]).' '.$contest],
             self::SENT_FOR_REVIEW => [__('sessions.end_outcome.sent_for_review.title'), __('sessions.end_outcome.sent_for_review.message', ['name' => $name])],
             default => [__('sessions.end_outcome.reminder.title'), $deadline
                 ? __('sessions.end_outcome.reminder.message', ['name' => $name, 'deadline' => $deadline])
