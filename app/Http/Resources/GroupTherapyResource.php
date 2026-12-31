@@ -144,6 +144,12 @@ class GroupTherapyResource extends JsonResource
             // it is on, a real payment made before included). Drive the refund labels.
             'paymentIsSimulated' => (bool) $viewerTransaction?->is_simulated,
             'refundIsSimulated' => (bool) $viewerTransaction?->successfulRefund?->is_simulated,
+            // SCRUM-599: the per-session twin -- fetched on its own, paged (api.group.therapies.session_payments, which
+            // checks the same thing again).
+            'seesSessionPaymentRoster' => $this->payment_type === TherapyPaymentTypeEnum::paid->value
+                && ($this->payment_data['per'] ?? null) === TherapyPerPaymentEnum::session->value
+                && $user?->counsellor
+                && $this->isCounsellor($user->counsellor),
             // TT-7.4d-d/SCRUM-261
             'paymentRoster' => $this->when(
                 $isRosterEligibleCounsellor,

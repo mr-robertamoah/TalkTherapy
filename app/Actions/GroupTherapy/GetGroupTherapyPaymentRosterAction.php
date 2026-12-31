@@ -6,6 +6,7 @@ use App\Actions\Action;
 use App\Enums\ConstantsEnum;
 use App\Models\GroupTherapy;
 use App\Models\User;
+use Illuminate\Support\Collection;
 
 // TT-7.4d-d/SCRUM-261: the counsellor-facing per-member payment roster. Architect finding
 // (mandatory): must eager-load `users` together with EVERY member's transactions in one extra
@@ -40,46 +41,12 @@ class GetGroupTherapyPaymentRosterAction extends Action
         // groupBy() for something else could silently break "latest wins" without realizing it.
         $latestTransactionByUserId = $groupTherapy->transactions->groupBy('user_id');
 
-        // TT-7.5b-b2/SCRUM-266 (user-confirmed fix "at the source"): a User-type creator is
-        // already an implicit member per GroupTherapy::getUsers()'s own long-standing convention
-        // (pushes $addedby directly, no pivot row needed) -- this roster iterated the pivot
-        // `users` relation alone, so a creator who never separately joined was invisible to
-        // payment reconciliation entirely. Deliberately NOT fixed by attaching the creator to the
-        // group_therapy_user pivot at creation time instead: that pivot row also drives
-        // JoinGroupTherapyAction's max_users capacity check, and would have silently shrunk every
-        // future group's real joinable capacity by one. $member->pivot is null for this
-        // synthesized entry -- handled below.
-        $members = $groupTherapy->users;
-        if (
-            $groupTherapy->addedby_type === User::class &&
-            $groupTherapy->addedby &&
-            ! $members->contains('id', $groupTherapy->addedby_id)
-        ) {
-            $members = $members->push($groupTherapy->addedby);
-        }
-
-        return $members->map(function ($member) use ($latestTransactionByUserId) {
+        // SCRUM-266: the creator counts as a member (members()).
+        return self::members($groupTherapy)->map(function ($member) use ($latestTransactionByUserId) {
             $transaction = $latestTransactionByUserId->get($member->id)?->first();
 
-            // Security review finding (user-confirmed, TT-7.4d-d): this roster's own approved
-            // exception is scoped to the GROUP's `anonymous` flag only (GroupTherapyResource's
-            // $isRosterEligibleCounsellor guard already ignores it entirely, by design). A
-            // member's INDEPENDENT per-member opt-in (`group_therapy_user.anonymous`, the same
-            // pivot flag MessageResource/RequestResource already mask identity for, from
-            // everyone including the counsellor) is a separate signal this roster must still
-            // respect -- deliberately NOT GroupTherapy::hidesIdentityOf(), which ORs in the
-            // group-level flag too and would incorrectly mask everyone on an anonymous group.
-            $isMemberAnonymous = (bool) ($member->pivot->anonymous ?? false);
-
             return [
-                'id' => $member->id,
-                // Deliberately hand-rolled rather than UserMiniResource (which carries
-                // gender/country/dob/isUser -- fields this minimal, payment-only roster row
-                // doesn't need) -- mirrors GroupTherapyResource's own masked-`addedby` shape
-                // instead (id kept, name replaced) -- username additionally nulled here since,
-                // unlike a bare id, a username is itself directly identifying.
-                'fullName' => $isMemberAnonymous ? ConstantsEnum::anonymousUserLabel->value : $member->name,
-                'username' => $isMemberAnonymous ? null : $member->username,
+                ...self::identity($member),
                 // Deliberately just "paymentStatus", not "viewerPaymentStatus" -- unlike
                 // GroupTherapyResource's own field of that name (scoped to whoever is CURRENTLY
                 // viewing), each roster row is already scoped to the specific member it describes,
@@ -90,5 +57,57 @@ class GetGroupTherapyPaymentRosterAction extends Action
                 'transactionId' => $transaction?->id,
             ];
         })->values()->all();
+    }
+
+    // TT-7.5b-b2/SCRUM-266 (user-confirmed fix "at the source"): a User-type creator is
+    // already an implicit member per GroupTherapy::getUsers()'s own long-standing convention
+    // (pushes $addedby directly, no pivot row needed) -- this roster iterated the pivot
+    // `users` relation alone, so a creator who never separately joined was invisible to
+    // payment reconciliation entirely. Deliberately NOT fixed by attaching the creator to the
+    // group_therapy_user pivot at creation time instead: that pivot row also drives
+    // JoinGroupTherapyAction's max_users capacity check, and would have silently shrunk every
+    // future group's real joinable capacity by one. $member->pivot is null for this
+    // synthesized entry -- handled in identity().
+    // SCRUM-599: shared with the per-session roster (GetGroupSessionPaymentRosterAction). The caller loads `users` and
+    // `addedby` (loadMissing here otherwise).
+    public static function members(GroupTherapy $groupTherapy): Collection
+    {
+        $groupTherapy->loadMissing(['users', 'addedby']);
+        $members = $groupTherapy->users;
+        if (
+            $groupTherapy->addedby_type === User::class &&
+            $groupTherapy->addedby &&
+            ! $members->contains('id', $groupTherapy->addedby_id)
+        ) {
+            $members = $members->push($groupTherapy->addedby);
+        }
+
+        return $members->values();
+    }
+
+    // Security review finding (user-confirmed, TT-7.4d-d): this roster's own approved
+    // exception is scoped to the GROUP's `anonymous` flag only (GroupTherapyResource's
+    // $isRosterEligibleCounsellor guard already ignores it entirely, by design). A
+    // member's INDEPENDENT per-member opt-in (`group_therapy_user.anonymous`, the same
+    // pivot flag MessageResource/RequestResource already mask identity for, from
+    // everyone including the counsellor) is a separate signal this roster must still
+    // respect -- deliberately NOT GroupTherapy::hidesIdentityOf(), which ORs in the
+    // group-level flag too and would incorrectly mask everyone on an anonymous group.
+    // SCRUM-599: the per-session roster names members the same way.
+    /** @return array{id: int, fullName: string, username: ?string} */
+    public static function identity(User $member): array
+    {
+        $isMemberAnonymous = (bool) ($member->pivot->anonymous ?? false);
+
+        return [
+            'id' => $member->id,
+            // Deliberately hand-rolled rather than UserMiniResource (which carries
+            // gender/country/dob/isUser -- fields this minimal, payment-only roster row
+            // doesn't need) -- mirrors GroupTherapyResource's own masked-`addedby` shape
+            // instead (id kept, name replaced) -- username additionally nulled here since,
+            // unlike a bare id, a username is itself directly identifying.
+            'fullName' => $isMemberAnonymous ? ConstantsEnum::anonymousUserLabel->value : $member->name,
+            'username' => $isMemberAnonymous ? null : $member->username,
+        ];
     }
 }

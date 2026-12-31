@@ -21548,3 +21548,19 @@ One branch and one PR for both tickets (the user's request): they share `Session
   gate on page load like in a private one (redirected home with the payment prompt). This reverses the SCRUM-598
   entry's "a member who hasn't paid sees those too" for the page itself; outsiders and guests still get the public page,
   masked as above.
+- **SCRUM-599 -- shape:** a separate, paged endpoint (`GET /api/group-therapies/{id}/session-payments`,
+  `GetGroupSessionPaymentRosterAction`) rather than another field on the group resource: paged by session (5 a page,
+  newest first, PAID sessions only), each with every current member (a group has at most `GROUP_THERAPY_MAX_USERS`, 25
+  by default, so members aren't paged within a session). The group resource only says whether to show it
+  (`seesSessionPaymentRoster`). UI: `GroupSessionPaymentRoster.vue` under the payment section, one collapsible card per
+  session ("3 of 8 paid or covered"), stacked rows that wrap at 390px.
+- **SCRUM-599 -- standing:** `paid` (own completed payment), `organisation` (a completed payment with an
+  `organization_id`, or a retainer of theirs covering this group's counsellors -- `GetRetainerCoveringOrganizationAction`,
+  the payment gate's own rule; asked once per member, only for members without a payment), else `unpaid` with the latest
+  attempt's status (pending/failed shown as such). Organisation names are not shown (the organisation's terms are
+  private). Refunds are not reflected, as in the per-therapy roster. "Current members" means everyone in the group now,
+  including those who joined after a session -- a late joiner shows as not paid for earlier sessions.
+- **SCRUM-599 -- privacy:** exactly the per-therapy roster's rule, now shared code
+  (`GetGroupTherapyPaymentRosterAction::members()` / `identity()`): only the group's own counsellors
+  (`GroupTherapy::isCounsellor`) -- not members, other counsellors or administrators (422 not allowed); a member's own
+  anonymous opt-in is masked, the group-level anonymous flag is not.

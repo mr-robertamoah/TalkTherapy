@@ -104,6 +104,9 @@
       </div>
     </div>
 
+    <!-- SCRUM-599: the PER_SESSION twin, for this group's own counsellors (the server checks again). -->
+    <GroupSessionPaymentRoster v-if="therapyType === 'group' && therapy.seesSessionPaymentRoster" :group-therapy-id="therapy.id" />
+
     <!-- TT-7.7b/SCRUM-250: client-only, PER_THERAPY -- request/pending-status UI for a paid,
          not-yet-refunded engagement. Deliberately independent of the "Paid" block above so a
          REJECTED prior request still lets the client ask again (eligible-again per
@@ -191,6 +194,7 @@ import TextBox from '@/Components/TextBox.vue'
 import InputLabel from '@/Components/InputLabel.vue'
 import InputError from '@/Components/InputError.vue'
 import Alert from '@/Components/Alert.vue'
+import GroupSessionPaymentRoster from '@/Components/GroupSessionPaymentRoster.vue'
 import useAlert from '@/Composables/useAlert'
 import usePayment from '@/Composables/usePayment'
 import { t } from '@/Support/i18n'
