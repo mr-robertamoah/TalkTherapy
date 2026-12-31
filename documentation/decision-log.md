@@ -20803,3 +20803,8 @@ to set one's own password, adults only in "Create user"):
   `support.guest_confirmations_global_per_day` (500), key `support-confirmation:global`, 24 hours; when reached the
   message is stored, the email skipped and a warning logged (no address). Both caps are checked before either is
   counted, and inside the try, so a cache failure can't fail a stored message.
+- **Browser QA (390px + desktop):** a guest sent a "Problem using TalkTherapy" message from the Contact us window and got
+  SUP-000002. Mailpit had the guest confirmation (type + reference, no message text, no name, support address,
+  /support#contact link) and one HELP email per verified admin (reference + link only). The normal admin's bell showed
+  "New support message" and tapping it opened the message's admin page. The /support link leads nowhere until
+  SCRUM-583 merges, so that ticket should land before develop is promoted to testing.
