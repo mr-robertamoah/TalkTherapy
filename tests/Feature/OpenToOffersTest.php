@@ -537,7 +537,7 @@ test('the open-to-offers scope lists exactly the private therapies the predicate
         oto_therapy(User::factory()->create(['dob' => null])),
         $eighteenToday = oto_therapy(User::factory()->create(['dob' => now()->subYearsNoOverflow(18)->toDateString()])),
         oto_therapy(User::factory()->create(['dob' => now()->subYearsNoOverflow(18)->addDay()->toDateString()])),
-        $adminMinor = oto_therapy(tap(oto_minor(withGuardian: false), fn (User $minor) => Administrator::factory()->create(['user_id' => $minor->id, 'type' => AdministratorTypeEnum::normal->value]))),
+        oto_therapy(tap(oto_minor(withGuardian: false), fn (User $minor) => Administrator::factory()->create(['user_id' => $minor->id, 'type' => AdministratorTypeEnum::normal->value]))),
         oto_therapy(tap(oto_minor(withGuardian: false), fn (User $minor) => SafeguardingException::query()->create([
             'ward_id' => $minor->id, 'granted_by' => User::factory()->adult()->create()->id, 'reason' => 'oto reason',
             'starts_at' => now()->subDay(), 'ends_at' => now()->addDays(10),
@@ -547,7 +547,8 @@ test('the open-to-offers scope lists exactly the private therapies the predicate
 
     $listed = Therapy::query()->openToOffersFor($counsellor)->pluck('id')->sort()->values()->all();
 
-    expect($listed)->toBe(collect([$open->id, $guarded->id, $eighteenToday->id, $adminMinor->id])->sort()->values()->all())
+    // SCRUM-589: an administrator with an under-18 date of birth and no guardian has no guardian cover, like any minor.
+    expect($listed)->toBe(collect([$open->id, $guarded->id, $eighteenToday->id])->sort()->values()->all())
         ->and(Therapy::query()->openToOffersFor(Counsellor::factory()->unverified()->create(['user_id' => User::factory()->adult()->create()->id]))->exists())->toBeFalse();
 
     // Public ones aside (publicForOutsider lists those), the scope and the predicate agree -- no gap left.

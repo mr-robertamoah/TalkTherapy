@@ -10,6 +10,7 @@ use App\Http\Resources\RefundRequestResource;
 use App\Models\Refund;
 use App\Models\Request as RefundRequest;
 use App\Models\Transaction;
+use App\Models\User;
 use App\Services\RequestService;
 use App\Support\AdminListFilters;
 use App\Support\AdminSearch;
@@ -62,13 +63,13 @@ class AdminRefundRequestController extends Controller
                 RequestService::new()->getPendingRefundRequestsForAdmin($user, $search, $pendingList)
             )),
             'failedRefunds' => fn () => $failedList->toProp(AdminFailedRefundResource::collection(
-                $failedList->paginate($this->failedRefunds($search, $failedList))
+                $failedList->paginate($this->failedRefunds($user, $search, $failedList))
             )),
             'simulatedRefundRequests' => fn () => $showSimulated() ? $simulatedPendingList->toProp(RefundRequestResource::collection(
                 RequestService::new()->getPendingRefundRequestsForAdmin($user, $search, $simulatedPendingList, simulated: true)
             )) : null,
             'simulatedFailedRefunds' => fn () => $showSimulated() ? $simulatedFailedList->toProp(AdminFailedRefundResource::collection(
-                $simulatedFailedList->paginate($this->failedRefunds($search, $simulatedFailedList, simulated: true))
+                $simulatedFailedList->paginate($this->failedRefunds($user, $search, $simulatedFailedList, simulated: true))
             )) : null,
             'search' => $search ?? '',
         ]);
@@ -78,7 +79,24 @@ class AdminRefundRequestController extends Controller
     // so they are listed only, newest first. SCRUM-390: searched by the payer's names and username, or a reference --
     // the refund's own (the one its row shows) or the payment's.
     // SCRUM-569: real refunds, or ($simulated) simulated ones.
-    private function failedRefunds(?string $search, AdminListFilters $list, bool $simulated = false): Builder
+    // SCRUM-589: a refund involving the viewer (Refund::involvesAdmin -- their own, a ward's, or of a payment for care they
+    // aren't overseeing) shows only as "involved" (AdminFailedRefundResource); a search or a date range never finds it by
+    // what it hides, so it is left out before paging, as the refund requests above (GetPendingRefundRequestsForAdminAction).
+    private function failedRefunds(User $viewer, ?string $search, AdminListFilters $list, bool $simulated = false): Builder
+    {
+        $query = $this->failedRefundsQuery($search, $list, $simulated);
+
+        if ($search || $list->from || $list->to) {
+            $involved = (clone $query)->reorder()->withoutEagerLoads()->with('transaction.for')->get()
+                ->filter(fn (Refund $refund) => $refund->involvesAdmin($viewer))
+                ->modelKeys();
+            $query->whereKeyNot($involved);
+        }
+
+        return $query;
+    }
+
+    private function failedRefundsQuery(?string $search, AdminListFilters $list, bool $simulated): Builder
     {
         $failed = RefundStatusEnum::failed->value;
         $failures = fn ($query) => $query->where('status', $failed);
@@ -96,6 +114,7 @@ class AdminRefundRequestController extends Controller
                 ->orWhere(fn ($query) => $list->whereDateBetween($query->whereDoesntHave('statusHistories', $failures), 'refunds.updated_at'))))
             ->with([
                 'requestedBy',
+                'transaction.for',
                 'statusHistories' => fn ($query) => $failures($query)->latest('id'),
             ])
             ->latest('id');

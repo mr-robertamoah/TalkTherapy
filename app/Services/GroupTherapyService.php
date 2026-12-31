@@ -57,7 +57,11 @@ class GroupTherapyService extends Service
     {
         EnsureUserMeetsTherapyRequirementsAction::new()->execute($groupTherapyDTO->user, asCounsellor: (bool) $groupTherapyDTO->counsellor);
 
-        EnsureCanCreateTherapyAction::new()->execute($groupTherapyDTO->user);
+        // SCRUM-589: the guardian pause is about someone taking part as a client -- an administrator starting a group as its
+        // counsellor keeps the exemption EnsureUserMeetsTherapyRequirementsAction gives them; as a client they don't.
+        if (! ($groupTherapyDTO->counsellor && $groupTherapyDTO->user->isAdmin())) {
+            EnsureCanCreateTherapyAction::new()->execute($groupTherapyDTO->user);
+        }
 
         EnsureTherapyDataIsValidAction::new()->execute($groupTherapyDTO);
 

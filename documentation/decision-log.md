@@ -21482,3 +21482,22 @@ One branch and one PR for both tickets (the user's request): they share `Session
   member): `GET /api/sessions/{paid}/messages` returned no messages and the free session returned its message; the
   group page and its session list still load for them, as for any public group. The test data was removed and group 1's
   `payment_data` restored afterwards.
+
+## 2026-12-31 -- Hardening batch: SCRUM-592, 601, 599, 603, 589, 588 (one branch, one commit per ticket)
+
+- **SCRUM-588:** the "Contact us" honeypot log line records `address` (`ClientAddress::key()`, the registration
+  limiter's keyed hash, an IPv6 address by its /64), never `ip`. Linkable within one deployment, not reversible.
+- **SCRUM-589 -- masking:** a failed refund is "involved" for an administrator by the refund request queue's rule, now one
+  method (`Transaction::involvesAdmin`, used by `Request::involvesAdmin` and `Refund::involvesAdmin`), plus the person
+  who asked for the refund being one of their parties. A counsellor payout is "involved" when its counsellor is one the
+  administrator may not act on (`AdminAuthority::overCounsellor`: their own or a ward's profile, or one caring for them or
+  a ward right now), so it lifts when that care ends. As in the refund request queue: such a row always shows only
+  `{id, involved: true}`, and is left out before paging whenever a filter is set (search, status, dates) -- a filter
+  can't find a row by what it hides. With no filter it stays in the list, masked.
+- **SCRUM-589 -- guardian cover:** `User::lacksGuardianCover()` no longer exempts administrators, and its SQL mirrors
+  (`scopeWherePausedForMissingGuardian`, `Therapy::scopeOpenToOffersFor`) follow; `primeGuardianCover` no longer reads
+  administrators. Kept on purpose: an administrator starting a group **as its counsellor** is not acting as a client,
+  so group creation skips the client guardian-pause check for them (the old `EnsureUserMeetsTherapyRequirementsAction`
+  exemption). Not changed: the admin-path "link a guardian" tool still refuses an administrator as the child
+  (`LinkGuardianDirectlyAction::WARD_ADMIN`) -- a minor administrator gets a guardian through the ordinary guardian
+  request instead.

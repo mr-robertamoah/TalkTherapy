@@ -6,7 +6,6 @@ use App\Actions\Admin\GetAdminToDoCountsAction;
 use App\Enums\FileTagEnum;
 use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
-use App\Support\AdminAuthority;
 use App\Support\AdminInvolvement;
 use App\Support\AdminRequestQueue;
 use App\Traits\HasTaggedFiles;
@@ -427,27 +426,10 @@ class Request extends Model
             return true;
         }
 
-        if ($this->type !== RequestTypeEnum::refund->value || ! ($payment = $this->for) instanceof Transaction) {
-            return false;
-        }
-
-        if (AdminInvolvement::isParty($admin, User::class, $payment->user_id)
-            || ($payment->organization_id && in_array((int) $payment->organization_id, $organizations, true))) {
-            return true;
-        }
-
-        if (in_array($payment->for_type, [Therapy::class, GroupTherapy::class, Session::class], true)) {
-            $care = ($payment->relationLoaded('for') ? $payment->for : null) ?? $payment->for_type::withTrashed()->find($payment->for_id);
-
-            // Assumes a Therapy, GroupTherapy or Session is never hard-deleted in the app (all soft-delete, found above with
-            // withTrashed): only one erased from the database by hand reaches the parties-only answer below.
-            return $care !== null && ! AdminAuthority::over($admin, $care);
-        }
-
-        $paidFor = $payment->for;
-        $organizationId = $paidFor instanceof Organization ? $paidFor->id : $paidFor?->getAttribute('organization_id');
-
-        return $organizationId !== null && in_array((int) $organizationId, $organizations, true);
+        // SCRUM-589: the payment's own rule (Transaction::involvesAdmin) -- shared with the failed refunds list.
+        return $this->type === RequestTypeEnum::refund->value
+            && ($payment = $this->for) instanceof Transaction
+            && $payment->involvesAdmin($admin);
     }
 
     // SCRUM-587 (M3 review, R2): the one rule for when an administrator sees a request only as "involved" and can't answer

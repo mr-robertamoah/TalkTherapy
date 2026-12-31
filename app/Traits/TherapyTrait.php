@@ -323,8 +323,10 @@ trait TherapyTrait
             $client = $this->addedby_type === User::class && $this->addedby && $this->addedby->isPausedForMissingGuardian($fresh);
         }
 
+        // SCRUM-589: an administrator has no exemption as a client or member, but one overseeing a therapy they take no
+        // part in isn't acting as a client: never paused there (asked only of a paused minor, so no extra query else).
         return [
-            'viewer' => $viewer->isPausedForMissingGuardian($fresh) && ! $actsAs(),
+            'viewer' => $viewer->isPausedForMissingGuardian($fresh) && ! $actsAs() && (! $viewer->isAdmin() || $this->isParticipant($viewer)),
             'client' => $client,
         ];
     }

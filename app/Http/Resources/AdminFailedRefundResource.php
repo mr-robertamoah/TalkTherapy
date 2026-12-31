@@ -16,6 +16,13 @@ class AdminFailedRefundResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        // SCRUM-589: a refund the viewing administrator is involved in (Refund::involvesAdmin) shows only that it exists,
+        // like a refund request in the queue (RefundRequestResource).
+        $viewer = $request->user();
+        if ($viewer?->isAdmin() && $this->resource->involvesAdmin($viewer)) {
+            return ['id' => $this->id, 'involved' => true];
+        }
+
         // Preloaded: the refund's failed status changes, latest first.
         $failure = $this->statusHistories->first();
 
@@ -29,6 +36,7 @@ class AdminFailedRefundResource extends JsonResource
             'from' => NarrowUserProjection::of($this->requestedBy),
             'failureReason' => $failure?->message,
             'failedAt' => ($failure?->created_at ?? $this->updated_at)?->toIso8601String(),
+            'involved' => false,
         ];
     }
 }

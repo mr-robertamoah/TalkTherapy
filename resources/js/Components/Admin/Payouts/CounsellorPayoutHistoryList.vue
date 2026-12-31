@@ -4,6 +4,7 @@
 // `sim_history`), so the two can't drift apart. `list` is the AdminListFilters prop ({ data, meta, filters, options }),
 // `prop` its name (the partial reload), `prefix` its name in the URL. In the simulated list, a succeeded payout reads
 // "Simulated: not sent" (SCRUM-565).
+import AdminInvolvedNote from '@/Components/Admin/AdminInvolvedNote.vue'
 import AdminFilterBar from '@/Components/Admin/AdminFilterBar.vue'
 import AdminTable from '@/Components/Admin/AdminTable.vue'
 import AdminRow from '@/Components/Admin/AdminRow.vue'
@@ -52,16 +53,23 @@ const columns = [
 
         <AdminTable :columns="columns" :caption="caption" :empty="!list.data.length" :empty-text="hasListFilters(list.filters) ? 'No payouts match these filters.' : (simulated ? 'No simulated payouts yet.' : 'No payouts yet.')">
             <AdminRow v-for="payout in list.data" :key="payout.id">
-                <AdminCell label="Counsellor"><span class="font-medium text-gray-900">{{ payout.counsellorName }}</span></AdminCell>
-                <AdminCell label="Amount" half>
-                    {{ formatMoney(payout.amount, payout.currency) }}
-                    <div v-if="payout.isSimulated" class="mt-1"><SimulatedBadge :label="simulatedPayoutLabel(payout)" /></div>
+                <!-- SCRUM-589: a payout of a counsellor the viewer is too close to (their own profile, a ward's, or one
+                     caring for them or a ward): only that it exists. -->
+                <AdminCell v-if="payout.involved" label="Payout">
+                    <AdminInvolvedNote counsellor />
                 </AdminCell>
-                <AdminCell label="Status" half><AdminStatusPill :label="payout.status.toLowerCase()" :tone="payoutStatusTone(payout.status)" /></AdminCell>
-                <AdminCell label="Initiated by" half>{{ payout.initiatedBy }}</AdminCell>
-                <AdminCell label="Reference"><span class="break-all">{{ payout.reference }}</span></AdminCell>
-                <AdminCell :label="payout.failureMessage ? 'Failure reason' : ''"><span class="text-red-700">{{ payout.failureMessage }}</span></AdminCell>
-                <AdminCell label="Date" half><span class="whitespace-nowrap">{{ formatUtc(payout.createdAt) }}</span></AdminCell>
+                <template v-else>
+                    <AdminCell label="Counsellor"><span class="font-medium text-gray-900">{{ payout.counsellorName }}</span></AdminCell>
+                    <AdminCell label="Amount" half>
+                        {{ formatMoney(payout.amount, payout.currency) }}
+                        <div v-if="payout.isSimulated" class="mt-1"><SimulatedBadge :label="simulatedPayoutLabel(payout)" /></div>
+                    </AdminCell>
+                    <AdminCell label="Status" half><AdminStatusPill :label="payout.status.toLowerCase()" :tone="payoutStatusTone(payout.status)" /></AdminCell>
+                    <AdminCell label="Initiated by" half>{{ payout.initiatedBy }}</AdminCell>
+                    <AdminCell label="Reference"><span class="break-all">{{ payout.reference }}</span></AdminCell>
+                    <AdminCell :label="payout.failureMessage ? 'Failure reason' : ''"><span class="text-red-700">{{ payout.failureMessage }}</span></AdminCell>
+                    <AdminCell label="Date" half><span class="whitespace-nowrap">{{ formatUtc(payout.createdAt) }}</span></AdminCell>
+                </template>
             </AdminRow>
         </AdminTable>
 
