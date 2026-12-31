@@ -11,6 +11,7 @@ use App\Models\GroupTherapy;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\User;
+use App\Support\AdminAuthority;
 
 // SCRUM-443: starting and ending a session take two people -- one asks (IN_SESSION_CONFIRMATION / HELD_CONFIRMATION,
 // recorded as its updatedby), someone else confirms. Only the page hid the confirm button from whoever asked; the
@@ -78,27 +79,16 @@ class EnsureConfirmedByAnotherPersonAction extends Action
     }
 
     // The counsellors' side: a counsellor of the therapy or group (its creator included -- isCounsellor matches on
-    // addedby), or an administrator who isn't taking part as its client or one of its members. SCRUM-539 (security L4):
-    // an administrator who is a member of a group (perhaps anonymously) stands with the members, so confirming -- and
-    // what the page shows -- never singles them out as staff.
+    // addedby), or an administrator overseeing it (SCRUM-587, AdminAuthority::over: not taking part as its client or a
+    // member -- former ones too -- and not a guardian of either). SCRUM-539 (security L4): an administrator who is a
+    // member of a group (perhaps anonymously) stands with the members, so confirming -- and what the page shows -- never
+    // singles them out as staff; an administrator whose ward is the client stands with the client's side too.
     private static function counsellorSide(User $user, Therapy|GroupTherapy|null $therapy): bool
     {
-        if (! $therapy) {
-            return $user->isAdmin();
-        }
-
-        if ($user->counsellor && $therapy->isCounsellor($user->counsellor)) {
+        if ($therapy && $user->counsellor && $therapy->isCounsellor($user->counsellor)) {
             return true;
         }
 
-        if (! $user->isAdmin()) {
-            return false;
-        }
-
-        $takesPartAsClient = $therapy instanceof GroupTherapy
-            ? ($therapy->isUser($user) || $therapy->membershipOf($user) !== null)
-            : (bool) $therapy->isUser($user);
-
-        return ! $takesPartAsClient;
+        return AdminAuthority::over($user, $therapy);
     }
 }

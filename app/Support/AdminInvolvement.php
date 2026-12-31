@@ -2,7 +2,9 @@
 
 namespace App\Support;
 
+use App\Enums\CounsellorGroupTherapyStateEnum;
 use App\Enums\HelpRequestStatusEnum;
+use App\Enums\TherapyStatusEnum;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
 use App\Models\HelpRequest;
@@ -34,6 +36,49 @@ final class AdminInvolvement
     public static function counsellorIds(User $viewer): array
     {
         return self::remember("counsellors:{$viewer->id}", fn () => Counsellor::withTrashed()->whereIn('user_id', self::people($viewer))->pluck('id')->map(fn ($id) => (int) $id)->all());
+    }
+
+    // SCRUM-587: the OPPOSITE direction to counsellorIds() above. counsellorIds() is the counsellor profiles the viewer
+    // (or a ward) HAS; this is the counsellors CARING FOR the viewer or a ward right now -- whom an administrator must
+    // not act on (verify, revoke, recognise, suspend, pay out...: AdminAuthority::overCounsellor()). Active care only
+    // (the user's decision: the lock lifts once all that care has ended):
+    //  - an individual therapy whose client is one of these people, not ended (status ENDED) and not deleted: its current
+    //    counsellor (counsellor_id -- an accepted assistance request is what sets it, so pending ones never count);
+    //  - a group, not ended and not deleted, that one of these people created as a client or is a current member of
+    //    (left_at null): its ACTIVE counsellors (counsellor_group_therapy.state ACTIVE -- an accepted group assistance
+    //    request is what adds that row) and a counsellor who created it.
+    /** @return array<int, int> */
+    public static function careCounsellorIds(User $viewer): array
+    {
+        return self::remember("care_counsellors:{$viewer->id}", function () use ($viewer) {
+            $people = self::people($viewer);
+            $notEnded = fn ($query) => $query->where(fn ($query) => $query->whereNull('status')->orWhere('status', '!=', TherapyStatusEnum::ended->value));
+
+            $therapyCounsellors = Therapy::query()
+                ->where('addedby_type', User::class)->whereIn('addedby_id', $people)
+                ->where($notEnded)
+                ->whereNotNull('counsellor_id')
+                ->pluck('counsellor_id');
+
+            $groups = GroupTherapy::query()->select('id')
+                ->where($notEnded)
+                ->where(fn ($query) => $query
+                    ->where(fn ($query) => $query->where('addedby_type', User::class)->whereIn('addedby_id', $people))
+                    ->orWhereIn('id', DB::table('group_therapy_user')->select('group_therapy_id')->whereIn('user_id', $people)->whereNull('left_at')));
+
+            $groupCounsellors = DB::table('counsellor_group_therapy')
+                ->whereIn('group_therapy_id', $groups)
+                ->where('state', CounsellorGroupTherapyStateEnum::active->value)
+                ->pluck('counsellor_id');
+
+            $groupCreators = GroupTherapy::query()
+                ->whereIn('id', $groups)
+                ->where('addedby_type', Counsellor::class)
+                ->pluck('addedby_id');
+
+            return $therapyCounsellors->concat($groupCounsellors)->concat($groupCreators)
+                ->map(fn ($id) => (int) $id)->unique()->values()->all();
+        });
     }
 
     // The ids of every individual therapy (deleted too) they created or counsel.
@@ -116,7 +161,8 @@ final class AdminInvolvement
     // Request-only memo: once per HTTP request (the request's own attributes, so the next request -- a test's next one
     // -- starts afresh). Not memoised in the console (queue workers, the scheduler, tinker): there is no request
     // boundary there, and a long-lived process must never reuse what it read for an earlier job.
-    private static function remember(string $key, Closure $compute): mixed
+    // Public for AdminAuthority (SCRUM-587), which memoises its answers the same way.
+    public static function remember(string $key, Closure $compute): mixed
     {
         if (app()->runningInConsole() && ! app()->runningUnitTests()) {
             return $compute();

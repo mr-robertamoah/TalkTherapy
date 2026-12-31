@@ -20981,3 +20981,40 @@ to set one's own password, adults only in "Create user"):
   each admin got the alert; the normal admin replied (email to the guest, signed "TalkTherapy support") and marked it
   handled; the reply box clears after sending. Pruning and account erasure were checked by tests only (no prune or
   erasure run against the local database).
+
+## 2026-12-31 -- SCRUM-587 + SCRUM-558: administrators as clients, and sessions whose end is never confirmed
+
+One branch and one PR for both tickets (the user's request): they share `SessionService`,
+`EnsureConfirmedByAnotherPersonAction`, `EnsureNoSessionAwaitsItsEndAction` and `NotifyUninvolvedAdminsAction`.
+
+- **M1 (587): one rule for "acts as an administrator".** `App\Support\AdminAuthority` (static, like `AdminBypass`,
+  no Policies/Gates): `over(User, Therapy|GroupTherapy|Session|null)` is `isAdmin() && ! involvesInOversight()`
+  (participant, former group member or counsellor, guardian of the client or any member). A session answers for its
+  therapy or group, deleted too. It fails closed: a null subject, or a session whose therapy can't be found, gives
+  `false` (an involved admin must never slip through because the subject is gone).
+- **M1: `overCounsellor()` also blocks a ward's counsellor profile**, not only the admin's own
+  (`AdminInvolvement::counsellorIds()` covers both). The ticket said "own profile"; wards count everywhere else in this
+  work (the approved default), so a guardian-admin can't verify or pay out their child's counsellor profile either.
+- **M1: "active care" for the counsellor lock** (`AdminInvolvement::careCounsellorIds()`, the user's decision: the lock
+  lasts only while care is active). An individual therapy counts while it isn't ENDED and isn't deleted, with the admin
+  or a ward as its client: its current `counsellor_id`. A group counts while it isn't ENDED and isn't deleted, and the
+  admin or a ward created it as a client or is a current member (`left_at` null): its ACTIVE pivot counsellors and a
+  counsellor who created it. Accepted assistance requests aren't read separately: accepting one is what sets
+  `counsellor_id` / adds the ACTIVE pivot row, and a pending one isn't care. An INACTIVE group counsellor no longer
+  counts. Because only active care counts, the history gap the architect noted (no record of former counsellors) no
+  longer matters.
+- **M1: memo per request.** Answers go through `AdminInvolvement::remember()` (made public): per admin + subject for
+  `over()`, and once per admin for the counsellor id sets, so a list of sessions asks once per therapy. Like the rest of
+  `AdminInvolvement`, nothing is memoised in queue workers or the scheduler.
+- **M1: confirming a session's start or end.** `EnsureConfirmedByAnotherPersonAction::counsellorSide()` now asks
+  `AdminAuthority::over()`. Before, an admin who was a guardian of the client, or a former member of a group, stood
+  on the counsellors' side and could confirm the client's request. Now they stand with the client.
+- **M1: two ratchet tests.** `AdminRouteSubjectCoverageTest` lists every admin route as `global` (with why),
+  `covered` (with the test file proving an involved admin is refused or not shown it) or `pending-M3`; a new admin
+  route fails until it is classified, and `ARRT_ALLOW_PENDING` flips to false at the end of M3. Organisation billing
+  routes are `pending-M3` so M3 makes the call explicitly (an organisation isn't care, but it may be the admin's own).
+  `AdminSubjectBypassScanTest` counts bare `isAdmin()`/`isNotAdmin()` calls (comments ignored) in
+  `app/Actions/{Session,Therapy,GroupTherapy,Payout,Counsellor,CounsellorVerification,Recognition,Suspension,Contact}`
+  against an allowlist with exact counts and a reason each. Permanent entries: reading a therapy page
+  (`EnsureUserHasAccessToTherapyAction`: an admin's read is logged, reading isn't overseeing), the discovery card's
+  button, and making someone a counsellor.
