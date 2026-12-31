@@ -119,6 +119,7 @@ return [
     'end_notice' => [
         'review' => 'An administrator is deciding this session\'s end.',
         'deadline' => 'Confirms automatically on :date unless someone confirms it or raises a concern.',
+        'due' => 'Confirms automatically within the hour unless someone confirms it or raises a concern first.',
     ],
     // SCRUM-558 (M5): "Something's wrong with this session" -- the confirming side (or whoever asked) asks an administrator
     // to decide a session's end instead of confirming it.

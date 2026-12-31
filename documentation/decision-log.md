@@ -21375,3 +21375,24 @@ One branch and one PR for both tickets (the user's request): they share `Session
       rather than UTC. That is clearer to a person and still unambiguous. The emails keep UTC.
     - The bar only shows the session it is about (a live one first, else the end waiting on this viewer), so the
       session list is where the in-review line is always visible.
+- **Browser QA (390px and 1280px, local, demo seeder run with the user's OK):**
+  - `video_call_demo_client` on Video Call Demo Therapy: each waiting session shows its line under it -- the deadline
+    ("Confirms automatically on Fri, Jan 1, 6:42 AM GMT ..."), "An administrator is deciding this session's end." for a
+    disputed one, nothing for the backlog one. A deadline already past named a past time, so a third wording was added:
+    "Confirms automatically within the hour unless someone confirms it or raises a concern first." (`sessionEndNotice`
+    returns `due`; JS tests pin `now`). The client asked to end the live demo session; its bar showed the 72h deadline;
+    "Something's wrong with this session" opened the dialog (Send disabled until a reason), and sending it showed
+    "Sent. An administrator will look at this session."; no horizontal scroll.
+  - `video_call_demo_counsellor`: deleting the disputed session was refused (422, "An administrator is deciding this
+    session's end."), the session and its review stayed; their "concern raised" notice carries no words and no name.
+  - `suspension_demo_admin` (uninvolved super admin): queue listed 3 open reviews; the review page showed session,
+    therapy, client, counsellor, raised by, the words and the timeline, and recorded one read; deciding "abandoned"
+    with a reason closed the session (ABANDONED), the read log still had one row, the client's notice points to their
+    payments page for a refund, the counsellor's doesn't.
+  - `suspension_demo_normal_admin` (client of the demo counsellor): their own review is absent from the queue and its
+    URL sends them back to the list; the counsellor row says "You or someone in your care is involved with this
+    counsellor, so another administrator handles this." with no actions; the overview shows "Waiting for another
+    administrator ... 1 waiting"; their own therapy page shows the client view with no admin actions.
+  - One sweep run (`schedule:test --name=auto-confirm-session-ends`): the 60h session got its reminder, the past-deadline
+    one was confirmed automatically (counsellor email offers "report it" only), the backlog one went to review, the
+    disputed ones were untouched; admin alert emails went to uninvolved admins only.

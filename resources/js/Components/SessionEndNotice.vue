@@ -16,6 +16,7 @@ const { formatDateTime } = useFormat()
 const notice = computed(() => sessionEndNotice(props.session))
 const text = computed(() => {
     if (notice.value?.kind === 'review') return t('sessions.end_notice.review')
+    if (notice.value?.kind === 'due') return t('sessions.end_notice.due')
     if (notice.value?.kind === 'deadline') {
         const date = formatDateTime(notice.value.at, {
             weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',

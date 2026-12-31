@@ -214,7 +214,14 @@ describe('sessionEndNotice', () => {
     })
 
     it('gives the deadline while nobody has confirmed it', () => {
-        assert.deepEqual(sessionEndNotice({ status: 'HELD_CONFIRMATION', endInReview: false, endDeadline: '2027-01-03T10:00:00+00:00' }), { kind: 'deadline', at: '2027-01-03T10:00:00+00:00' })
+        const before = Date.parse('2027-01-02T10:00:00+00:00')
+        assert.deepEqual(sessionEndNotice({ status: 'HELD_CONFIRMATION', endInReview: false, endDeadline: '2027-01-03T10:00:00+00:00' }, before), { kind: 'deadline', at: '2027-01-03T10:00:00+00:00' })
+    })
+
+    it('says it is due once the deadline has passed, instead of naming a past time', () => {
+        const after = Date.parse('2027-01-03T10:00:01+00:00')
+        assert.deepEqual(sessionEndNotice({ status: 'HELD_CONFIRMATION', endInReview: false, endDeadline: '2027-01-03T10:00:00+00:00' }, after), { kind: 'due' })
+        assert.deepEqual(sessionEndNotice({ status: 'HELD_CONFIRMATION', endInReview: true, endDeadline: '2027-01-03T10:00:00+00:00' }, after), { kind: 'review' })
     })
 
     it('says nothing without a deadline, or for any other status', () => {
