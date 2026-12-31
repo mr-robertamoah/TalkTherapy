@@ -20,6 +20,7 @@ use App\Actions\Session\EnsureConfirmedByAnotherPersonAction;
 use App\Actions\Session\EnsureSessionDataIsValidAction;
 use App\Actions\Session\EnsureSessionExistsAction;
 use App\Actions\Session\EnsureSessionIsPastItsEndAction;
+use App\Actions\Session\EnsureSessionPaymentTypeCanChangeAction;
 use App\Actions\Session\EnsureTherapyExistsAction;
 use App\Actions\Session\GetCounsellorCalendarSessionsAction;
 use App\Actions\Session\SetCurrentTopicOfSessionAction;
@@ -131,6 +132,8 @@ class SessionService extends Service
         EnsureTherapyCanProceedAction::new()->execute($createSessionDTO->user, $createSessionDTO->session->for);
 
         EnsureSessionDataIsValidAction::new()->execute($createSessionDTO);
+
+        EnsureSessionPaymentTypeCanChangeAction::new()->execute($createSessionDTO);
 
         $session = UpdateSessionAction::new()->execute($createSessionDTO);
 

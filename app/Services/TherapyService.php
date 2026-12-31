@@ -24,6 +24,7 @@ use App\Actions\Therapy\EnsureIsNotACounsellorAction;
 use App\Actions\Therapy\EnsureTherapyDataIsValidAction;
 use App\Actions\Therapy\EnsureTherapyExistsAction;
 use App\Actions\Therapy\EnsureTherapyHasNoAssistanceAction;
+use App\Actions\Therapy\EnsureTherapyPriceCanChangeAction;
 use App\Actions\Therapy\EnsureThereIsNoPendingRequestForCounsellorAction;
 use App\Actions\Therapy\EnsureThereIsNoPendingRequestForCounsellorsAction;
 use App\Actions\Therapy\EnsureUserHasAccessToTherapyAction;
@@ -48,6 +49,7 @@ use App\Notifications\TherapyCreatedNotification;
 use App\Notifications\TherapyOpenedToOffersGuardianNotification;
 use App\Support\PreferenceMatch;
 use App\Support\PreferenceRanking;
+use App\Support\TherapyPrice;
 use App\Support\VideoJoinLock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -134,11 +136,17 @@ class TherapyService extends Service
 
             EnsureCanOpenTherapyToOffersAction::new()->execute($createTherapyDTO, fresh: true);
 
+            // SCRUM-592: the price locks once anyone has paid or a session has been held; before then each change is
+            // recorded. Decided from the locked, refreshed row.
+            EnsureTherapyPriceCanChangeAction::new()->execute($createTherapyDTO);
+            $oldPrice = TherapyPrice::snapshot($therapy);
+
             $acceptedOffers = $therapy->acceptsOffers();
             $wasPrivatelyOpen = $therapy->isPrivatelyOpenToOffers();
             $hadStory = (bool) $therapy->offers_show_story;
 
             $therapy = UpdateTherapyAction::new()->execute($createTherapyDTO);
+            TherapyPrice::recordChange($therapy, $oldPrice, $createTherapyDTO->user);
             CloseOpenOffersOnTherapyAction::new()->ifNoLongerAccepted($therapy, $acceptedOffers);
 
             return [$therapy, $this->guardianNoticeDue($therapy, $wasPrivatelyOpen, $hadStory)];

@@ -110,7 +110,7 @@ function addedCase(item) {
 // SCRUM-443: in-person is for adults only -- someone under 18 can't switch it on (they can still switch off one
 // allowed before the rule; the server refuses turning it on either way).
 const inPersonLocked = computed(() => usePage().props.auth.user?.isAdult === false && !therapyForm.allowInPerson)
-const locked = computed(() => lockedAfterFirstSession({ editing, sessionsHeld: props.therapy?.sessionsHeld }))
+const locked = computed(() => lockedAfterFirstSession({ editing, sessionsHeld: props.therapy?.sessionsHeld, priceLocked: props.therapy?.priceLocked }))
 
 // SCRUM-501: the offer settings as they were when the form opened, and whether the guardian's block is on (D6/D7).
 const initialOffers = ref({ openToOffers: false, offersShowStory: false })
@@ -325,7 +325,7 @@ function closeModal() {
                 <form :id="formId" @submit.prevent="submit">
                     <div v-if="locked.paymentDetails"
                         class="my-4 text-sm text-gray-600 w-full tracking-wide"
-                    ><strong>{{ t('therapy_forms.shared.locked_note') }}</strong> {{ t('therapy_forms.shared.locked') }}</div>
+                    ><strong>{{ t('therapy_forms.shared.locked_note') }}</strong> {{ locked.sessionType ? t('therapy_forms.shared.locked') : t('therapy_forms.shared.price_locked') }}</div>
 
                     <div class="sm:px-4 pb-4">
                         <template v-if="!editing && counsellor">

@@ -27,12 +27,14 @@ export function therapyFormError(form) {
 // What an edit form hides once a session has been held -- unchanged from the old Update*TherapyFormModal: the session
 // type, the maximum sessions and the payment details (per, currency, amount, in-person amount). The payment type
 // select itself stays (the server refuses changing it: EnsureTherapyDataIsValidAction). A create form locks nothing.
-export function lockedAfterFirstSession({ editing, sessionsHeld }) {
+// SCRUM-592: the payment details also lock once someone has paid (`priceLocked`, from the server -- which refuses the
+// change itself: EnsureTherapyPriceCanChangeAction).
+export function lockedAfterFirstSession({ editing, sessionsHeld, priceLocked = false }) {
     const locked = !!editing && !!sessionsHeld
 
     return {
         sessionType: locked,
         maxSessions: locked,
-        paymentDetails: locked,
+        paymentDetails: locked || (!!editing && !!priceLocked),
     }
 }

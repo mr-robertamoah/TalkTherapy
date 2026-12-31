@@ -79,6 +79,7 @@ const sessionForm = useForm({
 const busy = computed(() => sessionForm.processing)
 // SCRUM-508: topics belong to 1:1 therapies only (SCRUM-379: api.topics.get resolves a Therapy by id), so a group
 // session's form has no topic picker. The session's own forType (when its therapy was loaded) agrees with the prop.
+const freeInPublicTherapy = computed(() => !!props.therapy?.public && String(sessionForm.paymentType ?? '').toUpperCase() === 'FREE')
 const forGroup = computed(() => props.therapyType === 'group' || props.session?.forType === 'group')
 
 watch(() => props.show, () => {
@@ -298,6 +299,10 @@ function closeModal() {
                                 />
 
                                 <div class="mt-2 text-xs text-gray-500">{{ t('sessions.form.payment_help') }}</div>
+                                <!-- SCRUM-592: a free session of a public therapy is readable by anyone signed in (SCRUM-597). -->
+                                <p v-if="freeInPublicTherapy" class="mt-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="note">
+                                    {{ t('sessions.form.free_public_warning') }}
+                                </p>
                                 <InputError class="mt-2" :message="sessionForm.errors.paymentType" />
                             </div>
                         </div>

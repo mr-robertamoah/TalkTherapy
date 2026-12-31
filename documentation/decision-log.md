@@ -21498,7 +21498,9 @@ One branch and one PR for both tickets (the user's request): they share `Session
   (`scopeWherePausedForMissingGuardian`, `Therapy::scopeOpenToOffersFor`) follow; `primeGuardianCover` no longer reads
   administrators. Kept on purpose: an administrator starting a group **as its counsellor** is not acting as a client,
   so group creation skips the client guardian-pause check for them (the old `EnsureUserMeetsTherapyRequirementsAction`
-  exemption). Not changed: the admin-path "link a guardian" tool still refuses an administrator as the child
+  exemption). Likewise an administrator overseeing a therapy they take no part in is never paused there
+  (`TherapyTrait::pauseStateFor` asks `isParticipant` of a paused administrator): only taking part as a client or
+  member counts. Not changed: the admin-path "link a guardian" tool still refuses an administrator as the child
   (`LinkGuardianDirectlyAction::WARD_ADMIN`) -- a minor administrator gets a guardian through the ordinary guardian
   request instead.
 - **SCRUM-603:** one check, `EnsureMessageTopicBelongsToItsTherapyAction`, on create and update (after the reply check):
@@ -21507,3 +21509,27 @@ One branch and one PR for both tickets (the user's request): they share `Session
   `messages:clear-mismatched-topics`, report-only by default (count and ids, never content); `--clear` sets
   `therapy_topic_id` to null with a raw update (no `updated_at` change, so nothing reads as edited) and re-checks the
   mismatch inside the update. Not run against any database here; run it on each server once this is deployed.
+- **SCRUM-592 -- what locks the price:** the payment type, `per`, amount, currency and in-person amount
+  (`TherapyPrice::FIELDS` + payment type, since PAID -> FREE wipes the price too), for 1:1 therapies and groups alike,
+  once there is any `SUCCESS` transaction for the therapy/group or for one of its sessions (deleted sessions too;
+  simulated and organisation payments count; failed/pending don't) or a session has been held. Refused in
+  `EnsureTherapyPriceCanChangeAction` (422, `therapy.price.locked`) only when the update would actually change a value,
+  so resending the stored price with another change still works. The 1:1 check runs under the therapy row lock the
+  update already takes; the group check runs before its save (a payment completing in the same instant can slip by --
+  accepted, as payments don't take the group's row lock). The share fields (`shareEqually`, `sharePercentage`) and the
+  payment gate are not part of the lock.
+- **SCRUM-592 -- history:** no audit/history pattern existed for settings (only per-money-row status histories), so a
+  small `therapy_price_changes` table (`for` morph, `changed_by_id`, `old`/`new` JSON snapshots, timestamps) written by
+  `TherapyPrice::recordChange()` after each update whose price snapshot differs. No UI reads it yet.
+- **SCRUM-592 -- who may change the price (decided, unchanged):** whoever may update the therapy
+  (`EnsureCanUpdateTherapyAction`): its creator (a client, or for a group possibly a counsellor) or an administrator
+  overseeing it. Active counsellors who didn't create the group still can't change the price, only the payment gate --
+  with the lock that's no longer a fairness risk for counsellors who joined after members paid. Recorded per change via
+  `changed_by_id`.
+- **SCRUM-592 -- request validation:** `shareEqually` boolean, `sharePercentage` integer 0-100 on both group requests;
+  the domain bands (40-100 for a counsellor's group, 70+ for a client's) stay in `EnsureTherapyDataIsValidAction`.
+  `per` on the group requests is now `Rule::in(TherapyPerPaymentEnum)` like the 1:1 update request.
+- **SCRUM-592 -- sessions:** a session's PAID/FREE switch is refused (422, `sessions.payment_type_locked`) once that
+  session has a `SUCCESS` transaction (chosen over refunding). The session form shows `sessions.form.free_public_warning`
+  when a session of a public therapy is set to free (warned in the form, not refused). The therapy forms now also hide
+  the payment details when `priceLocked` (new on `TherapyResource`/`GroupTherapyResource`) is true.

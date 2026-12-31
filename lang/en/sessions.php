@@ -3,6 +3,8 @@
 // SCRUM-525 (UI-16): a session's card (Components/SessionBadge.vue) and the one session form
 // (Components/SessionFormModal.vue).
 return [
+    // SCRUM-592: refused by the server (EnsureSessionPaymentTypeCanChangeAction).
+    'payment_type_locked' => 'This session has been paid for, so it can\'t be switched between paid and free.',
     // A session's status, as its card's chip shows it.
     'status' => [
         'pending' => 'Pending',
@@ -57,6 +59,8 @@ return [
         'free' => 'Free',
         'paid' => 'Paid',
         'payment_help' => 'A paid session has to be paid for before it can start.',
+        // SCRUM-592: under the payment type, when a session of a public therapy is set to free.
+        'free_public_warning' => 'This therapy is public, so once this session is free its messages and topics can be read by anyone signed in, not only its members.',
         'cases' => 'Cases',
         'cases_help' => "Choose the therapy's cases this session is about.",
         'topics' => 'Topics',

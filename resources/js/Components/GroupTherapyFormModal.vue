@@ -117,7 +117,7 @@ function addedCase(item) {
 
 // SCRUM-443: in-person is for adults only (QA: the group form let a minor tick it, and the server then refused).
 const inPersonLocked = computed(() => usePage().props.auth.user?.isAdult === false && !therapyForm.allowInPerson)
-const locked = computed(() => lockedAfterFirstSession({ editing, sessionsHeld: props.therapy?.sessionsHeld }))
+const locked = computed(() => lockedAfterFirstSession({ editing, sessionsHeld: props.therapy?.sessionsHeld, priceLocked: props.therapy?.priceLocked }))
 // A group's stored currency can predate the current supported list -- keep it selectable instead of silently
 // desyncing the Select from the form, which would surface as a confusing "currency" error on an unrelated update.
 const currencyOptions = computed(() => {
@@ -364,7 +364,7 @@ function closeModal() {
                 <form :id="formId" @submit.prevent="submit">
                     <div v-if="locked.paymentDetails"
                         class="my-4 text-sm text-gray-600 w-full tracking-wide"
-                    ><strong>{{ t('therapy_forms.shared.locked_note') }}</strong> {{ t('therapy_forms.shared.locked') }}</div>
+                    ><strong>{{ t('therapy_forms.shared.locked_note') }}</strong> {{ locked.sessionType ? t('therapy_forms.shared.locked') : t('therapy_forms.shared.price_locked') }}</div>
 
                     <div class="sm:px-4 pb-4">
                         <div class="p-4 rounded bg-gray-200 shadow-sm">

@@ -140,4 +140,13 @@ describe('lockedAfterFirstSession', () => {
         assert.deepEqual(lockedAfterFirstSession({ editing: true, sessionsHeld: 0 }), open)
         assert.deepEqual(lockedAfterFirstSession({ editing: false, sessionsHeld: 3 }), open)
     })
+
+    it('SCRUM-592: locks only the payment details once someone has paid, before any session is held', () => {
+        assert.deepEqual(lockedAfterFirstSession({ editing: true, sessionsHeld: 0, priceLocked: true }), {
+            sessionType: false,
+            maxSessions: false,
+            paymentDetails: true,
+        })
+        assert.equal(lockedAfterFirstSession({ editing: false, sessionsHeld: 0, priceLocked: true }).paymentDetails, false)
+    })
 })

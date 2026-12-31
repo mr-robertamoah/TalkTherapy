@@ -15,6 +15,7 @@ use App\Models\SafeguardingException;
 use App\Models\User;
 use App\Support\AdminAuthority;
 use App\Support\SimulatedPayments;
+use App\Support\TherapyPrice;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -78,6 +79,8 @@ class TherapyResource extends JsonResource
             'counsellor' => $this->when($counsellor, new CounsellorMiniResource($counsellor)),
             'backgroundStory' => $this->background_story,
             'sessionsHeld' => $this->sessionsHeld,
+            // SCRUM-592: the price can no longer change (someone has paid, or a session was held) -- the edit form hides it.
+            'priceLocked' => TherapyPrice::isLocked($this->resource),
             'status' => $this->status,
             'statusLabel' => $this->getStatusLabel(),
             'paymentData' => $this->payment_data,

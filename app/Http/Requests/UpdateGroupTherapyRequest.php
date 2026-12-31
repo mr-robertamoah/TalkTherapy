@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\TherapyPaymentTypeEnum;
+use App\Enums\TherapyPerPaymentEnum;
 use App\Enums\TherapySessionTypeEnum;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -38,11 +39,15 @@ class UpdateGroupTherapyRequest extends FormRequest
             'maxUsers' => ['nullable', 'integer', 'min:1'],
             'maxCounsellors' => ['nullable', 'integer', 'min:1'],
             'allowAnyone' => ['nullable', 'boolean'],
-            'per' => ['nullable', 'string'],
+            'per' => ['nullable', Rule::in(TherapyPerPaymentEnum::values())], // SCRUM-592: as UpdateTherapyRequest
             'amount' => ['nullable', 'numeric'],
             'inPersonAmount' => ['nullable', 'numeric'],
             'currency' => ['nullable', Rule::in(config('currencies.supported'))],
             'counsellorIds' => ['nullable', 'array'],
+            // SCRUM-592: were read raw. The share rules themselves (40-100%, 70%+ for a client's group) stay in
+            // EnsureTherapyDataIsValidAction, which judges the resulting state.
+            'shareEqually' => ['nullable', 'boolean'],
+            'sharePercentage' => ['nullable', 'integer', 'between:0,100'],
             // TT-7.5b-b1/SCRUM-265: same convention UpdateTherapyRequest already uses. Actual
             // authorization for CHANGING these once the group exists is
             // EnsureCanSetGroupTherapyPaymentGateAction's job (called from GroupTherapyService),

@@ -6,6 +6,8 @@ return [
     'shared' => [
         'locked_note' => 'Note:',
         'locked' => 'You cannot change the payment type, amounts or session type (once, periodic) after a session has been held.',
+        // SCRUM-592: someone has paid, but no session has been held yet.
+        'price_locked' => 'You cannot change the payment type or the price once someone has paid.',
         'any_time' => 'This section can be updated any time.',
         'payment_section' => 'You cannot update payment after the first session.',
         'name' => 'Name',

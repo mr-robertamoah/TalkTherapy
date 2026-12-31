@@ -24,6 +24,7 @@ use App\Actions\Therapy\EnsureCanEndTherapyAction;
 use App\Actions\Therapy\EnsureCanUpdateTherapyAction;
 use App\Actions\Therapy\EnsureTherapyDataIsValidAction;
 use App\Actions\Therapy\EnsureTherapyExistsAction;
+use App\Actions\Therapy\EnsureTherapyPriceCanChangeAction;
 use App\Actions\Therapy\EnsureUserHasAccessToTherapyAction;
 use App\Actions\Therapy\ResolveTherapyCardStateAction;
 use App\Actions\Therapy\ResolveTherapySponsorAction;
@@ -46,6 +47,7 @@ use App\Notifications\TherapyCreatedNotification;
 use App\Support\InPerson;
 use App\Support\PreferenceMatch;
 use App\Support\PreferenceRanking;
+use App\Support\TherapyPrice;
 use App\Support\VideoJoinLock;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -169,6 +171,19 @@ class GroupTherapyService extends Service
         // between EnsureTherapyDataIsValidAction's check and this save.
         $turningOnInPerson = $groupTherapyDTO->allowInPerson === true && ! $groupTherapyDTO->groupTherapy->allow_in_person;
 
+        // SCRUM-592: the price locks once anyone has paid or a session has been held; before then each change is
+        // recorded (who, when, old -> new).
+        EnsureTherapyPriceCanChangeAction::new()->execute($groupTherapyDTO);
+        $oldPrice = TherapyPrice::snapshot($groupTherapyDTO->groupTherapy);
+
+        $group = $this->saveGroupTherapyUpdate($groupTherapyDTO, $turningOnInPerson);
+        TherapyPrice::recordChange($group, $oldPrice, $groupTherapyDTO->user);
+
+        return $group;
+    }
+
+    private function saveGroupTherapyUpdate(GroupTherapyDTO $groupTherapyDTO, bool $turningOnInPerson): GroupTherapy
+    {
         if ($groupTherapyDTO->anonymous || $turningOnInPerson) {
             return DB::transaction(function () use ($groupTherapyDTO, $turningOnInPerson) {
                 if ($turningOnInPerson) {

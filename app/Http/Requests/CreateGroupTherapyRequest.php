@@ -44,7 +44,7 @@ class CreateGroupTherapyRequest extends FormRequest
             'sessionType' => ['required', Rule::in(TherapySessionTypeEnum::values())],
             'paymentType' => ['required', Rule::in(TherapyPaymentTypeEnum::values())],
             'maxSessions' => ['nullable', Rule::requiredIf($this->get('sessionType') == TherapySessionTypeEnum::periodic->value), 'integer', 'min:1'],
-            'per' => ['nullable', Rule::requiredIf($this->get('paymentType') == TherapyPaymentTypeEnum::paid->value), 'string'],
+            'per' => ['nullable', Rule::requiredIf($this->get('paymentType') == TherapyPaymentTypeEnum::paid->value), Rule::in(TherapyPerPaymentEnum::values())],
             'amount' => ['nullable', Rule::requiredIf($this->get('paymentType') == TherapyPaymentTypeEnum::paid->value), 'numeric'],
             'inPersonAmount' => ['nullable', Rule::requiredIf(
                 $this->get('paymentType') == TherapyPaymentTypeEnum::paid->value &&
@@ -52,6 +52,10 @@ class CreateGroupTherapyRequest extends FormRequest
                 $this->get('allowInPerson')
             ), 'numeric'],
             'currency' => ['nullable', Rule::requiredIf($this->get('paymentType') == TherapyPaymentTypeEnum::paid->value), Rule::in(config('currencies.supported'))],
+            // SCRUM-592: were read raw. The share rules themselves (40-100%, 70%+ for a client's group) stay in
+            // EnsureTherapyDataIsValidAction, which judges the resulting state.
+            'shareEqually' => ['nullable', 'boolean'],
+            'sharePercentage' => ['nullable', 'integer', 'between:0,100'],
             // TT-7.5b-b1/SCRUM-265: same convention CreateTherapyRequest already uses.
             'strictPaymentGate' => ['nullable', 'boolean'],
             'allowFreeHistoricalAccess' => ['nullable', 'boolean'],
