@@ -169,7 +169,8 @@ test('a PER_SESSION-payable session resolves its counsellor and listed amount th
         'currency' => 'GHS',
     ]);
     $therapy->update(['payment_data' => ['per' => TherapyPerPaymentEnum::session->value, 'amount' => 50, 'currency' => 'GHS']]);
-    $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class]);
+    // SCRUM-605: a PAID session (the factory's default is FREE, which has nothing to pay).
+    $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class, 'payment_type' => 'PAID']);
     config(['settings.platform_fee_percentage' => 10]);
     // Listed rate GHS 50 (5000 minor units) -- fee = 500, share = 2000 fixed. Total = 2500.
     Http::fake(['*/transaction/charge_authorization' => Http::response([

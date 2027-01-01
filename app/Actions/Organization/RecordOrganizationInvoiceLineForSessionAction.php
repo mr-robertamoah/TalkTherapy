@@ -9,6 +9,7 @@ use App\Actions\Transaction\ResolveCounsellorListedAmountAction;
 use App\Actions\Transaction\ResolvePlatformFeePolicyAction;
 use App\Enums\OrganizationInvoiceStatusEnum;
 use App\Enums\TherapyPaymentTypeEnum;
+use App\Enums\TherapyPerPaymentEnum;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
 use App\Models\Organization;
@@ -21,7 +22,9 @@ use App\Support\OrganizationReconciliationMemberLabel;
 use App\Support\PlatformFeePolicy;
 use App\Support\SimulatedPayments;
 use Carbon\CarbonInterface;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -60,8 +63,12 @@ class RecordOrganizationInvoiceLineForSessionAction extends Action
     {
         $therapy = $session->therapy() ?? $session->groupTherapy();
 
-        // A free group has nothing for a retainer to pay (its members are never asked to pay either).
-        if (! $therapy || ($therapy instanceof GroupTherapy && $therapy->payment_type !== TherapyPaymentTypeEnum::paid->value)) {
+        // A free group has nothing for a retainer to pay (its members are never asked to pay either). SCRUM-596: nor has a
+        // FREE session of a paid group -- its members read it without paying (the payment gate never applies to it).
+        if (! $therapy || ($therapy instanceof GroupTherapy && (
+            $therapy->payment_type !== TherapyPaymentTypeEnum::paid->value
+            || $session->payment_type === TherapyPaymentTypeEnum::free->value
+        ))) {
             return;
         }
 
@@ -75,10 +82,17 @@ class RecordOrganizationInvoiceLineForSessionAction extends Action
         // SCRUM-420: who the retainer may cover -- a therapy's client, or each member of a group (its user
         // creator and current members, never one of its own counsellors), each with the organisation that
         // covers them. Therapy::addedby is polymorphic (User or Counsellor) -- an org retainer covers a
-        // member, not a counsellor-initiated engagement.
+        // member, not a counsellor-initiated engagement. SCRUM-596: a group only through a retainer whose billing config
+        // includes group therapy (GetRetainerCoveringOrganizationAction -- the payment gate's rule too).
+        // SCRUM-596: a group paid for once per therapy (PER_THERAPY) is billed once per covered member, on the first held
+        // session they are covered for -- the whole-therapy price (GetPayableAmountAction gives a session of such a group
+        // that price) -- never again for a later session. Members already billed for it are left out here.
+        $perTherapyGroup = $therapy instanceof GroupTherapy && data_get($therapy->payment_data, 'per') === TherapyPerPaymentEnum::therapy->value;
         $retainer = GetRetainerCoveringOrganizationAction::new();
         $clients = GetTherapyClientsAction::new()->execute($therapy, $session->end_time);
+        $alreadyBilled = $perTherapyGroup ? self::billedForGroup($therapy, $clients->pluck('id')->all()) : [];
         $covered = $clients
+            ->reject(fn (User $client) => in_array((int) $client->id, $alreadyBilled, true))
             ->map(fn (User $client, int $seat) => ['client' => $client, 'seat' => $seat, 'organization' => $retainer->execute($therapy, $client)])
             ->filter(fn (array $entry) => $entry['organization'] !== null)
             ->values();
@@ -119,7 +133,12 @@ class RecordOrganizationInvoiceLineForSessionAction extends Action
         // Each member on their own: one that fails doesn't stop the others being billed.
         foreach ($covered as $entry) {
             try {
-                $this->recordFor($session, $entry['client'], $entry['organization'], $counsellors, $counsellorListedAmount, $currency, $context, [$entry['seat'], $clients->count()], $at, $fees);
+                // SCRUM-596: a member's lines together or not at all (a savepoint inside the caller's transaction), so one
+                // refused by the per-therapy key leaves none of theirs behind.
+                DB::transaction(fn () => $this->recordFor($session, $entry['client'], $entry['organization'], $counsellors, $counsellorListedAmount, $currency, $context, [$entry['seat'], $clients->count()], $at, $fees, $perTherapyGroup ? $therapy : null));
+            } catch (UniqueConstraintViolationException) {
+                // SCRUM-596: another of the group's sessions, held at the same moment, billed this member first (the
+                // per-therapy unique key) -- nothing more to bill.
             } catch (Throwable $exception) {
                 Log::warning('Unable to record an organization invoice line for a held session.', $context + [
                     'organization_id' => $entry['organization']->id,
@@ -132,7 +151,8 @@ class RecordOrganizationInvoiceLineForSessionAction extends Action
     // One line per counsellor for this member, as ComputeOrganizationChargeBreakdownAction works them out (the same
     // rules as the organisation's card charge). A counsellor this organisation has no terms with is skipped (the
     // retainer covers a group through any one of its counsellors -- the payment gate's rule).
-    private function recordFor(Session $session, User $client, Organization $organization, Collection $counsellors, ?int $counsellorListedAmount, ?string $currency, array $context, array $seat, CarbonInterface $at, PlatformFeePolicy $fees): void
+    // $perTherapyGroup: the group the member is billed once for (SCRUM-596), its lines marked with it.
+    private function recordFor(Session $session, User $client, Organization $organization, Collection $counsellors, ?int $counsellorListedAmount, ?string $currency, array $context, array $seat, CarbonInterface $at, PlatformFeePolicy $fees, ?GroupTherapy $perTherapyGroup = null): void
     {
         $context += ['organization_id' => $organization->id];
         $termsFor = fn (Counsellor $counsellor) => $this->termsFor($counsellor, $organization, $context);
@@ -202,6 +222,10 @@ class RecordOrganizationInvoiceLineForSessionAction extends Action
             'opened_while_simulated' => $simulated && SimulatedPayments::isOn() && ! (clone $period)->whereReal()->exists(),
         ]);
 
+        // SCRUM-596: the invoice's row lock, held until the caller's transaction ends, so the over-billing report's --fix
+        // (which deletes an emptied invoice under the same lock) can't delete it while this adds a line.
+        OrganizationInvoice::query()->whereKey($invoice->id)->lockForUpdate()->first(['id']);
+
         // SCRUM-535: whether the member was anonymous in the session's therapy or group, as it is now -- the
         // organisation's reconciliation never names them on these lines if so, even if that changes later.
         $memberAnonymous = OrganizationReconciliationMemberLabel::isAnonymousIn($session->therapy() ?? $session->groupTherapy(), $client);
@@ -216,6 +240,7 @@ class RecordOrganizationInvoiceLineForSessionAction extends Action
                 'counsellor_id' => $line['counsellor']->id,
                 'user_id' => $client->id,
             ], [
+                'per_therapy_group_id' => $perTherapyGroup?->id,
                 'net_amount' => $line['net'],
                 'fee_amount' => $line['fee'],
                 'platform_fee_waiver_id' => $line['platform_fee_waiver_id'],
@@ -224,6 +249,39 @@ class RecordOrganizationInvoiceLineForSessionAction extends Action
                 'member_anonymous' => $memberAnonymous,
             ]);
         }
+    }
+
+    // SCRUM-596: of $userIds, the members a retainer has already been billed for $group -- a line for one of its sessions
+    // (any organisation, marked per-therapy or from before that), except a FREE session's (never billable) and one
+    // recorded while the member's billing config left group therapy out (FindOverBilledGroupInvoiceLinesAction::
+    // includedGroupsAt -- the over-billing report lists those, and --fix removes them, so they never count as the bill).
+    /** @return array<int, int> */
+    private static function billedForGroup(GroupTherapy $group, array $userIds): array
+    {
+        if (! $userIds) {
+            return [];
+        }
+
+        $lines = OrganizationInvoiceLine::query()
+            ->whereIn('user_id', $userIds)
+            ->where(fn ($query) => $query
+                ->where('per_therapy_group_id', $group->id)
+                ->orWhereIn('session_id', Session::withTrashed()
+                    ->select('id')
+                    ->where('for_type', GroupTherapy::class)
+                    ->where('for_id', $group->id)
+                    ->where(fn ($query) => $query->whereNull('payment_type')->orWhere('payment_type', '!=', TherapyPaymentTypeEnum::free->value))))
+            ->get(['id', 'organization_invoice_id', 'user_id', 'created_at']);
+
+        $includesGroups = FindOverBilledGroupInvoiceLinesAction::includedGroupsAt($lines);
+
+        return $lines
+            ->reject(fn (OrganizationInvoiceLine $line) => ($includesGroups[$line->id] ?? null) === false)
+            ->pluck('user_id')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
     }
 
     // A counsellor's current terms with this organisation, or null (warned once per organisation and counsellor:

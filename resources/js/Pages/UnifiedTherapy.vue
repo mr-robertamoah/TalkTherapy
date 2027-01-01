@@ -1073,6 +1073,7 @@ function reportCreated() {}
         :primary-busy="!!sessionActionRunning"
         :actions="sessionBar.menu"
         :feedback="sessionActionRunning"
+        :note="sessionGates.abandonClosedAtHalfway ? t('therapy.status_bar.abandon_closed_halfway') : ''"
         @action="sessionBarAction"
       />
       <SessionStatusBar
@@ -1394,6 +1395,7 @@ function reportCreated() {}
                   class="shrink-0"
                   >{{ t('therapy.status_bar.actions.abandon') }}</PrimaryButton
                 >
+                <p v-else-if="sessionGates.abandonClosedAtHalfway" class="text-xs text-gray-600">{{ t('therapy.status_bar.abandon_closed_halfway') }}</p>
                 <PrimaryButton
                   v-if="sessionGates.canEnd"
                   @click="askEndSession"

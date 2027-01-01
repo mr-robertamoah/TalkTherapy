@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\Session;
+use App\Notifications\Concerns\RemembersSessionNotice;
 use App\Support\SessionNotice;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -11,7 +12,7 @@ use Illuminate\Notifications\Notification;
 
 class SessionFailedNotification extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, RemembersSessionNotice;
 
     /**
      * Create a new notification instance.
@@ -44,7 +45,7 @@ class SessionFailedNotification extends Notification implements ShouldQueue
             ->error()
             ->subject('Session Failed.')
             // SCRUM-604: no session name for a member who may not read this gated paid session.
-            ->line(SessionNotice::hidesNameFrom($this->session, $notifiable)
+            ->line($this->hidesSessionNameFrom($notifiable)
                 ? __('sessions.notice.failed', ['time' => SessionNotice::time($this->session), 'therapy' => $this->session->for->name])
                 : "For some reason the session with name: '{$this->session->name}' for {$type} with name: {$this->session->for->name} failed to happen.")
             ->action("Visit {$type} Page", $url)

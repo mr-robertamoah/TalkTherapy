@@ -19,6 +19,8 @@ return [
     ],
     // SCRUM-592: refused by the server (EnsureSessionPaymentTypeCanChangeAction).
     'payment_type_locked' => 'Someone has paid (or started paying) for this session, so it can\'t be switched between paid and free.',
+    // SCRUM-605: switching online/in-person would change what someone already paid (or is paying) for this session.
+    'type_locked' => 'Someone has paid (or started paying) for this session, so it can\'t be switched between online and in person: that would change its price.',
     // A session's status, as its card's chip shows it.
     'status' => [
         'pending' => 'Pending',
@@ -191,6 +193,8 @@ return [
         // SCRUM-556: a session that really happened can't be undone by its participants.
         'abandon_waiting_to_end' => 'This session is waiting for its end to be confirmed, so it can no longer be abandoned.',
         'abandon_after_end' => 'This session has passed its end time, so it can no longer be abandoned. End it instead.',
+        // SCRUM-559: abandoning stops at the halfway point of the booked time.
+        'abandon_after_halfway' => 'Half of this session\'s booked time has passed, so it can no longer be abandoned. End it once its end time passes.',
         'start_waiting_to_end' => 'This session is waiting for its end to be confirmed, so it can\'t be started again.',
         'abandon_finished' => 'This session has already finished, so it can no longer be abandoned.',
         // SCRUM-556 (security M1): ending or deleting a therapy or group would close such a session unbilled.

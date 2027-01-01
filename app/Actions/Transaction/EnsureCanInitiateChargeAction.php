@@ -38,6 +38,44 @@ class EnsureCanInitiateChargeAction extends Action
             throw new TransactionException('This currency is not currently supported.', 422);
         }
 
+        $this->ensureChargedAsPriced($dto, $payable);
+
+        // SCRUM-257: a GroupTherapy (or one of its own Sessions, for a PER_SESSION setup) has
+        // multiple legitimate payers -- one member's successful payment must never permanently
+        // block every OTHER member from ever paying against the same GroupTherapy. Scoped to the
+        // requesting user specifically in that case. An individual Therapy/Session keeps its
+        // existing model-scoped "one successful transaction, period" behavior unchanged, since
+        // there is exactly one legitimate payer there.
+        $isGroupTherapyPayable = $dto->for instanceof GroupTherapy
+            || ($dto->for instanceof Session && $dto->for->for_type === GroupTherapy::class);
+
+        $alreadyPaidQuery = $dto->for->transactions()->where('status', TransactionStatusEnum::success->value);
+
+        if ($isGroupTherapyPayable) {
+            $alreadyPaidQuery->where('user_id', $dto->user->id);
+        }
+
+        if ($alreadyPaidQuery->exists()) {
+            throw new TransactionException('This has already been paid for.', 422);
+        }
+    }
+
+    // SCRUM-605: that $dto->for is still paid, and charged the way its per says, at its price as it stands --
+    // ChargeOrganizationForModelAction asks it again under the price's row lock (TherapyPrice::lockForPayment), where a
+    // change to the payment type or per can no longer land.
+    public function ensurePaidAsPriced(TransactionDTO $dto): void
+    {
+        $payable = GetPayableAmountAction::new()->execute($dto->for);
+
+        if ($payable['paymentType'] !== TherapyPaymentTypeEnum::paid->value) {
+            throw new TransactionException('There is nothing to pay for here.', 422);
+        }
+
+        $this->ensureChargedAsPriced($dto, $payable);
+    }
+
+    private function ensureChargedAsPriced(TransactionDTO $dto, array $payable): void
+    {
         // A PER_THERAPY setup is charged once, for the Therapy/GroupTherapy itself -- never for
         // one of its individual Sessions, which would double the charge. A PER_SESSION setup is
         // the other way round: each Session is its own charge, the Therapy/GroupTherapy itself
@@ -51,25 +89,6 @@ class EnsureCanInitiateChargeAction extends Action
 
         if ($payable['per'] === TherapyPerPaymentEnum::session->value && ! $isSessionFor) {
             throw new TransactionException('This therapy is paid for per session, not as a whole.', 422);
-        }
-
-        // SCRUM-257: a GroupTherapy (or one of its own Sessions, for a PER_SESSION setup) has
-        // multiple legitimate payers -- one member's successful payment must never permanently
-        // block every OTHER member from ever paying against the same GroupTherapy. Scoped to the
-        // requesting user specifically in that case. An individual Therapy/Session keeps its
-        // existing model-scoped "one successful transaction, period" behavior unchanged, since
-        // there is exactly one legitimate payer there.
-        $isGroupTherapyPayable = $dto->for instanceof GroupTherapy
-            || ($isSessionFor && $dto->for->for_type === GroupTherapy::class);
-
-        $alreadyPaidQuery = $dto->for->transactions()->where('status', TransactionStatusEnum::success->value);
-
-        if ($isGroupTherapyPayable) {
-            $alreadyPaidQuery->where('user_id', $dto->user->id);
-        }
-
-        if ($alreadyPaidQuery->exists()) {
-            throw new TransactionException('This has already been paid for.', 422);
         }
     }
 }

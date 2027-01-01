@@ -27,7 +27,8 @@ class DobChangeRequestResource extends JsonResource
             'status' => $this->status,
             'type' => $this->type,
             'from' => new UserMiniResource($this->from),
-            'to' => $this->to ? new UserMiniResource($this->to) : null,
+            // SCRUM-610: only while `to` is still an active guardian of the ward, who is still a minor (Request::guardianTo).
+            'to' => ($guardian = $this->resource->guardianTo()) ? new UserMiniResource($guardian) : null,
             'for' => new UserMiniResource($this->for),
             'newDob' => $this->data['newDob'] ?? null,
             'priorDob' => $this->data['priorDob'] ?? null,

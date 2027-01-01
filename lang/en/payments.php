@@ -153,4 +153,8 @@ return [
         'not_negative' => 'The amount can\'t be below 0.',
         'too_large' => 'Enter an amount of :max or less.',
     ],
+    // SCRUM-605: starting a payment (or an organisation's charge) while the price was being changed.
+    'errors' => [
+        'price_changed' => 'The price changed while your payment was starting. Nothing was charged. Check the new price and try again.',
+    ],
 ];

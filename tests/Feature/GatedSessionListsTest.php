@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Session\EnsureCanUpdateSessionStatusAction;
 use App\Actions\Session\GetGatedSessionIdsForViewerAction;
 use App\Enums\CounsellorGroupTherapyStateEnum;
 use App\Enums\SessionStatusEnum;
@@ -244,7 +245,9 @@ test('My sessions masks a PER_SESSION therapy\'s unpaid paid session, not a free
         ])->sortKeys()->all()));
 });
 
-test('security re-check: a status change answers an unpaid member with the masked session', function () {
+// SCRUM-605 (the user's decision, 2027-01-01): an unpaid member can't change the status of a paid session they can't
+// see at all -- refused as for any session they can't see, with nothing about it (was: answered with the masked session).
+test('security re-check: a status change refuses an unpaid member, naming nothing', function () {
     $g = gslGroup('PER_SESSION');
     $session = gslSession($g['group'], $g['counsellor'], 'PAID', 'gsl status secret');
     $session->update(['status' => SessionStatusEnum::pending->value, 'start_time' => now()->subMinutes(5), 'end_time' => now()->addMinutes(55)]);
@@ -253,10 +256,9 @@ test('security re-check: a status change answers an unpaid member with the maske
     $counsellor = $start($g['counsellor']->user)->assertSuccessful();
     expect($counsellor->json('session.name'))->toBe('gsl status secret');
 
-    $member = $start($g['member'])->assertSuccessful();
-    expect($member->json('session.name'))->toBe(__('my_sessions.payment_needed'))
-        ->and($member->json('session.contentGated'))->toBeTrue()
-        ->and(json_encode($member->json()))->not->toContain('gsl status secret');
+    $member = $start($g['member'])->assertStatus(422)
+        ->assertJsonPath('message', EnsureCanUpdateSessionStatusAction::NOT_ALLOWED);
+    expect(json_encode($member->json()))->not->toContain('gsl status secret');
 });
 
 test('security re-check: the list endpoints refuse a non-string name with a 422, not a 500', function () {

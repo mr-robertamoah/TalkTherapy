@@ -10,7 +10,7 @@ class OrganizationInvoiceLine extends Model
     use HasFactory;
 
     protected $fillable = [
-        'organization_invoice_id', 'session_id', 'user_id', 'counsellor_id', 'net_amount', 'fee_amount', 'currency',
+        'organization_invoice_id', 'session_id', 'user_id', 'per_therapy_group_id', 'counsellor_id', 'net_amount', 'fee_amount', 'currency',
         'platform_fee_waiver_id', 'waived_fee_amount', 'member_anonymous',
     ];
 
@@ -30,6 +30,12 @@ class OrganizationInvoiceLine extends Model
     public function session()
     {
         return $this->belongsTo(Session::class);
+    }
+
+    // SCRUM-596: on the one line per counsellor a member's retainer is billed for a group paid for once per therapy.
+    public function perTherapyGroup()
+    {
+        return $this->belongsTo(GroupTherapy::class, 'per_therapy_group_id')->withTrashed();
     }
 
     // The member the line is for.

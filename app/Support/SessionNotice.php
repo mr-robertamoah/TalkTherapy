@@ -24,10 +24,11 @@ final class SessionNotice
         return in_array((int) $session->id, GetGatedSessionIdsForViewerAction::new()->execute($session->for, $notifiable, [$session]), true);
     }
 
-    // The session's name for this recipient, or "the paid session scheduled for <time>".
-    public static function nameFor(Session $session, object $notifiable): string
+    // The session's name for this recipient, or "the paid session scheduled for <time>". $hidden: hidesNameFrom()'s answer
+    // when the caller already has it (SCRUM-605, RemembersSessionNotice).
+    public static function nameFor(Session $session, object $notifiable, ?bool $hidden = null): string
     {
-        return self::hidesNameFrom($session, $notifiable)
+        return ($hidden ?? self::hidesNameFrom($session, $notifiable))
             ? __('sessions.notice.name', ['time' => self::time($session)])
             : (string) $session->name;
     }

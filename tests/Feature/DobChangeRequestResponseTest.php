@@ -17,7 +17,7 @@ use App\Models\User;
 
 test('the addressed guardian can approve a dob change request via the real endpoint', function () {
     $minor = User::factory()->create(['dob' => now()->subYears(17)->toDateString()]);
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $minor->id]);
     $newDob = now()->subYears(30)->toDateString();
     $request = CreateRequestAction::new()->execute(CreateRequestDTO::new()->fromArray([
@@ -62,8 +62,8 @@ test('an admin can approve a dob change request when no guardian exists (null `t
 // `isGuardianOf($request->for)` check, alongside the existing fixed-`to` check.
 test('any one of the ward\'s multiple guardians can approve, not just the one the request was addressed to', function () {
     $minor = User::factory()->create(['dob' => now()->subYears(17)->toDateString()]);
-    $guardianA = User::factory()->create();
-    $guardianB = User::factory()->create();
+    $guardianA = User::factory()->adult()->create();
+    $guardianB = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $guardianA->id, 'ward_id' => $minor->id]);
     Guardianship::query()->create(['guardian_id' => $guardianB->id, 'ward_id' => $minor->id]);
     $newDob = now()->subYears(30)->toDateString();
@@ -86,7 +86,7 @@ test('any one of the ward\'s multiple guardians can approve, not just the one th
 // been revoked must not retain a standing ability to decide their former ward's dob forever.
 test('a formerly-guardian `to` cannot respond after their guardianship is deleted', function () {
     $minor = User::factory()->create(['dob' => now()->subYears(17)->toDateString()]);
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create();
     $guardianship = Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $minor->id]);
     $newDob = now()->subYears(30)->toDateString();
     $request = CreateRequestAction::new()->execute(CreateRequestDTO::new()->fromArray([
@@ -107,7 +107,7 @@ test('a formerly-guardian `to` cannot respond after their guardianship is delete
 
 test('an unrelated user cannot respond to someone else\'s dob change request', function () {
     $minor = User::factory()->create(['dob' => now()->subYears(17)->toDateString()]);
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $minor->id]);
     $unrelatedUser = User::factory()->create();
     $originalDob = $minor->dob->toDateString();

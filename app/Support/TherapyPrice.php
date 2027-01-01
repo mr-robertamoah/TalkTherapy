@@ -55,6 +55,37 @@ final class TherapyPrice
             || ($viewer->counsellor && $viewer->counsellor->is($therapy->addedby));
     }
 
+    // SCRUM-605: takes the row lock a price change takes (TherapyService::updateTherapy, GroupTherapyService::
+    // updateGroupTherapy: the therapy's or group's row, FOR UPDATE) on what $for's price belongs to -- the therapy or
+    // group itself, or a session's -- and, for a session, then the session's own row (its payment type and online or
+    // in-person type are part of its price: SessionService::updateSession changes them under the same two locks, in
+    // the same order). The price read back from the locked rows is put on the loaded models, so an amount worked out
+    // after this is the one a change can't replace until the caller's transaction ends. A pending payment recorded
+    // before then locks the price (lockingPayments); a change that landed first is what the caller now reads. Call
+    // inside a transaction.
+    public static function lockForPayment(Therapy|GroupTherapy|Session $for): void
+    {
+        $owner = $for instanceof Session ? $for->for : $for;
+
+        if ($owner) {
+            $locked = $owner::query()->lockForUpdate()->find($owner->getKey(), ['id', 'payment_type', 'payment_data']);
+
+            if ($locked) {
+                $owner->forceFill(['payment_type' => $locked->payment_type, 'payment_data' => $locked->payment_data])
+                    ->syncOriginalAttributes(['payment_type', 'payment_data']);
+            }
+        }
+
+        if ($for instanceof Session) {
+            $session = Session::query()->withTrashed()->lockForUpdate()->find($for->getKey(), ['id', 'payment_type', 'type']);
+
+            if ($session) {
+                $for->forceFill(['payment_type' => $session->payment_type, 'type' => $session->type])
+                    ->syncOriginalAttributes(['payment_type', 'type']);
+            }
+        }
+    }
+
     // Narrows a transactions query to the payments that lock a price: completed, or pending and recent.
     public static function lockingPayments(Builder $transactions): Builder
     {

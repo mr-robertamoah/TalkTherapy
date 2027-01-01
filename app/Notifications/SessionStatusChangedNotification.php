@@ -7,6 +7,7 @@ use App\Models\Counsellor;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\User;
+use App\Notifications\Concerns\RemembersSessionNotice;
 use App\Support\AdminAuthority;
 use App\Support\SessionNotice;
 use Illuminate\Bus\Queueable;
@@ -17,7 +18,7 @@ use Illuminate\Notifications\Notification;
 
 class SessionStatusChangedNotification extends Notification implements ShouldQueue
 {
-    use Queueable;
+    use Queueable, RemembersSessionNotice;
 
     /**
      * Create a new notification instance.
@@ -70,7 +71,7 @@ class SessionStatusChangedNotification extends Notification implements ShouldQue
         $name = $notifiable::class == Counsellor::class ? $notifiable->getName() : $notifiable->name;
 
         // SCRUM-604: no session name for a member who may not read this gated paid session.
-        $hidden = SessionNotice::hidesNameFrom($this->session, $notifiable);
+        $hidden = $this->hidesSessionNameFrom($notifiable);
 
         return (new MailMessage)
             ->success()

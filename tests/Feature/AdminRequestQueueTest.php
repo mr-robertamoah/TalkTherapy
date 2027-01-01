@@ -7,6 +7,7 @@ use App\Enums\TherapyStatusEnum;
 use App\Models\Administrator;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
+use App\Models\Guardianship;
 use App\Models\Organization;
 use App\Models\Request;
 use App\Models\Therapy;
@@ -63,6 +64,8 @@ function arqOneOfEach(User $firstSuper): array
 {
     $person = User::factory()->adult()->create();
     $guardian = User::factory()->adult()->create();
+    $ward = User::factory()->create(['dob' => now()->subYears(15)->toDateString()]);
+    Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $ward->id]);
     $counsellor = Counsellor::factory()->create(['user_id' => User::factory()->adult()->create()->id]);
     $organization = Organization::factory()->create();
     $paidFor = Therapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $person->id]);
@@ -73,7 +76,9 @@ function arqOneOfEach(User $firstSuper): array
         'organization' => arqRequest(RequestTypeEnum::organization->value, $organization, $firstSuper, $organization),
         'ageVerification' => arqRequest(RequestTypeEnum::ageVerification->value, $person, null, $person, ['data' => ['attestation' => 'It is true.', 'attestedDob' => '1990-01-01']]),
         'dobChange' => arqRequest(RequestTypeEnum::dobChange->value, $person, null, $person, ['data' => ['newDob' => '2010-01-01', 'priorDob' => '1990-01-01']]),
-        'dobChangeWithGuardian' => arqRequest(RequestTypeEnum::dobChange->value, $person, $guardian, $person, ['data' => ['newDob' => '2010-01-01', 'priorDob' => '1990-01-01']]),
+        // SCRUM-610: a minor ward with a guardian who counts -- an adult's, or one whose guardian no longer counts, waits on
+        // an administrator whatever `to` names.
+        'dobChangeWithGuardian' => arqRequest(RequestTypeEnum::dobChange->value, $ward, $guardian, $ward, ['data' => ['newDob' => '1990-01-01', 'priorDob' => $ward->dob->toDateString()]]),
         'refund' => arqRequest(RequestTypeEnum::refund->value, $person, null, $transaction, ['data' => ['reason' => 'No show.']]),
         'safeguarding' => arqSafeguarding()['request'],
     ];

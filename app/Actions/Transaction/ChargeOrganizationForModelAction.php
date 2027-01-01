@@ -21,9 +21,11 @@ use App\Models\User;
 use App\Services\Paystack\PaystackClient;
 use App\Support\OrganizationReconciliationMemberLabel;
 use App\Support\SimulatedPayments;
+use App\Support\TherapyPrice;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 // TT-7.3b-b/SCRUM-233: charges an organization the actual cost of a SINGLE Therapy/Session
@@ -125,77 +127,90 @@ class ChargeOrganizationForModelAction extends Action
             throw new TransactionException('This session did not take place, so there is nothing for your organization to pay.', 422);
         }
 
-        $currency = GetPayableAmountAction::new()->execute($dto->for)['currency'];
-        // Minor units -- the counsellor's own listed rate for this specific engagement, used both
-        // as ComputeCounsellorCompensationShareAction's COUNSELLOR_RATE basis AND as the platform
-        // fee's own basis (never the org-compensation share itself).
-        $counsellorListedAmount = ResolveCounsellorListedAmountAction::new()->execute($dto->for);
+        // SCRUM-605: the price is read, and the pending charge recorded, under the row lock a price change takes
+        // (TherapyPrice::lockForPayment) -- a change can't land between the two: either it landed first and this charge is
+        // worked out from the new price, or this pending charge is recorded first and locks the price
+        // (TherapyPrice::lockingPayments). Nothing slow happens under the lock: the card is charged after it (below).
+        [$transaction, $minorUnitsAmount, $currency, $reference] = DB::transaction(function () use ($dto, $therapy, $counsellors, $terms, $simulated) {
+            TherapyPrice::lockForPayment($dto->for);
 
-        // Decision 2 (SCRUM-230 review): the platform fee is charged on the counsellor's own
-        // LISTED rate -- the "value of the service" -- never on the org-compensation share itself.
-        // This is what makes a FREE compensation arrangement resolve cleanly and non-arbitrarily:
-        // a $0 share still means a nonzero fee ("the org is simply charged the platform fee
-        // alone"). SCRUM-420: worked out per counsellor by the breakdown action the retainer invoice
-        // uses too; a group member's seat shares a fixed rate across the group's members.
-        // TT-7.10a/SCRUM-467: the fee is decided as it stood at this moment -- the transaction's created_at, set to the
-        // same instant below -- and stored in the breakdown; a fee-free period means nothing on top for the organisation.
-        $at = now();
-        $breakdown = ComputeOrganizationChargeBreakdownAction::new()->execute(
-            $counsellors,
-            fn (Counsellor $counsellor) => $terms[$counsellor->id],
-            $counsellorListedAmount,
-            $this->seatOf($dto, $therapy),
-            ResolvePlatformFeePolicyAction::new()->execute($at)
-        );
+            // The price's payment type and per, as they stand under the lock, must still allow this charge.
+            EnsureCanInitiateChargeAction::new()->ensurePaidAsPriced($dto);
 
-        if ($breakdown['skipped']) {
-            throw (new TransactionException('We could not work out this organization charge. Please contact support.', 422))->withContactSupport();
-        }
+            $currency = GetPayableAmountAction::new()->execute($dto->for)['currency'];
+            // Minor units -- the counsellor's own listed rate for this specific engagement, used both
+            // as ComputeCounsellorCompensationShareAction's COUNSELLOR_RATE basis AND as the platform
+            // fee's own basis (never the org-compensation share itself).
+            $counsellorListedAmount = ResolveCounsellorListedAmountAction::new()->execute($dto->for);
 
-        $minorUnitsAmount = array_sum(array_column($breakdown['lines'], 'net')) + array_sum(array_column($breakdown['lines'], 'fee'));
+            // Decision 2 (SCRUM-230 review): the platform fee is charged on the counsellor's own
+            // LISTED rate -- the "value of the service" -- never on the org-compensation share itself.
+            // This is what makes a FREE compensation arrangement resolve cleanly and non-arbitrarily:
+            // a $0 share still means a nonzero fee ("the org is simply charged the platform fee
+            // alone"). SCRUM-420: worked out per counsellor by the breakdown action the retainer invoice
+            // uses too; a group member's seat shares a fixed rate across the group's members.
+            // TT-7.10a/SCRUM-467: the fee is decided as it stood at this moment -- the transaction's created_at, set to the
+            // same instant below -- and stored in the breakdown; a fee-free period means nothing on top for the organisation.
+            $at = now();
+            $breakdown = ComputeOrganizationChargeBreakdownAction::new()->execute(
+                $counsellors,
+                fn (Counsellor $counsellor) => $terms[$counsellor->id],
+                $counsellorListedAmount,
+                $this->seatOf($dto, $therapy),
+                ResolvePlatformFeePolicyAction::new()->execute($at)
+            );
 
-        // SCRUM-243: the Transaction row is created BEFORE the real charge, not after -- a
-        // caller-generated reference (mirrors SettleOrganizationInvoiceAction/
-        // ProcessOrganizationInvoiceSettlementJob's own identical, already-proven precedent: it
-        // already passes its own locally-generated reference to this same chargeAuthorization()
-        // endpoint) means a failure creating this row now fails CLOSED -- no charge is ever
-        // attempted -- instead of the previous ordering, where a failure creating the row AFTER a
-        // successful Paystack charge (a DB outage, a constraint violation) would have silently
-        // moved real money with no local record left to reconcile against.
-        $reference = $simulated ? SimulatedPayments::identifier(self::REFERENCE_PREFIX) : self::REFERENCE_PREFIX.Str::uuid();
+            if ($breakdown['skipped']) {
+                throw (new TransactionException('We could not work out this organization charge. Please contact support.', 422))->withContactSupport();
+            }
 
-        $transaction = new Transaction([
-            'for_type' => $dto->for::class,
-            'for_id' => $dto->for->id,
-            'user_id' => $dto->user->id,
-            'organization_id' => $dto->organization->id,
-            'reference' => $reference,
-            'amount' => $minorUnitsAmount,
-            'currency' => $currency,
-            'status' => TransactionStatusEnum::pending->value,
-            'is_simulated' => $simulated,
-            // SCRUM-535: whether the member was anonymous in what this pays for, as it is now -- the organisation's
-            // reconciliation never names them on this row if so, even if that changes later.
-            'member_anonymous' => OrganizationReconciliationMemberLabel::isAnonymousIn($therapy, $dto->user),
-            // SCRUM-420: what each counsellor is owed from this charge, as charged -- earnings are made from this.
-            // TT-7.10a/SCRUM-467: and the waiver each line's fee was waived under (null: the fee was taken) with what
-            // it waived. Rows from before waivers don't have these and read as none.
-            'breakdown' => ['lines' => array_map(fn (array $line) => [
-                'counsellor_id' => $line['counsellor']->id,
-                'net_amount' => $line['net'],
-                'fee_amount' => $line['fee'],
-                'platform_fee_waiver_id' => $line['platform_fee_waiver_id'],
-                'waived_fee_amount' => $line['waived_fee_amount'],
-            ], $breakdown['lines'])],
-        ]);
-        $transaction->created_at = $at;
-        $transaction->save();
+            $minorUnitsAmount = array_sum(array_column($breakdown['lines'], 'net')) + array_sum(array_column($breakdown['lines'], 'fee'));
 
-        $transaction->statusHistories()->create([
-            'status' => TransactionStatusEnum::pending->value,
-            'source' => TransactionStatusSourceEnum::orgCharge->value,
-            'message' => $simulated ? 'Organization charge initiated (simulated: no card is charged).' : 'Organization charge initiated.',
-        ]);
+            // SCRUM-243: the Transaction row is created BEFORE the real charge, not after -- a
+            // caller-generated reference (mirrors SettleOrganizationInvoiceAction/
+            // ProcessOrganizationInvoiceSettlementJob's own identical, already-proven precedent: it
+            // already passes its own locally-generated reference to this same chargeAuthorization()
+            // endpoint) means a failure creating this row now fails CLOSED -- no charge is ever
+            // attempted -- instead of the previous ordering, where a failure creating the row AFTER a
+            // successful Paystack charge (a DB outage, a constraint violation) would have silently
+            // moved real money with no local record left to reconcile against.
+            $reference = $simulated ? SimulatedPayments::identifier(self::REFERENCE_PREFIX) : self::REFERENCE_PREFIX.Str::uuid();
+
+            $transaction = new Transaction([
+                'for_type' => $dto->for::class,
+                'for_id' => $dto->for->id,
+                'user_id' => $dto->user->id,
+                'organization_id' => $dto->organization->id,
+                'reference' => $reference,
+                'amount' => $minorUnitsAmount,
+                'currency' => $currency,
+                'status' => TransactionStatusEnum::pending->value,
+                'is_simulated' => $simulated,
+                // SCRUM-535: whether the member was anonymous in what this pays for, as it is now -- the organisation's
+                // reconciliation never names them on this row if so, even if that changes later.
+                'member_anonymous' => OrganizationReconciliationMemberLabel::isAnonymousIn($therapy, $dto->user),
+                // SCRUM-420: what each counsellor is owed from this charge, as charged -- earnings are made from this.
+                // TT-7.10a/SCRUM-467: and the waiver each line's fee was waived under (null: the fee was taken) with what
+                // it waived. Rows from before waivers don't have these and read as none.
+                'breakdown' => ['lines' => array_map(fn (array $line) => [
+                    'counsellor_id' => $line['counsellor']->id,
+                    'net_amount' => $line['net'],
+                    'fee_amount' => $line['fee'],
+                    'platform_fee_waiver_id' => $line['platform_fee_waiver_id'],
+                    'waived_fee_amount' => $line['waived_fee_amount'],
+                ], $breakdown['lines'])],
+            ]);
+            $transaction->created_at = $at;
+            $transaction->save();
+
+            $transaction->statusHistories()->create([
+                'status' => TransactionStatusEnum::pending->value,
+                'source' => TransactionStatusSourceEnum::orgCharge->value,
+                'message' => $simulated ? 'Organization charge initiated (simulated: no card is charged).' : 'Organization charge initiated.',
+            ]);
+
+            return [$transaction, $minorUnitsAmount, $currency, $reference];
+        });
 
         try {
             $response = PaystackClient::for($simulated)->chargeAuthorization([

@@ -5,6 +5,7 @@ import { computed } from "vue"
 import { Link, usePage } from "@inertiajs/vue3";
 import TherapyCardAction from "./TherapyCardAction.vue";
 import TherapyCardFrame from "./TherapyCardFrame.vue";
+import { t } from '@/Support/i18n'
 
 const emit = defineEmits(['joined'])
 
@@ -21,11 +22,16 @@ const props = defineProps({
 // SCRUM-114: it used to read a `counsellor` a group doesn't have.
 const user = computed(() => usePage().props.auth.user)
 const computedIsParticipant = computed(() => !!user.value && user.value.id == props.groupTherapy?.userId)
+// SCRUM-610: on a guardian's list of their wards' groups, the server says whether the guardian may open each one
+// (guardianCanOpen); a group their ward only joined comes as its name only and has no link.
+const membersOnly = computed(() => props.groupTherapy?.guardianCanOpen === false)
 const computedCanViewPage = computed(() => {
-    return props.showGoTo || computedIsParticipant.value || props.groupTherapy.public || user.value?.isAdmin
+    if (membersOnly.value) return false
+    return props.showGoTo || computedIsParticipant.value || props.groupTherapy.public || props.groupTherapy.guardianCanOpen === true || user.value?.isAdmin
 })
 const facts = computed(() => {
     const group = props.groupTherapy
+    if (membersOnly.value) return []
     const counsellors = group.counsellorsCount || 0
     const sessions = group.sessionsHeld || 0
     let members = ''
@@ -46,7 +52,7 @@ const facts = computed(() => {
     <TherapyCardFrame
         kind="group"
         :name="groupTherapy.name"
-        :description="groupTherapy.about"
+        :description="membersOnly ? t('guardian.therapies.members_only') : groupTherapy.about"
         :facts="facts"
         :matches-preferences="!!groupTherapy.viewer?.matchesPreferences"
         :sponsor="groupTherapy.sponsor"

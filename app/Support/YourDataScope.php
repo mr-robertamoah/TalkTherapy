@@ -67,6 +67,26 @@ class YourDataScope
             ->whereIn('for_id', self::ownTherapyIds($user));
     }
 
+    // SCRUM-559 (L2): the sessions the person took part in -- sessions() (their own therapies, groups while they were
+    // members), a group's they created, and, as a counsellor, their therapies' and the groups they run or ran. Deleted
+    // sessions too.
+    private static function takenPartSessionIds(User $user, ?Counsellor $counsellor): QueryBuilder
+    {
+        $group = (new GroupTherapy)->getMorphClass();
+
+        return DB::table('sessions')->select('id')->where(fn (QueryBuilder $q) => $q
+            ->whereIn('id', self::sessions($user)->select('sessions.id')->toBase())
+            ->orWhere(fn (QueryBuilder $q) => $q->where('for_type', $group)->whereIn('for_id', DB::table('group_therapies')->select('id')
+                ->where('addedby_type', $user->getMorphClass())->where('addedby_id', $user->id)))
+            ->when($counsellor, fn (QueryBuilder $q) => $q
+                ->orWhere(fn (QueryBuilder $q) => $q->where('for_type', (new Therapy)->getMorphClass())
+                    ->whereIn('for_id', DB::table('therapies')->select('id')->where('counsellor_id', $counsellor->id)))
+                ->orWhere(fn (QueryBuilder $q) => $q->where('for_type', $group)->whereIn('for_id', DB::table('group_therapies')->select('id')
+                    ->where(fn (QueryBuilder $q) => $q
+                        ->where(fn (QueryBuilder $q) => $q->where('addedby_type', $counsellor->getMorphClass())->where('addedby_id', $counsellor->id))
+                        ->orWhereIn('id', DB::table('counsellor_group_therapy')->select('group_therapy_id')->where('counsellor_id', $counsellor->id)))))));
+    }
+
     // Sessions in the person's own therapies (not urgent help chats) and in groups while they were in them: from when they
     // joined and, for a group they left, until they left. Deleted ones too: still held (SCRUM-436).
     public static function sessions(User $user): Builder
@@ -184,6 +204,9 @@ class YourDataScope
         return AdminContentAccess::query()->where(fn (Builder $q) => $q
             ->orWhere(fn (Builder $q) => self::accessTo($q, self::THERAPY_RESOURCES, new Therapy, self::ownTherapyIds($user)))
             ->orWhere(fn (Builder $q) => self::accessTo($q, self::SESSION_RESOURCES, new Session, self::ownSessionIds($user)))
+            // SCRUM-559 (L2): an administrator closing a session the person took part in -- a client, a group member (or its
+            // creator) or a counsellor of it, not only the client of a 1:1.
+            ->orWhere(fn (Builder $q) => self::accessTo($q, [AdminContentAccess::SESSION_CLOSED], new Session, self::takenPartSessionIds($user, $counsellor)))
             ->orWhere(fn (Builder $q) => self::accessTo($q, self::TOPIC_RESOURCES, new TherapyTopic, self::ownTopicIds($user)))
             ->orWhere(fn (Builder $q) => self::accessTo($q, self::MESSAGE_RESOURCES, new Message, self::sentMessageIds($user, $counsellor)))
             ->orWhere(fn (Builder $q) => self::accessTo($q, [AdminContentAccess::IDENTITY_DOCUMENT], new Request, self::identityRequestIds($user)))
