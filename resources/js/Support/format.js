@@ -116,22 +116,26 @@ export function formatMoney(minor, currency, language = {}) {
 
 // SCRUM-591: formatMoney for an amount kept in major units (a therapy's or group's price, a counsellor's listed rate,
 // fixed compensation terms: `50`, `"1500.50"`) -- converted to minor units first, so it reads the same as the rest.
+// No amount (or not a number) is `--`, as formatMoneyOrDash shows it (review: never "GHS NaN").
 export function formatMoneyMajor(major, currency, language = {}) {
-    if (major == null || major === '') return formatMoney(NaN, currency, language)
+    if (major == null || major === '' || !Number.isFinite(Number(major))) return NO_VALUE
 
     return formatMoney(Math.round(Number(major) * 100), currency, language)
 }
 
-// SCRUM-591: what someone typed into an amount field, ready to send -- "1,500" and "1500" are the same amount. Only
-// thousands grouped by commas is undone ("1,500.50" -> "1500.50"); anything else ("1,5", "abc") is left for the
+// SCRUM-591: what someone typed into an amount field, ready to send -- "1,500" and "1500" are the same amount, 1500.
+// Only thousands grouped by commas is undone ("1,500.50" -> 1500.5); a plain number is sent as a number (review: as the
+// old number fields sent it, so stored amounts stay numbers); anything else ("1,5", "abc", "") is left as typed for the
 // server's validation to refuse. App\Support\Money::parseInput() applies the same rule on the server.
 export const GROUPED_AMOUNT = /^-?\d{1,3}(,\d{3})+(\.\d*)?$/
+const PLAIN_NUMBER = /^-?\d+(\.\d*)?$/
 
 export function parseMoneyInput(value) {
     if (typeof value !== 'string') return value
     const trimmed = value.trim()
+    const plain = GROUPED_AMOUNT.test(trimmed) ? trimmed.replace(/,/g, '') : trimmed
 
-    return GROUPED_AMOUNT.test(trimmed) ? trimmed.replace(/,/g, '') : trimmed
+    return PLAIN_NUMBER.test(plain) ? Number(plain) : plain
 }
 
 // SCRUM-525: formatMoney for a list or table cell that may have no amount -- `--` when the amount (in minor units) or

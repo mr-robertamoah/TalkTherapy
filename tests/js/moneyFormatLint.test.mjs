@@ -13,7 +13,11 @@ const ROOT = new URL('../../', import.meta.url).pathname
 const SKIP = new Set(['resources/js/Support/format.js'])
 
 // Fields that hold money wherever they appear.
-const MONEY_FIELDS = ['amount', 'inPersonAmount', 'paidAmount', 'netAmount', 'grossAmount', 'feeAmount', 'refundedAmount', 'reversedAmount', 'accruedAmount', 'price']
+const MONEY_FIELDS = [
+    'amount', 'inPersonAmount', 'paidAmount', 'netAmount', 'grossAmount', 'feeAmount', 'refundedAmount', 'reversedAmount',
+    'accruedAmount', 'availableAmount', 'minimumPayoutAmount', 'negotiatedRateAmount', 'price', 'share',
+]
+// (Not `total`: the counsellor dashboard's request counts are `total` too.)
 
 const RULES = [
     {

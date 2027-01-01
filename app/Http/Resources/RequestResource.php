@@ -350,6 +350,12 @@ class RequestResource extends JsonResource
             return $this->anonymousUser();
         }
 
+        // SCRUM-602 (security review): and to someone asking to join a public group, its client creator is "Member",
+        // as on the group's page -- the join answer, their pending request and their Requests list never name them.
+        if ($this->type == RequestTypeEnum::groupTherapyMembership->value && $this->for?->showsPeopleAsMembersTo($viewer)) {
+            return $this->for::memberView();
+        }
+
         if ($this->isMaskedTherapyClient($this->to, $viewer)) {
             return $this->anonymousUser();
         }

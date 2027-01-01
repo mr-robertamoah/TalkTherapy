@@ -110,10 +110,9 @@ class RefundStuckAdminNotification extends Notification implements SentOnlyToAdm
 
     private static function money(array $data): string
     {
-        $currency = NotificationEntry::text($data, 'currency', '');
-        $amount = is_numeric($data['amount'] ?? null) ? Money::amount((int) $data['amount']) : null;
+        $amount = is_numeric($data['amount'] ?? null) ? (int) $data['amount'] : null;
 
-        return $amount === null ? 'an unknown amount' : trim("{$currency} {$amount}");
+        return Money::formatOrNone($amount, NotificationEntry::text($data, 'currency', ''), 'an unknown amount');
     }
 
     private static function age(array $data): string

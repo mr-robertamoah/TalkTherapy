@@ -259,7 +259,10 @@ class TherapyResource extends JsonResource
         }
 
         $isClient = $user && $this->isUser($user);
-        $namesIt = $isClient || ($this->public && ! $this->anonymous);
+        // SCRUM-180: on a private one only the client learns which organisation pays. SCRUM-602 (security review): on a
+        // public, non-anonymous one, also those who see its client's name -- never an outsider or a guest, to whom the
+        // organisation (an employer, a school) could say who the client is.
+        $namesIt = $isClient || ($this->public && ! $this->anonymous && ! $this->showsPeopleAsMembersTo($user));
         $isItsCounsellor = $user?->counsellor && (int) $this->counsellor_id === (int) $user->counsellor->id;
 
         if (! $namesIt && ! $isItsCounsellor) {

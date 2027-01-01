@@ -871,5 +871,7 @@ test('a therapy price typed as "1,500.50" is saved as 1500.50', function () {
 
     test()->actingAs($client)->postJson(route('api.therapies.create'), oto_create_body(['amount' => '1,500.50']))->assertSuccessful();
 
-    expect((float) Therapy::query()->where('name', 'oto therapy')->sole()->payment_data['amount'])->toBe(1500.5);
+    $amount = Therapy::query()->where('name', 'oto therapy')->sole()->payment_data['amount'];
+    // Review: stored as a number, as amounts always were -- never a JSON string.
+    expect($amount)->not->toBeString()->and((float) $amount)->toBe(1500.5);
 });

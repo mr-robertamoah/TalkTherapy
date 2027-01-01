@@ -21633,8 +21633,10 @@ One branch and one PR for both tickets (the user's request): they share `Session
 - **SCRUM-591 (human-readable money):** one format everywhere: the currency code in front, two decimals, thousands
   grouped -- "GHS 1,500.00". JS: `formatMoney` in `resources/js/Support/format.js` (via `useFormat`) now groups, plus
   two thin variants that go through it: `formatMoneyMajor` for amounts kept in major units (a therapy's or group's
-  price, a counsellor's listed rate, fixed compensation terms -- the seeders confirm compensation amounts are whole
-  cedis) and `formatMoneyAmount` (the number alone) for the admin overview's tables, whose columns name the currency.
+  price, a counsellor's listed rate, fixed compensation terms -- entered in whole units into a field labelled
+  "Amount" and shown as "GHS 500" before this branch, so display stays major; note `ComputeCounsellorCompensationShareAction`
+  and its unit test treat the same value as minor units when charging -- a pre-existing charging bug with its own
+  follow-up ticket, the charge code untouched here) and `formatMoneyAmount` (the number alone) for the admin overview's tables, whose columns name the currency.
   PHP: `App\Support\Money` (`format`, `formatMajor`, `formatOrNone`, `amount`) replaces every hand-built
   `currency.' '.number_format(...)` in notifications, receipts and the reconciliation's refund words; the
   compensation-terms emails now read "Proposed terms: GHS 500.00." (they read "500 GHS"). English output is built by
@@ -21675,8 +21677,8 @@ One branch and one PR for both tickets (the user's request): they share `Session
 - **SCRUM-602 (who can read a public therapy, and member names for outsiders):** one rule,
   `TherapyTrait::showsPeopleAsMembersTo(?User $viewer)` (remembered per request): true for anyone who isn't the
   therapy's client, creator, member or counsellor (`isParticipant`), isn't an administrator overseeing it
-  (`AdminAuthority::over`) and isn't a guardian of its client or of a current member -- a guardian already reads it
-  through their ward, so they keep names (my call; the decision named members, counsellors and admins). A former member
+  (`AdminAuthority::over`) and isn't an active guardian of a 1:1 therapy's client (narrowed in review -- see "Review
+  fixes" below; my first version also let a guardian of any group member see names). A former member
   is an outsider now. To such a viewer its people (client, client creator, members -- never counsellors, who stay named)
   are `memberView()`: `{id: null, fullName: "Member"}` (lang `therapy.member_label`), in the therapy and group pages
   (`TherapyResource.user`, `GroupTherapyResource.addedby`), the cards on Home and the public list
@@ -21703,3 +21705,26 @@ One branch and one PR for both tickets (the user's request): they share `Session
   counsellor(s) and the client or creator, instead of `CounsellorComponent`'s large card and `UserComponent`'s grey
   box; "Member"/anonymous people get a plain avatar and no username. Groups list no members on the page (only the
   count), so there was nothing more to change there.
+- **Review fixes (SCRUM-602, SCRUM-591; the user's decision on guardians):**
+  - Guardians (the user's decision, replacing my earlier call): a guardian keeps real names only in their ward's own
+    individual therapy, where the ward is the client, and only while the guardianship is ACTIVE
+    (`Guardianship::active` via `isActiveGuardianOf`; the cached ward ids only rule others out). In a group a guardian
+    sees "Member" like any outsider -- even for their own ward (no per-person exception: the rule is per therapy, and a
+    cheap exception wasn't available). The "any ward among its members" unmasking is gone.
+  - `showsPeopleAsMembersTo()` applies to PUBLIC therapies and groups only (a guest always gets "Member"); on a private
+    one everyone who can read it -- an invited counsellor or one it is discussed with included -- keeps names, as their
+    Requests lists show them.
+  - The frontend's creator/counsellor checks moved to `Support/therapyRoles.js` with a guest and masked-id guard: a
+    guest on a public group created by a client used to match its `{id: null}` creator (`undefined == null`) and became
+    its "creator" (presence channel 403, creator-only UI).
+  - A pending session time proposal is sent to the page only for its people and an overseeing administrator (it names
+    the client and carries its time and place). A group membership request's `to` (its client creator) is "Member" to
+    the person asking while they are an outsider. Sessions give no id to a guest either (`SessionResource` is never
+    broadcast, so no viewer is a guest). The sponsoring organisation is named on a public, non-anonymous therapy only to
+    those who see its client's name. The public notices also say comments show under the writer's username; the old
+    "Being public does not affect your anonymity" line is gone.
+  - Money: typed amounts are sent and stored as numbers (`parseMoneyInput` / `Money::parseInput`), as the old number
+    fields sent them; `formatMoneyMajor` shows `--` for no amount (never "GHS NaN"); the refund-stuck notification uses
+    `Money::formatOrNone`; `NormalizesMoneyInput` has a named `normalizeMoneyInput()` (a request with its own
+    `prepareForValidation()` calls it), and a test runs "1,500" through every request using it. The money lint also
+    knows availableAmount, minimumPayoutAmount, negotiatedRateAmount and share (not `total`: the dashboard's counts).

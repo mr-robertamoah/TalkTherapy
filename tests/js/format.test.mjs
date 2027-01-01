@@ -176,19 +176,23 @@ describe('formatMoneyAmount and formatMoneyMajor (SCRUM-591)', () => {
         assert.equal(formatMoneyMajor('1500.5', 'GHS', en), 'GHS 1,500.50')
         assert.equal(formatMoneyMajor('50.00', 'USD', en), 'USD 50.00')
         assert.equal(formatMoneyMajor(0.1 + 0.2, 'GHS', en), 'GHS 0.30')
-        assert.equal(formatMoneyMajor(null, 'GHS', en), 'GHS NaN')
+        // Review: no amount is the dash, never "GHS NaN".
+        assert.equal(formatMoneyMajor(null, 'GHS', en), '--')
+        assert.equal(formatMoneyMajor('', 'GHS', en), '--')
+        assert.equal(formatMoneyMajor('abc', 'GHS', en), '--')
     })
 })
 
 describe('parseMoneyInput (SCRUM-591)', () => {
-    it('reads "1,500" as "1500", the same amount', () => {
-        assert.equal(parseMoneyInput('1,500'), '1500')
-        assert.equal(parseMoneyInput('1500'), '1500')
-        assert.equal(parseMoneyInput(' 1,234,567.50 '), '1234567.50')
-        assert.equal(parseMoneyInput('12,000.'), '12000.')
+    it('reads "1,500" as 1500, the same amount -- a number, as the old number fields sent', () => {
+        assert.equal(parseMoneyInput('1,500'), 1500)
+        assert.equal(parseMoneyInput('1500'), 1500)
+        assert.equal(parseMoneyInput(' 1,234,567.50 '), 1234567.5)
+        assert.equal(parseMoneyInput('12,000.'), 12000)
+        assert.equal(parseMoneyInput('0.5'), 0.5)
     })
 
-    it('leaves anything that is not thousands grouping for validation to refuse', () => {
+    it('leaves anything that is not a plain or grouped number as typed, for validation to refuse', () => {
         assert.equal(parseMoneyInput('1,5'), '1,5')
         assert.equal(parseMoneyInput('15,00'), '15,00')
         assert.equal(parseMoneyInput('abc'), 'abc')

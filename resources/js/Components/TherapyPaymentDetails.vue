@@ -174,6 +174,7 @@ import useAlert from '@/Composables/useAlert'
 import usePayment from '@/Composables/usePayment'
 import { t } from '@/Support/i18n'
 import useFormat from '@/Composables/useFormat'
+import { NO_VALUE } from '@/Support/format.js'
 
 const props = defineProps({
   therapy: { default: null },
@@ -195,6 +196,8 @@ const simulated = computed(() => !!props.therapy?.paymentsSimulated)
 const { formatMoneyMajor } = useFormat()
 
 function priceText(amount) {
+  // Review: no price set shows `--`, never "free during testing" around it.
+  if (amount == null || amount === '') return NO_VALUE
   const price = formatMoneyMajor(amount, props.therapy.paymentData.currency)
 
   return simulated.value ? t('payments.simulated.price', { price }) : price

@@ -307,7 +307,12 @@ class TherapyController extends Controller
             }
 
             $pendingRequest = $therapy->pendingRequestFor($request->user()?->counsellor);
-            $pendingSessionScheduleProposal = $therapy->pendingSessionScheduleProposal();
+            // SCRUM-602 (security review): only for its people and an administrator overseeing it -- the proposal names the
+            // client and carries its time and place.
+            $viewer = $request->user();
+            $pendingSessionScheduleProposal = $viewer && ($therapy->isParticipant($viewer) || AdminAuthority::over($viewer, $therapy))
+                ? $therapy->pendingSessionScheduleProposal()
+                : null;
 
             return Inertia::render('Therapy/Index', [
                 'therapy' => new TherapyResource($therapy),

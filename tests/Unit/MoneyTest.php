@@ -37,15 +37,22 @@ test('formatOrNone says "--" without an amount or a currency', function () {
         ->and(Money::formatOrNone(5000, 'GHS'))->toBe('GHS 50.00');
 });
 
-test('typed amounts: "1,500" and "1500" are the same; anything else is left for validation', function (mixed $typed, mixed $expected) {
+test('typed amounts: "1,500" and "1500" are the same number; anything else is left for validation', function (mixed $typed, mixed $expected) {
     expect(Money::parseInput($typed))->toBe($expected);
 })->with([
-    'grouped' => ['1,500', '1500'],
-    'plain' => ['1500', '1500'],
-    'grouped with decimals and spaces' => [' 1,234,567.50 ', '1234567.50'],
+    'grouped' => ['1,500', 1500],
+    'plain' => ['1500', 1500],
+    'grouped with decimals and spaces' => [' 1,234,567.50 ', 1234567.5],
+    'decimals' => ['0.5', 0.5],
     'not thousands grouping' => ['1,5', '1,5'],
     'a decimal comma' => ['15,00', '15,00'],
     'words' => ['abc', 'abc'],
+    'empty' => ['', ''],
     'a number' => [1500, 1500],
     'null' => [null, null],
 ]);
+
+test('formatOrNone takes its own "none" text', function () {
+    expect(Money::formatOrNone(null, 'GHS', 'an unknown amount'))->toBe('an unknown amount')
+        ->and(Money::formatOrNone(150000, 'GHS', 'an unknown amount'))->toBe('GHS 1,500.00');
+});

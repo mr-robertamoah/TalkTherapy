@@ -543,6 +543,7 @@ function closeModal() {
                                 <div v-if="therapyForm.public" role="note" class="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                                     <p class="font-semibold">{{ t('therapy_forms.shared.public_notice_title') }}</p>
                                     <p class="mt-1">{{ t('therapy_forms.shared.public_notice') }}</p>
+                                    <p class="mt-1">{{ t('therapy_forms.shared.public_notice_comments') }}</p>
                                     <p v-if="switchingToPublic" class="mt-1">{{ t('therapy_forms.shared.public_notice_switch') }}</p>
                                     <p v-if="!therapyForm.anonymous" class="mt-1">{{ t('therapy_forms.group.public_anonymous') }}</p>
                                 </div>

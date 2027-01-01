@@ -42,6 +42,8 @@ final class Money
     // Only thousands grouped by commas is undone; anything else is returned as it came, for validation to refuse.
     public const GROUPED_AMOUNT = '/^-?\d{1,3}(,\d{3})+(\.\d*)?$/';
 
+    // A plain number then becomes an int or a float (review: stored amounts stay numbers, as they always were -- never a
+    // JSON string).
     public static function parseInput(mixed $value): mixed
     {
         if (! is_string($value)) {
@@ -49,7 +51,12 @@ final class Money
         }
 
         $trimmed = trim($value);
+        $plain = preg_match(self::GROUPED_AMOUNT, $trimmed) ? str_replace(',', '', $trimmed) : $trimmed;
 
-        return preg_match(self::GROUPED_AMOUNT, $trimmed) ? str_replace(',', '', $trimmed) : $trimmed;
+        if (! preg_match('/^-?\d+(\.\d*)?$/', $plain)) {
+            return $plain;
+        }
+
+        return str_contains($plain, '.') ? (float) $plain : (int) $plain;
     }
 }

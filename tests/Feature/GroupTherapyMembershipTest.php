@@ -709,7 +709,9 @@ test('RequestResource does not mask the creator\'s own view of their own group\'
 
 test('RequestResource does not mask the creator\'s identity when the group is not anonymous', function () {
     $creator = anAdult();
-    $groupTherapy = aGroupTherapy($creator, ['allow_anyone' => false, 'anonymous' => false]);
+    // SCRUM-602: a private group -- to someone asking to join a PUBLIC one, a client creator is "Member"
+    // (PublicTherapyMemberNamesTest).
+    $groupTherapy = aGroupTherapy($creator, ['allow_anyone' => false, 'anonymous' => false, 'public' => false]);
     $joiner = anAdult();
 
     $request = JoinGroupTherapyAction::new()->execute(

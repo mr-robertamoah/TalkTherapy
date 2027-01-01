@@ -16,6 +16,7 @@ return [
     'join_public' => [
         'notice' => 'This group is public: anyone signed in can read what is written in its free sessions, and in its paid ones unless payment is needed first. They see members as "Member", never a name.',
         'anonymous' => 'To keep your name from the group too, join anonymously.',
+        'comments' => 'Comments on a public group show under the username of whoever wrote them.',
     ],
     // SCRUM-592: refused by the server (EnsureTherapyPriceCanChangeAction).
     'price' => [

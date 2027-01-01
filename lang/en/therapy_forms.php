@@ -21,6 +21,7 @@ return [
         'public_notice_title' => 'Anyone signed in can read it',
         'public_notice' => 'A public therapy can be found and read by anyone signed in: what is written in its free sessions, and in its paid ones unless payment is needed first. They see its people as "Member", never a name -- counsellors are always named.',
         // Editing one that was private.
+        'public_notice_comments' => 'Comments on a public therapy show under the username of whoever wrote them.',
         'public_notice_switch' => 'This includes everything already written in its free sessions, not only what comes next.',
         'session_type' => 'Session type',
         'session_type_choose' => 'Choose a session type',
@@ -32,7 +33,7 @@ return [
         'payment_type_choose' => 'Choose a payment type',
         'free' => 'Free',
         'paid' => 'Paid',
-        'payment_type_help' => 'A free therapy is automatically public. Being public does not affect your anonymity.',
+        'payment_type_help' => 'A free therapy is automatically public.',
         'per' => 'Amount per',
         'per_choose' => 'Per therapy or per session?',
         'per_therapy' => 'Therapy',

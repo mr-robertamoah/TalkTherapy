@@ -376,12 +376,15 @@ trait TherapyTrait
         return $isGroup && $this->allMemberships()->whereIn('users.id', $wardIds)->exists();
     }
 
-    // SCRUM-602 (the user's decision): whether $viewer sees this therapy's or group's people -- its client, its creator
-    // when that is a client, and its members; never its counsellors, who are named -- as "Member" (memberView()): no name,
-    // username or id. That is everyone reading it who isn't one of them: a signed-in outsider reading a public one (or
-    // a guest). Its client, creator, members and counsellors (isParticipant), an administrator overseeing it
-    // (AdminAuthority::over) and a guardian of its client or of a member see names as before. Anonymity is applied first
-    // and is unchanged: an anonymous person is "Anonymous" to everyone. Remembered for the request, so a page of
+    // SCRUM-602 (the user's decisions): whether $viewer sees this PUBLIC therapy's or group's people -- its client, its
+    // creator when that is a client, and its members; never its counsellors, who are named -- as "Member"
+    // (memberView()): no name, username or id. That is everyone reading a public one who isn't one of them: a signed-in
+    // outsider, or a guest (always). Its client, creator, members and counsellors (isParticipant) and an administrator
+    // overseeing it (AdminAuthority::over) see names; so does an ACTIVE guardian of a 1:1 therapy's client -- their
+    // ward's own therapy -- and no other guardian: in a group a guardian is an outsider like anyone else (review: a
+    // member's parent must not learn who the other members are). A private one is read only by its people, an overseeing
+    // administrator, a guardian and a counsellor it invited or is discussing it with -- all keep names, as their
+    // Requests lists show them. Anonymity is applied first and is unchanged. Remembered for the request, so a page of
     // messages or sessions asks once.
     public function showsPeopleAsMembersTo(?User $viewer): bool
     {
@@ -389,33 +392,27 @@ trait TherapyTrait
             return true;
         }
 
-        $key = 'people_as_members:'.static::class.":{$this->getKey()}:{$viewer->id}";
-
-        // Its own people first (no guardianship query for them), then the cheap checks: a list asks nothing more per row.
-        return AdminInvolvement::remember($key, fn () => ! $this->isParticipant($viewer)
-            && ! $this->clientIsWardOf($viewer)
-            && ! AdminAuthority::over($viewer, $this)
-            && ! $this->hasWardAmongItsMembers($viewer));
-    }
-
-    // SCRUM-602: a guardian of its client (or of a group's client creator).
-    private function clientIsWardOf(User $viewer): bool
-    {
-        return $this->addedby_type === User::class && $viewer->wardIds()->contains($this->addedby_id);
-    }
-
-    // SCRUM-602: a guardian of one of a group's current members.
-    private function hasWardAmongItsMembers(User $viewer): bool
-    {
-        $wardIds = $viewer->wardIds();
-        if (! $this instanceof GroupTherapy || $wardIds->isEmpty()) {
+        if (! $this->public) {
             return false;
         }
 
-        // A list preloads its groups' members: no query per row then.
-        return $this->relationLoaded('users')
-            ? $this->users->pluck('id')->intersect($wardIds)->isNotEmpty()
-            : $this->users()->whereIn('users.id', $wardIds)->exists();
+        $key = 'people_as_members:'.static::class.":{$this->getKey()}:{$viewer->id}";
+
+        // Its own people first (no guardianship query for them).
+        return AdminInvolvement::remember($key, fn () => ! $this->isParticipant($viewer)
+            && ! AdminAuthority::over($viewer, $this)
+            && ! $this->clientIsActiveWardOf($viewer));
+    }
+
+    // SCRUM-602: $viewer is an active guardian (Guardianship::active) of this 1:1 therapy's client. The (cached) ward ids
+    // only rule out everyone else without a query; the answer itself is the active guardianship.
+    private function clientIsActiveWardOf(User $viewer): bool
+    {
+        if ($this instanceof GroupTherapy || $this->addedby_type !== User::class || ! $this->addedby) {
+            return false;
+        }
+
+        return $viewer->wardIds()->contains($this->addedby_id) && $viewer->isActiveGuardianOf($this->addedby);
     }
 
     // SCRUM-602: how one of its people is shown to a viewer showsPeopleAsMembersTo() is true for -- the shape of the

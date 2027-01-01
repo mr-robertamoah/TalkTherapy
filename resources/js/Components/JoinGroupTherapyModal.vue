@@ -96,6 +96,7 @@ async function confirm() {
             <!-- SCRUM-602: a public group's sessions can be read by anyone signed in -- said before joining. -->
             <div v-if="group.public" role="note" class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                 <p>{{ t('therapy.join_public.notice') }}</p>
+                <p class="mt-1">{{ t('therapy.join_public.comments') }}</p>
                 <p v-if="!group.anonymous" class="mt-1">{{ t('therapy.join_public.anonymous') }}</p>
             </div>
             <InputError class="mt-3" :message="error" />

@@ -2,6 +2,8 @@
 
 use App\Enums\ConstantsEnum;
 use App\Enums\CounsellorGroupTherapyStateEnum;
+use App\Enums\RequestStatusEnum;
+use App\Enums\RequestTypeEnum;
 use App\Enums\SessionStatusEnum;
 use App\Enums\TherapyStatusEnum;
 use App\Models\Administrator;
@@ -9,6 +11,7 @@ use App\Models\Counsellor;
 use App\Models\GroupTherapy;
 use App\Models\Guardianship;
 use App\Models\Message;
+use App\Models\Request as AppRequest;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\User;
@@ -109,13 +112,36 @@ test('its client, its counsellor and an administrator overseeing it see the name
     }
 });
 
-test('a guardian of the client sees the name', function () {
+test('an active guardian of the client sees the name in their ward\'s own therapy', function () {
     ['therapy' => $therapy, 'client' => $client] = ptmnTherapy();
     $guardian = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $client->id]);
 
     $this->actingAs($guardian)->get(route('therapies.get', ['therapyId' => $therapy->id]))->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('therapy.user.fullName', $client->name));
+});
+
+// Review (the user's decision): only an ACTIVE guardianship counts -- here its guardian isn't an adult.
+test('a guardianship that doesn\'t count shows the client as "Member"', function () {
+    ['therapy' => $therapy, 'client' => $client] = ptmnTherapy();
+    $guardian = User::factory()->create(['dob' => now()->subYears(16)->toDateString()]);
+    Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $client->id]);
+
+    $this->actingAs($guardian)->get(route('therapies.get', ['therapyId' => $therapy->id]))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('therapy.user.fullName', 'Member'));
+});
+
+// Review (the user's decision): in a group, a guardian of a member is an outsider -- they must not learn who the
+// other people are.
+test('a guardian of a group member sees its client creator as "Member" and no member\'s id', function () {
+    ['group' => $group, 'member' => $member, 'creator' => $creator] = ptmnGroup();
+    $guardian = User::factory()->adult()->create();
+    Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $member->id]);
+    ['session' => $session, 'message' => $message] = ptmnSessionWithMemberMessage($group, $creator);
+
+    $this->actingAs($guardian)->get(route('group.therapies.get', ['groupTherapyId' => $group->id]))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('therapy.addedby.fullName', 'Member'));
+    expect(ptmnSenderIdSeenBy($this, $guardian, $session, $message))->toBeNull();
 });
 
 test('an anonymous client keeps the anonymous label for everyone, outsiders included', function () {
@@ -174,4 +200,72 @@ test('a session a client confirmed shows their id to its people, never to an out
         ->assertJsonPath('data.updatedById', null);
     $this->actingAs($counsellorUser)->getJson(route('api.sessions.show', ['sessionId' => $session->id]))->assertOk()
         ->assertJsonPath('data.updatedById', $client->id);
+});
+
+// Review: only public ones -- a counsellor a private therapy's client invited keeps the name, as their Requests list shows it.
+test('a counsellor invited to a private therapy sees its client\'s name', function () {
+    ['therapy' => $therapy, 'client' => $client] = ptmnTherapy(['public' => false, 'counsellor_id' => null]);
+    $invited = Counsellor::factory()->create(['user_id' => User::factory()->adult()->create()->id]);
+    $invitation = new AppRequest(['type' => RequestTypeEnum::therapy->value, 'status' => RequestStatusEnum::pending->value, 'data' => []]);
+    $invitation->from()->associate($client);
+    $invitation->to()->associate($invited);
+    $invitation->for()->associate($therapy);
+    $invitation->save();
+
+    expect($therapy->fresh()->showsPeopleAsMembersTo($invited->user))->toBeFalse();
+    $this->actingAs($invited->user)->get(route('therapies.get', ['therapyId' => $therapy->id]))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('therapy.user.fullName', $client->name));
+});
+
+// Security review: a guest gets no one's id from the sessions list or the page's recent sessions.
+test('a guest gets no client id from a public therapy\'s or group\'s sessions', function () {
+    ['therapy' => $therapy, 'client' => $client] = ptmnTherapy();
+    ['session' => $session] = ptmnSessionWithMemberMessage($therapy, $client);
+    $session->forceFill(['updatedby_type' => User::class, 'updatedby_id' => $client->id, 'addedby_type' => User::class, 'addedby_id' => $client->id])->save();
+
+    $rows = $this->getJson(route('api.sessions.get', ['therapyId' => $therapy->id]))->assertOk()->json('data');
+    expect(collect($rows)->firstWhere('id', $session->id))->userId->toBeNull()->updatedById->toBeNull();
+
+    $this->get(route('therapies.get', ['therapyId' => $therapy->id]))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('recentSessions.data.0.userId', null)
+            ->where('recentSessions.data.0.updatedById', null));
+
+    ['group' => $group, 'member' => $member] = ptmnGroup();
+    ['session' => $groupSession] = ptmnSessionWithMemberMessage($group, $member);
+    $groupSession->forceFill(['updatedby_type' => User::class, 'updatedby_id' => $member->id])->save();
+    $this->get(route('group.therapies.get', ['groupTherapyId' => $group->id]))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('recentSessions.data.0.updatedById', null));
+});
+
+// Security review: a pending time proposal names the client and carries a time and place -- its people only.
+test('a pending session time proposal goes only to its people', function () {
+    ['therapy' => $therapy, 'client' => $client, 'counsellorUser' => $counsellorUser] = ptmnTherapy();
+    $proposal = new AppRequest(['type' => RequestTypeEnum::sessionScheduleProposal->value, 'status' => RequestStatusEnum::pending->value, 'data' => []]);
+    $proposal->from()->associate($therapy->counsellor);
+    $proposal->to()->associate($client);
+    $proposal->for()->associate($therapy);
+    $proposal->save();
+
+    $this->get(route('therapies.get', ['therapyId' => $therapy->id]))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('pendingSessionScheduleProposal', null));
+    $this->actingAs(ptmnOutsider())->get(route('therapies.get', ['therapyId' => $therapy->id]))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('pendingSessionScheduleProposal', null));
+    $this->actingAs($counsellorUser)->get(route('therapies.get', ['therapyId' => $therapy->id]))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->whereNot('pendingSessionScheduleProposal', null));
+});
+
+// Security review: asking to join a public group never names its client creator to the person asking.
+test('a request to join a public group shows its client creator as "Member" to the person asking', function () {
+    ['group' => $group, 'creator' => $creator] = ptmnGroup(['allow_anyone' => false]);
+    $joiner = ptmnOutsider();
+
+    $this->actingAs($joiner)->postJson(route('api.group.therapies.join', ['groupTherapyId' => $group->id]), ['anonymous' => false])->assertSuccessful();
+
+    $this->actingAs($joiner)->get(route('group.therapies.get', ['groupTherapyId' => $group->id]))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('pendingMembershipRequest.to.fullName', 'Member')
+            ->where('pendingMembershipRequest.to.id', null));
+    $this->actingAs($creator)->get(route('group.therapies.get', ['groupTherapyId' => $group->id]))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('pendingMembershipRequest.to.fullName', $creator->name));
 });
