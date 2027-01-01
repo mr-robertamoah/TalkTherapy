@@ -21743,3 +21743,19 @@ One branch and one PR for both tickets (the user's request): they share `Session
   - A session's details say "Was to end" for a session still going (or never started) after its end time, and "Was to
     start" for a pending one past its start (`sessionStatus.js` `scheduleWordKeys`).
   - The message and topic cards' "is it mine" checks never match a missing viewer id against a null (masked) one.
+- **Browser QA (local, 390px / 768px / 1280px):**
+  - Therapy page (client of therapy 23, counsellor of therapy 4): Stats are 2-up tiles, Details and Payment are compact
+    tiles ("USD 122.00"), Other details are On/Off rows, and Participants are compact rows. The session, topic and
+    discussion detail dialogs are compact, with words in place of codes ("In session", "Free") and "Was to end" for a
+    session running over. Tapping "show details" opens the topic dialog (44px target).
+  - Outsider (signed in) on public therapy 4 and group 6: the client and creator show as "Member" with a plain
+    avatar, and counsellors are named; no pending proposal or request reaches them. A guest on group 6 is not a
+    participant, only counsellors' ids appear on sessions, and no API or channel call is refused.
+  - Header and footer: the signed-in full footer; the guest sign-in page (Register / About, compact footer); the admin
+    area (compact footer, skip link to `#admin-main`); the chat page (no footer; Help, Privacy and Contact us in the
+    phone menu).
+  - Suspended client: /suspended, /privacy and /support open with the suspended header and footer; /therapies is sent
+    back to /suspended; no API call is refused.
+  - Create therapy form: "1,500.50" typed in the amount field stays as typed; the public notice shows while "Share to
+    public" is ticked.
+  - QA setup note: the QA container needs `SANCTUM_STATEFUL_DOMAINS=localhost:8090`, or the browser's API calls 401.
