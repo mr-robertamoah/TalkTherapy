@@ -73,6 +73,12 @@ TalkTherapy is a Laravel and Vue.js-based platform that connects individuals wit
    SUPER_PASSWORD=your-secure-admin-password
    ```
 
+   Organisations are off unless `ORGANIZATIONS_ENABLED` is set (SCRUM-600; servers leave it off until they should offer
+   them). For local development turn them on in `.env.docker`:
+   ```env
+   ORGANIZATIONS_ENABLED=true
+   ```
+
 4. **Complete Docker Setup**
    ```bash
    # Start all containers

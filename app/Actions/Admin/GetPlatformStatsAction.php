@@ -31,6 +31,7 @@ use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\VideoSession;
+use App\Support\OrganizationsFeature;
 use App\Support\SimulatedPayments;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -140,8 +141,11 @@ class GetPlatformStatsAction extends Action
                     ->orWhere('verification_expires_at', '<=', $now))
                 ->whereIn('id', $awaitingVerification)
                 ->count(),
-            'organizations' => Organization::query()->count(),
-            'organizationsVerified' => Organization::query()->whereNotNull('verified_at')->count(),
+            // SCRUM-600: only while organisations are switched on.
+            ...(OrganizationsFeature::enabled() ? [
+                'organizations' => Organization::query()->count(),
+                'organizationsVerified' => Organization::query()->whereNotNull('verified_at')->count(),
+            ] : []),
             'activeTherapies' => (int) $therapies->active,
             'pendingTherapies' => (int) $therapies->pending,
             'activeGroupTherapies' => (int) $groups->active,
@@ -189,7 +193,7 @@ class GetPlatformStatsAction extends Action
     // The money figures for real rows, or (SCRUM-569) for simulated ones -- each row's own is_simulated, never mixed.
     private function money(Closure $in, bool $simulated): array
     {
-        return [
+        $money = [
             'revenue' => $this->perCurrency($in(Transaction::query()->whereSimulation($simulated)->where('status', TransactionStatusEnum::success->value))),
             'platformFees' => $this->perCurrency($in(CounsellorEarning::query()->whereSimulation($simulated)->where('status', '!=', CounsellorEarningStatusEnum::reversed->value)), 'fee_amount'),
             'payoutsPaid' => $this->perCurrency($in(CounsellorPayout::query()->whereSimulation($simulated)->where('status', CounsellorPayoutStatusEnum::succeeded->value))),
@@ -201,6 +205,9 @@ class GetPlatformStatsAction extends Action
             'organizationShares' => $this->perCurrency($in(OrganizationEarning::query()->whereSimulation($simulated)->where('status', '!=', OrganizationEarningStatusEnum::reversed->value))),
             'organizationPayoutsPaid' => $this->perCurrency($in(OrganizationPayout::query()->whereSimulation($simulated)->where('status', CounsellorPayoutStatusEnum::succeeded->value))),
         ];
+
+        // SCRUM-600: the organisation rows only while organisations are switched on.
+        return OrganizationsFeature::enabled() ? $money : array_diff_key($money, array_flip(['invoicesSettled', 'organizationShares', 'organizationPayoutsPaid']));
     }
 
     // SCRUM-469: the platform fee not taken because a fee waiver was in force, per currency (minor units), in total and

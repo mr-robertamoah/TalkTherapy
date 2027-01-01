@@ -7,6 +7,7 @@ use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
 use App\Models\Request;
 use App\Notifications\OrganizationCounsellorCompensationChangeExpiredNotification;
+use App\Support\OrganizationsFeature;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -24,6 +25,11 @@ class ExpireStaleCompensationRequestsAction extends Action
 {
     public function execute(): void
     {
+        // SCRUM-600: nothing expires while organisations are switched off (the requests are hidden and can't be answered).
+        if (OrganizationsFeature::skipped('expire-stale-compensation-requests')) {
+            return;
+        }
+
         Request::query()
             ->whereType(RequestTypeEnum::organizationCounsellorCompensationChange->value)
             ->wherePending()

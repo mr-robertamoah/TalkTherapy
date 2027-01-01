@@ -29,6 +29,7 @@ use App\Exceptions\LinkException;
 use App\Http\Resources\LinkResource;
 use App\Models\Link;
 use App\Support\LinkConfirmation;
+use App\Support\OrganizationsFeature;
 use App\Support\TherapyLink;
 use Illuminate\Support\Facades\DB;
 
@@ -206,6 +207,11 @@ class LinkService extends Service
 
         if ($getLinksDTO->type) {
             $query->whereType($getLinksDTO->type);
+        }
+
+        // SCRUM-600 (review): no organisation join link is listed while organisations are switched off.
+        if (OrganizationsFeature::hides(LinkTypeEnum::organizationSelfApply->value)) {
+            $query->where('type', '!=', LinkTypeEnum::organizationSelfApply->value);
         }
 
         return LinkResource::collection(

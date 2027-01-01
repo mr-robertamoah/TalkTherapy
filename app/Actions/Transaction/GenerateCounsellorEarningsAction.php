@@ -20,6 +20,7 @@ use App\Models\OrganizationInvoice;
 use App\Models\PlatformFeeWaiver;
 use App\Models\Therapy;
 use App\Models\Transaction;
+use App\Support\OrganizationsFeature;
 use App\Support\PlatformFeePolicy;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -481,7 +482,7 @@ class GenerateCounsellorEarningsAction extends Action
     // the earning and the organisation's row are written together or not at all.
     private function organizationRevenueShare(Transaction $transaction, Counsellor $counsellor, int $grossAmount, int $feeAmount, int $waivedFeeAmount): ?array
     {
-        if (! config('payments.organization_revenue_share.enabled') || $transaction->organization_id !== null) {
+        if (! OrganizationsFeature::revenueShareEnabled() || $transaction->organization_id !== null) {
             return null;
         }
 

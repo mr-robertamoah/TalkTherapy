@@ -11,6 +11,7 @@ use App\Models\Organization;
 use App\Models\OrganizationMember;
 use App\Models\Therapy;
 use App\Models\User;
+use App\Support\OrganizationsFeature;
 use Illuminate\Support\Collection;
 
 // TT-7.3b-k/SCRUM-242: extracted from EnsureStrictPaymentGateSatisfiedAction's own
@@ -51,6 +52,12 @@ class GetRetainerCoveringOrganizationAction extends Action
     // question, as narrow as it always was); null for every one (a page of cards).
     public function coverageFor(User $user, ?Collection $onlyCounsellorIds = null): Collection
     {
+        // SCRUM-600: while organisations are switched off no retainer covers anyone -- members pay as individuals from
+        // their next session or payment (the payment gate, the "Paid by" badge and the invoice lines all ask here).
+        if (! OrganizationsFeature::enabled()) {
+            return collect();
+        }
+
         $activeCounsellors = fn ($query) => $query
             ->where('status', OrganizationCounsellorStatusEnum::active->value)
             ->when($onlyCounsellorIds, fn ($query) => $query->whereIn('counsellor_id', $onlyCounsellorIds));

@@ -93,6 +93,20 @@ class DatabaseSeeder extends Seeder
             return;
         }
 
+        // SCRUM-600: the organisation demo data is made as it is with organisations switched on (their invoices, cover
+        // and notifications), whatever ORGANIZATIONS_ENABLED says here -- demo seeding is local only, where it is on.
+        $organizations = config('organization.enabled');
+        config(['organization.enabled' => true]);
+
+        try {
+            $this->seedDemo();
+        } finally {
+            config(['organization.enabled' => $organizations]);
+        }
+    }
+
+    private function seedDemo(): void
+    {
         // Create super admin user
         $superAdmin = User::factory()->create([
             'username' => 'mr_robertamoah',

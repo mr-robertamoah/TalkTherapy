@@ -17,7 +17,8 @@ const props = defineProps({
     aboutAnonymous: { type: Boolean, default: false },
 })
 
-// The FAQ, in order (support.faq.<key>.q / .a) -- literal keys, so the key checks find them.
+// The FAQ, in order (support.faq.<key>.q / .a) -- literal keys, so the key checks find them. SCRUM-600: the organisations
+// entry only while organisations are switched on for this server.
 const faq = computed(() => [
     { key: 'account', q: t('support.faq.account.q'), a: t('support.faq.account.a') },
     { key: 'find_counsellor', q: t('support.faq.find_counsellor.q'), a: t('support.faq.find_counsellor.a') },
@@ -26,7 +27,7 @@ const faq = computed(() => [
     { key: 'payments', q: t('support.faq.payments.q'), a: t('support.faq.payments.a') },
     { key: 'anonymous', q: t('support.faq.anonymous.q'), a: t('support.faq.anonymous.a') },
     { key: 'guardians', q: t('support.faq.guardians.q'), a: t('support.faq.guardians.a') },
-    { key: 'organisations', q: t('support.faq.organisations.q'), a: t('support.faq.organisations.a') },
+    ...(usePage().props.features?.organizations ? [{ key: 'organisations', q: t('support.faq.organisations.q'), a: t('support.faq.organisations.a') }] : []),
     { key: 'privacy', q: t('support.faq.privacy.q'), a: t('support.faq.privacy.a') },
     { key: 'close_account', q: t('support.faq.close_account.q'), a: t('support.faq.close_account.a') },
 ])

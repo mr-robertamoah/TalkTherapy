@@ -151,14 +151,15 @@ class SimulatedPaymentsDemoSeeder extends Seeder
     // finishes inside the seeder, not later on a worker) and notifications muted -- then puts all of it back.
     private function whileSimulated(callable $seed): void
     {
-        $keys = ['payments.simulated', 'payments.organization_revenue_share.enabled', 'queue.default'];
+        // SCRUM-600: organisations on too (the revenue share is a sub-flag of them).
+        $keys = ['payments.simulated', 'organization.enabled', 'payments.organization_revenue_share.enabled', 'queue.default'];
         $before = array_combine($keys, array_map(fn (string $key) => config($key), $keys));
         $now = Carbon::getTestNow();
 
         // Left registered after the seeder on purpose: it mutes nothing once $muted is false again (the finally below).
         Event::listen(NotificationSending::class, fn () => $this->muted ? false : null);
 
-        config(['payments.simulated' => true, 'payments.organization_revenue_share.enabled' => true, 'queue.default' => 'sync']);
+        config(['payments.simulated' => true, 'organization.enabled' => true, 'payments.organization_revenue_share.enabled' => true, 'queue.default' => 'sync']);
         $this->muted = true;
 
         try {

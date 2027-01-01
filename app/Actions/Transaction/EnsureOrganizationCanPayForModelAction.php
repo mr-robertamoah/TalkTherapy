@@ -10,6 +10,7 @@ use App\Exceptions\TransactionException;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
 use App\Models\Therapy;
+use App\Support\OrganizationsFeature;
 
 class EnsureOrganizationCanPayForModelAction extends Action
 {
@@ -28,6 +29,12 @@ class EnsureOrganizationCanPayForModelAction extends Action
     {
         if (is_null($dto->organizationId)) {
             return;
+        }
+
+        // SCRUM-600: no organisation pays for anything while organisations are switched off -- the member pays as an
+        // individual. The same answer as every other "not through this organisation" reason.
+        if (! OrganizationsFeature::enabled()) {
+            throw new TransactionException(self::NOT_ELIGIBLE_MESSAGE, 403);
         }
 
         // organizationId was supplied but didn't resolve to a real, verified, consumer-capable

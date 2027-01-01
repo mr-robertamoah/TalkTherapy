@@ -2,7 +2,7 @@
 // SCRUM-387 (+ SCRUM-49): the admin area's overview -- what is waiting on the administrators, each
 // linking to where it is resolved, and the platform figures (GetPlatformStatsAction): totals now,
 // and this week / this month / all time with the previous period alongside. Totals only.
-import { Head, Link } from '@inertiajs/vue3'
+import { Head, Link, usePage } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import Card from '@/Components/Card.vue'
@@ -40,16 +40,19 @@ const activity = computed(() => [
     { key: 'reportsOpened', label: 'Reports opened' },
 ])
 
+// SCRUM-600: the organisation figures only while organisations are switched on for this server.
+const organizationsOn = computed(() => !!usePage().props.features?.organizations)
+
 const moneyRows = [
     { key: 'revenue', label: 'Revenue (successful payments)' },
     { key: 'platformFees', label: 'Platform fees (not reversed)' },
     // SCRUM-546: organisations' revenue shares are theirs, not the platform's -- their own rows, never in the fees.
-    { key: 'organizationShares', label: 'Organisation revenue shares (not reversed)' },
+    { key: 'organizationShares', label: 'Organisation revenue shares (not reversed)', organizations: true },
     { key: 'payoutsPaid', label: 'Counsellor payouts paid' },
-    { key: 'organizationPayoutsPaid', label: 'Organisation payouts paid' },
+    { key: 'organizationPayoutsPaid', label: 'Organisation payouts paid', organizations: true },
     { key: 'refundsPaid', label: 'Refunds paid' },
-    { key: 'invoicesSettled', label: 'Organisation invoices settled' },
-]
+    { key: 'invoicesSettled', label: 'Organisation invoices settled', organizations: true },
+].filter((row) => !row.organizations || usePage().props.features?.organizations)
 
 const currencies = computed(() => {
     const codes = new Set()
@@ -202,7 +205,7 @@ const asOf = computed(() => props.stats.asOf ? new Date(props.stats.asOf).toLoca
                             <dd class="font-semibold text-gray-900">{{ totals.counsellors }}</dd>
                             <dd class="text-xs text-gray-600">{{ totals.counsellorsVerified }} verified, {{ totals.counsellorsAwaiting }} awaiting</dd>
                         </div>
-                        <div>
+                        <div v-if="organizationsOn">
                             <dt class="text-gray-500">Organisations</dt>
                             <dd class="font-semibold text-gray-900">{{ totals.organizations }}</dd>
                             <dd class="text-xs text-gray-600">{{ totals.organizationsVerified }} verified</dd>
