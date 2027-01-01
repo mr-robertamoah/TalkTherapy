@@ -74,11 +74,13 @@ class LeaveGroupTherapyAction extends Action
             // No locking read (data.wardId has no index); the leaver's row lock above serialises
             // every writer of these requests, and each is saved by key.
             $closedRequests = Request::query()->pendingSafeguardingException($user, $group)->get()
-                ->each(fn (Request $request) => $request->forceFill([
-                    'status' => RequestStatusEnum::inconsequencial->value,
-                    'responded_at' => now(),
-                    'data' => [...($request->data ?? []), 'reason' => self::REQUEST_CLOSED_REASON],
-                ])->save());
+                ->each(function (Request $request): void {
+                    $request->forceFill([
+                        'status' => RequestStatusEnum::inconsequencial->value,
+                        'responded_at' => now(),
+                        'data' => [...($request->data ?? []), 'reason' => self::REQUEST_CLOSED_REASON],
+                    ])->save();
+                });
 
             return [$group, $memberName, $wasMinor, $closedRequests];
         });

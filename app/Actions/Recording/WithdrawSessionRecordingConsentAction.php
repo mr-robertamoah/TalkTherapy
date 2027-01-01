@@ -160,10 +160,19 @@ class WithdrawSessionRecordingConsentAction extends Action
             ]))
             // Security re-check L3: a locking read sees the latest committed status (a plain read in this transaction
             // could still see a starting -> recording that committed after its snapshot, and leave it running).
+            ->orderBy('id')
             ->lockForUpdate()
             ->get()
-            ->each(fn (SessionRecording $recording) => $recording->status === SessionRecordingStatusEnum::recording
-                ? $recording->transition([SessionRecordingStatusEnum::recording], SessionRecordingStatusEnum::stopping)
-                : $recording->transition([SessionRecordingStatusEnum::requested, SessionRecordingStatusEnum::consenting], SessionRecordingStatusEnum::not_recorded));
+            // SCRUM-615: a block closure with no return value -- transition() returns false when its conditional update
+            // changes no row, and each() stops at the first false, leaving every later recording running.
+            ->each(function (SessionRecording $recording): void {
+                if ($recording->status === SessionRecordingStatusEnum::recording) {
+                    $recording->transition([SessionRecordingStatusEnum::recording], SessionRecordingStatusEnum::stopping);
+
+                    return;
+                }
+
+                $recording->transition([SessionRecordingStatusEnum::requested, SessionRecordingStatusEnum::consenting], SessionRecordingStatusEnum::not_recorded);
+            });
     }
 }

@@ -116,7 +116,10 @@ class LicenseService extends Service
         $licenses = License::query()->whereIn('id', $onlyRejected)->where('validated', true)->get();
 
         if (! $dryRun) {
-            $licenses->each->invalidate();
+            // SCRUM-615: a block closure -- invalidate() returns update()'s bool, and each() stops at the first false.
+            $licenses->each(function (License $license): void {
+                $license->invalidate();
+            });
         }
 
         $authorities = LicensingAuthority::query()

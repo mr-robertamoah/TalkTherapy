@@ -123,10 +123,12 @@ class ApplySuspensionEffectsAction extends Action
             ->whereIn('type', RequestTypeEnum::counsellingTypes())
             ->lockForUpdate()
             ->get()
-            ->each(fn (Request $request) => $request->forceFill([
-                'status' => RequestStatusEnum::inconsequencial->value,
-                'data' => array_merge($request->data ?: [], ['reason' => self::DECLINED_REASON]),
-            ])->save());
+            ->each(function (Request $request): void {
+                $request->forceFill([
+                    'status' => RequestStatusEnum::inconsequencial->value,
+                    'data' => array_merge($request->data ?: [], ['reason' => self::DECLINED_REASON]),
+                ])->save();
+            });
     }
 
     private function hasNoOtherCounsellor(GroupTherapy $group, Counsellor $counsellor): bool

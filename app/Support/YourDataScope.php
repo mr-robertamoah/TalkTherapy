@@ -35,7 +35,7 @@ class YourDataScope
     // SCRUM-360's resources the person owns -- an allow-list, so a resource added later stays off until chosen here.
     // Never: who asked for urgent help or who a safety flag is about (and its reason), a case discussion's
     // messages, or a group's page (shared with its other members).
-    private const THERAPY_RESOURCES = [AdminContentAccess::THERAPY];
+    private const THERAPY_RESOURCES = [AdminContentAccess::THERAPY, AdminContentAccess::SESSION_LIST, AdminContentAccess::TOPIC_LIST];
 
     private const SESSION_RESOURCES = [AdminContentAccess::SESSION, AdminContentAccess::SESSION_MESSAGES, AdminContentAccess::SESSION_ATTENDANCE];
 

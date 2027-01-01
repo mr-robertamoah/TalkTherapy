@@ -20,10 +20,18 @@ class AdminContentAccess extends Model
 
     public const SESSION_MESSAGES = 'session_messages';
 
+    // SCRUM-615: a private therapy's or group's list of sessions (names, about, topics, whether each has messages) --
+    // about the therapy or group, one row per page fetched.
+    public const SESSION_LIST = 'session_list';
+
     // SCRUM-445: an in-person session's attendance register.
     public const SESSION_ATTENDANCE = 'session_attendance';
 
     public const TOPIC_MESSAGES = 'topic_messages';
+
+    // SCRUM-615 (security review): a private therapy's list of topics (their names) -- about the therapy, one row per
+    // page fetched.
+    public const TOPIC_LIST = 'topic_list';
 
     public const MESSAGE = 'message';
 
@@ -66,8 +74,10 @@ class AdminContentAccess extends Model
         self::THERAPY,
         self::SESSION,
         self::SESSION_MESSAGES,
+        self::SESSION_LIST,
         self::SESSION_ATTENDANCE,
         self::TOPIC_MESSAGES,
+        self::TOPIC_LIST,
         self::MESSAGE,
         self::MESSAGE_REPLIES,
         self::MESSAGE_ATTACHMENT,
