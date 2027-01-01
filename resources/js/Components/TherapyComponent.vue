@@ -1,27 +1,35 @@
 <template>
+    <!-- SCRUM-613: with no session running, one session picker (a native select: one tap, the keyboard's own) in place of
+         the old sessions/topics checkboxes and sideways cards. It opens on the latest session with messages. -->
     <div
-        class="relative w-full"
+        class="w-full mb-2"
         v-if="showSessions"
     >
-        <div id="therapy-messages-id" class="relative"></div>
-        <PrimaryButton
-            class="my-2"
-            @click="clickedSwitchToActiveSession"
-            v-if="selectedSession?.id && activeSession?.id && selectedSession?.id !== activeSession?.id"
-        >switch to active session</PrimaryButton>
-        <div class="text-gray-600 font-bold capitalize">Filter By</div>
-    
-        <div class="mt-4">
-            <label class="flex items-center mb-2" :class="{'opacity-50 cursor-not-allowed': computedFiltersDisabled}">
-                <Checkbox v-model:checked="filters.sessions" :disabled="computedFiltersDisabled"></Checkbox>
-                <span class="text-gray-600 ml-2">Sessions</span>
-            </label>
-            <label class="flex items-center" :class="{'opacity-50 cursor-not-allowed': computedFiltersDisabled}">
-                <Checkbox v-model:checked="filters.topics" :disabled="computedFiltersDisabled"></Checkbox>
-                <span class="text-gray-600 ml-2">Topics</span>
-            </label>
+        <label for="chat-session-picker" class="block text-sm font-medium text-gray-700 mb-1">{{ t('therapy.chat.picker.label') }}</label>
+        <div class="flex flex-wrap items-stretch gap-2">
+            <select
+                id="chat-session-picker"
+                :value="selectedSession?.id ?? ''"
+                :disabled="computedFiltersDisabled || (!sessions.length && loading)"
+                class="min-h-[44px] min-w-0 flex-1 basis-56 rounded-md border-gray-300 bg-white text-sm text-gray-900 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 disabled:opacity-60"
+                @change="(e) => pickSession(e.target.value)"
+            >
+                <option value="" disabled>{{ loading && !sessions.length ? t('therapy.chat.picker.loading') : t('therapy.chat.picker.choose') }}</option>
+                <optgroup v-if="computedPickerGroups.withMessages.length" :label="t('therapy.chat.picker.with_messages')">
+                    <option v-for="s in computedPickerGroups.withMessages" :key="s.id" :value="s.id">{{ sessionOptionLabel(s) }}</option>
+                </optgroup>
+                <optgroup v-if="computedPickerGroups.withoutMessages.length" :label="t('therapy.chat.picker.without_messages')">
+                    <option v-for="s in computedPickerGroups.withoutMessages" :key="s.id" :value="s.id">{{ sessionOptionLabel(s) }}</option>
+                </optgroup>
+            </select>
+            <button
+                v-if="pages.session && sessions.length"
+                type="button"
+                :disabled="loading"
+                class="min-h-[44px] shrink-0 rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-60"
+                @click="getSessions"
+            >{{ t('therapy.chat.picker.more') }}</button>
         </div>
-        <FormLoader class="mx-auto relative" :show="loading" :text="`getting ${computedCurrentFilter}s`"/>
     </div>
     <div v-else-if="computedGroupVideoNeedsConsent" class="flex my-2 p-2 justify-start items-center overflow-hidden overflow-x-auto space-x-2">
             <!-- SCRUM-514: start / end / abandon and "join video" moved to the page's session status bar
@@ -41,7 +49,6 @@
         :session="activeSession"
         @close="videoActive = false"
     />
-    <div class="my-2 w-full h-1 rounded bg-stone-400"  v-if="showSessions"></div>
     <TherapyPausedBanner v-if="(computedAccessPaused || therapy?.pausedMembers?.length) && isParticipant" :viewer-paused="computedViewerPaused" :therapy="therapy" :therapy-type="therapyType" class="mb-2" />
     <!-- SCRUM-516: chatting (the active session, on the chat page) this fills the height it's given: the messages are the
          one thing that scrolls, the message box (ChatComposer) stays at the bottom. -->
@@ -53,45 +60,49 @@
                 <div class="text-sm">This therapy is awaiting approval or counsellor assignment</div>
             </div>
         </div>
-        <div 
-            class="rounded-lg bg-stone-100 w-full min-h-[50px] p-2 space-x-3 flex shrink-0 justify-start items-center overflow-hidden overflow-x-auto mb-2 transition duration-200"
-            :class="[computedFiltered ? 'opacity-100 translate-y-0' : 'opacity-20 -translate-y-5']"
-            v-if="computedFiltered"
+        <!-- SCRUM-613: a counsellor's topics -- the current one, and one tap to the list (set as current, view its
+             messages, new topic). Topics are 1:1-only (SCRUM-380). -->
+        <div
+            v-if="computedCanManageTopics"
+            class="w-full shrink-0 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-1"
         >
-            <!-- SCRUM-380: topics are 1:1-only (see getTopics()), so no "create topic" on group pages. -->
-            <PrimaryButton class="shrink-0" v-if="isCounsellor && therapyType !== 'group' && !computedAccessPaused" @click="clickedCreateTopic">create topic</PrimaryButton>
-            <template v-if="computedFilteredItems.length">
-                <TherapyFilterItem
-                    v-for="(item, idx) in computedFilteredItems"
-                    :key="idx"
-                    :item="item"
-                    :therapy="therapy"
-                    :type="computedCurrentFilter"
-                    :has-actions="false"
-                    :listen="false"
-                    class="w-full sm:w-[60%] shrink-0"
-                    @dblclick="() => clickedFilterItem(item)"
-                    @on-update="(data) => onUpdateItem(data)"
-                    @on-delete="(data) => onDeleteItem(data)"
-                />
-            </template>
-            <div v-if="computedFilteredItems.length && computedPages && !loading" class="shrink-0">
-                <button
-                    type="button"
-                    :title="t('therapy.chat.more_items')"
-                    :aria-label="t('therapy.chat.more_items')"
-                    @click="clickedGetMore"
-                    class="text-gray-600 text-lg p-2 hover:border-gray-600 border rounded-sm border-transparent min-w-[44px] min-h-[44px] flex justify-center items-center focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"><span aria-hidden="true">...</span></button>
+            <div class="min-w-0 flex-1 text-sm text-gray-700 truncate">
+                {{ currentTopic ? t('therapy.chat.topics.current', { topic: currentTopic.name }) : (computedChatMode ? t('therapy.chat.topics.none') : '') }}
             </div>
-            <div v-if="!computedFilteredItems.length && !computedPages" class="w-full shrink">
-                <div
-                    class="text-gray-600 text-sm p-2 align-middle w-full text-center">
-                    <div>no {{ computedCurrentFilter }}s</div>
-                </div>
-            </div>
+            <button
+                type="button"
+                aria-haspopup="dialog"
+                class="min-h-[44px] shrink-0 rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                @click="openTopics"
+            >{{ t('therapy.chat.topics.open') }}</button>
+        </div>
+        <!-- SCRUM-613: offered only when a message in view has a topic. -->
+        <div v-if="computedTopicOptions.length" class="w-full shrink-0 mb-2 flex items-center gap-2">
+            <label for="chat-topic-filter" class="shrink-0 text-sm font-medium text-gray-700">{{ t('therapy.chat.topic_filter.label') }}</label>
+            <select
+                id="chat-topic-filter"
+                :value="topicFilter?.id ?? ''"
+                class="min-h-[44px] min-w-0 flex-1 rounded-md border-gray-300 bg-white text-sm text-gray-900 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                @change="(e) => pickTopic(e.target.value)"
+            >
+                <option value="">{{ t('therapy.chat.topic_filter.all') }}</option>
+                <option v-for="topic in computedTopicOptions" :key="topic.id" :value="topic.id">{{ topic.name }}</option>
+            </select>
+        </div>
+        <div
+            v-if="topicFilter"
+            role="status"
+            class="w-full shrink-0 mb-2 flex items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-indigo-50 pl-3 pr-1 text-sm text-indigo-900"
+        >
+            <span class="min-w-0 py-2">{{ t('therapy.chat.topic_filter.showing', { topic: topicFilter.name }) }}</span>
+            <button
+                type="button"
+                class="min-h-[44px] shrink-0 rounded-md px-3 font-medium underline hover:bg-indigo-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                @click="clearTopicFilter"
+            >{{ t('therapy.chat.topic_filter.clear') }}</button>
         </div>
         <SessionNotesPanel
-            v-if="isCounsellor && selectedSession?.id"
+            v-if="isCounsellor && selectedSession?.id && !topicFilter"
             class="w-full shrink-0 mb-2"
             :session="selectedSession"
         />
@@ -99,56 +110,37 @@
             class="rounded-lg bg-stone-200 w-full mb-2 flex flex-col"
             :class="computedChatMode ? 'flex-1 min-h-[10rem]' : 'min-h-[400px] h-full shrink'"
         >
-            <div 
-                :title="`double click to deselect.`"
-                @click.self="deselectItem"
-                @dblclick="deselectItem"
-                class="text-sm text-gray-600 mb-2 capitalize select-none cursor-pointer w-[90%] mx-auto rounded-b p-2 text-center font-bold tracking-wide bg-white shrink-0"
-                v-if="!currentTopic && computedSelectedItem"
-            >
-                <div v-if="getting" class="my-1 text-green-600 text-sm lowercase text-center w-full relative">getting messages...</div>
-                <div>{{ computedSelectedItem.name }}</div>
-                <div class="w-[90%] my-1 p-2 flex justify-start items-center overflow-hidden overflow-x-auto" v-if="computedSelectedItem?.topics?.length">
-                    <div
-                        v-for="c in computedSubItems"
-                        :key="c.id"
-                        :title="c.description ? c.description : (c.about ? c.about : '')"
-                        @click="() => addToSubItem(c) "
-                        class="capitalize mr-3 rounded text-sm p-2 min-w-[100px] select-none transition duration-75 cursor-pointer text-center"
-                        :class="[(c.id == computedSubItem?.id) ? 'hover:text-gray-700 hover:bg-gray-300 bg-gray-600 text-white' : 'text-gray-700 bg-gray-300 hover:bg-gray-600 hover:text-white']"
-                    >{{ c.name }}</div>
-                </div>
-            </div>
             <div class="relative p-2 overflow-hidden overflow-y-auto space-y-2 flex items-center flex-col"
                 :class="[computedChatMode ? 'flex-1 min-h-0' : 'h-[350px]', {'justify-end': chatMessages?.length <= 3}]"
                 id="message_area"
                 ref="messageArea"
             >
-                <div v-if="setting.show" class="text-sm p-2 text-green-300 bg-green-600 rounded my-2 w-full text-center sticky top-1">{{setting.type + ' current topic...'}}</div>
-                <div v-if="!getting && !computedMessagesPage && chatMessages.length" class="absolute top-1 left-1/2 -translate-x-1/2 z-10 text-sm text-gray-600">no more messages</div>
+                <div v-if="setting.show" class="text-sm p-2 text-green-900 bg-green-100 border border-green-200 rounded my-2 w-full text-center sticky top-1">{{ setting.type === 'unsetting' ? t('therapy.chat.topics.unsetting') : t('therapy.chat.topics.setting') }}</div>
+                <div v-if="getting" role="status" class="w-full text-center text-sm text-gray-600">{{ t('therapy.chat.loading') }}</div>
+                <div v-if="!getting && !computedMessagesPage && chatMessages.length" class="w-full text-center text-xs text-gray-600">{{ t('therapy.chat.no_older') }}</div>
                 <div v-if="!getting && computedMessagesPage > 1" class="w-full">
                     <button
                         type="button"
                         :aria-label="t('therapy.chat.load_older')"
                         :title="t('therapy.chat.load_older')"
-                        @click="getSessionMessages"
+                        @click="loadOlder"
                         class="block mx-auto min-w-[44px] min-h-[44px] p-2 text-lg text-gray-600 rounded-md hover:bg-stone-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"><span aria-hidden="true">...</span></button>
                 </div>
                 <template v-if="chatMessages.length">
                     <MessageBadge
                         v-for="(msg, idx) in chatMessages.toReversed()"
-                        :key="idx"
+                        :key="messageKey(msg, idx)"
                         :idx="idx"
                         :id="`message_${idx}`"
                         :msg="msg"
                         :item="selectedSession"
                         :current-topic="currentTopic"
+                        :topic-name="topicLabel(msg)"
                         :is-counsellor="isCounsellor"
                         :allow-actions="computedCanSendMessage"
-                        :show="!computedSubItem?.id || computedSubItem?.id == msg.topicId"
                         :current-reply="message.replying?.id && message.replying?.id == msg.id"
                         @unset-topic="clickedUnsetTopic"
-                        @on-success="(data) => replaceFirstMessage(data)"
+                        @on-success="(data, i, key) => replaceSentMessage(data, i, key)"
                         @on-update="(data) => replaceOldMessage(data)"
                         @select-as-reply="(data) => selectAsReply(data, idx)"
                         @select-for-update="(data) => selectForUpdate(data, idx)"
@@ -156,11 +148,11 @@
                     />
                 </template>
                 <div
-                    v-else
-                    class="text-gray-600 text-sm font-bold w-full flex justify-center items-center my-auto"
+                    v-else-if="!getting"
+                    class="text-gray-600 text-sm font-semibold w-full flex justify-center items-center text-center px-4 my-auto"
                     :class="computedChatMode ? 'flex-1 py-8' : 'h-[300px]'"
-                >{{computedSelectedItem?.isSession && computedSelectedItem?.type == 'IN_PERSON' ? 'it is an in-person session' : 'no messages'}}</div>
-                
+                >{{ computedEmptyText }}</div>
+
                 <button
                     v-if="receivedMessages"
                     type="button"
@@ -175,7 +167,7 @@
                 </button>
             </div>
         </div>
-        
+
         <ChatComposer
             v-if="computedChatMode"
             v-model="message.content"
@@ -192,9 +184,6 @@
             @attach="clickedIcon"
         >
             <template #status>
-                <div v-if="computedSubItem?.id" class="text-center text-xs text-gray-600 my-1">
-                    filtered by: <span class="font-bold">{{ computedSubItem.name }}</span>
-                </div>
                 <div
                     v-if="therapyType === 'individual' && otherPartyTyping"
                     class="text-xs text-gray-500 italic mb-1"
@@ -229,33 +218,59 @@
             </template>
         </ChatComposer>
 
-        <input 
+        <input
             type="file"
             name="messageFiles"
             ref="messageFilesInput"
-            @change="changeFile" 
+            @change="changeFile"
             class="hidden" id="messageFiles" multiple accept="image/*">
 
+        <!-- SCRUM-613: the counsellor's topics, each action one tap. -->
         <MiniModal
-            :show="modalData.show && ['topic action'].includes(modalData.type)"
-            title="Actions"
+            :show="modalData.show && modalData.type === 'topics'"
+            :title="t('therapy.chat.topics.title')"
             @close="closeModal"
         >
-            <div class="select-none">
-                
-
-                <div class="relative">
-                    <div class="space-y-3 flex flex-col justify-center items-center">
-                        <PrimaryButton
-                            @click="() => {
-                                closeModal()
-                                viewSessionOrTopicMessages()
-                            }" class="shrink-0">view topic messages</PrimaryButton>
-                        <PrimaryButton
-                            :disabled="setting.show"
-                            @click="setCurrentTopic" class="shrink-0">set as current topic</PrimaryButton>
-                    </div>
+            <div class="space-y-3">
+                <div class="flex flex-wrap gap-2">
+                    <PrimaryButton class="min-h-[44px]" @click="clickedCreateTopic">{{ t('therapy.chat.topics.create') }}</PrimaryButton>
+                    <button
+                        v-if="currentTopic && computedCanSetTopic"
+                        type="button"
+                        :disabled="setting.show"
+                        class="min-h-[44px] rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-60"
+                        @click="clickedUnsetTopic"
+                    >{{ t('therapy.chat.topics.end') }}</button>
                 </div>
+                <ul v-if="topics.length" class="divide-y divide-gray-200 rounded-lg border border-gray-200">
+                    <li v-for="topic in topics" :key="topic.id" class="flex flex-wrap items-center gap-2 p-2">
+                        <span class="min-w-0 flex-1 basis-32 break-words text-sm text-gray-900">{{ topic.name }}</span>
+                        <span v-if="currentTopic?.id == topic.id" class="shrink-0 rounded bg-green-100 px-2 py-1 text-xs font-medium text-green-900">{{ t('therapy.chat.topics.is_current') }}</span>
+                        <button
+                            v-else-if="computedCanSetTopic"
+                            type="button"
+                            :disabled="setting.show"
+                            :aria-label="t('therapy.chat.topics.set_current_label', { topic: topic.name })"
+                            class="min-h-[44px] shrink-0 rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-700 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-60"
+                            @click="setCurrentTopic(topic)"
+                        >{{ t('therapy.chat.topics.set_current') }}</button>
+                        <button
+                            type="button"
+                            :aria-label="t('therapy.chat.topics.view_label', { topic: topic.name })"
+                            class="min-h-[44px] shrink-0 rounded-md border border-gray-300 bg-white px-3 text-sm text-gray-700 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                            @click="viewTopicMessages(topic)"
+                        >{{ t('therapy.chat.topics.view') }}</button>
+                    </li>
+                </ul>
+                <p v-else-if="topicsLoaded" class="text-sm text-gray-600">{{ t('therapy.chat.topics.empty') }}</p>
+                <p v-else role="status" class="text-sm text-gray-600">{{ t('therapy.chat.topics.loading') }}</p>
+                <button
+                    v-if="pages.topic && topics.length"
+                    type="button"
+                    :disabled="loadingTopics"
+                    class="min-h-[44px] w-full rounded-md border border-gray-300 bg-white px-3 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-60"
+                    @click="getTopics"
+                >{{ t('therapy.chat.topics.more') }}</button>
             </div>
         </MiniModal>
 
@@ -292,12 +307,9 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, watchEffect } from 'vue';
 import { default as _ } from 'lodash';
-import TherapyFilterItem from './TherapyFilterItem.vue';
 import ChatComposer from './ChatComposer.vue';
 import useAuth from '@/Composables/useAuth';
-import Checkbox from '@/Components/Checkbox.vue';
 import TopicFormModal from '@/Components/TopicFormModal.vue';
-import FormLoader from './FormLoader.vue';
 import PrimaryButton from './PrimaryButton.vue';
 import MessageBadge from './MessageBadge.vue';
 import useModal from '@/Composables/useModal';
@@ -314,7 +326,10 @@ import TherapyPausedBanner from './TherapyPausedBanner.vue';
 import { createAnnouncementQueue } from '@/Composables/announcements';
 import { acquireChannel } from '@/Composables/sharedChannel';
 import useTypingIndicator from '@/Composables/useTypingIndicator';
+import useFormat from '@/Composables/useFormat';
 import { confirmsOtherSide, sessionActionGates } from '@/Support/sessionStatus';
+import { defaultSession, ensureEntry, mergeSession, nextPage, pickerGroups, prependMessage, replaceMessage, replaceSent, topicNames, topicsInView } from '@/Support/chatFilter';
+import { forgetSend, newSendKey } from '@/Support/sendOnce';
 import { t } from '@/Support/i18n';
 
 const { goToLogin } = useAuth()
@@ -337,7 +352,7 @@ const { bindConnectionStatus, unbindConnectionStatus } = useConnectionStatus({
 })
 
 const emits = defineEmits([
-    'deselectActiveSession', 'updateActiveSession', 'created', 'updated', 'deleted',
+    'updateActiveSession', 'created', 'updated', 'deleted',
     'doneUpdating', 'doneDeleting', 'setTopic'
 ])
 
@@ -364,10 +379,6 @@ const props = defineProps({
     activeSession: {
         default: null
     },
-    selectedActiveSession: {
-        default: false,
-        type: Boolean
-    },
     isParticipant: {
         default: false,
         type: Boolean
@@ -382,23 +393,23 @@ const props = defineProps({
     }
 })
 
+
 const userId = usePage().props.auth.user?.id
+const { formatDate } = useFormat()
 const loading = ref(false)
 const getting = ref(false)
 const setting = ref({show: false, type: ''})
 const listening = ref(false)
+// The next page of the session list and the topic list to ask for (0: none left).
 const pages = ref({
-    message: 1,
     session: 1,
     topic: 1,
 })
-const selectedItemType = ref(null)
 const currentTopic = ref(null)
-const removingTopic = ref(false)
-const selectedSessionTopic = ref(null)
+// SCRUM-613: the session whose messages are shown (the running one while chatting), and the topic they are filtered
+// by -- that topic's messages from every session -- or null.
 const selectedSession = ref(null)
-const selectedTopic = ref(null)
-const selectedTopicSession = ref(null)
+const topicFilter = ref(null)
 const receivedMessages = ref(0)
 const otherPartyTyping = ref(false)
 let typingIdleTimer = null
@@ -408,37 +419,36 @@ let typingIdleTimer = null
 // "Join video" opens the call.
 const videoActive = defineModel('videoActive', { type: Boolean, default: false })
 const sessions = ref([])
+const sessionsLoaded = ref(false)
 const chatMessages = ref([])
+// Each session's and each topic's messages, newest first (Support/chatFilter.js ensureEntry).
 const messages = reactive({
-    sessions: {
-
-    },
-    topics: {
-        
-    }
+    sessions: {},
+    topics: {},
 })
 const topics = ref([])
-const filters = ref({
-    sessions: false,
-    topics: false
-})
+const topicsLoaded = ref(false)
+const loadingTopics = ref(false)
 
 // SCRUM-370: declared before the watchers below -- they call listenToMessages() during setup.
 let sessionChannel = null
 
-watchEffect(() => {
-    if (props.showSessions) return
-
-    if (props.activeSession) {
+// SCRUM-613: chatting -- the running session, its messages, and (1:1) the therapy's topics for the counsellor's list.
+// Not chatting -- the session list, opened on the latest session with messages.
+watch(() => [props.showSessions, props.activeSession?.id], () => {
+    if (!props.showSessions && props.activeSession?.id) {
+        topicFilter.value = null
         selectedSession.value = props.activeSession
         handleSelectedSessionChange()
         listenToMessages()
+        return
     }
 
-    if (filters.value.topics) return
-
-    filters.value.topics = true
-    getTopics()
+    if (props.showSessions && !sessionsLoaded.value) getSessions()
+}, { immediate: true })
+// The running session's own updates (its status, its topics) reach what is shown.
+watch(() => props.activeSession, (session) => {
+    if (session?.id && selectedSession.value?.id === session.id) selectedSession.value = session
 })
 watchEffect(() => {
     if (props.activeSession?.currentTopic && currentTopic.value?.id !== props.activeSession?.currentTopic?.id) {
@@ -450,45 +460,36 @@ watchEffect(() => {
     if (!props.activeSession?.currentTopic && currentTopic.value?.id && !props.isCounsellor)
         removeCurrentTopicFromChat()
 })
-watch(() => filters.value.sessions, () => {
-    if (filters.value.sessions && filters.value.topics)
-        filters.value.topics = !filters.value.sessions
 
-    if (pages.value.session == 1 && filters.value.sessions)
-        getSessions()
-})
-watch(() => filters.value.topics, () => {
-    if (filters.value.topics && filters.value.sessions)
-        filters.value.sessions = !filters.value.topics
-    
-    if (pages.value.topic == 1 && filters.value.topics)
-        getTopics()
-})
 watch(() => props.updatedSessionOrTopic?.id, () => {
     if (!props.updatedSessionOrTopic?.id) return
-    
-    if (props.updatedSessionOrTopic.isSession)
-        sessions.value.splice(
-            sessions.value.findIndex((s) => s.id == props.updatedSessionOrTopic.id),
-            1,
-            {...props.updatedSessionOrTopic}
-        )
-    else
-        topics.value.splice(
-            topics.value.findIndex((s) => s.id == props.updatedSessionOrTopic.id),
-            1,
-            {...props.updatedSessionOrTopic}
-        )
+
+    const updated = props.updatedSessionOrTopic
+    const list = updated.isSession ? sessions : topics
+    const idx = list.value.findIndex((s) => s.id == updated.id)
+    // Review M2: merged, so what only the list knows (hasMessages) stays.
+    if (idx !== -1) list.value.splice(idx, 1, mergeSession(list.value[idx], updated))
+
+    if (updated.isSession && selectedSession.value?.id == updated.id)
+        selectedSession.value = mergeSession(selectedSession.value, updated)
 
     emits('doneUpdating')
 })
 watch(() => props.deletedSessionOrTopic?.id, () => {
     if (!props.deletedSessionOrTopic?.id) return
-    
-    if (props.deletedSessionOrTopic.isSession)
-        sessions.value.splice(sessions.value.findIndex((s) => s.id == props.deletedSessionOrTopic.id), 1)
-    else
-        topics.value.splice(topics.value.findIndex((s) => s.id == props.deletedSessionOrTopic.id), 1)
+
+    const deleted = props.deletedSessionOrTopic
+    const list = deleted.isSession ? sessions : topics
+    const idx = list.value.findIndex((s) => s.id == deleted.id)
+    if (idx !== -1) list.value.splice(idx, 1)
+
+    // Review L5: the session shown is gone -- the latest with messages instead (or nothing).
+    if (deleted.isSession && selectedSession.value?.id == deleted.id && props.showSessions) {
+        delete messages.sessions[deleted.id]
+        topicFilter.value = null
+        selectedSession.value = defaultSession(sessions.value)
+        showCurrentView()
+    }
 
     emits('doneDeleting')
 })
@@ -496,13 +497,6 @@ watch(() => props.newSession?.id, () => {
     if (!props.newSession?.id) return
 
     sessions.value = [{...props.newSession}, ...sessions.value]
-})
-watchEffect(() => {
-    if (
-        props.activeSession?.id &&
-        selectedSession.value?.id && 
-        props.activeSession?.id == selectedSession.value?.id
-    ) emits('deselectActiveSession')
 })
 // SCRUM-539: asked to confirm only when the server says this viewer may (viewerConfirms) -- in a group, never a
 // second member.
@@ -527,11 +521,6 @@ watchEffect(() => {
         props.activeSession?.status == 'ABANDONED' && 
         usePage().props.auth.user.id !== props.activeSession?.updatedById
     ) sessionAbandoned()
-})
-watchEffect(() => {
-    if (props.selectedActiveSession) {
-        clickedSwitchToActiveSession()
-    }
 })
 watch(() => message.value.content, (value) => {
     if (props.therapyType !== 'individual' || !value) return
@@ -591,6 +580,9 @@ const computedChatMode = computed(() => !props.showSessions)
 
 function sendComposedMessage() {
     const editing = !!message.value.id
+    // SCRUM-613: a new message goes into the running session -- back to its messages first, so it shows (and sends:
+    // MessageBadge sends a new message once it is on screen).
+    if (!editing && topicFilter.value) clearTopicFilter()
     sendMessage({
         item: selectedSession.value, topic: currentTopic.value,
         addNewMessage, to: getMessageTo(), from: getMessageFrom(), action: replaceOldMessage
@@ -598,7 +590,6 @@ function sendComposedMessage() {
     // A new message lands at the bottom; an edit stays where it is.
     if (!editing) scrollToBottom()
 }
-
 // SCRUM-361
 const computedCanMarkConfidential = computed(() => !!getMessageTo().id)
 // Never send a confidential flag the person can no longer see.
@@ -682,51 +673,74 @@ const computedSelectSessionIsActive = computed(() => {
     return props.activeSession?.id && selectedSession.value?.id && 
         props.activeSession?.id == selectedSession.value?.id
 })
-const computedFiltered = computed(() => {
-    return ['session', 'topic'].includes(computedCurrentFilter.value)
-})
-const computedPages = computed(() => {
-    return computedFiltered.value ? pages.value[computedCurrentFilter.value] : 0
-})
-const computedFilteredItems = computed(() => {
-    return computedCurrentFilter.value == 'session'
-        ? sessions.value 
-        : (computedCurrentFilter.value == 'topic' ? topics.value : [])
-})
-const computedCurrentFilter = computed(() => {
-    return filters.value.sessions
-        ? 'session' 
-        : ( filters.value.topics ? 'topic' : '' )
-})
-const computedSelectedItem = computed(() => {
-    const selected = filters.value.sessions
-        ? selectedSession.value 
-        : ( filters.value.topics ? selectedTopic.value : null )
+// SCRUM-613: the list shown -- a topic's (from every session) while filtered, otherwise the selected session's.
+function currentEntry() {
+    if (topicFilter.value) return messages.topics[topicFilter.value.id] ?? null
 
-    return selected ?? (props.selectedActiveSession ? props.activeSession : null)
-})
-const computedSubItems = computed(() => {
-    return (computedCurrentFilter.value == 'session' ? (computedSelectedItem.value.topics) : computedSelectedItem.value.sessions)
-})
-const computedSubItem = computed(() => {
-    return (computedCurrentFilter.value == 'session' ? (selectedSessionTopic.value) : selectedTopicSession.value)
-})
-const computedMessagesPage = computed(() => {
-    if (computedCurrentFilter.value == 'session' && selectedSession.value?.id)
-        return messages.sessions[selectedSession.value.id]?.page
-            ? messages.sessions[selectedSession.value.id]?.page
-            : 0
-
-    if (computedCurrentFilter.value == 'topic' && selectedTopic.value?.id)
-        return messages.topics[selectedTopic.value.id]?.page
-            ? messages.topics[selectedTopic.value.id]?.page
-            : 0
-
-    return 0
-})
+    return selectedSession.value?.id ? messages.sessions[selectedSession.value.id] ?? null : null
+}
+const computedMessagesPage = computed(() => currentEntry()?.page ?? 0)
 const computedFiltersDisabled = computed(() => {
     return props.therapy.status == 'PENDING' && !props.isParticipant
 })
+const computedPickerGroups = computed(() => pickerGroups(sessions.value))
+// Topic names: the sessions' own topics (what the server already lists for each), the therapy's, the current one.
+const computedTopicNames = computed(() => topicNames(
+    topicFilter.value ? [topicFilter.value] : [],
+    currentTopic.value ? [currentTopic.value] : [],
+    selectedSession.value?.topics,
+    props.activeSession?.topics,
+    topics.value,
+    ...sessions.value.map((s) => s.topics),
+))
+// Offered only when a message in the session shown (or the topic view) has a topic.
+const computedTopicOptions = computed(() => {
+    const sessionMessages = selectedSession.value?.id ? (messages.sessions[selectedSession.value.id]?.data ?? []) : []
+    const inView = topicFilter.value ? [...chatMessages.value, ...sessionMessages] : sessionMessages
+
+    return topicsInView(inView, computedTopicNames.value, t('therapy.chat.topic_filter.unnamed'))
+})
+// SCRUM-380: topics are 1:1-only. SCRUM-288: not while paused.
+const computedCanManageTopics = computed(() => props.isCounsellor && props.isParticipant && props.therapyType !== 'group' && !computedAccessPaused.value)
+const computedCanSetTopic = computed(() => computedCanManageTopics.value && computedChatMode.value && !!props.activeSession?.id)
+const computedEmptyText = computed(() => {
+    if (topicFilter.value) return t('therapy.chat.empty.no_messages')
+    if (!selectedSession.value?.id) {
+        if (!props.showSessions) return t('therapy.chat.empty.no_messages')
+        if (loading.value) return t('therapy.chat.picker.loading')
+
+        return sessions.value.length ? t('therapy.chat.empty.nothing_yet') : t('therapy.chat.empty.no_sessions')
+    }
+    if (selectedSession.value.contentGated) return t('therapy.chat.empty.gated')
+    if (selectedSession.value.type === 'IN_PERSON') return t('therapy.chat.empty.in_person')
+
+    return t('therapy.chat.empty.no_messages')
+})
+
+// A session's status as its card says it (SessionBadge.vue's words).
+const SESSION_STATUS_LABELS = {
+    PENDING: () => t('sessions.status.pending'),
+    IN_SESSION: () => t('sessions.status.in_session'),
+    IN_SESSION_CONFIRMATION: () => t('sessions.status.in_session_confirmation'),
+    HELD: () => t('sessions.status.held'),
+    HELD_CONFIRMATION: () => t('sessions.status.held_confirmation'),
+    FAILED: () => t('sessions.status.failed'),
+    ABANDONED: () => t('sessions.status.abandoned'),
+}
+
+function sessionOptionLabel(session) {
+    return t('therapy.chat.picker.option', {
+        date: session.startTime ? formatDate(session.startTime, { dateStyle: 'medium' }) : t('therapy.chat.picker.no_date'),
+        status: SESSION_STATUS_LABELS[session.status]?.() ?? (session.status ?? ''),
+        name: session.name ?? '',
+    })
+}
+
+function topicLabel(msg) {
+    if (msg?.name || msg?.topicId == null || msg.topicId === '') return ''
+
+    return computedTopicNames.value[msg.topicId] ?? t('therapy.chat.topic_filter.unnamed')
+}
 
 function setSetting(type) {
     setting.value.type = type
@@ -926,149 +940,106 @@ function confirmInSession() {
     setSuccessAlertData({message})
 }
 
-function clickedSwitchToActiveSession() {
-    if (!filters.value.sessions) filters.value.sessions = true
-
-    selectedSession.value = props.activeSession
-    handleSelectedSessionChange()
-}
-
-function clickedGetMore() {
-    if (computedCurrentFilter.value == 'session') {
-        getSessions()
-        return
-    }
-
-    getTopics()
-}
-
-const debouncedSessionsGet = _.debounce(() => {
-    getSessions()
-}, 500)
-
-const debouncedTopicsGet = _.debounce(() => {
-    getTopics()
-}, 500)
-
 function clickedCreateTopic() {
     showModal('topic')
 }
 
-function addToSubItem(item) {
-    if (computedCurrentFilter.value == 'session') {
-        selectedSessionTopic.value = selectedSessionTopic.value?.id == item?.id ? null : item
-        selectedItemType.value = 'session'
-        return
-    }
-        
-    selectedItemType.value = 'topic'
-    selectedTopicSession.value = selectedTopicSession.value?.id == item?.id ? null : item
+// SCRUM-613: the counsellor's topic list -- loaded the first time it is opened.
+function openTopics() {
+    showModal('topics')
+    if (!topicsLoaded.value) getTopics()
 }
 
-function deselectItem() {
-    if (!props.showSessions && props.activeSession) {
-        selectedSession.value = props.activeSession
-        selectedTopic.value = null
-        handleSelectedSessionChange()
+// One tap in the picker: that session's messages.
+function pickSession(id) {
+    const session = sessions.value.find((s) => s.id == id)
+    if (!session) return
+
+    topicFilter.value = null
+    selectedSession.value = session
+    handleSelectedSessionChange()
+}
+
+// One tap in the topic filter: that topic's messages from every session ('' -- all of the session's again).
+function pickTopic(id) {
+    if (id === '' || id == null) {
+        clearTopicFilter()
         return
     }
 
-    if (computedCurrentFilter.value == 'session') {
-        selectedSession.value = null
-        handleSelectedSessionChange()
-    }
-    
-    if (computedCurrentFilter.value == 'topic') {
-        selectedTopic.value = null
-        handleSelectedTopicChange()
-    }
+    const topic = computedTopicOptions.value.find((tp) => tp.id == id)
+    if (topic) viewTopicMessages(topic)
+}
 
-    selectedItemType.value = null
+function viewTopicMessages(topic) {
+    if (modalData.value.show && modalData.value.type === 'topics') closeModal()
+
+    topicFilter.value = { id: topic.id, name: topic.name }
+    showCurrentView()
+}
+
+function clearTopicFilter() {
+    if (!topicFilter.value) return
+
+    topicFilter.value = null
+    showCurrentView()
 }
 
 function handleSelectedSessionChange() {
-    if (!selectedSession.value?.id) {
+    showCurrentView()
+}
+
+// Shows the list for what is selected, asking for its first page when it hasn't come yet. A session that can't have
+// messages (in person, or kept back by the payment gate) asks for nothing.
+function showCurrentView() {
+    if (topicFilter.value) {
+        const entry = ensureEntry(messages.topics, topicFilter.value.id)
+        chatMessages.value = [...entry.data]
+        if (!entry.loaded) getTopicMessages()
+        return
+    }
+
+    const session = selectedSession.value
+    if (!session?.id) {
         chatMessages.value = []
         return
     }
-    
-    if (messages.sessions[selectedSession.value.id]?.data?.length) {
-        chatMessages.value = [...messages.sessions[selectedSession.value.id].data]
-        return
-    }
 
-    if (!messages.sessions[selectedSession.value.id]) {
-        messages.sessions[selectedSession.value.id] = { data: [], page: 1 }
-        getSessionMessages()
-        return
-    }
-    
-    chatMessages.value = []
+    const entry = ensureEntry(messages.sessions, session.id)
+    chatMessages.value = [...entry.data]
+
+    if (!entry.loaded && session.type === 'ONLINE' && !session.contentGated) getSessionMessages()
 }
 
-function handleSelectedTopicChange() {
-    if (!selectedTopic.value?.id) {
-        chatMessages.value = []
-        return
-    }
-    
-    if (messages.topics[selectedTopic.value.id]?.data?.length) {
-        chatMessages.value = [...messages.topics[selectedTopic.value.id].data]
-        return
-    }
-
-    if (!messages.topics[selectedTopic.value.id]) {
-        messages.topics[selectedTopic.value.id] = { data: [], page: 1 }
-        getTopicMessages()
-        return
-    }
-    
-    chatMessages.value = []
+function loadOlder() {
+    if (topicFilter.value) getTopicMessages()
+    else getSessionMessages()
 }
 
-function viewSessionOrTopicMessages(item) {
-    if (computedCurrentFilter.value == 'session' || props.activeSession?.id !== item?.id) {
-        selectedSession.value = item
-        handleSelectedSessionChange()
-    }
-
-    if (computedCurrentFilter.value == 'topic') {
-        if (item && item.id !== selectedTopic.value?.id)
-            selectedTopic.value = item
-        handleSelectedTopicChange()
-    }
-}
-
-async function setCurrentTopicOnBackend() {
+async function setCurrentTopicOnBackend(topic) {
     setSetting('setting')
 
     await axios
         .post(route('api.session.topic.set', {
             sessionId: props.activeSession?.id,
         }), {
-            topicId: currentTopic.value.id
+            topicId: topic.id
         })
-        .then(async (res) => {
+        .then((res) => {
+            currentTopic.value = topic
             setSuccessAlertData({
-                message: `'${currentTopic.value.name}' has successfully been set as current topic.`,
+                message: t('therapy.chat.topics.set_done', { topic: topic.name }),
             })
 
             addCurrentTopicToChat()
+            // The page's running session now names this topic as current (the broadcast goes to the others only).
+            if (res.data?.session?.id) emits('updateActiveSession', res.data.session)
         })
         .catch((err) => {
             console.error(err)
 
-            currentTopic.value = null
-            selectedSession.value = null
-            if (err?.response?.message) {
-                setFailedAlertData({
-                    message: err?.response?.message,
-                })
-                return
-            }
-
             setFailedAlertData({
-                message: 'Failed to set topic is current topic. Please try again shortly.',
+                message: err?.response?.data?.message || t('therapy.chat.topics.set_failed'),
             })
 
             goToLogin(err)
@@ -1079,33 +1050,28 @@ async function setCurrentTopicOnBackend() {
 
 async function unsetCurrentTopicOnBackend() {
     if (!currentTopic.value) return
+    const topic = currentTopic.value
     setSetting('unsetting')
 
     await axios
         .post(route('api.session.topic.unset', {
             sessionId: props.activeSession?.id,
         }), {
-            topicId: currentTopic.value.id
+            topicId: topic.id
         })
-        .then(async (res) => {
+        .then((res) => {
             setSuccessAlertData({
-                message: `'${currentTopic.value.name}' has successfully been removed as current topic.`,
+                message: t('therapy.chat.topics.unset_done', { topic: topic.name }),
             })
 
             removeCurrentTopicFromChat()
+            if (res.data?.session?.id) emits('updateActiveSession', res.data.session)
         })
         .catch((err) => {
             console.error(err)
 
-            if (err?.response?.message) {
-                setFailedAlertData({
-                    message: err?.response?.message,
-                })
-                return
-            }
-
             setFailedAlertData({
-                message: 'Failed to remove topic is current. Please try again shortly.',
+                message: err?.response?.data?.message || t('therapy.chat.topics.unset_failed'),
             })
 
             goToLogin(err)
@@ -1115,102 +1081,81 @@ async function unsetCurrentTopicOnBackend() {
 }
 
 function clickedUnsetTopic() {
-    if (!props.isCounsellor) return
+    if (!props.isCounsellor || setting.value.show) return
 
     unsetCurrentTopicOnBackend()
 }
 
+// Review L1: no "removing" flag any more -- it was never cleared for the counsellor (or a client who only saw the topic
+// end), so the next topic set showed no line. The page's running session is updated from each answer in the same tick
+// (setCurrentTopicOnBackend, unsetCurrentTopicOnBackend), so the watcher above never puts an ended topic back.
 function removeCurrentTopicFromChat() {
-    if (!currentTopic.value || removingTopic.value) return
+    if (!currentTopic.value) return
     currentTopic.value = null
-    removingTopic.value = true
-    const data = {name: 'end of topic', scroll: true, end: true}
-
-    if (messages.sessions[props.activeSession.id]?.data)
-        messages.sessions[props.activeSession.id].data = [
-            data,
-            ...messages.sessions[props.activeSession.id].data,
-        ]
-
-    chatMessages.value = [data, ...chatMessages.value]
+    addMarker({name: t('therapy.chat.topics.ended_marker'), scroll: true, end: true})
 }
 
 function addCurrentTopicToChat() {
     if (!currentTopic.value || !props.activeSession) return
 
-    if (removingTopic.value) {
-        removingTopic.value = false
-        return
-    }
+    // Only once the running session's messages are there -- its first page brings the topic's messages with it.
+    if (!messages.sessions[props.activeSession.id]?.loaded) return
 
-    if (
-        !messages.sessions[props.activeSession.id]?.page ||
-        messages.sessions[props.activeSession.id]?.page == 1
-    ) return
-
-    const data = {...currentTopic.value, scroll: true}
-
-    if (messages.sessions[props.activeSession.id]?.data)
-        messages.sessions[props.activeSession.id].data = [
-            data,
-            ...messages.sessions[props.activeSession.id].data,
-        ]
-
-    chatMessages.value = [data, ...chatMessages.value]
+    addMarker({...currentTopic.value, scroll: true})
 }
 
-async function setCurrentTopic() {
-    currentTopic.value = selectedTopic.value
+// A "current topic" line in the running session's chat (an entry with a name, not a message).
+function addMarker(marker) {
+    if (!props.activeSession?.id) return
 
-    await nextTick()
+    const entry = ensureEntry(messages.sessions, props.activeSession.id)
+    entry.data = [marker, ...entry.data]
 
-    setCurrentTopicOnBackend()
+    if (!topicFilter.value && selectedSession.value?.id == props.activeSession.id)
+        chatMessages.value = [marker, ...chatMessages.value]
+}
+
+async function setCurrentTopic(topic) {
+    if (!topic?.id || setting.value.show) return
 
     closeModal()
+    await setCurrentTopicOnBackend(topic)
 }
 
-function clickedFilterItem(item) {
-    if (!props.showSessions && props.isCounsellor && !item.isSession) {
-        selectedTopic.value = item
-        showModal('topic action')
+// An edited, deleted or updated message: wherever it is listed.
+function replaceOldMessage(data) {
+    for (const entry of [...Object.values(messages.sessions), ...Object.values(messages.topics)])
+        replaceMessage(entry.data, data)
+
+    replaceMessage(chatMessages.value, data)
+}
+
+// A message just sent, back from the server: it replaces the copy that was sending, wherever that is listed -- found
+// by the key addNewMessage gave it (review L3: by its key, not its place). Without one, by MessageBadge's idx.
+function replaceSentMessage(data, idx, clientKey) {
+    if (clientKey) {
+        replaceSent(chatMessages.value, clientKey, data)
+        for (const entry of [...Object.values(messages.sessions), ...Object.values(messages.topics)])
+            replaceSent(entry.data, clientKey, data)
+        // Its answer is used: the request (its files, the response) isn't kept for the rest of the page load.
+        forgetSend(clientKey)
         return
     }
 
-    viewSessionOrTopicMessages(item)
+    const at = chatMessages.value.length - 1 - idx
+    if (chatMessages.value[at] && !chatMessages.value[at].name) chatMessages.value[at] = {...data}
 }
 
-function replaceOldMessage(data) {
-    let itemsRef = messages.sessions[selectedSession.value?.id]
-    if (computedCurrentFilter.value == 'topic' && selectedTopicSession.value) {
-        itemsRef = messages.topics[selectedTopicSession.value?.id]
-    }
+// SCRUM-613: each message keeps its own MessageBadge when the list changes (another session, a topic, a new message)
+// -- keyed by position, one showed another's state. A current-topic line is keyed by its place (its id is a topic's).
+function messageKey(msg, idx) {
+    if (msg?.clientKey) return msg.clientKey
+    if (msg?.name || msg?.id == null) return `line-${idx}`
 
-    // itemsRef can be undefined here: selectedTopicSession is a session-shaped cross-filter
-    // chip (see addToSubItem), so `messages.topics[selectedTopicSession.value?.id]` looks up
-    // the topics cache by a session id, which normally has no entry. chatMessages (the actually
-    // rendered list) is still updated unconditionally below, so this only guards the secondary
-    // per-session/topic cache from a null-reference crash.
-    if (itemsRef?.data)
-        itemsRef.data.splice(itemsRef.data.findIndex((d) => d.id == data.id), 1, {...data})
-
-    chatMessages.value.splice(chatMessages.value.findIndex((d) => d.id == data.id), 1, {...data})
-}
-
-function replaceFirstMessage(data) {
-    let itemsRef = messages.sessions[selectedSession.value?.id]
-    if (computedCurrentFilter.value == 'topic' && selectedTopicSession.value) {
-        itemsRef = messages.topics[selectedTopicSession.value?.id]
-    }
-
-    // See the comment in replaceOldMessage above -- itemsRef can be undefined in this branch.
-    if (itemsRef?.data?.length)
-        itemsRef.data[0] = {...data}
-
-    chatMessages.value[chatMessages.value.length - 1] = {...data}
+    return `message-${msg.id}`
 }
 
 function onMessageCreated(data) {
-    // data.scroll = true
     addNewMessage(data)
     alertOfNewMessage()
 }
@@ -1223,163 +1168,149 @@ function alertOfNewMessage() {
     }, 10000)
 }
 
+// SCRUM-613: a new message -- sent here or received -- belongs to the running session. Its list is made if it isn't
+// there yet (Support/chatFilter.js prependMessage): a message sent after setting a current topic used to go into a topic
+// list that had never been made, throw, and leave the text in the box.
 function addNewMessage(newMessage) {
-    let item
-    if (!newMessage || messageExists(newMessage)) return
+    const session = props.activeSession ?? selectedSession.value
+    if (!newMessage || !session?.id) return
 
-    if (computedCurrentFilter.value == 'session' || !props.showSessions) {
+    // One being sent has no id yet: a key to find its copies by when the server answers (replaceSentMessage).
+    if (!newMessage.id) newMessage = { ...newMessage, clientKey: newSendKey() }
 
-        messages.sessions[selectedSession.value.id].data = [
-            {...newMessage},
-            ...messages.sessions[selectedSession.value.id].data,
-        ]
+    if (!prependMessage(messages.sessions, session.id, newMessage)) return
 
-        item = messages.sessions[selectedSession.value.id]
+    let shown = !topicFilter.value && selectedSession.value?.id == session.id
+
+    // A received message about the topic being viewed joins that view too.
+    if (topicFilter.value && newMessage.topicId == topicFilter.value.id && messages.topics[topicFilter.value.id]?.loaded) {
+        prependMessage(messages.topics, topicFilter.value.id, newMessage)
+        shown = true
     }
 
-    if (computedCurrentFilter.value == 'topic' && selectedTopic.value) {
-
-        messages.topics[selectedTopic.value.id].data = [
-            {...newMessage},
-            ...messages.topics[selectedTopic.value.id].data,
-        ]
-
-        item = messages.topics[selectedTopic.value.id]
-    }
-
-    if (item)
-        chatMessages.value.unshift({...newMessage})
+    if (shown) chatMessages.value.unshift({...newMessage})
 }
 
-function messageExists(newMessage) {
-    if (!newMessage?.id) return false
+// Marks which message to scroll to once a page is shown: the newest on the first page, otherwise the one the reader was at.
+function markScroll(firstPage) {
+    if (firstPage && chatMessages.value.length) chatMessages.value[0].scroll = true
+    else if (chatMessages.value.length > 10) chatMessages.value[11].scroll = true
+}
 
-    if (
-        (computedCurrentFilter.value == 'session' || !props.showSessions) &&
-        selectedSession.value &&
-        messages.sessions[selectedSession.value.id] &&
-        messages.sessions[selectedSession.value.id].data?.findIndex((message) => message.id == newMessage.id) !== -1
-    ) return true
+function failedToGet(err) {
+    console.error(err)
+    if (err?.response?.status == 429) {
+        setFailedAlertData({ message: t('therapy.chat.too_many_requests') })
+        return
+    }
 
-    if (
-        computedCurrentFilter.value == 'topic' && 
-        selectedTopic.value &&
-        messages.topics[selectedTopic.value.id] &&
-        messages.topics[selectedTopic.value.id].data?.findIndex((message) => message.id == newMessage.id) !== -1
-    ) return true
-
-    return false
+    goToLogin(err)
 }
 
 async function getSessionMessages() {
-    if (getting.value || selectedSession.value?.type !== 'ONLINE') return
+    const session = selectedSession.value
+    if (getting.value || session?.type !== 'ONLINE' || session?.contentGated) return
+
+    const entry = ensureEntry(messages.sessions, session.id)
+    if (!entry.page) return
 
     getting.value = true
+    const firstPage = entry.page == 1
 
     await axios
         .get(route('api.session.messages.get', {
-            sessionId: selectedSession.value?.id,
-            page: messages.sessions[selectedSession.value?.id]?.page
+            sessionId: session.id,
+            page: entry.page,
         }))
         .then(async (res) => {
+            // The server answers a session this viewer may not read with nothing (no page).
+            const rows = res.data?.data ?? []
+            entry.data = firstPage ? [...entry.data.filter((m) => !m.id && !m.name), ...rows] : [...entry.data, ...rows]
+            entry.page = nextPage(entry, !!res.data?.links?.next)
+            entry.loaded = true
 
-            if (messages.sessions[selectedSession.value?.id].page == 1)
-                messages.sessions[selectedSession.value?.id].data = []
-
-            messages.sessions[selectedSession.value?.id].data = [
-                ...messages.sessions[selectedSession.value?.id].data,
-                ...res.data.data,
-            ]
-
-            chatMessages.value = [...messages.sessions[selectedSession.value?.id].data]
-
-            if (messages.sessions[selectedSession.value?.id].page == 1 && chatMessages.value.length)
-                chatMessages.value[0].scroll = true
-            else if (chatMessages.value.length > 10)
-                chatMessages.value[11].scroll = true
-
-            updateMessagesPage(res)
-            await nextTick()
-            
-            addCurrentTopicToChat()
-        })
-        .catch((err) => {
-            console.error(err)
-            if (err?.response?.status == 429) {
-                selectedSession.value = null
-                setFailedAlertData({
-                    message: 'You have made too many requests within a short period. Try again shortly.',
-                })
-                return
+            if (!topicFilter.value && selectedSession.value?.id == session.id) {
+                chatMessages.value = [...entry.data]
+                markScroll(firstPage)
             }
 
-            goToLogin(err)
+            await nextTick()
+
+            if (firstPage && props.activeSession?.id == session.id) addCurrentTopicToChat()
         })
+        .catch(failedToGet)
         .finally(() => {
             getting.value = false
+            fetchCurrentViewIfMissing()
         })
 }
 
 async function getTopicMessages() {
-    if (getting.value) return
+    const topic = topicFilter.value
+    if (getting.value || !topic?.id) return
+
+    const entry = ensureEntry(messages.topics, topic.id)
+    if (!entry.page) return
 
     getting.value = true
+    const firstPage = entry.page == 1
 
     await axios
         .get(route('api.topic.messages.get', {
-            topicId: selectedTopic.value?.id,
-            page: messages.topics[selectedTopic.value?.id]?.page
+            topicId: topic.id,
+            page: entry.page,
         }))
-        .then(async (res) => {
-            if (messages.topics[selectedTopic.value?.id].page == 1)
-                messages.topics[selectedTopic.value?.id].data = []
+        .then((res) => {
+            const rows = res.data?.data ?? []
+            entry.data = firstPage ? rows : [...entry.data, ...rows]
+            entry.page = nextPage(entry, !!res.data?.links?.next)
+            entry.loaded = true
 
-            messages.topics[selectedTopic.value?.id].data = [
-                ...messages.topics[selectedTopic.value?.id].data,
-                ...res.data.data,
-            ]
-
-            chatMessages.value = [...messages.topics[selectedTopic.value?.id].data]
-            
-            if (messages.topics[selectedTopic.value?.id].page == 1 && chatMessages.value?.length)
-                chatMessages.value[0].scroll = true
-            else if (chatMessages.value.length > 10)
-                chatMessages.value[11].scroll = true
-
-            updateMessagesPage(res)
-        })
-        .catch((err) => {
-            console.error(err)
-            if (err?.response?.status == 429) {
-                selectedSession.value = null
-                setFailedAlertData({
-                    message: 'You have made too many requests within a short period. Try again shortly.',
-                })
-                return
+            if (topicFilter.value?.id == topic.id) {
+                chatMessages.value = [...entry.data]
+                markScroll(firstPage)
             }
-
-            goToLogin(err)
         })
+        .catch(failedToGet)
         .finally(() => {
             getting.value = false
+            fetchCurrentViewIfMissing()
         })
 }
 
+// What is shown changed while another list was loading (only one loads at a time): load it now.
+function fetchCurrentViewIfMissing() {
+    const entry = currentEntry()
+    if (!entry || entry.loaded || !entry.page) return
+
+    if (topicFilter.value) getTopicMessages()
+    else if (selectedSession.value?.type === 'ONLINE' && !selectedSession.value?.contentGated) getSessionMessages()
+}
+
 async function getSessions() {
+    if (loading.value || !props.therapy?.id || !pages.value.session) return
+
     loading.value = true
 
     await axios
         .get(route('api.sessions.get', {
-            therapyId: props.therapy?.id,
-            page: pages.value.session
+            therapyId: props.therapy.id,
+            // SCRUM-613: a group's sessions (this route is named for a 1:1's).
+            ...(props.therapyType === 'group' ? { groupTherapyId: props.therapy.id } : {}),
+            page: pages.value.session,
+            messagesFirst: 1,
         }))
         .then((res) => {
-            if (pages.value.session == 1)
-                sessions.value = []
+            const rows = res.data?.data ?? []
+            sessions.value = pages.value.session == 1 ? rows : [...sessions.value, ...rows]
+            pages.value.session = res.data?.links?.next ? pages.value.session + 1 : 0
+            sessionsLoaded.value = true
 
-            sessions.value = [...sessions.value, ...res.data.data]
-            
-            updatePage(res, 'session')
+            // SCRUM-613: open on the latest session with messages (the list has them first), unless one is chosen.
+            if (!selectedSession.value && props.showSessions) {
+                const session = defaultSession(sessions.value)
+                if (session) pickSession(session.id)
+            }
         })
         .catch((err) => {
             console.error(err)
@@ -1391,96 +1322,28 @@ async function getSessions() {
 }
 
 async function getTopics() {
-    // SCRUM-379: topics belong to 1:1 therapies only (api.topics.get resolves a Therapy by id). On a
-    // group page this asked for the topics of whichever 1:1 therapy shared the group's id, which
-    // failed and logged "res.data.data is not iterable".
-    if (props.therapyType === 'group') return
+    // SCRUM-379: topics belong to 1:1 therapies only (api.topics.get resolves a Therapy by id).
+    if (props.therapyType === 'group' || loadingTopics.value || !pages.value.topic) return
 
-    loading.value = true
+    loadingTopics.value = true
 
     await axios
         .get(route('api.topics.get', {
             therapyId: props.therapy?.id,
-            page: pages.value.topic, // SCRUM-379: was pages.value.session
+            page: pages.value.topic,
         }))
         .then((res) => {
-            if (pages.value.topic == 1)
-            topics.value = []
-
-            topics.value = [...topics.value, ...(res.data?.data ?? [])]
-            updatePage(res, 'topic')
+            const rows = res.data?.data ?? []
+            topics.value = pages.value.topic == 1 ? rows : [...topics.value, ...rows]
+            pages.value.topic = res.data?.links?.next ? pages.value.topic + 1 : 0
+            topicsLoaded.value = true
         })
         .catch((err) => {
             console.error(err)
             goToLogin(err)
         })
         .finally(() => {
-            loading.value = false
+            loadingTopics.value = false
         })
-}
-
-function updatePage(res, key) {
-    if (res.data.links.next) pages.value[key] = pages.value[key] + 1
-    else pages.value[key] = 0
-}
-
-function updateMessagesPage(res) {
-    if (
-        (!props.showSessions && selectedSession.value && messages.sessions[selectedSession.value?.id].page == 1) ||
-        (res.data.links.next && computedCurrentFilter.value == 'session' && selectedSession.value)
-    ) {
-        messages.sessions[selectedSession.value?.id].page += 1
-    }
-    else if (!res.data.links.next && computedCurrentFilter.value == 'session' && selectedSession.value) {
-        messages.sessions[selectedSession.value?.id].page = 0
-    }
-    else if (res.data.links.next && computedCurrentFilter.value == 'topic' && selectedTopic.value) {
-        messages.topics[selectedTopic.value?.id].page += 1
-    }
-    else if (!res.data.links.next && computedCurrentFilter.value == 'topic' && selectedTopic.value) {
-        messages.topics[selectedTopic.value?.id].page = 0
-    }
-}
-
-function setPages(num) {
-    pages.value.session = num
-    pages.value.session = num
-    pages.value.message = num
-}
-
-function onUpdateItem(item) {
-    let itemsRef = sessions
-    let selectedItem = selectedSession
-
-    emits('updated', item)
-
-    if (item.isSession && item.id == props.activeSession?.id) emits('updateActiveSession', item)
-
-    if (!item.isSession) {
-        itemsRef = topics
-        selectedItem = selectedTopic
-    }
-
-    itemsRef.value.splice(itemsRef.value.findIndex((data) => data.id == item.id), 1, item)
-    
-    if (selectedItem.value?.id == item.id && selectedItem.value?.isSession == item.isSession)
-        selectedItem.value = item
-}
-
-function onDeleteItem(item) {
-    let itemsRef = sessions
-    let selectedItem = selectedSession
-
-    emits('deleted', item)
-
-    if (!item.isSession) {
-        itemsRef = topics
-        selectedItem = selectedTopic
-    }
-
-    itemsRef.value.splice(itemsRef.value.findIndex((data) => data.id == item.id), 1)
-    
-    if (selectedItem.value?.id == item.id && selectedItem.value?.isSession == item.isSession)
-        selectedItem.value = null
 }
 </script>

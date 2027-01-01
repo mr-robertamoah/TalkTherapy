@@ -33,6 +33,9 @@
                     class="text-xs font-bold text-teal-600"
                     :class="{'text-end': computedUppertext == 'You'}"
                 >{{ computedUppertext }}</div>
+                <div v-if="topicName && !reply" class="mb-1" :class="{'text-end': computedLeft}">
+                    <span class="inline-block max-w-full truncate rounded border border-gray-200 bg-gray-100 px-1.5 py-0.5 text-xs text-gray-700"><span class="sr-only">{{ t('therapy.chat.message_topic') }} </span>{{ topicName }}</span>
+                </div>
                 <div class="" v-if="msg.replying  && !reply">
                     <MessageBadge
                         :msg="msg.replying"
@@ -277,6 +280,7 @@ import useAuth from "@/Composables/useAuth"
 import useModal from "@/Composables/useModal"
 import { usePage } from "@inertiajs/vue3";
 import { t } from "@/Support/i18n";
+import { sendOnce } from "@/Support/sendOnce";
 import { computed, onBeforeUnmount, ref, watchEffect, nextTick } from "vue"
 import Modal from "./Modal.vue";
 import Alert from "./Alert.vue";
@@ -343,6 +347,11 @@ const props = defineProps({
     },
     isCounsellor: {
         default: false,
+    },
+    // SCRUM-613: the name of the topic the message is about, shown as a small label (empty: no label).
+    topicName: {
+        type: String,
+        default: '',
     },
 })
 
@@ -642,15 +651,17 @@ async function createMessage() {
     delete data.status
     delete data.fromUserId
     delete data.toUserId
-    
-    await axios
+    delete data.clientKey
+
+    // SCRUM-613 (review M1): one request per message being sent, however often its badge is remounted (sendOnce).
+    await sendOnce(props.msg?.clientKey, () => axios
         .post(route('api.messages.create'), data, {
             headers: {'Content-Type': 'multipart/form-data'},
-        })
+        }))
         .then((res) => {
 
             status.value = 'sent'
-            emits('onSuccess', res.data.message, props.idx)
+            emits('onSuccess', res.data.message, props.idx, props.msg?.clientKey)
             scrollToItem()
         })
         .catch((err) => {
