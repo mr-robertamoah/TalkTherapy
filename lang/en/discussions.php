@@ -15,4 +15,19 @@ return [
         'connection_lost' => 'Connection lost. Trying to reconnect…',
         'connection_restored' => 'Connection restored.',
     ],
+    // SCRUM-606: the details tab of a discussion's dialog (Components/DiscussionModal.vue).
+    'details' => [
+        'created' => 'Created :time',
+        'open_chat' => 'Go to discussion chat',
+        'description' => 'Description',
+        'session' => 'Session',
+        'no_session' => 'No session.',
+        'dates' => 'Dates',
+        'starts' => 'Starts',
+        'was_to_start' => 'Was to start',
+        'started' => 'Started',
+        'ends' => 'Ends',
+        'was_to_end' => 'Was to end',
+        'ended' => 'Ended',
+    ],
 ];

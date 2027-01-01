@@ -239,6 +239,10 @@ export const ENFORCED = [
     // SCRUM-590: the shared header, and the suspended page (now on the shared layout).
     'resources/js/Components/AppHeader.vue',
     'resources/js/Pages/Suspended.vue',
+    // SCRUM-606 (follow-up): the session and topic details dialogs and the participant row.
+    'resources/js/Components/SessionModal.vue',
+    'resources/js/Components/TopicModal.vue',
+    'resources/js/Components/ParticipantRow.vue',
 ]
 
 export function rawText(vueSource) {

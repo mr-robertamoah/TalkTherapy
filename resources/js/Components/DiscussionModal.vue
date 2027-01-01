@@ -35,104 +35,49 @@
           ></div>
         </div>
       </div>
-      <!-- details section -->
+      <!-- details section (SCRUM-606: solid, compact sections on a phone; times as tiles two to a row) -->
       <div
         v-if="view == 'details'"
-        class="pr-4 py-4 w-full mx-auto"
+        class="py-3 sm:py-4 w-full mx-auto space-y-3"
       >
-        <div class="text-end text-gray-600 text-sm mb-3">
-          created {{ discussion.createdAt }}
-        </div>
-        <div class="flex justify-center mb-4">
+        <p class="text-end text-xs text-gray-500">{{ t('discussions.details.created', { time: discussion.createdAt }) }}</p>
+        <div class="flex justify-center">
           <PrimaryButton
             @click="
               () => router.get(route('discussions.chat', { discussionId: discussion.id }))
             "
           >
-            go to discussion chat
+            {{ t('discussions.details.open_chat') }}
           </PrimaryButton>
         </div>
-        <div
-          v-if="discussion.description"
-          class="p-4 rounded bg-slate-800 shadow-sm min-h-[100px]"
-        >
-          <div
-            class="w-full capitalize mt-4 mb-1 text-lg font-medium text-gray-300"
-          >
-            description
-          </div>
-          <div class="mt-2 text-sm text-gray-200 text-center px-2">
-            {{ discussion.description }}
-          </div>
-        </div>
+        <section v-if="discussion.description" class="rounded-lg border border-gray-200 bg-white p-3 shadow-sm sm:p-4">
+          <h3 class="mb-2 text-sm font-semibold text-gray-900">{{ t('discussions.details.description') }}</h3>
+          <p class="text-sm text-gray-700 whitespace-pre-line break-words">{{ discussion.description }}</p>
+        </section>
 
-        <div class="p-4 rounded bg-slate-800 my-4 shadow-sm min-h-[100px]">
-          <div
-            class="w-full capitalize mt-4 mb-1 text-lg font-medium text-gray-300"
-          >
-            sessions
-          </div>
+        <section class="rounded-lg border border-gray-200 bg-white p-3 shadow-sm sm:p-4">
+          <h3 class="mb-2 text-sm font-semibold text-gray-900">{{ t('discussions.details.session') }}</h3>
+          <SessionBadge
+            v-if="discussion.session"
+            :show-indicator="false"
+            :session="discussion.session"
+            class="w-full border border-gray-200"
+            :has-actions="false"
+          />
+          <p v-else class="text-sm text-gray-500">{{ t('discussions.details.no_session') }}</p>
+        </section>
 
-          <div
-            class="p-2 flex justify-start items-center overflow-hidden overflow-x-auto my-2"
-          >
-            <template v-if="discussion.session">
-              <SessionBadge
-                :show-indicator="false"
-                :session="discussion.session"
-                class="w-[60%] shrink-0 shadow-md shadow-slate-300"
-                :has-actions="false"
-              />
-            </template>
-            <div v-else class="w-full text-center text-sm text-gray-600">no session</div>
-          </div>
-        </div>
-
-        <div class="p-4 rounded bg-slate-800 my-4 shadow-sm min-h-[100px]">
-          <div
-            class="w-full capitalize mt-4 mb-1 text-lg font-medium text-gray-300"
-          >
-            dates
-          </div>
-          <div class="ml-2 my-3">
-            <div class="flex justify-center items-center flex-row gap-3 py-2 flex-wrap">
-              <div
-                class="shrink-0 text-gray-600 text-sm tracking-wide rounded px-4 py-3 w-fit shadow shadow-slate-300 bg-white"
-              >
-                <div>
-                  {{
-                    discussion.status == "PENDING"
-                      ? "Starts on "
-                      : discussion.status == "FAILED"
-                      ? "Was to start on "
-                      : "Started on"
-                  }}
-                </div>
-                <span class="text-gray-700 font-bold">{{
-                  formatDateToStandard(new Date(discussion.startTime))
-                }}</span>
-              </div>
-              <div
-                class="shrink-0 text-gray-600 text-sm tracking-wide rounded px-4 py-3 w-fit shadow shadow-slate-300 bg-white"
-              >
-                <div>
-                  {{
-                    ["PENDING", "IN_SESSION_CONFIRMATION", "IN_SESSION"].includes(
-                      discussion.status
-                    )
-                      ? "Ends on "
-                      : ["FAILED", "ABANDONED"].includes(discussion.status)
-                      ? "Was to end on "
-                      : "Ended on"
-                  }}
-                </div>
-                <span class="text-gray-700 font-bold">{{
-                  formatDateToStandard(new Date(discussion.endTime))
-                }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
+        <section class="rounded-lg border border-gray-200 bg-white p-3 shadow-sm sm:p-4">
+          <h3 class="mb-2 text-sm font-semibold text-gray-900">{{ t('discussions.details.dates') }}</h3>
+          <dl class="grid grid-cols-2 gap-2 sm:gap-3">
+            <DetailTile :label="discussion.status == 'PENDING' ? t('discussions.details.starts') : (discussion.status == 'FAILED' ? t('discussions.details.was_to_start') : t('discussions.details.started'))">
+              {{ formatDateTime(discussion.startTime, WHEN) }}
+            </DetailTile>
+            <DetailTile :label="['PENDING', 'IN_SESSION_CONFIRMATION', 'IN_SESSION'].includes(discussion.status) ? t('discussions.details.ends') : (['FAILED', 'ABANDONED'].includes(discussion.status) ? t('discussions.details.was_to_end') : t('discussions.details.ended'))">
+              {{ formatDateTime(discussion.endTime, WHEN) }}
+            </DetailTile>
+          </dl>
+        </section>
       </div>
       <!-- actions section -->
       <div
@@ -548,6 +493,9 @@ import useAppLink from "@/Composables/useAppLink";
 import PrimaryButton from "./PrimaryButton.vue";
 import { unref } from "vue";
 import SessionBadge from "./SessionBadge.vue";
+import DetailTile from "./DetailTile.vue";
+import useFormat from "@/Composables/useFormat";
+import { t } from "@/Support/i18n";
 import StyledLink from "./StyledLink.vue";
 import useUtilities from "@/Composables/useUtilities";
 import useLoader from "@/Composables/useLoader";
@@ -563,6 +511,9 @@ const { goToLogin } = useAuth();
 const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm();
 const { createLink, getlinks } = useAppLink();
 const { formatDateToStandard } = useUtilities();
+// SCRUM-606: the details tab's times.
+const { formatDateTime } = useFormat();
+const WHEN = { dateStyle: "medium", timeStyle: "short" };
 
 const emits = defineEmits(["close", "changeStatus"]);
 

@@ -21693,3 +21693,13 @@ One branch and one PR for both tickets (the user's request): they share `Session
   anonymous (a client: "Stay anonymous"; a group: members can join anonymously). The join dialog of a public group says
   the same and offers joining anonymously (unless the group is anonymous). The old "do not worry about your anonymity"
   help line is replaced. The therapy page's "Public" setting now says it can be read, not only found.
+- **SCRUM-606 follow-up (browser QA, detail dialogs and participants):** the session details dialog (`SessionModal`)
+  and topic details dialog (`TopicModal`) use the same `DetailTile` grid and solid sections (`p-3 sm:p-4`,
+  `text-sm font-semibold` headings, small empty states); their text moved to lang (`sessions.details.*`,
+  `therapy.topic_details.*`), and session type, payment and status show words, not codes ("In person", "Free",
+  "In session"); times go through `useFormat().formatDateTime`. The discussion dialog's Details tab was rebuilt the
+  same way (`discussions.details.*`); its other tabs (counsellors, sessions list, actions) were left as they are. The
+  Participants section uses a new compact `ParticipantRow` (avatar, name, @username; two to a row from `sm`) for the
+  counsellor(s) and the client or creator, instead of `CounsellorComponent`'s large card and `UserComponent`'s grey
+  box; "Member"/anonymous people get a plain avatar and no username. Groups list no members on the page (only the
+  count), so there was nothing more to change there.

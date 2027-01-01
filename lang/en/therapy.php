@@ -3,6 +3,13 @@
 // SCRUM-491 (TT-3.4d): text about deleting therapies and their session recordings -- on a therapy's page, the
 // administrator's therapies page and report page, and what the person deleting a therapy is told.
 return [
+    // SCRUM-606: a topic's details dialog (Components/TopicModal.vue).
+    'topic_details' => [
+        'description' => 'Description',
+        'sessions' => 'Sessions',
+        'no_sessions' => 'No sessions linked to this topic.',
+        'created' => 'Created',
+    ],
     // SCRUM-602: how a public therapy's or group's people (never its counsellors) are shown to a signed-in outsider.
     'member_label' => 'Member',
     // SCRUM-602: the join dialog of a public group (JoinGroupTherapyModal.vue).
@@ -211,6 +218,13 @@ return [
             'other_details' => 'Other details',
             'stats' => 'Stats',
             'chat_history' => 'Chat history',
+        ],
+        // SCRUM-606: the Participants section's headings.
+        'participants' => [
+            'counsellor' => 'Counsellor',
+            'counsellors' => 'Counsellors',
+            'client' => 'Client',
+            'creator' => 'Created by',
         ],
         // SCRUM-606: the sections' compact tiles (TherapyStats, TherapyDetails, TherapyOtherDetails, TherapyPaymentDetails).
         'stats' => [
