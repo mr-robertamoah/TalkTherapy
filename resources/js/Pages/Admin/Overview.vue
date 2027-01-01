@@ -6,6 +6,7 @@ import { Head, Link } from '@inertiajs/vue3'
 import { computed, ref } from 'vue'
 import AdminLayout from '@/Layouts/AdminLayout.vue'
 import Card from '@/Components/Card.vue'
+import useFormat from '@/Composables/useFormat'
 import AdminTable from '@/Components/Admin/AdminTable.vue'
 import AdminRow from '@/Components/Admin/AdminRow.vue'
 import AdminCell from '@/Components/Admin/AdminCell.vue'
@@ -120,8 +121,11 @@ function change(now, before, formatter = (value) => value) {
     return `${diff > 0 ? '+' : '-'}${formatter(Math.abs(diff))} vs ${period.value.previous}`
 }
 
+// SCRUM-591: the number alone (each column names its currency), grouped like every other amount.
+const { formatMoneyAmount } = useFormat()
+
 function money(minorUnits) {
-    return ((minorUnits ?? 0) / 100).toFixed(2)
+    return formatMoneyAmount(minorUnits ?? 0)
 }
 
 function share(value) {

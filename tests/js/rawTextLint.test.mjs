@@ -229,6 +229,20 @@ export const ENFORCED = [
     // SCRUM-583 (SCRUM-560 M5): the help and support page and the shared contact form.
     'resources/js/Pages/Support.vue',
     'resources/js/Components/ContactForm.vue',
+    // SCRUM-606: the therapy page's compact detail tiles and the sections rebuilt on them.
+    'resources/js/Components/DetailTile.vue',
+    'resources/js/Components/TherapyStats.vue',
+    'resources/js/Components/TherapyDetails.vue',
+    'resources/js/Components/TherapyOtherDetails.vue',
+    // SCRUM-591: the amount field (text-free).
+    'resources/js/Components/MoneyInput.vue',
+    // SCRUM-590: the shared header, and the suspended page (now on the shared layout).
+    'resources/js/Components/AppHeader.vue',
+    'resources/js/Pages/Suspended.vue',
+    // SCRUM-606 (follow-up): the session and topic details dialogs and the participant row.
+    'resources/js/Components/SessionModal.vue',
+    'resources/js/Components/TopicModal.vue',
+    'resources/js/Components/ParticipantRow.vue',
 ]
 
 export function rawText(vueSource) {

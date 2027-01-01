@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\Request as ModelsRequest;
+use App\Support\Money;
 use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -40,7 +41,7 @@ class RefundRequestedNotification extends Notification implements ShouldQueue
         $mail = (new MailMessage)
             ->subject('A Client Has Requested a Refund')
             ->greeting("Hello {$notifiable->name}!")
-            ->line("A client has requested a refund for transaction \"{$transaction->reference}\" ({$transaction->currency} ".number_format($transaction->amount / 100, 2).').');
+            ->line("A client has requested a refund for transaction \"{$transaction->reference}\" (".Money::format($transaction->amount, $transaction->currency).').');
 
         if ($simulated) {
             // SCRUM-569: only what the shared label (no money moves) doesn't say.

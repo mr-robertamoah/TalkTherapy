@@ -11,6 +11,7 @@ import InputError from '@/Components/InputError.vue'
 import InputLabel from '@/Components/InputLabel.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import TextInput from '@/Components/TextInput.vue'
+import MoneyInput from '@/Components/MoneyInput.vue'
 import useAlert from '@/Composables/useAlert'
 import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm'
 
@@ -98,11 +99,8 @@ function saveMinimumAmounts() {
                     <div class="mt-4 grid gap-4 sm:grid-cols-2">
                         <div v-for="(row, index) in amountsForm.amounts" :key="row.currency">
                             <InputLabel :for="`minimumPayout-${row.currency}`" :value="`Minimum payout (${row.currency})`" />
-                            <TextInput
+                            <MoneyInput
                                 :id="`minimumPayout-${row.currency}`"
-                                type="number"
-                                min="0"
-                                step="0.01"
                                 class="mt-1 block w-full"
                                 :disabled="!canEdit"
                                 v-model="amountsForm.amounts[index].amount"

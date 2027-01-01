@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\CounsellorPayout;
+use App\Support\Money;
 use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -33,7 +34,7 @@ class PayoutFailedNotification extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
-        $amount = $this->payout->currency.' '.number_format($this->payout->amount / 100, 2);
+        $amount = Money::format($this->payout->amount, $this->payout->currency);
 
         // This notification is sent to BOTH a Counsellor and a plain User (2 random admins).
         // Counsellor::getName() is a real method with its own "fall back to the linked user's
@@ -59,7 +60,7 @@ class PayoutFailedNotification extends Notification implements ShouldQueue
         if ($this->reversedAmount <= 0) {
             $message->line('The affected balance has been restored and is available for another payout attempt.');
         } else {
-            $reversed = $this->payout->currency.' '.number_format($this->reversedAmount / 100, 2);
+            $reversed = Money::format($this->reversedAmount, $this->payout->currency);
 
             $message->line("{$reversed} of it came from payments that were refunded, so it has been removed from the balance.")
                 ->line($this->reversedAmount >= $this->payout->amount

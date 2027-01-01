@@ -149,7 +149,6 @@ return [
         // SCRUM-541: a negotiation's proposed terms, one line (CompensationTermsSummary.vue).
         'summary' => [
             'proposed' => 'Proposed: :terms',
-            'fixed' => ':currency :amount',
             'unknown' => '--',
         ],
     ],

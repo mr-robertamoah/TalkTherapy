@@ -1,28 +1,28 @@
 <template>
     <div v-bind="$attrs" class="rounded bg-white shadow-sm p-2 select-none cursor-pointer" :class="fill ? 'w-full' : 'max-w-sm'">
         <div class="text-xs my-2 w-fit ml-auto mr-2 text-gray-600">{{ discussion.createdAt }}</div>
-        <div class="capitalize text-gray-600 font-bold tracking-wide px-2">
+        <div class="capitalize text-gray-600 text-sm sm:text-base font-bold tracking-wide px-2">
             {{ discussion.name }}
         </div>
-        <div class="text-gray-600 text-sm my-2 p-2 px-4 text-center" v-if="computedDescription">
+        <div class="text-gray-600 text-xs sm:text-sm my-1 px-2 py-1 sm:my-2 sm:px-4 sm:py-2 text-center" v-if="computedDescription">
             <span>{{ computedDescription }}</span>
             <span
                 @click="() => showMore = !showMore"
                 v-if="discussion?.description?.length > 100"
                 class="ml-2 cursor-pointer text-xs my-1 text-blue-600 underline">show {{ showMore ? 'less' : 'more' }}</span>
         </div>
-        <div class="flex justify-end items-center my-2">
+        <div class="flex flex-wrap justify-end items-center">
             <button
                 type="button"
                 v-if="computedCanPerformActions"
                 @click="() => showModal('actions')"
-                class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
+                class="ml-1 inline-flex min-h-[44px] items-center px-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
             >show actions</button>
             <button
                 type="button"
                 v-if="showDetails"
                 @click="() => showModal('details')"
-                class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
+                class="ml-1 inline-flex min-h-[44px] items-center px-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
             >show details</button>
         </div>
     </div>

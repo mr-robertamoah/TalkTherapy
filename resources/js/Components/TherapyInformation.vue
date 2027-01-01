@@ -1,7 +1,7 @@
 <template>
   <!-- SCRUM-515: "About this therapy" -- collapsible sections instead of the old tab bar (which scrolled sideways and
        stuck to the top). Each section's content renders only while it's open, as each tab's did only while active. -->
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 sm:mt-6">
     <!-- The guided tour's empty anchor (it mounts into its target). -->
     <div id="therapy-info-id" class="relative"></div>
     <Card as="section" :padded="false" aria-labelledby="therapy-info-title">
@@ -22,21 +22,25 @@
 
         <!-- Participants -->
         <DisclosureSection v-model:open="open.therapy_participants" :title="t('therapy.page.sections.participants')">
-          <div class="w-full space-y-6" id="therapy_participants">
+          <div class="w-full space-y-4 sm:space-y-6" id="therapy_participants">
             <!-- Counsellors Section -->
             <div class="w-full">
               <h4 class="text-sm font-semibold text-gray-900">
-                {{ therapyType === 'group' ? 'Counsellors' : 'Counsellor' }}
+                {{ therapyType === 'group' ? t('therapy.page.participants.counsellors') : t('therapy.page.participants.counsellor') }}
               </h4>
         
               <!-- Individual Therapy Counsellor -->
               <template v-if="therapyType === 'individual'">
-                <div v-if="counsellor" class="my-4">
-                  <CounsellorComponent
-                    :counsellor="counsellor"
-                    :has-view="false"
-                    :visit-page="!computedIsCounsellor"
-                  />
+                <!-- SCRUM-606: a compact row, not a large card. -->
+                <div v-if="counsellor" class="my-3 grid gap-2 sm:grid-cols-2">
+                  <ParticipantRow
+                    :name="counsellorName(counsellor)"
+                    :username="counsellor.deleted ? '' : (counsellor.username ?? '')"
+                    :avatar="counsellor.avatar ?? ''"
+                    :href="!computedIsCounsellor && !counsellor.deleted && counsellor.id ? route('counsellor.show', { counsellorId: counsellor.id }) : ''"
+                  >
+                    <CounsellorVerificationBadge v-if="counsellor.verification && !counsellor.deleted" class="mt-1 w-fit" :verification="counsellor.verification" />
+                  </ParticipantRow>
                 </div>
                 <div v-else-if="pendingRequest" class="relative">
                   <FormLoader :show="request.responding" :text="'responding'" />
@@ -73,7 +77,7 @@
                     </div>
                   </template>
                 </div>
-                <div v-else class="my-4 flex justify-center items-start flex-col">
+                <div v-else class="my-3 flex justify-center items-start flex-col">
                   <PrimaryButton
                     @click="$emit('clicked-assistance-request')"
                     v-if="computedCanParticipate && therapy.status !== 'ENDED'"
@@ -89,15 +93,18 @@
 
               <!-- Group Therapy Counsellors -->
               <template v-else>
-                <div v-if="counsellors.length" class="my-4 flex flex-wrap justify-start gap-2 p-2 items-center">
-                  <CounsellorComponent
-                    v-for="(counsellor, idx) in counsellors"
-                    :key="idx"
-                    :counsellor="counsellor"
-                    :has-view="false"
-                    :visit-page="!computedIsCounsellor"
-                  />
-                </div>
+                <ul v-if="counsellors.length" class="my-3 grid gap-2 sm:grid-cols-2">
+                  <li v-for="(counsellor, idx) in counsellors" :key="counsellor.id ?? idx" class="min-w-0">
+                  <ParticipantRow
+                    :name="counsellorName(counsellor)"
+                    :username="counsellor.deleted ? '' : (counsellor.username ?? '')"
+                    :avatar="counsellor.avatar ?? ''"
+                    :href="!computedIsCounsellor && !counsellor.deleted && counsellor.id ? route('counsellor.show', { counsellorId: counsellor.id }) : ''"
+                  >
+                    <CounsellorVerificationBadge v-if="counsellor.verification && !counsellor.deleted" class="mt-1 w-fit" :verification="counsellor.verification" />
+                  </ParticipantRow>
+                  </li>
+                </ul>
                 <div v-else class="mt-2 text-sm p-2 text-gray-600">no counsellors yet</div>
                 <!-- SCRUM-389: while the group has a free counsellor place -- its creator invites
                      counsellors, another counsellor offers to help (the creator accepts). -->
@@ -120,11 +127,25 @@
             <!-- User/Creator Section -->
             <div class="w-full">
               <h4 class="text-sm font-semibold text-gray-900">
-                {{ therapyType === 'group' ? (therapy.addedby.isUser ? 'User' : 'Counsellor') : 'User' }}
+                {{ therapyType === 'group' ? t('therapy.page.participants.creator') : t('therapy.page.participants.client') }}
               </h4>
-              <div class="my-4">
-                <UserComponent :user="userToShow" v-if="therapyType === 'individual' || (therapyType === 'group' && userToShow.isUser)" />
-                <CounsellorComponent :counsellor="userToShow" v-else-if="therapyType === 'group' && !userToShow.isUser" />
+              <!-- SCRUM-606: a compact row, not a grey slab. "Member" (SCRUM-602) and anonymous people have no id: a plain
+                   avatar and no username. -->
+              <div class="my-3 grid gap-2 sm:grid-cols-2">
+                <ParticipantRow
+                  v-if="therapyType === 'individual' || userToShow.isUser"
+                  :name="userToShow.fullName ?? ''"
+                  :username="userToShow.id ? (userToShow.username ?? '') : ''"
+                />
+                <ParticipantRow
+                  v-else
+                    :name="counsellorName(userToShow)"
+                    :username="userToShow.deleted ? '' : (userToShow.username ?? '')"
+                    :avatar="userToShow.avatar ?? ''"
+                    :href="!computedIsCounsellor && !userToShow.deleted && userToShow.id ? route('counsellor.show', { counsellorId: userToShow.id }) : ''"
+                  >
+                    <CounsellorVerificationBadge v-if="userToShow.verification && !userToShow.deleted" class="mt-1 w-fit" :verification="userToShow.verification" />
+                  </ParticipantRow>
               </div>
             </div>
 
@@ -137,7 +158,7 @@
                 </div>
               </div>
 
-              <div class="my-4 relative">
+              <div class="my-3 relative">
                 <!-- The creator, viewing a request someone else sent to join -->
                 <template v-if="computedIsUser && pendingMembershipRequest">
                   <FormLoader :show="membershipRequest.responding" :text="'responding'" />
@@ -286,8 +307,8 @@ import { computed, reactive } from 'vue'
 import Card from '@/Components/Card.vue'
 import DisclosureSection from '@/Components/DisclosureSection.vue'
 import { t } from '@/Support/i18n'
-import CounsellorComponent from '@/Components/CounsellorComponent.vue'
-import UserComponent from '@/Components/UserComponent.vue'
+import ParticipantRow from '@/Components/ParticipantRow.vue'
+import CounsellorVerificationBadge from '@/Components/CounsellorVerificationBadge.vue'
 import TherapyLinksPanel from '@/Components/TherapyLinksPanel.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import DangerButton from '@/Components/DangerButton.vue'
@@ -340,6 +361,11 @@ const open = reactive({
   therapy_stats: false,
   chat_history: false,
 })
+
+// SCRUM-606: a counsellor's row name ("deleted" when their profile is gone).
+function counsellorName(counsellor) {
+  return counsellor?.deleted ? t('counsellors.directory.deleted') : (counsellor?.name ?? '')
+}
 
 const backgroundContent = computed(() => {
   return props.therapyType === 'group' 

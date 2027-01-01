@@ -230,3 +230,25 @@ test('a private therapy names the organisation to its client only', function () 
     // A guardian may open their ward's therapy -- and isn't told which organisation pays.
     expect($coverageFor($guardian))->toBeNull();
 });
+
+// SCRUM-602 (security review): a signed-in outsider reading a public, non-anonymous therapy isn't told which
+// organisation pays -- it could say who the client is.
+test('a public therapy doesn\'t name the organisation to a signed-in outsider', function () {
+    $client = User::factory()->adult()->create();
+    $counsellor = Counsellor::factory()->create(['user_id' => User::factory()->adult()->create()->id]);
+    $therapy = Therapy::factory()->create([
+        'addedby_type' => User::class, 'addedby_id' => $client->id, 'counsellor_id' => $counsellor->id,
+        'payment_type' => TherapyPaymentTypeEnum::paid->value, 'public' => true, 'anonymous' => false,
+    ]);
+    $organization = Organization::factory()->create(['is_consumer' => true, 'verified_at' => now(), 'name' => 'Acme Wellness']);
+    OrganizationCounsellor::factory()->create([
+        'organization_id' => $organization->id, 'counsellor_id' => $counsellor->id, 'status' => OrganizationCounsellorStatusEnum::active->value,
+    ]);
+    $member = OrganizationMember::factory()->create(['organization_id' => $organization->id, 'user_id' => $client->id]);
+    OrganizationMemberBillingConfig::factory()->create(['organization_member_id' => $member->id, 'mode' => OrganizationMemberBillingModeEnum::retainer->value]);
+
+    $coverage = $this->actingAs(User::factory()->adult()->create())->get(route('therapies.get', ['therapyId' => $therapy->id]))
+        ->assertOk()->viewData('page')['props']['therapy']['orgRetainerCoverage'];
+
+    expect($coverage)->toBeNull();
+});

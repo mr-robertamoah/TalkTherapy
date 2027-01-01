@@ -7,6 +7,7 @@ use App\Enums\RequestTypeEnum;
 use App\Http\Resources\CommentResource;
 use App\Http\Resources\MessageResource;
 use App\Http\Resources\SessionResource;
+use App\Models\Administrator;
 use App\Models\Comment;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
@@ -89,6 +90,12 @@ function hicrPresent($resource, ?User $viewer): array
     ), true);
 }
 
+// SCRUM-602: a viewer who sees names without taking part -- an administrator overseeing it.
+function hicrOverseer(): User
+{
+    return User::factory()->has(Administrator::factory())->create();
+}
+
 function hicrSessionUpdatedBy(Session $session, User $user): Session
 {
     $session->forceFill(['updatedby_type' => User::class, 'updatedby_id' => $user->id])->save();
@@ -115,7 +122,8 @@ describe('MessageResource sender and recipient ids', function () {
     test('1:1 cases', function (bool $anonymous, string $who, bool $masked) {
         $t = hicrOneToOne($anonymous);
         $subject = $who === 'client' ? $t['client'] : $t['counsellorUser'];
-        $viewer = User::factory()->create();
+        // SCRUM-602: an administrator overseeing it -- someone who takes no part in it sees its people as "Member".
+        $viewer = hicrOverseer();
 
         $sent = MessageResource::present(hicrMessage($t['session'], $subject), $viewer);
         $received = MessageResource::present(hicrMessage($t['session'], $t['counsellor'], $subject), $viewer);
@@ -206,7 +214,8 @@ describe('SessionResource addedby and updatedby ids', function () {
         };
         $session = hicrSessionUpdatedBy($t['session'], $subject);
 
-        expect(hicrPresent(new SessionResource($session), User::factory()->create())['updatedById'])->toBe($masked ? null : $subject->id);
+        // SCRUM-602: viewed by an administrator overseeing it (an outsider would get no id at all).
+        expect(hicrPresent(new SessionResource($session), hicrOverseer())['updatedById'])->toBe($masked ? null : $subject->id);
     })->with([
         'anonymous, client (unchanged: masked)' => [true, 'client', true],
         'not anonymous, client (unchanged: shown)' => [false, 'client', false],

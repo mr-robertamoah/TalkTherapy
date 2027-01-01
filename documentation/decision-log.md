@@ -21618,3 +21618,144 @@ One branch and one PR for both tickets (the user's request): they share `Session
   (anonymous members masked). QA found the counsellor listed as an unpaid member and the masked label title-cased; both
   were fixed and re-checked (6 members expected, the counsellor no longer listed; label shown as written). No
   horizontal scroll. The QA session was removed and group 1's `payment_data` restored afterwards.
+
+## 2026-12-31 -- UI batch: SCRUM-606, 591, 590, 602 (one branch, one commit per ticket)
+
+- **SCRUM-606 (therapy page sub-sections on mobile):** one shared tile, `Components/DetailTile.vue` (a `dt`/`dd` pair:
+  `text-xs`/`text-sm` and `px-3 py-2` on a phone, a step up from `sm`), used by Stats (2 columns, 4 from `sm`), Details
+  and the Payment prices (2 columns, 3 from `lg`); Other details became compact rows (1 column, 2 from `sm`) that say
+  "On"/"Off" in words, so the colour-only legend went. Sub-headings in every section are `text-sm font-semibold`; card
+  headings stay `text-lg` (PageSection's, unchanged app-wide). The page's section gaps and margins are `4` on a phone
+  and `6` from `sm` (they were `6` everywhere). The session/topic/discussion cards' "show actions"/"show details"
+  buttons are now 44px tall (they were text-height). The payment section's heading read "Payment per " with nothing
+  after it (`therapy.per` doesn't exist); it now says "Price per session" or "Price for the whole therapy" from
+  `paymentData.per`. `ActivityBadge.vue` is left as it was (only an unused import in `CounsellorModal.vue` remains).
+- **SCRUM-591 (human-readable money):** one format everywhere: the currency code in front, two decimals, thousands
+  grouped -- "GHS 1,500.00". JS: `formatMoney` in `resources/js/Support/format.js` (via `useFormat`) now groups, plus
+  two thin variants that go through it: `formatMoneyMajor` for amounts kept in major units (a therapy's or group's
+  price, a counsellor's listed rate, fixed compensation terms -- entered in whole units into a field labelled
+  "Amount" and shown as "GHS 500" before this branch, so display stays major; note `ComputeCounsellorCompensationShareAction`
+  and its unit test treat the same value as minor units when charging -- a pre-existing charging bug with its own
+  follow-up ticket, the charge code untouched here) and `formatMoneyAmount` (the number alone) for the admin overview's tables, whose columns name the currency.
+  PHP: `App\Support\Money` (`format`, `formatMajor`, `formatOrNone`, `amount`) replaces every hand-built
+  `currency.' '.number_format(...)` in notifications, receipts and the reconciliation's refund words; the
+  compensation-terms emails now read "Proposed terms: GHS 500.00." (they read "500 GHS"). English output is built by
+  hand on both sides so it never depends on the browser's or server's locale. Another language keeps its own
+  separators (now grouped too). Amount inputs (therapy and group price, counsellor rates, compensation terms, the
+  admin's minimum payouts) use a new `MoneyInput` (a text field with the decimal keypad; a number field refuses
+  commas) that sends "1,500" as "1500"; the server undoes the commas again before validating
+  (`Concerns\NormalizesMoneyInput`, `Money::parseInput`). Only real thousands grouping is undone -- "1,5" or "15,00"
+  stays as typed and is refused, rather than guessed at. Machine-readable CSV amount columns stay plain numbers
+  ("1500.00", `Csv::minorToMajor`): listed in a comment on that method. The offer preview's lines now take one
+  `:price` (they were ":amount :currency", which put the code after the number); `organizations.terms.summary.fixed`
+  is gone (the formatter places the code). `tests/js/moneyFormatLint.test.mjs` fails on a known money field rendered
+  raw in a template, a currency code glued to a value, or minor units `/ 100` `.toFixed`'d. Fixed along the way: a
+  therapy's payment section printed the price without its decimals ("GHS 50").
+- **SCRUM-590 (one header and footer):** the survey in the ticket was partly off: the admin area already wrapped
+  `AuthenticatedLayout` (so it had the full app footer), and the therapy pages reach it through
+  `UnifiedTherapy`/`BaseTherapyLayout`. So there are still three layouts, all on one header (`Components/AppHeader.vue`:
+  skip link, banner, logo, phone-menu button; variants `app` -- the layout fills in its navigation through slots --,
+  `guest`, `suspended`) and one footer (`Components/Footer.vue`: `full`, `guest`, `suspended`, `admin`).
+  `AuthenticatedLayout` picks the variant from the viewer: a new shared prop, `auth.suspended` (the account-scope
+  suspension, cached on the user for the request), switches it to the suspended header and footer and stops it calling
+  the app's API or joining its channels (the server refuses them, and `bootstrap.js` would then send the page to
+  /suspended). That is what lets `Privacy.vue` and `Suspended.vue` use it -- the reason they had their own layouts.
+  A counsellor-role suspension keeps the full app. Suspended variant: header Help and support + Sign out (the logo goes
+  to /suspended), footer Privacy, Help and support, Contact us; `/support` and `support.messages.store` join
+  `EnsureAccountIsNotSuspended`'s allow-list (the user's decision), the support page hides its guided-tour links and the
+  contact form its "your profile" link for that account, and Privacy hides "Your data". Nothing else opens up (tested).
+  `GuestLayout` (sign-in pages) now has the header (Sign in / Register / About, never the page you are on, and neither
+  for someone part-way signed in) and the compact `guest` footer (Home, About, Privacy, Help and support, Contact us);
+  its big logo went (the header has it). Admin: the compact `admin` footer (Privacy, Help and support, copyright -- the
+  user's decision); its own skip link went, the shared one jumps to `#admin-main`. Full-height chat pages keep no
+  footer; Help and support, Privacy and Contact us are in the account menu (desktop and phone) while the footer is
+  hidden -- never a bar that would shrink the chat; "I need help now" is mounted at the app root and unchanged. The
+  page heading moved inside `<main>` (it was a second `<header>` banner landmark). The full footer's "Get started" shows
+  to guests only. The suspended page's text moved to `lang/en/suspension.php` (its urgent-help line to
+  `safety.suspended_page`), and it points to Help and support. `tests/js/sharedLayout.test.mjs` checks every page
+  reaches a layout through its imports and that no page or layout has its own `<header>`/`<footer>`.
+- **SCRUM-602 (who can read a public therapy, and member names for outsiders):** one rule,
+  `TherapyTrait::showsPeopleAsMembersTo(?User $viewer)` (remembered per request): true for anyone who isn't the
+  therapy's client, creator, member or counsellor (`isParticipant`), isn't an administrator overseeing it
+  (`AdminAuthority::over`) and isn't an active guardian of a 1:1 therapy's client (narrowed in review -- see "Review
+  fixes" below; my first version also let a guardian of any group member see names). A former member
+  is an outsider now. To such a viewer its people (client, client creator, members -- never counsellors, who stay named)
+  are `memberView()`: `{id: null, fullName: "Member"}` (lang `therapy.member_label`), in the therapy and group pages
+  (`TherapyResource.user`, `GroupTherapyResource.addedby`), the cards on Home and the public list
+  (`GroupTherapyMiniResource.addedby`/`userId`, `TherapyMiniResource.userId`), and their ids in session messages
+  (`MessageResource` from/to) and sessions (`SessionResource` userId/updatedById). Anonymity is checked first and is
+  unchanged (an anonymous person keeps the anonymous label). Messages never carried names (the chat shows "You"/
+  "Counsellor"), so there the rule removes the ids that could be matched to a person; a broadcast (no viewer) goes only
+  to participants and is unchanged. A guest sees "Member" on the page too. The participant card shows a plain avatar
+  for anyone without an id ("Member" or anonymous). Left as they are: comments on a public therapy (written in public
+  by choice). (A counsellor's own pending offer was first left naming the client; the re-check below masks it.)
+  Wording (lang/en): the create/edit forms show a note while "Share to public" is ticked -- anyone signed in can read
+  what is written in its free sessions, and in its paid ones unless payment is needed first; its people show as
+  "Member"; editing a private one into public adds that this includes what was already written; plus how to stay
+  anonymous (a client: "Stay anonymous"; a group: members can join anonymously). The join dialog of a public group says
+  the same and offers joining anonymously (unless the group is anonymous). The old "do not worry about your anonymity"
+  help line is replaced. The therapy page's "Public" setting now says it can be read, not only found.
+- **SCRUM-606 follow-up (browser QA, detail dialogs and participants):** the session details dialog (`SessionModal`)
+  and topic details dialog (`TopicModal`) use the same `DetailTile` grid and solid sections (`p-3 sm:p-4`,
+  `text-sm font-semibold` headings, small empty states); their text moved to lang (`sessions.details.*`,
+  `therapy.topic_details.*`), and session type, payment and status show words, not codes ("In person", "Free",
+  "In session"); times go through `useFormat().formatDateTime`. The discussion dialog's Details tab was rebuilt the
+  same way (`discussions.details.*`); its other tabs (counsellors, sessions list, actions) were left as they are. The
+  Participants section uses a new compact `ParticipantRow` (avatar, name, @username; two to a row from `sm`) for the
+  counsellor(s) and the client or creator, instead of `CounsellorComponent`'s large card and `UserComponent`'s grey
+  box; "Member"/anonymous people get a plain avatar and no username. Groups list no members on the page (only the
+  count), so there was nothing more to change there.
+- **Review fixes (SCRUM-602, SCRUM-591; the user's decision on guardians):**
+  - Guardians (the user's decision, replacing my earlier call): a guardian keeps real names only in their ward's own
+    individual therapy, where the ward is the client, and only while the guardianship is ACTIVE
+    (`Guardianship::active` via `isActiveGuardianOf`; the cached ward ids only rule others out). In a group a guardian
+    sees "Member" like any outsider -- even for their own ward (no per-person exception: the rule is per therapy, and a
+    cheap exception wasn't available). The "any ward among its members" unmasking is gone.
+  - `showsPeopleAsMembersTo()` applies to PUBLIC therapies and groups only (a guest always gets "Member"); on a private
+    one everyone who can read it -- an invited counsellor or one it is discussed with included -- keeps names, as their
+    Requests lists show them.
+  - The frontend's creator/counsellor checks moved to `Support/therapyRoles.js` with a guest and masked-id guard: a
+    guest on a public group created by a client used to match its `{id: null}` creator (`undefined == null`) and became
+    its "creator" (presence channel 403, creator-only UI).
+  - A pending session time proposal is sent to the page only for its people and an overseeing administrator (it names
+    the client and carries its time and place). A group membership request's `to` (its client creator) is "Member" to
+    the person asking while they are an outsider. Sessions give no id to a guest either (`SessionResource` is never
+    broadcast, so no viewer is a guest). The sponsoring organisation is named on a public, non-anonymous therapy only to
+    those who see its client's name. The public notices also say comments show under the writer's username; the old
+    "Being public does not affect your anonymity" line is gone.
+  - Money: typed amounts are sent and stored as numbers (`parseMoneyInput` / `Money::parseInput`), as the old number
+    fields sent them; `formatMoneyMajor` shows `--` for no amount (never "GHS NaN"); the refund-stuck notification uses
+    `Money::formatOrNone`; `NormalizesMoneyInput` has a named `normalizeMoneyInput()` (a request with its own
+    `prepareForValidation()` calls it), and a test runs "1,500" through every request using it. The money lint also
+    knows availableAmount, minimumPayoutAmount, negotiatedRateAmount and share (not `total`: the dashboard's counts).
+- **Re-check fixes (SCRUM-602):**
+  - A guardian keeps names in their ward's 1:1 therapy only while the client is still a MINOR, on top of an active
+    guardianship (`TherapyTrait::isGuardianOfItsMinorClient`): a guardianship row stays after the ward turns 18, and
+    an adult is nobody's ward (as `PaymentHistoryController::ward` treats them). The sponsoring organisation follows
+    the same rule.
+  - Requests follow the user's rule (non-members see "Member"): the person a group membership request or a
+    counsellor's offer to help is addressed to -- the client or a client creator -- is `memberView()` to a viewer for
+    whom the public therapy or group shows its people as "Member", i.e. the offering counsellor until they take part
+    (`RequestResource::addresseeShownAsMemberTo`, after the anonymity checks). Never one of a group's counsellors (a
+    counsellor creator's own account). A request the client sent a counsellor keeps the client's name: they chose to
+    write to them.
+  - The page's pending session time proposal also goes to an active guardian of the minor client, as it did before.
+  - A session's details say "Was to end" for a session still going (or never started) after its end time, and "Was to
+    start" for a pending one past its start (`sessionStatus.js` `scheduleWordKeys`).
+  - The message and topic cards' "is it mine" checks never match a missing viewer id against a null (masked) one.
+- **Browser QA (local, 390px / 768px / 1280px):**
+  - Therapy page (client of therapy 23, counsellor of therapy 4): Stats are 2-up tiles, Details and Payment are compact
+    tiles ("USD 122.00"), Other details are On/Off rows, and Participants are compact rows. The session, topic and
+    discussion detail dialogs are compact, with words in place of codes ("In session", "Free") and "Was to end" for a
+    session running over. Tapping "show details" opens the topic dialog (44px target).
+  - Outsider (signed in) on public therapy 4 and group 6: the client and creator show as "Member" with a plain
+    avatar, and counsellors are named; no pending proposal or request reaches them. A guest on group 6 is not a
+    participant, only counsellors' ids appear on sessions, and no API or channel call is refused.
+  - Header and footer: the signed-in full footer; the guest sign-in page (Register / About, compact footer); the admin
+    area (compact footer, skip link to `#admin-main`); the chat page (no footer; Help, Privacy and Contact us in the
+    phone menu).
+  - Suspended client: /suspended, /privacy and /support open with the suspended header and footer; /therapies is sent
+    back to /suspended; no API call is refused.
+  - Create therapy form: "1,500.50" typed in the amount field stays as typed; the public notice shows while "Share to
+    public" is ticked.
+  - QA setup note: the QA container needs `SANCTUM_STATEFUL_DOMAINS=localhost:8090`, or the browser's API calls 401.

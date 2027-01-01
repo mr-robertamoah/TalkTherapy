@@ -39,6 +39,7 @@ import { t } from '@/Support/i18n'
 import { sessionActionGates, sessionBarLayout } from '@/Support/sessionStatus'
 import { followServerItem } from '@/Composables/followServerItem'
 import useNow from '@/Composables/useNow'
+import useFormat from '@/Composables/useFormat'
 
 import useTherapyState from '@/Composables/useTherapyState'
 import useModal from '@/Composables/useModal'
@@ -51,6 +52,8 @@ import useConfirm, { failureMessage } from '@/Composables/useConfirm'
 import { askDisputeSession as askDisputeSessionDialog } from '@/Composables/useSessionDispute'
 
 const { modalData, showModal, closeModal } = useModal()
+// SCRUM-591: a therapy's price is kept in major units.
+const { formatMoneyMajor } = useFormat()
 // SCRUM-538: why deleting, ending or leaving the therapy failed -- shown in its (still open) dialog; cleared whenever
 // another dialog opens or it closes.
 const therapyDialogError = ref('')
@@ -948,7 +951,7 @@ const sessionPriceText = computed(() => {
   const data = computedTherapy.value?.paymentData ?? {}
   const amount = activeSession.value?.type === 'IN_PERSON' ? (data.inPersonAmount ?? data.amount) : data.amount
 
-  return amount ? t('payments.simulated.price', { price: `${data.currency} ${amount}` }) : t('payments.simulated.free')
+  return amount ? t('payments.simulated.price', { price: formatMoneyMajor(amount, data.currency) }) : t('payments.simulated.free')
 })
 
 const sessionPayLabel = computed(() => {

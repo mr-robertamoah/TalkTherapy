@@ -247,7 +247,7 @@
                     emits('selectAsReply', msg)
                     closeModal()
                 }">reply to message</PrimaryButton>
-                <template v-if="msg.fromUserId == userId">
+                <template v-if="isOwnId(msg.fromUserId)">
                     <PrimaryButton class="w-fit" @click="() => {
                         emits('selectForUpdate', msg)
                         closeModal()
@@ -347,6 +347,9 @@ const props = defineProps({
 })
 
 const userId = usePage().props.auth.user?.id
+// SCRUM-602 (re-check): whether a message (or its id) is the viewer's own -- a guest or a masked (null) id never is
+// (`undefined == null` is true in JavaScript).
+const isOwnId = (id) => userId != null && id != null && id == userId
 const loading = ref(false)
 const listening = ref(false)
 const showFileModal = ref(false)
@@ -389,12 +392,12 @@ watchEffect(() => {
     Echo
         .private(`messages.${props.msg?.id}`)
         .listen('.message.updated', (data) => {
-            if (data.message?.fromUserId == userId)
+            if (isOwnId(data.message?.fromUserId))
                 return
             enqueueUpdate(data.message, (message) => emits('onUpdate', message))
         })
         .listen('.message.deleted', (data) => {
-            if (data.message?.fromUserId == userId)
+            if (isOwnId(data.message?.fromUserId))
                 return
             emits('onUpdate', data.message)
         })
@@ -433,11 +436,11 @@ watchEffect(() => {
 const computedLeft = computed(() => {
     if (props.msg?.name) return false
     
-    if (props.msg.fromUserId == userId) return true
+    if (isOwnId(props.msg.fromUserId)) return true
     
     if (status.value == 'deleted for me') return false
     
-    if (props.isParticipant && props.msg.fromUserId !== userId) return false
+    if (props.isParticipant && !isOwnId(props.msg.fromUserId)) return false
 
     if (!props.isParticipant && props.msg.fromCounsellor) return false
 
@@ -451,13 +454,13 @@ const computedUppertext = computed(() => {
     if (props.msg?.name) return ''
 
     if (
-        (props.msg?.fromCounsellor && props.msg?.fromUserId == userId)
+        (props.msg?.fromCounsellor && isOwnId(props.msg?.fromUserId))
     ) return 'You'
 
-    if (props.msg?.forType == 'Discussion' && props.msg?.fromUserId !== userId)
+    if (props.msg?.forType == 'Discussion' && !isOwnId(props.msg?.fromUserId))
         return props.msg?.counsellorName
 
-    if (props.msg?.forType == 'Discussion' && props.msg?.fromUserId == userId)
+    if (props.msg?.forType == 'Discussion' && isOwnId(props.msg?.fromUserId))
         return 'You'
     
     if (
@@ -465,7 +468,7 @@ const computedUppertext = computed(() => {
     ) return 'Counsellor'
 
     if (
-        (props.isParticipant && props.msg?.fromUserId == userId)
+        (props.isParticipant && isOwnId(props.msg?.fromUserId))
     ) return 'You'
 
     return ''
@@ -481,7 +484,7 @@ const computedUpdatedAt = computed(() => {
 function clickedActions() {
     if (!props.msg.id || status.value?.includes('deleted for')) return
 
-    if (props.msg.fromUserId == userId || props.isParticipant) {
+    if (isOwnId(props.msg.fromUserId) || props.isParticipant) {
         showModal('actions')
 
         return

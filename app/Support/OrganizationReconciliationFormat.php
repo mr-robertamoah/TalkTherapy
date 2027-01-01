@@ -61,7 +61,7 @@ class OrganizationReconciliationFormat
     // Minor units as the page shows money: "GHS 50.00"; "--" for none.
     public static function money(?int $minor, ?string $currency): string
     {
-        return is_null($minor) || ! $currency ? '--' : $currency.' '.Csv::minorToMajor($minor);
+        return Money::formatOrNone($minor, $currency);
     }
 
     // A timestamp or date as the day it falls on, Y-m-d. Timestamps are serialised in UTC, so this is the UTC day --

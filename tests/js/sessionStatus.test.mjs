@@ -1,7 +1,7 @@
 // SCRUM-514: resources/js/Support/sessionStatus.js -- run with `npm run test:js`.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { confirmsOtherSide, isRunning, othersOnline, sessionActionGates, sessionBarLayout, sessionEndNotice, sessionPhase } from '../../resources/js/Support/sessionStatus.js'
+import { confirmsOtherSide, isRunning, othersOnline, scheduleWordKeys, sessionActionGates, sessionBarLayout, sessionEndNotice, sessionPhase } from '../../resources/js/Support/sessionStatus.js'
 
 const now = new Date('2026-12-13T12:00:00Z')
 const at = (minutes) => new Date(now.getTime() + minutes * 60000).toISOString()
@@ -240,5 +240,26 @@ describe('sessionEndNotice', () => {
         assert.equal(sessionEndNotice({ status: 'HELD', endInReview: true, endDeadline: '2027-01-03T10:00:00+00:00' }), null)
         assert.equal(sessionEndNotice({ status: 'IN_SESSION', endDeadline: '2027-01-03T10:00:00+00:00' }), null)
         assert.equal(sessionEndNotice(null), null)
+    })
+})
+
+describe('scheduleWordKeys (SCRUM-606 re-check)', () => {
+    it('a session running over its end "was to end", not "ends"', () => {
+        assert.deepEqual(scheduleWordKeys(window(-90, -10, 'IN_SESSION'), now), { start: 'started', end: 'was_to_end' })
+    })
+
+    it('future times use the future words', () => {
+        assert.deepEqual(scheduleWordKeys(window(10, 70, 'PENDING'), now), { start: 'starts', end: 'ends' })
+        assert.deepEqual(scheduleWordKeys(window(-10, 50, 'IN_SESSION'), now), { start: 'started', end: 'ends' })
+    })
+
+    it('a pending session whose start has passed "was to start"', () => {
+        assert.deepEqual(scheduleWordKeys(window(-10, 50, 'PENDING'), now), { start: 'was_to_start', end: 'ends' })
+    })
+
+    it('finished sessions', () => {
+        assert.deepEqual(scheduleWordKeys(window(-90, -30, 'HELD'), now), { start: 'started', end: 'ended' })
+        assert.deepEqual(scheduleWordKeys(window(-90, -30, 'FAILED'), now), { start: 'was_to_start', end: 'was_to_end' })
+        assert.deepEqual(scheduleWordKeys(window(-90, -30, 'ABANDONED'), now), { start: 'started', end: 'was_to_end' })
     })
 })

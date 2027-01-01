@@ -49,7 +49,7 @@ onMounted(() => load())
 
 <template>
     <section class="mt-4 pt-4 border-t border-gray-200" aria-labelledby="group-session-payments-heading">
-        <h5 id="group-session-payments-heading" class="text-gray-600 tracking-wide font-semibold">{{ t('payments.session_roster.title') }}</h5>
+        <h5 id="group-session-payments-heading" class="text-sm font-semibold text-gray-900">{{ t('payments.session_roster.title') }}</h5>
         <p class="mt-1 text-xs text-gray-500">{{ t('payments.session_roster.intro') }}</p>
 
         <p v-if="loading && !sessions.length" class="mt-3 text-sm text-gray-500" role="status">{{ t('payments.session_roster.loading') }}</p>

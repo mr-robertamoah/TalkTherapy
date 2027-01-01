@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Enums\OrganizationCounsellorCompensationBasisEnum;
 use App\Enums\OrganizationCounsellorCompensationTypeEnum;
+use App\Http\Requests\Concerns\NormalizesMoneyInput;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -11,6 +12,11 @@ use Illuminate\Validation\Rule;
 
 class CreateOrganizationCounsellorCompensationRequest extends FormRequest
 {
+    use NormalizesMoneyInput;
+
+    // SCRUM-591: "1,500" is read as 1500.
+    protected const MONEY_FIELDS = ['amount', 'negotiatedRateAmount'];
+
     /**
      * Determine if the user is authorized to make this request.
      */

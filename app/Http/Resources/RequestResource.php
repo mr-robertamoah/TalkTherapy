@@ -354,6 +354,15 @@ class RequestResource extends JsonResource
             return $this->anonymousUser();
         }
 
+        // SCRUM-602 (security review, re-check; anonymity above comes first): the person a request is addressed to is
+        // "Member" to a viewer who sees the therapy's or group's people that way -- as on its page -- until they take
+        // part: someone asking to join a public group (its creator), and a counsellor offering to help a public therapy
+        // or group (its client or creator). The join answer, the page's pending request and their Requests list never
+        // name them.
+        if ($this->addresseeShownAsMemberTo($viewer)) {
+            return $this->for::memberView();
+        }
+
         if ($this->isOrgMemberFlowUser($this->to, $viewer)) {
             return NarrowUserProjection::of($this->to);
         }
@@ -366,6 +375,21 @@ class RequestResource extends JsonResource
         }
 
         return new UserMiniResource($this->to);
+    }
+
+    // SCRUM-602: see getTo(). Only a client/creator User -- never one of a group's counsellors (a counsellor creator's
+    // own account), who is named everywhere. An invitation the client sent a counsellor isn't covered: its `to` is the
+    // counsellor, and its `from` (the client, who chose to write to them) stays named.
+    private function addresseeShownAsMemberTo(?User $viewer): bool
+    {
+        $masked = $this->type === RequestTypeEnum::groupTherapyMembership->value || $this->isAssistanceOffer();
+
+        return $masked
+            && $this->to instanceof User
+            && ! $this->to->is($viewer)
+            && $this->for && method_exists($this->for, 'showsPeopleAsMembersTo')
+            && ! ($this->for instanceof GroupTherapy && $this->for->isCounsellorUser($this->to))
+            && $this->for->showsPeopleAsMembersTo($viewer);
     }
 
     // SCRUM-344 (security review): on a request about a therapy -- assistance requests either way

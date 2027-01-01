@@ -19,6 +19,8 @@ use App\Models\TherapyCase;
 use App\Models\TherapyTopic;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\AdminAuthority;
+use App\Support\AdminInvolvement;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphToMany;
 use Illuminate\Support\Collection;
@@ -372,6 +374,56 @@ trait TherapyTrait
         }
 
         return $isGroup && $this->allMemberships()->whereIn('users.id', $wardIds)->exists();
+    }
+
+    // SCRUM-602 (the user's decisions): whether $viewer sees this PUBLIC therapy's or group's people -- its client, its
+    // creator when that is a client, and its members; never its counsellors, who are named -- as "Member"
+    // (memberView()): no name, username or id. That is everyone reading a public one who isn't one of them: a signed-in
+    // outsider, or a guest (always). Its client, creator, members and counsellors (isParticipant) and an administrator
+    // overseeing it (AdminAuthority::over) see names; so does an ACTIVE guardian of a 1:1 therapy's client -- their
+    // ward's own therapy -- and no other guardian: in a group a guardian is an outsider like anyone else (review: a
+    // member's parent must not learn who the other members are). A private one is read only by its people, an overseeing
+    // administrator, a guardian and a counsellor it invited or is discussing it with -- all keep names, as their
+    // Requests lists show them. Anonymity is applied first and is unchanged. Remembered for the request, so a page of
+    // messages or sessions asks once.
+    public function showsPeopleAsMembersTo(?User $viewer): bool
+    {
+        if (! $viewer) {
+            return true;
+        }
+
+        if (! $this->public) {
+            return false;
+        }
+
+        $key = 'people_as_members:'.static::class.":{$this->getKey()}:{$viewer->id}";
+
+        // Its own people first (no guardianship query for them).
+        return AdminInvolvement::remember($key, fn () => ! $this->isParticipant($viewer)
+            && ! AdminAuthority::over($viewer, $this)
+            && ! $this->isGuardianOfItsMinorClient($viewer));
+    }
+
+    // SCRUM-602: $viewer is an active guardian (Guardianship::active: an adult, unsuspended guardian) of this 1:1
+    // therapy's client, and that client is still a minor (re-check: a guardianship row stays after the ward turns 18 --
+    // an adult is nobody's ward, as PaymentHistoryController::ward treats them). The (cached) ward ids only rule everyone
+    // else out without a query.
+    public function isGuardianOfItsMinorClient(User $viewer): bool
+    {
+        if ($this instanceof GroupTherapy || $this->addedby_type !== User::class || ! $this->addedby) {
+            return false;
+        }
+
+        return $viewer->wardIds()->contains($this->addedby_id)
+            && ! $this->addedby->isAdult()
+            && $viewer->isActiveGuardianOf($this->addedby);
+    }
+
+    // SCRUM-602: how one of its people is shown to a viewer showsPeopleAsMembersTo() is true for -- the shape of the
+    // anonymous one, the label "Member" instead.
+    public static function memberView(): array
+    {
+        return ['id' => null, 'fullName' => __('therapy.member_label'), 'isUser' => true];
     }
 
     // The subject's name as everyone ELSE sees it (not viewer-relative, hence "Of").

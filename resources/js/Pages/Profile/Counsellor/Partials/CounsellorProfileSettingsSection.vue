@@ -15,6 +15,7 @@ import UpdateCounsellorPreferences from '@/Components/UpdateCounsellorPreference
 import UpdateCounsellorPricing from '@/Components/UpdateCounsellorPricing.vue';
 import useModal from '@/Composables/useModal';
 import { t } from '@/Support/i18n';
+import useFormat from '@/Composables/useFormat';
 
 const props = defineProps({
     counsellor: {
@@ -26,13 +27,15 @@ const props = defineProps({
 const emit = defineEmits(['alert']);
 
 const { modalData, showModal, closeModal } = useModal();
+// SCRUM-591: a listed rate is whole currency units (major).
+const { formatMoneyMajor } = useFormat();
 const isOpen = (type) => modalData.value.show && modalData.value.type === type;
 
 // SCRUM-155: one pricing row with no therapy type is the flat rate (CounsellorPricing::isFlat()).
 const pricingSummary = computed(() => {
     const pricings = props.counsellor.pricings ?? [];
     if (!pricings.length) return t('counsellors.settings.profile.pricing_empty');
-    if (pricings.length === 1 && !pricings[0].therapyType) return `${pricings[0].currency} ${pricings[0].amount}`;
+    if (pricings.length === 1 && !pricings[0].therapyType) return formatMoneyMajor(pricings[0].amount, pricings[0].currency);
 
     return t('counsellors.settings.profile.pricing_count', { count: pricings.length });
 });

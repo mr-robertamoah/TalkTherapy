@@ -40,9 +40,12 @@ class MessageResource extends JsonResource
         // when it was sent (sender_anonymous), so a message sent anonymously is never unmasked --
         // not even after its sender rejoins the group as named.
         $fromUser = $fromCounsellor ? null : $message->from;
+        // SCRUM-602: a signed-in outsider reading a public therapy's session sees none of its people's ids (they are
+        // "Member" to them). Not for no viewer: a broadcast goes only to participants, who keep them.
+        $outsider = $viewer && $message->for instanceof Session && $message->for->showsPeopleAsMembersTo($viewer);
         $isAnonymousSender = $fromUser
             && ! $fromUser->is($viewer)
-            && ($message->sender_anonymous || ($message->for instanceof Session && $message->for->hidesIdentityOf($fromUser)));
+            && ($outsider || $message->sender_anonymous || ($message->for instanceof Session && $message->for->hidesIdentityOf($fromUser)));
 
         // fromUserId is never displayed as a name in the frontend -- it only drives equality
         // checks against the viewer's own id (own-message layout/edit/delete). Nulling it for a
@@ -56,7 +59,7 @@ class MessageResource extends JsonResource
         $toUser = $message->to_type === User::class ? $message->to : null;
         $isAnonymousRecipient = $toUser
             && ! $toUser->is($viewer)
-            && ($message->recipient_anonymous || ($message->for instanceof Session && $message->for->hidesIdentityOf($toUser)));
+            && ($outsider || $message->recipient_anonymous || ($message->for instanceof Session && $message->for->hidesIdentityOf($toUser)));
         $toId = $isAnonymousRecipient ? null : $message->recipientUserId();
         $recipient = $isAnonymousRecipient
             ? ['toUserId' => null]

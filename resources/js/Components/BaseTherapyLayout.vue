@@ -6,7 +6,7 @@
       <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div class="min-w-0">
           <div class="flex items-start gap-2">
-            <h2 class="min-w-0 break-words font-semibold text-xl text-gray-800 leading-tight capitalize">
+            <h2 class="min-w-0 break-words font-semibold text-lg sm:text-xl text-gray-800 leading-tight capitalize">
               {{ computedTherapy.name }}
             </h2>
             <HelpButton
@@ -82,7 +82,7 @@
 
     <!-- SCRUM-73: someone who left the group. For a private group this is all they see (the
          server sends only its name and a masked preview); a public one they can still read below. -->
-    <div v-if="isFormerMember && !computedIsParticipant" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+    <div v-if="isFormerMember && !computedIsParticipant" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 sm:mt-6">
       <Card>
         <div class="text-gray-800 font-semibold">You left this group</div>
         <p class="mt-2 text-sm text-gray-600">
@@ -109,7 +109,7 @@
     </div>
 
     <!-- SCRUM-501: a counsellor's preview of a private therapy open to offers -- all they see, no participant actions. -->
-    <div v-if="offerPreview" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 pb-12">
+    <div v-if="offerPreview" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 sm:mt-6 pb-8 sm:pb-12">
       <slot name="offer-preview" />
     </div>
 
@@ -125,9 +125,9 @@
       @clicked-counter-offer="$emit('clicked-schedule-counter-offer')"
     />
 
-    <div class="pt-0 pb-12">
+    <div class="pt-0 pb-8 sm:pb-12">
       <!-- SCRUM-515: sessions, topics and (for counsellors) discussions as compact cards side by side, not full bands. -->
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 grid gap-6 lg:grid-cols-2">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 sm:mt-6 grid gap-4 sm:gap-6 lg:grid-cols-2">
         <TherapyRecentSections
           :recent-sessions="recentSessions"
           :recent-topics="recentTopics"
@@ -189,23 +189,23 @@
       </TherapyInformation>
 
       <!-- SCRUM-501: a minor client's guardian's offer controls (the page decides). -->
-      <div v-if="$slots.offers" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+      <div v-if="$slots.offers" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 sm:mt-6">
         <slot name="offers" />
       </div>
 
       <!-- SCRUM-37: a 1:1 therapy's outcome check-ins, for its counsellor and its client (the server decides). -->
-      <div v-if="therapyType !== 'group' && computedTherapy.checkInsEnabled" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+      <div v-if="therapyType !== 'group' && computedTherapy.checkInsEnabled" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 sm:mt-6">
         <OutcomeCheckInsPanel :therapy-id="computedTherapy.id" />
       </div>
 
       <!-- SCRUM-32: its counsellors can raise a safety flag (only while the server says they may: the feature is
            on, and the therapy is going or ended recently). -->
-      <div v-if="computedIsCounsellor && computedTherapy.canRaiseSafetyFlag" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+      <div v-if="computedIsCounsellor && computedTherapy.canRaiseSafetyFlag" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 sm:mt-6">
         <SafetyFlagPanel :therapy-id="computedTherapy.id" :is-group="therapyType === 'group'" :client-name="therapyType === 'group' ? '' : (computedTherapy.user?.fullName ?? '')" />
       </div>
 
       <!-- SCRUM-438: its counsellor exports the notes they wrote here, as a PDF (the server decides who may). -->
-      <div v-if="computedIsCounsellor && computedTherapy.notesExport" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+      <div v-if="computedIsCounsellor && computedTherapy.notesExport" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 sm:mt-6">
         <Card as="section" aria-labelledby="notes-export-title" class="text-sm text-gray-700">
           <h2 id="notes-export-title" class="text-lg font-medium text-gray-900">Your notes</h2>
           <p class="mt-1">Download the notes you wrote on this therapy's sessions and messages. Never your clients' words, and never another counsellor's notes.</p>
@@ -226,7 +226,7 @@
       </div>
 
       <!-- SCRUM-493: a 1:1 therapy's session recordings, for the people allowed to play them (the page decides). -->
-      <div v-if="$slots.recordings" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+      <div v-if="$slots.recordings" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 sm:mt-6">
         <slot name="recordings" />
       </div>
 

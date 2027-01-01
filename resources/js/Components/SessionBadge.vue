@@ -16,7 +16,7 @@
         </div>
         <!-- SCRUM-558: a session waiting for its end -- its deadline, or that an administrator is deciding it. -->
         <SessionEndNotice :session="session" class="mx-2" />
-        <div class="text-gray-600 text-xs sm:text-sm my-2 p-2 px-4" v-if="session.about">
+        <div class="text-gray-600 text-xs sm:text-sm my-1 px-2 py-1 sm:my-2 sm:px-4 sm:py-2" v-if="session.about">
             <span>{{ showMore ? session.about : (session.about.length > 100 ? session.about.slice(0, 100) + '...' : session.about) }}</span>
             <button
                 @click.stop="toggleShowMore"
@@ -24,18 +24,18 @@
                 class="ml-2 text-xs bg-blue-100 hover:bg-blue-200 text-blue-700 px-2 py-1 rounded transition-colors duration-200"
             >{{ showMore ? t('sessions.badge.show_less') : t('sessions.badge.show_more') }}</button>
         </div>
-        <div class="flex justify-end items-center my-2">
+        <div class="flex flex-wrap justify-end items-center">
             <button
                 type="button"
                 v-if="computedCanPerformActions || computedAdminCanClose"
                 @click="() => showModal('actions')"
-                class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
+                class="ml-1 inline-flex min-h-[44px] items-center px-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
             >{{ t('sessions.badge.actions') }}</button>
             <button
                 type="button"
                 v-if="showDetails"
                 @click="() => showModal('details')"
-                class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
+                class="ml-1 inline-flex min-h-[44px] items-center px-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
             >{{ t('sessions.badge.details') }}</button>
         </div>
     </div>

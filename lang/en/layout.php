@@ -36,7 +36,14 @@ return [
         'guest_login' => 'Log in',
         'guest_register' => 'Register',
         'guest_about' => 'About',
+        // SCRUM-590: the shared header (Components/AppHeader.vue) -- its navigation's name, the logo link's, and a
+        // suspended account's way out.
+        'label' => 'Main',
+        'logo_label' => 'TalkTherapy home',
+        'sign_out' => 'Sign out',
     ],
+    // SCRUM-590: the first thing a keyboard reaches on every page.
+    'skip_to_main' => 'Skip to main content',
     // Messages the layout pops up itself; :for_type is the therapy's kind as the server sends it.
     'alerts' => [
         'email_verified' => 'Your email is verified.',
@@ -138,6 +145,9 @@ return [
         'account_note' => 'We reply to the email on your account. To use a different address, change it on',
         'account_no_email' => 'Your account has no email address, so we can\'t email you a reply. Add one on',
         'account_profile' => 'your profile',
+        // SCRUM-590: a suspended account can write to us, but can't open its profile.
+        'account_note_suspended' => 'We reply to the email on your account.',
+        'account_no_email_suspended' => "Your account has no email address, so we can't email you a reply. Say in your message how we can reach you.",
         'account_no_email_short' => 'None',
         'about_item' => 'About',
         'about_therapy' => 'Your therapy: :name',

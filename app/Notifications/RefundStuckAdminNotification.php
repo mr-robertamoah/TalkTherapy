@@ -6,6 +6,7 @@ use App\Contracts\SentOnlyToAdministrators;
 use App\Contracts\ShownInNotificationCenter;
 use App\Enums\RefundStatusEnum;
 use App\Models\Refund;
+use App\Support\Money;
 use App\Support\NotificationEntry;
 use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
@@ -109,10 +110,9 @@ class RefundStuckAdminNotification extends Notification implements SentOnlyToAdm
 
     private static function money(array $data): string
     {
-        $currency = NotificationEntry::text($data, 'currency', '');
-        $amount = is_numeric($data['amount'] ?? null) ? number_format(((int) $data['amount']) / 100, 2) : null;
+        $amount = is_numeric($data['amount'] ?? null) ? (int) $data['amount'] : null;
 
-        return $amount === null ? 'an unknown amount' : trim("{$currency} {$amount}");
+        return Money::formatOrNone($amount, NotificationEntry::text($data, 'currency', ''), 'an unknown amount');
     }
 
     private static function age(array $data): string

@@ -5,6 +5,7 @@ import useEnums from '@/Composables/useEnums'
 import { createAnnouncementQueue, resolveAnnouncedSession } from '@/Composables/announcements'
 import { acquireChannel, acquireCounsellorChannel, acquireUserChannel } from '@/Composables/sharedChannel'
 import { minutesUntilWindow } from '@/Composables/countdown'
+import { isTherapyCounsellor, isTherapyCreator } from '@/Support/therapyRoles'
 
 // SCRUM-374 QA: `alerts` is the page's own useAlert() -- the presence alerts ("X is already online",
 // "just came online", "just went offline") used to go to a private useAlert() instance nothing
@@ -39,23 +40,11 @@ export default function useTherapyState(therapy, therapyType = 'individual', ale
         return therapy.value?.data ? therapy.value.data : therapy.value
     })
     
-    const computedIsUser = computed(() => {
-        if (therapyType === 'group') {
-            return (userId.value == computedTherapy.value.addedby?.id && computedTherapy.value.addedby?.isUser) ||
-                   (userId.value == computedTherapy.value.addedby?.userId && computedTherapy.value.addedby?.isCounsellor)
-        }
-        // !!userId: a masked client's id is null (SCRUM-345), and a guest's undefined == null.
-        return !!userId.value && userId.value == computedTherapy.value.user?.id
-    })
-    
-    const computedIsCounsellor = computed(() => {
-        if (therapyType === 'group') {
-            const counsellors = computedTherapy.value.counsellors || []
-            return !!counsellors.find((c) => c.userId == userId.value)
-        }
-        return userId.value == computedTherapy.value.counsellor?.userId
-    })
-    
+    // SCRUM-602 (review): Support/therapyRoles.js -- a guest or a masked id never matches.
+    const computedIsUser = computed(() => isTherapyCreator({ therapyType, therapy: computedTherapy.value, userId: userId.value }))
+
+    const computedIsCounsellor = computed(() => isTherapyCounsellor({ therapyType, therapy: computedTherapy.value, userId: userId.value }))
+
     const computedIsParticipant = computed(() => {
         // For group therapy, also recognise a plain joined member (attached via the
         // group_therapy_user pivot, not just the creator/an assigned counsellor) -- mirrors the

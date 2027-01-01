@@ -11,6 +11,9 @@ import {
     formatDateTime,
     formatDuration,
     formatMoney,
+    formatMoneyAmount,
+    formatMoneyMajor,
+    parseMoneyInput,
     formatNumber,
     formatRelative,
     intlLocale,
@@ -26,7 +29,6 @@ const fr = { locale: 'fr', supportedLocales }
 const tw = { locale: 'tw', supportedLocales }
 
 // What every page built for itself before SCRUM-481.
-const oldMoney = (minor, currency) => `${currency} ${(minor / 100).toFixed(2)}`
 
 describe('intlLocale', () => {
     it("leaves English to the browser's default", () => {
@@ -135,21 +137,23 @@ describe('formatNumber', () => {
 })
 
 describe('formatMoney', () => {
-    it('keeps the exact `GHS 50.00` format in English', () => {
-        for (const minor of [5000, 0, -0, 1, 99, -250, 123456, 1050, 5]) {
-            assert.equal(formatMoney(minor, 'GHS', en), oldMoney(minor, 'GHS'))
-        }
+    it('shows `GHS 1,500.00` in English: code in front, two decimals, thousands grouped (SCRUM-591)', () => {
         assert.equal(formatMoney(5000, 'GHS', en), 'GHS 50.00')
         assert.equal(formatMoney(0, 'USD', en), 'USD 0.00')
+        assert.equal(formatMoney(-0, 'GHS', en), 'GHS 0.00')
         assert.equal(formatMoney(-250, 'GHS', en), 'GHS -2.50')
-        assert.equal(formatMoney(123456, 'GHS', en), 'GHS 1234.56')
+        assert.equal(formatMoney(150000, 'GHS', en), 'GHS 1,500.00')
+        assert.equal(formatMoney(123456, 'GHS', en), 'GHS 1,234.56')
+        assert.equal(formatMoney(123456789, 'GHS', en), 'GHS 1,234,567.89')
+        assert.equal(formatMoney(-123456789, 'GHS', en), 'GHS -1,234,567.89')
+        assert.equal(formatMoney(99999, 'GHS', en), 'GHS 999.99')
         // No language given at all is English too.
-        assert.equal(formatMoney(5000, 'GHS'), 'GHS 50.00')
+        assert.equal(formatMoney(150000, 'GHS'), 'GHS 1,500.00')
     })
 
-    it("uses the language's decimal separator, code in front", () => {
+    it("uses the language's separators, code in front", () => {
         assert.equal(formatMoney(5000, 'GHS', fr), 'GHS 50,00')
-        assert.equal(formatMoney(123456, 'GHS', fr), 'GHS 1234,56')
+        assert.match(formatMoney(123456, 'GHS', fr), /^GHS 1[\s\u202f\u00a0]234,56$/)
         assert.equal(formatMoney(-0, 'GHS', fr), 'GHS 0,00')
         assert.match(formatMoney(-250, 'GHS', fr), /^GHS [-−]2,50$/)
     })
@@ -157,6 +161,44 @@ describe('formatMoney', () => {
     it('shows a non-number as NaN in every language, never as zero', () => {
         assert.equal(formatMoney('abc', 'GHS', en), 'GHS NaN')
         assert.equal(formatMoney('abc', 'GHS', fr), 'GHS NaN')
+    })
+})
+
+describe('formatMoneyAmount and formatMoneyMajor (SCRUM-591)', () => {
+    it('the number alone, as formatMoney shows it', () => {
+        assert.equal(formatMoneyAmount(150000, en), '1,500.00')
+        assert.equal(formatMoneyAmount(5, en), '0.05')
+        assert.equal(formatMoneyAmount(150000), '1,500.00')
+    })
+
+    it('an amount in major units reads the same as its minor-unit twin', () => {
+        assert.equal(formatMoneyMajor(1500, 'GHS', en), 'GHS 1,500.00')
+        assert.equal(formatMoneyMajor('1500.5', 'GHS', en), 'GHS 1,500.50')
+        assert.equal(formatMoneyMajor('50.00', 'USD', en), 'USD 50.00')
+        assert.equal(formatMoneyMajor(0.1 + 0.2, 'GHS', en), 'GHS 0.30')
+        // Review: no amount is the dash, never "GHS NaN".
+        assert.equal(formatMoneyMajor(null, 'GHS', en), '--')
+        assert.equal(formatMoneyMajor('', 'GHS', en), '--')
+        assert.equal(formatMoneyMajor('abc', 'GHS', en), '--')
+    })
+})
+
+describe('parseMoneyInput (SCRUM-591)', () => {
+    it('reads "1,500" as 1500, the same amount -- a number, as the old number fields sent', () => {
+        assert.equal(parseMoneyInput('1,500'), 1500)
+        assert.equal(parseMoneyInput('1500'), 1500)
+        assert.equal(parseMoneyInput(' 1,234,567.50 '), 1234567.5)
+        assert.equal(parseMoneyInput('12,000.'), 12000)
+        assert.equal(parseMoneyInput('0.5'), 0.5)
+    })
+
+    it('leaves anything that is not a plain or grouped number as typed, for validation to refuse', () => {
+        assert.equal(parseMoneyInput('1,5'), '1,5')
+        assert.equal(parseMoneyInput('15,00'), '15,00')
+        assert.equal(parseMoneyInput('abc'), 'abc')
+        assert.equal(parseMoneyInput(''), '')
+        assert.equal(parseMoneyInput(1500), 1500)
+        assert.equal(parseMoneyInput(null), null)
     })
 })
 

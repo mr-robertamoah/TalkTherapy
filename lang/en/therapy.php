@@ -3,6 +3,21 @@
 // SCRUM-491 (TT-3.4d): text about deleting therapies and their session recordings -- on a therapy's page, the
 // administrator's therapies page and report page, and what the person deleting a therapy is told.
 return [
+    // SCRUM-606: a topic's details dialog (Components/TopicModal.vue).
+    'topic_details' => [
+        'description' => 'Description',
+        'sessions' => 'Sessions',
+        'no_sessions' => 'No sessions linked to this topic.',
+        'created' => 'Created',
+    ],
+    // SCRUM-602: how a public therapy's or group's people (never its counsellors) are shown to a signed-in outsider.
+    'member_label' => 'Member',
+    // SCRUM-602: the join dialog of a public group (JoinGroupTherapyModal.vue).
+    'join_public' => [
+        'notice' => 'This group is public: anyone signed in can read what is written in its free sessions, and in its paid ones unless payment is needed first. They see members as "Member", never a name.',
+        'anonymous' => 'To keep your name from the group too, join anonymously.',
+        'comments' => 'Comments on a public group show under the username of whoever wrote them.',
+    ],
     // SCRUM-592: refused by the server (EnsureTherapyPriceCanChangeAction).
     'price' => [
         'locked' => 'The price can\'t be changed once someone has paid (or started paying) or a session has been held. The payment type, amount, currency, in-person amount and whether it is per therapy or per session stay as they are.',
@@ -204,6 +219,50 @@ return [
             'other_details' => 'Other details',
             'stats' => 'Stats',
             'chat_history' => 'Chat history',
+        ],
+        // SCRUM-606: the Participants section's headings.
+        'participants' => [
+            'counsellor' => 'Counsellor',
+            'counsellors' => 'Counsellors',
+            'client' => 'Client',
+            'creator' => 'Created by',
+        ],
+        // SCRUM-606: the sections' compact tiles (TherapyStats, TherapyDetails, TherapyOtherDetails, TherapyPaymentDetails).
+        'stats' => [
+            'total' => 'Sessions created',
+            'held' => 'Sessions held',
+            'free_held' => 'Free sessions held',
+            'paid_held' => 'Paid sessions held',
+        ],
+        'details' => [
+            'payment_type' => 'Payment',
+            'session_type' => 'Sessions',
+            'status' => 'Status',
+            'max_sessions' => 'Most sessions',
+            'max_users' => 'Most members',
+            'max_counsellors' => 'Most counsellors',
+            'cases' => 'Therapy cases',
+            'no_cases' => 'No therapy cases have been added yet.',
+        ],
+        'settings' => [
+            'title' => 'Settings',
+            'on' => 'On',
+            'off' => 'Off',
+            'anonymous' => 'Anonymous',
+            'anonymous_hint' => 'Hides who the client is',
+            'in_person' => 'In-person sessions',
+            'in_person_hint' => 'Sessions can be held face to face',
+            'public' => 'Public',
+            'public_hint' => 'Anyone signed in can find it and read its free sessions',
+            'open_join' => 'Open to join',
+            'open_join_hint' => 'Anyone can join without asking first',
+        ],
+        'payment_details' => [
+            'per_session' => 'Price per session',
+            'per_therapy' => 'Price for the whole therapy',
+            'online' => 'Online',
+            'in_person' => 'In person',
+            'counsellor_share' => 'Counsellor share',
         ],
         'member_leave_hint' => 'To leave, use "More" at the top of the page.',
         // The confirmations behind "More" (DeleteTherapyAction: unfinished sessions end, recordings are deleted -- one

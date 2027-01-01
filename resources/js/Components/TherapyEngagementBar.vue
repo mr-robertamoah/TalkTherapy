@@ -69,7 +69,7 @@ async function toggleLike() {
 </script>
 
 <template>
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 sm:mt-6">
     <Card :padded="false">
     <div class="px-2 py-2 sm:px-4 flex flex-wrap items-center gap-2">
       <button

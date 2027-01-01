@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Contracts\ShownInNotificationCenter;
 use App\Enums\OrganizationCounsellorCompensationTypeEnum;
 use App\Models\Request;
+use App\Support\Money;
 use App\Support\NotificationEntry;
 use App\Support\RevenueShare;
 use Illuminate\Bus\Queueable;
@@ -70,7 +71,7 @@ class OrganizationCounsellorCompensationChangeAcceptedNotification extends Notif
         $terms = $this->request->data;
 
         return match ($terms['type'] ?? null) {
-            OrganizationCounsellorCompensationTypeEnum::fixed->value => "Accepted terms: {$terms['amount']} {$terms['currency']}.",
+            OrganizationCounsellorCompensationTypeEnum::fixed->value => 'Accepted terms: '.Money::formatMajor($terms['amount'], $terms['currency']).'.',
             OrganizationCounsellorCompensationTypeEnum::percentage->value => "Accepted terms: {$terms['percentage']}% ({$terms['basis']}).",
             OrganizationCounsellorCompensationTypeEnum::free->value => 'Accepted terms: free (no compensation).',
             default => 'Accepted terms are available in the app.',

@@ -27,6 +27,8 @@ function clickedResponse(response) {
     >
         <div class="flex justify-start items-center mb-3 cursor-pointer overflow-hidden overflow-x-auto p-2">
             <Avatar class="shrink-0" v-if="user.avatar" :avatar-text="'...'" :size="40" :src="user?.avatar ?? ''"/>
+            <!-- SCRUM-602: someone shown as "Member" or "Anonymous" (no id) gets a plain avatar. -->
+            <Avatar class="shrink-0" v-else-if="!user.id" avatar-text="" :size="40" />
             <div class="text-gray-600 flex justify-start items-center ml-2 shrink-0 text-xs sm:text-sm md:text-base">
                 <div class="capitalize mr-2">{{ user.fullName }}</div>
                 <div v-if="user.username" class="text-ellipsis text-nowrap">({{ user.username }})</div>

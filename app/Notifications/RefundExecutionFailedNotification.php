@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\Refund;
+use App\Support\Money;
 use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -37,7 +38,7 @@ class RefundExecutionFailedNotification extends Notification implements ShouldQu
 
     public function toMail(object $notifiable): MailMessage
     {
-        $amount = $this->refund->currency.' '.number_format($this->refund->amount / 100, 2);
+        $amount = Money::format($this->refund->amount, $this->refund->currency);
         $transaction = $this->refund->transaction;
 
         $message = (new MailMessage)

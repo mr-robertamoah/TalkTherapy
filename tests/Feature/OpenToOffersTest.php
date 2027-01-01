@@ -864,3 +864,14 @@ test('L-A: a minor under a safeguarding exception (no guardian) can\'t accept a 
     test()->actingAs(User::query()->find($minor->id))->postJson(route('requests.respond', ['requestId' => $offer->id]), ['response' => 'accepted'])->assertSuccessful();
     expect($therapy->fresh()->counsellor_id)->not->toBeNull();
 });
+
+// SCRUM-591: a price typed with a thousands comma is the same price.
+test('a therapy price typed as "1,500.50" is saved as 1500.50', function () {
+    $client = User::factory()->adult()->create();
+
+    test()->actingAs($client)->postJson(route('api.therapies.create'), oto_create_body(['amount' => '1,500.50']))->assertSuccessful();
+
+    $amount = Therapy::query()->where('name', 'oto therapy')->sole()->payment_data['amount'];
+    // Review: stored as a number, as amounts always were -- never a JSON string.
+    expect($amount)->not->toBeString()->and((float) $amount)->toBe(1500.5);
+});

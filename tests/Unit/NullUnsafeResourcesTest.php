@@ -123,11 +123,13 @@ test('GroupTherapyMiniResource and PublicTherapyResource do not crash when added
 
     $groupTherapy = $groupTherapy->fresh();
 
+    // SCRUM-602: no viewer here (a guest) -- an outsider, who sees the creator as "Member", with no id.
     $miniArray = (new GroupTherapyMiniResource($groupTherapy))->toArray(request());
-    expect($miniArray['userId'])->toBe($addedbyUser->id);
+    expect($miniArray['userId'])->toBeNull()
+        ->and($miniArray['addedby'])->toBe(GroupTherapy::memberView());
 
     $publicArray = (new PublicTherapyResource($groupTherapy))->toArray(request());
-    expect($publicArray['userId'])->toBe($addedbyUser->id);
+    expect($publicArray['userId'])->toBeNull();
 });
 
 test('TherapyResource does not crash when addedby has deleted their account', function () {
@@ -145,7 +147,8 @@ test('TherapyResource does not crash when addedby has deleted their account', fu
 
     $array = (new TherapyResource($therapy->fresh()))->toArray($fakeRequest);
 
-    expect($array['user'])->toBeInstanceOf(UserMiniResource::class);
+    // SCRUM-602: the viewer takes no part in it, so they see its client as "Member".
+    expect($array['user'])->toBe(Therapy::memberView());
 });
 
 test('MessageResource still renders correctly when the counsellor party has deleted their account', function () {

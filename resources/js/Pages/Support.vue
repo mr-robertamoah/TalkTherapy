@@ -34,6 +34,8 @@ const faq = computed(() => [
 const page = usePage()
 const user = computed(() => page.props.auth?.user ?? null)
 const supportEmail = computed(() => page.props.supportEmail)
+// SCRUM-590: a suspended account reaches this page and its form (EnsureAccountIsNotSuspended), and nothing else.
+const suspended = computed(() => !!page.props.auth?.suspended)
 const prefill = computed(() => ({ topic: props.topic, about: props.about, aboutAnonymous: props.aboutAnonymous }))
 const { show: showHelp } = useHelpNow()
 
@@ -68,7 +70,7 @@ onMounted(async () => {
                 <nav :aria-label="t('support.nav.label')" class="mt-3">
                     <ul class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
                         <li><a href="#faq" class="text-indigo-700 underline hover:text-indigo-900">{{ t('support.nav.faq') }}</a></li>
-                        <li><a href="#tours" class="text-indigo-700 underline hover:text-indigo-900">{{ t('support.nav.tours') }}</a></li>
+                        <li v-if="!suspended"><a href="#tours" class="text-indigo-700 underline hover:text-indigo-900">{{ t('support.nav.tours') }}</a></li>
                         <li><a href="#contact" class="text-indigo-700 underline hover:text-indigo-900">{{ t('support.nav.contact') }}</a></li>
                     </ul>
                 </nav>
@@ -87,7 +89,8 @@ onMounted(async () => {
                 </div>
             </section>
 
-            <section id="tours" class="rounded-lg border border-gray-200 bg-white p-4 sm:p-6 shadow-sm scroll-mt-20" aria-labelledby="support-tours-title">
+            <!-- SCRUM-590: not for a suspended account -- it can't open those pages. -->
+            <section v-if="!suspended" id="tours" class="rounded-lg border border-gray-200 bg-white p-4 sm:p-6 shadow-sm scroll-mt-20" aria-labelledby="support-tours-title">
                 <h2 id="support-tours-title" class="text-lg font-semibold text-gray-900">{{ t('support.tours.heading') }}</h2>
                 <p class="mt-2 text-sm text-gray-700">{{ t('support.tours.body') }}</p>
                 <p class="mt-3 text-sm font-semibold text-gray-900">{{ t('support.tours.pages') }}</p>

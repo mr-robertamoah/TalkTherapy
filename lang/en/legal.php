@@ -7,8 +7,6 @@
 return [
     'privacy' => [
         'title' => 'Privacy',
-        'home_label' => 'TalkTherapy home',
-        'back' => 'Back to TalkTherapy',
         'heading' => 'Privacy policy',
         'draft_notice' => 'This policy describes how TalkTherapy handles your information today. It has not yet been reviewed by a lawyer, and may change before TalkTherapy launches.',
         'nav' => [

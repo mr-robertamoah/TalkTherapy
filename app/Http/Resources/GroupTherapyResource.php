@@ -90,15 +90,15 @@ class GroupTherapyResource extends JsonResource
             // Current members only (a member who left frees their place). From the loaded list when a
             // caller eager-loaded it (as the masking rule does), not one more query.
             'membersCount' => $this->relationLoaded('users') ? $this->users->count() : $this->users()->count(),
-            'addedby' => $this->addedby_type == Counsellor::class
-                ? new CounsellorMiniResource($this->addedby)
-                : $this->when(
-                    ! $isAnonymous,
-                    new UserMiniResource($this->addedby),
-                    // SCRUM-345: never the real id -- it would let viewers link the anonymous creator
-                    // across groups and requests. Nothing in the frontend needs it for a masked creator.
-                    ['id' => null, 'fullName' => ConstantsEnum::anonymousUserLabel->value]
-                ),
+            'addedby' => match (true) {
+                $this->addedby_type == Counsellor::class => new CounsellorMiniResource($this->addedby),
+                // SCRUM-345: never the real id -- it would let viewers link the anonymous creator
+                // across groups and requests. Nothing in the frontend needs it for a masked creator.
+                $isAnonymous => ['id' => null, 'fullName' => ConstantsEnum::anonymousUserLabel->value],
+                // SCRUM-602: an outsider reading it sees its creator (a client) as "Member".
+                $this->showsPeopleAsMembersTo($user) => $this->resource::memberView(),
+                default => new UserMiniResource($this->addedby),
+            },
             'public' => (bool) $this->public,
             // SCRUM-354: likes and comments exist only on public therapies -- a count and the viewer's
             // own like, never who liked it.

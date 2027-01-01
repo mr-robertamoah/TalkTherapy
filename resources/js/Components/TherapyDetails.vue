@@ -1,72 +1,48 @@
 <template>
-  <!-- SCRUM-515: the "Details" section's content (the page's disclosure is its card and heading). -->
+  <!-- SCRUM-515: the "Details" section's content (the page's disclosure is its card and heading).
+       SCRUM-606: compact tiles, two to a row on a phone, three from lg. -->
   <div class="w-full" id="therapy_details">
-    
-    <!-- Main Details Grid -->
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-      <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
-        <span class="text-sm font-medium text-gray-600">Payment Type</span>
-        <p class="text-lg font-semibold text-gray-800 capitalize mt-1">{{ therapy.paymentType }}</p>
+    <dl class="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
+      <DetailTile :label="t('therapy.page.details.payment_type')">
+        <span class="capitalize">{{ therapy.paymentType }}</span>
         <!-- SCRUM-180: only ever sent to its client. -->
-        <SponsoredBadge v-if="therapy.sponsor" :sponsor="therapy.sponsor" class="mt-2" />
-      </div>
-      
-      <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
-        <span class="text-sm font-medium text-gray-600">Session Type</span>
-        <p class="text-lg font-semibold text-gray-800 capitalize mt-1">{{ therapy.sessionType }}</p>
-      </div>
-      
-      <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
-        <span class="text-sm font-medium text-gray-600">Status</span>
-        <p class="text-lg font-semibold text-gray-800 capitalize mt-1">{{ therapy.statusLabel ?? therapy.status }}</p>
-      </div>
-      
+        <div v-if="therapy.sponsor" class="mt-1"><SponsoredBadge :sponsor="therapy.sponsor" /></div>
+      </DetailTile>
+      <DetailTile :label="t('therapy.page.details.session_type')"><span class="capitalize">{{ therapy.sessionType }}</span></DetailTile>
+      <DetailTile :label="t('therapy.page.details.status')"><span class="capitalize">{{ therapy.statusLabel ?? therapy.status }}</span></DetailTile>
+
       <!-- Group therapy specific details -->
       <template v-if="therapyType === 'group'">
-        <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
-          <span class="text-sm font-medium text-gray-600">Max Sessions</span>
-          <p class="text-lg font-semibold text-gray-800 mt-1">{{ therapy.maxSessions }}</p>
-        </div>
-        
-        <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
-          <span class="text-sm font-medium text-gray-600">Max Users</span>
-          <p class="text-lg font-semibold text-gray-800 mt-1">{{ therapy.maxUsers }}</p>
-        </div>
-        
-        <div class="bg-gray-50 p-4 rounded-lg border border-gray-200">
-          <span class="text-sm font-medium text-gray-600">Max Counsellors</span>
-          <p class="text-lg font-semibold text-gray-800 mt-1">{{ therapy.maxCounsellors }}</p>
-        </div>
+        <DetailTile :label="t('therapy.page.details.max_sessions')">{{ therapy.maxSessions }}</DetailTile>
+        <DetailTile :label="t('therapy.page.details.max_users')">{{ therapy.maxUsers }}</DetailTile>
+        <DetailTile :label="t('therapy.page.details.max_counsellors')">{{ therapy.maxCounsellors }}</DetailTile>
       </template>
-    </div>
+    </dl>
 
     <!-- Cases Section -->
-    <div>
-      <h4 class="text-base font-semibold text-gray-900 mb-3">Therapy Cases</h4>
+    <div class="mt-4">
+      <h4 class="mb-2 text-sm font-semibold text-gray-900">{{ t('therapy.page.details.cases') }}</h4>
 
-      <div class="flex flex-wrap gap-3">
-        <template v-if="therapy.cases?.length">
-          <div
-            v-for="l in therapy.cases"
-            :key="l.id"
-            :title="l.about ?? ''"
-            class="bg-white px-4 py-3 rounded-lg border border-gray-200"
-          >
-            <span class="text-gray-700 font-medium capitalize">{{ l.name }}</span>
-            <p v-if="l.about" class="text-sm text-gray-500 mt-1">{{ l.about }}</p>
-          </div>
-        </template>
-        <div v-else class="w-full text-sm text-gray-500">
-          No therapy cases have been added yet.
-        </div>
-      </div>
+      <ul v-if="therapy.cases?.length" class="flex flex-wrap gap-2">
+        <li
+          v-for="l in therapy.cases"
+          :key="l.id"
+          :title="l.about ?? ''"
+          class="min-w-0 max-w-full rounded-md border border-gray-200 bg-white px-3 py-2"
+        >
+          <span class="text-sm font-medium capitalize text-gray-700">{{ l.name }}</span>
+          <p v-if="l.about" class="mt-0.5 break-words text-xs text-gray-500 sm:text-sm">{{ l.about }}</p>
+        </li>
+      </ul>
+      <p v-else class="text-sm text-gray-500">{{ t('therapy.page.details.no_cases') }}</p>
     </div>
   </div>
 </template>
 
 <script setup>
-import NameAndValue from '@/Components/NameAndValue.vue'
+import DetailTile from '@/Components/DetailTile.vue'
 import SponsoredBadge from '@/Components/SponsoredBadge.vue'
+import { t } from '@/Support/i18n'
 
 defineProps({
   therapy: { default: null },

@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { Head, Link, usePage } from '@inertiajs/vue3'
-import ApplicationLogo from '@/Components/ApplicationLogo.vue'
+import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
 import LocalizedText from '@/Components/LocalizedText.vue'
 import { langFor, t } from '@/Support/i18n'
 
@@ -10,8 +10,8 @@ import { langFor, t } from '@/Support/i18n'
 const contactEmail = computed(() => usePage().props.supportEmail)
 
 // SCRUM-361/364: TalkTherapy's privacy policy, written to match what the app actually does
-// (SCRUM-338/340/359/360). The controller and contact details are the user's (2026-11-01). A plain layout, not AuthenticatedLayout: it must be readable by
-// anyone, including a suspended account. Not yet reviewed by a lawyer -- see the notice below.
+// (SCRUM-338/340/359/360). The controller and contact details are the user's (2026-11-01). It must be readable by
+// anyone, including a suspended account: SCRUM-590's layout shows a suspended account only what it may use. Not yet reviewed by a lawyer -- see the notice below.
 // SCRUM-482: the wording lives in lang/{locale}/legal.php (legal.privacy.*), English until a language is legal_reviewed.
 
 // SCRUM-368: from config (routes/web.php), so the policy can't drift from what the app does.
@@ -23,16 +23,12 @@ defineProps({
 <template>
     <Head :title="t('legal.privacy.title')" />
 
-    <div class="min-h-screen bg-gray-100 py-10 px-4">
+    <!-- SCRUM-590: the shared layout -- the signed-in app's header and footer, the signed-out ones, or (a suspended
+         account) only Privacy, Help and support, Contact us and Sign out. -->
+    <AuthenticatedLayout>
+    <div class="py-6 sm:py-10 px-4">
         <div class="mx-auto w-full max-w-3xl">
-            <div class="flex items-center justify-between">
-                <Link :href="route('home')" :aria-label="t('legal.privacy.home_label')" :lang="langFor('legal.privacy.home_label')">
-                    <ApplicationLogo class="w-14 h-14 fill-current text-gray-500" />
-                </Link>
-                <Link :href="route('home')" class="text-sm text-gray-700 underline hover:text-gray-900"><LocalizedText k="legal.privacy.back" /></Link>
-            </div>
-
-            <article class="mt-6 bg-white shadow-sm border border-gray-200 rounded-lg p-6 sm:p-8 space-y-8 text-sm text-gray-700 leading-relaxed">
+            <article class="bg-white shadow-sm border border-gray-200 rounded-lg p-6 sm:p-8 space-y-8 text-sm text-gray-700 leading-relaxed">
                 <header>
                     <LocalizedText as="h1" class="text-2xl font-bold text-gray-900" k="legal.privacy.heading" />
                     <div class="w-16 h-1 bg-blue-600 mt-2"></div>
@@ -246,8 +242,9 @@ defineProps({
                         <LocalizedText as="li" k="legal.privacy.rights.stop" />
                     </ul>
                     <LocalizedText as="p" k="legal.privacy.rights.complain" />
-                    <!-- SCRUM-50: needs signing in (a signed-out visitor is sent to sign in first). -->
-                    <p>
+                    <!-- SCRUM-50: needs signing in (a signed-out visitor is sent to sign in first). SCRUM-590: not offered to a
+                         suspended account, which can't open it. -->
+                    <p v-if="!$page.props.auth?.suspended">
                         <LocalizedText k="legal.privacy.rights.your_data_start" /> <Link :href="route('profile.your-data')" class="underline hover:text-gray-900"><LocalizedText k="legal.privacy.rights.your_data_link" /></Link>.
                     </p>
                 </section>
@@ -266,4 +263,5 @@ defineProps({
             </article>
         </div>
     </div>
+    </AuthenticatedLayout>
 </template>

@@ -169,7 +169,11 @@ defineExpose({ reset })
                     <dt class="font-semibold text-gray-900">{{ t('layout.contact.email') }}</dt>
                     <dd class="break-all">{{ user.email || t('layout.contact.account_no_email_short') }}</dd>
                 </dl>
-                <p class="mt-2 text-xs text-gray-600">
+                <!-- SCRUM-590: a suspended account can't open its profile -- no link to it. -->
+                <p v-if="$page.props.auth?.suspended" class="mt-2 text-xs text-gray-600">
+                    {{ user.email ? t('layout.contact.account_note_suspended') : t('layout.contact.account_no_email_suspended') }}
+                </p>
+                <p v-else class="mt-2 text-xs text-gray-600">
                     {{ user.email ? t('layout.contact.account_note') : t('layout.contact.account_no_email') }}
                     <Link :href="route('profile.show')" class="text-indigo-700 underline hover:text-indigo-900">{{ t('layout.contact.account_profile') }}</Link>.
                 </p>

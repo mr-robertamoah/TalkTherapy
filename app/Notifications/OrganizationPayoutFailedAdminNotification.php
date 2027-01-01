@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\OrganizationPayout;
+use App\Support\Money;
 use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -94,6 +95,6 @@ class OrganizationPayoutFailedAdminNotification extends Notification implements 
 
     private static function money(string $currency, int $amount): string
     {
-        return $currency.' '.number_format($amount / 100, 2);
+        return Money::format($amount, $currency);
     }
 }

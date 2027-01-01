@@ -4,7 +4,7 @@
         <div class="capitalize text-gray-600 text-sm sm:text-base text-center font-bold tracking-wide px-2">
             {{ topic.name }}
         </div>
-        <div class="text-gray-600 text-sm my-2 p-2 px-4" v-if="topic.description">
+        <div class="text-gray-600 text-xs sm:text-sm my-1 px-2 py-1 sm:my-2 sm:px-4 sm:py-2" v-if="topic.description">
             <span>{{ showMore ? topic.description : (topic.description.length > 100 ? topic.description.slice(0, 100) + '...' : topic.description) }}</span>
             <button
                 @click.stop="toggleShowMore"
@@ -12,18 +12,18 @@
                 class="ml-2 text-xs bg-blue-100 hover:bg-blue-200 text-blue-700 px-2 py-1 rounded transition-colors duration-200"
             >{{ showMore ? 'Show Less' : 'Show More' }}</button>
         </div>
-        <div class="flex justify-end items-center my-2">
+        <div class="flex flex-wrap justify-end items-center">
             <button
                 type="button"
                 v-if="computedCanPerformActions"
                 @click="() => showModal('actions')"
-                class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
+                class="ml-1 inline-flex min-h-[44px] items-center px-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
             >show actions</button>
             <button
                 type="button"
                 v-if="showDetails"
                 @click="() => showModal('details')"
-                class="ml-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
+                class="ml-1 inline-flex min-h-[44px] items-center px-2 text-xs underline text-gray-600 cursor-pointer hover:text-blue-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded"
             >show details</button>
         </div>
     </div>
@@ -137,7 +137,9 @@ watch(() => props.topic?.id, () => {
 
 
 const computedCanPerformActions = computed(() => {
-    return props.hasActions && props.topic?.userId == usePage().props.auth.user?.id
+    // SCRUM-602 (re-check): a guest or a masked (null) id never matches.
+    const viewerId = usePage().props.auth.user?.id
+    return props.hasActions && viewerId != null && props.topic?.userId != null && props.topic.userId == viewerId
 })
 
 // SCRUM-513: only ever from the delete dialog -- a failure is returned for it to show (it stays open).
