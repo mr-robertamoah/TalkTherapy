@@ -2,11 +2,17 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\NormalizesMoneyInput;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class UpdateMinimumPayoutAmountsRequest extends FormRequest
 {
+    use NormalizesMoneyInput;
+
+    // SCRUM-591: "1,500" is read as 1500.
+    protected const MONEY_FIELDS = ['amounts.*.amount'];
+
     // Real authorization (super admin only) lives in UpdateSettingAction via
     // EnsureIsSuperAdminAction -- matches this codebase's thin-FormRequest convention.
     public function authorize(): bool

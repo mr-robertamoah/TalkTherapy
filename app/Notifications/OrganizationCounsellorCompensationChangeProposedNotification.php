@@ -6,6 +6,7 @@ use App\Contracts\ShownInNotificationCenter;
 use App\Enums\OrganizationCounsellorCompensationTypeEnum;
 use App\Models\Counsellor;
 use App\Models\Organization;
+use App\Support\Money;
 use App\Support\NotificationEntry;
 use App\Support\RevenueShare;
 use Illuminate\Bus\Queueable;
@@ -76,7 +77,7 @@ class OrganizationCounsellorCompensationChangeProposedNotification extends Notif
     private function describeTerms(): string
     {
         return match ($this->terms['type'] ?? null) {
-            OrganizationCounsellorCompensationTypeEnum::fixed->value => "Proposed terms: {$this->terms['amount']} {$this->terms['currency']}.",
+            OrganizationCounsellorCompensationTypeEnum::fixed->value => 'Proposed terms: '.Money::formatMajor($this->terms['amount'], $this->terms['currency']).'.',
             OrganizationCounsellorCompensationTypeEnum::percentage->value => "Proposed terms: {$this->terms['percentage']}% ({$this->terms['basis']}).",
             OrganizationCounsellorCompensationTypeEnum::free->value => 'Proposed terms: free (no compensation).',
             default => 'Proposed terms are available in the app.',

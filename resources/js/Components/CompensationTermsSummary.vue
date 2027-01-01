@@ -2,6 +2,10 @@
 import { computed } from 'vue';
 import { compensationTermsSummary } from '@/Support/organizationStatus';
 import { t } from '@/Support/i18n';
+import useFormat from '@/Composables/useFormat';
+
+// SCRUM-591: fixed terms are whole currency units (major).
+const { formatMoneyMajor } = useFormat();
 
 // SCRUM-541 (P8-1): a compensation negotiation's proposed terms (a request's `proposedTerms`) and, when they carry one,
 // the organisation's share of the counsellor's personal earnings -- the one summary shown wherever such a request can
@@ -21,7 +25,7 @@ const termsText = computed(() => {
 
     return {
         free: () => t('organizations.counsellors.compensation.free'),
-        fixed: () => t('organizations.terms.summary.fixed', { currency, amount }),
+        fixed: () => formatMoneyMajor(amount, currency),
         percentage_of_counsellor_rate: () => t('organizations.counsellors.compensation.percentage_of_counsellor_rate', { percentage }),
         percentage_of_negotiated_rate: () => t('organizations.counsellors.compensation.percentage_of_negotiated_rate', { percentage }),
     }[code]?.() ?? t('organizations.terms.summary.unknown')

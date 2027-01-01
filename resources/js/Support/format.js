@@ -85,17 +85,53 @@ export function formatNumber(value, options = undefined, language = {}) {
     return Number(value).toLocaleString(intlLocale(language), options)
 }
 
-// An amount in minor units (pesewas, cents) with its currency code in front: `GHS 50.00`. In English exactly the
-// `${currency} ${(minor / 100).toFixed(2)}` every page used to build itself; in another language the number takes that
-// language's separators (`GHS 1234,50` in French, ungrouped like the English), the code staying in front.
-export function formatMoney(minor, currency, language = {}) {
+// SCRUM-591: the number part of an amount in minor units (pesewas, cents) -- two decimals, thousands grouped:
+// `1,234.56` in English, the language's own separators otherwise (`1 234,56` in French). For a table whose column
+// already names the currency; everywhere else use formatMoney. Matches App\Support\Money::amount() in English.
+export function formatMoneyAmount(minor, language = {}) {
     const major = Number(minor) / 100
-    if (isEnglish(language.locale)) return `${currency} ${major.toFixed(2)}`
+    if (Number.isNaN(major)) return 'NaN'
 
-    // -0 (a zero refund) would otherwise show as "-0,00"; toFixed already shows it as "0.00". NaN stays NaN, as in English.
-    if (Number.isNaN(major)) return `${currency} NaN`
+    // -0 (a zero refund) would otherwise show as "-0.00".
+    const value = Object.is(major, -0) ? 0 : major
+    if (isEnglish(language.locale)) return groupThousands(value.toFixed(2))
 
-    return `${currency} ${formatNumber(Object.is(major, -0) ? 0 : major, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }, language)}`
+    return formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 }, language)
+}
+
+// "1234567.50" -> "1,234,567.50" (English; done by hand so it never depends on the browser's own default locale).
+function groupThousands(fixed) {
+    const [whole, fraction] = fixed.split('.')
+    const sign = whole.startsWith('-') ? '-' : ''
+    const digits = sign ? whole.slice(1) : whole
+
+    return `${sign}${digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${fraction === undefined ? '' : `.${fraction}`}`
+}
+
+// An amount in minor units (pesewas, cents) with its currency code in front: `GHS 1,500.00` (SCRUM-591: thousands
+// grouped). The one money format every page shows -- App\Support\Money::format() is its server twin.
+export function formatMoney(minor, currency, language = {}) {
+    return `${currency} ${formatMoneyAmount(minor, language)}`
+}
+
+// SCRUM-591: formatMoney for an amount kept in major units (a therapy's or group's price, a counsellor's listed rate,
+// fixed compensation terms: `50`, `"1500.50"`) -- converted to minor units first, so it reads the same as the rest.
+export function formatMoneyMajor(major, currency, language = {}) {
+    if (major == null || major === '') return formatMoney(NaN, currency, language)
+
+    return formatMoney(Math.round(Number(major) * 100), currency, language)
+}
+
+// SCRUM-591: what someone typed into an amount field, ready to send -- "1,500" and "1500" are the same amount. Only
+// thousands grouped by commas is undone ("1,500.50" -> "1500.50"); anything else ("1,5", "abc") is left for the
+// server's validation to refuse. App\Support\Money::parseInput() applies the same rule on the server.
+export const GROUPED_AMOUNT = /^-?\d{1,3}(,\d{3})+(\.\d*)?$/
+
+export function parseMoneyInput(value) {
+    if (typeof value !== 'string') return value
+    const trimmed = value.trim()
+
+    return GROUPED_AMOUNT.test(trimmed) ? trimmed.replace(/,/g, '') : trimmed
 }
 
 // SCRUM-525: formatMoney for a list or table cell that may have no amount -- `--` when the amount (in minor units) or

@@ -5,12 +5,18 @@ namespace App\Http\Requests;
 use App\Enums\TherapyPaymentTypeEnum;
 use App\Enums\TherapyPerPaymentEnum;
 use App\Enums\TherapySessionTypeEnum;
+use App\Http\Requests\Concerns\NormalizesMoneyInput;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class CreateTherapyRequest extends FormRequest
 {
+    use NormalizesMoneyInput;
+
+    // SCRUM-591: "1,500" is read as 1500.
+    protected const MONEY_FIELDS = ['amount', 'inPersonAmount'];
+
     /**
      * Determine if the user is authorized to make this request.
      */

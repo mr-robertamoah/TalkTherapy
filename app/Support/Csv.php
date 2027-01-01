@@ -33,6 +33,11 @@ class Csv
     }
 
     // Minor units (pesewas, cents) as a plain major-unit number: 12345 -> "123.45"; '' for none.
+    // SCRUM-591: deliberately ungrouped (no thousands commas, no currency code) -- these are the machine-readable amount
+    // columns a spreadsheet adds up: the counsellor earnings export's gross, fee, fee_waived, organisation_share, net,
+    // amount and earnings (ExportCounsellorEarningHistoryAction::NUMERIC_COLUMNS), and the organisation reconciliation
+    // export's total, share, fee, waived, amount and net (OrganizationReconciliationCsv), each beside its own currency
+    // column. Money written as words for a person (a refunds cell) goes through App\Support\Money instead.
     public static function minorToMajor(?int $minor): string
     {
         return is_null($minor) ? '' : number_format($minor / 100, 2, '.', '');

@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Contracts\ShownInNotificationCenter;
 use App\Enums\OrganizationEarningStatusEnum;
+use App\Support\Money;
 use App\Support\NotificationEntry;
 use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
@@ -66,7 +67,7 @@ class OrganizationShareRefundedAfterPayoutNotification extends Notification impl
             $mail->line(sprintf(
                 'Counsellor %s -- share %s, %s.',
                 $share['counsellorName'] ?? '(unknown)',
-                $share['currency'].' '.number_format($share['amount'] / 100, 2),
+                Money::format($share['amount'], $share['currency']),
                 $share['status'] === OrganizationEarningStatusEnum::processing->value ? 'payout in progress' : 'paid out',
             ));
         }
@@ -108,7 +109,7 @@ class OrganizationShareRefundedAfterPayoutNotification extends Notification impl
     {
         $counsellor = NotificationEntry::personName($data, 'counsellorName', 'one of your counsellors');
         $amount = is_int($data['amount'] ?? null) && is_string($data['currency'] ?? null)
-            ? ' ('.$data['currency'].' '.number_format($data['amount'] / 100, 2).')'
+            ? ' ('.Money::format($data['amount'], $data['currency']).')'
             : '';
 
         if (! empty($data['simulated'])) {

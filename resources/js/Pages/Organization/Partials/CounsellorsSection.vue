@@ -40,7 +40,7 @@ const props = defineProps({
 // 'proposed' (SCRUM-519): new terms went out -- the parent reloads the request queue.
 const emit = defineEmits(['alert', 'invited', 'proposed'])
 
-const { formatDate } = useFormat()
+const { formatDate, formatMoneyMajor } = useFormat()
 const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
 const counsellors = ref([...props.initialCounsellors.data])
@@ -83,7 +83,7 @@ function compensationSummary(affiliation) {
     const compensation = affiliation.compensation
     if (!compensation) return t('organizations.counsellors.compensation.none')
     if (compensation.type === 'FREE') return t('organizations.counsellors.compensation.free')
-    if (compensation.type === 'FIXED') return `${compensation.currency} ${compensation.amount}`
+    if (compensation.type === 'FIXED') return formatMoneyMajor(compensation.amount, compensation.currency)
     if (compensation.type === 'PERCENTAGE') {
         return compensation.basis === 'COUNSELLOR_RATE'
             ? t('organizations.counsellors.compensation.percentage_of_counsellor_rate', { percentage: compensation.percentage })

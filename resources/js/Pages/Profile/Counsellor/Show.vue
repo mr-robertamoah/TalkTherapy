@@ -19,6 +19,10 @@ import Card from '@/Components/Card.vue';
 import CounsellorPreferencesCard from './Partials/CounsellorPreferencesCard.vue';
 import CounsellorActivitiesCard from './Partials/CounsellorActivitiesCard.vue';
 import { t } from '@/Support/i18n';
+import useFormat from '@/Composables/useFormat';
+
+// SCRUM-591: listed rates are whole currency units (major), shown like every other amount.
+const { formatMoneyMajor } = useFormat();
 
 const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
 
@@ -187,12 +191,12 @@ const editLinkClass = 'inline-flex min-h-[44px] items-center rounded-md border b
                     <div v-if="counsellor.pricings?.length" class="space-y-3">
                         <div v-if="isFlatPricing" class="bg-gray-50 rounded-lg p-6 text-center">
                             <div class="text-xs text-gray-500 uppercase tracking-wide mb-1">{{ t('counsellors.profile.pricing.starting_from') }}</div>
-                            <div class="text-2xl font-bold text-gray-900">{{ counsellor.pricings[0].currency }} {{ counsellor.pricings[0].amount }}</div>
+                            <div class="text-2xl font-bold text-gray-900">{{ formatMoneyMajor(counsellor.pricings[0].amount, counsellor.pricings[0].currency) }}</div>
                         </div>
                         <div v-else class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div v-for="pricing in counsellor.pricings" :key="pricing.id" class="bg-gray-50 rounded-lg p-4">
                                 <div class="text-xs text-gray-500 capitalize">{{ formatPricingScope(pricing) }}</div>
-                                <div class="text-lg font-bold text-gray-900">{{ pricing.currency }} {{ pricing.amount }}</div>
+                                <div class="text-lg font-bold text-gray-900">{{ formatMoneyMajor(pricing.amount, pricing.currency) }}</div>
                             </div>
                         </div>
                     </div>

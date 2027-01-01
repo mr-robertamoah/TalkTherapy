@@ -234,6 +234,8 @@ export const ENFORCED = [
     'resources/js/Components/TherapyStats.vue',
     'resources/js/Components/TherapyDetails.vue',
     'resources/js/Components/TherapyOtherDetails.vue',
+    // SCRUM-591: the amount field (text-free).
+    'resources/js/Components/MoneyInput.vue',
 ]
 
 export function rawText(vueSource) {

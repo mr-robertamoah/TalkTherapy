@@ -6,6 +6,7 @@ import SecondaryButton from '@/Components/SecondaryButton.vue';
 import Modal from '@/Components/Modal.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import TextInput from '@/Components/TextInput.vue';
+import MoneyInput from '@/Components/MoneyInput.vue';
 import InputError from '@/Components/InputError.vue';
 import Select from '@/Components/Select.vue';
 import useErrorHandler from '@/Composables/useErrorHandler';
@@ -131,7 +132,7 @@ async function send() {
             <template v-if="form.type === 'FIXED'">
                 <div>
                     <InputLabel for="compensation-amount" :value="t('organizations.terms.amount')" />
-                    <TextInput id="compensation-amount" type="number" min="1" step="1" class="mt-1 block w-full" v-model="form.amount" />
+                    <MoneyInput id="compensation-amount" class="mt-1 block w-full" v-model="form.amount" />
                     <InputError class="mt-2" :message="errors.amount" />
                 </div>
                 <div>
@@ -157,7 +158,7 @@ async function send() {
                 </div>
                 <div v-if="form.basis === 'NEGOTIATED_RATE'">
                     <InputLabel for="compensation-negotiated-rate" :value="t('organizations.terms.negotiated_rate_amount')" />
-                    <TextInput id="compensation-negotiated-rate" type="number" min="1" step="1" class="mt-1 block w-full" v-model="form.negotiatedRateAmount" />
+                    <MoneyInput id="compensation-negotiated-rate" class="mt-1 block w-full" v-model="form.negotiatedRateAmount" />
                     <InputError class="mt-2" :message="errors.negotiatedRateAmount" />
                 </div>
             </template>

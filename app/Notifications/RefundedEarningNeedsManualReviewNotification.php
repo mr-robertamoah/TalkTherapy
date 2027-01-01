@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Enums\CounsellorEarningStatusEnum;
 use App\Enums\OrganizationEarningStatusEnum;
 use App\Models\Transaction;
+use App\Support\Money;
 use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -119,7 +120,7 @@ class RefundedEarningNeedsManualReviewNotification extends Notification implemen
 
     private static function money(int $amount, string $currency): string
     {
-        return $currency.' '.number_format($amount / 100, 2);
+        return Money::format($amount, $currency);
     }
 
     private static function shareStatus(?string $status): string

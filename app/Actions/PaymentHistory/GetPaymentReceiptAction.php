@@ -9,6 +9,7 @@ use App\Enums\RefundStatusEnum;
 use App\Models\Refund;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\Money;
 use App\Support\PaymentSubjectLabel;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
@@ -76,6 +77,6 @@ class GetPaymentReceiptAction extends Action
 
     private static function money(int $minor, string $currency): string
     {
-        return $currency.' '.number_format($minor / 100, 2);
+        return Money::format($minor, $currency);
     }
 }

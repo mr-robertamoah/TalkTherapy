@@ -3,6 +3,10 @@ import { ref } from 'vue';
 import PageSection from '@/Components/PageSection.vue';
 import { revenueSharePercent } from '@/Support/organizationStatus';
 import { t } from '@/Support/i18n';
+import useFormat from '@/Composables/useFormat';
+
+// SCRUM-591: fixed compensation terms are whole currency units (major).
+const { formatMoneyMajor } = useFormat();
 
 const props = defineProps({
     initialAffiliations: {
@@ -30,7 +34,7 @@ function compensationSummary(affiliation) {
     const compensation = affiliation.compensation
     if (!compensation) return 'No compensation terms set'
     if (compensation.type === 'FREE') return 'Free'
-    if (compensation.type === 'FIXED') return `${compensation.currency} ${compensation.amount}`
+    if (compensation.type === 'FIXED') return formatMoneyMajor(compensation.amount, compensation.currency)
     if (compensation.type === 'PERCENTAGE') return `${compensation.percentage}% of ${compensation.basis === 'COUNSELLOR_RATE' ? "counsellor's rate" : 'negotiated rate'}`
     return '--'
 }

@@ -122,3 +122,24 @@ test('a counsellor cannot clear another counsellor\'s pricing via the real route
     $response->assertStatus(403);
     $this->assertDatabaseHas('counsellor_pricings', ['counsellor_id' => $counsellor->id]);
 });
+
+// SCRUM-591: an amount typed with a thousands comma is the same amount.
+test('a rate typed as "1,500" is saved as 1500', function () {
+    $counsellor = aCounsellorWithUserForPricingRoute();
+    $this->actingAs($counsellor->user);
+
+    $this->postJson("/counsellor/{$counsellor->id}/pricings", [
+        'pricings' => [['amount' => '1,500', 'currency' => 'GHS']],
+    ])->assertOk();
+
+    $this->assertDatabaseHas('counsellor_pricings', ['counsellor_id' => $counsellor->id, 'amount' => 1500]);
+});
+
+test('an amount that is not thousands grouping ("1,5") is still refused', function () {
+    $counsellor = aCounsellorWithUserForPricingRoute();
+    $this->actingAs($counsellor->user);
+
+    $this->postJson("/counsellor/{$counsellor->id}/pricings", [
+        'pricings' => [['amount' => '1,5', 'currency' => 'GHS']],
+    ])->assertStatus(422);
+});

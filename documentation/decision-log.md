@@ -21630,3 +21630,22 @@ One branch and one PR for both tickets (the user's request): they share `Session
   buttons are now 44px tall (they were text-height). The payment section's heading read "Payment per " with nothing
   after it (`therapy.per` doesn't exist); it now says "Price per session" or "Price for the whole therapy" from
   `paymentData.per`. `ActivityBadge.vue` is left as it was (only an unused import in `CounsellorModal.vue` remains).
+- **SCRUM-591 (human-readable money):** one format everywhere: the currency code in front, two decimals, thousands
+  grouped -- "GHS 1,500.00". JS: `formatMoney` in `resources/js/Support/format.js` (via `useFormat`) now groups, plus
+  two thin variants that go through it: `formatMoneyMajor` for amounts kept in major units (a therapy's or group's
+  price, a counsellor's listed rate, fixed compensation terms -- the seeders confirm compensation amounts are whole
+  cedis) and `formatMoneyAmount` (the number alone) for the admin overview's tables, whose columns name the currency.
+  PHP: `App\Support\Money` (`format`, `formatMajor`, `formatOrNone`, `amount`) replaces every hand-built
+  `currency.' '.number_format(...)` in notifications, receipts and the reconciliation's refund words; the
+  compensation-terms emails now read "Proposed terms: GHS 500.00." (they read "500 GHS"). English output is built by
+  hand on both sides so it never depends on the browser's or server's locale. Another language keeps its own
+  separators (now grouped too). Amount inputs (therapy and group price, counsellor rates, compensation terms, the
+  admin's minimum payouts) use a new `MoneyInput` (a text field with the decimal keypad; a number field refuses
+  commas) that sends "1,500" as "1500"; the server undoes the commas again before validating
+  (`Concerns\NormalizesMoneyInput`, `Money::parseInput`). Only real thousands grouping is undone -- "1,5" or "15,00"
+  stays as typed and is refused, rather than guessed at. Machine-readable CSV amount columns stay plain numbers
+  ("1500.00", `Csv::minorToMajor`): listed in a comment on that method. The offer preview's lines now take one
+  `:price` (they were ":amount :currency", which put the code after the number); `organizations.terms.summary.fixed`
+  is gone (the formatter places the code). `tests/js/moneyFormatLint.test.mjs` fails on a known money field rendered
+  raw in a template, a currency code glued to a value, or minor units `/ 100` `.toFixed`'d. Fixed along the way: a
+  therapy's payment section printed the price without its decimals ("GHS 50").

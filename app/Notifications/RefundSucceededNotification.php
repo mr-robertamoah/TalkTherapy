@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Contracts\ShownInNotificationCenter;
 use App\Models\Refund;
+use App\Support\Money;
 use App\Support\NotificationEntry;
 use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
@@ -42,7 +43,7 @@ class RefundSucceededNotification extends Notification implements ShouldQueue, S
 
     public function toMail(object $notifiable): MailMessage
     {
-        $amount = $this->refund->currency.' '.number_format($this->refund->amount / 100, 2);
+        $amount = Money::format($this->refund->amount, $this->refund->currency);
         $transaction = $this->refund->transaction;
 
         // SCRUM-568 (SCRUM-561 M6): a simulated refund is said to be one -- never described as money sent back.

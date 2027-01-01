@@ -16,7 +16,7 @@ const props = defineProps({
     therapy: { type: Object, required: true },
 })
 
-const { formatDate } = useFormat()
+const { formatDate, formatMoneyMajor } = useFormat()
 
 const action = ref(props.therapy.viewer?.action ?? 'view')
 const confirming = ref(false)
@@ -28,9 +28,9 @@ const cases = computed(() => (props.therapy.cases ?? []).map((item) => item.name
 function paymentText(line) {
     switch (line.kind) {
         case 'free': return t('offers.preview.free')
-        case 'perTherapy': return t('offers.preview.paid_per_therapy', { amount: line.amount, currency: line.currency })
-        case 'perSession': return t('offers.preview.paid_per_session', { amount: line.amount, currency: line.currency })
-        case 'inPerson': return t('offers.preview.paid_in_person', { amount: line.amount, currency: line.currency })
+        case 'perTherapy': return t('offers.preview.paid_per_therapy', { price: formatMoneyMajor(line.amount, line.currency) })
+        case 'perSession': return t('offers.preview.paid_per_session', { price: formatMoneyMajor(line.amount, line.currency) })
+        case 'inPerson': return t('offers.preview.paid_in_person', { price: formatMoneyMajor(line.amount, line.currency) })
         default: return t('offers.preview.paid')
     }
 }

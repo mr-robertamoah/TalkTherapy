@@ -43,13 +43,14 @@ describe('emptyListActions: an empty card offers only what the header does', () 
     })
 })
 
-// The copies Support/format.js replaced, exactly as each page had them.
+// The copies Support/format.js replaced, as each page had them -- plus SCRUM-591's thousands grouping (`GHS 1,234.56`).
+const GROUPED = { minimumFractionDigits: 2, maximumFractionDigits: 2 }
 const oldMoneyOrDash = (minorUnitsAmount, currency) => {
     if (minorUnitsAmount == null || !currency) return '--'
 
-    return `${currency} ${(minorUnitsAmount / 100).toFixed(2)}`
+    return `${currency} ${(minorUnitsAmount / 100).toLocaleString('en-US', GROUPED)}`
 }
-const oldMoney = (currency, minorUnits) => `${currency} ${(minorUnits / 100).toFixed(2)}`
+const oldMoney = (currency, minorUnits) => `${currency} ${(minorUnits / 100).toLocaleString('en-US', GROUPED)}`
 const oldDateOrDash = (value) => (value ? new Date(value).toLocaleDateString() : '--')
 const oldDateTimeOrDash = (value) => (value ? new Date(value).toLocaleString() : '--')
 const WHEN = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }

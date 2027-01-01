@@ -173,6 +173,7 @@ import GroupSessionPaymentRoster from '@/Components/GroupSessionPaymentRoster.vu
 import useAlert from '@/Composables/useAlert'
 import usePayment from '@/Composables/usePayment'
 import { t } from '@/Support/i18n'
+import useFormat from '@/Composables/useFormat'
 
 const props = defineProps({
   therapy: { default: null },
@@ -190,8 +191,11 @@ const canPay = computed(() => canPayForTherapy(props.computedIsParticipant, prop
 // the price still shows, marked free, and paying reads "Continue" (nothing is charged).
 const simulated = computed(() => !!props.therapy?.paymentsSimulated)
 
+// SCRUM-591: a therapy's price is kept in major units.
+const { formatMoneyMajor } = useFormat()
+
 function priceText(amount) {
-  const price = `${props.therapy.paymentData.currency} ${amount}`
+  const price = formatMoneyMajor(amount, props.therapy.paymentData.currency)
 
   return simulated.value ? t('payments.simulated.price', { price }) : price
 }

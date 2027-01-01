@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Contracts\ShownInNotificationCenter;
 use App\Enums\CounsellorPayoutStatusEnum;
 use App\Models\OrganizationPayout;
+use App\Support\Money;
 use App\Support\NotificationEntry;
 use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
@@ -106,7 +107,7 @@ class OrganizationPayoutStatusNotification extends Notification implements Shoul
     {
         $organization = NotificationEntry::text($data, 'organizationName', 'your organisation');
         $amount = is_int($data['amount'] ?? null) && is_string($data['currency'] ?? null)
-            ? $data['currency'].' '.number_format($data['amount'] / 100, 2)
+            ? Money::format($data['amount'], $data['currency'])
             : 'a payout';
         $date = NotificationEntry::date($data['date'] ?? null);
         $started = $date ? " started on {$date}" : '';

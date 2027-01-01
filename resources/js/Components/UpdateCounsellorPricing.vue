@@ -7,6 +7,7 @@ import Alert from "./Alert.vue";
 import FormLoader from "./FormLoader.vue";
 import InputLabel from "./InputLabel.vue";
 import TextInput from "./TextInput.vue";
+import MoneyInput from "./MoneyInput.vue";
 import InputError from "./InputError.vue";
 import PrimaryButton from "./PrimaryButton.vue";
 import SecondaryButton from "./SecondaryButton.vue";
@@ -256,10 +257,8 @@ function clearPricing() {
                                         :options="currencyOptions"
                                         :default-option="t('counsellors.edit.pricing.currency')"
                                     />
-                                    <TextInput
+                                    <MoneyInput
                                         id="flatAmount"
-                                        type="number"
-                                        min="1"
                                         class="mt-1 block w-full"
                                         v-model="flatAmount"
                                     />
@@ -311,9 +310,7 @@ function clearPricing() {
                                             :options="currencyOptions"
                                             :default-option="t('counsellors.edit.pricing.currency')"
                                         />
-                                        <TextInput
-                                            type="number"
-                                            min="1"
+                                        <MoneyInput
                                             class="block w-full"
                                             v-model="row.amount"
                                         />

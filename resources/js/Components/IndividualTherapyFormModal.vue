@@ -4,6 +4,7 @@
 // which reloads the page's props). Replaces IndividualTherapyFormModal (create) + UpdateIndividualTherapyFormModal.
 import { computed, inject, ref, useId, watch, watchEffect } from 'vue';
 import TextInput from '@/Components/TextInput.vue';
+import MoneyInput from '@/Components/MoneyInput.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import TextBox from '@/Components/TextBox.vue';
@@ -507,9 +508,8 @@ function closeModal() {
                                     </div>
                                     <div class="flex-1 min-w-0">
                                         <InputLabel :for="fieldId('amount')" :value="t('therapy_forms.shared.amount')" />
-                                        <TextInput
+                                        <MoneyInput
                                             :id="fieldId('amount')"
-                                            type="number"
                                             class="mt-1 block w-full"
                                             v-model="therapyForm.amount"
                                             required
@@ -522,9 +522,8 @@ function closeModal() {
 
                                 <template v-if="computedShowInPersonAmount">
                                     <InputLabel class="mt-4" :for="fieldId('inPersonAmount')" :value="t('therapy_forms.shared.in_person_amount')" />
-                                    <TextInput
+                                    <MoneyInput
                                         :id="fieldId('inPersonAmount')"
-                                        type="number"
                                         class="mt-1 block w-full"
                                         v-model="therapyForm.inPersonAmount"
                                         :required="!editing"
