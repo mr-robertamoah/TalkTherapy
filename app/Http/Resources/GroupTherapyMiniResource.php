@@ -31,6 +31,8 @@ class GroupTherapyMiniResource extends JsonResource
     {
         $user = $request->user();
         $isAnonymous = $this->addedByUserIsMaskedFor($user);
+        // SCRUM-602: an outsider sees a client creator as "Member" (a counsellor creator stays named).
+        $asMember = ! $isAnonymous && $this->addedby_type !== Counsellor::class && $this->showsPeopleAsMembersTo($user);
 
         return [
             'id' => $this->id,
@@ -40,19 +42,18 @@ class GroupTherapyMiniResource extends JsonResource
             // SCRUM-443: the join dialog says an in-person group is for adults (and warns an anonymous one).
             'allowInPerson' => (bool) $this->allow_in_person,
             'allowAnyone' => $this->allow_anyone,
-            'userId' => $isAnonymous
+            'userId' => $isAnonymous || $asMember
                 ? null
                 : ($this->addedby_type == Counsellor::class
                     ? $this->addedby?->user_id
                     : $this->addedby?->id),
-            'addedby' => $this->addedby_type == Counsellor::class
-                ? ($this->narrowUsers ? (new CounsellorMiniResource($this->addedby))->withNarrowUser() : new CounsellorMiniResource($this->addedby))
-                : $this->when(
-                    ! $isAnonymous,
-                    fn () => $this->narrowUsers ? NarrowUserProjection::of($this->addedby) : new UserMiniResource($this->addedby),
-                    // SCRUM-345: never the real id (see GroupTherapyResource).
-                    ['id' => null, 'fullName' => ConstantsEnum::anonymousUserLabel->value]
-                ),
+            'addedby' => match (true) {
+                $this->addedby_type == Counsellor::class => $this->narrowUsers ? (new CounsellorMiniResource($this->addedby))->withNarrowUser() : new CounsellorMiniResource($this->addedby),
+                // SCRUM-345: never the real id (see GroupTherapyResource).
+                $isAnonymous => ['id' => null, 'fullName' => ConstantsEnum::anonymousUserLabel->value],
+                $asMember => $this->resource::memberView(),
+                default => $this->narrowUsers ? NarrowUserProjection::of($this->addedby) : new UserMiniResource($this->addedby),
+            },
             'counsellorsCount' => $this->counsellorsCount,
             'about' => $this->about,
             'sessionsHeld' => $this->sessionsHeld,

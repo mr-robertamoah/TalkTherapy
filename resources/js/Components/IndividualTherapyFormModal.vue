@@ -61,6 +61,8 @@ const props = defineProps({
 const emits = defineEmits(['saved', 'close'])
 
 const editing = props.mode === 'edit'
+// SCRUM-602: editing one that was private into a public one -- what was written before becomes readable too.
+const switchingToPublic = computed(() => editing && !props.therapy?.public && !!therapyForm.public)
 const { PaymentTypeEnum, SessionTypeEnum } = useEnums()
 const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
 const { updateNewTherapy } = inject('onCreatedNewTherapy', { updateNewTherapy: null })
@@ -421,6 +423,13 @@ function closeModal() {
 
                                 <div class="mt-2 text-xs text-gray-500">{{ t('therapy_forms.shared.public_help') }}</div>
                                 <InputError class="mt-2" :message="therapyForm.errors.public" />
+                                <!-- SCRUM-602: who can read a public one, and how its people are shown to them. -->
+                                <div v-if="therapyForm.public" role="note" class="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                                    <p class="font-semibold">{{ t('therapy_forms.shared.public_notice_title') }}</p>
+                                    <p class="mt-1">{{ t('therapy_forms.shared.public_notice') }}</p>
+                                    <p v-if="switchingToPublic" class="mt-1">{{ t('therapy_forms.shared.public_notice_switch') }}</p>
+                                    <p v-if="!therapyForm.anonymous" class="mt-1">{{ t('therapy_forms.individual.public_anonymous') }}</p>
+                                </div>
                             </div>
 
                             <!-- SCRUM-501: open a private therapy to offers from counsellors. -->

@@ -385,6 +385,12 @@ class Session extends Model
         return ! $this->for || $this->for->hidesIdentityOf($subject);
     }
 
+    // SCRUM-602: TherapyTrait::showsPeopleAsMembersTo() of its therapy or group (masked when that can't be found).
+    public function showsPeopleAsMembersTo(?User $viewer): bool
+    {
+        return ! $this->for || $this->for->showsPeopleAsMembersTo($viewer);
+    }
+
     public function scopeWhereIsParticipant($query, User $user)
     {
         return $query

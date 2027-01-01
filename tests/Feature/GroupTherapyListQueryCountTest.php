@@ -94,8 +94,9 @@ test('the random list returns the same row data as before preloading', function 
     expect($rows[$group->id])
         ->counsellorsCount->toBe(1)
         ->sessionsHeld->toBe(1)
-        ->userId->toBe($creator->id)
-        ->and($rows[$group->id]['addedby']['fullName'])->toBe($creator->name)
+        // SCRUM-602: a guest sees a client creator as "Member", with no id.
+        ->userId->toBeNull()
+        ->and($rows[$group->id]['addedby']['fullName'])->toBe('Member')
         ->and($rows[$byCounsellor->id]['addedby']['isCounsellor'])->toBeTrue()
         ->and($rows[$byCounsellor->id]['userId'])->toBe($byCounsellor->addedby->user_id)
         ->and($rows[$anonymous->id]['userId'])->toBeNull()
@@ -117,7 +118,9 @@ test('the ward group list costs the same queries for 1 group as for 5', function
     $guardian = User::factory()->adult()->create();
 
     [$one, $five] = gtlqCountsFor(
-        fn () => $this->actingAs($guardian)->getJson(route('api.group.therapies.ward'))->assertOk(),
+        // A fresh copy per request, as a real request reads the user: the instance caches its ward ids (User::wardIds),
+        // and the one from the 1-group count would miss the wards added since (SCRUM-602 reads them per row).
+        fn () => $this->actingAs(User::query()->findOrFail($guardian->id))->getJson(route('api.group.therapies.ward'))->assertOk(),
         function () use ($guardian) {
             $ward = User::factory()->create(['dob' => now()->subYears(15)->toDateString()]);
             Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $ward->id, 'ward_was_minor_at_creation' => true]);

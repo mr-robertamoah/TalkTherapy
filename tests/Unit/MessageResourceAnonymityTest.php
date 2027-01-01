@@ -192,6 +192,8 @@ describe('MessageResource anonymity masking -- group therapy', function () {
         $otherMember = User::factory()->create();
         $groupTherapy = GroupTherapy::factory()->create(['anonymous' => false]);
         $groupTherapy->users()->attach($member->id, ['anonymous' => false]);
+        // SCRUM-602: a fellow member -- someone outside the group gets no member's id at all.
+        $groupTherapy->users()->attach($otherMember->id, ['anonymous' => false]);
         $session = Session::factory()->create(['for_id' => $groupTherapy->id, 'for_type' => GroupTherapy::class]);
         $message = Message::factory()->create([
             'from_id' => $member->id,

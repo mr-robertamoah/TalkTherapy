@@ -33,7 +33,8 @@ class TherapyMiniResource extends JsonResource
         return [
             'id' => $this->id,
             'name' => $this->name,
-            'userId' => $isAnonymous ? null : $this->addedby?->id,
+            // SCRUM-602: never to an outsider, who sees its client as "Member".
+            'userId' => $isAnonymous || $this->showsPeopleAsMembersTo($user) ? null : $this->addedby?->id,
             'public' => $this->public,
             'anonymous' => $this->anonymous,
             'counsellor' => $this->when($this->counsellor, fn () => $this->narrowUsers

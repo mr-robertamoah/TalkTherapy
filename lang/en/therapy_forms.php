@@ -16,7 +16,12 @@ return [
         'in_person_adults' => "You can't allow in-person sessions: they're for adults (18 and over) only.",
         'cases' => 'Cases',
         'public' => 'Share to public.',
-        'public_help' => 'Free therapies are public. Do not worry about your anonymity: if you chose to stay anonymous, you stay anonymous even when the therapy is shared to the public.',
+        'public_help' => 'A free therapy is always public.',
+        // SCRUM-602: shown while "Share to public" is ticked -- who can read what, and how its people are shown to them.
+        'public_notice_title' => 'Anyone signed in can read it',
+        'public_notice' => 'A public therapy can be found and read by anyone signed in: what is written in its free sessions, and in its paid ones unless payment is needed first. They see its people as "Member", never a name -- counsellors are always named.',
+        // Editing one that was private.
+        'public_notice_switch' => 'This includes everything already written in its free sessions, not only what comes next.',
         'session_type' => 'Session type',
         'session_type_choose' => 'Choose a session type',
         'once' => 'Once',
@@ -64,6 +69,8 @@ return [
         'background' => 'Background story',
         'background_help' => 'Gives a counsellor your story to start with.',
         'anonymous_help' => 'With this on, not even your counsellor knows who you are unless you reveal yourself.',
+        // SCRUM-602: under the public notice.
+        'public_anonymous' => 'Your counsellor still sees your name. To keep it from them too, choose "Stay anonymous".',
         'in_person_help' => 'With this on, your counsellor can schedule in-person sessions with you.',
         'cases_help' => 'Choose the cases this therapy is about.',
         'strict_gate' => 'Require payment before you can access this therapy.',
@@ -80,6 +87,8 @@ return [
         'about' => 'About',
         'about_help' => 'Gives counsellors and members a background story to start with.',
         'anonymous_help' => 'With this on, members are anonymous by default, unless they choose otherwise when joining.',
+        // SCRUM-602: under the public notice.
+        'public_anonymous' => 'Members can join anonymously: then even the group sees "Anonymous" instead of their name.',
         'in_person_help' => 'With this on, counsellors can schedule in-person sessions with you.',
         'allow_anyone' => 'Allow anyone to join.',
         'allow_anyone_help' => 'With this on, people can join without sending a request.',

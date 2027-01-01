@@ -21672,3 +21672,24 @@ One branch and one PR for both tickets (the user's request): they share `Session
   to guests only. The suspended page's text moved to `lang/en/suspension.php` (its urgent-help line to
   `safety.suspended_page`), and it points to Help and support. `tests/js/sharedLayout.test.mjs` checks every page
   reaches a layout through its imports and that no page or layout has its own `<header>`/`<footer>`.
+- **SCRUM-602 (who can read a public therapy, and member names for outsiders):** one rule,
+  `TherapyTrait::showsPeopleAsMembersTo(?User $viewer)` (remembered per request): true for anyone who isn't the
+  therapy's client, creator, member or counsellor (`isParticipant`), isn't an administrator overseeing it
+  (`AdminAuthority::over`) and isn't a guardian of its client or of a current member -- a guardian already reads it
+  through their ward, so they keep names (my call; the decision named members, counsellors and admins). A former member
+  is an outsider now. To such a viewer its people (client, client creator, members -- never counsellors, who stay named)
+  are `memberView()`: `{id: null, fullName: "Member"}` (lang `therapy.member_label`), in the therapy and group pages
+  (`TherapyResource.user`, `GroupTherapyResource.addedby`), the cards on Home and the public list
+  (`GroupTherapyMiniResource.addedby`/`userId`, `TherapyMiniResource.userId`), and their ids in session messages
+  (`MessageResource` from/to) and sessions (`SessionResource` userId/updatedById). Anonymity is checked first and is
+  unchanged (an anonymous person keeps the anonymous label). Messages never carried names (the chat shows "You"/
+  "Counsellor"), so there the rule removes the ids that could be matched to a person; a broadcast (no viewer) goes only
+  to participants and is unchanged. A guest sees "Member" on the page too. The participant card shows a plain avatar
+  for anyone without an id ("Member" or anonymous). Left as they are: comments on a public therapy (written in public
+  by choice) and a counsellor's own pending offer (their request names the client, as their Requests list does).
+  Wording (lang/en): the create/edit forms show a note while "Share to public" is ticked -- anyone signed in can read
+  what is written in its free sessions, and in its paid ones unless payment is needed first; its people show as
+  "Member"; editing a private one into public adds that this includes what was already written; plus how to stay
+  anonymous (a client: "Stay anonymous"; a group: members can join anonymously). The join dialog of a public group says
+  the same and offers joining anonymously (unless the group is anonymous). The old "do not worry about your anonymity"
+  help line is replaced. The therapy page's "Public" setting now says it can be read, not only found.

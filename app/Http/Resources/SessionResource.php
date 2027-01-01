@@ -215,7 +215,8 @@ class SessionResource extends JsonResource
             return null;
         }
 
-        // SCRUM-380: TherapyTrait::hidesIdentityOf() via Session::hidesIdentityOf().
-        return ($snapshot || $this->hidesIdentityOf($user)) && ! $user->is($viewer) ? null : $user->id;
+        // SCRUM-380: TherapyTrait::hidesIdentityOf() via Session::hidesIdentityOf(). SCRUM-602: and never to an outsider
+        // (a signed-in non-member reading a public one), who sees its people as "Member".
+        return ($snapshot || $this->hidesIdentityOf($user) || ($viewer && $this->showsPeopleAsMembersTo($viewer))) && ! $user->is($viewer) ? null : $user->id;
     }
 }

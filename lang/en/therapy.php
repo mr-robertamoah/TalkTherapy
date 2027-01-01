@@ -3,6 +3,13 @@
 // SCRUM-491 (TT-3.4d): text about deleting therapies and their session recordings -- on a therapy's page, the
 // administrator's therapies page and report page, and what the person deleting a therapy is told.
 return [
+    // SCRUM-602: how a public therapy's or group's people (never its counsellors) are shown to a signed-in outsider.
+    'member_label' => 'Member',
+    // SCRUM-602: the join dialog of a public group (JoinGroupTherapyModal.vue).
+    'join_public' => [
+        'notice' => 'This group is public: anyone signed in can read what is written in its free sessions, and in its paid ones unless payment is needed first. They see members as "Member", never a name.',
+        'anonymous' => 'To keep your name from the group too, join anonymously.',
+    ],
     // SCRUM-592: refused by the server (EnsureTherapyPriceCanChangeAction).
     'price' => [
         'locked' => 'The price can\'t be changed once someone has paid (or started paying) or a session has been held. The payment type, amount, currency, in-person amount and whether it is per therapy or per session stay as they are.',
@@ -231,7 +238,7 @@ return [
             'in_person' => 'In-person sessions',
             'in_person_hint' => 'Sessions can be held face to face',
             'public' => 'Public',
-            'public_hint' => 'Anyone signed in can find it',
+            'public_hint' => 'Anyone signed in can find it and read its free sessions',
             'open_join' => 'Open to join',
             'open_join_hint' => 'Anyone can join without asking first',
         ],

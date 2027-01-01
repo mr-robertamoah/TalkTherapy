@@ -59,14 +59,15 @@ class TherapyResource extends JsonResource
         return [
             'id' => $this->id,
             'name' => $this->name,
-            'user' => $this->when(
-                ! $this->addedByUserIsMaskedFor($user),
-                new UserMiniResource($this->addedby),
+            'user' => match (true) {
                 // SCRUM-345/348: never the real id -- a stable id would let a viewer (the counsellor
                 // included) link the same anonymous client across therapies. The server picks the
                 // recipient of a therapy message itself (ResolveTherapyMessageRecipientAction).
-                ['id' => null, 'fullName' => ConstantsEnum::anonymousUserLabel->value]
-            ),
+                $this->addedByUserIsMaskedFor($user) => ['id' => null, 'fullName' => ConstantsEnum::anonymousUserLabel->value],
+                // SCRUM-602: an outsider reading it sees its client as "Member".
+                $this->addedby_type === User::class && $this->showsPeopleAsMembersTo($user) => $this->resource::memberView(),
+                default => new UserMiniResource($this->addedby),
+            },
             'public' => (bool) $this->public,
             // SCRUM-354: likes and comments exist only on public therapies -- a count and the viewer's
             // own like, never who liked it.
