@@ -4,6 +4,7 @@ namespace App\Actions\Transaction;
 
 use App\Actions\Action;
 use App\Enums\RefundStatusEnum;
+use App\Enums\TransactionStatusEnum;
 use App\Models\Refund;
 use App\Models\Transaction;
 use App\Models\User;
@@ -148,7 +149,7 @@ class RecordRefundStatusAction extends Action
     {
         $transaction = $refund->transaction;
 
-        return ! ($transaction?->wasRefusedForPriceChange() && $transaction->organization_id);
+        return ! ($transaction?->wasRefusedAutomatically() && $transaction->organization_id);
     }
 
     // As ReconcileOrgFinancedRefundAction tells them of a completed refund: every admin of the financing organisation.
@@ -165,7 +166,7 @@ class RecordRefundStatusAction extends Action
             return;
         }
 
-        Notification::send($admins, new OrganizationFinancedRefundFailedNotification($transaction));
+        Notification::send($admins, new OrganizationFinancedRefundFailedNotification($transaction, $transaction->status === TransactionStatusEnum::alreadyPaid->value ? 'already_paid' : 'price_changed'));
     }
 
     private function notifyAdminsOfFailure(Refund $refund, ?string $reason): void

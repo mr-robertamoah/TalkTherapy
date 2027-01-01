@@ -14,6 +14,7 @@ import useFormat from '@/Composables/useFormat';
 import CompensationTermsSummary from './CompensationTermsSummary.vue';
 import { revenueSharePercent } from '@/Support/organizationStatus';
 import { t } from '@/Support/i18n';
+import { sponsoredMembersText } from '@/Support/organisationPays.js';
 
 
 const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
@@ -427,6 +428,13 @@ async function clickedResponse(response, extra = {}, inDialog = false) {
                 class="shrink-0 px-2.5 py-1 rounded-full text-xs font-medium"
             >{{ computedStatusLabel }}</span>
         </div>
+
+        <!-- SCRUM-595: a counsellor joining a paid group accepts its "organisation-sponsored members" setting -- shown
+             on the invitation or offer while it waits. -->
+        <p
+            v-if="request.type == RequestTypeEnum.groupTherapy && status == RequestStatusEnum.pending && sponsoredMembersText(request.for?.sponsoredMembers, t)"
+            class="mt-2 text-xs text-gray-600"
+        >{{ t('therapy.sponsored_members.label') }}: {{ sponsoredMembersText(request.for.sponsoredMembers, t) }} {{ t('therapy.sponsored_members.counsellor_note') }}</p>
 
         <!-- SCRUM-541 (P8-1, security review): what accepting a compensation negotiation agrees to -- the terms and any
              revenue share -- shown before the accept button, not only on My Organizations. -->

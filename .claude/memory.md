@@ -13,9 +13,13 @@ right now). Domain model centers on `Therapy`/`GroupTherapy` (currently being un
 + `Message`, broadcast over Laravel Reverb.
 
 Organisation billing (SCRUM-420): `ComputeOrganizationChargeBreakdownAction` is the one place an organisation's
-bill for a member's place is split between counsellors -- used by the card charge (`ChargeOrganizationForModelAction`,
-groups charged per member) and the retainer invoice. Card charges store the split on `transactions.breakdown`
+bill for a one-to-one therapy is worked out from its counsellor's terms -- used by the card charge
+(`ChargeOrganizationForModelAction`) and the retainer invoice. Card charges store the split on `transactions.breakdown`
 (`$hidden`), and earnings are made from it. `GetTherapyClientsAction` is who a therapy's payment is for.
+Group places (SCRUM-594/595): whoever pays -- the member, an organisation's card, a retainer -- the group's listed price
+is split by `SplitGroupPlaceAmongCounsellorsAction` (equal parts, fee per part, nothing left over); no counsellor terms.
+An organisation covers a group member only if the group accepts organisation-sponsored members
+(`GroupTherapy::acceptsSponsoredMembers()`, the creator's one-off choice; not chosen = not accepted).
 
 ## Coding Standards
 

@@ -17,4 +17,9 @@ class OrganizationMemberBillingConfigDTO extends BaseDTO
     public ?string $per = null;
 
     public ?bool $includeGroupTherapies = null;
+
+    // SCRUM-595: the most paid for one member's place in a group, in major units as typed, and its currency.
+    public ?float $groupPlaceCap = null;
+
+    public ?string $groupPlaceCapCurrency = null;
 }

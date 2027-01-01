@@ -61,8 +61,6 @@ class UpdateGroupTherapyAction extends Action
         $this->setValueOnPaymentData('amount', $groupTherapyDTO);
         $this->setValueOnPaymentData('currency', $groupTherapyDTO);
         $this->setValueOnPaymentData('inPersonAmount', $groupTherapyDTO);
-        $this->setValueOnPaymentData('shareEqually', $groupTherapyDTO);
-        $this->setValueOnPaymentData('sharePercentage', $groupTherapyDTO);
         $this->setValueOnPaymentData('strictPaymentGate', $groupTherapyDTO);
         $this->setValueOnPaymentData('allowFreeHistoricalAccess', $groupTherapyDTO);
 

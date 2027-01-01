@@ -6,6 +6,7 @@ use App\Enums\SessionEndReviewStatusEnum;
 use App\Enums\SessionStatusEnum;
 use App\Enums\SessionTypeEnum;
 use App\Enums\TherapyPaymentTypeEnum;
+use App\Enums\TransactionStatusEnum;
 use App\Traits\Starreable;
 use App\Traits\Timeable;
 use Carbon\CarbonInterface;
@@ -233,7 +234,10 @@ class Session extends Model
     // SessionResource's own viewer-scoped field actually needs it on.
     public function latestTransactionFor(User $user)
     {
-        return $this->transactions()->where('user_id', $user->id)->latest('created_at')->first();
+        // SCRUM-595: never a duplicate refused as ALREADY_PAID -- the place stays paid by the payment before it.
+        return $this->transactions()->where('user_id', $user->id)
+            ->where('status', '!=', TransactionStatusEnum::alreadyPaid->value)
+            ->latest('created_at')->first();
     }
 
     // SCRUM-442: see Therapy:: and GroupTherapy::showsSessionLocationTo(). Only asked when there is a place to

@@ -22407,3 +22407,298 @@ and the payer is told to pay the new price. No administrator step.
   you in full. To continue, pay the new price." The row became `PRICE_CHANGED`, a simulated full refund completed, no
   access grant was written, and the payer got the in-app notice. `/payments` shows the row as "Price changed: refunded"
   (no "Unknown") at both widths. QA rows removed and the demo price and session restored afterwards.
+
+## 2027-01-01 -- SCRUM-594 + SCRUM-595: group payments go to the counsellors; organisations pay a group's listed price
+
+The product owner's decisions (2027-01-01, on the tickets; SCRUM-595's replaces the counsellor-majority vote of
+2026-12-31), then the judgement calls made implementing them.
+
+- **SCRUM-594 -- the decisions.** The whole of a member's group payment goes to the group's counsellors, less the usual
+  platform fee, split equally among the counsellors active when it is paid; the percentage setting and the client
+  creator's "share" are removed. No re-split: a counsellor who joins later shares only in later payments. A one-off,
+  read-only report of what was collected but left unallocated (no real money has moved on any server).
+- **SCRUM-595 -- the decisions.** The group's creator chooses once, on the create form (required), whether the group
+  accepts organisation-sponsored members; it can't be changed. Existing groups count as "not accepted" until their
+  creator makes the one-off choice. Counsellors who join see it and accept it by joining. An organisation pays the
+  group's listed price for a member's place -- what the member would pay -- split among the counsellors like a member's
+  own payment; no per-counsellor organisation terms for groups (1:1 keeps them); retainer and pay-per-use compute the
+  same amount. Pay-per-use for group places is built. Covered iff the organisation covers the member (retainer, or
+  pay-per-use chosen) and the group accepts. All behind `ORGANIZATIONS_ENABLED` (SCRUM-600).
+- **One calculation: `SplitGroupPlaceAmongCounsellorsAction`** -- used by a member's payment
+  (`GenerateCounsellorEarningsAction::generateForGroup`), the organisation's card charge (`ChargeOrganizationForModelAction`,
+  recorded on `breakdown` as before) and the retainer's lines (`RecordOrganizationInvoiceLineForSessionAction`).
+  Judgement call: **the fee is worked out on each counsellor's part** (`PlatformFeePolicy::feeFor($part, $counsellor)`),
+  as a member's own group payment already did, not pooled over the parts as `ComputeOrganizationChargeBreakdownAction`
+  does for terms. So a counsellor with a fee-free period keeps their part whole whoever pays, and the three payers give
+  the same numbers. The gross parts add up to the amount exactly; each gross is fee + net.
+  `ComputeOrganizationChargeBreakdownAction` is now used for one-to-one therapy only (its seat argument is always
+  `[0, 1]` from the card charge; the retainer still passes one, unused for a therapy).
+- **Which counsellors share an organisation's payment.** The card charge: the group's active counsellors when charged
+  (like a member's payment). The retainer: the active counsellors who had joined before the session ended (the rule
+  SCRUM-420 already used), so a counsellor who joined after it isn't paid for it.
+- **An organisation-paid group place makes no provider revenue share (judgement call, unchanged rule).** SCRUM-542 takes
+  a provider organisation's share only from a client's own payment; an organisation's card charge or retainer settlement
+  is left out ("the organisation is the payer"). The place now costs the listed price either way, so the counsellor's
+  provider could reasonably take its share of both -- left as is to avoid changing SCRUM-542's rule inside this ticket;
+  a product call if wanted.
+- **Old `payment_data` keys (my call): left in place, no migration.** `shareEqually`/`sharePercentage` stay on older
+  groups, read by nothing (the display, the form, the validation and the earnings split no longer look at them). A
+  JSON-rewriting migration across every group was more risk than it removes. New earnings have `share_basis` EQUAL and
+  `share_percentage` null; PERCENTAGE stays on earlier earnings only.
+- **Legacy label-only organisation group payments** (before SCRUM-420: the member's card, `organization_id` as a label,
+  no breakdown) still make no earnings (unchanged); the report lists them as `organisation_label_only`, wholly
+  unallocated.
+- **The report** (`group-payments:report-unallocated`, `FindUnallocatedGroupPaymentsAction`): successful payments for a
+  group or one of its sessions where the amount minus the gross of their earnings isn't zero. Columns: transaction,
+  created, group, paid by (member / organisation_card / organisation_label_only), simulated, refunded, amount, recorded
+  as earnings, unallocated (minor units), currency; totals by currency and simulated. Exit 1 while a real payment is
+  listed (the SCRUM-596 report's convention). It changes nothing: what to do with a real amount is for the product
+  owner if one is ever found.
+- **Storage of the choice:** two nullable columns on `group_therapies` (`accepts_sponsored_members`,
+  `sponsored_members_decided_at`), not in `payment_data` -- it isn't part of the price (a price lock or `payment_data`
+  rewrite on FREE must never touch it) and it is read in SQL-free hot paths (coverage). Not fillable: set only by
+  `CreateGroupTherapyAction` (from the DTO) and `DecideGroupSponsoredMembersAction` (under the group's row lock, refused
+  with 409 once set).
+- **When the choice is required (my call):** on create, for a **paid** group, while organisations are on. A free group
+  isn't asked (nothing to pay); if it is later made paid, it is "not chosen" and its creator gets the one-off choice on
+  its page. While organisations are off the form doesn't ask and the server ignores a value sent (so the choice is
+  always made knowingly). The page only shows the setting for a paid group while organisations are on
+  (`GroupTherapy::sponsoredMembersState`).
+- **Who makes the one-off choice later:** the group's creator (`isCreatedBy`: the user, or a counsellor creator's user)
+  -- not an administrator, not the group's other counsellors. Confirmed in a dialog ("This can't be changed later.").
+- **Consequence of the "existing groups = not accepted" rule, accepted:** on deploy, a member of an existing group whom a
+  retainer covered through one of its counsellors stops being covered (the strict gate asks them to pay, no new invoice
+  line) until the creator accepts. The production checklist tells ops to warn organisation admins and creators first.
+  No real money has moved, so no covered member exists on a server today.
+- **Coverage code.** `GetRetainerCoveringOrganizationAction`: for a group, the first of the member's retainers that
+  includes group therapy, if the group accepts; no counsellor involved (so `coverageFor()` no longer requires the
+  organisation to have an active counsellor, and `coveringOrganization()` takes the therapy or group). One-to-one
+  unchanged. `EnsureOrganizationCanPayForModelAction`: the counsellor-terms check applies to a therapy only; a group
+  that doesn't accept is refused with `payments.organisation_pays.group_not_accepting` (specific, placed after the
+  anti-enumeration checks -- the setting is shown on the group's page anyway). `ChargeOrganizationForModelAction`: no
+  terms for a group, the listed price (`GetPayableAmountAction`, the same minor-units conversion the member's checkout
+  uses), refused if there is no price, and the "a member who joined after a session ended can't have it paid" rule kept.
+  SCRUM-420's fixed rate shared by the group's maximum size no longer applies to groups (no terms).
+- **The pay-per-use UI.** Which organisations to offer comes from the server (`GroupTherapyResource::organizationPayers`,
+  `GetOrganizationsPayingForGroupPlaceAction`): the member's active memberships for which
+  `EnsureOrganizationCanPayForModelAction` passes and that have a card for this group's kind of charge (real, or any
+  while its payments are simulated) -- the offer and the charge use one rule. Only the viewer's own organisations, only
+  for a paying member (never a counsellor of it), never while a retainer covers them. The charge returns at once
+  (`authorizationUrl` null); the page shows done / being confirmed / failed (`Support/organisationPays.js`) and
+  reloads. `usePayment.initiate` sends `organizationId` only when chosen. A retainer-covered group member now gets
+  `orgRetainerCoverage` too (it was one-to-one only), so they see "covered" instead of a pay button, in the Payment
+  section and in a per-session group's session actions.
+- **Where joining counsellors see the setting:** the group page's Payment section (with "Counsellors who join accept
+  this setting"), a counsellor invitation link's page (`PerformGroupTherapyLinkAction::previewAsCounsellor` now sends
+  `sponsoredMembers`), and a pending group invitation or offer in Requests (`GroupTherapyMiniResource::sponsoredMembers`).
+  The offer-to-help confirmation for groups isn't a separate dialog (it is the card's request), so it relies on those.
+- **Demo data:** "Org Retainer Demo Group" and "Org Pay-Per-Use Demo Group" accept; the latter's hand-seeded charge is
+  now the listed price (USD 30: 27 + 3 fee). New: "Org Sponsored Demo Group" (simulated payments, an unpaid pay-per-use
+  member, a second counsellor with no terms) and "Sponsorship Choice Demo Group" (not chosen, its creator
+  `org_demo_member`). The random seeded groups lost their `sharePercentage`.
+- **Tests:** `GroupPaymentsAndOrganisationCoverTest` (every unit of a member's payment accounted for with and without a
+  provider's revenue share; no re-split; the card charge and the retainer lines equal to the listed price and to each
+  other; the create-form requirement, with organisations off; edits never change it; the one-off choice -- creator only,
+  once, 404 while off; a counsellor joining later covered through both paths; not accepted / not chosen covers no one;
+  pay-per-use through the real endpoint; the page props; the link preview; the report), `tests/js/organisationPays.test.mjs`.
+  Updated to the new rules (not weakened): `ChargeOrganizationForGroupTest` (listed price; a counsellor without terms or
+  without any link is paid), `EnsureOrganizationCanPayForModelActionTest`, `GetRetainerCoveringOrganizationActionTest`,
+  `RecordOrganizationInvoiceLineForGroupSessionTest` (listed price per member; the "fixed or negotiated rate shared"
+  test removed with the rule), `GenerateCounsellorEarningsActionTest` (old 80% setting ignored; the clamp test removed
+  with the setting), `EnsureTherapyDataIsValidActionTest`, `TherapyPriceLockTest`, `OrganizationRevenueShareSplitTest`,
+  and group fixtures elsewhere marked as accepting where a test is about retainer cover.
+- **Guardian pause (found by `GuardianPauseEntryPointsTest`'s route ratchet):** the one-off choice is refused while the
+  creator is a minor paused for a missing guardian (`EnsureMinorHasActiveGuardianAction`, as an edit of the group is);
+  registered as a gated entry point in that test.
+- **Seed fix (pre-existing, found while checking the seed on a throwaway MySQL):** "Org Retainer Demo Group"'s creator
+  counsellor was also attached through the pivot with `created_at` now, after the seeded session ended, so SCRUM-420's
+  "a counsellor who joined after the session ended isn't billed for it" rule left the session billed to no one and
+  `seeded-data.md`'s "the open invoice carries its line" was untrue. The pivot is now dated five days back. (The app
+  itself never pivots a group's creator, so the rule is unaffected.) Verified: the seeded line is USD 27.00 + 3.00, and
+  a pay-per-use charge on "Org Sponsored Demo Group" through `TransactionService` succeeds simulated at USD 40.00,
+  USD 20.00 gross to each counsellor.
+
+### SCRUM-594/595 review round (reviewer, security-engineer, devops-engineer, architect) and the product owner's decisions
+
+**The product owner's decisions (2027-01-01), asked after the reviews:**
+- **A. Organisations control group spending.** Both reviews found that the creator sets what an organisation pays.
+  - (1) An organisation never covers a place in a group its own member created (`isCreatedBy`): not by retainer, not
+    per use, and it is not offered.
+  - (2) Each organisation sets a **group place cap** on the member's billing config (`group_place_cap_amount` in
+    minor units, plus `group_place_cap_currency`; migration `2027_01_09_000002`). It is entered in the Members ->
+    billing form as major units through `NormalizesMoneyInput`/`maxAmountRule`. A group is covered only with a cap
+    set and the place's price at or below it, in the same currency.
+  - The member is told why in the group page's Payment section when they'd otherwise see "Paid by" or retainer cover
+    (`organizationCoverRefusal`: `own_group`, `no_cap`, `over_cap`).
+  - A later price rise above the cap stops cover from the next charge or line, because each asks again.
+  - Existing configs have no cap, so they don't cover groups until one is set (production checklist).
+  - **One rule: `App\Support\GroupPlaceCover::refusal()`.** It covers: not accepted, groups excluded, own group, no
+    cap, over cap. It is asked by `GetRetainerCoveringOrganizationAction::coveringOrganization` (so the gate, the
+    invoice lines, the roster and the badges) and by `EnsureOrganizationCanPayForModelAction` (so the card charge and
+    the offer list).
+  - Judgement call: a currency other than the cap's counts as `over_cap`, with the same message.
+  - Judgement call: the cap is checked against the price of the **session** being billed or paid for when there is
+    one (an in-person session of a per-session group may cost more). `execute()`/`coveringOrganization()` now take an
+    optional session; the roster now loads the columns that price is read from.
+- **B. Provider revenue share on organisation-paid group places: "Yes, same as a member".** This supersedes
+  SCRUM-542's rule for group places only.
+  - `GenerateCounsellorEarningsAction::createEarning`'s flag is renamed `personalPayment` -> `revenueShare`. It is set
+    for an organisation card charge whose subject is a group place (`generateFromBreakdown`) and for a settled invoice
+    line for a group session (`generateForSettledInvoice`).
+  - One-to-one organisation payments still take no share (those are the organisation's terms with the counsellor).
+  - `organizationRevenueShare()` no longer checks `organization_id` itself; the caller decides.
+  - Tested: on all three payer paths, counsellor net + fee + organisation share = the payment, and the per-counsellor
+    gross, fee, share and net are identical.
+- **C. No active counsellor.** A group place can't be paid for while no counsellor would share the payment
+  (`GroupTherapy::payableCounsellorsFor()` empty).
+  - `EnsureCanInitiateChargeAction` (both paths) refuses with `payments.errors.group_no_counsellor` ("Payment opens
+    once a counsellor has joined this group").
+  - The page hides the pay controls and says so (`paymentWaitsForCounsellor`), and offers no organisation.
+- **D. Creator gone.** When the creator's account is deleted or closed (`GroupTherapy::creatorIsGone()`: the user, a
+  counsellor creator's profile, or that counsellor's user soft-deleted or missing), a platform administrator who
+  oversees the group (`AdminAuthority::over`) may make the one-off choice.
+  - Same once-only rule and row lock.
+  - Audited as `AdminContentAccess::SPONSORED_MEMBERS_DECIDED`, following the SCRUM-559 session-close pattern; it
+    shows in the admin read log as "made a group's organisation-sponsored members choice".
+  - Judgement call: not shown on members' "What we hold about you", as a group's admin page reads aren't (SCRUM-615).
+  - The guardian-pause check applies to the creator only, not to an administrator.
+
+**Required fixes:**
+1. **(architect) One resolver for the counsellors who share a place:** `GroupTherapy::payableCounsellorsFor(?Session)`
+   -- active counsellors, less anyone who joined after the session ended; the creator counsellor has no pivot and
+   always counts. It is used by the member's earnings (`generateForGroup`, with the transaction's session), the card
+   charge and the retainer line. `RecordOrganizationInvoiceLineForSessionAction::groupCounsellorsOf` is removed.
+   Consequence, accepted: a member's payment for a **past** session is no longer shared with a counsellor who joined
+   after it. Tested on all three paths.
+2. **(architect + reviewer M1) One price for a place:** `App\Support\GroupPlacePrice::minorFor()`/`currencyFor()`
+   (`Money::toMinor`).
+   - A per-therapy group always costs the group's price, never an in-person session's. Tested with an in-person first
+     session.
+   - Used by both organisation paths and the cap.
+   - Shared line-building: new `ComputeOrganizationPlaceLinesAction`, used by the card charge and the retainer.
+     - A group is priced with `GroupPlacePrice` and split with `SplitGroupPlaceAmongCounsellorsAction`.
+     - A therapy goes through `ComputeOrganizationChargeBreakdownAction` with its seat.
+     - It returns `unpriced` when there is no price: the card refuses; the retainer logs and bills nothing (tested).
+     - The dead `$terms`/seat/`bool $group` parameters for groups are gone, along with the charge action's
+       `groupPlaceLines`/`therapyLines`.
+   - `ResolveCounsellorListedAmountAction` uses `Money::toMinor`.
+   - **`GetPayableAmountAction` now treats a blank `inPersonAmount` ('' -- what the forms save when none is given) as
+     the online price** (judgement call). It used to return '', which became a zero or a TypeError downstream. This is
+     the member's own checkout too, so an in-person session with no separate price now charges the online price
+     instead of nothing.
+3. **(security MEDIUM-1) No place paid twice:**
+   - The organisation charge now waits for as long as the member's own checkout holds the price
+     (`TherapyPrice::lockingPayments`, SCRUM-612's hour from the first attempt), not just its first 30 minutes.
+   - In `RecordTransactionStatusAction`, a group-place SUCCESS that arrives while another un-refunded SUCCESS exists for
+     the same member and place is recorded as a new terminal status, **`ALREADY_PAID`** (migration `2027_01_09_000002`,
+     enum re-applied like SCRUM-612's). It is refunded by the same route as PRICE_CHANGED.
+   - `RefundPaymentAfterPriceChangeAction` is now parameterised by status (its own history message), and
+     `PaymentRefundedAfterPriceChangeNotification` takes a reason (`already_paid`: `payments.already_paid_refund.*`;
+     `reason` is kept on the saved data).
+   - The check runs under the place's row lock (`TherapyPrice::lockForPayment`, the lock order the action already
+     uses).
+   - Judgement call: a new status, not PRICE_CHANGED with another message. "Price changed" would mislead the payer,
+     the organisation's reconciliation and the history.
+   - Wired through:
+     - the terminal statuses, and the failed bucket of the reconciliation filter;
+     - status labels (PHP and JS, orange pill);
+     - the "access unaffected" refund-email exception and the "tells payer" refund rule (`Transaction::wasRefusedAutomatically()`);
+     - the org charge's "resolved" statuses.
+   - The viewer's own latest transaction (`latestTransactionFor`) skips ALREADY_PAID rows, so the place still reads
+     as paid.
+   - Tested: a checkout 40 minutes old blocks the organisation charge. One 90 minutes old doesn't; its late success is
+     then ALREADY_PAID, refunded in full, notified, makes no earnings, and the page still shows the place paid.
+4. **(security LOW-1 + reviewer) Where the one-off choice applies.** `DecideGroupSponsoredMembersAction` refuses an
+   ended group, a free group, or any group whose `sponsoredMembersState()` is null, with
+   `therapy.sponsored_members.not_open`. `CreateGroupTherapyAction` ignores a value sent for a FREE group. Tested.
+5. **(devops) Rollback:** chosen: the backfill SQL in the production checklist, not writing `sharePercentage: 100` for
+   a release. The checklist also has:
+   - never `migrate:rollback` either 01_09 migration;
+   - the ALREADY_PAID rollback step;
+   - the query listing paid, running groups with organisation-covered members, to know whom to warn;
+   - what those members see until the creator chooses and the organisation sets a cap.
+6. **(devops) Report:** allocated = earnings not reversed; a refunded payment is listed but doesn't fail the exit code.
+   Tested with a Session-type transaction.
+
+**Also:**
+- `GetRetainerCoveringOrganizationAction`'s duplicate accepts check is gone; the rule is only in `GroupPlaceCover`.
+- **SCRUM-593 prep.** The group paths read the member through `TransactionDTO::beneficiary()` (the payer for now),
+  named `$member`. `usePayment.initiate()` takes an options object (`{ organizationId }`).
+- **UI:**
+  - The outcome-to-message mapping is shared as `organisationChargeAlert()` in `Support/organisationPays.js`, and both
+    places reload the same way (`router.reload({ preserveScroll: true })`).
+  - The retainer-cover copy is in lang (`therapy.org_cover.*`: "organisation", "group").
+  - `OrganisationPaysChoice` keeps the plain button's label and "try payment again" warning styling.
+- **Tidy:**
+  - `organisation_pays.paying` removed.
+  - The `sponsored_members` block moved above the SCRUM-525 (UI-16) comment, so that comment sits above `'head'` again.
+  - The migration comment now names `DecideGroupSponsoredMembersAction`.
+  - The SCRUM-248/272 test comment is restored.
+- **Tests:**
+  - New `tests/Feature/GroupPlaceCoverRulesTest.php`: own group; the cap (named dataset, including another currency);
+    a price rise; the billing form; no counsellor; creator gone / audit; ended or free groups; a free-group create;
+    the resolver; the price; a blank in-person price; no price; the hold window and ALREADY_PAID; the report.
+  - The three-payer identical-earnings test.
+  - Fixtures that exercise group cover now set a cap (and a price where there was none). Tests that relied on the
+    organisation covering a group its member created were changed to the new rule: the creator is no longer billed,
+    and the payer joins as a member. Counsellor pivots are dated before the sessions in fixtures that pay for a past
+    session.
+- **Seeds:**
+  - `org_demo_member` and `org_demo_payperuse_member` have a USD 100 group place cap.
+  - "Org Pay-Per-Use Demo Group" is now made by `org_demo_counsellor`, with `org_demo_payperuse_member` as a member,
+    since an organisation can't pay for a member's own group.
+- **Residual, not changed:**
+  - `OrganizationFinancedRefundFailedNotification` still says the price changed. Only an organisation charge refused
+    ALREADY_PAID would reach it with that wording; that needs a personal success to land first while the organisation
+    charge is pending, which the member's checkout already refuses (`organisation_charge_pending`).
+  - The counsellors' model-wide `paymentStatus` (latest transaction of anyone) can show an ALREADY_PAID row as the
+    latest.
+
+**Final review round (security and reviewer re-checks, devops):**
+- **NEW-1.** `RecordTransactionStatusAction::placeAlreadyPaid()` is now a locking read (`lockForUpdate()->first()`), so it
+  sees a success committed while it waited on the place's row lock, instead of reading the older InnoDB snapshot. No
+  test for the race: the suite runs on one SQLite connection, where two overlapping transactions can't be simulated (and
+  SQLite ignores `FOR UPDATE`).
+- **NEW-2.** `ChargeOrganizationForModelAction` asks `GroupPlaceCover::refusal()` again inside the price's lock, after
+  the membership check. It uses the member's current billing config with that organisation, at the session's price, so
+  a price or cap change after the gate is refused (tested).
+  - Judgement call: a place with **no** price now passes the cap check. The card charge and the invoice line refuse an
+    unpriced place themselves (`unpriced`) with their own words, rather than "above what your organisation pays".
+  - Test fixtures that call the charge directly now give the paying member a pay-per-use membership with a cap, and
+    never charge a group's own creator.
+- **NEW-3.** The pages read a blank in-person price as the online price, as the server does: a 1:1 or group in-person
+  session with a blank in-person price now costs (and shows) the online price.
+- **N1/N2.**
+  - ALREADY_PAID on return from Paystack shows a success-style banner (`payments.already_paid_refund.banner`: "Your
+    place was already paid for, so this payment is being refunded to you...").
+  - An organisation charge answered ALREADY_PAID is its own outcome (`already_paid`: "...your organisation's payment is
+    being returned to it..."), not a failure. JS-tested.
+- **(a)** `OrganizationFinancedRefundFailedNotification` takes the reason (`already_paid` words: "the member's place
+  had already been paid for"), as `PaymentRefundedAfterPriceChangeNotification` does. The refund emails drop "your
+  access is unaffected" only for PRICE_CHANGED again -- for ALREADY_PAID the place stays paid, so access is unaffected.
+- **(b)** The per-therapy group roster (`GetGroupTherapyPaymentRosterAction`) leaves ALREADY_PAID rows out of each
+  member's latest transaction, in PHP, not on the shared relation (tested). The earlier residual about the counsellors'
+  group-wide `paymentStatus` is unchanged.
+- **N3.** The per-session roster reads each member's retainers once (`coverageFor`) and asks `coveringOrganization()` per
+  session. The page's sessions get `setRelation('for', $group)`, so reading a session's price loads nothing.
+- **N4, accepted.** The group page's "covered" message (`orgRetainerCoverage`) is judged without a session, at the
+  group's price. So for a per-session group, an in-person session priced above the organisation's cap can still ask the
+  member to pay, even though the page says covered. The payment gate (`EnsureStrictPaymentGateSatisfiedAction`, asked
+  with the session) and the invoice line are the authority.
+- **Devops.** The rollback backfill is now `NOT JSON_CONTAINS_PATH(payment_data, 'one', '$.sharePercentage')` for every
+  paid group (the `shareEqually` condition is dropped).
+- **Browser QA (Playwright, 390px and 1280px; QA stack on :8090 against the worktree, on a throwaway MySQL database
+  `tt_qa_594` migrated and seeded for the check and dropped afterwards -- the main database was not touched;
+  `ORGANIZATIONS_ENABLED=true`, `PAYMENTS_SIMULATED=true`):**
+  - `org_demo_payperuse_member` -> "Org Sponsored Demo Group" -> Payment: "Who pays for your place?" with "Paid by Org
+    Demo Wellness Collective" / "I pay myself"; choosing the organisation and Continue showed "Your organisation has paid
+    for your place." and "Paid by Org Demo Wellness Collective". The USD 40 charge split 20.00 to each of the two
+    counsellors (18.00 net + 2.00 fee each) -- every unit accounted for.
+  - `org_demo_member` (creator) -> "Sponsorship Choice Demo Group": "Not chosen yet, so not accepted", the one-time
+    "Accept them / Don't accept them" with a confirmation dialog ("This can't be changed later."); after accepting, the
+    group shows accepted and the creator is told their organisation doesn't pay for places in groups they created; a
+    second PATCH is refused with 409.
+  - `org_demo_admin` -> dashboard -> Edit billing (390px): "Most paid for a group place" with currency and the rule text.
+  - `org_demo_counsellor` -> Create therapy -> Group therapy -> Payment type Paid: the percentage setting is gone
+    ("Each member's payment goes to the group's counsellors, shared equally, after the platform fee.") and the one-time
+    "Accept members whose organisation pays for them?" choice is shown.

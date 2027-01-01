@@ -48,6 +48,8 @@ import useAuth from '@/Composables/useAuth'
 import useAppLink from '@/Composables/useAppLink'
 import useEnums from '@/Composables/useEnums'
 import usePayment from '@/Composables/usePayment'
+import OrganisationPaysChoice from '@/Components/OrganisationPaysChoice.vue'
+import { organisationChargeAlert } from '@/Support/organisationPays.js'
 import useConfirm, { failureMessage } from '@/Composables/useConfirm'
 import { askDisputeSession as askDisputeSessionDialog } from '@/Composables/useSessionDispute'
 
@@ -146,6 +148,8 @@ const {
   paymentStatusLabel,
   isRetryStatus,
   viewerScopedPaymentStatus,
+  organisationPayers,
+  paymentWaitsForCounsellor,
 } = usePayment(therapyRef, props.therapyType)
 
 // UI state
@@ -949,7 +953,8 @@ async function clickedEndSession() {
 // -- GetPayableAmountAction), marked free; only shown while its payments are simulated.
 const sessionPriceText = computed(() => {
   const data = computedTherapy.value?.paymentData ?? {}
-  const amount = activeSession.value?.type === 'IN_PERSON' ? (data.inPersonAmount ?? data.amount) : data.amount
+  // SCRUM-595 (review): a blank in-person price ('') means the online price, as the server reads it.
+  const amount = activeSession.value?.type === 'IN_PERSON' && (data.inPersonAmount ?? '') !== '' ? data.inPersonAmount : data.amount
 
   return amount ? t('payments.simulated.price', { price: formatMoneyMajor(amount, data.currency) }) : t('payments.simulated.free')
 })
@@ -960,11 +965,19 @@ const sessionPayLabel = computed(() => {
   return isRetryStatus(viewerScopedPaymentStatus(activeSession.value)) ? t('therapy.session_dialog.pay_again') : t('therapy.session_dialog.pay')
 })
 
-async function clickedPaySession() {
+// SCRUM-595: organizationId -- the member's organisation pays for their place in this session (charged now, no
+// checkout page); null -- their own checkout, as before.
+async function clickedPaySession(organizationId = null) {
   if (!activeSession.value?.id) return
 
   try {
-    await payForSession(activeSession.value)
+    const transaction = await payForSession(activeSession.value, { organizationId })
+    if (!organizationId) return
+
+    const alert = organisationChargeAlert(transaction?.status, t)
+    if (alert.type === 'failed') setFailedAlertData({ message: alert.message, time: 8000 })
+    else setSuccessAlertData({ message: alert.message, time: 8000 })
+    router.reload({ preserveScroll: true })
   } catch (err) {
     setFailedAlertData({ message: err.message, code: err.code })
   }
@@ -1306,7 +1319,7 @@ function reportCreated() {}
             >
               <template v-if="!sessionActionRunning">
                 <div
-                  v-if="therapyType !== 'group' && computedTherapy?.paymentData?.per === 'PER_SESSION' && activeSession?.paymentType == 'PAID' && isOrgRetainerCovered()"
+                  v-if="computedTherapy?.paymentData?.per === 'PER_SESSION' && activeSession?.paymentType == 'PAID' && isOrgRetainerCovered()"
                   class="text-sm text-gray-600 text-center"
                 >
                   <!-- SCRUM-180: the organisation is named only to the client, or on a public, non-anonymous therapy. -->
@@ -1314,6 +1327,11 @@ function reportCreated() {}
                     ? t('therapy.session_dialog.covered_named', { organization: computedTherapy.orgRetainerCoverage.organizationName })
                     : t('therapy.session_dialog.covered') }}
                 </div>
+                <!-- SCRUM-594/595: a group session's place can't be paid for until a counsellor would share the payment. -->
+                <p
+                  v-else-if="paymentWaitsForCounsellor() && computedIsParticipant && !computedIsCounsellor && activeSession?.paymentType == 'PAID' && viewerScopedPaymentStatus(activeSession) !== 'SUCCESS'"
+                  class="text-sm text-gray-700 text-center"
+                >{{ t('payments.errors.group_no_counsellor') }}</p>
                 <div
                   v-else-if="canPayForSession(activeSession, computedIsParticipant, computedIsCounsellor)"
                   class="flex flex-col items-center gap-2"
@@ -1321,7 +1339,18 @@ function reportCreated() {}
                   <!-- SCRUM-564 (SCRUM-561): this therapy's payments are simulated -- the session's price, marked free,
                        and the button reads "Continue" (nothing is charged). -->
                   <p v-if="computedTherapy?.paymentsSimulated" class="text-sm text-gray-700">{{ sessionPriceText }}</p>
+                  <!-- SCRUM-595: their organisation would pay for their place -- they choose who pays. -->
+                  <OrganisationPaysChoice
+                    v-if="organisationPayers.length"
+                    :payers="organisationPayers"
+                    :busy="payInitiating"
+                    :label="sessionPayLabel"
+                    :retry="isRetryStatus(viewerScopedPaymentStatus(activeSession))"
+                    id-prefix="session-org-pays"
+                    @pay="clickedPaySession"
+                  />
                   <component
+                    v-else
                     :is="isRetryStatus(viewerScopedPaymentStatus(activeSession)) ? WarningButton : PrimaryButton"
                     :busy="payInitiating"
                     @click="clickedPaySession"

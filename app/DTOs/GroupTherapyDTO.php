@@ -39,7 +39,7 @@ class GroupTherapyDTO extends BaseDTO
     // Nullable, not defaulted, so an update omitting one of these doesn't crash on assignment
     // (SCRUM-127) -- UpdateGroupTherapyAction's setValueOnData()/setValueOnPaymentData() already
     // skip null values; creation is unaffected since CreateGroupTherapyRequest requires
-    // public/allowInPerson/anonymous/allowAnyone (shareEqually has no such rule -- see below).
+    // public/allowInPerson/anonymous/allowAnyone.
     public ?bool $public = null;
 
     public ?bool $allowInPerson = null;
@@ -54,16 +54,14 @@ class GroupTherapyDTO extends BaseDTO
 
     public ?int $maxSessions = null;
 
-    public ?int $sharePercentage = null;
-
     public ?int $maxCounsellors = null;
 
     public ?int $maxUsers = null;
 
-    // Unlike the other booleans above, CreateGroupTherapyRequest has no validation rule for this
-    // at all (accepted but unvalidated), so it could already be omitted on creation, not just
-    // update -- same crash, same fix (SCRUM-127).
-    public ?bool $shareEqually = null;
+    // SCRUM-595: the creator's one-off choice on the create form -- whether members whose organisation pays for their
+    // place are accepted. Null: not chosen (required for a paid group while organisations are on,
+    // EnsureTherapyDataIsValidAction). Never read on an update: the choice can't be changed.
+    public ?bool $acceptsSponsoredMembers = null;
 
     // TT-7.5b-b1/SCRUM-265: same payment_data key name TT-7.5a already established for individual
     // Therapy (CreateTherapyDTO::$strictPaymentGate). Authorization for CHANGING this once a

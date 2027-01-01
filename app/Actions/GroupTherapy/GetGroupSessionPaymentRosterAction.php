@@ -38,7 +38,8 @@ class GetGroupSessionPaymentRosterAction extends Action
             ->where('payment_type', TherapyPaymentTypeEnum::paid->value)
             ->orderByDesc('start_time')
             ->orderByDesc('id')
-            ->paginate(self::PER_PAGE, ['id', 'name', 'status', 'start_time', 'end_time'], 'page', max(1, $page));
+            // SCRUM-595: and what a session's price is read from (GroupPlacePrice -- an organisation's group place cap).
+            ->paginate(self::PER_PAGE, ['id', 'name', 'status', 'start_time', 'end_time', 'for_type', 'for_id', 'type', 'payment_type'], 'page', max(1, $page));
 
         $members = GetGroupTherapyPaymentRosterAction::members($group);
 
@@ -55,10 +56,16 @@ class GetGroupSessionPaymentRosterAction extends Action
         $joinDates = GetGroupTherapyMemberJoinDateAction::new();
         $joined = $members->mapWithKeys(fn (User $member) => [$member->id => $joinDates->execute($group, $member)]);
 
+        // SCRUM-595 (review N3): each member's retainers are read once (coverageFor), then asked per session -- the
+        // organisation's group place cap is checked against that session's price. The page's sessions share the group, so
+        // reading a session's price loads nothing more.
         $coverage = GetRetainerCoveringOrganizationAction::new();
-        $retainer = [];
-        $coveredByRetainer = function (User $member) use ($coverage, $group, &$retainer): bool {
-            return $retainer[$member->id] ??= $coverage->execute($group, $member) !== null;
+        $sessions->getCollection()->each(fn (Session $session) => $session->setRelation('for', $group));
+        $retainers = [];
+        $coveredByRetainer = function (User $member, Session $session) use ($coverage, $group, &$retainers): bool {
+            $retainers[$member->id] ??= $coverage->coverageFor($member);
+
+            return $coverage->coveringOrganization($retainers[$member->id], $group, $member, $session) !== null;
         };
 
         $sessions->setCollection($sessions->getCollection()->map(function (Session $session) use ($members, $transactions, $coveredByRetainer, $joined) {
@@ -71,7 +78,7 @@ class GetGroupSessionPaymentRosterAction extends Action
                 $standing = match (true) {
                     $paid !== null => $paid->organization_id ? 'organisation' : 'paid',
                     $joinedLater => 'joined_later',
-                    $coveredByRetainer($member) => 'organisation',
+                    $coveredByRetainer($member, $session) => 'organisation',
                     default => 'unpaid',
                 };
 

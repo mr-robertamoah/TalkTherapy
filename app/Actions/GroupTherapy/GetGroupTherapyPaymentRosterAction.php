@@ -4,6 +4,7 @@ namespace App\Actions\GroupTherapy;
 
 use App\Actions\Action;
 use App\Enums\ConstantsEnum;
+use App\Enums\TransactionStatusEnum;
 use App\Models\GroupTherapy;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -39,7 +40,11 @@ class GetGroupTherapyPaymentRosterAction extends Action
         // the eager-load above already sorted every transaction newest-first, ->first() on each
         // group below is safe. This is a subtle enough property that a future refactor swapping
         // groupBy() for something else could silently break "latest wins" without realizing it.
-        $latestTransactionByUserId = $groupTherapy->transactions->groupBy('user_id');
+        // SCRUM-595: never a duplicate refused as ALREADY_PAID (latestTransactionFor()'s rule) -- the place stays paid by the
+        // payment before it, so the member doesn't show as awaiting payment. Filtered here, not on the shared relation.
+        $latestTransactionByUserId = $groupTherapy->transactions
+            ->reject(fn ($transaction) => $transaction->status === TransactionStatusEnum::alreadyPaid->value)
+            ->groupBy('user_id');
 
         // SCRUM-266: the creator counts as a member (members()).
         return self::members($groupTherapy)->map(function ($member) use ($latestTransactionByUserId) {

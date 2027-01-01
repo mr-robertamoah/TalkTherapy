@@ -26,6 +26,9 @@ class OrganizationMemberBillingConfigController extends Controller
                     // flag with real future booking-blocking consequences (security review,
                     // SCRUM-125). ->boolean() correctly normalizes "false"/"0" too.
                     'includeGroupTherapies' => $request->boolean('includeGroupTherapies'),
+                    // SCRUM-595: the group place cap (major units as typed), or none.
+                    'groupPlaceCap' => $request->filled('groupPlaceCap') ? (float) $request->input('groupPlaceCap') : null,
+                    'groupPlaceCapCurrency' => $request->filled('groupPlaceCap') ? $request->input('groupPlaceCapCurrency') : null,
                 ])
             );
 

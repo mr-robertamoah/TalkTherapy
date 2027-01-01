@@ -303,6 +303,11 @@ function gpepEntryPoints(): array
         }, 422],
         'update their group (api)' => ['PATCH', 'api/group-therapies/{groupTherapyId}', 'minor', $groupUpdate, 403],
         'update their group (web)' => ['PATCH', 'group-therapies/{groupTherapyId}', 'minor', $groupUpdate, 403],
+        // SCRUM-595: the creator's one-off "accepts organisation-sponsored members" choice.
+        'choose about organisation-sponsored members' => ['PATCH', 'group-therapies/{groupTherapyId}/organization-sponsorship', 'minor', fn (array $c) => [
+            ['groupTherapyId' => GroupTherapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $c['minor']->id, 'client_was_minor_at_creation' => true, 'payment_type' => 'PAID'])->id],
+            ['accepts' => true],
+        ], 403],
         'join a 1:1 video call (counsellor of a paused 1:1)' => ['POST', 'sessions/{sessionId}/video/join', 'counsellor', fn (array $c) => [['sessionId' => $c['liveSession']->id], []], 403],
         // (A minor joining group video isn't here: since the user's decision of 2026-11-05 it is
         // refused even with a guardian, until group video consent exists -- SCRUM-313.)

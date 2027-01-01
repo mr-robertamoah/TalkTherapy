@@ -808,6 +808,12 @@ function cfwOrganization(iterable $counsellors): Organization
 // The organisation's card charged for $member's place in $for, at this moment.
 function cfwOrgCharge(Organization $organization, User $member, $for, int $expectedAmount): Transaction
 {
+    // SCRUM-595: the charge asks the cover rule again -- a group place only for a member (not its creator) whose
+    // organisation pays per use with a group place cap.
+    if ($for instanceof GroupTherapy || ($for instanceof Session && $for->for_type === GroupTherapy::class)) {
+        cfwSponsor($organization, $member, $for instanceof Session ? $for->for : $for);
+    }
+
     Http::fake(['*/transaction/charge_authorization' => Http::response([
         'status' => true,
         'data' => ['status' => 'success', 'amount' => $expectedAmount, 'currency' => 'GHS', 'gateway_response' => 'Approved'],
@@ -825,7 +831,7 @@ function cfwGroup(array $counsellors, ?User $creator = null): GroupTherapy
         'addedby_type' => User::class, 'addedby_id' => ($creator ?? User::factory()->adult()->create())->id,
         'session_type' => TherapySessionTypeEnum::once->value, 'status' => TherapyStatusEnum::in_session->value,
         'payment_type' => TherapyPaymentTypeEnum::paid->value,
-        'payment_data' => ['per' => 'PER_THERAPY', 'amount' => 150, 'currency' => 'GHS', 'shareEqually' => true], 'max_users' => 10,
+        'payment_data' => ['per' => 'PER_THERAPY', 'amount' => 150, 'currency' => 'GHS', 'shareEqually' => true], 'accepts_sponsored_members' => true, 'max_users' => 10,
     ]);
     foreach ($counsellors as $counsellor) {
         $group->counsellors()->attach($counsellor->id, ['state' => CounsellorGroupTherapyStateEnum::active->value, 'role' => 'NORMAL']);
@@ -952,13 +958,16 @@ test('an organisation charge for a group place waives only the covered counsello
     $other = cfwCounsellor();
     $waiver = cfwWaiver($covered, '2026-11-19 00:00', '2026-12-01 00:00');
     $member = User::factory()->adult()->create();
-    $group = cfwGroup([$covered, $other], $member);
+    $group = cfwGroup([$covered, $other]);
 
-    // 15000 split 7500/7500, 80% each = 6000 + 6000, plus the other counsellor's fee (750) on top.
-    $transaction = cfwOrgCharge(cfwOrganization([$covered, $other]), $member, $group, 12750);
+    // SCRUM-595: the group's listed price, 15000, split 7500/7500 -- the covered counsellor keeps their part whole, the
+    // other pays the 10% fee on theirs (750). The counsellors' terms with the organisation don't come into it.
+    $transaction = cfwOrgCharge(cfwOrganization([$covered, $other]), $member, $group, 15000);
 
     $earnings = $transaction->earnings()->get()->keyBy('counsellor_id');
-    expect($transaction->amount)->toBe(12750)
+    expect($transaction->amount)->toBe(15000)
+        ->and($earnings[$covered->id]->net_amount)->toBe(7500)
+        ->and($earnings[$other->id]->net_amount)->toBe(6750)
         ->and($earnings[$covered->id]->only('fee_amount', 'platform_fee_waiver_id', 'waived_fee_amount'))
         ->toBe(['fee_amount' => 0, 'platform_fee_waiver_id' => $waiver->id, 'waived_fee_amount' => 750])
         ->and($earnings[$other->id]->only('fee_amount', 'platform_fee_waiver_id', 'waived_fee_amount'))
@@ -973,3 +982,17 @@ test('the service answers not found for a waiver outside its scope', function ()
     expect(fn () => PlatformFeeWaiverService::new()->endNowForCounsellor(cfwDto(cfwAdmin(), $counsellor->id, $platform->id)))
         ->toThrow(PlatformFeeWaiverException::class, PlatformFeeWaiverService::NOT_FOUND);
 });
+
+// SCRUM-595: $member as a member of $group, a pay-per-use member of $organisation with a group place cap.
+function cfwSponsor(Organization $organization, User $member, GroupTherapy $group): void
+{
+    if (! $group->users()->whereKey($member->id)->exists()) {
+        $group->users()->attach($member->id, ['background_story' => null, 'anonymous' => false, 'created_at' => now()->subMonth()]);
+    }
+
+    $membership = OrganizationMember::query()->firstOrCreate(['organization_id' => $organization->id, 'user_id' => $member->id], ['status' => 'ACTIVE', 'source' => 'INVITED']);
+    OrganizationMemberBillingConfig::factory()->create([
+        'organization_member_id' => $membership->id, 'mode' => 'PAY_PER_USE', 'per' => 'PER_THERAPY', 'include_group_therapies' => true,
+        'group_place_cap_amount' => 100000000, 'group_place_cap_currency' => 'GHS', 'effective_from' => now()->subDay(),
+    ]);
+}

@@ -9,7 +9,9 @@ use App\Enums\OrganizationMemberBillingModeEnum;
 use App\Exceptions\TransactionException;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
+use App\Models\Session;
 use App\Models\Therapy;
+use App\Support\GroupPlaceCover;
 use App\Support\OrganizationsFeature;
 
 class EnsureOrganizationCanPayForModelAction extends Action
@@ -56,20 +58,10 @@ class EnsureOrganizationCanPayForModelAction extends Action
 
         $for = ResolveTransactionSubjectAction::new()->execute($dto->for);
 
-        $counsellors = $for instanceof Therapy
-            ? collect([$for->counsellor])->filter()
-            : $for->activeCounsellors();
-
-        $uncovered = $counsellors->isEmpty() || Counsellor::query()
-            ->whereIn('id', $counsellors->pluck('id'))
-            ->whereDoesntHave('organizationCounsellors', function ($query) use ($dto) {
-                $query
-                    ->where('organization_id', $dto->organization->id)
-                    ->where('status', OrganizationCounsellorStatusEnum::active->value);
-            })
-            ->exists();
-
-        if ($uncovered) {
+        // SCRUM-595: a group's place is paid at its listed price and split among its counsellors, so no counsellor's
+        // terms come into it -- a counsellor who joins later is covered with none. A one-to-one therapy still needs its
+        // counsellor to have terms with the organisation.
+        if ($for instanceof Therapy && ! $this->coversCounsellor($dto, $for->counsellor)) {
             throw new TransactionException(self::NOT_ELIGIBLE_MESSAGE, 403);
         }
 
@@ -84,8 +76,36 @@ class EnsureOrganizationCanPayForModelAction extends Action
             );
         }
 
-        if ($for instanceof GroupTherapy && ! $billingConfig->include_group_therapies) {
-            throw new TransactionException('Your organization billing does not cover group therapies.', 422);
+        // SCRUM-595: a group place only as GroupPlaceCover allows -- the group accepts organisation-sponsored members (shown
+        // on its page, so saying so reveals nothing a member can't see), group therapy is included, the member didn't
+        // create the group, and its price is within the organisation's group place cap. Each reason is the member's own.
+        if ($for instanceof GroupTherapy) {
+            $reason = GroupPlaceCover::refusal($for, $dto->beneficiary(), $billingConfig, $dto->for instanceof Session ? $dto->for : null);
+
+            if ($reason !== null) {
+                throw new TransactionException(self::groupRefusalMessage($reason), 422);
+            }
         }
+    }
+
+    // SCRUM-595: each GroupPlaceCover reason, worded for the member (the group page shows the same words).
+    public static function groupRefusalMessage(string $reason): string
+    {
+        return match ($reason) {
+            'not_accepted' => __('payments.organisation_pays.group_not_accepting'),
+            'groups_excluded' => 'Your organization billing does not cover group therapies.',
+            'own_group' => __('payments.organisation_pays.own_group'),
+            'no_cap' => __('payments.organisation_pays.no_cap'),
+            default => __('payments.organisation_pays.over_cap'),
+        };
+    }
+
+    // Whether the organisation has an active relationship with the therapy's counsellor.
+    private function coversCounsellor(TransactionDTO $dto, ?Counsellor $counsellor): bool
+    {
+        return $counsellor !== null && $counsellor->organizationCounsellors()
+            ->where('organization_id', $dto->organization->id)
+            ->where('status', OrganizationCounsellorStatusEnum::active->value)
+            ->exists();
     }
 }

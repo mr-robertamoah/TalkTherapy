@@ -67,6 +67,7 @@ class AdminContentAccessController extends Controller
         'contact_message' => 'a support message',
         'session_end_review' => 'a concern about a session\'s end',
         'session_closed' => 'closed a session (abandoned)',
+        'sponsored_members_decided' => "made a group's organisation-sponsored members choice",
     ];
 
     // SCRUM-555: 20 a page with the shared filter bar (AdminListFilters): the kind of read (`resource`), the day it

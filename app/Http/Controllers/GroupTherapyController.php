@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\GroupTherapy\DecideGroupSponsoredMembersAction;
 use App\Actions\GroupTherapy\GetGroupSessionPaymentRosterAction;
 use App\Actions\Organization\GetCounsellorPractisesWithAction;
 use App\Actions\Session\GetGatedSessionIdsForViewerAction;
@@ -116,8 +117,8 @@ class GroupTherapyController extends Controller
                     'maxCounsellors' => $request->maxCounsellors,
                     'maxUsers' => $request->maxUsers,
                     'allowAnyone' => $request->allowAnyone,
-                    'shareEqually' => $request->shareEqually,
-                    'sharePercentage' => $request->sharePercentage ?: null,
+                    // SCRUM-595: create only -- the choice can't be changed afterwards.
+                    'acceptsSponsoredMembers' => is_null($request->acceptsSponsoredMembers) ? null : $request->boolean('acceptsSponsoredMembers'),
                     'counsellorIds' => $request->counsellorIds,
                     'strictPaymentGate' => $request->strictPaymentGate,
                     'allowFreeHistoricalAccess' => $request->allowFreeHistoricalAccess,
@@ -162,8 +163,6 @@ class GroupTherapyController extends Controller
                     'maxCounsellors' => $request->maxCounsellors,
                     'maxUsers' => $request->maxUsers,
                     'allowAnyone' => $request->allowAnyone,
-                    'shareEqually' => $request->shareEqually,
-                    'sharePercentage' => $request->sharePercentage ?: null,
                     'counsellorIds' => $request->counsellorIds,
                     'strictPaymentGate' => $request->strictPaymentGate,
                     'allowFreeHistoricalAccess' => $request->allowFreeHistoricalAccess,
@@ -203,6 +202,25 @@ class GroupTherapyController extends Controller
             );
 
             return $this->successResponse($request, ['status' => true], Redirect::back());
+        } catch (Throwable $th) {
+            return $this->failureResponse($request, $th);
+        }
+    }
+
+    // SCRUM-595: the creator's one-off choice for a group that doesn't have one yet -- whether members whose organisation
+    // pays for their place are accepted (behind the organisations switch: the route's `organizations` middleware).
+    public function decideSponsoredMembers(Request $request)
+    {
+        $request->validate(['accepts' => ['required', 'boolean']]);
+
+        try {
+            DecideGroupSponsoredMembersAction::new()->execute(
+                GroupTherapy::find($request->route('groupTherapyId')),
+                $request->user(),
+                $request->boolean('accepts'),
+            );
+
+            return $this->successResponse($request, ['status' => true], Redirect::back()->with('successAlert', __('therapy.sponsored_members.saved')));
         } catch (Throwable $th) {
             return $this->failureResponse($request, $th);
         }

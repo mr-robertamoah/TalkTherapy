@@ -8,7 +8,7 @@ namespace App\Support;
 class OrganizationReconciliationFormat
 {
     // A pay-per-use charge (TransactionStatusEnum) -> organizationStatus.js TRANSACTION_STATUS_CODES.
-    public const TRANSACTION_STATUS = ['PENDING' => 'pending', 'SUCCESS' => 'paid', 'FAILED' => 'failed', 'ABANDONED' => 'abandoned', 'PRICE_CHANGED' => 'price_changed'];
+    public const TRANSACTION_STATUS = ['PENDING' => 'pending', 'SUCCESS' => 'paid', 'FAILED' => 'failed', 'ABANDONED' => 'abandoned', 'PRICE_CHANGED' => 'price_changed', 'ALREADY_PAID' => 'already_paid'];
 
     // The counsellors' payout for a charge (CounsellorPayoutStatusEnum, or MIXED) -> PAYOUT_STATUS_CODES.
     public const PAYOUT_STATUS = ['PENDING' => 'starting', 'PROCESSING' => 'in_progress', 'SUCCEEDED' => 'paid_out', 'FAILED' => 'failed', 'MIXED' => 'partly'];

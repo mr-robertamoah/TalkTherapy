@@ -10,8 +10,8 @@ use App\Enums\TherapyPerPaymentEnum;
 use App\Enums\TherapySessionTypeEnum;
 use App\Enums\TherapyStatusEnum;
 use App\Exceptions\TherapyCreationDataIsNotValidException;
-use App\Models\Counsellor;
 use App\Support\InPerson;
+use App\Support\OrganizationsFeature;
 
 class EnsureTherapyDataIsValidAction extends Action
 {
@@ -161,52 +161,20 @@ class EnsureTherapyDataIsValidAction extends Action
             throw new TherapyCreationDataIsNotValidException("Your users cannot be more than {$maxUsers}.", 422);
         }
 
-        if (! (
-            $effectivePaymentType == TherapyPaymentTypeEnum::paid->value
-        )) {
-            return;
-        }
+        // SCRUM-594: there is no counsellors' percentage and no creator's share to check any more -- the whole of a
+        // member's payment goes to the group's counsellors (SplitGroupPlaceAmongCounsellorsAction).
 
-        // $dto->counsellor is only ever populated on create (the DTO field represents who is
-        // creating the group therapy, from the request's own counsellorId -- there's no
-        // "resend the current counsellor" concept on update since GroupTherapyController's
-        // update path never repopulates it). On update, fall back to whether the persisted
-        // record was itself created by a counsellor (the same addedby_type check GroupTherapy's
-        // own isCounsellor()/getCounsellors() use elsewhere), so a partial update to
-        // sharePercentage alone doesn't get evaluated as if no counsellor were involved at all.
-        $effectiveIsCounsellorOwned = $dto->counsellor !== null
-            ? true
-            : ($therapy && $therapy->addedby_type === Counsellor::class);
-        $effectiveShareEqually = $dto->shareEqually ?? data_get($therapy?->payment_data, 'shareEqually');
-        $effectiveSharePercentage = $dto->sharePercentage ?? data_get($therapy?->payment_data, 'sharePercentage');
-
+        // SCRUM-595: a new paid group's creator chooses, once, whether it accepts members whose organisation pays for
+        // their place -- required while organisations are on (off, the choice isn't offered and stays open). An update
+        // never carries it (GroupTherapyController): once made it can't be changed.
         if (
-            $effectiveIsCounsellorOwned &&
-            ! $effectiveShareEqually &&
-            (
-                ! $effectiveSharePercentage ||
-                $effectiveSharePercentage > 100 ||
-                $effectiveSharePercentage < 40
-            )
+            $dto instanceof GroupTherapyDTO &&
+            ! $therapy &&
+            $effectivePaymentType == TherapyPaymentTypeEnum::paid->value &&
+            OrganizationsFeature::enabled() &&
+            $dto->acceptsSponsoredMembers === null
         ) {
-            throw new TherapyCreationDataIsNotValidException('The share to counsellors cannot be more than 100% or below 40%.', 422);
-        }
-
-        if (
-            ! $effectiveIsCounsellorOwned &&
-            $effectiveShareEqually
-        ) {
-            throw new TherapyCreationDataIsNotValidException('As a user, you cannot share equally with counsellors at the momemnt. You can have a maximum of 30%.', 422);
-        }
-
-        if (
-            ! $effectiveIsCounsellorOwned &&
-            (
-                ! $effectiveSharePercentage ||
-                $effectiveSharePercentage < 70
-            )
-        ) {
-            throw new TherapyCreationDataIsNotValidException('As a user, your share of group therapy cannot go beyound 30%. Hence the share percentage for counsellors must be 70% or higher.', 422);
+            throw new TherapyCreationDataIsNotValidException(__('therapy_forms.group.sponsored_members_required'), 422);
         }
     }
 }

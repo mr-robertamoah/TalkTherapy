@@ -5,6 +5,7 @@ use App\Enums\TherapyPaymentTypeEnum;
 use App\Enums\TherapyPerPaymentEnum;
 use App\Enums\TransactionStatusEnum;
 use App\Exceptions\TransactionException;
+use App\Models\Counsellor;
 use App\Models\GroupTherapy;
 use App\Models\Session as TherapySession;
 use App\Models\Therapy;
@@ -20,11 +21,12 @@ use Illuminate\Support\Facades\Http;
 // "already paid" check had no user scoping at all, so one member's successful payment
 // permanently blocked every OTHER member from ever paying against the same GroupTherapy.
 
+// SCRUM-595: run by a counsellor -- a group place can't be paid for while no counsellor would share it.
 function aPaidGroupTherapy(array $paymentDataOverrides = []): GroupTherapy
 {
     return GroupTherapy::factory()->create([
-        'addedby_type' => User::class,
-        'addedby_id' => User::factory(),
+        'addedby_type' => Counsellor::class,
+        'addedby_id' => Counsellor::factory()->create(['user_id' => User::factory()]),
         'payment_type' => TherapyPaymentTypeEnum::paid->value,
         'payment_data' => array_merge([
             'per' => TherapyPerPaymentEnum::therapy->value,

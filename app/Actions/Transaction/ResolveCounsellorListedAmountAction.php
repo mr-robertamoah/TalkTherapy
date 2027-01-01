@@ -6,6 +6,7 @@ use App\Actions\Action;
 use App\Models\GroupTherapy;
 use App\Models\Session;
 use App\Models\Therapy;
+use App\Support\Money;
 
 // TT-7.3b-d/SCRUM-235 (reviewer finding): extracted from a byte-for-byte duplicate between
 // ChargeOrganizationForModelAction and GenerateCounsellorEarningsAction -- the ONE place a
@@ -17,6 +18,7 @@ class ResolveCounsellorListedAmountAction extends Action
     {
         $payable = GetPayableAmountAction::new()->execute($for);
 
-        return isset($payable['amount']) ? (int) round($payable['amount'] * 100) : null;
+        // SCRUM-595 (review): the same conversion the member's checkout uses (Money::toMinor).
+        return isset($payable['amount']) && $payable['amount'] !== '' ? Money::toMinor($payable['amount']) : null;
     }
 }

@@ -70,6 +70,10 @@ class AdminContentAccess extends Model
     // people in it see it among what administrators did with their sessions (YourDataScope), as the reads are.
     public const SESSION_CLOSED = 'session_closed';
 
+    // SCRUM-595 (decision D): not a read -- an administrator making a group's one-off "accepts organisation-sponsored
+    // members" choice because its creator's account is gone (DecideGroupSponsoredMembersAction). About the group.
+    public const SPONSORED_MEMBERS_DECIDED = 'sponsored_members_decided';
+
     public const RESOURCES = [
         self::THERAPY,
         self::SESSION,
@@ -91,6 +95,7 @@ class AdminContentAccess extends Model
         self::CONTACT_MESSAGE,
         self::SESSION_END_REVIEW,
         self::SESSION_CLOSED,
+        self::SPONSORED_MEMBERS_DECIDED,
     ];
 
     protected $guarded = ['id'];

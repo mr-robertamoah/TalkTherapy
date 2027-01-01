@@ -56,7 +56,7 @@ test('CreateTherapyDTO::fromArray does not crash when public/allowInPerson/anony
         ->not->toThrow(Throwable::class);
 });
 
-test('GroupTherapyDTO::fromArray does not crash when counsellorIds/shareEqually are omitted', function () {
+test('GroupTherapyDTO::fromArray does not crash when counsellorIds/acceptsSponsoredMembers are omitted', function () {
     expect(fn () => GroupTherapyDTO::new()->fromArray(['name' => 'A group therapy']))
         ->not->toThrow(Throwable::class);
 });

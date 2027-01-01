@@ -868,6 +868,70 @@ Check every item before going live.
        The columns and the enum value can stay; older code ignores them. **Don't run `migrate:rollback` for
        `2027_01_08_000001`.** It drops `price_snapshot`, so payments still pending lose their snapshot and are accepted
        at whatever the price is by then if this code is deployed again. Its `down()` keeps the enum value on purpose.
+- [ ] **Group payments go wholly to the counsellors; organisations pay a group's listed price (SCRUM-594/595):**
+  - Two migrations, both additive:
+    - `2027_01_09_000001`: `group_therapies.accepts_sponsored_members` (boolean) and `sponsored_members_decided_at`
+      (timestamp), both nullable. INSTANT on MySQL 8; no backfill. Every existing group reads as "not chosen", which
+      counts as **not accepting** organisation-sponsored members.
+    - `2027_01_09_000002`: `organization_member_billing_configs.group_place_cap_amount` (minor units) and
+      `group_place_cap_currency`, both nullable; and the new `ALREADY_PAID` value re-applied to the native enum lists
+      of `transactions.status` and `transaction_status_histories.status` (appended: metadata-only; on MySQL before
+      8.0.29 the enum change may rebuild `transactions` -- check its size, as for `2027_01_08_000001`).
+  - **What changes for organisations on deploy** (while `ORGANIZATIONS_ENABLED` is on; off, nothing is covered anyway):
+    - A member of a group is covered (retainer or pay-per-use) only if **all** of these hold: the group's creator
+      accepted organisation-sponsored members; the member's billing includes group therapy; the member didn't create
+      the group themselves; and the organisation has set a **group place cap** (Members -> billing -> "Most paid for a
+      group place") at or above the place's price, in the group's currency.
+    - **No existing billing config has a cap**, so after the deploy no organisation covers any group until its admins
+      set one. No existing group has the creator's choice either. Both must happen before group cover resumes.
+    - What those members see until then: on the group's page, no "covered by your organisation's plan" and no "Paid by
+      <organisation>" choice. A strictly gated paid group asks them to pay. Where the reason is the cap or their own
+      group, the Payment section says so ("...hasn't set how much it pays for a group place yet..." / "...above what
+      your organisation pays..." / "...groups you created..."); an unchosen group shows "Not chosen yet, so not
+      accepted". No retainer invoice line is written for them.
+    - **Whom to warn** -- paid, running groups with a member whose organisation has group therapy included (run before
+      deploying and send the list to those organisations' admins and the groups' creators):
+
+      ```sql
+      SELECT g.id AS group_id, g.name, gu.user_id, om.organization_id
+      FROM group_therapies g
+      JOIN group_therapy_user gu ON gu.group_therapy_id = g.id AND gu.left_at IS NULL
+      JOIN organization_members om ON om.user_id = gu.user_id AND om.status = 'ACTIVE'
+      JOIN organization_member_billing_configs c ON c.organization_member_id = om.id
+        AND c.include_group_therapies = 1
+        AND c.effective_from = (SELECT MAX(c2.effective_from) FROM organization_member_billing_configs c2
+                                WHERE c2.organization_member_id = om.id AND c2.effective_from <= NOW())
+      WHERE g.payment_type = 'PAID' AND g.status <> 'ENDED' AND g.deleted_at IS NULL
+      ORDER BY g.id;
+      ```
+  - **Before deploying, on each server, run the one-off report and keep its output:**
+    `php artisan group-payments:report-unallocated | tee group-unallocated-$(date +%F).txt`. It is read-only. It lists
+    every successful group payment whose amount wasn't all recorded as counsellor earnings still standing (the old
+    "percentage for the counsellors", or an old label-only "organisation pays" that made no earnings), with the
+    unallocated amount in minor units and totals by currency. It exits 1 while a real (not simulated), un-refunded
+    payment is listed. No real money has moved on any server (the product owner, 2027-01-01); if a real amount ever
+    shows up, what to do with it is a product decision -- the command changes nothing. Never from `deploy.sh` or the
+    scheduler.
+  - Old groups' `payment_data` keep their `shareEqually` / `sharePercentage` keys; nothing reads them any more.
+  - **Rolling back** (deploying code from before SCRUM-594):
+    1. **Never `migrate:rollback` `2027_01_09_000001` or `2027_01_09_000002`.** The first erases every creator's
+       one-off choice (which can't be made again -- it is once only); the second every organisation's group place cap.
+       Both enum values stay on purpose (rows may hold `ALREADY_PAID`). Older code ignores the columns.
+    2. Older code validates a paid group's edit against its `sharePercentage` (40-100%, or at least 70% for a client's
+       group), which groups created by this code don't have. Backfill it before the older code serves requests:
+
+       ```sql
+       UPDATE group_therapies
+       SET payment_data = JSON_SET(payment_data, '$.sharePercentage', 100)
+       WHERE payment_type = 'PAID' AND payment_data IS NOT NULL
+         AND NOT JSON_CONTAINS_PATH(payment_data, 'one', '$.sharePercentage');
+       ```
+       (100% to the counsellors -- what this code did, so nothing older code pays out changes meaning.)
+    3. Older code doesn't know `ALREADY_PAID` is final: mark those rows FAILED with a RECONCILE history row the way the
+       SCRUM-612 rollback does for `PRICE_CHANGED` (same SQL with `'ALREADY_PAID'`), after their automatic refunds
+       have completed.
+    4. Earnings and invoice lines made while this was deployed stay as recorded: a group payment made then is wholly the
+       counsellors', and an organisation charge or line for a group place was the listed price.
 - [ ] **Simulated payments are off (SCRUM-561, TT-7.12):**
   - **`PAYMENTS_SIMULATED` is unset or `false` on the live site.** It is the "payments off" switch for a testing server:
     paid features become free, and every money record made while it is on is marked simulated and never sent to

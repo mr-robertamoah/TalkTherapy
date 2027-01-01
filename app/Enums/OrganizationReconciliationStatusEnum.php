@@ -28,7 +28,7 @@ enum OrganizationReconciliationStatusEnum: string
             self::paid => [TransactionStatusEnum::success->value],
             self::inProgress => [TransactionStatusEnum::pending->value],
             // SCRUM-612: a charge refused because the price changed is refunded in full -- nothing kept.
-            self::failed => [TransactionStatusEnum::failed->value, TransactionStatusEnum::abandoned->value, TransactionStatusEnum::priceChanged->value],
+            self::failed => [TransactionStatusEnum::failed->value, TransactionStatusEnum::abandoned->value, TransactionStatusEnum::priceChanged->value, TransactionStatusEnum::alreadyPaid->value],
         };
     }
 

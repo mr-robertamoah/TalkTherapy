@@ -77,7 +77,7 @@ describe('paymentRowView', () => {
 
 describe('statuses', () => {
     it('keeps every known payment and refund status, anything else is "unknown"', () => {
-        for (const status of ['SUCCESS', 'PENDING', 'FAILED', 'ABANDONED', 'PRICE_CHANGED']) assert.equal(paymentStatus(status), status)
+        for (const status of ['SUCCESS', 'PENDING', 'FAILED', 'ABANDONED', 'PRICE_CHANGED', 'ALREADY_PAID']) assert.equal(paymentStatus(status), status)
         for (const status of ['PENDING', 'PROCESSING', 'SUCCESS', 'FAILED']) assert.equal(refundStatus(status), status)
         assert.equal(paymentStatus('PROCESSING'), 'unknown')
         assert.equal(paymentStatus('constructor'), 'unknown')

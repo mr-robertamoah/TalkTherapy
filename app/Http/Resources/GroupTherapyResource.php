@@ -2,8 +2,11 @@
 
 namespace App\Http\Resources;
 
+use App\Actions\GroupTherapy\DecideGroupSponsoredMembersAction;
 use App\Actions\GroupTherapy\GetGroupSessionPaymentRosterAction;
 use App\Actions\GroupTherapy\GetGroupTherapyPaymentRosterAction;
+use App\Actions\GroupTherapy\GetOrganizationsPayingForGroupPlaceAction;
+use App\Actions\Organization\GetRetainerCoveringOrganizationAction;
 use App\Actions\SafeguardingException\GetPausedGroupMembersAction;
 use App\Actions\Safety\EnsureCanFlagClientAction;
 use App\Actions\Session\GetGatedSessionIdsForViewerAction;
@@ -74,6 +77,18 @@ class GroupTherapyResource extends JsonResource
         $isRosterEligibleCounsellor = $isPaidPerTherapyGroup
             && $user?->counsellor
             && $this->isCounsellor($user->counsellor);
+
+        // SCRUM-595: the viewer as a paying member (never a counsellor of it) -- whose organisation may cover their place.
+        $sponsoredMembers = $this->resource->sponsoredMembersState();
+        $isPayingMember = $sponsoredMembers !== null && $user && $this->isParticipant($user) && ! $this->isCounsellorUser($user);
+        $coverage = GetRetainerCoveringOrganizationAction::new();
+        $retainers = $isPayingMember ? $coverage->coverageFor($user) : collect();
+        $retainer = $isPayingMember ? $coverage->coveringOrganization($retainers, $this->resource, $user) : null;
+        $payers = $isPayingMember && ! $retainer ? GetOrganizationsPayingForGroupPlaceAction::new()->execute($this->resource, $user) : collect();
+        // Told why no organisation covers the place when one otherwise would (the member created the group, or the cap).
+        $coverRefusal = $isPayingMember && ! $retainer && $payers->isEmpty()
+            ? ($coverage->groupRefusalToTell($retainers, $this->resource, $user) ?? GetOrganizationsPayingForGroupPlaceAction::new()->refusalToTell($this->resource, $user))
+            : null;
 
         // SCRUM-381/384: what this group's active counsellors see about paused members (one query).
         $seesPausedMembers = $user && $this->status !== TherapyStatusEnum::ended->value && $this->isCounsellorUser($user);
@@ -174,6 +189,25 @@ class GroupTherapyResource extends JsonResource
             // SCRUM-180: only for its client, and only when an organisation pays (ResolveTherapySponsorAction) --
             // for anyone else the key isn't there.
             ...($this->resource->viewerSponsor ? ['sponsor' => $this->resource->viewerSponsor] : []),
+            // SCRUM-595: whether it accepts members whose organisation pays for their place (ACCEPTED, NOT_ACCEPTED or
+            // UNDECIDED) -- for a paid group while organisations are on, else null. Shown to everyone who sees the group's
+            // payment details, counsellors deciding whether to join included.
+            'sponsoredMembers' => $sponsoredMembers,
+            // The one-off choice is still to make (a group from before it existed): its creator, or -- once the creator's account is gone -- an overseeing administrator (decision D).
+            'canDecideSponsoredMembers' => $sponsoredMembers === 'UNDECIDED' && $user && $this->status !== TherapyStatusEnum::ended->value
+                && ($this->isCreatedBy($user) || DecideGroupSponsoredMembersAction::decidesAsAdministrator($this->resource, $user)),
+            'decidesSponsoredMembersAsAdministrator' => $sponsoredMembers === 'UNDECIDED' && $user && DecideGroupSponsoredMembersAction::decidesAsAdministrator($this->resource, $user),
+            // SCRUM-595: for a member, their own organisation's retainer covering their place (no payment needed), as a
+            // one-to-one therapy's client sees (TherapyResource).
+            'orgRetainerCoverage' => $retainer ? ['organizationName' => $retainer->name] : null,
+            // SCRUM-595: for a member not covered by a retainer, the organisations that would pay for their place
+            // per use ("Paid by your organisation") -- only their own.
+            'organizationPayers' => $payers->values(),
+            // SCRUM-595: why the member's organisation doesn't cover their place here, when it otherwise would (own_group,
+            // no_cap, over_cap -- GroupPlaceCover::TOLD), or null.
+            'organizationCoverRefusal' => $coverRefusal,
+            // SCRUM-594/595: a paid group's place can't be paid for until a counsellor would share the payment.
+            'paymentWaitsForCounsellor' => $this->payment_type === TherapyPaymentTypeEnum::paid->value && $this->resource->payableCounsellorsFor()->isEmpty(),
             'topicsCount' => $this->topicsCount,
             'createdAt' => $this->created_at,
             // SCRUM-601 (review L1): shown masked like a list's when the strict payment gate keeps it from this viewer.

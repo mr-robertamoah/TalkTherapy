@@ -38,4 +38,11 @@ class TransactionDTO extends BaseDTO
     public ?string $rawBody = null;
 
     public ?string $callbackUrl = null;
+
+    // SCRUM-595 (SCRUM-593 prep): whose place a payment is for. The payer themselves for now; once a guardian can pay for
+    // a ward's place (SCRUM-593) this is the ward, so the group paths already read the member through here.
+    public function beneficiary(): ?User
+    {
+        return $this->user;
+    }
 }

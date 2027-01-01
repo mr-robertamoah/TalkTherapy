@@ -74,7 +74,7 @@ function pfwGroup(int $counsellors, ?User $creator = null): GroupTherapy
         'addedby_type' => User::class, 'addedby_id' => ($creator ?? User::factory()->adult()->create())->id,
         'session_type' => TherapySessionTypeEnum::once->value, 'status' => TherapyStatusEnum::in_session->value,
         'payment_type' => TherapyPaymentTypeEnum::paid->value,
-        'payment_data' => ['per' => 'PER_THERAPY', 'amount' => 150, 'currency' => 'GHS', 'shareEqually' => true],
+        'payment_data' => ['per' => 'PER_THERAPY', 'amount' => 150, 'currency' => 'GHS', 'shareEqually' => true], 'accepts_sponsored_members' => true,
         'max_users' => 10,
     ]);
 
@@ -118,6 +118,12 @@ function pfwOrganization(iterable $counsellors, int $percentage = 80): Organizat
 
 function pfwOrgCharge(Organization $organization, User $member, $for, int $expectedAmount): Transaction
 {
+    // SCRUM-595: the charge asks the cover rule again -- a group place only for a member (not its creator) whose
+    // organisation pays per use with a group place cap.
+    if ($for instanceof GroupTherapy || ($for instanceof Session && $for->for_type === GroupTherapy::class)) {
+        pfwSponsor($organization, $member, $for instanceof Session ? $for->for : $for);
+    }
+
     Http::fake(['*/transaction/charge_authorization' => Http::response([
         'status' => true,
         'data' => ['status' => 'success', 'amount' => $expectedAmount, 'currency' => 'GHS', 'gateway_response' => 'Approved'],
@@ -257,22 +263,22 @@ test('a group payment\'s earnings look the waivers up once, however many counsel
 test('an organisation card charge for a group place in a fee-free period adds no fee on top', function () {
     $waiver = PlatformFeeWaiver::factory()->create();
     $member = User::factory()->adult()->create();
-    $group = pfwGroup(2, $member);
+    $group = pfwGroup(2);
     $organization = pfwOrganization($group->activeCounsellors());
 
-    // 15000 split 7500/7500, 80% each = 6000 + 6000; no fee (it would have been 750 each).
-    $transaction = pfwOrgCharge($organization, $member, $group, 12000);
+    // SCRUM-595: the listed price, 15000, split 7500/7500; no fee (it would have been 750 each), so each keeps their part.
+    $transaction = pfwOrgCharge($organization, $member, $group, 15000);
 
     expect($transaction->status)->toBe(TransactionStatusEnum::success->value)
-        ->and($transaction->amount)->toBe(12000)
+        ->and($transaction->amount)->toBe(15000)
         ->and($transaction->fresh()->breakdown['lines'])->each(fn ($line) => $line->toMatchArray([
-            'net_amount' => 6000, 'fee_amount' => 0, 'platform_fee_waiver_id' => $waiver->id, 'waived_fee_amount' => 750,
+            'net_amount' => 7500, 'fee_amount' => 0, 'platform_fee_waiver_id' => $waiver->id, 'waived_fee_amount' => 750,
         ]));
 
     $earnings = $transaction->earnings()->get();
     expect($earnings)->toHaveCount(2)
         ->and($earnings->pluck('fee_amount')->all())->toBe([0, 0])
-        ->and($earnings->pluck('gross_amount')->all())->toBe([6000, 6000])
+        ->and($earnings->pluck('gross_amount')->all())->toBe([7500, 7500])
         ->and($earnings->pluck('platform_fee_waiver_id')->unique()->all())->toBe([$waiver->id])
         ->and($earnings->pluck('waived_fee_amount')->all())->toBe([750, 750]);
     pfwExpectInvariant($transaction);
@@ -311,8 +317,8 @@ test('refunding a waived organisation charge reverses its earnings and decides n
     Notification::fake();
     $waiver = PlatformFeeWaiver::factory()->create();
     $member = User::factory()->adult()->create();
-    $group = pfwGroup(2, $member);
-    $transaction = pfwOrgCharge(pfwOrganization($group->activeCounsellors()), $member, $group, 12000);
+    $group = pfwGroup(2);
+    $transaction = pfwOrgCharge(pfwOrganization($group->activeCounsellors()), $member, $group, 15000);
     $waiver->update(['ends_at' => now()]);
     $this->travel(1)->hour();
 
@@ -476,3 +482,17 @@ test('an old organisation charge whose remainder drifted from a waived fee recor
         ->toBe(['net_amount' => 5000, 'fee_amount' => 1000, 'platform_fee_waiver_id' => null, 'waived_fee_amount' => 0]);
     Log::shouldHaveReceived('warning')->withArgs(fn ($message) => str_contains($message, 'does not match the amount implied'))->once();
 });
+
+// SCRUM-595: $member as a member of $group, a pay-per-use member of $organisation with a group place cap.
+function pfwSponsor(Organization $organization, User $member, GroupTherapy $group): void
+{
+    if (! $group->users()->whereKey($member->id)->exists()) {
+        $group->users()->attach($member->id, ['background_story' => null, 'anonymous' => false, 'created_at' => now()->subMonth()]);
+    }
+
+    $membership = OrganizationMember::query()->firstOrCreate(['organization_id' => $organization->id, 'user_id' => $member->id], ['status' => 'ACTIVE', 'source' => 'INVITED']);
+    OrganizationMemberBillingConfig::factory()->create([
+        'organization_member_id' => $membership->id, 'mode' => 'PAY_PER_USE', 'per' => 'PER_THERAPY', 'include_group_therapies' => true,
+        'group_place_cap_amount' => 100000000, 'group_place_cap_currency' => 'GHS', 'effective_from' => now()->subDay(),
+    ]);
+}

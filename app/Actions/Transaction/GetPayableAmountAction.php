@@ -29,8 +29,10 @@ class GetPayableAmountAction extends Action
             return [
                 'paymentType' => $for->payment_type,
                 'per' => $paymentData['per'] ?? null,
-                'amount' => $for->type === SessionTypeEnum::in_person->value
-                    ? ($paymentData['inPersonAmount'] ?? $paymentData['amount'] ?? null)
+                // SCRUM-595 (review): a blank in-person price ('' -- what the forms save when none is given) means the
+                // online price, as a missing one always did; it used to be read as '' (a zero or a TypeError downstream).
+                'amount' => $for->type === SessionTypeEnum::in_person->value && ($paymentData['inPersonAmount'] ?? '') !== ''
+                    ? $paymentData['inPersonAmount']
                     : ($paymentData['amount'] ?? null),
                 'currency' => $paymentData['currency'] ?? null,
             ];

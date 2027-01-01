@@ -15,6 +15,8 @@ const STATUS_MESSAGES = {
 // SCRUM-612: paid after the price changed -- not accepted, refunded automatically. A function, so the words are read
 // when shown (literal key: tests/js/i18n.test.mjs).
 const PRICE_CHANGED_MESSAGE = () => t('payments.price_changed_refund.banner')
+// SCRUM-595: paid after the place was already paid for -- not accepted, refunded; the place stays paid (not a failure).
+const ALREADY_PAID_MESSAGE = () => t('payments.already_paid_refund.banner')
 
 // Read-only wording for the counsellor-facing status indicator (never terminal-failure-sounding
 // for ABANDONED/PENDING, matching the client-facing banner's wording above).
@@ -52,11 +54,14 @@ export default function usePayment(therapy, therapyType = 'individual') {
         return usePage().props.transactionStatus ?? null
     })
 
-    const statusBannerType = computed(() => transactionStatus.value === 'SUCCESS' ? 'success' : 'failed')
+    const statusBannerType = computed(() => ['SUCCESS', 'ALREADY_PAID'].includes(transactionStatus.value) ? 'success' : 'failed')
 
-    const statusBannerMessage = computed(() => transactionStatus.value === 'PRICE_CHANGED'
-        ? PRICE_CHANGED_MESSAGE()
-        : (STATUS_MESSAGES[transactionStatus.value] ?? ''))
+    const statusBannerMessage = computed(() => {
+        if (transactionStatus.value === 'PRICE_CHANGED') return PRICE_CHANGED_MESSAGE()
+        if (transactionStatus.value === 'ALREADY_PAID') return ALREADY_PAID_MESSAGE()
+
+        return STATUS_MESSAGES[transactionStatus.value] ?? ''
+    })
 
     function dismissStatus() {
         statusDismissed.value = true
@@ -78,8 +83,14 @@ export default function usePayment(therapy, therapyType = 'individual') {
         return therapyType === 'group' ? entity?.viewerPaymentStatus : entity?.paymentStatus
     }
 
+    // SCRUM-594/595: a group's place can't be paid for until a counsellor would share the payment (the server refuses it).
+    function paymentWaitsForCounsellor() {
+        return therapyType === 'group' && !!computedTherapy.value?.paymentWaitsForCounsellor
+    }
+
     function canPayForTherapy(isParticipant, isCounsellor) {
-        return computedTherapy.value?.paymentType === 'PAID' &&
+        return !paymentWaitsForCounsellor() &&
+            computedTherapy.value?.paymentType === 'PAID' &&
             computedTherapy.value?.paymentData?.per === 'PER_THERAPY' &&
             viewerScopedPaymentStatus(computedTherapy.value) !== 'SUCCESS' &&
             !isOrgRetainerCovered() &&
@@ -87,18 +98,30 @@ export default function usePayment(therapy, therapyType = 'individual') {
     }
 
     function canPayForSession(session, isParticipant, isCounsellor) {
-        return computedTherapy.value?.paymentData?.per === 'PER_SESSION' &&
+        return !paymentWaitsForCounsellor() &&
+            computedTherapy.value?.paymentData?.per === 'PER_SESSION' &&
             session?.paymentType === 'PAID' &&
             viewerScopedPaymentStatus(session) !== 'SUCCESS' &&
             !isOrgRetainerCovered() &&
             isParticipant && !isCounsellor
     }
 
-    async function initiate(routeName, routeParam) {
+    // SCRUM-595: options.organizationId -- the member's organisation pays for their group place (pay-per-use): its saved
+    // card is charged at once, with no checkout page, and the transaction comes back (its status says how it went --
+    // organisationChargeAlert). Without one, the member's own checkout, as before. An options object, so a later payer
+    // (SCRUM-593: a guardian paying for a ward) is one more key.
+    async function initiate(routeName, routeParam, { organizationId = null } = {}) {
         initiating.value = true
 
         try {
-            const { data } = await axios.post(route(routeName, routeParam))
+            const { data } = await axios.post(route(routeName, routeParam), organizationId ? { organizationId } : {})
+
+            if (organizationId) {
+                initiating.value = false
+
+                return data.transaction
+            }
+
             window.location.href = data.authorizationUrl
         } catch (err) {
             initiating.value = false
@@ -119,16 +142,21 @@ export default function usePayment(therapy, therapyType = 'individual') {
     // 404 or, worse, resolve a completely different Therapy record that happens to share the same
     // id. This was unreachable before this ticket lifted usePayment.js's `therapyType !== 'group'`
     // exclusion, so no GroupTherapy id had ever reached this call before.
-    function payForTherapy() {
+    function payForTherapy(options = {}) {
         return initiate(
             therapyType === 'group' ? 'transactions.initiate.group_therapy' : 'transactions.initiate.therapy',
-            computedTherapy.value.id
+            computedTherapy.value.id,
+            options
         )
     }
 
-    function payForSession(session) {
-        return initiate('transactions.initiate.session', session.id)
+    function payForSession(session, options = {}) {
+        return initiate('transactions.initiate.session', session.id, options)
     }
+
+    // SCRUM-595: the organisations that would pay for the viewer's place in a group, per use (GroupTherapyResource's
+    // organizationPayers -- only ever the viewer's own, and empty unless the group accepts them).
+    const organisationPayers = computed(() => (therapyType === 'group' ? (computedTherapy.value?.organizationPayers ?? []) : []))
 
     // TT-7.7b/SCRUM-250: `entity` is whatever exposes `paymentStatus`/`transactionId`/
     // `refundRequestStatus` -- the Therapy resource itself for PER_THERAPY, or a Session resource
@@ -185,6 +213,8 @@ export default function usePayment(therapy, therapyType = 'individual') {
         isOrgRetainerCovered,
         payForTherapy,
         payForSession,
+        organisationPayers,
+        paymentWaitsForCounsellor,
         requestRefund,
         paymentStatusLabel,
         isRetryStatus,

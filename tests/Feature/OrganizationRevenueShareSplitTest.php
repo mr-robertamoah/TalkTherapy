@@ -103,7 +103,8 @@ function orss_group(array $counsellors, array $paymentData = ['shareEqually' => 
     ]);
 
     foreach ($counsellors as $counsellor) {
-        $group->counsellors()->attach($counsellor->id, ['state' => CounsellorGroupTherapyStateEnum::active->value, 'role' => 'NORMAL']);
+        // SCRUM-595: joined well before any session -- one who joined after a session ended isn't paid for it.
+        $group->counsellors()->attach($counsellor->id, ['state' => CounsellorGroupTherapyStateEnum::active->value, 'role' => 'NORMAL', 'created_at' => now()->subYear()]);
     }
 
     return $group;
@@ -231,7 +232,7 @@ test('a group payment splits each counsellor\'s earning by their own terms -- on
     expect(OrganizationEarning::query()->sole()->counsellor_earning_id)->toBe($earnings[$sharing->id]->id);
 });
 
-test('a group whose two counsellors share with two different clinics pays each clinic its own counsellor\'s share', function () {
+test('a group whose two counsellors share with two different organisations pays each its own counsellor\'s share', function () {
     $first = orss_counsellor('First');
     $second = orss_counsellor('Second');
     $clinicA = orss_provider(['name' => 'Clinic A']);
@@ -239,12 +240,13 @@ test('a group whose two counsellors share with two different clinics pays each c
     orss_terms($first, $clinicA, 1000);
     orss_terms($second, $clinicB, 5000);
 
+    // SCRUM-594: an old 80% setting no longer shrinks the counsellors' part -- the whole payment is theirs.
     orss_paid(orss_group([$first, $second], ['shareEqually' => false, 'sharePercentage' => 80]), 10000);
 
-    // Pool 8000, 4000 each; fee 400; base 3600.
+    // 5000 each; fee 500; base 4500.
     expect(OrganizationEarning::query()->orderBy('amount')->get()->map->only('organization_id', 'counsellor_id', 'amount')->all())->toBe([
-        ['organization_id' => $clinicA->id, 'counsellor_id' => $first->id, 'amount' => 360],
-        ['organization_id' => $clinicB->id, 'counsellor_id' => $second->id, 'amount' => 1800],
+        ['organization_id' => $clinicA->id, 'counsellor_id' => $first->id, 'amount' => 450],
+        ['organization_id' => $clinicB->id, 'counsellor_id' => $second->id, 'amount' => 2250],
     ]);
     orss_expect_invariant();
 });
