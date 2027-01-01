@@ -196,6 +196,63 @@ Check every item before going live.
     `docker compose up -d --force-recreate php queue`). The self-harm attention notice goes on the `urgent` queue, so
     that worker must run. Before switching it off again, check no attention answer is left unacknowledged:
     `SELECT COUNT(*) FROM outcome_check_ins WHERE needs_attention = 1 AND attention_acknowledged_at IS NULL;`
+  - **SCRUM-600, organisations: `ORGANIZATIONS_ENABLED`** (default **off** when unset; `.env.example` and
+    `.env.docker.example` leave it commented out, so a server built from them has organisations off). Off, every
+    organisation route is a 404 and no page mentions organisations. `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED` is a
+    sub-flag: it is on only when `ORGANIZATIONS_ENABLED` is on too, and does nothing otherwise. After changing either:
+    `config:clear` (or `config:cache`) and `queue:restart` (Docker: `docker compose up -d --force-recreate php queue`)
+    -- the scheduler and the workers read it too. See `documentation/features/organizations-feature-flag.md`.
+    - [ ] **Before deploying SCRUM-600:** on every server that should keep organisations, set
+      `ORGANIZATIONS_ENABLED=true` first -- without it they disappear with this deploy. Leave it unset only where they
+      are meant to be off.
+    - [ ] **The February 2027 first-access test server has organisations off** (the purpose of SCRUM-600): confirm
+      `ORGANIZATIONS_ENABLED` is not `true` there.
+    - **Switching it off on a server that already has organisations deletes nothing.** Members an organisation covered
+      pay as individuals from their next session or payment (a member's own checkout waits while a charge to their
+      organisation's card for the same thing is still pending). Open organisation invoices are **paused, not
+      cancelled**: the daily settlement (`settle-due-organization-invoices`) and the compensation-request reminders and
+      expiry are logged no-ops ("Organisations are switched off on this server (ORGANIZATIONS_ENABLED) -- skipped.").
+      **No invoice line is written while off.** Known loss: a session that started under a retainer before the
+      switch-off and is held after it is billed to no organisation, and its counsellor earns nothing from the
+      organisation for it (see "Switching it back on" for the SQL to find them).
+      No organisation notification is sent, except the two about money already moved (an organisation-financed
+      payment refunded, an organisation payout's outcome).
+    - **Kept running while off:** `reconcile-stale-org-charges` (it only records the outcome of charges already in
+      flight, as the Paystack webhook does) and the webhooks themselves. A member's own checkout for the same thing
+      waits while such a charge is pending, for at most `ORG_STALE_CHARGE_ALERT_AFTER_HOURS` (24 by default).
+    - **When "An organization charge is still unresolved after the alert period; follow up by hand." is logged**
+      (on every run from then on, with the transaction id and reference): look the reference up in the Paystack
+      dashboard (Transactions, search by reference).
+      - Paystack shows it **successful** (or failed): run `php artisan payments:reconcile-stale-org-charges` -- once
+        Paystack answers the lookup, it records the outcome itself.
+      - Paystack has **no such transaction**, or it is abandoned: record it failed by hand (the member can then pay
+        themselves):
+        `docker compose exec -u www-data -e HOME=/tmp php php artisan tinker --execute="App\Actions\Transaction\RecordTransactionStatusAction::new()->execute(App\Models\Transaction::findOrFail(ID), 'FAILED', 'RECONCILE', 'Not found at Paystack (checked by hand).');"`
+        -- replace `ID`; on the production image, run the same `artisan tinker --execute` in the web role.
+    - **Money already queued at switch-off:** a settlement job already in the queue (`ProcessOrganizationInvoiceSettlementJob`)
+      still makes its card charge. A queued organisation payout is **marked failed** ("Not sent: organisation payouts
+      are switched off."), not paused -- start it again once the switch is back on.
+    - A billing suspension from a failed settlement **can't be lifted while off** (Organisation billing is a 404).
+    - Before switching it off, check what is paused: `SELECT id, organization_id, period_end FROM organization_invoices
+      WHERE status IN ('OPEN', 'FAILED');` (an open one past its period settles on the first daily run after it is back
+      on; a failed one waits for an administrator's retry on Organisation billing, as before).
+    - **Switching it back on after a long pause:** coverage applies from the next session or payment, hidden requests,
+      join links and notifications come back, and
+      - every open invoice whose period has closed is charged at the **next 03:00 run -- several months at once** after
+        a long pause. Tell those organisations first:
+        `SELECT organization_id, COUNT(*), MIN(period_start) FROM organization_invoices WHERE status = 'OPEN' AND period_end < CURDATE() GROUP BY organization_id;`
+      - sessions held while it was off by members an organisation's retainer covered before the switch-off were billed
+        to no one. To bill any by hand, list them (replace the two dates with when it went off and back on):
+        `SELECT s.id, s.for_type, s.for_id, s.end_time FROM sessions s WHERE s.status = 'HELD' AND s.end_time BETWEEN '<off>' AND '<on>' AND s.payment_type = 'PAID' AND NOT EXISTS (SELECT 1 FROM organization_invoice_lines l WHERE l.session_id = s.id);`
+        then keep those whose client is an active retainer member of an organisation with an active affiliation to the
+        session's counsellor (Admin > Organisations) and who didn't pay for it themselves (no SUCCESS `transactions` row
+        for the session, or for the therapy when it is paid per therapy).
+      - compensation requests past their expiry expire at **02:15 without a reminder**. List them first, and tell
+        the parties if needed:
+        `SELECT id, from_type, from_id, to_type, to_id, expires_at FROM requests WHERE type = 'ORGANIZATION_COUNSELLOR_COMPENSATION_CHANGE_REQUEST' AND status = 'PENDING' AND expires_at <= NOW();`
+    - **Rollback:** deploying a SHA from before SCRUM-600 turns organisations fully back on whatever the variable says
+      (that code doesn't read it) -- including the 03:00 settlement. Check `SELECT COUNT(*) FROM organization_invoices
+      WHERE status = 'OPEN' AND period_end < CURDATE();` first, and tell those organisations before rolling back.
   - SCRUM-434, support: someone writing from an account's long-remembered address (warnings there now say only to
     contact support) is **not** proof they own the account -- that mailbox may have passed to someone else. Check who
     they are another way (`two-factor-reset-identity-check.md`; the account's identity-check records) before setting
@@ -817,9 +874,11 @@ Check every item before going live.
     - Real retainer invoices that came due while the switch was on were left open on purpose (never charged through
       the simulated client). The first sweep after the switch goes off charges them, or fails and suspends the
       organisation if it still has only a simulated card.
-  - **Organisation revenue share on the testing server (SCRUM-567).** For testers to try organisation revenue, payout
-    accounts and payouts while payments are simulated, the testing server needs
-    **`PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true`** as well as `PAYMENTS_SIMULATED=true`. With it off, the
+  - **Organisation revenue share on a testing server (SCRUM-567).** Not on the February 2027 first-access test server:
+    organisations are off there (SCRUM-600), and the revenue share is a sub-flag of them. On a testing server that
+    offers organisations, testers trying organisation revenue, payout accounts and payouts while payments are simulated
+    need `ORGANIZATIONS_ENABLED=true` and `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true` as well as
+    `PAYMENTS_SIMULATED=true`. With it off, the
     organisation revenue page, payout account and payout routes are a 404 and the dashboard has no Payouts section,
     simulated or not. This is the testing server only: the production rule above (it stays `false` in production
     until SCRUM-553 and the rest of its list are done) is unchanged. After setting it, follow "After changing
@@ -887,8 +946,8 @@ Check every item before going live.
       below -- the same steps as production, two-factor sign-in for administrators included). Testers sign up for their own accounts. The administrator verifies them,
       and will create and verify users, counsellors and guardianships from the admin area once SCRUM-573 is done.
     - **Env:** `APP_ENV=staging` (the only allowed value besides `local` and `testing`; never `production`),
-      `APP_DEBUG=false`, `PAYMENTS_SIMULATED=true`, `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED=true`, and Paystack
-      **test** keys or none. The amber "Testing: payments are off." bar on every page confirms the switch is on.
+      `APP_DEBUG=false`, `PAYMENTS_SIMULATED=true`, Paystack **test** keys or none, and `ORGANIZATIONS_ENABLED` unset
+      or `false` (organisations are off for this test, SCRUM-600; so no `PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED`). The amber "Testing: payments are off." bar on every page confirms the switch is on.
     - **Real email and a running worker.** Testers need the real `[Simulated]` emails (payouts, refunds, payout
       account review). Set real `MAIL_*` delivery, not a catcher, and run the **worker** role (and exactly one
       **scheduler**). Simulated payouts, refunds and invoice settlements finish on the worker, not in the request.
