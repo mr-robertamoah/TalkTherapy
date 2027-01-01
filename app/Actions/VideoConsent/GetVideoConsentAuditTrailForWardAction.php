@@ -16,7 +16,9 @@ class GetVideoConsentAuditTrailForWardAction extends Action
 {
     public function execute(User $viewer, User $ward): Collection
     {
-        if (! $viewer->isGuardianOf($ward)) {
+        // SCRUM-609: a guardianship that counts, of a ward who is still a minor. Refused for an adult ward: the trail names
+        // their co-guardians and which therapies had consent.
+        if (! $viewer->isActiveGuardianOfMinor($ward)) {
             throw new VideoConsentException('You are not a guardian of this client.', 422);
         }
 

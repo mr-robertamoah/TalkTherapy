@@ -142,7 +142,8 @@ class VideoConsentController extends Controller
         $user = $request->user();
         $ward = GetWardForVideoConsentableAction::new()->execute($therapy);
 
-        if ($therapy->isParticipant($user) || ($ward && $user->isGuardianOf($ward))) {
+        // SCRUM-609: a guardianship that counts, of a ward who is still a minor.
+        if ($therapy->isParticipant($user) || ($ward && $user->isActiveGuardianOfMinor($ward))) {
             return;
         }
 

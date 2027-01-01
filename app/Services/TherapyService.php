@@ -502,11 +502,8 @@ class TherapyService extends Service
         // SCRUM-33: a ward's quick help chat isn't shown to guardians (the user's decision).
         $query = Therapy::query()->withoutHelpChats();
 
-        $query->whereHasMorph('addedby', [User::class], function ($query) use ($user) {
-            $query->whereHas('guardians', function ($query) use ($user) {
-                $query->where('guardian_id', $user->id);
-            });
-        });
+        // SCRUM-609: only wards still under 18, through a guardianship that counts (User::isActiveGuardianOfMinor()).
+        $query->whereHasMorph('addedby', [User::class], fn ($query) => $query->whereMinorWardOf($user));
 
         $query->latest();
 

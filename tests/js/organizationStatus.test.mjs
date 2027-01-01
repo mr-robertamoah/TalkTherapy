@@ -3,6 +3,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { formatMoneyOrDash } from '../../resources/js/Support/format.js'
 import { affiliationState, billingMode, compensationPayload, hasReconciliationFilters, INVOICE_STATUS_CODES, invoiceStatus, membershipState, compensationTermsSummary, PAYOUT_STATUS_CODES, payoutStatus, reconciliationFiltersQuery, revenueShareBps, revenueSharePercent, TRANSACTION_STATUS_CODES, transactionStatus } from '../../resources/js/Support/organizationStatus.js'
 
 describe('affiliationState', () => {
@@ -189,5 +190,25 @@ describe('the server\'s reconciliation status maps', () => {
         assert.deepEqual(phpMap('TRANSACTION_STATUS'), TRANSACTION_STATUS_CODES)
         assert.deepEqual(phpMap('PAYOUT_STATUS'), PAYOUT_STATUS_CODES)
         assert.deepEqual(phpMap('INVOICE_STATUS'), INVOICE_STATUS_CODES)
+    })
+})
+
+// SCRUM-607: fixed compensation terms are minor units (pesewas, cents) like every other amount -- 50000 GHS is GHS 500.00,
+// never GHS 50,000.00 (the major-unit formatter) -- everywhere they are shown.
+describe('compensation terms are shown in minor units (SCRUM-607)', () => {
+    it('an amount saved as 50000 reads GHS 500.00', () => {
+        assert.equal(formatMoneyOrDash(compensationTermsSummary({ type: 'FIXED', amount: 50000, currency: 'GHS' }).amount, 'GHS'), 'GHS 500.00')
+    })
+
+    it('no page that shows compensation terms formats them as major units', () => {
+        for (const path of [
+            'resources/js/Components/CompensationTermsSummary.vue',
+            'resources/js/Pages/Organization/Partials/CounsellorsSection.vue',
+            'resources/js/Pages/Organization/Partials/MyAffiliationsSection.vue',
+        ]) {
+            const source = readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
+            assert.ok(!source.includes('formatMoneyMajor'), `${path} formats compensation terms as major units`)
+            assert.ok(source.includes('formatMoneyOrDash'), `${path} no longer formats compensation terms`)
+        }
     })
 })

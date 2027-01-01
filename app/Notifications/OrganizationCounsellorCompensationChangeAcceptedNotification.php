@@ -71,7 +71,7 @@ class OrganizationCounsellorCompensationChangeAcceptedNotification extends Notif
         $terms = $this->request->data;
 
         return match ($terms['type'] ?? null) {
-            OrganizationCounsellorCompensationTypeEnum::fixed->value => 'Accepted terms: '.Money::formatMajor($terms['amount'], $terms['currency']).'.',
+            OrganizationCounsellorCompensationTypeEnum::fixed->value => 'Accepted terms: '.Money::format($terms['amount'], $terms['currency']).'.',
             OrganizationCounsellorCompensationTypeEnum::percentage->value => "Accepted terms: {$terms['percentage']}% ({$terms['basis']}).",
             OrganizationCounsellorCompensationTypeEnum::free->value => 'Accepted terms: free (no compensation).',
             default => 'Accepted terms are available in the app.',

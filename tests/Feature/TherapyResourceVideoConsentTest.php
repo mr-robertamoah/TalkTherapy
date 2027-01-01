@@ -44,7 +44,7 @@ test('videoConsent is null for an unrelated authenticated user, even on a public
     $minor = User::factory()->create();
     $counsellorUser = User::factory()->create();
     $counsellor = Counsellor::factory()->create(['user_id' => $counsellorUser->id]);
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $minor->id]);
     $therapy = Therapy::factory()->create([
         'addedby_type' => User::class, 'addedby_id' => $minor->id, 'counsellor_id' => $counsellor->id,
@@ -90,7 +90,7 @@ test('videoConsent.viewerIsGuardian is true for the minor\'s own guardian', func
     $minor = User::factory()->create();
     $counsellorUser = User::factory()->create();
     $counsellor = Counsellor::factory()->create(['user_id' => $counsellorUser->id]);
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $minor->id]);
     $therapy = Therapy::factory()->create([
         'addedby_type' => User::class, 'addedby_id' => $minor->id, 'counsellor_id' => $counsellor->id,

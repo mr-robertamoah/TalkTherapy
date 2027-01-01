@@ -72,7 +72,7 @@ class RevenueShareTermsDemoSeeder extends Seeder
                     'type' => RequestTypeEnum::organizationCounsellorCompensationChange->value,
                     'data' => [
                         'type' => OrganizationCounsellorCompensationTypeEnum::fixed->value,
-                        'amount' => 5000,
+                        'amount' => 500000, // SCRUM-607: minor units -- GHS 5,000.00
                         'currency' => 'GHS',
                         'percentage' => null,
                         'basis' => null,

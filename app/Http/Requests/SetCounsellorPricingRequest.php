@@ -37,7 +37,8 @@ class SetCounsellorPricingRequest extends FormRequest
             'pricings.*.therapyType' => ['nullable', Rule::in(TherapyTypeEnum::values())],
             'pricings.*.sessionType' => ['nullable', Rule::in(SessionTypeEnum::values())],
             'pricings.*.per' => ['nullable', Rule::in(TherapyPerPaymentEnum::values())],
-            'pricings.*.amount' => ['required', 'integer', 'min:1'],
+            // SCRUM-608: at most the one ceiling (major units, as typed).
+            'pricings.*.amount' => ['required', 'integer', 'gt:0', self::maxAmountRule()],
             'pricings.*.currency' => ['required', 'string', Rule::in(config('currencies.supported'))],
         ];
     }

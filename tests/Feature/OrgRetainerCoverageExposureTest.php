@@ -198,7 +198,8 @@ test('a public, non-anonymous therapy still names the organisation to the assign
 // SCRUM-180: the organisation may be the client's employer or school -- on a private therapy only the client
 // learns which. Its counsellor is told it's covered; a guardian, nothing.
 test('a private therapy names the organisation to its client only', function () {
-    $client = User::factory()->adult()->create();
+    // SCRUM-609: a guardian sees the therapy of a ward who is still a minor.
+    $client = User::factory()->create(['dob' => now()->subYears(15)->toDateString()]);
     $guardian = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $client->id]);
     $counsellor = Counsellor::factory()->create(['user_id' => User::factory()->adult()->create()->id]);

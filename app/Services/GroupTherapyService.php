@@ -391,18 +391,11 @@ class GroupTherapyService extends Service
         $query = GroupTherapy::query();
 
         // TODO test getting them when ward is participating
+        // SCRUM-609: only wards still under 18, through a guardianship that counts (User::isActiveGuardianOfMinor()).
         $query->where(function ($query) use ($user) {
-            $query->whereHasMorph('addedby', [User::class], function ($query) use ($user) {
-                $query->whereHas('guardians', function ($query) use ($user) {
-                    $query->where('guardian_id', $user->id);
-                });
-            });
+            $query->whereHasMorph('addedby', [User::class], fn ($query) => $query->whereMinorWardOf($user));
         })->orWhere(function ($query) use ($user) {
-            $query->whereHas('users', function ($query) use ($user) {
-                $query->whereHas('guardians', function ($query) use ($user) {
-                    $query->where('guardian_id', $user->id);
-                });
-            });
+            $query->whereHas('users', fn ($query) => $query->whereMinorWardOf($user));
         });
 
         $query->latest();

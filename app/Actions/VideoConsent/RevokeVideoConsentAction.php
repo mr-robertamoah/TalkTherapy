@@ -16,7 +16,8 @@ class RevokeVideoConsentAction extends Action
 {
     public function execute(User $guardian, VideoConsent $consent): VideoConsent
     {
-        if (! $guardian->isGuardianOf($consent->ward)) {
+        // SCRUM-609: a guardianship that counts, of a ward who is still a minor.
+        if (! $guardian->isActiveGuardianOfMinor($consent->ward)) {
             throw new VideoConsentException('You are not a guardian of this client.', 422);
         }
 

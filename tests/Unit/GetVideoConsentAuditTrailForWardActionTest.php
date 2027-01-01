@@ -11,7 +11,7 @@ use App\Models\VideoConsent;
 
 test('a guardian can read the ward\'s full consent audit trail', function () {
     $ward = User::factory()->create();
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $ward->id]);
     $consent = VideoConsent::factory()->create(['ward_id' => $ward->id, 'guardian_id' => $guardian->id]);
 
@@ -23,8 +23,8 @@ test('a guardian can read the ward\'s full consent audit trail', function () {
 
 test('a co-guardian who did not act can still see who granted consent', function () {
     $ward = User::factory()->create();
-    $actingGuardian = User::factory()->create();
-    $coGuardian = User::factory()->create();
+    $actingGuardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
+    $coGuardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
     Guardianship::query()->create(['guardian_id' => $actingGuardian->id, 'ward_id' => $ward->id]);
     Guardianship::query()->create(['guardian_id' => $coGuardian->id, 'ward_id' => $ward->id]);
     VideoConsent::factory()->create(['ward_id' => $ward->id, 'guardian_id' => $actingGuardian->id]);
@@ -47,7 +47,7 @@ test('a non-guardian cannot read the audit trail', function () {
 
 test('the audit trail includes both granted and revoked history, newest first', function () {
     $ward = User::factory()->create();
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $ward->id]);
     $older = VideoConsent::factory()->revoked()->create([
         'ward_id' => $ward->id,
@@ -68,7 +68,7 @@ test('the audit trail includes both granted and revoked history, newest first', 
 test('the audit trail does not leak another ward\'s consent history', function () {
     $ward = User::factory()->create();
     $otherWard = User::factory()->create();
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $ward->id]);
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $otherWard->id]);
     VideoConsent::factory()->create(['ward_id' => $ward->id]);

@@ -26,7 +26,20 @@ final class Money
     // "GHS 1,500.00".
     public static function formatMajor(int|float|string $major, string $currency): string
     {
-        return self::format((int) round(((float) $major) * 100), $currency);
+        return self::format(self::toMinor($major), $currency);
+    }
+
+    // SCRUM-607: an amount typed in major units (500, 1500.5) as minor units (50000, 150050) -- how an amount that is
+    // entered in cedis but stored like every other money column (compensation terms) is saved.
+    public static function toMinor(int|float|string $major): int
+    {
+        return (int) round(((float) $major) * 100);
+    }
+
+    // SCRUM-608: the largest amount anyone may type into a money field, in major units (config('limits.max_price_major')).
+    public static function maxMajor(): int
+    {
+        return (int) config('limits.max_price_major');
     }
 
     // The number alone, in minor units: 150000 -> "1,500.00" (format.js formatMoneyAmount()).

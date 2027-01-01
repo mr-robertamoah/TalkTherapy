@@ -104,9 +104,11 @@ class EnsureUserHasAccessToTherapyAction extends Action
             ) ||
             // SCRUM-587: an administrator only where they oversee it; a guardian keeps the guardian's access below.
             AdminAuthority::over($user, $therapy) ||
+            // SCRUM-609: a guardian only through a guardianship that counts, of a client (or group creator) who is still
+            // a minor -- a guardianship row stays after the ward turns 18.
             (
                 $therapy->is_therapy &&
-                $user->isGuardianOf($therapy->addedby)
+                $therapy->isGuardianOfItsMinorClient($user)
             ) ||
             (
                 $therapy->is_group_therapy &&

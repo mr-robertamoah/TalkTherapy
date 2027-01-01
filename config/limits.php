@@ -3,6 +3,11 @@
 // SCRUM-413: ceilings on numbers people enter, read from the environment here -- never with env() in app code,
 // which returns null once config is cached (`php artisan config:cache`), so the limit silently became its default.
 return [
+    // SCRUM-608: the largest amount of money anyone may type into an amount field -- a therapy's or group's price, a
+    // counsellor's listed rate, compensation terms, a minimum payout -- in major units (cedis, dollars), whatever the
+    // currency. Keeps money maths far from integer overflow and catches a mistyped extra zero or three.
+    'max_price_major' => max(1, (int) env('MONEY_MAX_PRICE_MAJOR', 1000000)),
+
     // A therapy's sessions, and a group therapy's counsellors and members (EnsureTherapyDataIsValidAction).
     // group_max_users is shared by hand with ConstantsEnum::groupTherapyVideoMaxParticipants -- keep them equal.
     'therapy_max_sessions' => (int) env('THERAPY_MAX_SESSIONS', 100),

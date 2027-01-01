@@ -95,9 +95,11 @@ class EnsureTherapyDataIsValidAction extends Action
             throw new TherapyCreationDataIsNotValidException("Your sessions cannot be more than {$maxSessions}.", 422);
         }
 
+        // SCRUM-608: a paid therapy's price is a number above 0 (the requests refuse below 0 and above the ceiling; a
+        // partial update can't tell whether it ends up paid).
         if (
             $effectivePaymentType == TherapyPaymentTypeEnum::paid->value &&
-            ! ($effectiveAmount && $effectiveCurrency && $effectivePer)
+            ! (is_numeric($effectiveAmount) && $effectiveAmount > 0 && $effectiveCurrency && $effectivePer)
         ) {
             throw new TherapyCreationDataIsNotValidException('Amount, currency and per what? All of these are required since you selected PAID payment type.', 422);
         }

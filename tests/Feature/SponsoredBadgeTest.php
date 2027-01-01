@@ -215,7 +215,8 @@ test('working it out for a page costs the same queries for 4 cards as for 11', f
 
 // Security review: the lists the client's guardian and counsellor see never carry it.
 test('a guardian\'s ward lists and the counsellor\'s home page never carry it', function () {
-    $client = User::factory()->adult()->create();
+    // SCRUM-609: the ward lists show a minor ward's therapies only.
+    $client = User::factory()->create(['dob' => now()->subYears(15)->toDateString()]);
     $guardian = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $client->id]);
     $counsellor = spbCounsellor();

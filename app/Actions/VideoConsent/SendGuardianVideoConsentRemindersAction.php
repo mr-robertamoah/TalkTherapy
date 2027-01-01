@@ -83,8 +83,9 @@ class SendGuardianVideoConsentRemindersAction extends Action
                 }
 
                 // SCRUM-313 (security review): only guardians who count (SCRUM-288) -- a suspended or under-18 guardian
-                // can't give consent, and isn't told about the ward's sessions.
-                $guardians = $ward->activeGuardianships()->with('guardian')->get()->pluck('guardian')->filter();
+                // can't give consent, and isn't told about the ward's sessions. SCRUM-609: and only while the ward is a
+                // minor (User::guardiansWhileMinor()).
+                $guardians = $ward->guardiansWhileMinor();
 
                 if ($guardians->isEmpty()) {
                     return;

@@ -43,8 +43,10 @@ class UpdateTherapyRequest extends FormRequest
             'paymentType' => ['nullable', Rule::in(TherapyPaymentTypeEnum::values())],
             'maxSessions' => ['nullable', 'integer', 'min:1'],
             'per' => ['nullable', Rule::in(TherapyPerPaymentEnum::values())],
-            'amount' => ['nullable', 'numeric'],
-            'inPersonAmount' => ['nullable', 'numeric'],
+            // SCRUM-608: never below 0 nor above the one ceiling; a paid therapy's price above 0 is checked against what
+            // it will be after this change (EnsureTherapyDataIsValidAction), which this request doesn't know.
+            'amount' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', self::maxAmountRule()],
+            'inPersonAmount' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', self::maxAmountRule()],
             'currency' => ['nullable', Rule::in(config('currencies.supported'))],
             'strictPaymentGate' => ['nullable', 'boolean'],
             // SCRUM-500: who may turn it on is checked in EnsureCanOpenTherapyToOffersAction.

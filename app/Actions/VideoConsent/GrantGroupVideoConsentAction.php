@@ -70,7 +70,7 @@ class GrantGroupVideoConsentAction extends Action
     public function ensureMayGrant(User $guardian, User $ward, GroupTherapy $group): void
     {
         // A member (its user creator or a current member); groupVideoNeedsGuardianConsent below leaves out its counsellors.
-        if (! $group->isParticipant($ward) || ! $guardian->isActiveGuardianOf($ward)) {
+        if (! $group->isParticipant($ward) || ! $guardian->isActiveGuardianOfMinor($ward)) { // SCRUM-609: as GetGroupVideoConsentForGuardianAction
             throw new VideoConsentException(self::NOT_YOUR_WARD, 422);
         }
 

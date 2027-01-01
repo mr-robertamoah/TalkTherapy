@@ -307,12 +307,9 @@ class Session extends Model
             return collect($for?->getOtherUsers($actor) ?? []);
         }
 
-        $guardians = $for->clientIsMinor() && $for->addedby instanceof User
-            ? User::query()->whereWard($for->addedby)->get()
-            : collect();
-
+        // SCRUM-609: only the creator's guardians that count, and only while the creator is a minor.
         return $for->sessionParticipants()
-            ->merge($guardians)
+            ->merge($for->minorClientGuardians())
             ->reject(fn (User $user) => $user->is($actor))
             ->unique('id')
             ->values();

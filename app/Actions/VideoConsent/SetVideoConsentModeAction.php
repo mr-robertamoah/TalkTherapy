@@ -31,7 +31,8 @@ class SetVideoConsentModeAction extends Action
         }
 
         $isCounsellor = (bool) ($actor->counsellor && $therapy->isCounsellor($actor->counsellor));
-        $isGuardian = $actor->isGuardianOf($ward);
+        // SCRUM-609: a guardianship that counts, of a ward who is still a minor.
+        $isGuardian = $actor->isActiveGuardianOfMinor($ward);
 
         if (! $isCounsellor && ! $isGuardian) {
             throw new VideoConsentException('You are not allowed to set this therapy\'s video consent mode.', 422);

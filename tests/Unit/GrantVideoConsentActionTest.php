@@ -27,7 +27,7 @@ function minorTherapyForConsentGrant(array $overrides = []): Therapy
 
 test('a guardian can grant PER_THERAPY consent for the ward\'s therapy', function () {
     $therapy = minorTherapyForConsentGrant(['video_consent_mode' => 'PER_THERAPY']);
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $therapy->addedby->id]);
 
     $consent = GrantVideoConsentAction::new()->execute($guardian, $therapy);
@@ -43,7 +43,7 @@ test('a guardian can grant PER_THERAPY consent for the ward\'s therapy', functio
 test('a guardian can grant PER_SESSION consent for a specific session', function () {
     $therapy = minorTherapyForConsentGrant(['video_consent_mode' => 'PER_SESSION']);
     $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class]);
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $therapy->addedby->id]);
 
     $consent = GrantVideoConsentAction::new()->execute($guardian, $session);
@@ -54,7 +54,7 @@ test('a guardian can grant PER_SESSION consent for a specific session', function
 
 test('granting fails when the therapy has no video consent mode set yet', function () {
     $therapy = minorTherapyForConsentGrant();
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $therapy->addedby->id]);
 
     expect(fn () => GrantVideoConsentAction::new()->execute($guardian, $therapy))
@@ -65,7 +65,7 @@ test('granting fails when the therapy has no video consent mode set yet', functi
 
 test('granting a PER_THERAPY scope while the mode is PER_SESSION is rejected', function () {
     $therapy = minorTherapyForConsentGrant(['video_consent_mode' => 'PER_SESSION']);
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $therapy->addedby->id]);
 
     expect(fn () => GrantVideoConsentAction::new()->execute($guardian, $therapy))
@@ -75,7 +75,7 @@ test('granting a PER_THERAPY scope while the mode is PER_SESSION is rejected', f
 test('granting a PER_SESSION scope while the mode is PER_THERAPY is rejected', function () {
     $therapy = minorTherapyForConsentGrant(['video_consent_mode' => 'PER_THERAPY']);
     $session = Session::factory()->create(['for_id' => $therapy->id, 'for_type' => Therapy::class]);
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $therapy->addedby->id]);
 
     expect(fn () => GrantVideoConsentAction::new()->execute($guardian, $session))
@@ -102,7 +102,7 @@ test('granting fails when the therapy\'s client is an adult', function () {
         'counsellor_id' => $counsellor->id,
         'video_consent_mode' => 'PER_THERAPY',
     ]);
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
 
     expect(fn () => GrantVideoConsentAction::new()->execute($guardian, $therapy))
         ->toThrow(VideoConsentException::class, 'Video consent only applies to a minor client.');
@@ -111,7 +111,9 @@ test('granting fails when the therapy\'s client is an adult', function () {
 // TT-4.10b/SCRUM-291: the "minor client" gate must follow the stable client_was_minor_at_creation
 // snapshot, not a live re-check of the client's (self-editable) dob.
 
-test('granting succeeds for a client who edited their dob to look adult, per the stable snapshot', function () {
+// SCRUM-609: an adult needs no video consent (SCRUM-288 Q6), so a guardian can't grant it once the client is 18, whatever
+// the snapshot says (and a ward's dob no longer changes without a guardian's approval, SCRUM-292/295).
+test('granting fails for a client who is an adult now, though the snapshot says minor', function () {
     $client = User::factory()->adult()->create();
     $counsellorUser = User::factory()->create();
     $counsellor = Counsellor::factory()->create(['user_id' => $counsellorUser->id]);
@@ -122,12 +124,10 @@ test('granting succeeds for a client who edited their dob to look adult, per the
         'video_consent_mode' => 'PER_THERAPY',
         'client_was_minor_at_creation' => true,
     ]);
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $client->id]);
 
-    $consent = GrantVideoConsentAction::new()->execute($guardian, $therapy);
-
-    expect($consent)->toBeInstanceOf(VideoConsent::class);
+    expect(fn () => GrantVideoConsentAction::new()->execute($guardian, $therapy))->toThrow(VideoConsentException::class);
 });
 
 test('granting fails once the snapshot says adult, even if the client\'s live dob still reads as a minor', function () {
@@ -141,7 +141,7 @@ test('granting fails once the snapshot says adult, even if the client\'s live do
         'video_consent_mode' => 'PER_THERAPY',
         'client_was_minor_at_creation' => false,
     ]);
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
 
     expect(fn () => GrantVideoConsentAction::new()->execute($guardian, $therapy))
         ->toThrow(VideoConsentException::class, 'Video consent only applies to a minor client.');
@@ -149,7 +149,7 @@ test('granting fails once the snapshot says adult, even if the client\'s live do
 
 test('granting is idempotent -- calling it again for an already-valid scope returns the same row', function () {
     $therapy = minorTherapyForConsentGrant(['video_consent_mode' => 'PER_THERAPY']);
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $therapy->addedby->id]);
 
     $first = GrantVideoConsentAction::new()->execute($guardian, $therapy);
@@ -161,7 +161,7 @@ test('granting is idempotent -- calling it again for an already-valid scope retu
 
 test('granting after a prior revocation creates a fresh row, not reusing the revoked one', function () {
     $therapy = minorTherapyForConsentGrant(['video_consent_mode' => 'PER_THERAPY']);
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $therapy->addedby->id]);
     $revoked = VideoConsent::factory()->revoked()->create([
         'ward_id' => $therapy->addedby->id,

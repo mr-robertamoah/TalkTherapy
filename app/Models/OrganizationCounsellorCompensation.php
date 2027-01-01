@@ -25,6 +25,8 @@ class OrganizationCounsellorCompensation extends Model
         'effective_from',
     ];
 
+    // SCRUM-607: `amount` (fixed terms) and `negotiated_rate_amount` are minor units (pesewas, cents), like every other
+    // money column -- typed in major units and converted by CreateOrganizationCounsellorCompensationRequest.
     protected $casts = [
         'amount' => 'integer',
         'percentage' => 'integer',

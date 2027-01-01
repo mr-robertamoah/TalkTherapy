@@ -227,7 +227,10 @@ class TherapyResource extends JsonResource
             return null;
         }
 
-        if (! $user || ! ($this->isParticipant($user) || $user->isGuardianOf($ward))) {
+        // SCRUM-609: a guardianship that counts, of a ward who is still a minor (as offerSettingsFor()).
+        $isGuardian = (bool) ($user && $user->isActiveGuardianOfMinor($ward));
+
+        if (! $user || ! ($this->isParticipant($user) || $isGuardian)) {
             return null;
         }
 
@@ -235,7 +238,7 @@ class TherapyResource extends JsonResource
 
         return [
             'mode' => $this->video_consent_mode,
-            'viewerIsGuardian' => (bool) ($user && $user->isGuardianOf($ward)),
+            'viewerIsGuardian' => $isGuardian,
             'current' => $currentConsent ? new VideoConsentResource($currentConsent) : null,
         ];
     }

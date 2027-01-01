@@ -62,9 +62,14 @@ function aardCare(string $as): array
         return [$admin, $group, $counsellor];
     }
 
-    $client = $as === 'client' ? $admin : User::factory()->adult()->create();
+    // SCRUM-609: a guardian's access needs a ward who is still a minor.
+    $client = match ($as) {
+        'client' => $admin,
+        'guardian' => User::factory()->create(['dob' => now()->subYears(15)->toDateString()]),
+        default => User::factory()->adult()->create(),
+    };
     if ($as === 'guardian') {
-        Guardianship::query()->create(['guardian_id' => $admin->id, 'ward_id' => $client->id, 'ward_was_minor_at_creation' => false]);
+        Guardianship::query()->create(['guardian_id' => $admin->id, 'ward_id' => $client->id, 'ward_was_minor_at_creation' => true]);
     }
     $therapy = Therapy::factory()->create([
         'addedby_type' => User::class, 'addedby_id' => $client->id, 'counsellor_id' => $counsellor->id, 'public' => false,
