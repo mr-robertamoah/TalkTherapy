@@ -54,10 +54,15 @@ class GetClientUpcomingSessionsAction extends Action
             ->groupBy(fn (Session $session) => $session->for_type.':'.$session->for_id)
             ->each(function (Collection $sessions) use ($gated, $user) {
                 $locked = $gated->execute($sessions->first()->for, $user, $sessions);
-                $sessions->each(fn (Session $session) => $session->paymentLocked = in_array((int) $session->id, $locked, true));
+                // SCRUM-613: blocks, not arrow functions -- each() stops at a callback returning false.
+                $sessions->each(function (Session $session) use ($locked) {
+                    $session->paymentLocked = in_array((int) $session->id, $locked, true);
+                });
             });
 
-        $items->each(fn (Session $session) => $session->paymentLocked ??= false);
+        $items->each(function (Session $session) {
+            $session->paymentLocked ??= false;
+        });
     }
 
     private function query(User $user): Builder

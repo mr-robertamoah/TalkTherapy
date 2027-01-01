@@ -98,6 +98,17 @@ An `Editable Demo Discussion` (`PENDING`, three days out at 10:00–10:40, owned
 with `michael_chen`, on the `Chat Demo Individual Therapy`) is there for trying the update-discussion
 form (SCRUM-379).
 
+**Chat session picker and topic filter (SCRUM-613):** `ChatFilterDemoSeeder` adds `Chat Filter Demo Therapy`
+(`maria_garcia` with `sarah_johnson`, free, private, **no session running**), so its chat page
+(`/therapies/{id}/chat`) shows the session picker. Its sessions, newest first: `Chat Filter Demo: Missed session`
+(failed, yesterday, no messages), `Chat Filter Demo: In-person session` (held, in person, 3 days ago),
+`Chat Filter Demo: Second session` (held, online, 7 days ago, 6 messages, 3 about `Chat Filter Demo Topic: Sleep`) and
+`Chat Filter Demo: First session` (held, online, 14 days ago, 5 messages: 2 about Sleep, 1 about
+`Chat Filter Demo Topic: Work`). The chat opens on the Second session; choosing "Chat Filter Demo Topic: Sleep" in the
+topic filter shows its 5 messages from both sessions. It is made only if missing, so it is safe to re-run
+(`db:seed --class=ChatFilterDemoSeeder`). For a counsellor's topic actions during a live session (set as current, then
+send), use `Chat Demo Individual Therapy` as `sarah_johnson` (after `demo:refresh-chat` if its hour has passed).
+
 **Notification bell (SCRUM-39):** `NotificationCenterSeeder` gives `maria_garcia` 19 notifications, some unread
 and more than one page. It gives `sarah_johnson` 1 on her account and 3 on her counsellor profile, labelled
 "As counsellor". They link to the Chat Demo therapy, group and discussion. It is safe to re-run on an existing

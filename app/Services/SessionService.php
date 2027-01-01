@@ -45,6 +45,7 @@ use App\Events\SessionUpdatedEvent;
 use App\Exceptions\SessionException;
 use App\Http\Resources\SessionResource;
 use App\Models\AdminContentAccess;
+use App\Models\Message;
 use App\Models\Session;
 use App\Models\User;
 use App\Notifications\SessionDeletedNotification;
@@ -54,6 +55,7 @@ use App\Support\AdminAuthority;
 use App\Support\InPerson;
 use App\Support\TherapyPrice;
 use Closure;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -88,13 +90,22 @@ class SessionService extends Service
         }
 
         $gate = GetGatedSessionIdsForViewerAction::new();
+        // SCRUM-613: whether a session has messages, and listing those first, only for a signed-in viewer -- a guest can
+        // list a public therapy's sessions but never read their messages.
+        $messagesFirst = $user && $getSessionsDTO->messagesFirst;
         // SCRUM-601 (review M1): a name search never finds a session whose name is hidden from this viewer -- those are
-        // left out before paging.
-        $hidden = $getSessionsDTO->name ? $gate->allGatedIds($therapy, $user) : [];
+        // left out before paging. SCRUM-613 (review L2): worked out once, for the search and the messages-first order.
+        $hidden = $getSessionsDTO->name || $messagesFirst ? $gate->allGatedIds($therapy, $user) : [];
 
-        $query = $therapy->sessions()->with('latestTransaction')->when($getSessionsDTO->name, function ($query) use ($getSessionsDTO, $hidden) {
-            $query->whereNameLike($getSessionsDTO->name)->whereKeyNot($hidden);
-        });
+        $query = $therapy->sessions()->with('latestTransaction')
+            // SCRUM-613: whether a session has any message -- every row its message list would show this viewer (deleted
+            // and other people's confidential ones included: the list shows them as such). SessionResource sends it only
+            // for a session the viewer may read.
+            ->when($user, fn ($query) => $query->withExists(['messages as has_messages' => fn ($query) => $query->withTrashed()]))
+            ->when($getSessionsDTO->name, function ($query) use ($getSessionsDTO, $hidden) {
+                $query->whereNameLike($getSessionsDTO->name)->whereKeyNot($hidden);
+            })
+            ->when($messagesFirst, fn ($query) => $query->orderByDesc($this->readableMessageExists($hidden)));
 
         $sessions = $query->latest()->paginate(PaginationEnum::preferencesPagination->value);
         // SCRUM-368: SessionResource asks each session's `for` who may see its payment status.
@@ -105,6 +116,17 @@ class SessionService extends Service
         $gate->mark($therapy, $user, $sessions->getCollection());
 
         return SessionResource::collection($sessions);
+    }
+
+    // SCRUM-613: for ordering the chat's session picker -- 1 for a session with a message, NULL otherwise. A session in
+    // $gated (kept from this viewer by the payment gate) never sorts ahead: its place in the list would say it has messages.
+    private function readableMessageExists(array $gated): Builder
+    {
+        return Message::withTrashed()->toBase()->selectRaw('1')
+            ->whereColumn('messages.for_id', 'sessions.id')
+            ->where('messages.for_type', Session::class)
+            ->whereNotIn('messages.for_id', $gated)
+            ->limit(1);
     }
 
     // Aggregates a counsellor's own sessions across every Therapy/GroupTherapy they're currently

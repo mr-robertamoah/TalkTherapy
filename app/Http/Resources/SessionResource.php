@@ -110,6 +110,9 @@ class SessionResource extends JsonResource
                 fn () => GetSessionAttendanceRegisterAction::new()->execute($this->resource),
             ),
             'isSession' => true,
+            // SCRUM-613: only in a session list (SessionService::getSessions), for the chat's session picker; a gated
+            // session never says (gatedArray).
+            'hasMessages' => $this->when(array_key_exists('has_messages', $this->resource->getAttributes()), fn () => (bool) $this->resource->has_messages),
             'createdAt' => $this->created_at,
             // SCRUM-212: only present when the caller eager-loaded `for` -- the counsellor
             // calendar aggregate is the first consumer that needs to know which Therapy/

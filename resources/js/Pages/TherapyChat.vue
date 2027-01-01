@@ -264,9 +264,11 @@ function clickedSessionAction(action) {
       </div>
     </template>
 
+    <!-- SCRUM-613 (browser QA): with no session running, the picker, filter and messages get the page's side padding on a
+         phone too (px-4, as the status bar has); from sm up, sm:px-6 / lg:px-8 as before. -->
     <div
       class="max-w-4xl w-full mx-auto sm:px-6 lg:px-8 relative"
-      :class="activeSession ? 'flex-1 min-h-0 flex flex-col overflow-y-auto pt-2 sm:py-4' : 'py-6'"
+      :class="activeSession ? 'flex-1 min-h-0 flex flex-col overflow-y-auto pt-2 sm:py-4' : 'py-6 px-4'"
     >
       <!-- SCRUM-514: the same status bar as the therapy page -- "Join video" while a call is open to this person. Someone
            reading a public therapy's chat sees where the session is, but not who is online and no actions (the presence
