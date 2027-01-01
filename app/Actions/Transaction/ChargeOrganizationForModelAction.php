@@ -3,22 +3,25 @@
 namespace App\Actions\Transaction;
 
 use App\Actions\Action;
-use App\Actions\Organization\ComputeOrganizationChargeBreakdownAction;
+use App\Actions\Organization\ComputeOrganizationPlaceLinesAction;
 use App\Actions\Organization\GetActiveOrganizationCounsellorAction;
 use App\Actions\Therapy\GetTherapyClientsAction;
 use App\DTOs\TransactionDTO;
+use App\Enums\OrganizationMemberStatusEnum;
 use App\Enums\SessionStatusEnum;
 use App\Enums\TransactionStatusEnum;
 use App\Enums\TransactionStatusSourceEnum;
 use App\Exceptions\TransactionException;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
+use App\Models\OrganizationMember;
 use App\Models\OrganizationPaymentInstrument;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Services\Paystack\PaystackClient;
+use App\Support\GroupPlaceCover;
 use App\Support\OrganizationReconciliationMemberLabel;
 use App\Support\SimulatedPayments;
 use App\Support\TherapyPrice;
@@ -46,11 +49,13 @@ use Illuminate\Support\Str;
 // independent call creating a second successful charge) -- mirrors EnsureCanInitiateChargeAction's
 // role in the personal-pay flow.
 //
-// SCRUM-420: a GroupTherapy (or one of its sessions) is charged once per member -- each member's place, at the
-// split ComputeOrganizationChargeBreakdownAction works out across its active counsellors. Every active counsellor
-// must have terms with the organisation, or the charge is refused (no member's card is charged instead). The
-// lock, the "already paid" check and the "still being confirmed" check are the member's own for a group: one
-// member's charge never blocks another's.
+// SCRUM-420: a GroupTherapy (or one of its sessions) is charged once per member -- each member's place. The lock,
+// the "already paid" check and the "still being confirmed" check are the member's own for a group: one member's
+// charge never blocks another's. SCRUM-595 (the product owner's decision, 2027-01-01): a place is charged at the
+// group's LISTED price -- exactly what the member would pay -- and split among its active counsellors exactly as the
+// member's own payment is (SplitGroupPlaceAmongCounsellorsAction). No counsellor's terms with the organisation come
+// into it, so a counsellor who joins later is covered without any. A therapy keeps its counsellor's terms
+// (ComputeOrganizationChargeBreakdownAction).
 //
 // SCRUM-566 (SCRUM-561 M4): a charge for something whose payments are simulated (SimulatedPayments::appliesTo -- the
 // switch is on, or the therapy or group started while it was) goes to the simulated client: same breakdown, same
@@ -69,15 +74,20 @@ class ChargeOrganizationForModelAction extends Action
 
         $therapy = ResolveTransactionSubjectAction::new()->execute($dto->for);
 
+        // SCRUM-595: a group place is shared by GroupTherapy::payableCounsellorsFor() -- the same counsellors as a member's
+        // own payment (not one who joined after the session ended).
         $counsellors = $therapy instanceof GroupTherapy
-            ? $therapy->activeCounsellors()->values()
+            ? $therapy->payableCounsellorsFor($dto->for instanceof Session ? $dto->for : null)
             : collect([$therapy?->counsellor])->filter()->values();
 
         if ($counsellors->isEmpty()) {
-            throw new TransactionException('This engagement has no assigned counsellor to bill via an organization.', 422);
+            throw new TransactionException($therapy instanceof GroupTherapy
+                ? __('payments.errors.group_no_counsellor')
+                : 'This engagement has no assigned counsellor to bill via an organization.', 422);
         }
 
-        $terms = $counsellors->mapWithKeys(fn (Counsellor $counsellor) => [
+        // SCRUM-595: only a therapy's counsellor needs terms; a group's place is charged at its listed price.
+        $terms = $therapy instanceof GroupTherapy ? collect() : $counsellors->mapWithKeys(fn (Counsellor $counsellor) => [
             $counsellor->id => GetActiveOrganizationCounsellorAction::new()->execute($counsellor, $dto->organization)?->latestCompensation,
         ]);
 
@@ -137,35 +147,40 @@ class ChargeOrganizationForModelAction extends Action
             // The price's payment type and per, as they stand under the lock, must still allow this charge.
             EnsureCanInitiateChargeAction::new()->ensurePaidAsPriced($dto);
 
+            // SCRUM-595 (security re-check NEW-2): the group cover rule again, under the price's lock -- the price (or the
+            // organisation's cap) may have changed since the gate asked (EnsureOrganizationCanPayForModelAction), and this
+            // is the price the charge is worked out from.
+            if ($therapy instanceof GroupTherapy) {
+                $this->ensureIsMemberOfPlace($dto, $therapy);
+                $this->ensureGroupPlaceStillCovered($dto, $therapy);
+            }
+
             $payable = GetPayableAmountAction::new()->execute($dto->for);
             $currency = $payable['currency'];
-            // Minor units -- the counsellor's own listed rate for this specific engagement, used both
-            // as ComputeCounsellorCompensationShareAction's COUNSELLOR_RATE basis AND as the platform
-            // fee's own basis (never the org-compensation share itself).
-            $counsellorListedAmount = ResolveCounsellorListedAmountAction::new()->execute($dto->for);
-
-            // Decision 2 (SCRUM-230 review): the platform fee is charged on the counsellor's own
-            // LISTED rate -- the "value of the service" -- never on the org-compensation share itself.
-            // This is what makes a FREE compensation arrangement resolve cleanly and non-arbitrarily:
-            // a $0 share still means a nonzero fee ("the org is simply charged the platform fee
-            // alone"). SCRUM-420: worked out per counsellor by the breakdown action the retainer invoice
-            // uses too; a group member's seat shares a fixed rate across the group's members.
             // TT-7.10a/SCRUM-467: the fee is decided as it stood at this moment -- the transaction's created_at, set to the
             // same instant below -- and stored in the breakdown; a fee-free period means nothing on top for the organisation.
             $at = now();
-            $breakdown = ComputeOrganizationChargeBreakdownAction::new()->execute(
+            $policy = ResolvePlatformFeePolicyAction::new()->execute($at);
+
+            // SCRUM-595: ComputeOrganizationPlaceLinesAction -- the retainer invoice's line-building too. A group place at its
+            // listed price split like the member's own payment; a therapy by its counsellor's terms (Decision 2, SCRUM-230:
+            // the fee on the listed rate, so a FREE arrangement is the fee alone).
+            $built = ComputeOrganizationPlaceLinesAction::new()->execute(
+                $therapy,
+                $dto->for,
                 $counsellors,
-                fn (Counsellor $counsellor) => $terms[$counsellor->id],
-                $counsellorListedAmount,
-                $this->seatOf($dto, $therapy),
-                ResolvePlatformFeePolicyAction::new()->execute($at)
+                $policy,
+                fn (Counsellor $counsellor) => $terms[$counsellor->id] ?? null,
             );
 
-            if ($breakdown['skipped']) {
+            // A charge that can't be worked out (no price, or a share) is refused rather than billing nothing or a part.
+            if ($built['unpriced'] || $built['skipped'] || ! $built['lines']) {
                 throw (new TransactionException('We could not work out this organization charge. Please contact support.', 422))->withContactSupport();
             }
 
-            $minorUnitsAmount = array_sum(array_column($breakdown['lines'], 'net')) + array_sum(array_column($breakdown['lines'], 'fee'));
+            $lines = $built['lines'];
+
+            $minorUnitsAmount = array_sum(array_column($lines, 'net')) + array_sum(array_column($lines, 'fee'));
 
             // SCRUM-243: the Transaction row is created BEFORE the real charge, not after -- a
             // caller-generated reference (mirrors SettleOrganizationInvoiceAction/
@@ -202,7 +217,7 @@ class ChargeOrganizationForModelAction extends Action
                     'fee_amount' => $line['fee'],
                     'platform_fee_waiver_id' => $line['platform_fee_waiver_id'],
                     'waived_fee_amount' => $line['waived_fee_amount'],
-                ], $breakdown['lines'])],
+                ], $lines)],
             ]);
             $transaction->created_at = $at;
             $transaction->save();
@@ -263,13 +278,16 @@ class ChargeOrganizationForModelAction extends Action
             ->where('reference', 'like', self::REFERENCE_PREFIX.'%')
             ->get();
 
-        // SCRUM-420 (security review): a checkout on the member's own card started moments ago may still be completed,
-        // and the place would be paid twice. Older ones are abandoned checkouts (Paystack's own page was left).
-        $personalCheckoutInProgress = $this->transactionsOf($dto, $therapy)
+        // SCRUM-420 (security review): a checkout on the member's own card may still be completed, and the place would be
+        // paid twice. SCRUM-595 (security review): for as long as that checkout holds the price (SCRUM-612's hold,
+        // TherapyPrice::lockingPayments -- an hour from the member's first attempt), not only its first 30 minutes. One
+        // still paid after that is refused as ALREADY_PAID and refunded (RecordTransactionStatusAction).
+        $personalCheckoutInProgress = TherapyPrice::lockingPayments(Transaction::query()
+            ->where('for_type', $dto->for::class)
+            ->where('for_id', $dto->for->id)
             ->where('user_id', $dto->user->id)
-            ->where('status', TransactionStatusEnum::pending->value)
-            ->where('reference', 'not like', self::REFERENCE_PREFIX.'%')
-            ->where('created_at', '>', now()->subMinutes(config('organization.stale_charge_reconcile_after_minutes')))
+            ->whereNull('organization_id')
+            ->where('status', TransactionStatusEnum::pending->value))
             ->exists();
 
         if ($personalCheckoutInProgress) {
@@ -295,7 +313,7 @@ class ChargeOrganizationForModelAction extends Action
 
             // SCRUM-612: one refused because the price changed since is being refunded -- a new charge (at the new price)
             // may go ahead, as after a failure.
-            if (! in_array($resolved->status, [TransactionStatusEnum::failed->value, TransactionStatusEnum::priceChanged->value], true)) {
+            if (! in_array($resolved->status, [TransactionStatusEnum::failed->value, TransactionStatusEnum::priceChanged->value, TransactionStatusEnum::alreadyPaid->value], true)) {
                 throw $stillConfirming;
             }
         }
@@ -309,25 +327,35 @@ class ChargeOrganizationForModelAction extends Action
             ->when($therapy instanceof GroupTherapy, fn ($query) => $query->where('user_id', $dto->user->id));
     }
 
-    // [this member's place, how many]: a fixed rate is shared across the group's places, by its maximum size (the
-    // user's decision, 2026-11-13) -- members pay at different times, so counting who's there when each pays could
-    // have the organisations together pay more than the rate. Refused if the payer isn't one of its members (the
-    // caller's gate already checked this; a counsellor never pays into a group).
-    private function seatOf(TransactionDTO $dto, Therapy|GroupTherapy $therapy): array
+    // A group place is paid only for one of its members: for a session, those who had joined before it ended (the
+    // retainer's rule) -- someone who joined later can't have their organisation pay for it. The caller's gate already
+    // checked membership; a counsellor never pays into a group.
+    private function ensureIsMemberOfPlace(TransactionDTO $dto, GroupTherapy $group): void
     {
-        if ($therapy instanceof Therapy) {
-            return [0, 1];
-        }
+        $member = $dto->beneficiary();
+        $clients = GetTherapyClientsAction::new()->execute($group, $dto->for instanceof Session ? $dto->for->end_time : null);
 
-        // For a session, its members are who had joined before it ended (the retainer's rule): someone who joined
-        // later can't have their organisation pay for it.
-        $clients = GetTherapyClientsAction::new()->execute($therapy, $dto->for instanceof Session ? $dto->for->end_time : null);
-        $seat = $clients->search(fn (User $client) => $client->is($dto->user));
-
-        if ($seat === false) {
+        if (! $member || ! $clients->contains(fn (User $client) => $client->is($member))) {
             throw new TransactionException('You are not authorized to pay for this via this organization.', 403);
         }
+    }
 
-        return [$seat, max($therapy->max_users, $clients->count())];
+    // SCRUM-595: refuses, with the member's own reason, a group place GroupPlaceCover no longer lets the organisation pay
+    // for -- read from the member's current billing config with this organisation, at the session's price when there is one.
+    private function ensureGroupPlaceStillCovered(TransactionDTO $dto, GroupTherapy $group): void
+    {
+        $member = $dto->beneficiary();
+        $config = OrganizationMember::query()
+            ->where('organization_id', $dto->organization->id)
+            ->where('user_id', $member?->id)
+            ->where('status', OrganizationMemberStatusEnum::active->value)
+            ->first()
+            ?->currentBillingConfig();
+
+        $reason = $member ? GroupPlaceCover::refusal($group, $member, $config, $dto->for instanceof Session ? $dto->for : null) : 'not_accepted';
+
+        if ($reason !== null) {
+            throw new TransactionException(EnsureOrganizationCanPayForModelAction::groupRefusalMessage($reason), 422);
+        }
     }
 }

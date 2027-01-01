@@ -401,6 +401,8 @@ Route::middleware('auth')->group(function () {
     // separate from group.therapies.update above, see GroupTherapyService::updateGroupTherapyPaymentGate()'s
     // own comment for why.
     Route::patch('/group-therapies/{groupTherapyId}/payment-gate', [GroupTherapyController::class, 'updateGroupTherapyPaymentGate'])->name('group.therapies.payment_gate.update')->middleware('throttle:30,1,group.therapies.payment_gate.update');
+    // SCRUM-595: the creator's one-off "accepts organisation-sponsored members" choice, for a group without one yet.
+    Route::patch('/group-therapies/{groupTherapyId}/organization-sponsorship', [GroupTherapyController::class, 'decideSponsoredMembers'])->name('group.therapies.organization_sponsorship')->whereNumber('groupTherapyId')->middleware(['organizations', 'throttle:10,1,group.therapies.organization_sponsorship']);
     Route::delete('/group-therapies/{groupTherapyId}', [GroupTherapyController::class, 'deleteGroupTherapy'])->name('group.therapies.delete');
     Route::post('/group-therapies/{groupTherapyId}', [GroupTherapyController::class, 'endGroupTherapy'])->name('group.therapies.end');
 

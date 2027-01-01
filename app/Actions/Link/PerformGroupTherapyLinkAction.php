@@ -82,6 +82,8 @@ class PerformGroupTherapyLinkAction extends Action
             'about' => $group->about,
             'anonymous' => $group->anonymous,
             'createdBy' => $this->creatorName($group),
+            // SCRUM-595: whether it accepts members whose organisation pays for their place -- joining accepts it.
+            'sponsoredMembers' => $group->sponsoredMembersState(),
         ];
     }
 

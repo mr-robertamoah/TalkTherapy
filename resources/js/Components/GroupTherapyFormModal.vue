@@ -31,6 +31,7 @@ const PROBLEMS = {
     free_public: () => t('therapy_forms.shared.problems.free_public'),
     once_per_therapy: () => t('therapy_forms.shared.problems.once_per_therapy'),
     periodic_max: () => t('therapy_forms.shared.problems.periodic_max'),
+    sponsored_members: () => t('therapy_forms.shared.problems.sponsored_members'),
 }
 const problemMessage = (code) => PROBLEMS[code]?.() ?? t('therapy_forms.shared.validation')
 
@@ -80,7 +81,10 @@ const counsellorSearch = ref("");
 
 // Fields only a new group sets: once a counsellor is assigned, only an active counsellor (or an admin) changes them,
 // from the therapy page (EnsureCanSetGroupTherapyPaymentGateAction) -- never sent by an edit.
-const CREATE_ONLY = ['strictPaymentGate', 'allowFreeHistoricalAccess']
+// SCRUM-595: acceptsSponsoredMembers too -- the creator's one-off choice, never changed by an edit.
+const CREATE_ONLY = ['strictPaymentGate', 'allowFreeHistoricalAccess', 'acceptsSponsoredMembers']
+// SCRUM-595 (SCRUM-600): the choice is offered, and required for a paid group, only while organisations are on.
+const organisationsOn = computed(() => !!usePage().props.features?.organizations)
 
 const therapyForm = useForm({
     'name': '',
@@ -101,9 +105,9 @@ const therapyForm = useForm({
     'maxUsers': '',
     'maxCounsellors': '',
     'allowAnyone': false,
-    'shareEqually': false,
     'asCounsellor': false,
-    'sharePercentage': '',
+    // SCRUM-595: null until the creator chooses (true/false).
+    'acceptsSponsoredMembers': null,
     'strictPaymentGate': false,
     'allowFreeHistoricalAccess': true,
 })
@@ -151,6 +155,7 @@ watch(
             therapyForm.per = ''
             therapyForm.strictPaymentGate = false
             therapyForm.allowFreeHistoricalAccess = true
+            therapyForm.acceptsSponsoredMembers = null
         }
     }
 )
@@ -187,8 +192,6 @@ function fillFromTherapy() {
         therapyForm.amount = therapy.paymentData['amount']
         therapyForm.currency = therapy.paymentData['currency']
         therapyForm.per = therapy.paymentData['per']
-        therapyForm.shareEqually = !!therapy.paymentData['shareEqually']
-        therapyForm.sharePercentage = therapy.paymentData['sharePercentage']
     }
     chosenCases.value = [...(therapy.cases ?? [])]
 }
@@ -240,7 +243,7 @@ function removeCounsellor(counsellor) {
 }
 
 function submit() {
-    const validationError = therapyFormError(therapyForm)
+    const validationError = therapyFormError(therapyForm, { sponsoredMembersRequired: !editing && organisationsOn.value })
     if (validationError) {
         setFailedAlertData({
             message: problemMessage(validationError),
@@ -334,8 +337,7 @@ function clearData() {
     therapyForm.allowInPerson = false
     therapyForm.anonymous = false
     therapyForm.asCounsellor = false
-    therapyForm.shareEqually = false
-    therapyForm.sharePercentage = ''
+    therapyForm.acceptsSponsoredMembers = null
     therapyForm.amount = ''
     therapyForm.inPersonAmount = ''
     therapyForm.currency = defaultCurrency
@@ -695,41 +697,25 @@ function closeModal() {
                                     <InputError class="mt-2" :message="therapyForm.errors.allowFreeHistoricalAccess" />
                                 </div>
 
-                                <!-- How earnings are shared is chosen when the group is created; the edit form never showed it. -->
-                                <div v-if="therapyForm.asCounsellor" class="mt-4 mx-auto max-w-[400px]">
-                                    <div class="text-gray-600">{{ t('therapy_forms.group.share_question') }}</div>
-                                    <div class="mt-4">
-                                        <label class="flex items-center">
-                                            <Checkbox name="shareEqually" v-model:checked="therapyForm.shareEqually" />
-                                            <span class="ms-2 text-sm text-gray-600">{{ t('therapy_forms.group.share_equally') }}</span>
+                                <!-- SCRUM-594: no percentage or creator's share any more -- every member's payment goes to the counsellors. -->
+                                <p class="mt-4 mx-auto max-w-[400px] text-xs text-gray-600">{{ t('therapy_forms.group.earnings_note') }}</p>
+
+                                <!-- SCRUM-595: the creator's one-off choice, required while organisations are on. -->
+                                <fieldset v-if="organisationsOn" class="mt-4 mx-auto max-w-[400px]">
+                                    <legend class="text-sm font-medium text-gray-800">{{ t('therapy_forms.group.sponsored_members_question') }}</legend>
+                                    <div class="mt-2 space-y-2 text-sm text-gray-700">
+                                        <label class="flex items-start gap-2">
+                                            <input type="radio" name="acceptsSponsoredMembers" :value="true" v-model="therapyForm.acceptsSponsoredMembers" class="mt-0.5" />
+                                            <span>{{ t('therapy_forms.group.sponsored_members_yes') }}</span>
                                         </label>
-
-                                        <InputError class="mt-2" :message="therapyForm.errors.shareEqually" />
+                                        <label class="flex items-start gap-2">
+                                            <input type="radio" name="acceptsSponsoredMembers" :value="false" v-model="therapyForm.acceptsSponsoredMembers" class="mt-0.5" />
+                                            <span>{{ t('therapy_forms.group.sponsored_members_no') }}</span>
+                                        </label>
                                     </div>
-                                </div>
-                                <div v-if="!therapyForm.shareEqually" class="mt-4 mx-auto max-w-[400px]">
-                                    <div class="text-gray-600">{{ t('therapy_forms.group.share_percentage_question') }}</div>
-                                    <InputLabel :for="fieldId('sharePercentage')" :value="t('therapy_forms.group.share_percentage')" />
-
-                                    <TextInput
-                                        :id="fieldId('sharePercentage')"
-                                        type="number"
-                                        class="mt-1 block w-full"
-                                        v-model="therapyForm.sharePercentage"
-                                        max="100"
-                                        :min="therapyForm.asCounsellor ? 40 : 70"
-                                    />
-
-                                    <div
-                                        class="mt-2 text-xs text-gray-500"
-                                        v-if="therapyForm.asCounsellor"
-                                    >{{ t('therapy_forms.group.share_percentage_counsellor_help') }}</div>
-                                    <div
-                                        class="mt-2 text-xs text-gray-500"
-                                        v-else
-                                    >{{ t('therapy_forms.group.share_percentage_help') }}</div>
-                                    <InputError class="mt-2" :message="therapyForm.errors.sharePercentage" />
-                                </div>
+                                    <p class="mt-2 text-xs text-gray-500">{{ t('therapy_forms.group.sponsored_members_help') }}</p>
+                                    <InputError class="mt-2" :message="therapyForm.errors.acceptsSponsoredMembers" />
+                                </fieldset>
                             </template>
                         </div>
                     </div>

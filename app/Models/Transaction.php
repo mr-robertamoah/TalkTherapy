@@ -148,6 +148,13 @@ class Transaction extends Model
         return $this->status === TransactionStatusEnum::priceChanged->value;
     }
 
+    // SCRUM-595: refused and refunded automatically -- for a price change (SCRUM-612) or because the member's group place
+    // was already paid for. Either way it unlocked nothing.
+    public function wasRefusedAutomatically(): bool
+    {
+        return in_array($this->status, [TransactionStatusEnum::priceChanged->value, TransactionStatusEnum::alreadyPaid->value], true);
+    }
+
     public function isSuccessful(): bool
     {
         return $this->status === TransactionStatusEnum::success->value;

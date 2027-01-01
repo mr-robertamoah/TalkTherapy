@@ -469,7 +469,9 @@ test('a group therapy with shareEqually splits the whole amount equally among ac
     expect($earnings->pluck('share_percentage')->unique()->all())->toBe([null]);
 });
 
-test('a group therapy with sharePercentage allocates only that pool to counsellors, split equally', function () {
+// SCRUM-594: the percentage setting is gone -- a group made with one (its payment_data still says 80%) gives its
+// counsellors the whole payment, like every other group.
+test('a group whose payment data still has the old counsellors\' percentage gives them the whole payment', function () {
     $groupTherapy = GroupTherapy::factory()->create([
         'addedby_type' => User::class,
         'addedby_id' => User::factory(),
@@ -487,10 +489,9 @@ test('a group therapy with sharePercentage allocates only that pool to counsello
 
     $earnings = $transaction->earnings;
 
-    // Pool = 80% of 10000 = 8000, split equally between 2 counsellors = 4000 each.
-    expect($earnings->sum('gross_amount'))->toBe(8000);
-    expect($earnings->pluck('share_percentage')->unique()->all())->toBe([80]);
-    expect($earnings->pluck('share_basis')->unique()->all())->toBe([CounsellorEarningShareBasisEnum::percentage->value]);
+    expect($earnings->pluck('gross_amount')->all())->toBe([5000, 5000]);
+    expect($earnings->pluck('share_percentage')->unique()->all())->toBe([null]);
+    expect($earnings->pluck('share_basis')->unique()->all())->toBe([CounsellorEarningShareBasisEnum::equal->value]);
 });
 
 test('an uneven equal split assigns the leftover minor-unit remainder to one counsellor, never dropping it', function () {
@@ -542,27 +543,6 @@ test('a group therapy with no active counsellors generates no earnings, without 
     GenerateCounsellorEarningsAction::new()->execute($transaction);
 
     $this->assertDatabaseCount('counsellor_earnings', 0);
-});
-
-test('an out-of-range sharePercentage bypassing normal validation is clamped, not allowed to over/under-allocate', function () {
-    // EnsureTherapyDataIsValidAction is the only current writer of payment_data and already
-    // bounds sharePercentage to 40-100/70-100 -- this simulates that invariant being bypassed
-    // (a future admin tool, a migration, tinker) to prove this money-handling action defends
-    // itself rather than relying solely on a different layer (security review finding).
-    $groupTherapy = GroupTherapy::factory()->create([
-        'addedby_type' => User::class,
-        'addedby_id' => User::factory(),
-        'payment_type' => TherapyPaymentTypeEnum::paid->value,
-        'payment_data' => ['per' => 'PER_THERAPY', 'amount' => 100, 'currency' => 'GHS', 'shareEqually' => false, 'sharePercentage' => 150],
-    ]);
-    $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
-    $groupTherapy->counsellors()->attach($counsellor->id, ['state' => CounsellorGroupTherapyStateEnum::active->value, 'role' => 'NORMAL']);
-    $transaction = aPersonalTransaction(['for_type' => GroupTherapy::class, 'for_id' => $groupTherapy->id, 'amount' => 10000]);
-
-    GenerateCounsellorEarningsAction::new()->execute($transaction);
-
-    // Clamped to 100%, never allowed to exceed the actual transaction amount.
-    expect($transaction->earnings()->first()->gross_amount)->toBe(10000);
 });
 
 // TT-7.3b-e/SCRUM-236: a settled retainer invoice fans out into ONE earning per line, using each

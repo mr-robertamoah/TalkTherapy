@@ -4,8 +4,10 @@ namespace App\Models;
 
 use App\Enums\CounsellorGroupTherapyStateEnum;
 use App\Enums\RequestTypeEnum;
+use App\Enums\TherapyPaymentTypeEnum;
 use App\Enums\TherapyStatusEnum;
 use App\Support\AdminAuthority;
+use App\Support\OrganizationsFeature;
 use App\Traits\Alertable;
 use App\Traits\Commentable;
 use App\Traits\Likeable;
@@ -57,6 +59,9 @@ class GroupTherapy extends Model
         'client_was_minor_at_creation' => 'boolean',
         // SCRUM-561: started while payments were simulated -- its payments stay simulated (free) for good.
         'payments_simulated_at' => 'datetime',
+        // SCRUM-595: the creator's one-off choice; null = not chosen yet ("not accepted"). Never fillable.
+        'accepts_sponsored_members' => 'boolean',
+        'sponsored_members_decided_at' => 'datetime',
     ];
 
     public function getIsTherapyAttribute()
@@ -179,6 +184,46 @@ class GroupTherapy extends Model
     public function isCreatedBy(User $user): bool
     {
         return (bool) $this->creatorUser()?->is($user);
+    }
+
+    // SCRUM-595: whether members whose organisation pays for their place are accepted -- the creator's one-off choice. Not
+    // chosen yet counts as "not accepted": no organisation covers a member of it (retainer or pay-per-use).
+    public function acceptsSponsoredMembers(): bool
+    {
+        return $this->accepts_sponsored_members === true;
+    }
+
+    public function hasDecidedSponsoredMembers(): bool
+    {
+        return $this->accepts_sponsored_members !== null;
+    }
+
+    // What the pages show: ACCEPTED, NOT_ACCEPTED or UNDECIDED (which counts as not accepted) -- for a paid group while
+    // organisations are on (SCRUM-600); null otherwise, when there is nothing to show.
+    public function sponsoredMembersState(): ?string
+    {
+        if (! OrganizationsFeature::enabled() || $this->payment_type !== TherapyPaymentTypeEnum::paid->value) {
+            return null;
+        }
+
+        return match ($this->accepts_sponsored_members) {
+            true => 'ACCEPTED',
+            false => 'NOT_ACCEPTED',
+            default => 'UNDECIDED',
+        };
+    }
+
+    // SCRUM-595 (decision D): its creator's account is gone -- deleted or closed (soft-deleted), or a counsellor creator
+    // whose counsellor profile or account is. A platform administrator may then make the one-off sponsored-members choice.
+    public function creatorIsGone(): bool
+    {
+        $addedby = $this->addedby;
+
+        if (! $addedby || $addedby->trashed()) {
+            return true;
+        }
+
+        return $addedby instanceof Counsellor && (! $addedby->user || $addedby->user->trashed());
     }
 
     // A counsellor creator, or null for a group a user created.
@@ -555,6 +600,18 @@ class GroupTherapy extends Model
         }
 
         return $counsellors->unique('id');
+    }
+
+    // SCRUM-594/595: the counsellors who share a payment for a place in this group -- its active counsellors, less anyone
+    // who joined after $session ended (they weren't there for it). The one answer for a member's own payment, an
+    // organisation's card charge and a retainer's invoice lines. The creator counsellor has no pivot and always counts.
+    public function payableCounsellorsFor(?Session $session = null): Collection
+    {
+        $ended = $session?->end_time;
+
+        return $this->activeCounsellors()
+            ->reject(fn (Counsellor $counsellor) => $ended && $counsellor->pivot?->created_at?->greaterThan($ended))
+            ->values();
     }
 
     // SCRUM-114: the same set from a list's preloaded links (PreloadGroupTherapyListAction -- id,

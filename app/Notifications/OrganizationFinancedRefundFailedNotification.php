@@ -16,11 +16,14 @@ use Illuminate\Notifications\Notification;
 // platform administrators (RefundExecutionFailedNotification). The counterpart of
 // OrganizationFinancedTransactionRefundedNotification (a completed refund), sent the same way by RecordRefundStatusAction.
 // Always sent, and sent even while organisations are off (OrganizationsFeature::SENT_EVEN_WHILE_OFF): money already moved.
+//
+// SCRUM-595: $reason says why the charge was refused -- 'price_changed', or 'already_paid' (the member's group place was
+// already paid for) -- as PaymentRefundedAfterPriceChangeNotification does; kept on the saved data for the centre.
 class OrganizationFinancedRefundFailedNotification extends Notification implements ShouldQueue, ShownInNotificationCenter
 {
     use Queueable;
 
-    public function __construct(private Transaction $transaction)
+    public function __construct(private Transaction $transaction, private string $reason = 'price_changed')
     {
         $this->afterCommit();
     }
@@ -45,7 +48,7 @@ class OrganizationFinancedRefundFailedNotification extends Notification implemen
             ->error()
             ->subject(__('payments.organisation_refund_failed.subject'))
             ->greeting("Hello {$notifiable->name}!")
-            ->line(__('payments.organisation_refund_failed.intro', ['reference' => $this->transaction->reference]))
+            ->line(__($this->reason === 'already_paid' ? 'payments.organisation_refund_failed.intro_already_paid' : 'payments.organisation_refund_failed.intro', ['reference' => $this->transaction->reference]))
             ->line(__('payments.organisation_refund_failed.follow_up'));
 
         return SimulatedPayments::labelMail($mail->action('Go Home', url(''))->line('Thank you for choosing to "TalkTherapy".'), (bool) $this->transaction->is_simulated);
@@ -58,6 +61,7 @@ class OrganizationFinancedRefundFailedNotification extends Notification implemen
     {
         return [
             'transactionId' => $this->transaction->id,
+            ...($this->reason === 'already_paid' ? ['reason' => 'already_paid'] : []),
             ...($this->transaction->is_simulated ? ['simulated' => true] : []),
         ];
     }
@@ -65,7 +69,7 @@ class OrganizationFinancedRefundFailedNotification extends Notification implemen
     // In the notification center -- from the saved data only, never more than the email.
     public static function present(array $data): NotificationEntry
     {
-        $message = __('payments.organisation_refund_failed.center_body');
+        $message = __(($data['reason'] ?? null) === 'already_paid' ? 'payments.organisation_refund_failed.center_body_already_paid' : 'payments.organisation_refund_failed.center_body');
 
         if (! empty($data['simulated'])) {
             $message .= ' Payments are simulated on this server: no money moved.';

@@ -65,14 +65,13 @@ class ResolveTherapySponsorAction extends Action
         $coverage = $paid->isNotEmpty() ? $retainer->coverageFor($viewer) : collect();
 
         if ($coverage->isNotEmpty()) {
-            // The counsellors a retainer is checked against.
+            // The counsellor a one-to-one retainer is checked against (SCRUM-595: a group's cover needs no counsellor).
             $therapies->loadMissing('counsellor');
-            $groups->loadMissing('activeCounsellorLinks');
         }
 
         foreach ($models as $row) {
             $organization = $paidBy->get($this->key($row))
-                ?? ($coverage->isNotEmpty() && $paid->has($this->key($row)) ? $retainer->coveringOrganization($coverage, $retainer->counsellorIdsOf($row), $row instanceof GroupTherapy) : null);
+                ?? ($coverage->isNotEmpty() && $paid->has($this->key($row)) ? $retainer->coveringOrganization($coverage, $row, $viewer) : null);
 
             $row->viewerSponsor = $organization ? ['organizationName' => $organization->name] : null;
         }

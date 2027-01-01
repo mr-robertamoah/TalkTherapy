@@ -103,7 +103,7 @@ export function revenueSharePercent(bps) {
 // CSV and the invoice PDF) can be checked against them (tests/js/organizationStatus.test.mjs).
 
 // A pay-per-use charge to the organisation's card (TransactionStatusEnum).
-export const TRANSACTION_STATUS_CODES = { PENDING: 'pending', SUCCESS: 'paid', FAILED: 'failed', ABANDONED: 'abandoned', PRICE_CHANGED: 'price_changed' }
+export const TRANSACTION_STATUS_CODES = { PENDING: 'pending', SUCCESS: 'paid', FAILED: 'failed', ABANDONED: 'abandoned', PRICE_CHANGED: 'price_changed', ALREADY_PAID: 'already_paid' }
 
 export function transactionStatus(status) {
     return TRANSACTION_STATUS_CODES[status] ?? 'unknown'

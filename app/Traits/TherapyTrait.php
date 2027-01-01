@@ -7,6 +7,7 @@ use App\Actions\Session\EnsureConfirmedByAnotherPersonAction;
 use App\Enums\ConstantsEnum;
 use App\Enums\RequestTypeEnum;
 use App\Enums\SessionStatusEnum;
+use App\Enums\TransactionStatusEnum;
 use App\Models\Counsellor;
 use App\Models\Discussion;
 use App\Models\GroupTherapy;
@@ -184,7 +185,10 @@ trait TherapyTrait
     // and "MY OWN latest attempt" -- the two must never be conflated on a multi-payer model.
     public function latestTransactionFor(User $user)
     {
-        return $this->transactions()->where('user_id', $user->id)->latest('created_at')->first();
+        // SCRUM-595: never a duplicate refused as ALREADY_PAID -- the place stays paid by the payment before it.
+        return $this->transactions()->where('user_id', $user->id)
+            ->where('status', '!=', TransactionStatusEnum::alreadyPaid->value)
+            ->latest('created_at')->first();
     }
 
     public function cases(): MorphToMany

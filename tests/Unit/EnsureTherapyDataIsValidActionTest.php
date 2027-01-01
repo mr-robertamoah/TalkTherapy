@@ -277,10 +277,10 @@ test('a partial update touching an unrelated field does not bypass the in-person
     ])))->toThrow(TherapyCreationDataIsNotValidException::class, 'Amount in-person session cannot be less than amount for online session.');
 });
 
-test('a partial group therapy update touching an unrelated field does not bypass the counsellor share-percentage check based on who created it', function () {
-    $counsellorUser = User::factory()->create();
-    $counsellor = Counsellor::factory()->create(['user_id' => $counsellorUser->id]);
-
+// SCRUM-594: no counsellors' percentage or creator's share is checked any more -- a group made with an old one (20%,
+// below what was allowed) updates like any other.
+test('a group\'s old counsellors\' percentage is no longer checked on an update', function () {
+    $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
     $groupTherapy = GroupTherapy::factory()->create([
         'addedby_type' => Counsellor::class,
         'addedby_id' => $counsellor->id,
@@ -288,29 +288,29 @@ test('a partial group therapy update touching an unrelated field does not bypass
         'payment_data' => ['per' => 'PER_THERAPY', 'amount' => 50, 'currency' => 'GHS', 'inPersonAmount' => 60, 'shareEqually' => false, 'sharePercentage' => 20],
     ]);
 
-    // counsellorIds is never repopulated on GroupTherapyController::updateGroupTherapy the way
-    // $dto->counsellor (create-only) would be -- the fix falls back to addedby_type instead.
-    expect(fn () => EnsureTherapyDataIsValidAction::new()->execute(GroupTherapyDTO::new()->fromArray([
-        'groupTherapy' => $groupTherapy,
-        'name' => 'Renamed',
-    ])))->toThrow(TherapyCreationDataIsNotValidException::class, 'The share to counsellors cannot be more than 100% or below 40%.');
-});
-
-test('a partial group therapy update on a user-owned therapy does not incorrectly fall into the counsellor-owned branch', function () {
-    // Complements the test above: confirms $effectiveIsCounsellorOwned correctly resolves to
-    // false for a User-created group therapy, not just true for a Counsellor-created one --
-    // otherwise this would incorrectly require sharePercentage between 40-100 instead of >=70.
-    $owner = User::factory()->create();
-
-    $groupTherapy = GroupTherapy::factory()->create([
-        'addedby_type' => User::class,
-        'addedby_id' => $owner->id,
-        'payment_type' => TherapyPaymentTypeEnum::paid->value,
-        'payment_data' => ['per' => 'PER_THERAPY', 'amount' => 50, 'currency' => 'GHS', 'inPersonAmount' => 60, 'shareEqually' => false, 'sharePercentage' => 80],
-    ]);
-
     expect(fn () => EnsureTherapyDataIsValidAction::new()->execute(GroupTherapyDTO::new()->fromArray([
         'groupTherapy' => $groupTherapy,
         'name' => 'Renamed',
     ])))->not->toThrow(TherapyCreationDataIsNotValidException::class);
+});
+
+// SCRUM-595: a new paid group's creator chooses whether it accepts organisation-sponsored members -- required while
+// organisations are on; not for a free group, an update, or while organisations are off.
+test('a new paid group needs its creator\'s sponsored-members choice while organisations are on', function () {
+    $paid = ['paymentType' => TherapyPaymentTypeEnum::paid->value, 'per' => 'PER_THERAPY', 'amount' => 50, 'currency' => 'GHS', 'public' => false];
+
+    expect(fn () => EnsureTherapyDataIsValidAction::new()->execute(aValidGroupTherapyDTO($paid)))
+        ->toThrow(TherapyCreationDataIsNotValidException::class, __('therapy_forms.group.sponsored_members_required'));
+
+    foreach ([true, false] as $choice) {
+        expect(fn () => EnsureTherapyDataIsValidAction::new()->execute(aValidGroupTherapyDTO([...$paid, 'acceptsSponsoredMembers' => $choice])))
+            ->not->toThrow(TherapyCreationDataIsNotValidException::class);
+    }
+
+    expect(fn () => EnsureTherapyDataIsValidAction::new()->execute(aValidGroupTherapyDTO()))
+        ->not->toThrow(TherapyCreationDataIsNotValidException::class);
+
+    config(['organization.enabled' => false]);
+    expect(fn () => EnsureTherapyDataIsValidAction::new()->execute(aValidGroupTherapyDTO($paid)))
+        ->not->toThrow(TherapyCreationDataIsNotValidException::class);
 });

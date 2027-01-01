@@ -37,6 +37,7 @@ function gsprGroup(string $per = 'PER_SESSION'): array
 {
     $counsellor = gsprCounsellor();
     $group = GroupTherapy::factory()->create([
+        'accepts_sponsored_members' => true, // SCRUM-595: the creator accepts organisation-sponsored members.
         'addedby_type' => Counsellor::class, 'addedby_id' => $counsellor->id, 'status' => TherapyStatusEnum::in_session->value,
         'public' => false, 'payment_type' => 'PAID', 'session_type' => 'PERIODIC', 'max_sessions' => 10,
         'payment_data' => ['per' => $per, 'amount' => 50, 'currency' => 'GHS', 'shareEqually' => true, 'strictPaymentGate' => false],
@@ -92,7 +93,7 @@ test('the group\'s counsellor sees, per paid session, who paid, who an organisat
     gsprPay($session, $pending, 'PENDING');
     OrganizationCounsellor::factory()->create(['organization_id' => $organization->id, 'counsellor_id' => $counsellor->id, 'status' => OrganizationCounsellorStatusEnum::active->value]);
     $membership = OrganizationMember::factory()->create(['organization_id' => $organization->id, 'user_id' => $retained->id, 'status' => OrganizationMemberStatusEnum::active->value]);
-    OrganizationMemberBillingConfig::factory()->create(['organization_member_id' => $membership->id, 'mode' => OrganizationMemberBillingModeEnum::retainer->value]);
+    OrganizationMemberBillingConfig::factory()->create(['group_place_cap_amount' => 100000000, 'group_place_cap_currency' => 'GHS', 'organization_member_id' => $membership->id, 'mode' => OrganizationMemberBillingModeEnum::retainer->value]);
 
     $response = gsprRoster($this, $counsellor->user, $group)->assertOk();
 

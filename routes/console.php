@@ -8,6 +8,7 @@ use App\Actions\CounsellorVerification\RecordEndedCounsellorVerificationsAction;
 use App\Actions\CounsellorVerification\SendCounsellorVerificationRemindersAction;
 use App\Actions\Discussion\FailUnheldDiscussionsAction;
 use App\Actions\Discussion\NotifyParticipantsOfStartingDiscussionsAction;
+use App\Actions\GroupTherapy\FindUnallocatedGroupPaymentsAction;
 use App\Actions\Guardianship\FindMinorsWithoutActiveGuardianAction;
 use App\Actions\Guardianship\HandleGuardianLossAction;
 use App\Actions\Help\PruneHelpChatTranscriptsAction;
@@ -558,3 +559,47 @@ Artisan::command('licenses:repair-rejected-validations {--dry-run}', function ()
 
     return 0;
 })->purpose('Un-validate licenses that were wrongly validated by a rejected verification request');
+
+// SCRUM-594: a one-off, read-only report of what successful group payments collected but recorded as nobody's (the part
+// beyond the old counsellors' percentage, or a label-only "organisation pays" that made no earnings). Changes nothing --
+// run it by hand on each server and keep the output; never from deploy.sh or the scheduler. Exits 1 while a real (not
+// simulated), un-refunded payment has an unallocated amount, so someone decides what happens to it.
+Artisan::command('group-payments:report-unallocated', function () {
+    $rows = FindUnallocatedGroupPaymentsAction::new()->execute();
+
+    if ($rows->isEmpty()) {
+        $this->info('Every successful group payment is fully recorded as counsellor earnings.');
+
+        return 0;
+    }
+
+    $this->table(
+        ['Transaction', 'Created', 'Group', 'Paid by', 'Simulated', 'Refunded', 'Amount', 'Recorded as earnings', 'Unallocated', 'Currency'],
+        $rows->map(fn (array $row) => [
+            $row['transaction']->id,
+            $row['transaction']->created_at?->toDateTimeString(),
+            $row['group_id'],
+            $row['kind'],
+            $row['transaction']->is_simulated ? 'yes' : 'no',
+            $row['refunded'] ? 'yes' : 'no',
+            $row['transaction']->amount,
+            $row['allocated'],
+            $row['unallocated'],
+            $row['transaction']->currency,
+        ])->all()
+    );
+
+    $this->info('Amounts are in minor units. Totals unallocated:');
+    $this->table(
+        ['Currency', 'Simulated', 'Payments', 'Unallocated'],
+        $rows->groupBy(fn (array $row) => $row['transaction']->currency.'|'.($row['transaction']->is_simulated ? 'yes' : 'no'))
+            ->map(function ($group, string $key) {
+                [$currency, $simulated] = explode('|', $key);
+
+                return [$currency, $simulated, $group->count(), $group->sum('unallocated')];
+            })->values()->all()
+    );
+
+    // Devops review: a refunded payment needs no decision (the money went back), so it doesn't fail the run.
+    return $rows->contains(fn (array $row) => ! $row['transaction']->is_simulated && ! $row['refunded']) ? 1 : 0;
+})->purpose('List successful group payments whose amount was not all recorded as counsellor earnings (read-only)');

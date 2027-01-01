@@ -61,7 +61,17 @@ function aPaidGroupTherapyForOrgPayer(array $overrides = []): GroupTherapy
         'status' => TherapyStatusEnum::in_session->value,
         'payment_type' => TherapyPaymentTypeEnum::paid->value,
         'payment_data' => ['per' => TherapyPerPaymentEnum::therapy->value, 'amount' => 150, 'currency' => 'GHS'],
+        // SCRUM-595: its creator accepts members whose organisation pays for them.
+        'accepts_sponsored_members' => true,
     ], $overrides));
+}
+
+// SCRUM-595: $payer as a member of $group -- not its creator (an organisation never pays for a group its member made).
+function orgPayerJoins(GroupTherapy $group, User $payer): GroupTherapy
+{
+    $group->users()->attach($payer->id, ['background_story' => null, 'anonymous' => false]);
+
+    return $group->fresh();
 }
 
 // Verified consumer org, an active member (PAY_PER_USE, group therapies included by default) and
@@ -84,7 +94,7 @@ function anEligibleOrgPayerSetup(array $organizationOverrides = [], array $billi
         'status' => OrganizationMemberStatusEnum::active->value,
     ]);
 
-    OrganizationMemberBillingConfig::factory()->create(array_merge([
+    OrganizationMemberBillingConfig::factory()->create(array_merge(['group_place_cap_amount' => 100000000, 'group_place_cap_currency' => 'GHS',
         'organization_member_id' => $member->id,
         'mode' => OrganizationMemberBillingModeEnum::payPerUse->value,
         'include_group_therapies' => true,
@@ -99,24 +109,15 @@ function anEligibleOrgPayerSetup(array $organizationOverrides = [], array $billi
     return [$organization, $payer, $counsellor];
 }
 
-// SCRUM-420: a group is charged to the organisation's card too -- it needs a card on file and terms with every
-// active counsellor, and the fake answers the card charge. FREE terms: the charge is the platform fee alone, 10%
-// (config default) of the GHS 150 listed price.
-function orgPayerGivesTermsAndCard(Organization $organization, Counsellor ...$counsellors): void
+// SCRUM-420: a group is charged to the organisation's card. SCRUM-595: at the group's listed price (GHS 150) -- no
+// counsellor's terms needed; the fake answers the card charge.
+function orgPayerGivesCard(Organization $organization): void
 {
     OrganizationPaymentInstrument::factory()->create(['organization_id' => $organization->id]);
 
-    foreach ($counsellors as $counsellor) {
-        OrganizationCounsellorCompensation::factory()->create([
-            'organization_counsellor_id' => OrganizationCounsellor::query()
-                ->where('organization_id', $organization->id)->where('counsellor_id', $counsellor->id)->first()->id,
-            'type' => OrganizationCounsellorCompensationTypeEnum::free->value,
-        ]);
-    }
-
     Http::fake(['*/transaction/charge_authorization' => Http::response([
         'status' => true,
-        'data' => ['status' => 'success', 'amount' => 1500, 'currency' => 'GHS', 'gateway_response' => 'Approved'],
+        'data' => ['status' => 'success', 'amount' => 15000, 'currency' => 'GHS', 'gateway_response' => 'Approved'],
     ], 200)]);
 }
 
@@ -192,40 +193,6 @@ test('a valid org-as-payer charge with no compensation terms set is rejected, no
     expect(fn () => TransactionService::new()->initiateCharge(
         TransactionDTO::new()->fromArray(['user' => $payer, 'for' => $therapy, 'organizationId' => $organization->id, 'organization' => $organization])
     ))->toThrow(TransactionException::class, 'This counsellor has no active compensation terms with this organization.');
-});
-
-// SCRUM-420: an org-paid GroupTherapy is charged to the organisation's card, like a therapy -- never the
-// member's own card with the organisation as a label (the old path).
-test('an org-paid GroupTherapy with no compensation terms is refused, not charged to the member\'s card', function () {
-    fakesPaystackForOrgPayer('org_pay_group_label_only_ref');
-
-    [$organization, $payer, $counsellor] = anEligibleOrgPayerSetup();
-    OrganizationPaymentInstrument::factory()->create(['organization_id' => $organization->id]);
-    $groupTherapy = aPaidGroupTherapyForOrgPayer(['addedby_id' => $payer->id]);
-    $groupTherapy->counsellors()->attach($counsellor->id, ['state' => CounsellorGroupTherapyStateEnum::active->value, 'role' => 'NORMAL']);
-
-    expect(fn () => TransactionService::new()->initiateCharge(
-        TransactionDTO::new()->fromArray(['user' => $payer, 'for' => $groupTherapy, 'organizationId' => $organization->id, 'organization' => $organization])
-    ))->toThrow(TransactionException::class, 'This counsellor has no active compensation terms with this organization.');
-
-    $this->assertDatabaseMissing('transactions', ['for_type' => GroupTherapy::class, 'for_id' => $groupTherapy->id]);
-    Http::assertNothingSent();
-});
-
-test('an org-paid GroupTherapy is charged to the organization\'s card', function () {
-    [$organization, $payer, $counsellor] = anEligibleOrgPayerSetup();
-    orgPayerGivesTermsAndCard($organization, $counsellor);
-    $groupTherapy = aPaidGroupTherapyForOrgPayer(['addedby_id' => $payer->id]);
-    $groupTherapy->counsellors()->attach($counsellor->id, ['state' => CounsellorGroupTherapyStateEnum::active->value, 'role' => 'NORMAL']);
-
-    $result = TransactionService::new()->initiateCharge(
-        TransactionDTO::new()->fromArray(['user' => $payer, 'for' => $groupTherapy, 'organizationId' => $organization->id, 'organization' => $organization])
-    );
-
-    expect($result['authorizationUrl'])->toBeNull()
-        ->and($result['transaction']->organization_id)->toBe($organization->id)
-        ->and($result['transaction']->reference)->toStartWith('org_charge_');
-    Http::assertNotSent(fn ($request) => str_contains($request->url(), 'transaction/initialize'));
 });
 
 test('an organizationId that does not resolve to a real organization is rejected, not silently charged personally', function () {
@@ -304,7 +271,7 @@ test('a member on retainer billing is rejected with a specific, own-status messa
 
 test('a member whose billing config excludes group therapies is rejected when paying for a GroupTherapy', function () {
     [$organization, $payer, $counsellor] = anEligibleOrgPayerSetup([], ['include_group_therapies' => false]);
-    $groupTherapy = aPaidGroupTherapyForOrgPayer(['addedby_id' => $payer->id]);
+    $groupTherapy = orgPayerJoins(aPaidGroupTherapyForOrgPayer(), $payer);
     $groupTherapy->counsellors()->attach($counsellor->id, ['state' => CounsellorGroupTherapyStateEnum::active->value, 'role' => 'NORMAL']);
 
     expect(fn () => TransactionService::new()->initiateCharge(
@@ -312,18 +279,16 @@ test('a member whose billing config excludes group therapies is rejected when pa
     ))->toThrow(TransactionException::class, 'Your organization billing does not cover group therapies.');
 });
 
-test('a GroupTherapy with every active counsellor covered by the organization succeeds', function () {
-    [$organization, $payer, $firstCounsellor] = anEligibleOrgPayerSetup();
-    $secondCounsellor = Counsellor::factory()->create(['user_id' => User::factory()->adult()]);
-    OrganizationCounsellor::factory()->create([
-        'organization_id' => $organization->id,
-        'counsellor_id' => $secondCounsellor->id,
-        'status' => OrganizationCounsellorStatusEnum::active->value,
-    ]);
-    orgPayerGivesTermsAndCard($organization, $firstCounsellor, $secondCounsellor);
+// SCRUM-595: a group's place is charged at its listed price and split among its counsellors -- no counsellor's terms
+// with the organisation come into it. Covered iff the member's organisation pays per use (group therapy included) and
+// the group accepts members whose organisation pays for them.
+test('a GroupTherapy is charged to the organisation\'s card whatever its counsellors\' terms -- none, or no link at all', function () {
+    [$organization, $payer, $linkedCounsellor] = anEligibleOrgPayerSetup();
+    orgPayerGivesCard($organization);
+    $outsider = Counsellor::factory()->create(['user_id' => User::factory()->adult()]);
 
-    $groupTherapy = aPaidGroupTherapyForOrgPayer(['addedby_id' => $payer->id]);
-    $groupTherapy->counsellors()->attach([$firstCounsellor->id, $secondCounsellor->id], [
+    $groupTherapy = orgPayerJoins(aPaidGroupTherapyForOrgPayer(), $payer);
+    $groupTherapy->counsellors()->attach([$linkedCounsellor->id, $outsider->id], [
         'state' => CounsellorGroupTherapyStateEnum::active->value, 'role' => 'NORMAL',
     ]);
 
@@ -331,73 +296,41 @@ test('a GroupTherapy with every active counsellor covered by the organization su
         TransactionDTO::new()->fromArray(['user' => $payer, 'for' => $groupTherapy, 'organizationId' => $organization->id, 'organization' => $organization])
     );
 
-    expect($result['transaction']->organization_id)->toBe($organization->id);
+    expect($result['authorizationUrl'])->toBeNull()
+        ->and($result['transaction']->organization_id)->toBe($organization->id)
+        ->and($result['transaction']->amount)->toBe(15000)
+        ->and($result['transaction']->reference)->toStartWith('org_charge_');
+    Http::assertNotSent(fn ($request) => str_contains($request->url(), 'transaction/initialize'));
 });
 
-test('a GroupTherapy with one active counsellor not covered by the organization is rejected', function () {
-    [$organization, $payer, $coveredCounsellor] = anEligibleOrgPayerSetup();
-    $uncoveredCounsellor = Counsellor::factory()->create(['user_id' => User::factory()->adult()]);
-
-    $groupTherapy = aPaidGroupTherapyForOrgPayer(['addedby_id' => $payer->id]);
-    $groupTherapy->counsellors()->attach([$coveredCounsellor->id, $uncoveredCounsellor->id], [
-        'state' => CounsellorGroupTherapyStateEnum::active->value, 'role' => 'NORMAL',
-    ]);
-
-    expect(fn () => TransactionService::new()->initiateCharge(
-        TransactionDTO::new()->fromArray(['user' => $payer, 'for' => $groupTherapy, 'organizationId' => $organization->id, 'organization' => $organization])
-    ))->toThrow(TransactionException::class, 'You are not authorized to pay for this via this organization.');
-});
-
-test('an inactive (removed) counsellor on a GroupTherapy does not need organization coverage', function () {
-    [$organization, $payer, $coveredCounsellor] = anEligibleOrgPayerSetup();
-    orgPayerGivesTermsAndCard($organization, $coveredCounsellor);
-    $removedCounsellor = Counsellor::factory()->create(['user_id' => User::factory()->adult()]);
-
-    $groupTherapy = aPaidGroupTherapyForOrgPayer(['addedby_id' => $payer->id]);
-    $groupTherapy->counsellors()->attach($coveredCounsellor->id, ['state' => CounsellorGroupTherapyStateEnum::active->value, 'role' => 'NORMAL']);
-    $groupTherapy->counsellors()->attach($removedCounsellor->id, ['state' => CounsellorGroupTherapyStateEnum::inactive->value, 'role' => 'NORMAL']);
-
-    $result = TransactionService::new()->initiateCharge(
-        TransactionDTO::new()->fromArray(['user' => $payer, 'for' => $groupTherapy, 'organizationId' => $organization->id, 'organization' => $organization])
-    );
-
-    expect($result['transaction']->organization_id)->toBe($organization->id);
-});
-
-test('a GroupTherapy created by a still-existing counsellor requires that counsellor to be covered too', function () {
-    [$organization, $payer, $coveredCounsellor] = anEligibleOrgPayerSetup();
+test('a GroupTherapy made by a counsellor with no link to the organisation can still be paid for', function () {
+    [$organization, $payer] = anEligibleOrgPayerSetup();
+    orgPayerGivesCard($organization);
     $creatorCounsellor = Counsellor::factory()->create(['user_id' => User::factory()->adult()]);
 
     $groupTherapy = aPaidGroupTherapyForOrgPayer(['addedby_type' => Counsellor::class, 'addedby_id' => $creatorCounsellor->id]);
     $groupTherapy->users()->attach($payer->id, ['background_story' => null, 'anonymous' => false]);
-    $groupTherapy->counsellors()->attach($coveredCounsellor->id, ['state' => CounsellorGroupTherapyStateEnum::active->value, 'role' => 'NORMAL']);
 
-    // $creatorCounsellor is the GroupTherapy's addedby -- always "a counsellor of it" regardless
-    // of the pivot -- but has no organization_counsellors affiliation with $organization at all.
-    expect(fn () => TransactionService::new()->initiateCharge(
-        TransactionDTO::new()->fromArray(['user' => $payer, 'for' => $groupTherapy, 'organizationId' => $organization->id, 'organization' => $organization])
-    ))->toThrow(TransactionException::class, 'You are not authorized to pay for this via this organization.');
-});
-
-test('a GroupTherapy created by a since-deleted counsellor does not require that counsellor to be covered', function () {
-    [$organization, $payer, $coveredCounsellor] = anEligibleOrgPayerSetup();
-    orgPayerGivesTermsAndCard($organization, $coveredCounsellor);
-    $deletedCreatorCounsellor = Counsellor::factory()->create(['user_id' => User::factory()->adult()]);
-    $deletedCreatorCounsellor->delete();
-
-    $groupTherapy = aPaidGroupTherapyForOrgPayer(['addedby_type' => Counsellor::class, 'addedby_id' => $deletedCreatorCounsellor->id]);
-    $groupTherapy->users()->attach($payer->id, ['background_story' => null, 'anonymous' => false]);
-    $groupTherapy->counsellors()->attach($coveredCounsellor->id, ['state' => CounsellorGroupTherapyStateEnum::active->value, 'role' => 'NORMAL']);
-
-    // Unlike the live-counsellor case above, a soft-deleted addedby is excluded from the coverage
-    // set entirely -- otherwise this GroupTherapy could never be paid for via any organization,
-    // since a deleted counsellor can never again satisfy an active organization_counsellors row.
     $result = TransactionService::new()->initiateCharge(
         TransactionDTO::new()->fromArray(['user' => $payer, 'for' => $groupTherapy, 'organizationId' => $organization->id, 'organization' => $organization])
     );
 
     expect($result['transaction']->organization_id)->toBe($organization->id);
 });
+
+test('a GroupTherapy that doesn\'t accept organisation-sponsored members -- or hasn\'t chosen yet -- is refused', function (?bool $accepts) {
+    [$organization, $payer, $counsellor] = anEligibleOrgPayerSetup();
+    orgPayerGivesCard($organization);
+    $groupTherapy = orgPayerJoins(aPaidGroupTherapyForOrgPayer(['accepts_sponsored_members' => $accepts]), $payer);
+    $groupTherapy->counsellors()->attach($counsellor->id, ['state' => CounsellorGroupTherapyStateEnum::active->value, 'role' => 'NORMAL']);
+
+    expect(fn () => TransactionService::new()->initiateCharge(
+        TransactionDTO::new()->fromArray(['user' => $payer, 'for' => $groupTherapy, 'organizationId' => $organization->id, 'organization' => $organization])
+    ))->toThrow(TransactionException::class, __('payments.organisation_pays.group_not_accepting'));
+
+    $this->assertDatabaseMissing('transactions', ['for_type' => GroupTherapy::class, 'for_id' => $groupTherapy->id]);
+    Http::assertNothingSent();
+})->with(['not accepted' => [false], 'not chosen yet' => [null]]);
 
 // SCRUM-248/272 (security review): an org charge that timed out may still have gone through, so
 // charging again with a new reference could take the money twice.

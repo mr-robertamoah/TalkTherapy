@@ -51,6 +51,8 @@ return [
         'ABANDONED' => 'Not completed',
         // SCRUM-612: paid after the price changed -- not accepted, refunded automatically.
         'PRICE_CHANGED' => 'Price changed: refunded',
+        // SCRUM-595: a group place already paid for -- not accepted, refunded automatically.
+        'ALREADY_PAID' => 'Already paid: refunded',
         'unknown' => 'Unknown',
     ],
     // A refund's status (refunds.status); :amount is only there when the amount may be shown.
@@ -179,12 +181,49 @@ return [
         'follow_up' => 'Our team has been told and will follow up with you.',
         'center_title' => 'A refund to your organisation could not be completed',
         'center_body' => 'A charge refused because the price changed could not be refunded. Our team will follow up.',
+        // SCRUM-595: refused because the member's group place was already paid for.
+        'intro_already_paid' => 'A charge to your organisation\'s card (reference ":reference") was not accepted because the member\'s place had already been paid for. We tried to refund it to your card, but the refund could not be completed.',
+        'center_body_already_paid' => 'A charge refused because the member\'s place was already paid for could not be refunded. Our team will follow up.',
+    ],
+    // SCRUM-595: a member of a group having their organisation pay for their place, pay-per-use (TherapyPaymentDetails.vue,
+    // the session actions, OrganisationPaysChoice.vue).
+    'organisation_pays' => [
+        'question' => 'Who pays for your place?',
+        'yourself' => 'I pay myself',
+        'by_organisation' => 'Paid by :organisation',
+        'by_organisation_help' => 'Your organisation pays the listed price. Nothing is charged to you.',
+        'continue' => 'Continue',
+        'done' => 'Your organisation has paid for your place.',
+        'already_paid' => 'Your place was already paid for, so your organisation\'s payment is being returned to it. Your place stays paid for.',
+        'pending' => "Your organisation's payment is being confirmed. This page will show it once it is.",
+        'failed' => "Your organisation's card couldn't be charged. You can try again, or pay yourself.",
+        'group_not_accepting' => "This group doesn't accept members whose organisation pays for them, so you pay for your place yourself.",
+        // SCRUM-595 (the product owner's decisions): an organisation never pays for a group its own member created, and
+        // only up to its group place cap.
+        'own_group' => "Your organisation doesn't pay for places in groups you created, so you pay for your place yourself.",
+        'no_cap' => "Your organisation hasn't set how much it pays for a group place yet, so you pay for your place yourself.",
+        'over_cap' => "This group's price is above what your organisation pays for a group place, so you pay for your place yourself.",
+    ],
+    // SCRUM-595 (security review): a group place's payment that came back successful after that place was already paid for
+    // (PaymentRefundedAfterPriceChangeNotification with reason already_paid; RefundPaymentAfterPriceChangeAction).
+    'already_paid_refund' => [
+        'subject' => 'Your place was already paid for, so this payment is being refunded',
+        'intro' => 'Your place had already been paid for, so we did not accept your payment of :amount (reference ":reference").',
+        'organisation_intro' => 'Your place had already been paid for, so your organisation\'s payment (reference ":reference") was not accepted.',
+        'organisation_refunding' => 'It is being returned to your organisation in full.',
+        'no_change' => 'Your place stays paid for. You don\'t need to do anything.',
+        'center_title' => 'Your place was already paid for, so a payment is being refunded',
+        'center_body' => 'Your place stays paid for. The extra payment is being refunded in full.',
+        // On return from the checkout (usePayment.js) -- not a failure: the place is paid.
+        'banner' => 'Your place was already paid for, so this payment is being refunded to you. Your place stays paid for.',
     ],
     // SCRUM-605: starting a payment (or an organisation's charge) while the price was being changed.
     'errors' => [
         'price_changed' => 'The price changed while your payment was starting. Nothing was charged. Check the new price and try again.',
         // SCRUM-612: too many of the payer's payments were refunded today because they changed the price (EnsureCanInitiateChargeAction).
         'price_changed_too_often' => 'The price changed several times while you were paying for this. Please try again later.',
+        // SCRUM-594/595: a group place is paid for only once a counsellor would share the payment.
+        'group_no_counsellor' => 'Payment opens once a counsellor has joined this group.',
         'organisation_charge_pending' => 'Your organisation\'s payment for this is still being processed. Try again once it has finished -- if it fails, you can pay yourself then.',
     ],
 ];

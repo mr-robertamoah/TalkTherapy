@@ -209,7 +209,7 @@ test('therapies and groups made while the switch is on are marked, and those mad
         CreateGroupTherapyAction::new()->execute(GroupTherapyDTO::new()->fromArray([
             'user' => $client, 'name' => 'scc group', 'paymentType' => 'PAID', 'per' => 'PER_THERAPY', 'amount' => 100,
             'currency' => 'GHS', 'sessionType' => TherapySessionTypeEnum::once->value, 'public' => true, 'anonymous' => false,
-            'allowInPerson' => false, 'allowAnyone' => true, 'shareEqually' => true,
+            'allowInPerson' => false, 'allowAnyone' => true, 'acceptsSponsoredMembers' => false,
         ])),
     ];
 

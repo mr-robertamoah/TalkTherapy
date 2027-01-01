@@ -56,10 +56,9 @@ class CreateGroupTherapyRequest extends FormRequest
             // SCRUM-608: ValidatesTherapyPrice.
             ...$this->therapyPriceRules(),
             'currency' => ['nullable', Rule::requiredIf($this->get('paymentType') == TherapyPaymentTypeEnum::paid->value), Rule::in(config('currencies.supported'))],
-            // SCRUM-592: were read raw. The share rules themselves (40-100%, 70%+ for a client's group) stay in
-            // EnsureTherapyDataIsValidAction, which judges the resulting state.
-            'shareEqually' => ['nullable', 'boolean'],
-            'sharePercentage' => ['nullable', 'integer', 'between:0,100'],
+            // SCRUM-595: the creator's one-off choice (required for a paid group while organisations are on --
+            // EnsureTherapyDataIsValidAction, which judges the resulting state).
+            'acceptsSponsoredMembers' => ['nullable', 'boolean'],
             // TT-7.5b-b1/SCRUM-265: same convention CreateTherapyRequest already uses.
             'strictPaymentGate' => ['nullable', 'boolean'],
             'allowFreeHistoricalAccess' => ['nullable', 'boolean'],

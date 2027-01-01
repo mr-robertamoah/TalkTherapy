@@ -4,8 +4,10 @@ namespace App\Actions\GroupTherapy;
 
 use App\Actions\Action;
 use App\DTOs\GroupTherapyDTO;
+use App\Enums\TherapyPaymentTypeEnum;
 use App\Enums\TherapyStatusEnum;
 use App\Models\User;
+use App\Support\OrganizationsFeature;
 use App\Support\SimulatedPayments;
 
 class CreateGroupTherapyAction extends Action
@@ -34,8 +36,6 @@ class CreateGroupTherapyAction extends Action
                 'amount' => $dto->amount,
                 'currency' => $dto->currency,
                 'inPersonAmount' => $dto->inPersonAmount ?: '',
-                'shareEqually' => $dto->shareEqually,
-                'sharePercentage' => $dto->shareEqually ? null : $dto->sharePercentage,
                 // TT-7.5b-b1/SCRUM-265: whoever is creating this GroupTherapy (User or Counsellor)
                 // sets its initial values -- there is no prior state to protect yet, so no
                 // authorization check is needed here (unlike a later update, which is
@@ -65,6 +65,14 @@ class CreateGroupTherapyAction extends Action
         // members who join after the switch goes off too (the user, 2026-12-27). Paid or not, as for a therapy
         // (CreateTherapyAction). Not fillable, so never from request data.
         $therapy->payments_simulated_at = SimulatedPayments::isOn() ? now() : null;
+        // SCRUM-595: the creator's one-off choice, when made here (not fillable, so only from this DTO field). Left
+        // unchosen, it counts as "not accepted" until the creator chooses on the group's page
+        // (DecideGroupSponsoredMembersAction). Only while organisations are on (SCRUM-600): off, it isn't offered.
+        // Never for a FREE group (review): there is nothing to pay; if it is made paid later, its creator chooses then.
+        if (OrganizationsFeature::enabled() && $dto->acceptsSponsoredMembers !== null && $dto->paymentType === TherapyPaymentTypeEnum::paid->value) {
+            $therapy->accepts_sponsored_members = $dto->acceptsSponsoredMembers;
+            $therapy->sponsored_members_decided_at = now();
+        }
         $therapy->save();
 
         if ($dto->cases && count($dto->cases)) {

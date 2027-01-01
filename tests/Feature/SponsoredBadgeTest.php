@@ -61,7 +61,7 @@ function spbRetainer(User $client, Organization $organization, Counsellor $couns
         'status' => OrganizationCounsellorStatusEnum::active->value,
     ]);
     $member = OrganizationMember::factory()->create(['organization_id' => $organization->id, 'user_id' => $client->id]);
-    OrganizationMemberBillingConfig::factory()->create([
+    OrganizationMemberBillingConfig::factory()->create(['group_place_cap_amount' => 100000000, 'group_place_cap_currency' => 'GHS',
         'organization_member_id' => $member->id,
         'mode' => OrganizationMemberBillingModeEnum::retainer->value,
     ]);
@@ -160,8 +160,10 @@ test('a group shows it to a member a retainer covers -- never for a payment the 
     $member = User::factory()->adult()->create();
     $counsellor = spbCounsellor();
     $organization = spbOrganization('Retainer Org');
-    $covered = GroupTherapy::factory()->create(['addedby_type' => Counsellor::class, 'addedby_id' => $counsellor->id, 'payment_type' => TherapyPaymentTypeEnum::paid->value]);
-    $labelled = GroupTherapy::factory()->create(['addedby_type' => Counsellor::class, 'addedby_id' => spbCounsellor()->id, 'payment_type' => TherapyPaymentTypeEnum::paid->value]);
+    $covered = GroupTherapy::factory()->create(['accepts_sponsored_members' => true, 'payment_data' => ['per' => 'PER_THERAPY', 'amount' => 100, 'currency' => 'GHS'], 'addedby_type' => Counsellor::class, 'addedby_id' => $counsellor->id, 'payment_type' => TherapyPaymentTypeEnum::paid->value]);
+    // SCRUM-595: a retainer covers every group that accepts organisation-sponsored members, so this one doesn't -- only
+    // the old label-only payment could name the organisation on it.
+    $labelled = GroupTherapy::factory()->create(['accepts_sponsored_members' => false, 'addedby_type' => Counsellor::class, 'addedby_id' => spbCounsellor()->id, 'payment_type' => TherapyPaymentTypeEnum::paid->value]);
     $covered->users()->attach($member->id, ['anonymous' => false]);
     $labelled->users()->attach($member->id, ['anonymous' => false]);
     spbRetainer($member, $organization, $counsellor);
@@ -188,7 +190,7 @@ test('working it out for a page costs the same queries for 4 cards as for 11', f
                 spbCharge($client, $organization, $therapy);
             }
         }
-        $group = GroupTherapy::factory()->create(['addedby_type' => Counsellor::class, 'addedby_id' => $counsellor->id, 'payment_type' => TherapyPaymentTypeEnum::paid->value]);
+        $group = GroupTherapy::factory()->create(['accepts_sponsored_members' => true, 'payment_data' => ['per' => 'PER_THERAPY', 'amount' => 100, 'currency' => 'GHS'], 'addedby_type' => Counsellor::class, 'addedby_id' => $counsellor->id, 'payment_type' => TherapyPaymentTypeEnum::paid->value]);
         $group->users()->attach($client->id, ['anonymous' => false]);
         // SCRUM-420: and a group charge, by one of its sessions -- the group branch and the join, too.
         spbCharge($client, $organization, Session::unguarded(fn () => Session::factory()->create(['for_type' => GroupTherapy::class, 'for_id' => $group->id])));
@@ -250,8 +252,8 @@ test('a refunded session charge never counts, nor a group session\'s charge for 
 // SCRUM-420: the organisation's card pays for group places now -- each member sees only their own place's charge.
 test('a group the organisation\'s card paid for shows it to that member only, by the group or one of its sessions', function () {
     [$member, $other] = [User::factory()->adult()->create(), User::factory()->adult()->create()];
-    $byGroup = GroupTherapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $member->id, 'payment_type' => TherapyPaymentTypeEnum::paid->value]);
-    $bySession = GroupTherapy::factory()->create(['addedby_type' => Counsellor::class, 'addedby_id' => spbCounsellor()->id, 'payment_type' => TherapyPaymentTypeEnum::paid->value]);
+    $byGroup = GroupTherapy::factory()->create(['accepts_sponsored_members' => true, 'payment_data' => ['per' => 'PER_THERAPY', 'amount' => 100, 'currency' => 'GHS'], 'addedby_type' => User::class, 'addedby_id' => $member->id, 'payment_type' => TherapyPaymentTypeEnum::paid->value]);
+    $bySession = GroupTherapy::factory()->create(['accepts_sponsored_members' => true, 'payment_data' => ['per' => 'PER_THERAPY', 'amount' => 100, 'currency' => 'GHS'], 'addedby_type' => Counsellor::class, 'addedby_id' => spbCounsellor()->id, 'payment_type' => TherapyPaymentTypeEnum::paid->value]);
     $byGroup->users()->attach($other->id, ['anonymous' => false]);
     $bySession->users()->attach([$member->id => ['anonymous' => false], $other->id => ['anonymous' => false]]);
     spbCharge($member, spbOrganization('Acme Wellness'), $byGroup);
@@ -272,7 +274,7 @@ test('a group the organisation\'s card paid for shows it to that member only, by
 test('a group isn\'t sponsored by a therapy\'s charge with the same id, nor by a refunded group charge', function () {
     $member = User::factory()->adult()->create();
     $organization = spbOrganization();
-    $group = GroupTherapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $member->id, 'payment_type' => TherapyPaymentTypeEnum::paid->value]);
+    $group = GroupTherapy::factory()->create(['accepts_sponsored_members' => true, 'payment_data' => ['per' => 'PER_THERAPY', 'amount' => 100, 'currency' => 'GHS'], 'addedby_type' => User::class, 'addedby_id' => $member->id, 'payment_type' => TherapyPaymentTypeEnum::paid->value]);
     // A therapy, and a therapy session, whose ids are the group's.
     Therapy::unguarded(fn () => spbTherapy($member, ['id' => $group->id]));
     spbCharge($member, $organization, Therapy::find($group->id));

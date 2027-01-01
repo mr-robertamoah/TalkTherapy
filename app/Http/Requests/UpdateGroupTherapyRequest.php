@@ -52,10 +52,6 @@ class UpdateGroupTherapyRequest extends FormRequest
             'inPersonAmount' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', self::maxAmountRule()],
             'currency' => ['nullable', Rule::in(config('currencies.supported'))],
             'counsellorIds' => ['nullable', 'array'],
-            // SCRUM-592: were read raw. The share rules themselves (40-100%, 70%+ for a client's group) stay in
-            // EnsureTherapyDataIsValidAction, which judges the resulting state.
-            'shareEqually' => ['nullable', 'boolean'],
-            'sharePercentage' => ['nullable', 'integer', 'between:0,100'],
             // TT-7.5b-b1/SCRUM-265: same convention UpdateTherapyRequest already uses. Actual
             // authorization for CHANGING these once the group exists is
             // EnsureCanSetGroupTherapyPaymentGateAction's job (called from GroupTherapyService),

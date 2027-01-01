@@ -198,7 +198,8 @@ test('no organization throws', function () {
     ]));
 })->throws(TransactionException::class);
 
-// SCRUM-420: groups are charged now (ChargeOrganizationForGroupTest) -- but never one nobody runs.
+// SCRUM-420: groups are charged now (ChargeOrganizationForGroupTest) -- but never one nobody runs (SCRUM-595: told that
+// payment opens once a counsellor has joined).
 test('a group therapy with no active counsellor throws', function () {
     $organization = Organization::factory()->create();
     OrganizationPaymentInstrument::factory()->create(['organization_id' => $organization->id]);
@@ -212,7 +213,7 @@ test('a group therapy with no active counsellor throws', function () {
         'for' => $groupTherapy,
         'organization' => $organization,
     ]));
-})->throws(TransactionException::class, 'This engagement has no assigned counsellor to bill via an organization.');
+})->throws(TransactionException::class, 'Payment opens once a counsellor has joined this group.');
 
 test('a session of a group therapy with no active counsellor throws', function () {
     $organization = Organization::factory()->create();
@@ -228,7 +229,7 @@ test('a session of a group therapy with no active counsellor throws', function (
         'for' => $session,
         'organization' => $organization,
     ]));
-})->throws(TransactionException::class, 'This engagement has no assigned counsellor to bill via an organization.');
+})->throws(TransactionException::class, 'Payment opens once a counsellor has joined this group.');
 
 test('a therapy with no assigned counsellor throws', function () {
     $organization = Organization::factory()->create();

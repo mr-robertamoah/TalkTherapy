@@ -56,6 +56,8 @@ return [
             'free_public' => 'A free therapy has to be shared to the public.',
             'once_per_therapy' => 'A paid therapy with a single session is paid per therapy.',
             'periodic_max' => 'A periodic therapy needs a maximum of at least 2 sessions.',
+            // SCRUM-595: a paid group's creator hasn't chosen about organisation-sponsored members.
+            'sponsored_members' => 'Choose whether this group accepts members whose organisation pays for them.',
         ],
     ],
     'individual' => [
@@ -108,12 +110,14 @@ return [
         'strict_gate_help' => 'Once a counsellor is assigned, only an active counsellor can change this setting.',
         'free_backlog' => 'Let new joiners see content posted before they joined for free.',
         'free_backlog_help' => 'When on (default), a member who joins after payment is required can still see resources posted before they joined -- only new content requires payment.',
-        'share_question' => 'How do you want earnings shared?',
-        'share_equally' => 'Share the earnings equally.',
-        'share_percentage_question' => 'What percentage will you give to the participating counsellors?',
-        'share_percentage' => 'Percentage',
-        'share_percentage_counsellor_help' => 'Between 40% and 100%.',
-        'share_percentage_help' => 'At least 70% goes to the counsellors.',
+        // SCRUM-594: the whole of each member's payment goes to the counsellors (no percentage or creator's share).
+        'earnings_note' => "Each member's payment goes to the group's counsellors, shared equally, after the platform fee.",
+        // SCRUM-595: the creator's one-off choice (required for a paid group while organisations are on).
+        'sponsored_members_question' => 'Accept members whose organisation pays for them?',
+        'sponsored_members_yes' => 'Yes, accept them',
+        'sponsored_members_no' => 'No, every member pays for themselves',
+        'sponsored_members_help' => "An organisation pays the listed price for its member's place, shared among the counsellors like any member's payment. You choose once: it can't be changed later.",
+        'sponsored_members_required' => 'Choose whether this group accepts members whose organisation pays for them.',
         'created' => 'Your group therapy has been created.',
     ],
 ];

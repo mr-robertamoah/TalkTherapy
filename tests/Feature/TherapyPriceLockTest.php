@@ -211,22 +211,22 @@ test('an outsider of a public 1:1 therapy is not told whether its price is locke
         ->and((new TherapyResource(Therapy::find($therapy->id)))->resolve($as($client))['priceLocked'])->toBeTrue();
 });
 
-test('the group forms validate shareEqually, sharePercentage and per on the request', function () {
+// SCRUM-594: shareEqually/sharePercentage are gone from the forms (ignored if sent); SCRUM-595: the creator's one-off
+// acceptsSponsoredMembers is validated on create.
+test('the group forms validate per on the request, and the create form the sponsored-members choice', function () {
     [$counsellor, $group] = plkGroup();
 
-    plkUpdateGroup($this, $counsellor->user, $group, ['shareEqually' => 'sometimes'])->assertStatus(422)->assertJsonValidationErrors('shareEqually');
-    plkUpdateGroup($this, $counsellor->user, $group, ['sharePercentage' => 150])->assertStatus(422)->assertJsonValidationErrors('sharePercentage');
-    plkUpdateGroup($this, $counsellor->user, $group, ['sharePercentage' => 'lots'])->assertStatus(422)->assertJsonValidationErrors('sharePercentage');
     plkUpdateGroup($this, $counsellor->user, $group, ['per' => 'PER_WEEK'])->assertStatus(422)->assertJsonValidationErrors('per');
 
     $this->actingAs($counsellor->user)->postJson(route('group.therapies.create'), [
         'name' => 'plk new', 'about' => 'x', 'anonymous' => false, 'allowInPerson' => false, 'allowAnyone' => false, 'public' => false,
         'sessionType' => 'ONCE', 'paymentType' => 'PAID', 'per' => 'PER_THERAPY', 'amount' => 100, 'currency' => 'GHS',
-        'shareEqually' => 'yes', 'sharePercentage' => -5,
-    ])->assertStatus(422)->assertJsonValidationErrors(['shareEqually', 'sharePercentage']);
+        'acceptsSponsoredMembers' => 'maybe',
+    ])->assertStatus(422)->assertJsonValidationErrors(['acceptsSponsoredMembers']);
 
+    $before = $group->fresh()->payment_data;
     plkUpdateGroup($this, $counsellor->user, $group, ['shareEqually' => false, 'sharePercentage' => 60])->assertSuccessful();
-    expect($group->fresh()->payment_data)->toMatchArray(['shareEqually' => false, 'sharePercentage' => 60]);
+    expect($group->fresh()->payment_data)->toBe($before);
 });
 
 test('a session that has been paid for can\'t be switched between paid and free; an unpaid one can', function () {

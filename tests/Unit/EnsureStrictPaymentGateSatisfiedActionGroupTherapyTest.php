@@ -23,6 +23,7 @@ use App\Models\User;
 function gateGroupTherapy(string $per): GroupTherapy
 {
     return GroupTherapy::factory()->create([
+        'accepts_sponsored_members' => true, // SCRUM-595: the creator accepts organisation-sponsored members.
         'addedby_type' => User::class,
         'addedby_id' => User::factory(),
         'payment_type' => 'PAID',
@@ -106,7 +107,7 @@ test('a member covered by a retainer on one of the group\'s active counsellors i
         'status' => OrganizationCounsellorStatusEnum::active->value,
     ]);
     $orgMember = OrganizationMember::factory()->create(['organization_id' => $organization->id, 'user_id' => $member->id]);
-    OrganizationMemberBillingConfig::factory()->create([
+    OrganizationMemberBillingConfig::factory()->create(['group_place_cap_amount' => 100000000, 'group_place_cap_currency' => 'GHS',
         'organization_member_id' => $orgMember->id,
         'mode' => OrganizationMemberBillingModeEnum::retainer->value,
     ]);
@@ -120,6 +121,7 @@ test('a member covered by a retainer on one of the group\'s active counsellors i
 test('a trust-based (non-strict) paid group therapy is unaffected', function () {
     $member = User::factory()->create();
     $groupTherapy = GroupTherapy::factory()->create([
+        'accepts_sponsored_members' => true, // SCRUM-595: the creator accepts organisation-sponsored members.
         'addedby_type' => User::class,
         'addedby_id' => User::factory(),
         'payment_type' => 'PAID',

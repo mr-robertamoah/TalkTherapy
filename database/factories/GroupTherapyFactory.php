@@ -32,4 +32,13 @@ class GroupTherapyFactory extends Factory
             'allow_in_person' => false, // SCRUM-443: in-person excludes minors; tests opt in
         ];
     }
+
+    // SCRUM-595: its creator chose to accept (or not) members whose organisation pays for their place.
+    public function sponsoredMembers(bool $accepted = true): static
+    {
+        return $this->state(fn () => [
+            'accepts_sponsored_members' => $accepted,
+            'sponsored_members_decided_at' => now(),
+        ]);
+    }
 }

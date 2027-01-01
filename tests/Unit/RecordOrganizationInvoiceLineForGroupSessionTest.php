@@ -19,7 +19,6 @@ use App\Models\OrganizationMember;
 use App\Models\OrganizationMemberBillingConfig;
 use App\Models\Session;
 use App\Models\User;
-use Illuminate\Support\Facades\Log;
 
 // SCRUM-420: a held group session the retainer covers is billed once per covered member and once per
 // counsellor running it -- before, Session::therapy() was null for a group and nothing was ever invoiced.
@@ -50,7 +49,7 @@ function rgiMember(Organization $organization, string $mode = 'retainer'): User
 {
     $user = User::factory()->adult()->create();
     $member = OrganizationMember::factory()->create(['organization_id' => $organization->id, 'user_id' => $user->id]);
-    OrganizationMemberBillingConfig::factory()->create([
+    OrganizationMemberBillingConfig::factory()->create(['group_place_cap_amount' => 100000000, 'group_place_cap_currency' => 'GHS',
         'organization_member_id' => $member->id,
         'mode' => $mode === 'retainer' ? OrganizationMemberBillingModeEnum::retainer->value : OrganizationMemberBillingModeEnum::payPerUse->value,
     ]);
@@ -66,6 +65,8 @@ function rgiHeldGroupSession(array $counsellors, array $members, array $groupOve
         'addedby_id' => $counsellors[0]->id,
         'payment_type' => 'PAID',
         'payment_data' => ['per' => 'PER_SESSION', 'amount' => 100, 'currency' => 'GHS'],
+        // SCRUM-595: its creator accepts members whose organisation pays for them.
+        'accepts_sponsored_members' => true,
     ], $groupOverrides));
 
     foreach (array_slice($counsellors, 1) as $counsellor) {
@@ -88,7 +89,9 @@ function rgiHeldGroupSession(array $counsellors, array $members, array $groupOve
 
 beforeEach(fn () => config(['settings.platform_fee_percentage' => 10]));
 
-test('each covered member is billed once per counsellor, on an equal part of the price, sharing the fee', function () {
+// SCRUM-595: a member's place is billed at the group's listed price -- what they would pay themselves -- split equally
+// among the counsellors who ran it, each part paying the platform fee. The counsellors' terms don't come into it.
+test('each covered member is billed the listed price, split equally between the counsellors, whatever their terms', function () {
     $organization = rgiOrganization();
     $first = rgiCounsellor($organization, [
         'type' => OrganizationCounsellorCompensationTypeEnum::percentage->value,
@@ -108,26 +111,19 @@ test('each covered member is billed once per counsellor, on an equal part of the
         ->and($lines->pluck('user_id')->unique()->sort()->values()->all())->toBe(collect([$covered->id, $alsoCovered->id])->sort()->values()->all())
         ->and($lines->pluck('organization_invoice_id')->unique())->toHaveCount(1);
 
-    // 100.00 split in two: 5000 each. 50% of 5000 for each member. The fixed 2000 is for the whole session:
-    // a third for each of its three members (the first takes the remainder) -- the uncovered one's third is
-    // never billed. The fee, 10% of 10000, in two.
-    foreach ([[$covered, 668], [$alsoCovered, 666]] as [$member, $fixedShare]) {
+    // 100.00 split in two: 5000 each, 10% fee on each part.
+    foreach ([$covered, $alsoCovered] as $member) {
         $mine = $lines->where('user_id', $member->id)->keyBy('counsellor_id');
-        expect($mine[$first->id]->net_amount)->toBe(2500)
-            ->and($mine[$second->id]->net_amount)->toBe($fixedShare)
-            ->and($mine->sum('fee_amount'))->toBe(1000)
-            ->and($mine[$first->id]->fee_amount)->toBe(500);
+        expect($mine[$first->id]->net_amount)->toBe(4500)
+            ->and($mine[$second->id]->net_amount)->toBe(4500)
+            ->and($mine[$first->id]->fee_amount)->toBe(500)
+            ->and($mine->sum('net_amount') + $mine->sum('fee_amount'))->toBe(10000);
     }
 });
 
 test('an uneven price leaves its remainder with the first counsellor, and every minor unit is billed', function () {
     $organization = rgiOrganization();
-    $terms = [
-        'type' => OrganizationCounsellorCompensationTypeEnum::percentage->value,
-        'basis' => OrganizationCounsellorCompensationBasisEnum::counsellorRate->value,
-        'percentage' => 100,
-    ];
-    $counsellors = [rgiCounsellor($organization, $terms), rgiCounsellor($organization, $terms), rgiCounsellor($organization, $terms)];
+    $counsellors = [rgiCounsellor($organization), rgiCounsellor($organization), rgiCounsellor($organization)];
     $member = rgiMember($organization);
     $session = rgiHeldGroupSession($counsellors, [$member]);
 
@@ -135,14 +131,11 @@ test('an uneven price leaves its remainder with the first counsellor, and every 
 
     // Which counsellor is first is the group's own order (activeCounsellors()); one of them gets the extra unit.
     $lines = OrganizationInvoiceLine::query()->get();
-    expect($lines->pluck('net_amount')->sort()->values()->all())->toBe([3333, 3333, 3334])
-        ->and($lines->pluck('fee_amount')->sort()->values()->all())->toBe([333, 333, 334])
-        ->and($lines->sum('net_amount'))->toBe(10000)
-        ->and($lines->sum('fee_amount'))->toBe(1000);
+    expect($lines->map(fn ($line) => $line->net_amount + $line->fee_amount)->sort()->values()->all())->toBe([3333, 3333, 3334])
+        ->and($lines->sum('net_amount') + $lines->sum('fee_amount'))->toBe(10000);
 });
 
-test('a counsellor the organisation has no terms with is skipped, and the others are still billed', function () {
-    Log::spy();
+test('a counsellor with no terms -- one who joined later, with no link to the organisation -- is billed for like the others', function () {
     $organization = rgiOrganization();
     $affiliated = rgiCounsellor($organization, ['type' => OrganizationCounsellorCompensationTypeEnum::fixed->value, 'amount' => 2000, 'currency' => 'GHS']);
     $outsider = rgiCounsellor();
@@ -151,25 +144,34 @@ test('a counsellor the organisation has no terms with is skipped, and the others
 
     RecordOrganizationInvoiceLineForSessionAction::new()->execute($session);
 
-    $line = OrganizationInvoiceLine::query()->sole();
-    expect($line->counsellor_id)->toBe($affiliated->id)
-        ->and($line->user_id)->toBe($member->id)
-        ->and($line->net_amount)->toBe(2000)
-        // The fee on the half billed: 10% of 5000.
-        ->and($line->fee_amount)->toBe(500);
-    Log::shouldHaveReceived('warning')->withArgs(fn ($message) => str_contains($message, 'no active compensation terms'))->once();
+    $lines = OrganizationInvoiceLine::query()->get()->keyBy('counsellor_id');
+    expect($lines)->toHaveCount(2)
+        ->and($lines[$outsider->id]->net_amount)->toBe(4500)
+        ->and($lines[$affiliated->id]->net_amount)->toBe(4500);
 });
 
-test('a group\'s user creator is billed as one of its members', function () {
+test('a group that doesn\'t accept organisation-sponsored members -- or hasn\'t chosen -- bills nobody', function (?bool $accepts) {
     $organization = rgiOrganization();
-    $counsellor = rgiCounsellor($organization, ['type' => OrganizationCounsellorCompensationTypeEnum::fixed->value, 'amount' => 2000, 'currency' => 'GHS']);
-    $creator = rgiMember($organization);
-    $session = rgiHeldGroupSession([$counsellor], [], ['addedby_type' => User::class, 'addedby_id' => $creator->id]);
-    $session->for->counsellors()->attach($counsellor->id, ['state' => 'ACTIVE', 'role' => 'NORMAL']);
+    $session = rgiHeldGroupSession([rgiCounsellor($organization)], [rgiMember($organization)], ['accepts_sponsored_members' => $accepts]);
 
     RecordOrganizationInvoiceLineForSessionAction::new()->execute($session);
 
-    expect(OrganizationInvoiceLine::query()->sole()->user_id)->toBe($creator->id);
+    $this->assertDatabaseCount('organization_invoice_lines', 0);
+})->with(['not accepted' => [false], 'not chosen yet' => [null]]);
+
+// SCRUM-595 (the product owner's decision, 2027-01-01): an organisation never pays for a group its own member created --
+// the creator sets its price. Its other members still are.
+test('a group\'s user creator is never billed to their organisation; its other members are', function () {
+    $organization = rgiOrganization();
+    $counsellor = rgiCounsellor($organization, ['type' => OrganizationCounsellorCompensationTypeEnum::fixed->value, 'amount' => 2000, 'currency' => 'GHS']);
+    $creator = rgiMember($organization);
+    $member = rgiMember($organization);
+    $session = rgiHeldGroupSession([$counsellor], [$member], ['addedby_type' => User::class, 'addedby_id' => $creator->id]);
+    $session->for->counsellors()->attach($counsellor->id, ['state' => 'ACTIVE', 'role' => 'NORMAL', 'created_at' => now()->subDay()]);
+
+    RecordOrganizationInvoiceLineForSessionAction::new()->execute($session);
+
+    expect(OrganizationInvoiceLine::query()->sole()->user_id)->toBe($member->id);
 });
 
 test('a member who has left the group is not billed', function () {
@@ -267,21 +269,11 @@ test('a free group bills nobody', function () {
     $this->assertDatabaseCount('organization_invoice_lines', 0);
 });
 
+// SCRUM-595 (was: each organisation's fixed rate, shared): each member's organisation pays the listed price for them.
 test('members covered by different organisations each go on their own organisation\'s invoice', function () {
     $first = rgiOrganization();
     $second = rgiOrganization();
     $counsellor = rgiCounsellor($first, ['type' => OrganizationCounsellorCompensationTypeEnum::fixed->value, 'amount' => 2000, 'currency' => 'GHS']);
-    $affiliation = OrganizationCounsellor::factory()->create([
-        'organization_id' => $second->id,
-        'counsellor_id' => $counsellor->id,
-        'status' => OrganizationCounsellorStatusEnum::active->value,
-    ]);
-    OrganizationCounsellorCompensation::factory()->create([
-        'organization_counsellor_id' => $affiliation->id,
-        'type' => OrganizationCounsellorCompensationTypeEnum::fixed->value,
-        'amount' => 3000,
-        'currency' => 'GHS',
-    ]);
     $ofFirst = rgiMember($first);
     $ofSecond = rgiMember($second);
     $session = rgiHeldGroupSession([$counsellor], [$ofFirst, $ofSecond]);
@@ -291,10 +283,9 @@ test('members covered by different organisations each go on their own organisati
     $lines = OrganizationInvoiceLine::query()->with('organizationInvoice')->get()->keyBy('user_id');
     expect($lines)->toHaveCount(2)
         ->and($lines[$ofFirst->id]->organizationInvoice->organization_id)->toBe($first->id)
-        // Each organisation's fixed rate, half of it for its one member of two.
-        ->and($lines[$ofFirst->id]->net_amount)->toBe(1000)
+        ->and($lines[$ofFirst->id]->net_amount)->toBe(9000)
         ->and($lines[$ofSecond->id]->organizationInvoice->organization_id)->toBe($second->id)
-        ->and($lines[$ofSecond->id]->net_amount)->toBe(1500);
+        ->and($lines[$ofSecond->id]->net_amount)->toBe(9000);
 });
 
 test('one of the group\'s own counsellors is never billed as a member', function () {
@@ -303,7 +294,7 @@ test('one of the group\'s own counsellors is never billed as a member', function
     $member = rgiMember($organization);
     $colleague = rgiCounsellor($organization, ['type' => OrganizationCounsellorCompensationTypeEnum::free->value]);
     $colleagueAsMember = OrganizationMember::factory()->create(['organization_id' => $organization->id, 'user_id' => $colleague->user_id]);
-    OrganizationMemberBillingConfig::factory()->create([
+    OrganizationMemberBillingConfig::factory()->create(['group_place_cap_amount' => 100000000, 'group_place_cap_currency' => 'GHS',
         'organization_member_id' => $colleagueAsMember->id,
         'mode' => OrganizationMemberBillingModeEnum::retainer->value,
     ]);
@@ -312,24 +303,6 @@ test('one of the group\'s own counsellors is never billed as a member', function
     RecordOrganizationInvoiceLineForSessionAction::new()->execute($session);
 
     expect(OrganizationInvoiceLine::query()->pluck('user_id')->unique()->values()->all())->toBe([$member->id]);
-});
-
-test('a fixed or negotiated rate pays for the session once, shared across everyone in it', function () {
-    $organization = rgiOrganization();
-    $fixed = rgiCounsellor($organization, ['type' => OrganizationCounsellorCompensationTypeEnum::fixed->value, 'amount' => 5000, 'currency' => 'GHS']);
-    $negotiated = rgiCounsellor($organization, [
-        'type' => OrganizationCounsellorCompensationTypeEnum::percentage->value,
-        'basis' => OrganizationCounsellorCompensationBasisEnum::negotiatedRate->value,
-        'percentage' => 50,
-        'negotiated_rate_amount' => 9000,
-    ]);
-    $session = rgiHeldGroupSession([$fixed, $negotiated], [rgiMember($organization), rgiMember($organization), rgiMember($organization)]);
-
-    RecordOrganizationInvoiceLineForSessionAction::new()->execute($session);
-
-    $lines = OrganizationInvoiceLine::query()->get();
-    expect($lines->where('counsellor_id', $fixed->id)->pluck('net_amount')->sort()->values()->all())->toBe([1666, 1666, 1668])
-        ->and($lines->where('counsellor_id', $negotiated->id)->pluck('net_amount')->all())->toBe([1500, 1500, 1500]);
 });
 
 test('ending a held group session again never bills it -- not even one that has no lines yet', function () {

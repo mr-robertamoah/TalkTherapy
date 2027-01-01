@@ -3,6 +3,7 @@
 namespace App\Actions\Transaction;
 
 use App\Actions\Action;
+use App\Actions\GroupTherapy\SplitGroupPlaceAmongCounsellorsAction;
 use App\Actions\Organization\ComputeCounsellorCompensationShareAction;
 use App\Actions\Organization\ComputeOrganizationRevenueShareAction;
 use App\Actions\Organization\GetActiveOrganizationCounsellorAction;
@@ -18,6 +19,7 @@ use App\Models\GroupTherapy;
 use App\Models\Organization;
 use App\Models\OrganizationInvoice;
 use App\Models\PlatformFeeWaiver;
+use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Support\OrganizationsFeature;
@@ -133,6 +135,9 @@ class GenerateCounsellorEarningsAction extends Action
         }
 
         $counsellors = Counsellor::withTrashed()->whereIn('id', $lines->pluck('counsellor_id'))->get()->keyBy('id');
+        // SCRUM-595 (the product owner's decision, 2027-01-01): an organisation's payment for a group place is the listed
+        // price, like the member's own, so a counsellor's provider organisation takes its revenue share of it too.
+        $groupPlace = ResolveTransactionSubjectAction::new()->execute($transaction->for) instanceof GroupTherapy;
 
         $written = $lines->filter(function (array $line) use ($counsellors, $transaction) {
             if ($counsellors->has($line['counsellor_id'])) {
@@ -164,7 +169,7 @@ class GenerateCounsellorEarningsAction extends Action
                 $waiver['waiverId'] = null;
             }
 
-            $this->createEarning($transaction, $counsellors->get($line['counsellor_id']), $net + $fee, $fee, $net, waiver: $waiver);
+            $this->createEarning($transaction, $counsellors->get($line['counsellor_id']), $net + $fee, $fee, $net, waiver: $waiver, revenueShare: $groupPlace);
         }
     }
 
@@ -222,7 +227,7 @@ class GenerateCounsellorEarningsAction extends Action
         // pays the fee even if it succeeds during one.
         $fee = $this->personalPaymentPolicy($transaction)->feeFor($transaction->amount, $therapy->counsellor);
 
-        $this->createEarning($transaction, $therapy->counsellor, $transaction->amount, $fee['fee'], $transaction->amount - $fee['fee'], waiver: $fee, personalPayment: true);
+        $this->createEarning($transaction, $therapy->counsellor, $transaction->amount, $fee['fee'], $transaction->amount - $fee['fee'], waiver: $fee, revenueShare: true);
     }
 
     // TT-7.3b-d/SCRUM-235: the collection side (TT-7.3b-b/-c) already computed and charged the
@@ -322,7 +327,9 @@ class GenerateCounsellorEarningsAction extends Action
 
     private function generateForGroup(Transaction $transaction, GroupTherapy $groupTherapy): void
     {
-        $counsellors = $groupTherapy->activeCounsellors()->values();
+        // SCRUM-595: the counsellors who share a group place (GroupTherapy::payableCounsellorsFor -- the organisation's
+        // card charge and the retainer's lines use the same), so not one who joined after a paid-for session ended.
+        $counsellors = $groupTherapy->payableCounsellorsFor($transaction->for instanceof Session ? $transaction->for : null);
 
         if ($counsellors->isEmpty()) {
             Log::warning('Cannot generate counsellor earnings -- group therapy has no active counsellors.', [
@@ -333,53 +340,25 @@ class GenerateCounsellorEarningsAction extends Action
             return;
         }
 
-        $shareEqually = (bool) data_get($groupTherapy->payment_data, 'shareEqually');
-
-        // "What percentage will you give to the participating counsellors?" (GroupTherapyFormModal.vue)
-        // -- the % of the total transaction allocated to the counsellor pool AS A WHOLE, not to
-        // any one named counsellor (this codebase has never modeled a per-counsellor split within
-        // that pool, only equal-vs-percentage-of-the-whole -- see this file's counterpart entry in
-        // documentation/decision-log.md for the full reasoning). Defaults to the full amount if
-        // payment_data is missing this (shouldn't happen for a paid group therapy per
-        // EnsureTherapyDataIsValidAction's own validation, but a successful payment must never
-        // end up with nobody entitled to any of it).
-        $poolPercentage = $shareEqually ? 100 : (int) (data_get($groupTherapy->payment_data, 'sharePercentage') ?: 100);
-        // Defensive clamp (security review): EnsureTherapyDataIsValidAction is the only current
-        // writer of payment_data and already bounds this to 40-100/70-100, but this action
-        // handles real money and must not silently over/under-allocate a transaction if that
-        // invariant is ever bypassed by a future write path (an admin tool, a migration, tinker).
-        $poolPercentage = max(0, min(100, $poolPercentage));
-
-        $poolAmount = intdiv($transaction->amount * $poolPercentage, 100);
-
-        $count = $counsellors->count();
-        $baseShare = intdiv($poolAmount, $count);
-        // Pesewas/cents left over from an uneven division are never simply dropped -- assigned to
-        // the first counsellor rather than lost.
-        $remainder = $poolAmount - ($baseShare * $count);
-
-        $shareBasis = $shareEqually
-            ? CounsellorEarningShareBasisEnum::equal->value
-            : CounsellorEarningShareBasisEnum::percentage->value;
-
+        // SCRUM-594 (the product owner's decision, 2027-01-01): the whole payment goes to the counsellors active now,
+        // split equally, each part paying the platform fee -- SplitGroupPlaceAmongCounsellorsAction, the split an
+        // organisation's payment for a place uses too. It used to be a "percentage for the counsellors" (or a client
+        // creator's "share") that left the rest of the payment recorded as nobody's. A counsellor who joins later
+        // shares only in payments made after they join: a payment is never divided again.
         // TT-7.10a/SCRUM-467: the fee as it stood when checkout started, looked up once for every counsellor.
-        $fees = $this->personalPaymentPolicy($transaction);
+        $lines = SplitGroupPlaceAmongCounsellorsAction::new()->execute($transaction->amount, $counsellors, $this->personalPaymentPolicy($transaction));
 
-        foreach ($counsellors as $index => $counsellor) {
-            $gross = $baseShare + ($index === 0 ? $remainder : 0);
-            $fee = $fees->feeFor($gross, $counsellor);
-
+        foreach ($lines as $line) {
             $this->createEarning(
                 $transaction,
-                $counsellor,
-                $gross,
-                $fee['fee'],
-                $gross - $fee['fee'],
-                $shareBasis,
-                $shareEqually ? null : $poolPercentage,
-                waiver: $fee,
+                $line['counsellor'],
+                $line['gross'],
+                $line['fee'],
+                $line['net'],
+                CounsellorEarningShareBasisEnum::equal->value,
+                waiver: ['waiverId' => $line['platform_fee_waiver_id'], 'waived' => $line['waived_fee_amount']],
                 // SCRUM-542: each counsellor's earning is split by that counsellor's own revenue-share terms.
-                personalPayment: true
+                revenueShare: true
             );
         }
     }
@@ -421,6 +400,8 @@ class GenerateCounsellorEarningsAction extends Action
                 $line->fee_amount,
                 $line->net_amount,
                 organizationInvoiceLineId: $line->id,
+                // SCRUM-595: a group place's line is its listed price -- the provider's revenue share applies, as above.
+                revenueShare: $line->session?->for_type === GroupTherapy::class,
                 // TT-7.10a/SCRUM-467: as decided when the line was recorded, never decided again at settlement.
                 waiver: $this->storedWaiver($transaction, $line->platform_fee_waiver_id, $line->waived_fee_amount, $waivers)
             );
@@ -434,17 +415,18 @@ class GenerateCounsellorEarningsAction extends Action
         int $feeAmount,
         int $netAmount,
         ?string $shareBasis = null,
-        ?int $sharePercentage = null,
         ?int $organizationInvoiceLineId = null,
         // TT-7.10a/SCRUM-467: the fee-free period the fee was waived under and what it waived (PlatformFeePolicy::feeFor()'s
         // shape), or null when none applied.
         ?array $waiver = null,
-        // SCRUM-542 (P8-2): a client's own payment (Therapy, Session or GroupTherapy, no organization_id) -- the only
-        // kind a provider organisation's revenue share is taken from. Never an organisation's card charge, retainer
-        // settlement or payment-method check: there the organisation is the payer.
-        bool $personalPayment = false
+        // SCRUM-542 (P8-2): whether a provider organisation's revenue share is taken from this earning -- a client's own
+        // payment (Therapy, Session or GroupTherapy). SCRUM-595 (the product owner's decision, 2027-01-01, superseding
+        // SCRUM-542's rule for group places): also an organisation's card charge or retainer line for a GROUP place, which
+        // is the listed price like the member's own. Never a one-to-one organisation payment (the organisation's terms
+        // with the counsellor) or a payment-method check.
+        bool $revenueShare = false
     ): void {
-        $share = $personalPayment ? $this->organizationRevenueShare($transaction, $counsellor, $grossAmount, $feeAmount, (int) ($waiver['waived'] ?? 0)) : null;
+        $share = $revenueShare ? $this->organizationRevenueShare($transaction, $counsellor, $grossAmount, $feeAmount, (int) ($waiver['waived'] ?? 0)) : null;
 
         $earning = $transaction->earnings()->create([
             'counsellor_id' => $counsellor->id,
@@ -459,7 +441,8 @@ class GenerateCounsellorEarningsAction extends Action
             'waived_fee_amount' => $waiver['waived'] ?? 0,
             'currency' => $transaction->currency,
             'share_basis' => $shareBasis,
-            'share_percentage' => $sharePercentage,
+            // SCRUM-594: no percentage setting any more -- kept on earnings made before it, null from now on.
+            'share_percentage' => null,
             'status' => CounsellorEarningStatusEnum::pending->value,
             // SCRUM-565 (SCRUM-561 M3): copied from the payment, explicitly -- what a simulated payment earns is
             // simulated ("This is what you would have been paid"), never in a real balance or payout.
@@ -482,7 +465,7 @@ class GenerateCounsellorEarningsAction extends Action
     // the earning and the organisation's row are written together or not at all.
     private function organizationRevenueShare(Transaction $transaction, Counsellor $counsellor, int $grossAmount, int $feeAmount, int $waivedFeeAmount): ?array
     {
-        if (! OrganizationsFeature::revenueShareEnabled() || $transaction->organization_id !== null) {
+        if (! OrganizationsFeature::revenueShareEnabled()) {
             return null;
         }
 

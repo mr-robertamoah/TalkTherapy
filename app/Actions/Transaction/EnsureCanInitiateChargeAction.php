@@ -42,6 +42,15 @@ class EnsureCanInitiateChargeAction extends Action
 
         $this->ensureChargedAsPriced($dto, $payable);
 
+        // SCRUM-594/595 (the product owner's decision, 2027-01-01): a group place can't be paid for -- by the member or an
+        // organisation -- while no counsellor would share the payment (GroupTherapy::payableCounsellorsFor), so every unit
+        // of it always belongs to someone.
+        $group = ResolveTransactionSubjectAction::new()->execute($dto->for);
+
+        if ($group instanceof GroupTherapy && $group->payableCounsellorsFor($dto->for instanceof Session ? $dto->for : null)->isEmpty()) {
+            throw new TransactionException(__('payments.errors.group_no_counsellor'), 422);
+        }
+
         // SCRUM-257: a GroupTherapy (or one of its own Sessions, for a PER_SESSION setup) has
         // multiple legitimate payers -- one member's successful payment must never permanently
         // block every OTHER member from ever paying against the same GroupTherapy. Scoped to the

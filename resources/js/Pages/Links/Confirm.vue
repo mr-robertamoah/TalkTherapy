@@ -13,6 +13,8 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import { refusalMessage } from '@/Composables/useOfferToHelp'
 import useAuth from '@/Composables/useAuth'
+import { sponsoredMembersText } from '@/Support/organisationPays.js'
+import { t } from '@/Support/i18n'
 
 const props = defineProps({
     uuid: { type: String, default: null },
@@ -85,6 +87,12 @@ const COPY = {
             { label: 'About', value: s.about, block: true, srOnly: true },
             { label: 'Created by', value: s.createdBy },
             { label: 'Kind', value: s.anonymous ? 'Anonymous group' : null },
+            // SCRUM-595: whether it accepts members whose organisation pays for them -- joining accepts it.
+            {
+                label: t('therapy.sponsored_members.label'),
+                value: sponsoredMembersText(s.sponsoredMembers, t) ? `${sponsoredMembersText(s.sponsoredMembers, t)} ${t('therapy.sponsored_members.counsellor_note')}` : null,
+                block: true,
+            },
         ],
         explain: "You would join this group's team of counsellors.",
         accept: 'join as a counsellor',

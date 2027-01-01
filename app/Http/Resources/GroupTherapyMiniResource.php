@@ -73,6 +73,9 @@ class GroupTherapyMiniResource extends JsonResource
             // SCRUM-180: only for its client, and only when an organisation pays (ResolveTherapySponsorAction) --
             // for anyone else the key isn't there.
             ...($this->resource->viewerSponsor ? ['sponsor' => $this->resource->viewerSponsor] : []),
+            // SCRUM-595: whether it accepts members whose organisation pays for their place (GroupTherapy::
+            // sponsoredMembersState) -- what a counsellor invited to it sees before joining.
+            'sponsoredMembers' => $this->resource->sponsoredMembersState(),
         ];
     }
 }

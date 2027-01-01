@@ -945,7 +945,7 @@ class DatabaseSeeder extends Seeder
         $this->seedLeaveDemoLinks($group, $creator);
     }
 
-    public const LEAVE_DEMO_PAYMENT_DATA = ['amount' => 50, 'currency' => 'USD', 'per' => 'PER_THERAPY', 'sharePercentage' => 70];
+    public const LEAVE_DEMO_PAYMENT_DATA = ['amount' => 50, 'currency' => 'USD', 'per' => 'PER_THERAPY'];
 
     // The demo group's members as seeded: two current ones, and one who left three days ago (each
     // with a SUCCESS payment for the group). Also used to put a local demo back as it was.
@@ -1643,14 +1643,11 @@ class DatabaseSeeder extends Seeder
                 'public' => rand(0, 1),
                 'status' => 'pending',
                 // SCRUM-380: valid payment settings, so a seeded paid group can be saved through its edit
-                // form. `per` was 'session' (not a real value), and with no sharePercentage the rule that
-                // a user-created group gives counsellors at least 70% refused every save.
+                // form (`per` was 'session', not a real value). SCRUM-594: no counsellors' percentage any more.
                 'payment_data' => [
                     'amount' => rand(30, 100),
                     'currency' => 'USD',
                     'per' => 'PER_SESSION',
-                    'shareEqually' => false,
-                    'sharePercentage' => rand(70, 90),
                 ],
             ]);
 
@@ -3346,6 +3343,9 @@ class DatabaseSeeder extends Seeder
         $membership->billingConfigs()->create([
             'mode' => OrganizationMemberBillingModeEnum::retainer->value,
             'include_group_therapies' => true,
+            // SCRUM-595: the most the organisation pays for a group place -- without one no group is covered.
+            'group_place_cap_amount' => 10000,
+            'group_place_cap_currency' => 'USD',
             'effective_from' => now(),
         ]);
 
@@ -3430,6 +3430,9 @@ class DatabaseSeeder extends Seeder
             'mode' => OrganizationMemberBillingModeEnum::payPerUse->value,
             'per' => 'PER_THERAPY',
             'include_group_therapies' => true,
+            // SCRUM-595: USD 100 a group place (the demo groups cost USD 30 and 40).
+            'group_place_cap_amount' => 10000,
+            'group_place_cap_currency' => 'USD',
             'effective_from' => now(),
         ]);
         $payPerUseTherapy = $payPerUseMember->addedTherapies()->create([
@@ -3559,7 +3562,11 @@ class DatabaseSeeder extends Seeder
             'status' => 'in_session',
             'payment_data' => ['amount' => 30, 'currency' => 'USD', 'per' => 'PER_SESSION'],
         ]);
-        $orgRetainerGroup->counsellors()->attach($affiliatedCounsellor->id, ['state' => 'ACTIVE', 'role' => 'NORMAL']);
+        // SCRUM-595: its creator accepts members whose organisation pays for them -- without it the retainer covers no one.
+        $orgRetainerGroup->forceFill(['accepts_sponsored_members' => true, 'sponsored_members_decided_at' => now()->subDays(5)])->save();
+        // Dated before yesterday's session: a counsellor who joined after a session ended isn't billed for it (SCRUM-420), and
+        // attached now this pivot made the seeded session bill no one.
+        $orgRetainerGroup->counsellors()->attach($affiliatedCounsellor->id, ['state' => 'ACTIVE', 'role' => 'NORMAL', 'created_at' => now()->subDays(5)]);
         // Joined before yesterday's session, or it isn't theirs to be billed for.
         $orgRetainerGroup->users()->attach($activeMember->id, ['anonymous' => false, 'background_story' => 'Seeded (SCRUM-420)', 'was_minor_at_join' => false, 'created_at' => now()->subDays(3)]);
         $orgRetainerGroupSession = $this->seedSession($affiliatedCounsellor, $orgRetainerGroup, [
@@ -3574,10 +3581,12 @@ class DatabaseSeeder extends Seeder
         RecordOrganizationInvoiceLineForSessionAction::new()->execute($orgRetainerGroupSession);
 
         // SCRUM-420 part 2: a group org_demo_payperuse_member started, paid for by the demo org's card -- hand-seeded
-        // at its final state (a real charge goes through Paystack), as ChargeOrganizationForModelAction records it:
-        // the counsellor's fixed USD 20 over the group's 10 places (USD 2) plus a 10% fee on the USD 30 price, the
-        // split on `breakdown`, and its earning. Shown on the org's reconciliation page under pay-per-use.
-        $payPerUseGroup = $payPerUseMember->addedGroupTherapies()->create([
+        // at its final state (a real charge goes through Paystack), as ChargeOrganizationForModelAction records it.
+        // SCRUM-595: at the group's listed price, USD 30 -- what the member would pay -- to its one counsellor less the
+        // 10% fee; the split on `breakdown`, and its earning. Shown on the org's reconciliation page under pay-per-use.
+        // SCRUM-595: made by the counsellor, with org_demo_payperuse_member as a member -- an organisation never pays for a
+        // group its own member created.
+        $payPerUseGroup = $affiliatedCounsellor->addedGroupTherapies()->create([
             'name' => 'Org Pay-Per-Use Demo Group',
             'about' => 'Seeded PAID, PER_THERAPY group, paid for by the demo org\'s card (SCRUM-420).',
             'session_type' => 'Once',
@@ -3589,27 +3598,31 @@ class DatabaseSeeder extends Seeder
             'status' => 'in_session',
             'payment_data' => ['amount' => 30, 'currency' => 'USD', 'per' => 'PER_THERAPY'],
         ]);
-        $payPerUseGroup->counsellors()->attach($affiliatedCounsellor->id, ['state' => 'ACTIVE', 'role' => 'NORMAL']);
+        $payPerUseGroup->forceFill(['accepts_sponsored_members' => true, 'sponsored_members_decided_at' => now()->subDays(5)])->save();
+        $payPerUseGroup->counsellors()->attach($affiliatedCounsellor->id, ['state' => 'ACTIVE', 'role' => 'NORMAL', 'created_at' => now()->subDays(5)]);
+        $payPerUseGroup->users()->attach($payPerUseMember->id, ['anonymous' => false, 'background_story' => 'Seeded (SCRUM-595)', 'was_minor_at_join' => false, 'created_at' => now()->subDays(4)]);
         $payPerUseGroupTransaction = Transaction::query()->create([
             'for_type' => $payPerUseGroup::class,
             'for_id' => $payPerUseGroup->id,
             'user_id' => $payPerUseMember->id,
             'organization_id' => $organization->id,
             'reference' => ChargeOrganizationForModelAction::REFERENCE_PREFIX.Str::uuid(),
-            'amount' => 500,
+            'amount' => 3000,
             'currency' => 'USD',
             'status' => TransactionStatusEnum::success->value,
-            'breakdown' => ['lines' => [['counsellor_id' => $affiliatedCounsellor->id, 'net_amount' => 200, 'fee_amount' => 300]]],
+            'breakdown' => ['lines' => [['counsellor_id' => $affiliatedCounsellor->id, 'net_amount' => 2700, 'fee_amount' => 300]]],
         ]);
         CounsellorEarning::query()->create([
             'transaction_id' => $payPerUseGroupTransaction->id,
             'counsellor_id' => $affiliatedCounsellor->id,
-            'gross_amount' => 500,
-            'net_amount' => 200,
+            'gross_amount' => 3000,
+            'net_amount' => 2700,
             'fee_amount' => 300,
             'currency' => 'USD',
             'status' => CounsellorEarningStatusEnum::pending->value,
         ]);
+
+        $this->seedGroupSponsorshipDemo($affiliatedCounsellor, $applicantCounsellor, $payPerUseMember, $activeMember);
 
         $applicantMember = User::factory()->create([
             'firstName' => 'Org',
@@ -3649,6 +3662,54 @@ class DatabaseSeeder extends Seeder
         $memberInvite->to()->associate($invitedMember);
         $memberInvite->for()->associate($organization);
         $memberInvite->save();
+    }
+
+    // SCRUM-595: two groups for trying group organisation cover locally.
+    //  - "Org Sponsored Demo Group": accepts organisation-sponsored members; org_demo_payperuse_member is a member who
+    //    hasn't paid, so its page offers "Paid by Org Demo Wellness Collective". Its payments are simulated for good
+    //    (payments_simulated_at), so choosing it charges no card and calls no provider -- the org's card on file is enough.
+    //    A second counsellor with no terms with the organisation (org_demo_applicant, whose application is still pending)
+    //    shares the place like the first.
+    //  - "Sponsorship Choice Demo Group": made by org_demo_member before the choice existed (not chosen), so its page
+    //    offers them the one-off choice.
+    private function seedGroupSponsorshipDemo(Counsellor $counsellor, Counsellor $unlinked, User $payPerUseMember, User $creator): void
+    {
+        $sponsored = $counsellor->addedGroupTherapies()->create([
+            'name' => 'Org Sponsored Demo Group',
+            'about' => 'Seeded PAID, PER_THERAPY group that accepts organisation-sponsored members (SCRUM-595).',
+            'session_type' => 'Periodic',
+            'max_sessions' => 4,
+            'payment_type' => 'PAID',
+            'max_users' => 10,
+            'max_counsellors' => 3,
+            'allow_anyone' => false,
+            'anonymous' => false,
+            'public' => false,
+            'status' => 'in_session',
+            'payment_data' => ['amount' => 40, 'currency' => 'USD', 'per' => 'PER_THERAPY', 'strictPaymentGate' => false, 'allowFreeHistoricalAccess' => true],
+        ]);
+        $sponsored->forceFill([
+            'accepts_sponsored_members' => true,
+            'sponsored_members_decided_at' => now()->subDays(2),
+            'payments_simulated_at' => now()->subDays(2),
+        ])->save();
+        $sponsored->users()->attach($payPerUseMember->id, ['anonymous' => false, 'background_story' => 'Seeded (SCRUM-595)', 'was_minor_at_join' => false, 'created_at' => now()->subDay()]);
+
+        $sponsored->counsellors()->attach($unlinked->id, ['state' => 'ACTIVE', 'role' => 'NORMAL']);
+
+        $undecided = $creator->addedGroupTherapies()->create([
+            'name' => 'Sponsorship Choice Demo Group',
+            'about' => 'Seeded PAID group made before the organisation-sponsored members choice existed (SCRUM-595).',
+            'session_type' => 'Once',
+            'payment_type' => 'PAID',
+            'max_users' => 8,
+            'allow_anyone' => true,
+            'anonymous' => false,
+            'public' => false,
+            'status' => 'pending',
+            'payment_data' => ['amount' => 25, 'currency' => 'USD', 'per' => 'PER_THERAPY', 'strictPaymentGate' => false, 'allowFreeHistoricalAccess' => true],
+        ]);
+        $undecided->counsellors()->attach($counsellor->id, ['state' => 'ACTIVE', 'role' => 'NORMAL']);
     }
 
     // TT-7.3b-followup/SCRUM-245: log in as the super admin (mr_robertamoah) and visit

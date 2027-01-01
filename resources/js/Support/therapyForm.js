@@ -7,10 +7,12 @@ const FREE = 'FREE'
 const ONCE = 'ONCE'
 const PERIODIC = 'PERIODIC'
 
-// The first problem with the form's values, as a code -- 'name', 'payment_details', 'free_public', 'once_per_therapy' or
-// 'periodic_max' (the forms word it: therapy_forms.shared.problems.*) -- or null when there is none. The server checks
-// all of these again (EnsureTherapyDataIsValidAction); this only saves a round trip.
-export function therapyFormError(form) {
+// The first problem with the form's values, as a code -- 'name', 'payment_details', 'free_public', 'once_per_therapy',
+// 'periodic_max' or 'sponsored_members' (the forms word it: therapy_forms.shared.problems.*) -- or null when there is
+// none. The server checks all of these again (EnsureTherapyDataIsValidAction); this only saves a round trip.
+// SCRUM-595: `sponsoredMembersRequired` -- a new group's form while organisations are on: a paid group's creator must
+// choose whether it accepts members whose organisation pays for them (acceptsSponsoredMembers true or false).
+export function therapyFormError(form, { sponsoredMembersRequired = false } = {}) {
     if (!form.name) return 'name'
 
     if (form.paymentType == PAID && !(form.amount && form.currency && form.per)) return 'payment_details'
@@ -20,6 +22,8 @@ export function therapyFormError(form) {
     if (form.paymentType == PAID && form.sessionType == ONCE && form.per !== 'PER_THERAPY') return 'once_per_therapy'
 
     if (form.sessionType == PERIODIC && (!form.maxSessions || form.maxSessions < 2)) return 'periodic_max'
+
+    if (sponsoredMembersRequired && form.paymentType == PAID && typeof form.acceptsSponsoredMembers !== 'boolean') return 'sponsored_members'
 
     return null
 }

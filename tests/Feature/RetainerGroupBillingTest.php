@@ -54,7 +54,7 @@ function rgbMember(Organization $organization, bool $includeGroups = true): User
 {
     $user = User::factory()->adult()->create();
     $member = OrganizationMember::factory()->create(['organization_id' => $organization->id, 'user_id' => $user->id]);
-    OrganizationMemberBillingConfig::factory()->create([
+    OrganizationMemberBillingConfig::factory()->create(['group_place_cap_amount' => 100000000, 'group_place_cap_currency' => 'GHS',
         'organization_member_id' => $member->id,
         'mode' => OrganizationMemberBillingModeEnum::retainer->value,
         'include_group_therapies' => $includeGroups,
@@ -67,6 +67,7 @@ function rgbMember(Organization $organization, bool $includeGroups = true): User
 function rgbGroup(Counsellor $counsellor, array $members, string $per = 'PER_THERAPY', bool $simulated = false): GroupTherapy
 {
     $group = GroupTherapy::factory()->create([
+        'accepts_sponsored_members' => true, // SCRUM-595: the creator accepts organisation-sponsored members.
         'addedby_type' => Counsellor::class, 'addedby_id' => $counsellor->id, 'payment_type' => 'PAID',
         'payment_data' => ['per' => $per, 'amount' => 300, 'currency' => 'GHS', 'strictPaymentGate' => true],
         'payments_simulated_at' => $simulated ? now()->subDay() : null,
@@ -116,7 +117,7 @@ test('a member first covered later is billed once, on the first held session the
 
     rgbHeld($group);
     $member = OrganizationMember::factory()->create(['organization_id' => $o['organization']->id, 'user_id' => $later->id]);
-    OrganizationMemberBillingConfig::factory()->create(['organization_member_id' => $member->id, 'effective_from' => now()->subMinute()]);
+    OrganizationMemberBillingConfig::factory()->create(['group_place_cap_amount' => 100000000, 'group_place_cap_currency' => 'GHS', 'organization_member_id' => $member->id, 'effective_from' => now()->subMinute()]);
     $second = rgbHeld($group);
     rgbHeld($group);
 
@@ -288,13 +289,13 @@ test('a line billed while the member\'s config left groups out is not the member
     $o = rgbOrganization();
     $user = User::factory()->adult()->create();
     $membership = OrganizationMember::factory()->create(['organization_id' => $o['organization']->id, 'user_id' => $user->id]);
-    OrganizationMemberBillingConfig::factory()->create(['organization_member_id' => $membership->id, 'include_group_therapies' => false, 'effective_from' => now()->subMonths(2)]);
+    OrganizationMemberBillingConfig::factory()->create(['group_place_cap_amount' => 100000000, 'group_place_cap_currency' => 'GHS', 'organization_member_id' => $membership->id, 'include_group_therapies' => false, 'effective_from' => now()->subMonths(2)]);
     $group = rgbGroup($o['counsellor'], [$user]);
     $old = Session::factory()->create(['for_id' => $group->id, 'for_type' => GroupTherapy::class, 'payment_type' => 'PAID']);
     $wrong = rgbOldLine(rgbInvoice($o['organization'], OrganizationInvoiceStatusEnum::settled->value), $old, $user, $o['counsellor']);
     $wrong->forceFill(['created_at' => now()->subMonth()])->save();
     // Groups are included from yesterday on.
-    OrganizationMemberBillingConfig::factory()->create(['organization_member_id' => $membership->id, 'include_group_therapies' => true, 'effective_from' => now()->subDay()]);
+    OrganizationMemberBillingConfig::factory()->create(['group_place_cap_amount' => 100000000, 'group_place_cap_currency' => 'GHS', 'organization_member_id' => $membership->id, 'include_group_therapies' => true, 'effective_from' => now()->subDay()]);
 
     $session = rgbHeld($group);
 

@@ -20,6 +20,9 @@ class OrganizationMemberBillingConfigResource extends JsonResource
             'mode' => $this->mode,
             'per' => $this->per,
             'includeGroupTherapies' => $this->include_group_therapies,
+            // SCRUM-595: the group place cap in minor units (the form shows major units), or null.
+            'groupPlaceCapAmount' => $this->group_place_cap_amount,
+            'groupPlaceCapCurrency' => $this->group_place_cap_currency,
             'effectiveFrom' => $this->effective_from,
         ];
     }

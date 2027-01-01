@@ -13,16 +13,35 @@
       <dl class="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
         <DetailTile :label="t('therapy.page.payment_details.online')">{{ priceText(therapy.paymentData.amount) }}</DetailTile>
         <DetailTile v-if="therapy.allowInPerson" :label="t('therapy.page.payment_details.in_person')">
-          {{ priceText(therapy.paymentData.inPersonAmount ?? therapy.paymentData.amount) }}
-        </DetailTile>
-        <!-- Group therapy payment sharing info -->
-        <DetailTile v-if="therapyType === 'group' && therapy.paymentData.shareEqually === false" :label="t('therapy.page.payment_details.counsellor_share')">
-          {{ therapy.paymentData.sharePercentage }}%
+          {{ priceText(inPersonPrice(therapy.paymentData)) }}
         </DetailTile>
       </dl>
 
+      <!-- SCRUM-595: whether the group accepts members whose organisation pays for them (the creator's one-off choice);
+           counsellors who join accept it. Its creator makes the choice here for a group from before it existed. -->
+      <div v-if="sponsoredMembersText" class="rounded-md border border-gray-200 bg-white p-3">
+        <p class="text-xs font-semibold text-gray-900">{{ t('therapy.sponsored_members.label') }}</p>
+        <p class="mt-1 text-sm text-gray-700">{{ sponsoredMembersText }}</p>
+        <p v-if="computedIsCounsellor" class="mt-1 text-xs text-gray-600">{{ t('therapy.sponsored_members.counsellor_note') }}</p>
+        <div v-if="therapy.canDecideSponsoredMembers" class="mt-3 border-t border-gray-100 pt-3">
+          <p class="text-sm font-medium text-gray-900">{{ t('therapy.sponsored_members.decide_title') }}</p>
+          <p class="mt-1 text-xs text-gray-600">{{ t('therapy.sponsored_members.decide_body') }}</p>
+          <!-- Decision D: the creator's account is gone, so an administrator makes it (recorded in the admin audit). -->
+          <p v-if="therapy.decidesSponsoredMembersAsAdministrator" class="mt-1 text-xs text-gray-600">{{ t('therapy.sponsored_members.admin_decide_body') }}</p>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <PrimaryButton :disabled="decidingSponsored" @click="decideSponsoredMembers(true)">{{ t('therapy.sponsored_members.decide_accept') }}</PrimaryButton>
+            <SecondaryButton :disabled="decidingSponsored" @click="decideSponsoredMembers(false)">{{ t('therapy.sponsored_members.decide_decline') }}</SecondaryButton>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCRUM-595: why the member's organisation doesn't pay here when it otherwise would (they created the group, or
+           the organisation's group place cap), and that paying waits for a counsellor. -->
+      <p v-if="coverRefusal" class="text-sm text-gray-700">{{ coverRefusal }}</p>
+      <p v-if="waitsForCounsellor" class="text-sm text-gray-700">{{ t('payments.errors.group_no_counsellor') }}</p>
+
       <div v-if="therapy.paymentData.per === 'PER_THERAPY' && therapy.orgRetainerCoverage" class="text-sm text-gray-600">
-        This therapy is covered under {{ therapy.orgRetainerCoverage.organizationName ? `${therapy.orgRetainerCoverage.organizationName}'s` : "an organization's" }} plan with TalkTherapy -- no payment needed.
+        {{ coverText }}
       </div>
       <!-- TT-7.7e/SCRUM-253: paymentStatus itself never flips off SUCCESS on refund (refunds live
            in their own table, see TT-7.7a's decision-log entry) -- refundStatus is checked here so
@@ -37,7 +56,18 @@
       </div>
       <div class="relative" v-else-if="canPay">
         <FormLoader class="mx-auto" :show="initiating" :text="'starting your payment'" />
+        <!-- SCRUM-595: their organisation would pay for their place -- they choose who pays. -->
+        <OrganisationPaysChoice
+          v-if="organisationPayers.length"
+          :payers="organisationPayers"
+          :busy="initiating"
+          :label="payButtonText"
+          :retry="isRetryStatus(viewerScopedPaymentStatus(therapy))"
+          id-prefix="therapy-org-pays"
+          @pay="clickedPay"
+        />
         <component
+          v-else
           :is="isRetryStatus(viewerScopedPaymentStatus(therapy)) ? WarningButton : PrimaryButton"
           :busy="initiating"
           @click="clickedPay"
@@ -145,6 +175,8 @@
       </div>
     </div>
 
+    <ConfirmDialog v-bind="sponsoredDialog" @confirm="confirmSponsored" @cancel="cancelSponsored" />
+
     <Alert
       :show="alertData.show"
       :type="alertData.type"
@@ -170,6 +202,10 @@ import InputError from '@/Components/InputError.vue'
 import Alert from '@/Components/Alert.vue'
 import DetailTile from '@/Components/DetailTile.vue'
 import GroupSessionPaymentRoster from '@/Components/GroupSessionPaymentRoster.vue'
+import OrganisationPaysChoice from '@/Components/OrganisationPaysChoice.vue'
+import ConfirmDialog from '@/Components/ConfirmDialog.vue'
+import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm'
+import { coverRefusalText, organisationChargeAlert, sponsoredMembersText as sponsoredMembersLine } from '@/Support/organisationPays.js'
 import useAlert from '@/Composables/useAlert'
 import usePayment from '@/Composables/usePayment'
 import { t } from '@/Support/i18n'
@@ -184,7 +220,7 @@ const props = defineProps({
 })
 
 const { alertData, clearAlertData, setFailedAlertData, setSuccessAlertData } = useAlert()
-const { initiating, requestingRefund, canPayForTherapy, canRequestRefund, payForTherapy, requestRefund, paymentStatusLabel, isRetryStatus, viewerScopedPaymentStatus } = usePayment(toRef(props, 'therapy'), props.therapyType)
+const { initiating, requestingRefund, canPayForTherapy, canRequestRefund, payForTherapy, requestRefund, paymentStatusLabel, isRetryStatus, viewerScopedPaymentStatus, organisationPayers, paymentWaitsForCounsellor } = usePayment(toRef(props, 'therapy'), props.therapyType)
 
 const canPay = computed(() => canPayForTherapy(props.computedIsParticipant, props.computedIsCounsellor))
 
@@ -202,6 +238,9 @@ function priceText(amount) {
 
   return simulated.value ? t('payments.simulated.price', { price }) : price
 }
+
+// SCRUM-595 (review): a blank in-person price ('') means the online price, as the server reads it (GetPayableAmountAction).
+const inPersonPrice = (data) => ((data?.inPersonAmount ?? '') !== '' ? data.inPersonAmount : data?.amount)
 
 const payButtonText = computed(() => {
   if (simulated.value) return t('payments.simulated.continue')
@@ -221,12 +260,53 @@ const eachSubjectNoun = computed(() => props.therapyType === 'group' ? 'each mem
 const gateNoun = computed(() => props.therapyType === 'group' ? 'group' : 'therapy')
 const theGateNoun = computed(() => props.therapyType === 'group' ? 'the group' : 'this therapy')
 
-async function clickedPay() {
+// SCRUM-595: organizationId -- their organisation pays (its card is charged now, no checkout page); null -- their own
+// checkout, as before. The page reloads the way the session actions do.
+async function clickedPay(organizationId = null) {
   try {
-    await payForTherapy()
+    const transaction = await payForTherapy({ organizationId })
+    if (!organizationId) return
+
+    const alert = organisationChargeAlert(transaction?.status, t)
+    if (alert.type === 'failed') setFailedAlertData({ message: alert.message, time: 8000 })
+    else setSuccessAlertData({ message: alert.message, time: 8000 })
+    router.reload({ preserveScroll: true })
   } catch (err) {
     setFailedAlertData({ message: err.message, code: err.code })
   }
+}
+
+// SCRUM-595: cover by a retainer, worded for a therapy or a group place (the organisation named only when sent).
+const coverText = computed(() => {
+  const name = props.therapy?.orgRetainerCoverage?.organizationName
+  if (!name) return t('therapy.org_cover.unnamed')
+
+  return props.therapyType === 'group' ? t('therapy.org_cover.group_named', { organisation: name }) : t('therapy.org_cover.therapy_named', { organisation: name })
+})
+const coverRefusal = computed(() => (props.therapyType === 'group' ? coverRefusalText(props.therapy?.organizationCoverRefusal, t) : ''))
+const waitsForCounsellor = computed(() => paymentWaitsForCounsellor() && !props.computedIsCounsellor && props.computedIsParticipant && viewerScopedPaymentStatus(props.therapy) !== 'SUCCESS')
+
+// SCRUM-595: the group's "accepts organisation-sponsored members" line, and its creator's one-off choice.
+const sponsoredMembersText = computed(() => (props.therapyType === 'group' ? sponsoredMembersLine(props.therapy?.sponsoredMembers, t) : ''))
+const decidingSponsored = ref(false)
+const { dialog: sponsoredDialog, ask, confirm: confirmSponsored, cancel: cancelSponsored } = useConfirm()
+
+// Confirmed first (it can't be changed afterwards); a refusal shows in the dialog.
+function decideSponsoredMembers(accepts) {
+  ask({
+    title: accepts ? t('therapy.sponsored_members.confirm_accept_title') : t('therapy.sponsored_members.confirm_decline_title'),
+    message: t('therapy.sponsored_members.confirm_message'),
+    confirmLabel: accepts ? t('therapy.sponsored_members.decide_accept') : t('therapy.sponsored_members.decide_decline'),
+  }, () => {
+    decidingSponsored.value = true
+
+    return inertiaAsPromise(router, route('group.therapies.organization_sponsorship', { groupTherapyId: props.therapy.id }), {
+      method: 'patch',
+      data: { accepts },
+      preserveScroll: true,
+      onFinish: () => { decidingSponsored.value = false },
+    })
+  })
 }
 
 // TT-7.7b/SCRUM-250

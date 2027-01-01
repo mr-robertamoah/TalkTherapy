@@ -1,10 +1,12 @@
 <script setup>
 import { ref } from 'vue';
+import { usePage } from '@inertiajs/vue3';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
 import Modal from '@/Components/Modal.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import InputError from '@/Components/InputError.vue';
 import Checkbox from '@/Components/Checkbox.vue';
+import MoneyInput from '@/Components/MoneyInput.vue';
 import SecondaryButton from '@/Components/SecondaryButton.vue';
 import DangerButton from '@/Components/DangerButton.vue';
 import Pagination from '@/Components/Pagination.vue';
@@ -35,7 +37,10 @@ const props = defineProps({
 // nothing renders, since only the parent Show.vue mounts an <Alert>. Emit up instead.
 const emit = defineEmits(['alert', 'invited'])
 const { setErrorData } = useErrorHandler()
-const { formatDate } = useFormat()
+const { formatDate, formatMoney } = useFormat()
+// SCRUM-595: the group place cap's currency choices (config('currencies.supported'), shared by Inertia).
+const supportedCurrencies = usePage().props.supportedCurrencies ?? []
+const defaultCurrency = supportedCurrencies.includes('GHS') ? 'GHS' : (supportedCurrencies[0] ?? '')
 const { dialog: confirmDialog, ask, confirm, cancel } = useConfirm()
 
 const members = ref([...props.initialMembers.data])
@@ -48,7 +53,15 @@ const selectedUser = ref(null)
 const inviteError = ref('')
 
 const billingConfigMember = ref(null)
-const billingForm = ref({ mode: 'RETAINER', per: 'PER_THERAPY', includeGroupTherapies: true })
+const billingForm = ref({ mode: 'RETAINER', per: 'PER_THERAPY', includeGroupTherapies: true, groupPlaceCap: '', groupPlaceCapCurrency: defaultCurrency })
+
+// SCRUM-595: a member's group place cap in words (minor units from the server), or that groups aren't covered without one.
+function groupCapWords(config) {
+    if (!config?.includeGroupTherapies) return ''
+    if (config.groupPlaceCapAmount == null) return t('organizations.members.billing.group_cap_none')
+
+    return t('organizations.members.billing.group_cap_set', { amount: formatMoney(config.groupPlaceCapAmount, config.groupPlaceCapCurrency) })
+}
 const savingBillingConfig = ref(false)
 const billingErrors = ref({})
 
@@ -123,6 +136,9 @@ function openBillingConfig(member) {
         mode: member.billingConfig?.mode ?? 'RETAINER',
         per: member.billingConfig?.per ?? 'PER_THERAPY',
         includeGroupTherapies: member.billingConfig?.includeGroupTherapies ?? true,
+        // The form takes major units (what people type); the server keeps minor units.
+        groupPlaceCap: member.billingConfig?.groupPlaceCapAmount != null ? member.billingConfig.groupPlaceCapAmount / 100 : '',
+        groupPlaceCapCurrency: member.billingConfig?.groupPlaceCapCurrency ?? defaultCurrency,
     }
     billingErrors.value = {}
 }
@@ -135,7 +151,12 @@ async function saveBillingConfig() {
     savingBillingConfig.value = true
     billingErrors.value = {}
 
-    await axios.post(route('organization_members.billing_configs.store', { organizationMemberId: billingConfigMember.value.id }), billingForm.value)
+    const { groupPlaceCap, groupPlaceCapCurrency, ...rest } = billingForm.value
+    const hasCap = rest.includeGroupTherapies && groupPlaceCap !== '' && groupPlaceCap != null
+    await axios.post(route('organization_members.billing_configs.store', { organizationMemberId: billingConfigMember.value.id }), {
+        ...rest,
+        ...(hasCap ? { groupPlaceCap, groupPlaceCapCurrency } : {}),
+    })
         .then((res) => {
             const member = members.value.find((m) => m.id === billingConfigMember.value.id)
             if (member) member.billingConfig = res.data.billingConfig ?? res.data
@@ -146,7 +167,7 @@ async function saveBillingConfig() {
             // Laravel's validation shape is {field: [messages]} -- setErrorData unwraps each to
             // a plain string InputError can render, rather than displaying the raw array.
             if (err.response?.data?.errors) {
-                setErrorData(billingErrors, err.response.data.errors, ['mode', 'per', 'includeGroupTherapies'])
+                setErrorData(billingErrors, err.response.data.errors, ['mode', 'per', 'includeGroupTherapies', 'groupPlaceCap', 'groupPlaceCapCurrency'])
             }
             emit('alert', { type: 'failed', message: err.response?.data?.message ?? t('organizations.members.billing.failed') })
         })
@@ -194,6 +215,7 @@ function askEnd(member) {
                 <AdminCell :label="t('organizations.members.column_billing')">
                     <div>{{ billingWords(member.billingConfig)[0] }}</div>
                     <div class="mt-1 text-xs text-gray-600">{{ billingWords(member.billingConfig)[1] }}</div>
+                    <div v-if="groupCapWords(member.billingConfig)" class="mt-1 text-xs text-gray-600">{{ groupCapWords(member.billingConfig) }}</div>
                 </AdminCell>
                 <AdminCell actions>
                     <SecondaryButton
@@ -265,6 +287,25 @@ function askEnd(member) {
             <div class="flex items-center">
                 <Checkbox id="includeGroupTherapies" :checked="billingForm.includeGroupTherapies" @update:checked="(val) => billingForm.includeGroupTherapies = val" />
                 <InputLabel for="includeGroupTherapies" :value="t('organizations.members.billing.include_groups')" class="ml-2" />
+            </div>
+
+            <!-- SCRUM-595: the most paid for one member's place in a group; without it no group is covered. -->
+            <div v-if="billingForm.includeGroupTherapies">
+                <div class="flex items-start gap-2">
+                    <div class="w-[30%] max-w-[100px] shrink-0">
+                        <InputLabel for="groupPlaceCapCurrency" :value="t('organizations.members.billing.group_cap_currency')" />
+                        <select id="groupPlaceCapCurrency" v-model="billingForm.groupPlaceCapCurrency" class="mt-1 block w-full border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 rounded-md shadow-sm">
+                            <option v-for="code in supportedCurrencies" :key="code" :value="code">{{ code }}</option>
+                        </select>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <InputLabel for="groupPlaceCap" :value="t('organizations.members.billing.group_cap')" />
+                        <MoneyInput id="groupPlaceCap" v-model="billingForm.groupPlaceCap" class="mt-1 block w-full" aria-describedby="group-cap-help" />
+                    </div>
+                </div>
+                <p id="group-cap-help" class="mt-1 text-xs text-gray-600">{{ t('organizations.members.billing.group_cap_help') }}</p>
+                <InputError class="mt-2" :message="billingErrors.groupPlaceCap" />
+                <InputError class="mt-2" :message="billingErrors.groupPlaceCapCurrency" />
             </div>
         </form>
 

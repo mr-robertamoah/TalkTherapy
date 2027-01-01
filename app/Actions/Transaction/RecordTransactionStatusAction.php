@@ -6,6 +6,8 @@ use App\Actions\Action;
 use App\Actions\Organization\CaptureOrganizationPaymentInstrumentAction;
 use App\Actions\Organization\UpdateOrganizationInvoiceStatusAction;
 use App\Enums\TransactionStatusEnum;
+use App\Models\GroupTherapy;
+use App\Models\Session;
 use App\Models\Transaction;
 use App\Support\TherapyPrice;
 use Illuminate\Support\Facades\DB;
@@ -18,9 +20,13 @@ class RecordTransactionStatusAction extends Action
         TransactionStatusEnum::failed->value,
         // SCRUM-612: refused for a price change and refunded -- a replayed success must never turn it into one.
         TransactionStatusEnum::priceChanged->value,
+        // SCRUM-595: refused because the member's group place was already paid for, and refunded.
+        TransactionStatusEnum::alreadyPaid->value,
     ];
 
     public const PRICE_CHANGED_MESSAGE = 'Paid after the price changed: not accepted, refunded automatically.';
+
+    public const ALREADY_PAID_MESSAGE = 'This place was already paid for: not accepted, refunded automatically.';
 
     // The single choke point both the webhook and the verify-callback fallback call into, so
     // idempotency lives once: Paystack retries webhook delivery, and the verify-callback can
@@ -79,6 +85,13 @@ class RecordTransactionStatusAction extends Action
                 $message = self::PRICE_CHANGED_MESSAGE.($message ? " Paystack: {$message}" : '');
             }
 
+            // SCRUM-595 (security review): a group place paid twice -- the member's own checkout and their organisation's
+            // charge (or two of either) both coming back successful. The later success is refused and refunded the same way.
+            if ($status === TransactionStatusEnum::success->value && $this->placeAlreadyPaid($transaction)) {
+                $status = TransactionStatusEnum::alreadyPaid->value;
+                $message = self::ALREADY_PAID_MESSAGE.($message ? " Paystack: {$message}" : '');
+            }
+
             $transaction->update(['status' => $status]);
 
             $transaction->statusHistories()->create([
@@ -99,7 +112,7 @@ class RecordTransactionStatusAction extends Action
                 CaptureOrganizationPaymentInstrumentAction::new()->execute($transaction, $gatewayData['authorization'] ?? []);
             }
 
-            if ($status === TransactionStatusEnum::priceChanged->value) {
+            if (in_array($status, [TransactionStatusEnum::priceChanged->value, TransactionStatusEnum::alreadyPaid->value], true)) {
                 RefundPaymentAfterPriceChangeAction::new()->execute($transaction);
             }
 
@@ -111,5 +124,32 @@ class RecordTransactionStatusAction extends Action
 
             return $transaction;
         });
+    }
+
+    // SCRUM-595: whether this is a payment for a member's place in a group (the group, or one of its sessions) that
+    // another successful, un-refunded payment by the same member already paid for. Asked under the place's row lock
+    // (TherapyPrice::lockForPayment -- the lock order this action already takes: the transaction row, then the
+    // therapy/group row, then the session row), so two successes for one place are decided one after the other.
+    private function placeAlreadyPaid(Transaction $transaction): bool
+    {
+        $for = $transaction->for;
+
+        if (! ResolveTransactionSubjectAction::new()->execute($for instanceof Session || $for instanceof GroupTherapy ? $for : null) instanceof GroupTherapy) {
+            return false;
+        }
+
+        TherapyPrice::lockForPayment($for);
+
+        return Transaction::query()
+            ->where('for_type', $transaction->for_type)
+            ->where('for_id', $transaction->for_id)
+            ->where('user_id', $transaction->user_id)
+            ->where('status', TransactionStatusEnum::success->value)
+            ->whereKeyNot($transaction->id)
+            ->whereDoesntHave('successfulRefund')
+            // Security re-check (NEW-1): a locking read, so it sees a success committed while this waited on the place's
+            // row lock -- a plain read would use this transaction's older InnoDB snapshot and could miss it.
+            ->lockForUpdate()
+            ->first(['id']) !== null;
     }
 }

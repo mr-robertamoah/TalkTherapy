@@ -133,7 +133,7 @@ describe('compensationPayload', () => {
 // SCRUM-520: the reconciliation page's and members list's statuses as words -- never a raw enum name.
 describe('reconciliation statuses', () => {
     it('a charge', () => {
-        assert.deepEqual(['PENDING', 'SUCCESS', 'FAILED', 'ABANDONED', 'PRICE_CHANGED', 'WEIRD', undefined].map(transactionStatus), ['pending', 'paid', 'failed', 'abandoned', 'price_changed', 'unknown', 'unknown'])
+        assert.deepEqual(['PENDING', 'SUCCESS', 'FAILED', 'ABANDONED', 'PRICE_CHANGED', 'ALREADY_PAID', 'WEIRD', undefined].map(transactionStatus), ['pending', 'paid', 'failed', 'abandoned', 'price_changed', 'already_paid', 'unknown', 'unknown'])
     })
 
     it('the counsellor\'s payout: none yet, each payout state, and mixed', () => {

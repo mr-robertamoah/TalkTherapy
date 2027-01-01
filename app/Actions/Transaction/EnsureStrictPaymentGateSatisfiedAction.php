@@ -49,7 +49,7 @@ class EnsureStrictPaymentGateSatisfiedAction extends Action
         // it. Access is immediate and unconditional here, matching "retainer, regardless of
         // usage" -- this is deliberately NOT a patch to EnsureOrganizationCanPayForModelAction,
         // whose rejection of that charge attempt stays correct.
-        $coveringOrganization = $this->getRetainerCoveringOrganization($therapy, $user);
+        $coveringOrganization = $this->getRetainerCoveringOrganization($therapy, $user, $session);
 
         if ($coveringOrganization) {
             // TT-7.3b-f2/SCRUM-238: layered on top of the unconditional bypass above, not a
@@ -180,8 +180,9 @@ class EnsureStrictPaymentGateSatisfiedAction extends Action
     // through that org's periodic invoicing (TT-7.3b-e), never a per-transaction charge, so it
     // must never be blocked on one existing. Returns the Organization (not just a bool) so the
     // caller can also check its billing-suspension standing (TT-7.3b-f2).
-    private function getRetainerCoveringOrganization(Therapy|GroupTherapy $therapy, User $user): ?Organization
+    // SCRUM-595: $session -- its price is what a group's organisation cap is checked against.
+    private function getRetainerCoveringOrganization(Therapy|GroupTherapy $therapy, User $user, ?Session $session = null): ?Organization
     {
-        return GetRetainerCoveringOrganizationAction::new()->execute($therapy, $user);
+        return GetRetainerCoveringOrganizationAction::new()->execute($therapy, $user, $session);
     }
 }

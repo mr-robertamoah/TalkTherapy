@@ -12,5 +12,6 @@ enum CounsellorEarningShareBasisEnum: string
     use EnumTrait;
 
     case equal = 'EQUAL';
+    // SCRUM-594: only on earnings made before the percentage setting was removed -- every group payment is EQUAL now.
     case percentage = 'PERCENTAGE';
 }

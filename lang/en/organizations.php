@@ -112,6 +112,12 @@ return [
             'per_therapy' => 'Per therapy',
             'per_session' => 'Per session',
             'include_groups' => 'Include group therapies',
+            // SCRUM-595: the most the organisation pays for one member's place in a group; without one, groups aren't covered.
+            'group_cap' => 'Most paid for a group place',
+            'group_cap_currency' => 'Currency',
+            'group_cap_help' => "You pay a group's listed price for a member's place, up to this amount. Without it, no group is covered. You never pay for a group your member created.",
+            'group_cap_none' => 'Groups: no cap set, so not covered',
+            'group_cap_set' => 'Groups: up to :amount a place',
             'save' => 'save',
             'cancel' => 'cancel',
             'saved' => 'Billing saved.',
@@ -289,6 +295,9 @@ return [
             // SCRUM-612
             'price_changed' => 'Price changed: refunded',
             'price_changed_help' => 'The price changed while the charge was being confirmed, so it was not accepted and is refunded to your card.',
+            // SCRUM-595: the member's group place was already paid for.
+            'already_paid' => 'Already paid: refunded',
+            'already_paid_help' => 'The member\'s place had already been paid for, so this charge was not accepted and is refunded to your card.',
         ],
         'payout' => [
             'not_paid_out' => 'Not paid out yet',

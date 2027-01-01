@@ -317,7 +317,6 @@ return [
             'per_therapy' => 'Price for the whole therapy',
             'online' => 'Online',
             'in_person' => 'In person',
-            'counsellor_share' => 'Counsellor share',
         ],
         'member_leave_hint' => 'To leave, use "More" at the top of the page.',
         // The confirmations behind "More" (DeleteTherapyAction: unfinished sessions end, recordings are deleted -- one
@@ -336,6 +335,38 @@ return [
             'refund' => 'Nothing is refunded automatically. If you paid, you can still request a refund as usual.',
             'rejoin' => "You can join again later, following the group's usual joining rules.",
         ],
+    ],
+
+    // SCRUM-595: whether a group accepts members whose organisation pays for their place -- its creator's one-off choice.
+    'sponsored_members' => [
+        'label' => 'Organisation-sponsored members',
+        'accepted' => "Accepted: a member's organisation can pay for their place.",
+        'not_accepted' => 'Not accepted: every member pays for their own place.',
+        'undecided' => 'Not chosen yet, so not accepted: every member pays for their own place.',
+        'counsellor_note' => "Counsellors who join accept this setting. An organisation pays the group's listed price for a member's place, shared among the counsellors like any member's payment.",
+        'decide_title' => 'Choose once: accept organisation-sponsored members?',
+        'decide_body' => "If you accept, a member whose organisation covers them doesn't pay for their place: the organisation pays the listed price. You choose only once and can't change it later, so covered members never suddenly have to pay for themselves.",
+        'decide_accept' => 'Accept them',
+        'decide_decline' => "Don't accept them",
+        'confirm_accept_title' => 'Accept organisation-sponsored members?',
+        'confirm_decline_title' => "Don't accept organisation-sponsored members?",
+        'confirm_message' => "This can't be changed later.",
+        'saved' => "Saved. This choice can't be changed.",
+        'already_decided' => "This group's choice about organisation-sponsored members has already been made and can't be changed.",
+        // SCRUM-595 (decision D): its creator's account is gone -- an administrator makes the one-off choice instead.
+        'admin_decide_body' => "This group's creator no longer has an account, so as an administrator you can make its one-off choice. It is recorded in the admin audit and can't be changed later.",
+        // Only a paid, not-ended group without a choice yet (DecideGroupSponsoredMembersAction).
+        'not_open' => 'This choice is only made once, for a paid group that is still running.',
+        // A member whose organisation would otherwise cover their place, told why it doesn't (GroupPlaceCover::TOLD).
+        'not_covered_own_group' => "Your organisation doesn't pay for places in groups you created, so you pay for your place yourself.",
+        'not_covered_no_cap' => "Your organisation hasn't set how much it pays for a group place yet, so you pay for your place yourself.",
+        'not_covered_over_cap' => "This group's price is above what your organisation pays for a group place, so you pay for your place yourself.",
+    ],
+    // SCRUM-595: cover by the member's organisation's retainer (TherapyPaymentDetails.vue, the session actions).
+    'org_cover' => [
+        'therapy_named' => "This therapy is covered under :organisation's plan with TalkTherapy -- no payment needed.",
+        'group_named' => "Your place in this group is covered under :organisation's plan with TalkTherapy -- no payment needed.",
+        'unnamed' => "This is covered under an organisation's plan with TalkTherapy -- no payment needed.",
     ],
 
     // SCRUM-525 (UI-16): the rest of the therapy page (Pages/UnifiedTherapy.vue) -- its tab title, the invitation-link
