@@ -74,7 +74,11 @@ class GetGatedSessionIdsForViewerAction extends Action
     {
         $gated = $this->execute($therapy, $viewer, $sessions);
 
-        return $sessions->each(fn (Session $session) => $session->contentGated = in_array((int) $session->id, $gated, true));
+        // SCRUM-613: a block, not an arrow function -- each() stops at the first callback returning false, so marking a
+        // session open used to leave every gated session after it in the list unmarked (shown in full).
+        return $sessions->each(function (Session $session) use ($gated) {
+            $session->contentGated = in_array((int) $session->id, $gated, true);
+        });
     }
 
     // SCRUM-601 (security re-check): one session about to be returned to $viewer (a status change, attendance, a

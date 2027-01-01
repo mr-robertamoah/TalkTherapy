@@ -390,6 +390,10 @@ class DatabaseSeeder extends Seeder
         // disputed end they can't decide), and sessions in "Video Call Demo Therapy" whose end waits: 60 hours, past its
         // deadline, disputed, and waiting since before. After the accounts it uses.
         $this->call(AdminClientAndSessionEndDemoSeeder::class);
+
+        // SCRUM-613: "Chat Filter Demo Therapy" (maria_garcia with sarah_johnson, no session running) -- the chat opens on
+        // its latest session with messages, and some messages are about a topic, for the topic filter. After the accounts.
+        $this->call(ChatFilterDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:

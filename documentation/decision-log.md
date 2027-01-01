@@ -22023,3 +22023,79 @@ The user's four decisions (2027-01-01), then the judgement calls made implementi
     the card reads "Session (payment needed to see the details)" with no Start/Abandon/End; `in_session`, `abandon` and
     `fail` are each refused with 422 "You are not allowed to do that with this session.". On the non-strict
     "Group Payment Demo (Per Session)", an unpaid member who can see the session still gets Start, as decided.
+
+## 2027-01-01 -- SCRUM-613: chat session picker and topic filter (the user's choice: simplify it)
+
+- **Session picker:** a native `<select>` (one tap, keyboard for free, no sideways carousel at 390px) in place of the
+  Sessions/Topics checkboxes and the double-tap cards. Each option is "date · status · name", grouped "With messages"
+  then "No messages" (optgroups), with a "More sessions" button while pages remain. Shown only when no session is
+  running, as before; while chatting the view is the running session.
+- **Opening on something needed the server:** the session list (`api.sessions.get`, `SessionService::getSessions`) now
+  sends `hasMessages` for each session (deleted messages count -- the message list shows them too) and, with
+  `?messagesFirst=1`, lists sessions with messages first, newest first within each. Judgement calls: an opt-in
+  parameter, so the report, discussion and picker lists that share the endpoint keep their newest-first order; a
+  session gated by the strict payment gate never sends `hasMessages` and never sorts ahead (its position would say it
+  has messages) -- the ordering subquery leaves out `allGatedIds`. Everything else the chat shows comes from data the
+  viewer already receives (the sessions' own `topics` name a message's topic).
+- **Topic filter = the "view topic messages" behaviour:** choosing a topic shows that topic's messages from every
+  session (the existing `api.topic.messages.get`, access unchanged), with a line saying so and "Show all messages".
+  Options are the topics that messages in the current session view have, so the filter appears only when one does.
+  Sending while filtered returns to the running session first, so the new message shows (MessageBadge only sends a
+  message that is on screen).
+- **Counsellor topics:** a "Topics" button (current topic shown beside it) opens one list with "New topic", "End current
+  topic", and per topic "Set as current" / "View messages" -- one tap each, no double-tap. Shown in 1:1 therapies to a
+  participating counsellor who isn't paused, also with no session running (create, view); "Set as current" only while
+  one runs. Setting or ending a topic now updates the page's running session from the server's answer (the broadcast
+  goes only to the others).
+- **The crash:** a message sent after "set as current topic" went into `messages.topics[topic]`, a list never made
+  (the topic was selected, not viewed). New messages now always go into the running session's list, made if missing
+  (`Support/chatFilter.js prependMessage`). Also fixed on the way: a failed topic change no longer clears the selected
+  session (which would have crashed the next send); the sent message's server copy replaced the *oldest* message shown
+  (it now replaces the one that was sending, matched by a client key); a replaced/removed session or topic that wasn't
+  in the list spliced off the last one.
+- **Found while testing -- security (fixed here):** `GetGatedSessionIdsForViewerAction::mark()` and
+  `GetClientUpcomingSessionsAction::markPaymentLocked()` used `->each(fn ... => $x = false)`; `each()` stops when the
+  callback returns false, so every gated session listed after an open one was shown in full (name, about, topics) in
+  the therapy's session list and "My sessions". Now block closures; regression tests added.
+  `WithdrawSessionRecordingConsentAction` has the same `each(fn ...)` shape around `SessionRecording::transition()`,
+  which returns false when a row has already moved on -- the recordings after it would be skipped. Not changed here
+  (recording, out of scope): SCRUM-615, with the audit of the admin session lists.
+- **Found while testing -- group chat:** `api.sessions.get` only reads a `therapyId` route parameter, so a group's chat
+  (and a group discussion's session search, which already sent `?groupTherapyId=`) listed the 1:1 therapy that happened
+  to share the group's id (usually nothing, since access is checked). `?groupTherapyId=` (integer) is now honoured, with
+  the same access checks.
+- **Seed data:** `ChatFilterDemoSeeder` ("Chat Filter Demo Therapy", maria_garcia / sarah_johnson) -- see
+  `documentation/seeded-data.md`.
+- **Review fixes:**
+  - M1, double send: a new message is sent by its `MessageBadge` when it shows, and switching the view mid-send
+    remounted the badge and sent it again. `Support/sendOnce.js` keeps one request per message key (page-wide); a
+    remounted badge waits on that request and gets its answer; a failed send is forgotten so a retry sends. Chosen
+    over disabling the topic controls while sending: nothing to disable, nothing to re-enable.
+  - M2: a session's update is merged into the listed one (`hasMessages` stays), and into the selected session.
+  - L1: the `removingTopic` flag is gone -- it was never cleared for a counsellor (or a client who saw a topic end), so
+    the next topic set showed no "current topic" line. The page's running session is updated from each set/unset answer
+    in the same tick, so the watcher never restores an ended topic.
+  - L2: the gated ids are worked out once per list request (name search and ordering).
+  - L3: a sent message's server copy replaces the one sent under the same key, found by key, not position.
+  - L4: `hasMessages` and the ordering count every row the message list shows the viewer. That list already shows
+    other people's confidential messages (as a "confidential" row with no content) and "deleted for me" ones, so a
+    session with only those does have rows to show -- no change. If those rows are ever hidden, this must follow.
+  - L5: a deleted selected session falls back to the latest with messages (or nothing).
+  - Guests: no `hasMessages` and no messages-first order without a signed-in viewer (a guest can list a public
+    therapy's sessions but never read their messages).
+  - The `deselectActiveSession` emit (no listener) is removed.
+  - Second review (high): the send keys restarted in every chat visited while `sendOnce` lasted the page load, so a new
+    chat's first message could get an earlier chat's answer and never be posted. Keys now come from `newSendKey()`
+    (one per page load, a random page id + counter), and a key is forgotten once its answer has been used.
+  - Browser QA: with no session running the chat had no side padding on a phone; it gets `px-4` below `sm`
+    (TherapyChat.vue), unchanged from `sm` up.
+- **Browser QA (Playwright, 390px and 1280px, QA stack on :8090 against the worktree; `ChatFilterDemoSeeder` run alone):**
+  - `maria_garcia` -> "Chat Filter Demo Therapy" chat: opens straight on "Chat Filter Demo: Second session" (6 messages),
+    no ticking; the Session select lists "With messages" first, then the failed and in-person sessions. Topic labels show
+    on messages; choosing "Sleep" shows the 5 Sleep messages from both sessions with "Showing messages about ... from
+    every session." and "Show all messages", which clears it. The in-person session reads "This session is in person, so
+    it has no chat messages." Side padding present at 390px; 1280px unchanged.
+  - `sarah_johnson` -> "Chat Demo Individual Therapy" (running session): "Topics" opens one list (New topic, Set as
+    current, View messages), each one tap. Set as current, then send: no console error, box clears, the message is saved
+    once with the topic. Leave to the therapy page and back (Inertia visit), send again: saved once (no reused send key).
+    QA messages and the topic link removed afterwards.

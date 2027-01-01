@@ -153,13 +153,17 @@ class SessionController extends Controller
     public function getSessions(Request $request)
     {
         // SCRUM-601 (security re-check): an array used to 500.
-        $request->validate(['name' => ['nullable', 'string', 'max:255']]);
+        $request->validate(['name' => ['nullable', 'string', 'max:255'], 'groupTherapyId' => ['nullable', 'integer']]);
 
         return SessionService::new()->getSessions(
             GetSessionsDTO::new()->fromArray([
-                'therapy' => $this->getFor($request),
+                // SCRUM-613: a group's sessions are listed by ?groupTherapyId= (this route has only a therapyId) -- the
+                // group chat's session picker, and a group discussion's session search, asked for it but got the 1:1
+                // therapy with the group's id. The service checks access the same way for either.
+                'therapy' => $request->filled('groupTherapyId') ? GroupTherapy::find($request->integer('groupTherapyId')) : $this->getFor($request),
                 'user' => $request->user(),
                 'name' => $request->name,
+                'messagesFirst' => $request->boolean('messagesFirst'),
             ])
         );
     }
