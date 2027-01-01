@@ -932,6 +932,32 @@ Check every item before going live.
        have completed.
     4. Earnings and invoice lines made while this was deployed stay as recorded: a group payment made then is wholly the
        counsellors', and an organisation charge or line for a group place was the listed price.
+- [ ] **Terms of service and agreeing to them (SCRUM-586):**
+  - **Migrations:** `2027_01_01_180000_create_terms_acceptances_table` (new table; nothing existing changes) and
+    `2027_01_01_180001_add_append_only_triggers_to_terms_acceptances_table` (BEFORE UPDATE/DELETE triggers -- on MySQL
+    with binary logging, the migrating user needs `log_bin_trust_function_creators=1`, as for the other append-only
+    tables).
+  - **Every existing account is asked once.** From the first request after this deploys, every signed-in person --
+    administrators included -- is sent to "We've published our Terms of service" and can't use the app until they tick
+    the box and agree. Until then they can still read the terms and the privacy policy, sign out, open help and support
+    and its "Contact us" form, use urgent help ("I need help now" is never held back), download a copy of their data or
+    close their account, and -- a counsellor on call -- keep answering urgent help. A JSON call answers 403
+    `terms_not_accepted`, and the page moves to the question. Tell people before it ships if that matters.
+  - **The text is a draft.** The page keeps its "not yet reviewed by a lawyer" notice and its "[To be completed after
+    legal review: ...]" placeholders until SCRUM-364's lawyer has approved it. Go live with it only if the user accepts
+    that.
+  - **When the lawyer approves new text (or any change that matters):** in one commit, change `lang/en/legal.php`
+    (`legal.terms.*`), remove the draft notice and the placeholders once approved, and set `config/legal.php`:
+    `terms_version` to a new value (e.g. `'2'`) and `terms_effective` to the date it takes effect. On deploy, everyone
+    who agreed to another version is asked again (the page says "We've updated"). Don't bump the version for a typo or
+    a rewording that changes nothing: that would ask everyone again for nothing. The version is in code, not in `.env`,
+    on purpose -- it names the text that ships with it.
+  - **Numbers on the page** (verification months, platform fee, price hold, automatic end confirmation, closed-account
+    erasure days, minimum payouts) are read from config and the platform settings on each request, so they follow
+    whatever the server is set to.
+  - **Rolling back** (deploying code from before SCRUM-586): nothing to do. Older code ignores `terms_acceptances`; keep
+    the table (it is the record of who agreed to what), and the next deploy of this code asks only people who never
+    agreed.
 - [ ] **Simulated payments are off (SCRUM-561, TT-7.12):**
   - **`PAYMENTS_SIMULATED` is unset or `false` on the live site.** It is the "payments off" switch for a testing server:
     paid features become free, and every money record made while it is on is marked simulated and never sent to

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\RestrictedAccountRoutes;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -15,33 +16,7 @@ class EnsureAccountIsNotSuspended
 {
     public const CODE = 'account_suspended';
 
-    // SCRUM-73: leaving a group is a withdrawal, so a suspended member can still leave.
-    // SCRUM-33 (the user's decision): getting help in a crisis outranks a suspension -- the help
-    // routes (help.*) are open to a suspended account; each checks who may use it.
-    private const ALLOWED_ROUTES = [
-        'suspended.show', 'suspended.appeal', 'logout', 'privacy', 'api.group.therapies.leave',
-        // Named one by one (security review), so a future help.* route isn't let through unasked.
-        'help.emergency_numbers', 'help.requests.current', 'help.requests.store', 'help.requests.show', 'help.requests.cancel',
-        'help.requests.end', 'help.requests.messages', 'help.requests.messages.store', 'help.chat',
-        // SCRUM-32 (TT-4.3c): the persistent safety notice -- for a suspended account too.
-        'safety_notice.current', 'safety_notice.dismiss',
-        // SCRUM-399: removing this device from web push.
-        'push.subscriptions.destroy_current',
-        // SCRUM-493 (the user's decision D2): withdrawing from and deleting session recordings are withdrawals too, as
-        // leaving a group is -- the suspended page lists the person's recordings with Delete. Playing stays blocked.
-        'sessions.video.recording.withdraw', 'sessions.recordings.destroy',
-        // SCRUM-590 (the user's decision): the help and support page and its "Contact us" form -- a suspended person can
-        // ask about their suspension. The form attaches a therapy, group or session only when ResolveContactAboutAction
-        // allows it, as for anyone.
-        'support', 'support.messages.store',
-    ];
-
-    // SCRUM-33: joining a help chat's own channel (the channel's rule still checks they're in it).
-    private function isHelpChannelAuth(Request $request): bool
-    {
-        return $request->is('broadcasting/auth')
-            && preg_match('/^private-help-requests\.\d+\z/', (string) $request->input('channel_name')) === 1;
-    }
+    // What stays open: App\Support\RestrictedAccountRoutes::SUSPENDED (shared with RequireTermsAcceptance).
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -49,7 +24,7 @@ class EnsureAccountIsNotSuspended
         // the default (session) guard yet.
         $user = $request->user() ?? $request->user('sanctum');
 
-        if (! $user || $request->routeIs(...self::ALLOWED_ROUTES) || $this->isHelpChannelAuth($request)) {
+        if (! $user || $request->routeIs(...RestrictedAccountRoutes::SUSPENDED) || RestrictedAccountRoutes::isHelpChannelAuth($request)) {
             return $next($request);
         }
 

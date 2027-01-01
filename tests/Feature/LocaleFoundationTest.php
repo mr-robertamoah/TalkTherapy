@@ -300,7 +300,7 @@ test('registering keeps the language picked before', function () {
     lcfEnable('fr');
 
     $this->withCookie(Locales::COOKIE, 'fr')->post('/register', [
-        'username' => 'lcfnewuser', 'email' => 'lcf-new@example.com', 'password' => 'quiet-harbour-2026', 'password_confirmation' => 'quiet-harbour-2026',
+        'username' => 'lcfnewuser', 'email' => 'lcf-new@example.com', 'password' => 'quiet-harbour-2026', 'password_confirmation' => 'quiet-harbour-2026', 'terms' => true,
     ])->assertRedirect('/preferences');
 
     expect(User::query()->where('username', 'lcfnewuser')->value('locale'))->toBe('fr');

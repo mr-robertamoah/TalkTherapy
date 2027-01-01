@@ -165,7 +165,7 @@ test('signing in with the email is checked too', function () {
 });
 
 test('a new account\'s password is already checked', function () {
-    $this->post(route('register'), ['username' => 'freshstart', 'password' => 'quiet harbour 2026', 'password_confirmation' => 'quiet harbour 2026']);
+    $this->post(route('register'), ['username' => 'freshstart', 'password' => 'quiet harbour 2026', 'password_confirmation' => 'quiet harbour 2026', 'terms' => true]);
 
     expect(User::where('username', 'freshstart')->sole()->password_checked_at)->not->toBeNull();
 });

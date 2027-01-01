@@ -1,9 +1,10 @@
 <template>
   <!-- SCRUM-590: the app's one footer -- every layout renders this, with only the links the visitor can use:
          - 'full': the signed-in app and signed-out visitors on its public pages (as before; "Get started" only to guests).
-         - 'guest': the sign-in and sign-up pages -- Home, About, Privacy, Help and support, Contact us.
-         - 'suspended': Privacy, Help and support, Contact us (the only pages a suspended account may open).
-         - 'admin': the admin area -- Privacy, Help and support.
+         - 'guest': the sign-in and sign-up pages -- Home, About, Privacy, Terms of service, Help and support, Contact us.
+         - 'suspended': Privacy, Terms of service, Help and support, Contact us (the only pages a suspended account -- or,
+           SCRUM-586, one that hasn't agreed to the terms yet -- may open).
+         - 'admin': the admin area -- Privacy, Terms of service, Help and support.
        Each compact one is a single row of links and the copyright. -->
   <footer class="bg-gray-800 text-gray-300 mt-auto">
     <div v-if="variant === 'full'" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
@@ -37,7 +38,8 @@
           <ul class="space-y-2">
             <li><Link :href="route('support')" class="text-gray-400 hover:text-white transition-colors">{{ t('layout.footer.help_center') }}</Link></li>
             <li><Link :href="route('privacy')" class="text-gray-400 hover:text-white transition-colors">{{ t('layout.footer.privacy') }}</Link></li>
-            <!-- SCRUM-583: "Terms of service" (layout.footer.terms) comes back with its page, SCRUM-586 -- no link to nowhere. -->
+            <!-- SCRUM-586 -->
+            <li><Link :href="route('terms')" class="text-gray-400 hover:text-white transition-colors">{{ t('layout.footer.terms') }}</Link></li>
             <li><button type="button" @click="$emit('contact-us')" class="text-gray-400 hover:text-white transition-colors text-left">{{ t('layout.footer.contact_us') }}</button></li>
           </ul>
         </nav>
@@ -96,13 +98,15 @@ const copyright = computed(() => t('layout.footer.copyright', { year: new Date()
 const compactLinks = computed(() => {
   const link = (key, href, label) => ({ key, href, label })
   const privacy = link('privacy', route('privacy'), t('layout.footer.privacy'))
+  // SCRUM-586: everywhere Privacy is.
+  const terms = link('terms', route('terms'), t('layout.footer.terms'))
   const help = link('help', route('support'), t('layout.footer.help_center'))
   const contact = { key: 'contact', contact: true, label: t('layout.footer.contact_us') }
 
   return {
-    guest: [link('home', route('home'), t('layout.footer.home')), link('about', route('about'), t('layout.footer.about')), privacy, help, contact],
-    suspended: [privacy, help, contact],
-    admin: [privacy, help],
+    guest: [link('home', route('home'), t('layout.footer.home')), link('about', route('about'), t('layout.footer.about')), privacy, terms, help, contact],
+    suspended: [privacy, terms, help, contact],
+    admin: [privacy, terms, help],
   }[props.variant] ?? []
 })
 

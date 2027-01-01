@@ -15,7 +15,7 @@ function rgtRegister($test, string $username, string $ip = '203.0.113.7')
     auth()->guard('web')->logout();
 
     return $test->withServerVariables(['REMOTE_ADDR' => $ip])->post(route('register'), [
-        'username' => $username, 'password' => 'a-Long-password-1', 'password_confirmation' => 'a-Long-password-1',
+        'username' => $username, 'password' => 'a-Long-password-1', 'password_confirmation' => 'a-Long-password-1', 'terms' => true,
     ]);
 }
 
@@ -45,7 +45,7 @@ test('failed attempts (a taken username, a bad password) don\'t count', function
     User::factory()->adult()->create(['username' => 'rgt_taken']);
 
     rgtRegister($this, 'rgt_taken')->assertSessionHasErrors('username');
-    $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.7'])->post(route('register'), ['username' => 'rgt_weak', 'password' => 'x', 'password_confirmation' => 'x'])
+    $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.7'])->post(route('register'), ['username' => 'rgt_weak', 'password' => 'x', 'password_confirmation' => 'x', 'terms' => true])
         ->assertSessionHasErrors('password');
 
     rgtRegister($this, 'rgt_finally')->assertRedirect('/preferences');

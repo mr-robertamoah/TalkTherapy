@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AboutController;
+use App\Http\Controllers\AcceptTermsController;
 use App\Http\Controllers\AdminAccountSetupController;
 use App\Http\Controllers\AdminAccountSetupLogController;
 use App\Http\Controllers\AdminContentAccessController;
@@ -73,6 +74,7 @@ use App\Http\Controllers\SessionRecordingPlaybackController;
 use App\Http\Controllers\SupportController;
 use App\Http\Controllers\SupportMessageController;
 use App\Http\Controllers\SuspensionController;
+use App\Http\Controllers\TermsController;
 use App\Http\Controllers\TherapyController;
 use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\VideoConsentController;
@@ -99,6 +101,12 @@ Route::get('/about', AboutController::class)
     ->name('about');
 // SCRUM-361
 Route::get('/privacy', PrivacyController::class)->name('privacy');
+// SCRUM-586: the Terms of service -- for everyone; and, signed in, agreeing to them (RequireTermsAcceptance sends there).
+Route::get('/terms', TermsController::class)->name('terms');
+Route::middleware('auth')->group(function () {
+    Route::get('/terms/accept', [AcceptTermsController::class, 'show'])->name('terms.accept.show');
+    Route::post('/terms/accept', [AcceptTermsController::class, 'store'])->name('terms.accept.store')->middleware('throttle:20,1,terms.accept.store');
+});
 // SCRUM-580 (SCRUM-560 M2): sending a "Contact us" message -- guests and signed-in people (moved from the API).
 Route::post('/support/messages', [SupportMessageController::class, 'store'])->name('support.messages.store')->middleware('throttle:contact-messages');
 // SCRUM-583 (SCRUM-560 M5): the help and support page -- guests and signed-in people (/help/* is urgent help, SCRUM-33).

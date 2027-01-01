@@ -25,6 +25,8 @@ export const PAGE_GROUPS = ['legal']
 // show raw keys there, so its lines belong in a main group.
 export const PAGE_GROUPS_BY_PAGE = {
     Privacy: ['legal'],
+    // SCRUM-586
+    Terms: ['legal'],
 }
 
 export function groupsForPage(name) {

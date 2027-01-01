@@ -25,6 +25,12 @@ window.axios.interceptors.response.use(undefined, (error) => {
         window.location.assign('/suspended');
     }
 
+    // SCRUM-586: likewise, someone who hasn't agreed to the current Terms of service is sent to agree. The path is
+    // route('terms.accept.show') (routes/web.php).
+    if (error?.response?.status === 403 && error.response.data?.code === 'terms_not_accepted' && window.location.pathname !== '/terms/accept') {
+        window.location.assign('/terms/accept');
+    }
+
     // SCRUM-288: a write refused because the therapy is paused (no active guardian) means this page is
     // stale -- reload its props so the paused banner shows and the controls lock. Once only: a page that
     // already shows the pause won't loop (its controls are off, so it doesn't send these).

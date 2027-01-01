@@ -6,6 +6,7 @@ import InputLabel from '@/Components/InputLabel.vue';
 import OrDivider from '@/Components/OrDivider.vue';
 import PasswordHints from '@/Components/PasswordHints.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import TermsAgreementCheckbox from '@/Components/TermsAgreementCheckbox.vue';
 import TextInput from '@/Components/TextInput.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import { t } from '@/Support/i18n';
@@ -22,6 +23,8 @@ const form = useForm({
     username: '',
     password: '',
     password_confirmation: '',
+    // SCRUM-586: required -- the server refuses an account without it.
+    terms: false,
 });
 
 const submit = () => {
@@ -91,6 +94,8 @@ const submit = () => {
 
                 <InputError class="mt-2" :message="form.errors.password_confirmation" />
             </div>
+
+            <TermsAgreementCheckbox v-model="form.terms" class="mt-4" :error="form.errors.terms" />
 
             <div class="flex items-center justify-end mt-4">
                 <Link

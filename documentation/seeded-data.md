@@ -1472,3 +1472,17 @@ anything whose account is missing is skipped. To add it to an existing local dat
 `docker compose exec -u www-data php php artisan db:seed --class=AdminClientAndSessionEndDemoSeeder`.
 
 See `documentation/features/admins-as-clients.md` and `documentation/features/session-end-confirmation.md`.
+
+## Terms of service (SCRUM-586, `TermsOfServiceDemoSeeder`)
+
+Every other seeded account has already agreed to the current Terms of service (`UserFactory` records it, as signing up
+does), so none of them is stopped by the question. These two haven't. Password `password`; each made once.
+
+| Username | What it is |
+|---|---|
+| `terms_pending_demo` | An adult who never agreed. Every page sends them to "We've published our Terms of service". |
+| `terms_outdated_demo` | An adult who agreed to an earlier version (`0-demo`) 30 days ago: "We've updated our Terms of service". Once they agree, "What we hold about you" lists both versions. |
+
+To add them to an existing local database:
+`docker compose exec -u www-data php php artisan db:seed --class=TermsOfServiceDemoSeeder`. See
+`documentation/features/terms-of-service.md`.

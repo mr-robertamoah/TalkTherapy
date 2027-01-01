@@ -24,6 +24,39 @@ return [
         'login_link' => 'Already registered?',
         'submit' => 'Register',
     ],
+    // SCRUM-586: the required tick box on the sign-up forms (TermsAgreementCheckbox: Register, GoogleFinishSignUp). The
+    // sentence is split around its two links, never one line with markup in it.
+    'terms_agreement' => [
+        'start' => 'I agree to the',
+        'terms_link' => 'Terms of service',
+        'and' => 'and',
+        'privacy_link' => 'Privacy policy',
+        'end' => '.',
+        'new_tab' => '(opens in a new tab)',
+        'required' => 'To create an account, tick the box to agree to the Terms of service and Privacy policy.',
+    ],
+    // SCRUM-586: asked once of someone signed in who hasn't agreed to the current Terms of service (AcceptTerms.vue).
+    'accept_terms' => [
+        'title' => 'Terms of service',
+        'heading_new' => "We've published our Terms of service",
+        'heading_updated' => "We've updated our Terms of service",
+        'intro_new' => 'To keep using TalkTherapy, please read and agree to our Terms of service. They explain what TalkTherapy is, what you can expect from it, and what it expects from you.',
+        'intro_updated' => 'To keep using TalkTherapy, please read and agree to the new version of our Terms of service.',
+        'version' => 'Version :version, effective :date.',
+        'read_terms' => 'Read the Terms of service',
+        'read_privacy' => 'Read the Privacy policy',
+        'new_tab' => '(opens in a new tab)',
+        'agree_label' => 'I agree to the Terms of service and Privacy policy.',
+        'submit' => 'Agree and continue',
+        'required' => 'Tick the box to agree to the Terms of service and Privacy policy.',
+        // :button is the help-now button's own label (safety.help_now.button), passed in by the page.
+        'meanwhile' => 'Until you agree, you can still sign out, get help and support, and use ":button".',
+        'sign_out' => 'Sign out',
+        // Split around the link, never one line with markup in it.
+        'decline_start' => "Don't want to agree?",
+        'decline_link' => 'Download a copy of your data',
+        'decline_end' => ', or close your account below.',
+    ],
     'forgot_password' => [
         'title' => 'Forgot Password',
         'intro' => 'Forgot your password? No problem. Just let us know your email address and we will email you a password reset link that will allow you to choose a new one.',

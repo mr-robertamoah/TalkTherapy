@@ -12,6 +12,7 @@ test('new users can register', function () {
         'email' => 'test@example.com',
         'password' => 'quiet-harbour-2026',
         'password_confirmation' => 'quiet-harbour-2026',
+        'terms' => true,
     ]);
 
     $response->assertRedirect('/preferences');
