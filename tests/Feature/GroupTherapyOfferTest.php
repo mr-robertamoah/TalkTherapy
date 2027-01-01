@@ -162,11 +162,22 @@ test('joining through an invitation or a link closes the counsellor\'s other inv
         ->and($offer->fresh()->status)->toBe(RequestStatusEnum::inconsequencial->value);
 });
 
+// SCRUM-602 (re-check): until they take part, a public group's client creator is "Member" to them (and a private
+// group's offers are masked, SCRUM-499) -- once they are one of its counsellors, the creator's name only.
 test('the counsellor who offered sees the creator by name only', function () {
     $group = gtoGroup();
     $counsellor = gtoCounsellor();
     gtoOffer($this, $counsellor, $group)->assertOk();
     $offer = gtoPending($group)->sole();
+
+    $asOfferer = HttpRequest::create('/');
+    $asOfferer->setUserResolver(fn () => $counsellor->user);
+    expect((new RequestResource($offer))->toArray($asOfferer)['to'])->toBe(GroupTherapy::memberView());
+
+    $group->counsellors()->attach($counsellor->id, ['state' => 'ACTIVE', 'role' => 'NORMAL']);
+    $offer = $offer->fresh();
+    // A new request: the rule is remembered per request.
+    app()->instance('request', HttpRequest::create('/'));
 
     $request = HttpRequest::create('/');
     $request->setUserResolver(fn () => $counsellor->user);

@@ -21688,7 +21688,7 @@ One branch and one PR for both tickets (the user's request): they share `Session
   "Counsellor"), so there the rule removes the ids that could be matched to a person; a broadcast (no viewer) goes only
   to participants and is unchanged. A guest sees "Member" on the page too. The participant card shows a plain avatar
   for anyone without an id ("Member" or anonymous). Left as they are: comments on a public therapy (written in public
-  by choice) and a counsellor's own pending offer (their request names the client, as their Requests list does).
+  by choice). (A counsellor's own pending offer was first left naming the client; the re-check below masks it.)
   Wording (lang/en): the create/edit forms show a note while "Share to public" is ticked -- anyone signed in can read
   what is written in its free sessions, and in its paid ones unless payment is needed first; its people show as
   "Member"; editing a private one into public adds that this includes what was already written; plus how to stay
@@ -21728,3 +21728,18 @@ One branch and one PR for both tickets (the user's request): they share `Session
     `Money::formatOrNone`; `NormalizesMoneyInput` has a named `normalizeMoneyInput()` (a request with its own
     `prepareForValidation()` calls it), and a test runs "1,500" through every request using it. The money lint also
     knows availableAmount, minimumPayoutAmount, negotiatedRateAmount and share (not `total`: the dashboard's counts).
+- **Re-check fixes (SCRUM-602):**
+  - A guardian keeps names in their ward's 1:1 therapy only while the client is still a MINOR, on top of an active
+    guardianship (`TherapyTrait::isGuardianOfItsMinorClient`): a guardianship row stays after the ward turns 18, and
+    an adult is nobody's ward (as `PaymentHistoryController::ward` treats them). The sponsoring organisation follows
+    the same rule.
+  - Requests follow the user's rule (non-members see "Member"): the person a group membership request or a
+    counsellor's offer to help is addressed to -- the client or a client creator -- is `memberView()` to a viewer for
+    whom the public therapy or group shows its people as "Member", i.e. the offering counsellor until they take part
+    (`RequestResource::addresseeShownAsMemberTo`, after the anonymity checks). Never one of a group's counsellors (a
+    counsellor creator's own account). A request the client sent a counsellor keeps the client's name: they chose to
+    write to them.
+  - The page's pending session time proposal also goes to an active guardian of the minor client, as it did before.
+  - A session's details say "Was to end" for a session still going (or never started) after its end time, and "Was to
+    start" for a pending one past its start (`sessionStatus.js` `scheduleWordKeys`).
+  - The message and topic cards' "is it mine" checks never match a missing viewer id against a null (masked) one.

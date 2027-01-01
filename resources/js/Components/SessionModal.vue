@@ -80,6 +80,8 @@ import { computed } from 'vue';
 import DetailTile from '@/Components/DetailTile.vue';
 import useFormat from '@/Composables/useFormat';
 import { t } from '@/Support/i18n';
+import { scheduleWordKeys } from '@/Support/sessionStatus';
+import useNow from '@/Composables/useNow';
 import useLocalDateTimed from '@/Composables/useLocalDateTime';
 import useLocation from '@/Composables/useLocation';
 import useMap from '@/Composables/useMap';
@@ -137,19 +139,19 @@ const paymentLabel = computed(() => ({
     FREE: () => t('sessions.details.free'),
     PAID: () => t('sessions.details.paid'),
 })[props.session?.paymentType]?.() ?? props.session?.paymentType)
-const startWord = computed(() => {
-    if (props.session?.status === 'PENDING') return t('sessions.details.starts')
-    if (props.session?.status === 'FAILED') return t('sessions.details.was_to_start')
-
-    return t('sessions.details.started')
-})
-const endWord = computed(() => {
-    const status = props.session?.status
-    if (['PENDING', 'IN_SESSION_CONFIRMATION', 'IN_SESSION'].includes(status)) return t('sessions.details.ends')
-    if (['FAILED', 'ABANDONED'].includes(status)) return t('sessions.details.was_to_end')
-
-    return t('sessions.details.ended')
-})
+// SCRUM-606 (re-check): past times say so -- a session running over its end "was to end" (Support/sessionStatus.js).
+const now = useNow()
+const WORDS = {
+    starts: () => t('sessions.details.starts'),
+    was_to_start: () => t('sessions.details.was_to_start'),
+    started: () => t('sessions.details.started'),
+    ends: () => t('sessions.details.ends'),
+    was_to_end: () => t('sessions.details.was_to_end'),
+    ended: () => t('sessions.details.ended'),
+}
+const scheduleWords = computed(() => scheduleWordKeys(props.session, now.value))
+const startWord = computed(() => WORDS[scheduleWords.value.start]())
+const endWord = computed(() => WORDS[scheduleWords.value.end]())
 
 function closeModal() {
     emits('close')

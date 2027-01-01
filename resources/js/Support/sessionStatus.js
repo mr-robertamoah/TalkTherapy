@@ -169,3 +169,22 @@ export function sessionEndNotice(session, now = Date.now()) {
 
     return null
 }
+
+// SCRUM-606 (re-check): the words over a session's start and end times in its details -- 'starts' | 'was_to_start' |
+// 'started', and 'ends' | 'was_to_end' | 'ended' (sessions.details.*). A time that has passed is never "Starts"/"Ends":
+// a pending session whose start is past "was to start", and a session still going (or never started) after its end
+// "was to end".
+export function scheduleWordKeys(session = {}, now = Date.now()) {
+    const status = session?.status
+    const past = (value) => !!value && new Date(value).getTime() <= new Date(now).getTime()
+
+    let start = 'started'
+    if (status === 'FAILED' || (status === 'PENDING' && past(session?.startTime))) start = 'was_to_start'
+    else if (status === 'PENDING') start = 'starts'
+
+    let end = 'ended'
+    if (['FAILED', 'ABANDONED'].includes(status)) end = 'was_to_end'
+    else if (['PENDING', 'IN_SESSION_CONFIRMATION', 'IN_SESSION'].includes(status)) end = past(session?.endTime) ? 'was_to_end' : 'ends'
+
+    return { start, end }
+}

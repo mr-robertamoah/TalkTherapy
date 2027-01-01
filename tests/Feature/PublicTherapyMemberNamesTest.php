@@ -6,6 +6,7 @@ use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
 use App\Enums\SessionStatusEnum;
 use App\Enums\TherapyStatusEnum;
+use App\Http\Resources\RequestResource;
 use App\Models\Administrator;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
@@ -15,6 +16,7 @@ use App\Models\Request as AppRequest;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\User;
+use Illuminate\Http\Request;
 use Inertia\Testing\AssertableInertia;
 
 // SCRUM-602 (the user's decision): in a public therapy's or group's readable sessions, a signed-in non-member (and a
@@ -112,8 +114,9 @@ test('its client, its counsellor and an administrator overseeing it see the name
     }
 });
 
-test('an active guardian of the client sees the name in their ward\'s own therapy', function () {
+test('an active guardian of a minor client sees the name in their ward\'s own therapy', function () {
     ['therapy' => $therapy, 'client' => $client] = ptmnTherapy();
+    $client->forceFill(['dob' => now()->subYears(15)->toDateString()])->save();
     $guardian = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $client->id]);
 
@@ -268,4 +271,82 @@ test('a request to join a public group shows its client creator as "Member" to t
             ->where('pendingMembershipRequest.to.id', null));
     $this->actingAs($creator)->get(route('group.therapies.get', ['groupTherapyId' => $group->id]))->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page->where('pendingMembershipRequest.to.fullName', $creator->name));
+});
+
+function ptmnRendered(AppRequest $request, User $viewer): array
+{
+    $rendered = (new RequestResource($request->fresh()))->toArray(
+        Request::create('/')->setUserResolver(fn () => $viewer)
+    );
+
+    return json_decode(json_encode($rendered), true);
+}
+
+function ptmnRequest(string $type, $from, $to, $for): AppRequest
+{
+    $request = new AppRequest(['type' => $type, 'status' => RequestStatusEnum::pending->value, 'data' => []]);
+    $request->from()->associate($from);
+    $request->to()->associate($to);
+    $request->for()->associate($for);
+    $request->save();
+
+    return $request;
+}
+
+// Re-check: a guardianship row stays after the ward turns 18 -- an adult client is nobody's ward.
+test('an ex-guardian of a client who is now an adult sees "Member"', function () {
+    ['therapy' => $therapy, 'client' => $client] = ptmnTherapy();
+    $guardian = User::factory()->adult()->create();
+    Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $client->id]);
+
+    expect($client->isAdult())->toBeTrue();
+    $this->actingAs($guardian)->get(route('therapies.get', ['therapyId' => $therapy->id]))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('therapy.user.fullName', 'Member')->where('therapy.user.id', null));
+});
+
+// Re-check: a counsellor offering to help a public therapy is an outsider until they take part.
+test('a counsellor\'s offer on a public therapy shows its client as "Member" to them, and the name once they take part', function () {
+    ['therapy' => $therapy, 'client' => $client] = ptmnTherapy(['counsellor_id' => null]);
+    $offering = Counsellor::factory()->create(['user_id' => User::factory()->adult()->create()->id]);
+    $offer = ptmnRequest(RequestTypeEnum::therapy->value, $offering, $client, $therapy);
+
+    expect(ptmnRendered($offer, $offering->user)['to'])->toBe(Therapy::memberView())
+        ->and(ptmnRendered($offer, $client)['to']['fullName'])->toBe($client->name);
+    $this->actingAs($offering->user)->get(route('therapies.get', ['therapyId' => $therapy->id]))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('pendingRequest.to.fullName', 'Member'));
+
+    $therapy->forceFill(['counsellor_id' => $offering->id])->save();
+    $offer->forceFill(['status' => RequestStatusEnum::accepted->value])->save();
+
+    expect(ptmnRendered($offer, $offering->user)['to']['fullName'])->toBe($client->name);
+});
+
+// Re-check: a client who asked a counsellor for help chose to write to them -- named.
+test('a client\'s own request to a counsellor keeps the client\'s name', function () {
+    ['therapy' => $therapy, 'client' => $client] = ptmnTherapy(['counsellor_id' => null]);
+    $asked = Counsellor::factory()->create(['user_id' => User::factory()->adult()->create()->id]);
+    $request = ptmnRequest(RequestTypeEnum::therapy->value, $client, $asked, $therapy);
+
+    expect(ptmnRendered($request, $asked->user)['from']['fullName'])->toBe($client->name);
+});
+
+// Re-check: an active guardian of a minor client still gets a pending time proposal, as before.
+test('an active guardian of a minor client gets the pending session time proposal', function () {
+    ['therapy' => $therapy, 'client' => $client] = ptmnTherapy();
+    $client->forceFill(['dob' => now()->subYears(15)->toDateString()])->save();
+    $guardian = User::factory()->adult()->create();
+    Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $client->id]);
+    ptmnRequest(RequestTypeEnum::sessionScheduleProposal->value, $therapy->counsellor, $client, $therapy);
+
+    $this->actingAs($guardian)->get(route('therapies.get', ['therapyId' => $therapy->id]))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->whereNot('pendingSessionScheduleProposal', null));
+});
+
+// Re-check: a group created by a counsellor's own account -- its creator is one of its counsellors, named everywhere.
+test('a join request to a public group whose creator is one of its counsellors names them', function () {
+    ['group' => $group, 'counsellorUser' => $counsellorUser] = ptmnGroup();
+    $joiner = ptmnOutsider();
+    $request = ptmnRequest(RequestTypeEnum::groupTherapyMembership->value, $joiner, $counsellorUser, $group);
+
+    expect(ptmnRendered($request, $joiner)['to']['fullName'])->toBe($counsellorUser->name);
 });

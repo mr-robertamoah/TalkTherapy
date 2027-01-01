@@ -307,10 +307,10 @@ class TherapyController extends Controller
             }
 
             $pendingRequest = $therapy->pendingRequestFor($request->user()?->counsellor);
-            // SCRUM-602 (security review): only for its people and an administrator overseeing it -- the proposal names the
-            // client and carries its time and place.
+            // SCRUM-602 (security review): only for its people, an administrator overseeing it and an active guardian of its
+            // minor client (as before) -- the proposal names the client and carries its time and place.
             $viewer = $request->user();
-            $pendingSessionScheduleProposal = $viewer && ($therapy->isParticipant($viewer) || AdminAuthority::over($viewer, $therapy))
+            $pendingSessionScheduleProposal = $viewer && ($therapy->isParticipant($viewer) || AdminAuthority::over($viewer, $therapy) || $therapy->isGuardianOfItsMinorClient($viewer))
                 ? $therapy->pendingSessionScheduleProposal()
                 : null;
 

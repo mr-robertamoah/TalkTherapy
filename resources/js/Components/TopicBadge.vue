@@ -137,7 +137,9 @@ watch(() => props.topic?.id, () => {
 
 
 const computedCanPerformActions = computed(() => {
-    return props.hasActions && props.topic?.userId == usePage().props.auth.user?.id
+    // SCRUM-602 (re-check): a guest or a masked (null) id never matches.
+    const viewerId = usePage().props.auth.user?.id
+    return props.hasActions && viewerId != null && props.topic?.userId != null && props.topic.userId == viewerId
 })
 
 // SCRUM-513: only ever from the delete dialog -- a failure is returned for it to show (it stays open).

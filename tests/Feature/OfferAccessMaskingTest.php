@@ -191,8 +191,8 @@ test('the offering counsellor sees the client of a private therapy masked, and n
     $therapy = oam_therapy($client);
     $offer = oam_offer($counsellor, $therapy, $client);
 
-    // Public: the counsellor sees the client's name (narrowed) as before.
-    expect(oam_present($offer, $counsellor->user)['to']['fullName'])->toBe($client->name);
+    // Public: SCRUM-602 (re-check) -- the offering counsellor sees the client as "Member" until they take part.
+    expect(oam_present($offer, $counsellor->user)['to'])->toBe(Therapy::memberView());
 
     $therapy->update(['public' => false]);
     $seen = oam_present($offer, $counsellor->user);

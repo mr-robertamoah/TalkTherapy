@@ -401,18 +401,22 @@ trait TherapyTrait
         // Its own people first (no guardianship query for them).
         return AdminInvolvement::remember($key, fn () => ! $this->isParticipant($viewer)
             && ! AdminAuthority::over($viewer, $this)
-            && ! $this->clientIsActiveWardOf($viewer));
+            && ! $this->isGuardianOfItsMinorClient($viewer));
     }
 
-    // SCRUM-602: $viewer is an active guardian (Guardianship::active) of this 1:1 therapy's client. The (cached) ward ids
-    // only rule out everyone else without a query; the answer itself is the active guardianship.
-    private function clientIsActiveWardOf(User $viewer): bool
+    // SCRUM-602: $viewer is an active guardian (Guardianship::active: an adult, unsuspended guardian) of this 1:1
+    // therapy's client, and that client is still a minor (re-check: a guardianship row stays after the ward turns 18 --
+    // an adult is nobody's ward, as PaymentHistoryController::ward treats them). The (cached) ward ids only rule everyone
+    // else out without a query.
+    public function isGuardianOfItsMinorClient(User $viewer): bool
     {
         if ($this instanceof GroupTherapy || $this->addedby_type !== User::class || ! $this->addedby) {
             return false;
         }
 
-        return $viewer->wardIds()->contains($this->addedby_id) && $viewer->isActiveGuardianOf($this->addedby);
+        return $viewer->wardIds()->contains($this->addedby_id)
+            && ! $this->addedby->isAdult()
+            && $viewer->isActiveGuardianOf($this->addedby);
     }
 
     // SCRUM-602: how one of its people is shown to a viewer showsPeopleAsMembersTo() is true for -- the shape of the
