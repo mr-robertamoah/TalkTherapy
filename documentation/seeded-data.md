@@ -257,7 +257,7 @@ dashboard, since the random demo data has no organizations at all:
 | `org_demo_member` | `password` | Org DemoMember — already ACTIVE member with a retainer billing config. Log in and visit `/organizations/mine/dashboard` to see it under "My Memberships" (SCRUM-168). Also owns two PAID therapies with `org_demo_counsellor` ("Org Retainer Demo Therapy (Per Therapy/Per Session)", with an immediately-active session on the latter) exercising the client-facing org-billing disclosure that replaces the Pay control (SCRUM-242) — visit `/therapies/{id}`'s "payment details" tab, or the per-session therapy's session-actions modal. Both therapies' cards and "details" tab show the "Sponsored" badge (SCRUM-180, retainer cover) -- to them only. |
 | `org_demo_member_applicant` | `password` | Org DemoMemberApplicant — has a pending `ORGANIZATION_MEMBER_APPLICATION_REQUEST` to the org (no membership row yet, same distinction as above). |
 | `org_demo_member_invitee` | `password` | Org DemoMemberInvitee — has a pending `ORGANIZATION_MEMBER_INVITE_REQUEST` (org-initiated, no membership row yet) — accept it via the account dropdown's "Requests" menu to exercise SCRUM-168's AC2. |
-| `org_demo_payperuse_member` | `password` | Org DemoPayPerUseMember — active member on PAY_PER_USE billing, with one fully-resolved financed Therapy (Transaction success, `CounsellorEarning` paid out) — log in as `org_demo_admin` and visit `/organizations/1/reconciliation` (SCRUM-241) to see this row in the "Financed Sessions" table. Their own "Org Pay-Per-Use Demo Therapy" shows the "Sponsored" badge (SCRUM-180, a charge to the organisation's card). They also started "Org Pay-Per-Use Demo Group" (PAID, per therapy, USD 30, run by `org_demo_counsellor`), paid for by the org's card (SCRUM-420): a "Group therapy" row on the reconciliation page, USD 5.00 (share 2.00, fee 3.00), and a "Sponsored" badge on the group for them. |
+| `org_demo_payperuse_member` | `password` | Org DemoPayPerUseMember — active member on PAY_PER_USE billing, with one fully-resolved financed Therapy (Transaction success, `CounsellorEarning` paid out) — log in as `org_demo_admin` and visit `/organizations/1/reconciliation` (SCRUM-241) to see this row in the "Financed Sessions" table. Their own "Org Pay-Per-Use Demo Therapy" shows the "Sponsored" badge (SCRUM-180, a charge to the organisation's card). They are also a member of "Org Pay-Per-Use Demo Group" (PAID, per therapy, USD 30, made and run by `org_demo_counsellor`, accepts organisation-sponsored members), paid for by the org's card at the group's listed price (SCRUM-420/595): a "Group therapy" row on the reconciliation page, USD 30.00 (counsellor 27.00, fee 3.00), and a "Sponsored" badge on the group for them. And they are an unpaid member of "Org Sponsored Demo Group" (SCRUM-595, below), whose page offers "Paid by Org Demo Wellness Collective". |
 
 Also for SCRUM-241 (org-admin reconciliation view): the demo org has a settled retainer invoice
 (last calendar month, one line against the existing "Org Retainer Demo Session") and an open,
@@ -265,8 +265,21 @@ still-accruing one (current calendar month, a second held session seeded specifi
 visit `/organizations/1/reconciliation` as `org_demo_admin` to see both, and expand either row to
 see its lines.
 SCRUM-420 adds "Org Retainer Demo Group" (PAID, per session, run by `org_demo_counsellor`, with
-`org_demo_member` as its one member) and a held session of it yesterday. The open invoice carries its
-line too, shown as "Group session on <date>", without naming the member.
+`org_demo_member` as its one member, accepting organisation-sponsored members since SCRUM-595) and a held
+session of it yesterday. The open invoice carries its line too, shown as "Group session on <date>", without
+naming the member -- the group's listed price (USD 30.00: 27.00 to the counsellor, 3.00 fee).
+
+**Group payments and organisation cover (SCRUM-594/595)** -- see
+`documentation/features/group-payments-and-organisation-cover.md`:
+
+| Account | Password | What to try |
+|---|---|---|
+| `org_demo_payperuse_member` | `password` | Their billing has a group place cap of USD 100 (as has `org_demo_member`'s retainer): without a cap an organisation covers no group. A member (unpaid) of "Org Sponsored Demo Group" (PAID, per therapy, USD 40, accepts organisation-sponsored members, run by `org_demo_counsellor` and `org_demo_applicant` -- the second has no terms with the organisation). Its Payment section shows "Who pays for your place?" with "Paid by Org Demo Wellness Collective": choosing it and Continue charges the organisation's card on file at once (the group's payments are simulated, so no provider is called) -- USD 40, USD 20 to each counsellor less the fee. |
+| `org_demo_member` | `password` | Created "Sponsorship Choice Demo Group" (PAID, USD 25, run by `org_demo_counsellor`) before the choice existed, so it shows "Not chosen yet, so not accepted" and the one-off "Accept them" / "Don't accept them" choice in its Payment section. Once chosen it can't be changed. |
+| `org_demo_counsellor` | `password` | Sees "Organisation-sponsored members: Accepted ..." and that counsellors who join accept it, in the Payment section of "Org Sponsored Demo Group" -- never a payment choice. |
+
+Creating a paid group as anyone (Create group therapy) now asks "Accept members whose organisation pays for them?"
+(required) and no longer asks for a counsellors' percentage.
 
 For SCRUM-245 (manual billing-suspension lift + failed-invoice retry): a separate "Suspended Demo
 Collective" org (`suspended_demo_admin` / `password` owns it) is seeded currently billing-suspended
