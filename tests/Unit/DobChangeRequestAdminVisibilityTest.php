@@ -46,7 +46,7 @@ test('a non-admin never sees a null-`to` dobChange request that isn\'t theirs', 
 
 test('an admin still sees a dobChange request explicitly addressed to a specific guardian only via the normal `to` match, not the admin-visibility branch', function () {
     $admin = User::factory()->has(Administrator::factory())->create();
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create();
     $target = User::factory()->create(['dob' => now()->subYears(17)->toDateString()]);
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $target->id]);
 

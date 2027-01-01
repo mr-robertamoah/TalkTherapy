@@ -269,7 +269,9 @@ test('asking while the call\'s recording is past the asking stage is refused wit
 
     expect(SessionRecording::query()->count())->toBe(1);
 })->with([
-    'both agreed, starting soon' => [SessionRecordingStatusEnum::consenting, ['consented_at' => now()]],
+    // SCRUM-610: built when the test runs (Pest calls a closure argument then) -- a dataset value is fixed when the test
+    // list is built, and a long serial run left this now() past the consent window.
+    'both agreed, starting soon' => [SessionRecordingStatusEnum::consenting, fn () => ['consented_at' => now()]],
     'starting' => [SessionRecordingStatusEnum::starting, []],
     'recording' => [SessionRecordingStatusEnum::recording, []],
     'stopping' => [SessionRecordingStatusEnum::stopping, []],

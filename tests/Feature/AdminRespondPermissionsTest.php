@@ -8,6 +8,7 @@ use App\Enums\TherapyStatusEnum;
 use App\Models\Administrator;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
+use App\Models\Guardianship;
 use App\Models\Organization;
 use App\Models\Request;
 use App\Models\Therapy;
@@ -50,6 +51,9 @@ function arpQueueRow($response, int $id): array
 test('an administrator who is not a party is refused every type outside the admin queue', function () {
     $person = User::factory()->adult()->create();
     $other = User::factory()->adult()->create();
+    $guardian = User::factory()->adult()->create();
+    $ward = User::factory()->create(['dob' => now()->subYears(15)->toDateString()]);
+    Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $ward->id]);
     $counsellor = Counsellor::factory()->create(['user_id' => User::factory()->adult()->create()->id]);
     $organization = Organization::factory()->create();
     $therapy = Therapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $person->id, 'status' => TherapyStatusEnum::in_session->value]);
@@ -68,8 +72,8 @@ test('an administrator who is not a party is refused every type outside the admi
         'organizationCounsellorCompensationChange' => arpRequest(RequestTypeEnum::organizationCounsellorCompensationChange->value, $organization, $counsellor, null),
         'sessionScheduleProposal' => arpRequest(RequestTypeEnum::sessionScheduleProposal->value, $person, $counsellor, $therapy),
         'administrator' => arpRequest(RequestTypeEnum::administrator->value, $person, null, null),
-        // A dob change with a guardian is the guardian's, not admin work.
-        'dobChangeWithGuardian' => arpRequest(RequestTypeEnum::dobChange->value, $person, $other, $person, ['newDob' => '2010-01-01', 'priorDob' => '1990-01-01']),
+        // A dob change with a guardian (who counts, of a minor ward -- SCRUM-610) is the guardian's, not admin work.
+        'dobChangeWithGuardian' => arpRequest(RequestTypeEnum::dobChange->value, $ward, $guardian, $ward, ['newDob' => '1990-01-01', 'priorDob' => $ward->dob->toDateString()]),
     ];
 
     $respond = EnsureUserCanRespondToRequestAction::new();
@@ -89,7 +93,8 @@ test('an administrator who is not a party is refused every type outside the admi
 
     // The real party still can.
     expect($respond->userCanRespond($other, $partyOnly['guardianship']->fresh()))->toBeTrue()
-        ->and($respond->userCanRespond($other, $partyOnly['dobChangeWithGuardian']->fresh()))->toBeFalse(); // not a guardian of theirs
+        ->and($respond->userCanRespond($other, $partyOnly['dobChangeWithGuardian']->fresh()))->toBeFalse() // not a guardian of theirs
+        ->and($respond->userCanRespond($guardian, $partyOnly['dobChangeWithGuardian']->fresh()))->toBeTrue();
 });
 
 test('an administrator may answer each admin queue type, but never their own age verification', function () {

@@ -58,8 +58,14 @@ class EnsureConfirmedByAnotherPersonAction extends Action
             return false;
         }
 
+        if (! $viewer) {
+            return false;
+        }
+
+        $overseeing = AdminAuthority::over($viewer, $session);
+
         // Security N1: only someone taking part (or an administrator) -- never someone reading a public group's sessions.
-        if (! $viewer || (! AdminAuthority::over($viewer, $session) && ! $session->isParticipant($viewer))) {
+        if (! $overseeing && ! $session->isParticipant($viewer)) {
             return false;
         }
 
@@ -67,13 +73,16 @@ class EnsureConfirmedByAnotherPersonAction extends Action
 
         // Whoever asked is gone (security L1): only an administrator.
         if (! $askerUser) {
-            return AdminAuthority::over($viewer, $session);
+            return $overseeing;
         }
 
         // The other side (security review): in a group, two members -- or a counsellor's second account among them --
         // could otherwise start and end a session (and bill it) without its counsellor.
+        // SCRUM-605: and only someone who can see it (EnsureCanUpdateSessionStatusAction::maySee) -- a member the payment
+        // gate keeps out of a paid session neither confirms its start or end nor is offered to. Asked last: it reads the gate.
         return ! $askerUser->is($viewer)
-            && self::counsellorSide($askerUser, $session->for) !== self::counsellorSide($viewer, $session->for);
+            && self::counsellorSide($askerUser, $session->for) !== self::counsellorSide($viewer, $session->for)
+            && ($overseeing || EnsureCanUpdateSessionStatusAction::maySee($session, $viewer));
     }
 
     // Whoever asked for the start or end waiting on $session (its updatedby, a counsellor's account), or null when gone.

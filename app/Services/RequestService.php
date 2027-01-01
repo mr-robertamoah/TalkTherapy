@@ -79,7 +79,9 @@ class RequestService extends Service
         $administeredOrganizationIds = $user->administeredOrganizations()->pluck('organizations.id');
         // TT-4.10f/SCRUM-295: ANY of a ward's guardians may respond to a dobChange request, not
         // just the one `to` was fixed to at creation, so every guardian must be able to list it.
-        $wardIds = $user->wards()->pluck('ward_id');
+        // SCRUM-610: only a guardian who counts, of a ward who is still a minor (User::scopeWhereMinorWardOf, the rule
+        // EnsureUserCanRespondToRequestAction answers by) -- not any guardianship row.
+        $wardIds = User::query()->whereMinorWardOf($user)->pluck('users.id');
         $isAdmin = $user->isAdmin();
 
         // SCRUM-142: every "may see this request" branch sits inside one group, and the status

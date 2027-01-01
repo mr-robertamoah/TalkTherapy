@@ -57,6 +57,11 @@ class AdminContentAccess extends Model
     // raised) -- about the review, owned by whoever raised it.
     public const SESSION_END_REVIEW = 'session_end_review';
 
+    // SCRUM-559 (L2): not a read -- an administrator closing (abandoning) a session of a therapy or group they oversee
+    // (SessionService::abandonSession, AdminAuthority::over): about the session, one row per close. Kept here so the
+    // people in it see it among what administrators did with their sessions (YourDataScope), as the reads are.
+    public const SESSION_CLOSED = 'session_closed';
+
     public const RESOURCES = [
         self::THERAPY,
         self::SESSION,
@@ -75,6 +80,7 @@ class AdminContentAccess extends Model
         self::SESSION_RECORDING,
         self::CONTACT_MESSAGE,
         self::SESSION_END_REVIEW,
+        self::SESSION_CLOSED,
     ];
 
     protected $guarded = ['id'];

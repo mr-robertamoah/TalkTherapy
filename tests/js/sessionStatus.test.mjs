@@ -58,11 +58,41 @@ describe('sessionActionGates (from the wall clock)', () => {
     })
 
     it('lets them abandon it before its end once it is due (started, or starting within 5 minutes)', () => {
-        assert.equal(gates(session('IN_SESSION', 30)).canAbandon, true)
+        // SCRUM-559: before half its booked time has passed (this one: 10 of 60 minutes in).
+        assert.equal(gates(session('IN_SESSION', 50)).canAbandon, true)
         assert.equal(gates(session('PENDING', 63, { start: 3 })).canAbandon, true)
         assert.equal(gates(session('PENDING', 70, { start: 10 })).canAbandon, false)
         assert.equal(gates(session('IN_SESSION', -1)).canAbandon, false)
         assert.equal(gates(session('HELD_CONFIRMATION', 30, { updatedById: 9 })).canAbandon, false)
+    })
+
+    // SCRUM-559: the server refuses a participant's abandon of a running session once half the booked time has passed (now >=
+    // the midpoint).
+    it('stops a participant abandoning it at half its booked time, and says why', () => {
+        // 60 minutes, 29 in: still abandonable; exactly 30 in, and 45 in: not, with the reason.
+        assert.deepEqual([gates(session('IN_SESSION', 31)).canAbandon, gates(session('IN_SESSION', 31)).abandonClosedAtHalfway], [true, false])
+        for (const end of [30, 15]) {
+            const g = gates(session('IN_SESSION', end))
+            assert.deepEqual([g.canAbandon, g.abandonClosedAtHalfway], [false, true])
+        }
+        // One not yet running stays open to abandon until its end (nothing has happened to bill).
+        assert.deepEqual([gates(session('IN_SESSION_CONFIRMATION', 15, { updatedById: 9 })).canAbandon, gates(session('IN_SESSION_CONFIRMATION', 15, { updatedById: 9 })).abandonClosedAtHalfway], [true, false])
+        assert.deepEqual([gates(session('PENDING', 15)).canAbandon, gates(session('PENDING', 15)).abandonClosedAtHalfway], [true, false])
+        // No reason once abandoning is out for another reason (past its end), nor for an administrator, who still can.
+        assert.equal(gates(session('IN_SESSION', -1)).abandonClosedAtHalfway, false)
+        const admin = gates(session('IN_SESSION', 15, { viewerActsAsAdmin: true }))
+        assert.deepEqual([admin.canAbandon, admin.abandonClosedAtHalfway], [true, false])
+    })
+
+    // SCRUM-605: a paid session the viewer can't see (contentGated) offers them no status change at all.
+    it('offers no start, abandon or end on a session the viewer cannot see', () => {
+        const gated = { contentGated: true }
+        for (const [status, end, extra] of [['PENDING', 50, {}], ['IN_SESSION', 50, {}], ['IN_SESSION', -5, {}], ['HELD_CONFIRMATION', -5, { updatedById: 9 }], ['IN_SESSION_CONFIRMATION', 50, { updatedById: 9 }]]) {
+            const open = gates(session(status, end, extra))
+            const closed = gates({ ...session(status, end, extra), ...gated })
+            assert.equal(open.canStart || open.canAbandon || open.canEnd, true, status)
+            assert.deepEqual([closed.canStart, closed.canAbandon, closed.canEnd, closed.abandonClosedAtHalfway], [false, false, false, false], status)
+        }
     })
 
     // SCRUM-556: the server lets only an administrator abandon a session past its end, or one waiting for its end to be
@@ -93,7 +123,7 @@ describe('sessionActionGates (from the wall clock)', () => {
         const involved = { viewerActsAsAdmin: false }
         assert.equal(gates(session('IN_SESSION', -30, involved)).canAbandon, false)
         assert.equal(gates(session('HELD_CONFIRMATION', -30, { updatedById: 9, ...involved })).canAbandon, false)
-        assert.equal(gates(session('IN_SESSION', 30, involved)).canAbandon, true)
+        assert.equal(gates(session('IN_SESSION', 50, involved)).canAbandon, true)
         assert.equal(gates(session('IN_SESSION', -30), { isAdmin: true }).canAbandon, false)
     })
 
@@ -112,7 +142,8 @@ describe('sessionActionGates (from the wall clock)', () => {
     })
 
     it('follows the clock it is given, not a counter', () => {
-        const s = session('IN_SESSION', 1)
+        // A 90-second session half a minute in: abandonable now; three minutes later past its end, so ended instead.
+        const s = session('IN_SESSION', 1, { start: -0.5 })
         assert.deepEqual([gates(s).canAbandon, gates(s).canEnd], [true, false])
         const later = new Date(now.getTime() + 3 * 60000)
         assert.deepEqual([gates(s, { now: later }).canAbandon, gates(s, { now: later }).canEnd], [false, true])
@@ -154,7 +185,7 @@ describe('sessionActionGates (from the wall clock)', () => {
     })
 
     it('gives nothing without a session', () => {
-        assert.deepEqual(gates(null), { canStart: false, canAbandon: false, canEnd: false, canDispute: false, canJoinVideo: false, videoNeedsConsent: false, joinConfirmsStart: false })
+        assert.deepEqual(gates(null), { canStart: false, canAbandon: false, abandonClosedAtHalfway: false, canEnd: false, canDispute: false, canJoinVideo: false, videoNeedsConsent: false, joinConfirmsStart: false })
     })
 
     // SCRUM-557: joining a start waiting on this viewer confirms it (the server's JoinVideoSessionAction), so the join says so.

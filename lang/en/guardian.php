@@ -25,5 +25,7 @@ return [
         'video_consent' => 'Video consent',
         // Read out on a group's video consent button; :name is the group's name.
         'video_consent_label' => 'Video consent for :name',
+        // SCRUM-610: a group the ward joined as a member -- listed, but the guardian can't open it.
+        'members_only' => 'Your ward is a member of this group. Only its own members can open it.',
     ],
 ];

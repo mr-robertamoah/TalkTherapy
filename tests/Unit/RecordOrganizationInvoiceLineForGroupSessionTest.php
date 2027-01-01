@@ -76,9 +76,11 @@ function rgiHeldGroupSession(array $counsellors, array $members, array $groupOve
         $group->users()->attach($member->id, ['anonymous' => false, 'was_minor_at_join' => false]);
     }
 
+    // SCRUM-596: a PAID session -- a FREE one (the factory's default) of a paid group is never billed.
     return Session::factory()->create([
         'for_id' => $group->id,
         'for_type' => GroupTherapy::class,
+        'payment_type' => 'PAID',
         'start_time' => now()->addMinute(),
         'end_time' => now()->addHour(),
     ]);

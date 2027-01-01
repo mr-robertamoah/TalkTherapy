@@ -70,7 +70,7 @@ class ResolveTherapySponsorAction extends Action
 
         foreach ($models as $row) {
             $organization = $paidBy->get($this->key($row))
-                ?? ($coverage->isNotEmpty() && $paid->has($this->key($row)) ? $retainer->coveringOrganization($coverage, $retainer->counsellorIdsOf($row)) : null);
+                ?? ($coverage->isNotEmpty() && $paid->has($this->key($row)) ? $retainer->coveringOrganization($coverage, $retainer->counsellorIdsOf($row), $row instanceof GroupTherapy) : null);
 
             $row->viewerSponsor = $organization ? ['organizationName' => $organization->name] : null;
         }

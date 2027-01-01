@@ -14,6 +14,7 @@ use App\Models\Administrator;
 use App\Models\Counsellor;
 use App\Models\CounsellorEarning;
 use App\Models\CounsellorPayout;
+use App\Models\Guardianship;
 use App\Models\LicensingAuthority;
 use App\Models\Organization;
 use App\Models\OrganizationInvoice;
@@ -111,7 +112,11 @@ function atdEverything(User $firstSuper): array
 
     // Not waiting: answered, or a dob change a guardian answers.
     atdRequest(RequestTypeEnum::organization->value, $organization, $firstSuper, $organization, [], RequestStatusEnum::rejected->value);
-    atdRequest(RequestTypeEnum::dobChange->value, $person, User::factory()->adult()->create(), $person, ['newDob' => '2010-01-01', 'priorDob' => '1990-01-01']);
+    // SCRUM-610: a guardian who counts, of a minor ward.
+    $ward = User::factory()->create(['dob' => now()->subYears(15)->toDateString()]);
+    $guardian = User::factory()->adult()->create();
+    Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $ward->id]);
+    atdRequest(RequestTypeEnum::dobChange->value, $ward, $guardian, $ward, ['newDob' => '1990-01-01', 'priorDob' => $ward->dob->toDateString()]);
 
     atdReport(ReportStatusEnum::open->value);
     atdReport(ReportStatusEnum::under_review->value);

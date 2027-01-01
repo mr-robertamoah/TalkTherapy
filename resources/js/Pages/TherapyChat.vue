@@ -281,6 +281,7 @@ function clickedSessionAction(action) {
         :primary-busy="!!sessionActionRunning"
         :actions="sessionBar.menu"
         :feedback="sessionActionRunning"
+        :note="computedIsParticipant && sessionGates.abandonClosedAtHalfway ? t('therapy.status_bar.abandon_closed_halfway') : ''"
         @action="clickedSessionAction"
       />
 

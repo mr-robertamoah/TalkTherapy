@@ -115,6 +115,8 @@ return [
             'end' => 'End session',
             'abandon' => 'Abandon session',
         ],
+        // SCRUM-559: shown in place of "Abandon session" once half the booked time has passed.
+        'abandon_closed_halfway' => 'Half the booked time has passed, so this session can no longer be abandoned.',
         // Ending is asked first (review S1): once the other person has ended it too, it is held -- billed, and final.
         'confirm_end' => [
             'title' => 'End this session?',

@@ -42,10 +42,11 @@ class GetRetainerCoveringOrganizationAction extends Action
             return null;
         }
 
-        return $this->coverageFor($user, $counsellorIds)->first()['organization'] ?? null;
+        return $this->coveringOrganization($this->coverageFor($user, $counsellorIds), $counsellorIds, $therapy instanceof GroupTherapy);
     }
 
-    // In the order execute() always took them: [['organization' => Organization, 'counsellorIds' => Collection]].
+    // In the order execute() always took them: [['organization' => Organization, 'counsellorIds' => Collection,
+    // 'includesGroups' => bool]] -- includesGroups: the member's billing config covers group therapy (SCRUM-596).
     // $onlyCounsellorIds: just the organisations covering them with one of these counsellors (execute()'s
     // question, as narrow as it always was); null for every one (a page of cards).
     public function coverageFor(User $user, ?Collection $onlyCounsellorIds = null): Collection
@@ -76,16 +77,24 @@ class GetRetainerCoveringOrganizationAction extends Action
                 $counsellorIds = $member->organization->organizationCounsellors->pluck('counsellor_id')->map(fn ($id) => (int) $id);
                 $member->organization->unsetRelation('organizationCounsellors');
 
-                return ['organization' => $member->organization, 'counsellorIds' => $counsellorIds];
+                return [
+                    'organization' => $member->organization,
+                    'counsellorIds' => $counsellorIds,
+                    'includesGroups' => (bool) $member->currentBillingConfig()?->include_group_therapies,
+                ];
             })
             ->values();
     }
 
-    public function coveringOrganization(Collection $coverage, Collection $counsellorIds): ?Organization
+    // SCRUM-596: $group -- a group therapy is covered only by a retainer whose billing config includes group therapy
+    // (include_group_therapies, as pay-per-use already asks: EnsureOrganizationCanPayForModelAction). Off, the retainer
+    // neither opens the group's payment gate nor is billed for it (RecordOrganizationInvoiceLineForSessionAction).
+    public function coveringOrganization(Collection $coverage, Collection $counsellorIds, bool $group = false): ?Organization
     {
         $counsellorIds = $counsellorIds->map(fn ($id) => (int) $id);
 
-        return $coverage->first(fn (array $entry) => $entry['counsellorIds']->intersect($counsellorIds)->isNotEmpty())['organization'] ?? null;
+        return $coverage->first(fn (array $entry) => (! $group || $entry['includesGroups'])
+            && $entry['counsellorIds']->intersect($counsellorIds)->isNotEmpty())['organization'] ?? null;
     }
 
     // A group's currently active counsellors (preloaded on a list -- activeCounsellorsForList()), or a

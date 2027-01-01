@@ -6,6 +6,7 @@ use App\Contracts\ShownInNotificationCenter;
 use App\Models\Counsellor;
 use App\Models\Session;
 use App\Models\Therapy;
+use App\Notifications\Concerns\RemembersSessionNotice;
 use App\Support\NotificationEntry;
 use App\Support\SessionNotice;
 use App\Support\TherapyLink;
@@ -17,7 +18,7 @@ use Illuminate\Notifications\Notification;
 
 class SessionDueNotification extends Notification implements ShouldQueue, ShownInNotificationCenter
 {
-    use Queueable;
+    use Queueable, RemembersSessionNotice;
 
     private array $notificationActionData = [];
 
@@ -54,7 +55,7 @@ class SessionDueNotification extends Notification implements ShouldQueue, ShownI
         $name = $notifiable::class == Counsellor::class ? $notifiable->getName() : $notifiable->name;
 
         // SCRUM-604: no session name for a member who may not read this gated paid session.
-        $hidden = SessionNotice::hidesNameFrom($this->session, $notifiable);
+        $hidden = $this->hidesSessionNameFrom($notifiable);
 
         return (new MailMessage)
             ->success()
@@ -93,7 +94,7 @@ class SessionDueNotification extends Notification implements ShouldQueue, ShownI
             'session' => [
                 'id' => $this->session->id,
                 // SCRUM-604: null for a member who may not read this gated paid session.
-                'name' => SessionNotice::hidesNameFrom($this->session, $notifiable) ? null : $this->session->name,
+                'name' => $this->hidesSessionNameFrom($notifiable) ? null : $this->session->name,
             ],
         ]);
     }

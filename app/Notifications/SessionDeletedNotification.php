@@ -5,6 +5,7 @@ namespace App\Notifications;
 use App\Contracts\ShownInNotificationCenter;
 use App\Models\Counsellor;
 use App\Models\Session;
+use App\Notifications\Concerns\RemembersSessionNotice;
 use App\Support\NotificationEntry;
 use App\Support\SessionNotice;
 use App\Support\TherapyLink;
@@ -16,7 +17,7 @@ use Illuminate\Notifications\Notification;
 
 class SessionDeletedNotification extends Notification implements ShouldQueue, ShownInNotificationCenter
 {
-    use Queueable;
+    use Queueable, RemembersSessionNotice;
 
     /**
      * Create a new notification instance.
@@ -51,7 +52,7 @@ class SessionDeletedNotification extends Notification implements ShouldQueue, Sh
         [$type, $url] = $this->session->getNotificationActionData();
 
         // SCRUM-604: no session name for a member who may not read this gated paid session.
-        $hidden = SessionNotice::hidesNameFrom($this->session, $notifiable);
+        $hidden = $this->hidesSessionNameFrom($notifiable);
 
         return (new MailMessage)
             ->subject($hidden ? __('sessions.notice.subject') : "'{$this->session->name}' Session")
@@ -85,7 +86,7 @@ class SessionDeletedNotification extends Notification implements ShouldQueue, Sh
             'session' => [
                 'id' => $this->session->id,
                 // SCRUM-604: null for a member who may not read this gated paid session.
-                'name' => SessionNotice::hidesNameFrom($this->session, $notifiable) ? null : $this->session->name,
+                'name' => $this->hidesSessionNameFrom($notifiable) ? null : $this->session->name,
                 'startTime' => $this->session->start_time,
                 'endTime' => $this->session->end_time,
                 'status' => $this->session->status,

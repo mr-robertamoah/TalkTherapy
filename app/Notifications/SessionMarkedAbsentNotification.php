@@ -4,9 +4,9 @@ namespace App\Notifications;
 
 use App\Contracts\ShownInNotificationCenter;
 use App\Models\Session;
+use App\Notifications\Concerns\RemembersSessionNotice;
 use App\Support\MailText;
 use App\Support\NotificationEntry;
-use App\Support\SessionNotice;
 use App\Support\TherapyLink;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -19,7 +19,7 @@ use Illuminate\Notifications\Notification;
 // -- never the place, the counsellor who marked it or anyone else on the register.
 class SessionMarkedAbsentNotification extends Notification implements ShouldQueue, ShownInNotificationCenter
 {
-    use Queueable;
+    use Queueable, RemembersSessionNotice;
 
     public function __construct(public Session $session)
     {
@@ -72,7 +72,7 @@ class SessionMarkedAbsentNotification extends Notification implements ShouldQueu
     // SCRUM-604: "a paid session" for a member who may not read this gated paid session (the date follows).
     private function nameFor(object $notifiable): string
     {
-        return SessionNotice::hidesNameFrom($this->session, $notifiable) ? __('sessions.notice.a_paid_session') : (string) $this->session->name;
+        return $this->hidesSessionNameFrom($notifiable) ? __('sessions.notice.a_paid_session') : (string) $this->session->name;
     }
 
     private function isPaid(): bool

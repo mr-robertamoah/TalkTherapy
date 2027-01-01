@@ -15,8 +15,8 @@ use App\Services\RequestService;
 
 test('a ward\'s second guardian (not the one `to` names) sees the dobChange request in their own personal requests list', function () {
     $ward = User::factory()->create(['dob' => now()->subYears(17)->toDateString()]);
-    $guardianA = User::factory()->create();
-    $guardianB = User::factory()->create();
+    $guardianA = User::factory()->adult()->create();
+    $guardianB = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $guardianA->id, 'ward_id' => $ward->id]);
     Guardianship::query()->create(['guardian_id' => $guardianB->id, 'ward_id' => $ward->id]);
 
@@ -33,9 +33,9 @@ test('a ward\'s second guardian (not the one `to` names) sees the dobChange requ
 
 test('a guardian of an unrelated ward never sees someone else\'s ward\'s dobChange request', function () {
     $ward = User::factory()->create(['dob' => now()->subYears(17)->toDateString()]);
-    $guardianA = User::factory()->create();
+    $guardianA = User::factory()->adult()->create();
     $unrelatedWard = User::factory()->create();
-    $unrelatedGuardian = User::factory()->create();
+    $unrelatedGuardian = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $guardianA->id, 'ward_id' => $ward->id]);
     Guardianship::query()->create(['guardian_id' => $unrelatedGuardian->id, 'ward_id' => $unrelatedWard->id]);
 

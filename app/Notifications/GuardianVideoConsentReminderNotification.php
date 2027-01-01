@@ -6,8 +6,8 @@ use App\Contracts\ShownInNotificationCenter;
 use App\Enums\VideoConsentReminderWindowEnum;
 use App\Models\Session;
 use App\Models\User;
+use App\Notifications\Concerns\RemembersSessionNotice;
 use App\Support\NotificationEntry;
-use App\Support\SessionNotice;
 use App\Support\TherapyLink;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -21,7 +21,7 @@ use Illuminate\Notifications\Notification;
 // purely for copy -- both are independent, both can fire for the same session.
 class GuardianVideoConsentReminderNotification extends Notification implements ShouldQueue, ShownInNotificationCenter
 {
-    use Queueable;
+    use Queueable, RemembersSessionNotice;
 
     // SCRUM-313: $ward for a group session -- which of the guardian's wards it's about. A guardian of a group member
     // can't open the group, so a group reminder names it and links to their list of their ward's groups instead.
@@ -73,7 +73,7 @@ class GuardianVideoConsentReminderNotification extends Notification implements S
         }
 
         // SCRUM-604: the gated-session rule applies to a guardian too (they read a therapy's content as an outsider).
-        $session = SessionNotice::nameFor($this->session, $notifiable);
+        $session = $this->sessionNameFor($notifiable);
 
         return (new MailMessage)
             ->subject("Video Consent Needed for '{$session}'")
@@ -113,7 +113,7 @@ class GuardianVideoConsentReminderNotification extends Notification implements S
             'session' => [
                 'id' => $this->session->id,
                 // SCRUM-604: null for a recipient who may not read this gated paid session.
-                'name' => SessionNotice::hidesNameFrom($this->session, $notifiable) ? null : $this->session->name,
+                'name' => $this->hidesSessionNameFrom($notifiable) ? null : $this->session->name,
             ],
             'window' => $this->window,
         ]);

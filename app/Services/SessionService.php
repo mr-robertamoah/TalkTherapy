@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Actions\Admin\RecordAdminContentReadAction;
+use App\Actions\Admin\RecordAdminSessionCloseAction;
 use App\Actions\Message\EnsureUserCanAccessTherapyContentAction;
 use App\Actions\Recording\EndSessionRecordingsAction;
 use App\Actions\Session\AfterSessionCreatedAction;
@@ -21,6 +22,7 @@ use App\Actions\Session\EnsureSessionDataIsValidAction;
 use App\Actions\Session\EnsureSessionExistsAction;
 use App\Actions\Session\EnsureSessionIsPastItsEndAction;
 use App\Actions\Session\EnsureSessionPaymentTypeCanChangeAction;
+use App\Actions\Session\EnsureSessionTypeCanChangeAction;
 use App\Actions\Session\EnsureTherapyExistsAction;
 use App\Actions\Session\GetCounsellorCalendarSessionsAction;
 use App\Actions\Session\GetGatedSessionIdsForViewerAction;
@@ -50,6 +52,7 @@ use App\Notifications\SessionStatusChangedNotification;
 use App\Notifications\SessionUpdatedNotification;
 use App\Support\AdminAuthority;
 use App\Support\InPerson;
+use App\Support\TherapyPrice;
 use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -143,9 +146,20 @@ class SessionService extends Service
 
         EnsureSessionDataIsValidAction::new()->execute($createSessionDTO);
 
-        EnsureSessionPaymentTypeCanChangeAction::new()->execute($createSessionDTO);
+        $session = $this->changesPrice($createSessionDTO)
+            // SCRUM-605: a session's payment type and its online/in-person type are part of its price -- changed under the
+            // rows a payment starting locks (TherapyPrice::lockForPayment: the therapy's or group's row, then the
+            // session's), in that order, and re-checked against the locked rows.
+            ? DB::transaction(function () use ($createSessionDTO) {
+                TherapyPrice::lockForPayment($createSessionDTO->session);
 
-        $session = UpdateSessionAction::new()->execute($createSessionDTO);
+                EnsureSessionPaymentTypeCanChangeAction::new()->execute($createSessionDTO);
+
+                EnsureSessionTypeCanChangeAction::new()->execute($createSessionDTO);
+
+                return UpdateSessionAction::new()->execute($createSessionDTO);
+            })
+            : UpdateSessionAction::new()->execute($createSessionDTO);
 
         Notification::send(
             $session->otherParticipants($createSessionDTO->user),
@@ -153,6 +167,16 @@ class SessionService extends Service
         );
 
         return $session;
+    }
+
+    // SCRUM-605: whether an update changes the session's payment type or its online/in-person type (UpdateSessionAction
+    // writes only fields that differ).
+    private function changesPrice(CreateSessionDTO $createSessionDTO): bool
+    {
+        $session = $createSessionDTO->session;
+
+        return (! is_null($createSessionDTO->paymentType) && $createSessionDTO->paymentType !== $session->payment_type)
+            || (! is_null($createSessionDTO->type) && $createSessionDTO->type !== $session->type);
     }
 
     // SCRUM-367: session broadcasts only announce a session (its id); each open page fetches it
@@ -316,7 +340,12 @@ class SessionService extends Service
 
             $this->ensureCanBeAbandoned($createSessionDTO);
 
-            return ChangeSessionStatusAction::new()->execute($createSessionDTO, SessionStatusEnum::abandoned->value);
+            $session = ChangeSessionStatusAction::new()->execute($createSessionDTO, SessionStatusEnum::abandoned->value);
+
+            // SCRUM-559 (L2): an administrator closing someone else's session leaves an audit row, with the close.
+            RecordAdminSessionCloseAction::new()->execute($createSessionDTO->user, $session);
+
+            return $session;
         });
 
         // SCRUM-491 (review H1/M1): a recording can't outlive its session -- stopped from the queue (kept, not deleted).
@@ -464,6 +493,28 @@ class SessionService extends Service
         if ($session->status === SessionStatusEnum::in_session->value && now()->greaterThan($session->end_time)) {
             throw new SessionException(__('sessions.errors.abandon_after_end'), 422);
         }
+
+        // SCRUM-559 (L1, the user's decision 2027-01-01): nor, while running, once half its booked time has passed -- a
+        // session abandoned at minute 59 of 60 was never billed. From then on it can only be ended, and is billed as
+        // usual. Only a running one (IN_SESSION): one not yet started (PENDING, or its start only asked for --
+        // IN_SESSION_CONFIRMATION; joining its call confirms the start, SCRUM-557) stays open to abandon, as SCRUM-556
+        // decided: nothing has happened to bill.
+        if ($session->status === SessionStatusEnum::in_session->value && self::isPastHalfway($session)) {
+            throw new SessionException(__('sessions.errors.abandon_after_halfway'), 422);
+        }
+    }
+
+    // SCRUM-559: now >= start + (end - start) / 2. False without both times.
+    public static function isPastHalfway(Session $session): bool
+    {
+        if (! $session->start_time || ! $session->end_time) {
+            return false;
+        }
+
+        $start = $session->start_time->getTimestamp();
+        $halfway = $start + intdiv($session->end_time->getTimestamp() - $start, 2);
+
+        return now()->getTimestamp() >= $halfway;
     }
 
     // SCRUM-556: starting is never a way back. From HELD_CONFIRMATION, /in_session used to move a session back to

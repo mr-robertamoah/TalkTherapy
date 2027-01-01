@@ -44,6 +44,7 @@ use App\Models\GroupTherapy;
 use App\Models\Link;
 use App\Models\User;
 use App\Notifications\TherapyCreatedNotification;
+use App\Support\AdminAuthority;
 use App\Support\InPerson;
 use App\Support\PreferenceMatch;
 use App\Support\PreferenceRanking;
@@ -390,7 +391,6 @@ class GroupTherapyService extends Service
 
         $query = GroupTherapy::query();
 
-        // TODO test getting them when ward is participating
         // SCRUM-609: only wards still under 18, through a guardianship that counts (User::isActiveGuardianOfMinor()).
         $query->where(function ($query) use ($user) {
             $query->whereHasMorph('addedby', [User::class], fn ($query) => $query->whereMinorWardOf($user));
@@ -400,7 +400,24 @@ class GroupTherapyService extends Service
 
         $query->latest();
 
-        return $this->listPage($query);
+        $page = $this->listPage($query);
+
+        // SCRUM-610 (the user's decision, 2027-01-01): a group the ward only joined stays in the list but can't be opened
+        // from it -- a guardian of a member can't open the group (decided 2026-11-13, EnsureUserHasAccessToTherapyAction).
+        // WardGroupTherapyResource shows such a row as its name only. What opens for a guardian: a public group, one a
+        // minor ward of theirs created (User::isGuardianOfAUserFor, read here from the ward ids once for the page), or
+        // one they take part in themselves, or -- as an administrator -- one they oversee (AdminAuthority::over): the
+        // ways EnsureUserHasAccessToTherapyAction lets them in.
+        $wardIds = User::query()->whereMinorWardOf($user)->pluck('users.id')->map(fn ($id) => (int) $id)->all();
+
+        foreach ($page->items() as $group) {
+            $group->guardianCanOpen = (bool) $group->public
+                || ($group->addedby_type === User::class && in_array((int) $group->addedby_id, $wardIds, true))
+                || $group->isParticipant($user)
+                || AdminAuthority::over($user, $group);
+        }
+
+        return $page;
     }
 
     public function getRecentGroupTherapies(?User $user)

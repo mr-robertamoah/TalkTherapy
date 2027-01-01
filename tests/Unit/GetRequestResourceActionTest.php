@@ -9,6 +9,7 @@ use App\Http\Resources\GroupTherapyMiniResource;
 use App\Http\Resources\RequestResource;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
+use App\Models\Guardianship;
 use App\Models\Request as RequestModel;
 use App\Models\User;
 
@@ -44,7 +45,8 @@ test('a groupTherapy-type request is routed to RequestResource, not the counsell
 
 test('a dobChange-type request is routed to DobChangeRequestResource, not the counsellor-verification resource', function () {
     $target = User::factory()->create(['dob' => now()->subYears(17)->toDateString()]);
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create();
+    Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $target->id]);
 
     $requestModel = RequestModel::query()->forceCreate([
         'data' => ['newDob' => now()->subYears(30)->toDateString(), 'priorDob' => now()->subYears(17)->toDateString()],

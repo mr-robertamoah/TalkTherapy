@@ -3,6 +3,7 @@
 use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
 use App\Http\Resources\RequestResource;
+use App\Models\Guardianship;
 use App\Models\Request;
 use App\Models\User;
 
@@ -24,7 +25,9 @@ function resolveRequestResource(RequestResource $resource): array
 
 test('a dobChange request addressed to a specific guardian resolves `to` as that guardian', function () {
     $target = User::factory()->create(['dob' => now()->subYears(17)->toDateString()]);
-    $guardian = User::factory()->create();
+    // SCRUM-610: a guardian who counts -- with none, it waits on an administrator whatever `to` says.
+    $guardian = User::factory()->adult()->create();
+    Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $target->id]);
 
     $requestModel = Request::factory()->for($target, 'from')->for($guardian, 'to')->for($target, 'for')->create([
         'type' => RequestTypeEnum::dobChange->value,
@@ -125,7 +128,9 @@ test('a null-`to` dobChange request also narrows `from` to id/fullName/username,
 
 test('a dobChange request addressed to a specific guardian does not narrow `from`', function () {
     $target = User::factory()->create(['dob' => now()->subYears(17)->toDateString(), 'gender' => 'FEMALE']);
-    $guardian = User::factory()->create();
+    // SCRUM-610: a guardian who counts -- with none, it waits on an administrator whatever `to` says.
+    $guardian = User::factory()->adult()->create();
+    Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $target->id]);
 
     $requestModel = Request::factory()->for($target, 'from')->for($guardian, 'to')->for($target, 'for')->create([
         'type' => RequestTypeEnum::dobChange->value,
@@ -140,7 +145,9 @@ test('a dobChange request addressed to a specific guardian does not narrow `from
 
 test('a dobChange request addressed to a specific guardian does not narrow `for`', function () {
     $target = User::factory()->create(['dob' => now()->subYears(17)->toDateString(), 'gender' => 'FEMALE']);
-    $guardian = User::factory()->create();
+    // SCRUM-610: a guardian who counts -- with none, it waits on an administrator whatever `to` says.
+    $guardian = User::factory()->adult()->create();
+    Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $target->id]);
 
     $requestModel = Request::factory()->for($target, 'from')->for($guardian, 'to')->for($target, 'for')->create([
         'type' => RequestTypeEnum::dobChange->value,

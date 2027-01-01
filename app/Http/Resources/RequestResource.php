@@ -297,7 +297,7 @@ class RequestResource extends JsonResource
         // and visible to every admin, and `from`/`for` are likewise the same submitting user.
         // SCRUM-387 (security review): a refund request is listed to every administrator too (the
         // admin queue), so its payer is narrowed the same way.
-        if ($this->isNullToAdminOnlyType() || $this->type === RequestTypeEnum::refund->value) {
+        if ($this->isNullToAdminOnlyType($viewer) || $this->type === RequestTypeEnum::refund->value) {
             return NarrowUserProjection::of($this->from);
         }
 
@@ -317,7 +317,15 @@ class RequestResource extends JsonResource
         // misrepresents "not yet assigned to anyone" as "the guardian's account was deleted."
         // ageVerification (TT-4.11d/SCRUM-305) is always null-`to` (admin-only by design, no
         // guardian counterpart), so it shares this exact handling.
-        if ($this->isNullToAdminOnlyType()) {
+        // SCRUM-610 (security L1): a dobChange's `to` is shown only while it is still an active guardian of the ward, who
+        // is still a minor (Request::guardianTo) -- never a guardian who no longer counts, pending or answered.
+        if ($this->type === RequestTypeEnum::dobChange->value) {
+            $guardian = $this->resource->guardianTo();
+
+            return $guardian ? new UserMiniResource($guardian) : null;
+        }
+
+        if ($this->isNullToAdminOnlyType($viewer)) {
             return null;
         }
 
@@ -462,8 +470,19 @@ class RequestResource extends JsonResource
     // whichever one eventually responds) via RequestService::getRequests()'s admin-visibility
     // branch, so the full UserMiniResource (gender/country/dob) would otherwise broadcast PII to
     // every admin who merely opens their requests list.
-    private function isNullToAdminOnlyType(): bool
+    private function isNullToAdminOnlyType(?User $viewer = null): bool
     {
+        // SCRUM-610: a pending dob change waits on an administrator whenever its ward has no guardian who counts, read
+        // live -- it is then in every administrator's queue, whatever its `to` says. An answered one keeps the display it
+        // had (narrowed only if it never had a `to`) for the person who asked and whom it is about; anyone else who can
+        // still list it (an administrator, through the queue's history) sees it narrowed by the live rule too.
+        if ($this->type === RequestTypeEnum::dobChange->value) {
+            $ownHistory = $this->status !== RequestStatusEnum::pending->value
+                && $viewer && ($viewer->is($this->resource->from) || $viewer->is($this->resource->for));
+
+            return $ownHistory ? is_null($this->to_type) : AdminRequestQueue::waitsOnAdmin($this->resource);
+        }
+
         return is_null($this->to_type) && in_array($this->type, [
             RequestTypeEnum::dobChange->value,
             RequestTypeEnum::ageVerification->value,
@@ -507,7 +526,7 @@ class RequestResource extends JsonResource
             // already narrows from/to for a viewer with no established relationship to the user;
             // `dob` specifically is redundant anyway since `priorDob`/`attestedDob` above already
             // carries it.
-            if ($this->isNullToAdminOnlyType()) {
+            if ($this->isNullToAdminOnlyType($viewer)) {
                 return NarrowUserProjection::of($this->for);
             }
 

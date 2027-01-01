@@ -23,6 +23,7 @@ use App\Http\Resources\GroupTherapyResource;
 use App\Http\Resources\RequestResource;
 use App\Http\Resources\SessionResource;
 use App\Http\Resources\TherapyTopicResource;
+use App\Http\Resources\WardGroupTherapyResource;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
 use App\Services\GroupTherapyService;
@@ -64,7 +65,8 @@ class GroupTherapyController extends Controller
         try {
             $therapies = GroupTherapyService::new()->getWardGroupTherapies($request->user());
 
-            return GroupTherapyMiniResource::collection($therapies);
+            // SCRUM-610: a group the guardian can't open is listed by its name only.
+            return WardGroupTherapyResource::collection($therapies);
         } catch (Throwable $th) {
             return $this->failureResponse($request, $th);
         }

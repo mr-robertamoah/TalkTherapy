@@ -19,12 +19,15 @@ class EnsureCanFailSessionAction extends Action
 
         // SCRUM-339: participation first, with the same refusal as every other session action --
         // only then the end-time rule, which is safe to explain to a participant.
-        $isParticipant = AdminAuthority::over($user, $createSessionDTO->session ?? $createSessionDTO->for)
+        $isAdmin = AdminAuthority::over($user, $createSessionDTO->session ?? $createSessionDTO->for);
+        $isParticipant = $isAdmin
             || $createSessionDTO->for->isUser($user)
             || ($user->counsellor && $createSessionDTO->for->isCounsellor($user->counsellor));
 
-        if (! $isParticipant) {
-            throw new SessionException('You are not allowed to do that with this session.', 422);
+        // SCRUM-605: and, as every status change, only someone who can see it (a creator the payment gate keeps out of a
+        // paid session can't mark it failed either).
+        if (! $isParticipant || (! $isAdmin && ! EnsureCanUpdateSessionStatusAction::maySee($createSessionDTO->session, $user))) {
+            throw new SessionException(EnsureCanUpdateSessionStatusAction::NOT_ALLOWED, 422);
         }
 
         EnsureSessionIsPastItsEndAction::new()->execute($createSessionDTO);

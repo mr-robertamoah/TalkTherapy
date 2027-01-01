@@ -119,7 +119,11 @@ class EnsureDobChangeIsAllowedAction extends Action
             // always-available admin route.
             // SCRUM-288: only a guardian who counts (Guardianship::scopeActive) -- a suspended, deleted
             // or under-age one can't approve.
-            $guardian = $dto->user->activeGuardianships()->first()?->guardian;
+            // SCRUM-610: and only while the ward is a minor (User::guardiansWhileMinor) -- an adult is nobody's ward, so
+            // an adult asking to become a minor again goes to an administrator, not a guardian from their childhood.
+            // Which guardian `to` names is only who is told first: any guardian who counts may answer, and once none
+            // does the request waits on an administrator (Request::wardHasGuardianWhileMinor, read live).
+            $guardian = $dto->user->guardiansWhileMinor()->first();
 
             return CreateRequestAction::new()->execute(
                 CreateRequestDTO::new()->fromArray([

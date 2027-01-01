@@ -5,8 +5,8 @@ namespace App\Notifications;
 use App\Contracts\ShownInNotificationCenter;
 use App\Models\Session;
 use App\Models\User;
+use App\Notifications\Concerns\RemembersSessionNotice;
 use App\Support\NotificationEntry;
-use App\Support\SessionNotice;
 use App\Support\TherapyLink;
 use Carbon\CarbonInterface;
 use Illuminate\Bus\Queueable;
@@ -26,7 +26,7 @@ use Illuminate\Support\Carbon;
 // (the session's and therapy's own names only, which aren't anyone's), so no WardRef. Text in lang/en/sessions.php.
 class SessionEndOutcomeNotification extends Notification implements ShouldQueue, ShownInNotificationCenter
 {
-    use Queueable;
+    use Queueable, RemembersSessionNotice;
 
     public const REMINDER = 'reminder';
 
@@ -72,7 +72,7 @@ class SessionEndOutcomeNotification extends Notification implements ShouldQueue,
             'kind' => $this->kind,
             'sessionId' => $this->session->id,
             // SCRUM-604: "the paid session scheduled for <time>" for a member who may not read this gated paid session.
-            'sessionName' => SessionNotice::nameFor($this->session, $notifiable),
+            'sessionName' => $this->sessionNameFor($notifiable),
             'deadline' => $this->deadline?->toJSON(),
             // The window it was confirmed after, as it was then (the setting may change later).
             'hours' => (int) config('limits.session_end_auto_confirm_hours'),

@@ -52,7 +52,8 @@ export const isRunning = (phase) => phase === 'live' || phase === 'over'
 // dialog and the chat page each had. Display only: the server re-checks every one.
 //   start   -- not yet started by this viewer (pending, or the other side started it and they are asked to confirm),
 //              before its end, not while paused
-//   abandon -- due (started, or starting within 5 minutes), not yet held, before its end. SCRUM-556: an administrator
+//   abandon -- due (started, or starting within 5 minutes), not yet held, before its end -- and while running, before
+//              half its booked time has passed (SCRUM-559; abandonClosedAtHalfway says so once it has). SCRUM-556: an administrator
 //              also after its end, and while it waits for its end to be confirmed -- how one closes a session nobody
 //              can end (its 1:1 counsellor suspended mid-way), without billing it
 //   end     -- after its end, not while paused: running, or the other side ended it and this viewer is asked to
@@ -80,13 +81,21 @@ export function sessionActionGates({
     const beforeEnd = !!window && window.beforeEnd > 0
     const afterEnd = !!window && window.beforeEnd < 0
 
-    const canStart = !accessPaused && beforeEnd && ((status === 'PENDING' && notMine) || (status === 'IN_SESSION_CONFIRMATION' && otherSide))
+    // SCRUM-605: a paid session this viewer can't see (SessionResource contentGated) is never theirs to start, abandon or
+    // end -- the server refuses it.
+    const gated = !!session?.contentGated
+    const canStart = !gated && !accessPaused && beforeEnd && ((status === 'PENDING' && notMine) || (status === 'IN_SESSION_CONFIRMATION' && otherSide))
     // SCRUM-587: the server says whether this viewer acts as an administrator on this session (SessionResource
     // viewerActsAsAdmin) -- never an administrator who is its client, a member or a guardian of one.
-    const canAbandon = session?.viewerActsAsAdmin
+    // SCRUM-559: a participant can't abandon once half the booked time has passed (the server's rule,
+    // SessionService::isPastHalfway) -- abandonClosedAtHalfway says why the action is gone, for the page to show.
+    const couldAbandon = !session?.viewerActsAsAdmin && isDue && ['PENDING', 'IN_SESSION', 'IN_SESSION_CONFIRMATION'].includes(status) && beforeEnd
+    // Running only (IN_SESSION): one not yet started stays open to abandon (nothing has happened to bill).
+    const pastHalfway = status === 'IN_SESSION' && isPastHalfway(session ?? {}, now)
+    const canAbandon = !gated && (session?.viewerActsAsAdmin
         ? isDue && (status === 'PENDING' || ADMIN_CLOSABLE_STATUSES.includes(status))
-        : isDue && ['PENDING', 'IN_SESSION', 'IN_SESSION_CONFIRMATION'].includes(status) && beforeEnd
-    const canEnd = !accessPaused && isDue && afterEnd && (status === 'IN_SESSION' || (status === 'HELD_CONFIRMATION' && otherSide))
+        : couldAbandon && !pastHalfway)
+    const canEnd = !gated && !accessPaused && isDue && afterEnd && (status === 'IN_SESSION' || (status === 'HELD_CONFIRMATION' && otherSide))
 
     const videoLive = !!session && !accessPaused && isParticipant && session.type === 'ONLINE' && ['IN_SESSION', 'IN_SESSION_CONFIRMATION'].includes(status)
     const videoNeedsConsent = videoLive && therapyType === 'group' && !!needsGuardianVideoConsent
@@ -99,12 +108,23 @@ export function sessionActionGates({
     return {
         canStart,
         canAbandon,
+        abandonClosedAtHalfway: !gated && couldAbandon && pastHalfway,
         canEnd,
         canDispute,
         canJoinVideo,
         videoNeedsConsent,
         joinConfirmsStart: canJoinVideo && status === 'IN_SESSION_CONFIRMATION' && otherSide,
     }
+}
+
+// SCRUM-559: whether half of a session's booked time has passed (now >= start + (end - start) / 2) -- from then on only
+// an administrator can abandon it. False without (valid) times.
+export function isPastHalfway({ startTime, endTime } = {}, now = Date.now()) {
+    const start = startTime ? Date.parse(startTime) : NaN
+    const end = endTime ? Date.parse(endTime) : NaN
+    if (Number.isNaN(start) || Number.isNaN(end)) return false
+
+    return new Date(now).getTime() >= start + (end - start) / 2
 }
 
 // Whether this viewer is the one to confirm the start or end someone asked for (IN_SESSION_CONFIRMATION /

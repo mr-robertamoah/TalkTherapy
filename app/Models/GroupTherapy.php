@@ -33,6 +33,10 @@ class GroupTherapy extends Model
         'allow_in_person', 'client_was_minor_at_creation',
     ];
 
+    // SCRUM-610: on a guardian's list of their wards' groups only (GroupTherapyService::getWardGroupTherapies) -- whether
+    // that guardian may open it; read by WardGroupTherapyResource. Never saved.
+    public ?bool $guardianCanOpen = null;
+
     // Memoized (SCRUM-212), same rationale as TherapyTrait::getSessionsHeldAttribute() -- a
     // shared instance (via morphTo eager loading) re-ran this COUNT query once per sibling Session
     // rendered through GroupTherapyMiniResource instead of once per distinct GroupTherapy.

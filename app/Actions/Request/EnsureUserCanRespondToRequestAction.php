@@ -77,13 +77,16 @@ class EnsureUserCanRespondToRequestAction extends Action
         // against it alone (the generic branch below) would let a guardian who has since had
         // their guardianship REVOKED keep responding forever, since nothing about that generic
         // check re-verifies the relationship still exists. dobChange is therefore authorized
-        // entirely by a live `isGuardianOf` re-check instead of participating in the generic
+        // entirely by a live guardian re-check (SCRUM-610: `isActiveGuardianOfMinor`) instead of participating in the generic
         // identity-match branch at all -- this also covers a ward with more than one active
         // guardian (mirrors GrantVideoConsentAction's identical "any one guardian, no unanimity,
         // checked live" precedent), not just the one `to` happens to name.
+        // SCRUM-610: and only a guardian who counts, of a ward who is still a minor (isActiveGuardianOfMinor) -- not any
+        // guardianship row, which stays after it stops counting or the ward turns 18. With no such guardian the request
+        // waits on an administrator instead (AdminRequestQueue::waitsOnAdmin, above).
         $isDobChange = $request->type === RequestTypeEnum::dobChange->value;
 
-        return ($isDobChange && $request->for instanceof User && $user->isGuardianOf($request->for)) ||
+        return ($isDobChange && $request->for instanceof User && $user->isActiveGuardianOfMinor($request->for)) ||
             (! $isDobChange && $respondent && $respondent->is($user)) ||
             // TT-7.7a/SCRUM-249 (security-engineer finding): `to` is null for a refund request
             // (any admin may respond, adminMayAnswer() above) -- guarded here too so a NON-admin
@@ -96,19 +99,12 @@ class EnsureUserCanRespondToRequestAction extends Action
             (! $isDobChange && $respondent instanceof Organization && $respondent->isAdministeredBy($user));
     }
 
-    // The admin queue's types, as the queue lists them: a dob change only with no guardian (`to`),
-    // and (TT-4.11d/SCRUM-305 review finding) never an administrator's own request, e.g. their own age verification -- the
-    // whole point of that type is an INDEPENDENT check on a user's self-attestation. The safeguarding
-    // exception is decided above, by its own rule.
+    // For a request already known to wait on an administrator (AdminRequestQueue::waitsOnAdmin, checked by the caller --
+    // a queue type, and a dob change only while its ward has no guardian who counts, SCRUM-610): never (TT-4.11d/SCRUM-305
+    // review finding) an administrator's own request, e.g. their own age verification -- the whole point of that type is
+    // an INDEPENDENT check on a user's self-attestation. The safeguarding exception is decided above, by its own rule.
     private function adminMayAnswer(User $user, ModelsRequest $request): bool
     {
-        if (! AdminRequestQueue::includes($request->type)) {
-            return false;
-        }
-
-        if (AdminRequestQueue::unaddressedOnly([$request->type]) && ! is_null($request->to_id)) {
-            return false;
-        }
 
         // SCRUM-387 security re-check: never their own -- not just an age verification, but a
         // counsellor verification, refund or dob change they raised or that is about them. SCRUM-587: nor one involving

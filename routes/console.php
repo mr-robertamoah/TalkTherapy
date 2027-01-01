@@ -14,6 +14,7 @@ use App\Actions\Help\PruneHelpChatTranscriptsAction;
 use App\Actions\Help\SweepHelpRequestsAction;
 use App\Actions\Notification\PruneNotificationsAction;
 use App\Actions\Organization\ExpireStaleCompensationRequestsAction;
+use App\Actions\Organization\FindOverBilledGroupInvoiceLinesAction;
 use App\Actions\Organization\SendCompensationRequestExpiryRemindersAction;
 use App\Actions\Organization\SettleDueOrganizationInvoicesAction;
 use App\Actions\Recording\ReconcileSessionRecordingsAction;
@@ -36,6 +37,7 @@ use App\Actions\Video\ExpireIdleSpeakingGrantsAction;
 use App\Actions\VideoConsent\SendGuardianVideoConsentRemindersAction;
 use App\Actions\Visitor\ClearVisitorsAction;
 use App\Actions\Visitor\SendVisitorsStatusToSuperAdminAction;
+use App\Enums\OrganizationInvoiceStatusEnum;
 use App\Enums\VideoConsentReminderWindowEnum;
 use App\Models\Discussion;
 use App\Models\GroupTherapy;
@@ -359,6 +361,101 @@ Artisan::command('guardians:report-unguarded-minors', function () {
 
     return 0;
 })->purpose('List minors (and accounts with no date of birth) whose therapies are paused for a missing guardian. Read-only.');
+
+// SCRUM-596: retainer invoice lines that over-billed group therapy before the fix (FindOverBilledGroupInvoiceLinesAction:
+// a FREE session, a member whose billing config left group therapy out, a group paid for once per therapy billed again
+// for a later session). Lists every one: a fixable line's invoice isn't settled yet (OPEN, or FAILED -- a retry works the
+// amount out from its lines again); a SETTLED one's lines are for a manual credit to the organisation; a PENDING one is
+// being settled now (run it again once that resolves). With --fix, hard-deletes the fixable lines (each re-checked under
+// its invoice's lock) -- and an OPEN/FAILED invoice left with no lines, only once its period has ended, if it wasn't
+// opened while payments were simulated and no payment was recorded against it (FindOverBilledGroupInvoiceLinesAction::fix)
+// -- and lists the rest. Run it without --fix first and keep that output. Never from deploy.sh or the scheduler.
+// Exits 1 while a real (not simulated) line is left that someone can act on here (fixable, or PENDING); lines on
+// SETTLED invoices only need a manual credit and don't change the exit code.
+Artisan::command('organizations:report-group-overbilling {--fix}', function () {
+    $finder = FindOverBilledGroupInvoiceLinesAction::new();
+    $rows = $finder->execute();
+
+    if ($rows->isEmpty()) {
+        $this->info('No retainer invoice line over-bills a group therapy.');
+
+        return 0;
+    }
+
+    $settled = OrganizationInvoiceStatusEnum::settled->value;
+    $removed = collect();
+    $invoicesDeleted = collect();
+    $invoicesKept = collect();
+    $invoicesLeftEmpty = collect();
+
+    if ($this->option('fix')) {
+        foreach ($rows->where('fixable', true) as $row) {
+            $outcome = $finder->fix($row['line']);
+
+            if ($outcome === FindOverBilledGroupInvoiceLinesAction::NOT_REMOVED) {
+                continue;
+            }
+
+            $removed->push($row['line']->id);
+            match ($outcome) {
+                FindOverBilledGroupInvoiceLinesAction::REMOVED_WITH_INVOICE => $invoicesDeleted->push($row['line']->organization_invoice_id),
+                FindOverBilledGroupInvoiceLinesAction::REMOVED_INVOICE_KEPT => $invoicesKept->push($row['line']->organization_invoice_id),
+                FindOverBilledGroupInvoiceLinesAction::REMOVED_INVOICE_LEFT_EMPTY => $invoicesLeftEmpty->push($row['line']->organization_invoice_id),
+                default => null,
+            };
+        }
+
+        $rows = $rows->reject(fn (array $row) => $removed->contains($row['line']->id))->values();
+    }
+
+    if ($rows->isNotEmpty()) {
+        $this->table(
+            ['Line', 'Invoice', 'Invoice status', 'Simulated', 'Organisation', 'Group', 'Session', 'Member', 'Counsellor', 'Amount (minor units)', 'Reason', 'Action'],
+            $rows->map(fn (array $row) => [
+                $row['line']->id,
+                $row['line']->organization_invoice_id,
+                $row['line']->organizationInvoice?->status,
+                $row['line']->organizationInvoice?->is_simulated ? 'yes' : 'no',
+                $row['line']->organizationInvoice?->organization_id,
+                $row['line']->session?->for_id,
+                $row['line']->session_id,
+                $row['line']->user_id,
+                $row['line']->counsellor_id,
+                ($row['line']->net_amount + $row['line']->fee_amount).' '.$row['line']->currency,
+                $row['reason'],
+                match (true) {
+                    $row['fixable'] => $this->option('fix') ? 'not removed (changed meanwhile) -- run again' : 'remove with --fix',
+                    $row['line']->organizationInvoice?->status === $settled => 'credit by hand',
+                    default => 'being settled -- run again later',
+                },
+            ])->all()
+        );
+    }
+
+    if ($removed->isNotEmpty()) {
+        $this->info("Removed {$removed->count()} line(s) from unsettled invoices: {$removed->implode(', ')}.");
+    }
+
+    if ($invoicesDeleted->isNotEmpty()) {
+        $this->info("Deleted {$invoicesDeleted->count()} invoice(s) left with no lines: {$invoicesDeleted->unique()->implode(', ')}.");
+    }
+
+    if ($invoicesLeftEmpty->isNotEmpty()) {
+        $this->info("Left {$invoicesLeftEmpty->unique()->count()} invoice(s) empty, because their period hasn't ended or they were opened while payments were simulated (settlement skips an empty invoice): {$invoicesLeftEmpty->unique()->implode(', ')}.");
+    }
+
+    if ($invoicesKept->isNotEmpty()) {
+        $this->warn("Kept {$invoicesKept->unique()->count()} invoice(s) left with no lines, because a settlement payment was recorded against them: {$invoicesKept->unique()->implode(', ')}.");
+    }
+
+    $isSettled = fn (array $row) => $row['line']->organizationInvoice?->status === $settled;
+    $actionable = $rows->reject($isSettled)->reject(fn (array $row) => (bool) $row['line']->organizationInvoice?->is_simulated);
+    $this->warn("{$rows->count()} over-billed line(s) left: {$rows->where('fixable', true)->count()} on unsettled invoices, "
+        ."{$rows->filter($isSettled)->count()} on settled ones (credit by hand), "
+        .$rows->filter(fn (array $row) => (bool) $row['line']->organizationInvoice?->is_simulated)->count().' simulated (no money moved).');
+
+    return $actionable->isEmpty() ? 0 : 1;
+})->purpose('List retainer invoice lines that over-billed group therapy; --fix removes the ones on unsettled invoices');
 
 // SCRUM-382: accounts that were already paused before every way into the pause ran the loss handling
 // (an approved dob change, or simply being a minor with no guardian when SCRUM-288 shipped) were

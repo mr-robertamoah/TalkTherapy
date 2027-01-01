@@ -21,8 +21,9 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 // - `countLabel`: the overview's name for that count;
 // - `page`: the type's own page beside the queue (a route name and link text), or null;
 // - `superOnly`: only super administrators see and answer it;
-// - `unaddressedOnly`: only a request with no `to` waits on an administrator (a dob change with a
-//   guardian is the guardian's). Every other type here waits on them whoever its `to` is: the two
+// - `whileNoGuardian`: it waits on an administrator only while its ward has no guardian who counts
+//   (Request::wardHasGuardianWhileMinor() -- a dob change with one is the guardian's, whoever its `to`
+//   names, SCRUM-610). Every other type here waits on them whoever its `to` is: the two
 //   verification types are addressed to the first super administrator when created but every
 //   administrator reviews them (the user's decision), and the rest never have a `to`.
 final class AdminRequestQueue
@@ -34,7 +35,7 @@ final class AdminRequestQueue
             'countLabel' => 'Counsellor verifications',
             'page' => ['route' => 'administrator.counsellor_verification', 'label' => 'Open counsellor verification'],
             'superOnly' => false,
-            'unaddressedOnly' => false,
+            'whileNoGuardian' => false,
         ],
         RequestTypeEnum::organization->value => [
             'label' => 'Organisation verification',
@@ -43,7 +44,7 @@ final class AdminRequestQueue
             // SCRUM-526: decided on the organisation's own admin page (legal name, registration number, admins).
             'page' => ['route' => 'administrator.organizations', 'label' => 'Open organisations'],
             'superOnly' => false,
-            'unaddressedOnly' => false,
+            'whileNoGuardian' => false,
         ],
         RequestTypeEnum::ageVerification->value => [
             'label' => 'Age verification',
@@ -51,7 +52,7 @@ final class AdminRequestQueue
             'countLabel' => 'Age verifications (not your own)',
             'page' => null,
             'superOnly' => false,
-            'unaddressedOnly' => false,
+            'whileNoGuardian' => false,
         ],
         RequestTypeEnum::dobChange->value => [
             'label' => 'Date-of-birth change (no guardian)',
@@ -59,7 +60,7 @@ final class AdminRequestQueue
             'countLabel' => 'Date-of-birth changes with no guardian',
             'page' => null,
             'superOnly' => false,
-            'unaddressedOnly' => true,
+            'whileNoGuardian' => true,
         ],
         RequestTypeEnum::refund->value => [
             'label' => 'Refund',
@@ -67,7 +68,7 @@ final class AdminRequestQueue
             'countLabel' => 'Refund requests',
             'page' => ['route' => 'administrator.refund_requests', 'label' => 'Open refund requests'],
             'superOnly' => false,
-            'unaddressedOnly' => false,
+            'whileNoGuardian' => false,
         ],
         RequestTypeEnum::safeguardingException->value => [
             'label' => 'Safeguarding exception',
@@ -75,7 +76,7 @@ final class AdminRequestQueue
             'countLabel' => 'Safeguarding requests',
             'page' => null,
             'superOnly' => true,
-            'unaddressedOnly' => false,
+            'whileNoGuardian' => false,
         ],
     ];
 
@@ -106,10 +107,10 @@ final class AdminRequestQueue
         return $viewer->isSuperAdmin() ? self::types() : self::sharedTypes();
     }
 
-    /** @return array<int, string> of $types, the ones only a request with no `to` counts for */
-    public static function unaddressedOnly(array $types): array
+    /** @return array<int, string> of $types, the ones that wait on an administrator only while the ward has no guardian */
+    public static function whileNoGuardian(array $types): array
     {
-        return array_values(array_filter($types, fn (string $type) => self::TYPES[$type]['unaddressedOnly'] ?? false));
+        return array_values(array_filter($types, fn (string $type) => self::TYPES[$type]['whileNoGuardian'] ?? false));
     }
 
     public static function label(string $type): ?string
@@ -157,8 +158,8 @@ final class AdminRequestQueue
         );
     }
 
-    // SCRUM-587 (M3 review, H1): whether $request waits on an administrator -- a queue type, and for a type only an
-    // unaddressed request waits on (a dob change with no guardian), no `to`. The verification types wait on every
+    // SCRUM-587 (M3 review, H1): whether $request waits on an administrator -- a queue type, and for a type that waits on
+    // the ward's guardians first (a dob change), no guardian who counts (SCRUM-610: read live, not from `to`). The verification types wait on every
     // administrator whoever their `to` is (they are sent to the first super administrator), so an administrator answers
     // them only by the admin rule, never as their `to`.
     public static function waitsOnAdmin(Request $request): bool
@@ -167,7 +168,7 @@ final class AdminRequestQueue
             return false;
         }
 
-        return ! (self::unaddressedOnly([$request->type]) && ! is_null($request->to_id));
+        return ! (self::whileNoGuardian([$request->type]) && $request->wardHasGuardianWhileMinor());
     }
 
     // SCRUM-587 (M3): of the requests $query would list, the ids $viewer sees only as "involved" (Request::involvesAdmin;

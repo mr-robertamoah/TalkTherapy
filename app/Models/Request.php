@@ -234,6 +234,42 @@ class Request extends Model
         return $this->morphTo();
     }
 
+    // SCRUM-610: whether this request's ward (its `for`) has a guardian who may answer for them -- a guardianship that
+    // counts (Guardianship::scopeActive()) while the ward is under 18 (User::isActiveGuardianOfMinor()). A date-of-birth
+    // change waits on those guardians while there is one, and on an administrator otherwise (AdminRequestQueue), read
+    // live each time: `to` is whichever guardian counted when it was made and is never re-checked, so a guardianship
+    // ending, a guardian being suspended or the ward turning 18 moves it to the admin queue without anything rewriting it.
+    public function wardHasGuardianWhileMinor(): bool
+    {
+        return $this->wardHasGuardianCache ??= $this->for_type === User::class
+            && ($ward = $this->for) instanceof User
+            && ! $ward->isAdult()
+            && $ward->activeGuardianships()->exists();
+    }
+
+    private ?bool $wardHasGuardianCache = null;
+
+    // SCRUM-610 (security L1): a date-of-birth change's `to`, only while that account is still an active guardian of the
+    // ward, who is still a minor (User::isActiveGuardianOfMinor) -- otherwise null. What the request resources show as
+    // its `to`: a guardian who no longer counts is never named, pending or answered.
+    public function guardianTo(): ?User
+    {
+        $to = $this->to_type === User::class ? $this->to : null;
+        $ward = $this->for_type === User::class ? $this->for : null;
+
+        return $to instanceof User && $ward instanceof User && $to->isActiveGuardianOfMinor($ward) ? $to : null;
+    }
+
+    // SCRUM-610: wardHasGuardianWhileMinor() in SQL -- kept in step with it (the admin queue and its counts use this one).
+    public function scopeWhereWardHasGuardianWhileMinor(Builder $query): Builder
+    {
+        return $query->where('requests.for_type', User::class)
+            ->whereIn('requests.for_id', User::query()
+                ->whereNotAdult()
+                ->whereHas('guardians', fn ($query) => $query->active())
+                ->select('users.id'));
+    }
+
     public function scopeWhereFor($query, $for)
     {
         return $query->where(function ($q) use ($for) {
@@ -325,8 +361,9 @@ class Request extends Model
     }
 
     // SCRUM-387: requests of these admin queue types that wait on an administrator, whoever is
-    // looking (scopeAwaitingAdmin() adds that). A dob change only counts with no `to` (no guardian);
-    // every other queue type counts whoever its `to` is. Matches nothing for no types.
+    // looking (scopeAwaitingAdmin() adds that). A dob change only counts while its ward has no guardian who counts
+    // (SCRUM-610, scopeWhereWardHasGuardianWhileMinor -- was: no `to`); every other queue type counts whoever its `to`
+    // is. Matches nothing for no types.
     public function scopeOfAdminQueueTypes(Builder $query, array $types): Builder
     {
         $types = array_values(array_filter($types, fn (string $type) => AdminRequestQueue::includes($type)));
@@ -335,12 +372,13 @@ class Request extends Model
             return $query->whereRaw('1 = 0');
         }
 
-        $unaddressed = AdminRequestQueue::unaddressedOnly($types);
-        $anyRecipient = array_values(array_diff($types, $unaddressed));
+        $guardianFirst = AdminRequestQueue::whileNoGuardian($types);
+        $anyRecipient = array_values(array_diff($types, $guardianFirst));
 
-        return $query->where(function (Builder $query) use ($anyRecipient, $unaddressed) {
-            if ($unaddressed) {
-                $query->orWhere(fn (Builder $query) => $query->whereIn('type', $unaddressed)->whereNull('to_id'));
+        return $query->where(function (Builder $query) use ($anyRecipient, $guardianFirst) {
+            if ($guardianFirst) {
+                $query->orWhere(fn (Builder $query) => $query->whereIn('type', $guardianFirst)
+                    ->whereNot(fn (Builder $query) => $query->whereWardHasGuardianWhileMinor()));
             }
 
             if ($anyRecipient) {
