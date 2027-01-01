@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\GoogleSignIn;
 use App\Support\PasswordRules;
 use App\Support\PendingGoogleSignUp;
+use App\Support\TermsOfService;
 use App\Support\UsernameRules;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
@@ -48,10 +49,14 @@ class RegisteredUserController extends Controller
                 'username' => UsernameRules::for(),
                 'email' => ['required_without:username', 'email', 'unique:'.User::class],
                 'password' => PasswordRules::for(),
-            ]);
+                // SCRUM-586: the required "I agree to the Terms of service and Privacy policy" tick box.
+                'terms' => ['accepted'],
+            ], TermsOfService::signUpMessages());
 
             return $request->only('username', 'email', 'password');
         });
+
+        TermsOfService::record($user);
 
         event(new Registered($user));
 

@@ -3,7 +3,10 @@
 namespace Database\Factories;
 
 use App\Models\User;
+use App\Support\TermsOfService;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -33,6 +36,38 @@ class UserFactory extends Factory
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
         ];
+    }
+
+    // SCRUM-586: a made account has agreed to the current Terms of service, as anyone who signs up has -- otherwise every
+    // request it makes would be sent to agree first (RequireTermsAcceptance). withoutAcceptedTerms() skips it (the table is
+    // append-only, in the model and the database, so it is never recorded and then removed).
+    private bool $acceptsTerms = true;
+
+    public function withoutAcceptedTerms(): static
+    {
+        $factory = $this->newInstance();
+        $factory->acceptsTerms = false;
+
+        return $factory;
+    }
+
+    // Carries the choice into every copy a state or count makes.
+    protected function newInstance(array $arguments = [])
+    {
+        $factory = parent::newInstance($arguments);
+        $factory->acceptsTerms = $this->acceptsTerms;
+
+        return $factory;
+    }
+
+    // Recorded before the factory's own after-creating callbacks, so they see an account that has agreed.
+    protected function callAfterCreating(Collection $instances, ?Model $parent = null)
+    {
+        if ($this->acceptsTerms) {
+            $instances->each(fn (User $user) => TermsOfService::record($user));
+        }
+
+        parent::callAfterCreating($instances, $parent);
     }
 
     /**

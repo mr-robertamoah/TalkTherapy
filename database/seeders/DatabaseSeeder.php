@@ -408,6 +408,10 @@ class DatabaseSeeder extends Seeder
         // SCRUM-613: "Chat Filter Demo Therapy" (maria_garcia with sarah_johnson, no session running) -- the chat opens on
         // its latest session with messages, and some messages are about a topic, for the topic filter. After the accounts.
         $this->call(ChatFilterDemoSeeder::class);
+
+        // SCRUM-586: terms_pending_demo (never agreed to the Terms of service) and terms_outdated_demo (agreed to an earlier
+        // version) -- both asked to agree on their next page. Every other demo account has agreed (UserFactory).
+        $this->call(TermsOfServiceDemoSeeder::class);
     }
 
     // SCRUM-32 (TT-4.3a): counsellors' safety flags. Passwords: "password". The feature is off by default:

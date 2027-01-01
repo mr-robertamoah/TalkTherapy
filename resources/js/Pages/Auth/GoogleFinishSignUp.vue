@@ -3,6 +3,7 @@ import GuestLayout from '@/Layouts/GuestLayout.vue';
 import InputError from '@/Components/InputError.vue';
 import InputLabel from '@/Components/InputLabel.vue';
 import PrimaryButton from '@/Components/PrimaryButton.vue';
+import TermsAgreementCheckbox from '@/Components/TermsAgreementCheckbox.vue';
 import TextInput from '@/Components/TextInput.vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 
@@ -11,6 +12,8 @@ import { Head, Link, useForm } from '@inertiajs/vue3';
 const form = useForm({
     username: '',
     dob: '',
+    // SCRUM-586: required -- the server refuses an account without it.
+    terms: false,
 });
 
 // The browser's own date (not UTC), as YYYY-MM-DD -- a date of birth can't be in the future (the server checks too).
@@ -67,6 +70,8 @@ const submit = () => {
 
                 <InputError class="mt-2" :message="form.errors.dob" />
             </div>
+
+            <TermsAgreementCheckbox v-model="form.terms" class="mt-4" :error="form.errors.terms" />
 
             <div class="mt-6 flex justify-end">
                 <PrimaryButton class="text-nowrap" :busy="form.processing">

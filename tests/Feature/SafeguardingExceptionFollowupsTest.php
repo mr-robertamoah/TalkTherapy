@@ -156,7 +156,9 @@ test('the preloaded list still names an anonymous member "Anonymous" to the coun
     $member = sgfMinor(['firstName' => 'Rowan', 'lastName' => 'Hale']);
     $group->users()->attach($member->id, ['anonymous' => true, 'was_minor_at_join' => true]);
     $request = sgfRequest($counsellor, $group, $member);
-    $gone = sgfMinor();
+    // SCRUM-586: with no Terms of service agreement -- SQLite fires terms_acceptances' append-only trigger on the cascade
+    // a hard delete makes (MySQL doesn't run triggers for foreign-key actions).
+    $gone = User::factory()->withoutAcceptedTerms()->create(['dob' => now()->subYears(15)->toDateString(), 'email_verified_at' => now()]);
     $goneRequest = sgfRequest($counsellor, $group, $gone);
     $gone->forceDelete();
 

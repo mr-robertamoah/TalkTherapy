@@ -9,6 +9,7 @@ use App\Models\BlockedGoogleIdentity;
 use App\Models\User;
 use App\Support\DobRules;
 use App\Support\PendingGoogleSignUp;
+use App\Support\TermsOfService;
 use App\Support\UsernameRules;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -59,6 +60,8 @@ class GoogleSignUpController extends Controller
                 : self::TRY_AGAIN]);
         }
 
+        TermsOfService::record($user);
+
         event(new Registered($user));
 
         PendingGoogleSignUp::forget($request);
@@ -82,7 +85,9 @@ class GoogleSignUpController extends Controller
             $request->validate([
                 'username' => UsernameRules::for(),
                 'dob' => DobRules::for(),
-            ]);
+                // SCRUM-586: the required "I agree to the Terms of service and Privacy policy" tick box.
+                'terms' => ['accepted'],
+            ], TermsOfService::signUpMessages());
 
             // Connected to an account since Google answered (another tab finished first): nothing is made. Thrown, so
             // the limit's count is given back; sent to sign-in, where continuing with Google now signs in.

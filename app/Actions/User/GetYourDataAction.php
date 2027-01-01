@@ -24,6 +24,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Services\LicenseService;
 use App\Support\MaskedEmail;
+use App\Support\TermsOfService;
 use App\Support\YourDataScope;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -56,6 +57,8 @@ class GetYourDataAction extends Action
         return [
             'account' => $this->account($row),
             'security' => $this->security($row),
+            // SCRUM-586: each version of the Terms of service they agreed to, and when -- newest first.
+            'terms' => $this->terms($user),
             'therapies' => $this->therapies($row),
             'sessions' => ['count' => $this->sessionsCount($user)],
             'messages' => [
@@ -184,6 +187,20 @@ class GetYourDataAction extends Action
             // which TalkTherapy doesn't show anywhere.
             'googleConnected' => filled($row->google_id),
             'googleConnectedSince' => filled($row->google_id) ? $row->google_linked_at?->toIso8601String() : null,
+        ];
+    }
+
+    private function terms(User $user): array
+    {
+        return [
+            'currentVersion' => TermsOfService::version(),
+            'acceptances' => $user->termsAcceptances()
+                ->orderByDesc('accepted_at')
+                ->orderByDesc('id')
+                ->limit(self::LIST_LIMIT)
+                ->get(['version', 'accepted_at'])
+                ->map(fn ($acceptance) => ['version' => $acceptance->version, 'acceptedAt' => $acceptance->accepted_at->toIso8601String()])
+                ->all(),
         ];
     }
 

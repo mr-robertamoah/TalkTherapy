@@ -50,7 +50,8 @@ function gsuCallback($test, string $sub, ?string $email = 'new.person@gmail.com'
 
 function gsuFinish($test, array $data = [])
 {
-    return $test->post(route('auth.google.finish.store'), ['username' => 'gsu_new', ...$data]);
+    // SCRUM-586: with the Terms of service tick box ticked, as the form requires.
+    return $test->post(route('auth.google.finish.store'), ['username' => 'gsu_new', 'terms' => '1', ...$data]);
 }
 
 function gsuGoogleUsers(): int
@@ -235,7 +236,7 @@ test('a date of birth is checked as on the profile', function (string $dob) {
 
 test('the per-address limit is shared with registration', function () {
     config(['user.registrations_per_hour_per_address' => 1]);
-    $this->post(route('register'), ['username' => 'gsu_by_form', 'password' => 'a-Long-password-1', 'password_confirmation' => 'a-Long-password-1'])
+    $this->post(route('register'), ['username' => 'gsu_by_form', 'password' => 'a-Long-password-1', 'password_confirmation' => 'a-Long-password-1', 'terms' => true])
         ->assertRedirect('/preferences');
 
     gsuCallback($this, 'sub-limited');
