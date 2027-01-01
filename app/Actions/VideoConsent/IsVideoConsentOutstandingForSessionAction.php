@@ -31,7 +31,11 @@ class IsVideoConsentOutstandingForSessionAction extends Action
         // the therapy's own stable client_was_minor_at_creation snapshot (TT-4.10a) via
         // GetWardForVideoConsentableAction::isMinor(), closing the self-editable-dob bypass
         // SCRUM-287 found.
-        if (! $ward || ! $wardResolver->isMinor($session)) {
+        //
+        // SCRUM-609: and the client must still be a minor today, as the join gate asks (SCRUM-288 Q6,
+        // EnsureVideoIsAvailableForSessionAction) -- an adult needs no consent, so their former guardians are never
+        // reminded about their sessions.
+        if (! $ward || ! $wardResolver->isMinor($session) || $ward->isAdult()) {
             return false;
         }
 

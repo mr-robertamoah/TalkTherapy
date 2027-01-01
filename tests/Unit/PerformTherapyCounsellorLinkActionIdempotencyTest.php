@@ -176,9 +176,11 @@ test('using a therapy-counsellor link once the therapy was concurrently assigned
 });
 
 // TT-4.10b/SCRUM-291: the guardian alert here must follow the stable client_was_minor_at_creation
-// snapshot, not a live re-check of the link creator's (self-editable) dob.
+// snapshot, not a live re-check of the link creator's (self-editable) dob. SCRUM-609: and the client must still be a
+// minor -- an adult is nobody's ward, whatever the snapshot (and a ward's dob no longer changes without a guardian's
+// approval, SCRUM-292/295).
 
-test('using a therapy-counsellor link alerts the client\'s guardian even if their dob was edited to look adult after the therapy was created', function () {
+test('using a therapy-counsellor link does not alert the guardian of a client who is an adult now, though the snapshot says minor', function () {
     Notification::fake();
 
     $therapyOwner = User::factory()->adult()->create();
@@ -204,7 +206,7 @@ test('using a therapy-counsellor link alerts the client\'s guardian even if thei
         CreateLinkDTO::new()->fromArray(['user' => $counsellorUser, 'link' => $link])
     );
 
-    Notification::assertSentTo($guardian, TherapyAssistanceRequestAcceptedGuardianNotification::class);
+    Notification::assertNotSentTo($guardian, TherapyAssistanceRequestAcceptedGuardianNotification::class);
 });
 
 // SCRUM-358: this link type's own addedby is client-suppliable (LinkController accepts any

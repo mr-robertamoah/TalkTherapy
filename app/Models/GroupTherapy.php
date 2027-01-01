@@ -453,12 +453,8 @@ class GroupTherapy extends Model
         // addedby isn't a User (a Counsellor-created group), so the addedby_type/addedby-truthy
         // checks above are still needed for the OTHER pushes in this method but no longer for
         // this condition.
-        if (
-            $this->clientIsMinor() &&
-            $this->addedby->guardians()->count()
-        ) {
-            $users = $users->merge(User::query()->whereWard($this->addedby)->get());
-        }
+        // SCRUM-609: only the creator's guardians that count, and only while the creator is a minor.
+        $users = $users->merge($this->minorClientGuardians());
 
         return $users->filter()->unique('id');
     }
@@ -515,14 +511,8 @@ class GroupTherapy extends Model
 
         // TT-4.10b/SCRUM-291: was `! $this->addedby->isAdult()` -- see getUsers()'s identical
         // comment above.
-        if (
-            $this->clientIsMinor() &&
-            $this->addedby->guardians()->count()
-        ) {
-            $users = $users->merge(
-                User::query()->whereNot('id', $user->id)->whereWard($this->addedby)->get()
-            );
-        }
+        // SCRUM-609: only the creator's guardians that count, and only while the creator is a minor.
+        $users = $users->merge($this->minorClientGuardians()->reject(fn (User $guardian) => $guardian->is($user)));
 
         return $users->filter()->unique('id');
     }

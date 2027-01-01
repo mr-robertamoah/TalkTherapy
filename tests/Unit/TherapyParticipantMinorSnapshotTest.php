@@ -10,12 +10,15 @@ use App\Models\User;
 // guardians as participants only when the client is a minor -- this must follow the stable
 // client_was_minor_at_creation snapshot (TT-4.10a), not a live isAdult() re-check of the client's
 // (self-editable) dob.
+// SCRUM-609: and on top of the snapshot, only while the client is still a minor, and only their guardians that count (an
+// adult guardian) -- a guardianship row stays after the ward turns 18. (A ward's dob no longer changes without a
+// guardian's approval -- SCRUM-292/295 -- so the live age is theirs to trust.)
 
-test('Therapy::getUsers includes the client\'s guardian for a client who edited their dob to look adult, per the stable snapshot', function () {
-    $client = User::factory()->adult()->create();
+test('Therapy::getUsers includes the client\'s guardian while the client is a minor, and not once they are an adult (SCRUM-609)', function () {
+    $client = User::factory()->create(['dob' => now()->subYears(15)->toDateString()]);
     $counsellorUser = User::factory()->create();
     $counsellor = Counsellor::factory()->create(['user_id' => $counsellorUser->id]);
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $client->id]);
     $therapy = Therapy::factory()->create([
         'addedby_type' => User::class,
@@ -25,13 +28,16 @@ test('Therapy::getUsers includes the client\'s guardian for a client who edited 
     ]);
 
     expect($therapy->getUsers()->pluck('id'))->toContain($guardian->id);
+
+    $client->update(['dob' => now()->subYears(19)->toDateString()]);
+    expect($therapy->fresh()->getUsers()->pluck('id'))->not->toContain($guardian->id);
 });
 
 test('Therapy::getUsers does not include a guardian once the snapshot says adult, even if the client\'s live dob still reads as a minor', function () {
     $client = User::factory()->create();
     $counsellorUser = User::factory()->create();
     $counsellor = Counsellor::factory()->create(['user_id' => $counsellorUser->id]);
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $client->id]);
     $therapy = Therapy::factory()->create([
         'addedby_type' => User::class,
@@ -43,11 +49,11 @@ test('Therapy::getUsers does not include a guardian once the snapshot says adult
     expect($therapy->getUsers()->pluck('id'))->not->toContain($guardian->id);
 });
 
-test('Therapy::getOtherUsers includes the client\'s guardian for a client who edited their dob to look adult, per the stable snapshot', function () {
-    $client = User::factory()->adult()->create();
+test('Therapy::getOtherUsers includes the client\'s guardian while the client is a minor, and not once they are an adult (SCRUM-609)', function () {
+    $client = User::factory()->create(['dob' => now()->subYears(15)->toDateString()]);
     $counsellorUser = User::factory()->create();
     $counsellor = Counsellor::factory()->create(['user_id' => $counsellorUser->id]);
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $client->id]);
     $therapy = Therapy::factory()->create([
         'addedby_type' => User::class,
@@ -57,11 +63,14 @@ test('Therapy::getOtherUsers includes the client\'s guardian for a client who ed
     ]);
 
     expect($therapy->getOtherUsers($counsellorUser)->pluck('id'))->toContain($guardian->id);
+
+    $client->update(['dob' => now()->subYears(19)->toDateString()]);
+    expect($therapy->fresh()->getOtherUsers($counsellorUser)->pluck('id'))->not->toContain($guardian->id);
 });
 
-test('GroupTherapy::getUsers includes the client\'s guardian for a client who edited their dob to look adult, per the stable snapshot', function () {
-    $client = User::factory()->adult()->create();
-    $guardian = User::factory()->create();
+test('GroupTherapy::getUsers includes the client\'s guardian while the client is a minor, and not once they are an adult (SCRUM-609)', function () {
+    $client = User::factory()->create(['dob' => now()->subYears(15)->toDateString()]);
+    $guardian = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $client->id]);
     $groupTherapy = GroupTherapy::factory()->create([
         'addedby_type' => User::class,
@@ -70,11 +79,14 @@ test('GroupTherapy::getUsers includes the client\'s guardian for a client who ed
     ]);
 
     expect($groupTherapy->getUsers()->pluck('id'))->toContain($guardian->id);
+
+    $client->update(['dob' => now()->subYears(19)->toDateString()]);
+    expect($groupTherapy->fresh()->getUsers()->pluck('id'))->not->toContain($guardian->id);
 });
 
 test('GroupTherapy::getUsers does not include a guardian once the snapshot says adult, even if the client\'s live dob still reads as a minor', function () {
     $client = User::factory()->create();
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $client->id]);
     $groupTherapy = GroupTherapy::factory()->create([
         'addedby_type' => User::class,
@@ -85,10 +97,10 @@ test('GroupTherapy::getUsers does not include a guardian once the snapshot says 
     expect($groupTherapy->getUsers()->pluck('id'))->not->toContain($guardian->id);
 });
 
-test('GroupTherapy::getOtherUsers includes the client\'s guardian for a client who edited their dob to look adult, per the stable snapshot', function () {
-    $client = User::factory()->adult()->create();
+test('GroupTherapy::getOtherUsers includes the client\'s guardian while the client is a minor, and not once they are an adult (SCRUM-609)', function () {
+    $client = User::factory()->create(['dob' => now()->subYears(15)->toDateString()]);
     $otherMember = User::factory()->create();
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $client->id]);
     $groupTherapy = GroupTherapy::factory()->create([
         'addedby_type' => User::class,
@@ -97,6 +109,9 @@ test('GroupTherapy::getOtherUsers includes the client\'s guardian for a client w
     ]);
 
     expect($groupTherapy->getOtherUsers($otherMember)->pluck('id'))->toContain($guardian->id);
+
+    $client->update(['dob' => now()->subYears(19)->toDateString()]);
+    expect($groupTherapy->fresh()->getOtherUsers($otherMember)->pluck('id'))->not->toContain($guardian->id);
 });
 
 test('a Counsellor-created group therapy never includes a "client" guardian at all (null snapshot, not applicable)', function () {

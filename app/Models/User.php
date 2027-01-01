@@ -519,6 +519,21 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
         return $ward->activeGuardianships()->where('guardianship.guardian_id', $this->id)->exists();
     }
 
+    // SCRUM-609: what a guardian's access to a ward's therapies, groups and their notices rests on -- a guardianship that
+    // counts (isActiveGuardianOf()) of a ward who is still a minor. A guardianship row stays after the ward turns 18, and
+    // an adult is nobody's ward (as PaymentHistoryController::ward and TherapyTrait::isGuardianOfItsMinorClient treat them).
+    public function isActiveGuardianOfMinor(User $ward): bool
+    {
+        return ! $ward->isAdult() && $this->isActiveGuardianOf($ward);
+    }
+
+    // SCRUM-609: the accounts told about this person as their guardians -- their guardians that count
+    // (activeGuardianUsers()), and none once they are an adult.
+    public function guardiansWhileMinor(): Collection
+    {
+        return $this->isAdult() ? new Collection : $this->activeGuardianUsers()->get();
+    }
+
     // SCRUM-288: the ward's guardianships that count (Guardianship::scopeActive()). $exceptGuardianIds
     // leaves those guardians out; $lock makes it a locking read (see hasActiveGuardian()).
     public function activeGuardianships(array $exceptGuardianIds = [], bool $lock = false)
@@ -704,11 +719,13 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
         return $this->isAdminCache ??= $this->administrator()->exists();
     }
 
+    // SCRUM-609: as a guardian -- an active guardian (isActiveGuardianOfMinor()) of the group's creator, while that
+    // creator is a minor. Was any guardianship row at all, which stays after the ward turns 18.
     public function isGuardianOfAUserFor(GroupTherapy $groupTherapy)
     {
         return $groupTherapy->addedby_type === User::class &&
             $groupTherapy->addedby &&
-            $this->isGuardianOf($groupTherapy->addedby);
+            $this->isActiveGuardianOfMinor($groupTherapy->addedby);
     }
 
     public function isNotAdmin()
@@ -976,6 +993,14 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     {
         return $query->where(fn ($q) => $q->whereNull('dob')
             ->orWhereDate('dob', '>', now()->subYearsNoOverflow(18)->toDateString()));
+    }
+
+    // SCRUM-609: $guardian's wards as isActiveGuardianOfMinor() counts them -- under 18, through a guardianship that
+    // counts (Guardianship::scopeActive()).
+    public function scopeWhereMinorWardOf($query, User $guardian)
+    {
+        return $query->whereNotAdult()
+            ->whereHas('guardians', fn ($query) => $query->where('guardianship.guardian_id', $guardian->id)->active());
     }
 
     public function scopeWhereNotAccountSuspended($query)

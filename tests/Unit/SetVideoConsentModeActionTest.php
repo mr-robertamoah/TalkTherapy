@@ -35,7 +35,7 @@ test('the assigned counsellor can set the video consent mode', function () {
 
 test('a guardian of the minor client can set the video consent mode', function () {
     $data = minorTherapyForModeSet();
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $data['minor']->id]);
 
     $therapy = SetVideoConsentModeAction::new()->execute($data['therapy'], $guardian, 'PER_THERAPY');

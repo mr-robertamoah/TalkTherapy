@@ -116,7 +116,8 @@ test('a group therapy session is never outstanding', function () {
 // TT-4.10b/SCRUM-291: outstanding-ness must follow the stable client_was_minor_at_creation
 // snapshot, not a live re-check of the client's (self-editable) dob.
 
-test('a client who edited their dob to look adult AFTER creation still has outstanding consent, per the stable snapshot', function () {
+// SCRUM-609: and the client must still be a minor today, as the join gate asks (SCRUM-288 Q6) -- an adult needs no consent.
+test('a client who is an adult now has nothing outstanding, though the snapshot says minor', function () {
     $client = User::factory()->adult()->create();
     $counsellorUser = User::factory()->create();
     $counsellor = Counsellor::factory()->create(['user_id' => $counsellorUser->id]);
@@ -128,7 +129,7 @@ test('a client who edited their dob to look adult AFTER creation still has outst
     ]);
     $session = Session::factory()->create(['for_type' => Therapy::class, 'for_id' => $therapy->id]);
 
-    expect(IsVideoConsentOutstandingForSessionAction::new()->execute($session))->toBeTrue();
+    expect(IsVideoConsentOutstandingForSessionAction::new()->execute($session))->toBeFalse();
 });
 
 test('a client whose live dob still reads as a minor has nothing outstanding once the snapshot says adult', function () {

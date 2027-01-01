@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Notification;
 test('alerts guardians when no record is passed and the user is live-minor (unchanged fallback behaviour)', function () {
     Notification::fake();
     $minor = User::factory()->create();
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $minor->id]);
     $therapy = Therapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $minor->id]);
 
@@ -31,7 +31,7 @@ test('alerts guardians when no record is passed and the user is live-minor (unch
 test('does not alert when no record is passed and the user is live-adult (unchanged fallback behaviour)', function () {
     Notification::fake();
     $adult = User::factory()->adult()->create();
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $adult->id]);
     $therapy = Therapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $adult->id]);
 
@@ -43,10 +43,12 @@ test('does not alert when no record is passed and the user is live-adult (unchan
     Notification::assertNotSentTo($guardian, TherapyCreatedNotification::class);
 });
 
-test('alerts guardians per the record\'s snapshot even when the user\'s live dob now reads as adult', function () {
+// SCRUM-609: an adult is nobody's ward, whatever the record's snapshot -- a guardianship row stays after the ward turns
+// 18 (and a ward's dob no longer changes without a guardian's approval, SCRUM-292/295).
+test('does not alert once the user is an adult, even though the record\'s snapshot says minor', function () {
     Notification::fake();
     $client = User::factory()->adult()->create();
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $client->id]);
     $therapy = Therapy::factory()->create([
         'addedby_type' => User::class, 'addedby_id' => $client->id, 'client_was_minor_at_creation' => true,
@@ -58,13 +60,13 @@ test('alerts guardians per the record\'s snapshot even when the user\'s live dob
         'for' => $therapy,
     ]));
 
-    Notification::assertSentTo($guardian, TherapyCreatedNotification::class);
+    Notification::assertNotSentTo($guardian, TherapyCreatedNotification::class);
 });
 
 test('does not alert once the record\'s snapshot says adult, even if the user\'s live dob still reads as a minor', function () {
     Notification::fake();
     $client = User::factory()->create();
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $client->id]);
     $therapy = Therapy::factory()->create([
         'addedby_type' => User::class, 'addedby_id' => $client->id, 'client_was_minor_at_creation' => false,
@@ -83,7 +85,7 @@ test('a Counsellor-created group therapy\'s null (not-applicable) snapshot falls
     Notification::fake();
     $minorCounsellorUser = User::factory()->create();
     $counsellor = Counsellor::factory()->create(['user_id' => $minorCounsellorUser->id]);
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create();
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $minorCounsellorUser->id]);
     $groupTherapy = GroupTherapy::factory()->create([
         'addedby_type' => Counsellor::class, 'addedby_id' => $counsellor->id, 'client_was_minor_at_creation' => null,

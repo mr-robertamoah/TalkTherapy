@@ -94,7 +94,7 @@ test('a guardian of the addedby user is granted access to a non-public group the
     // itself broken (SCRUM-63) and could never return true for two distinct users. Fixing
     // isGuardianOf() closes this gap.
     $wardUser = User::factory()->create();
-    $guardianUser = User::factory()->create();
+    $guardianUser = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
     Guardianship::query()->create(['guardian_id' => $guardianUser->id, 'ward_id' => $wardUser->id]);
 
     $groupTherapy = GroupTherapy::factory()->create([
@@ -152,7 +152,7 @@ test('a guest (null user) is granted access to a public group therapy', function
 
 test('a guardian of the addedby user is granted access to a non-public individual therapy', function () {
     $wardUser = User::factory()->create();
-    $guardianUser = User::factory()->create();
+    $guardianUser = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
     Guardianship::query()->create(['guardian_id' => $guardianUser->id, 'ward_id' => $wardUser->id]);
 
     $therapy = Therapy::factory()->create([

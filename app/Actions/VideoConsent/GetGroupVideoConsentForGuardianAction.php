@@ -21,7 +21,7 @@ class GetGroupVideoConsentForGuardianAction extends Action
     {
         $gate = EnsureVideoIsAvailableForSessionAction::new();
         $wards = GetTherapyClientsAction::new()->execute($group)
-            ->filter(fn (User $client) => $guardian->isActiveGuardianOf($client))
+            ->filter(fn (User $client) => $guardian->isActiveGuardianOfMinor($client)) // SCRUM-609: an adult is nobody's ward
             ->values();
 
         if ($wards->isEmpty()) {

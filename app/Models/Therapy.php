@@ -343,12 +343,8 @@ class Therapy extends Model
         // guardians were never actually being added to this list at all, regardless of the
         // isAdult() check this replaces. GroupTherapy's own identical method already reassigns
         // correctly (`$users = $users->merge(...)`); this brings Therapy in line with it.
-        if (
-            $this->clientIsMinor() &&
-            $this->addedby->guardians()->count()
-        ) {
-            $users = $users->merge(User::query()->whereWard($this->addedby)->get());
-        }
+        // SCRUM-609: only the client's guardians that count, and only while the client is a minor.
+        $users = $users->merge($this->minorClientGuardians());
 
         return $users;
     }
@@ -388,10 +384,8 @@ class Therapy extends Model
 
         // TT-4.10b/SCRUM-291: was `! $this->addedby->isAdult()` -- see getUsers()'s identical
         // comment above (including the pre-existing missing-reassignment bug fix).
-        if ($this->clientIsMinor() && $this->addedby->guardians()->count()) {
-            $users = $users->merge(User::query()->whereNot('id', $user->id)
-                ->whereWard($this->addedby)->get());
-        }
+        // SCRUM-609: only the client's guardians that count, and only while the client is a minor.
+        $users = $users->merge($this->minorClientGuardians()->reject(fn (User $guardian) => $guardian->is($user)));
 
         return $users;
     }

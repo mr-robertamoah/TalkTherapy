@@ -38,7 +38,8 @@ class GrantVideoConsentAction extends Action
             throw new VideoConsentException('Video consent only applies to a minor client.', 422);
         }
 
-        if (! $guardian->isGuardianOf($ward)) {
+        // SCRUM-609: a guardianship that counts, of a ward who is still a minor.
+        if (! $guardian->isActiveGuardianOfMinor($ward)) {
             throw new VideoConsentException('You are not a guardian of this client.', 422);
         }
 

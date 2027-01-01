@@ -415,8 +415,19 @@ trait TherapyTrait
         }
 
         return $viewer->wardIds()->contains($this->addedby_id)
-            && ! $this->addedby->isAdult()
-            && $viewer->isActiveGuardianOf($this->addedby);
+            && $viewer->isActiveGuardianOfMinor($this->addedby);
+    }
+
+    // SCRUM-609: the guardians told about this therapy or group as its client's (or creator's) -- a client who was a
+    // minor when it began (clientIsMinor(), the stable snapshot) and is one still, and only their guardians that count
+    // (User::guardiansWhileMinor()). Was every guardianship row, which stays after the ward turns 18.
+    public function minorClientGuardians(): Collection
+    {
+        if (! $this->clientIsMinor() || ! $this->addedby instanceof User) {
+            return collect();
+        }
+
+        return $this->addedby->guardiansWhileMinor();
     }
 
     // SCRUM-602: how one of its people is shown to a viewer showsPeopleAsMembersTo() is true for -- the shape of the

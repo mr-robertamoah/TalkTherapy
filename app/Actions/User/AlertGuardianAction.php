@@ -4,7 +4,6 @@ namespace App\Actions\User;
 
 use App\Actions\Action;
 use App\DTOs\GuardianAlertDTO;
-use App\Models\User;
 use Illuminate\Support\Facades\Notification;
 
 class AlertGuardianAction extends Action
@@ -25,9 +24,9 @@ class AlertGuardianAction extends Action
             return;
         }
 
-        $guardians = User::query()
-            ->whereWard($guardianAlertDTO->user)
-            ->get();
+        // SCRUM-609: only the guardians that count, and only while the person is still a minor -- a guardianship row
+        // stays after the ward turns 18.
+        $guardians = $guardianAlertDTO->user->guardiansWhileMinor();
 
         if (! $guardians?->count()) {
             return;

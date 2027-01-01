@@ -143,12 +143,9 @@ class ApplySuspensionAction extends Action
 
         Notification::send($person, new SuspensionAppliedNotification($suspension));
 
-        if (! $person->isAdult()) {
-            $person->guardians()->with('guardian')->get()
-                ->pluck('guardian')
-                ->filter()
-                ->each(fn (User $guardian) => Notification::send($guardian, new WardSuspendedNotification($suspension)));
-        }
+        // SCRUM-609: only the guardians that count (User::guardiansWhileMinor() -- none for an adult).
+        $person->guardiansWhileMinor()
+            ->each(fn (User $guardian) => Notification::send($guardian, new WardSuspendedNotification($suspension)));
 
         // Convenience only (the middleware enforces it), so Reverb being down must not fail the
         // request after the suspension has been committed.

@@ -14,7 +14,7 @@ function minorTherapyWithGuardianForController(array $overrides = []): array
     $minor = User::factory()->create();
     $counsellorUser = User::factory()->create();
     $counsellor = Counsellor::factory()->create(['user_id' => $counsellorUser->id]);
-    $guardian = User::factory()->create();
+    $guardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
     Guardianship::query()->create(['guardian_id' => $guardian->id, 'ward_id' => $minor->id]);
     $therapy = Therapy::factory()->create(array_merge([
         'addedby_type' => User::class,

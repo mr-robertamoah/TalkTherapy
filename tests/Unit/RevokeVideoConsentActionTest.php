@@ -21,8 +21,8 @@ function therapyWithMinorAndTwoGuardians(): array
         'addedby_id' => $minor->id,
         'counsellor_id' => $counsellor->id,
     ]);
-    $grantingGuardian = User::factory()->create();
-    $coGuardian = User::factory()->create();
+    $grantingGuardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
+    $coGuardian = User::factory()->adult()->create(); // SCRUM-609: a guardian who counts is an adult
     Guardianship::query()->create(['guardian_id' => $grantingGuardian->id, 'ward_id' => $minor->id]);
     Guardianship::query()->create(['guardian_id' => $coGuardian->id, 'ward_id' => $minor->id]);
     $consent = VideoConsent::factory()->create([

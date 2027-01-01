@@ -130,7 +130,7 @@ class LeaveGroupTherapyAction extends Action
 
         if ($wasMinor) {
             BestEffort::attempt(
-                fn () => Notification::send(User::query()->whereWard($user)->get(), new GroupTherapyMemberLeftGuardianNotification($group)),
+                fn () => Notification::send($user->guardiansWhileMinor(), new GroupTherapyMemberLeftGuardianNotification($group)),
                 'group-leave-notify-guardians',
                 $context,
             );
