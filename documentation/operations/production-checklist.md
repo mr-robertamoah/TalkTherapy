@@ -962,6 +962,31 @@ Check every item before going live.
   see the public page, but a paid session they can't read is listed as "Session (payment needed to see the details)",
   with no name, topics or cases. `GET /api/therapies/{id}/sessions` and `/topics` are now throttled (120 a minute).
 
+- [ ] **Compensation amounts in minor units, money input ceilings, guardian access (SCRUM-607/608/609):** one data
+  migration, `2027_01_06_000001_convert_compensation_amounts_to_minor_units.php`, and one optional env var.
+  - **What the migration does.** An organisation's fixed compensation amount and a negotiated rate were saved in whole
+    units (500 = GHS 500) but used as pesewas/cents, so a counsellor was billed and paid a hundredth of the agreed
+    amount. The migration multiplies `organization_counsellor_compensations.amount` (FIXED rows) and
+    `negotiated_rate_amount` (PERCENTAGE rows of a NEGOTIATED_RATE basis) by 100, and the same two values in the terms
+    of every compensation negotiation (`requests.data`). It refuses before changing anything, naming the row ids, if a
+    value is too large to multiply. Charges and earnings made before it are not recalculated (payments are simulated on
+    every server today, and no server has compensation rows yet).
+  - **It must run with the site in maintenance mode, before the new code takes traffic:** new code reading old (whole
+    unit) values, or old code reading converted ones, gets every amount wrong by a factor of 100. `scripts/deploy.sh` already
+    runs `artisan down` before `artisan migrate --force`, so a normal deploy does this. With the production image, run
+    the `migrate` role while the web and worker roles are stopped or still in maintenance mode.
+  - **Env var (optional):** `MONEY_MAX_PRICE_MAJOR` (default `1000000`, `config/limits.php`) -- the largest amount anyone
+    may type into an amount field (a therapy's or group's price, a counsellor's rate, compensation terms, a minimum
+    payout), in whole units whatever the currency. After changing it: `php artisan config:clear` (or `config:cache`).
+  - **Behaviour to tell support about:** a guardian sees (and is told about) a ward's private therapies, groups and
+    video consent only while the guardianship counts and the ward is under 18 -- a former guardian of a ward who turned
+    18 loses them. Amount fields now refuse 0 or less on a paid price, more than two decimals, and the ceiling.
+  - **Rollback -- in this order, or every compensation amount is read 100 times too large and charged as such:**
+    1. With the **new code still checked out**, put the site in maintenance mode and run
+       `php artisan migrate:rollback --path=database/migrations/2027_01_06_000001_convert_compensation_amounts_to_minor_units.php --force`.
+    2. Only then deploy the previous SHA.
+    `down()` divides by 100 and rounds: an amount entered with pesewas/cents after this release loses them.
+
 ## Setting up a new server (SCRUM-572)
 
 The only setup a new server gets -- the first-access test server and production alike. **No seeder runs on a server,

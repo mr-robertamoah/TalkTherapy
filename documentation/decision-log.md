@@ -21759,3 +21759,95 @@ One branch and one PR for both tickets (the user's request): they share `Session
   - Create therapy form: "1,500.50" typed in the amount field stays as typed; the public notice shows while "Share to
     public" is ticked.
   - QA setup note: the QA container needs `SANCTUM_STATEFUL_DOMAINS=localhost:8090`, or the browser's API calls 401.
+
+---
+
+## 2027-01-01 -- Follow-ups batch: SCRUM-607, 608, 609
+
+- **SCRUM-607 (compensation amounts in minor units) -- the user's decision:** an organisation's fixed compensation
+  amount (`organization_counsellor_compensations.amount`) and a negotiated rate (`negotiated_rate_amount`) are now
+  **stored in minor units** (pesewas, cents) like every other money column. They were saved as typed (500 = GHS 500)
+  while `ComputeCounsellorCompensationShareAction`, the charge breakdown and counsellor earnings read them as minor
+  units, so a counsellor was billed and paid a hundredth of what was agreed.
+  - Entry: still typed in major units. `CreateOrganizationCounsellorCompensationRequest` (propose and counter-offer)
+    now takes a number with up to two decimals (was `integer`), above 0, and converts it in `passedValidation()`
+    (`Money::toMinor`), so "1,500.50" is saved as 150050. The DTO, actions and requests' `data` see minor units only.
+  - Display: `Money::format` (the two compensation emails) and `formatMoneyOrDash` (CompensationTermsSummary,
+    CounsellorsSection, MyAffiliationsSection) instead of the major-unit formatters. The terms form never pre-fills an
+    existing amount, so no form converts back.
+  - Migration `2027_01_06_000001_convert_compensation_amounts_to_minor_units`: x100 on `amount` where `type = FIXED`,
+    on `negotiated_rate_amount` where `type = PERCENTAGE AND basis = NEGOTIATED_RATE` (the only rows either is ever set
+    on; nulls untouched), and on the same two values inside `requests.data` of every
+    `ORGANIZATION_COUNSELLOR_COMPENSATION_CHANGE_REQUEST` (any status: a pending one becomes the agreed terms on
+    accept, the rest are shown in the history). `down()` divides by 100 (rounded -- an amount typed with pesewas after
+    the migration has no whole-unit equivalent). It refuses before changing anything, naming the row ids, if a value is
+    too large to multiply by 100 as an integer. Database notifications store only ids, so nothing else holds an amount.
+    Named `2027_01_06_000001` so it sorts after the latest migration on develop. Deploy and rollback order: see
+    `documentation/operations/production-checklist.md` (migrate in maintenance mode; roll back the migration with the
+    new code still checked out, then the code).
+    A compensation email already queued when the migration runs would show the old number a hundredth too small (it
+    carries the terms it was given) -- accepted, as the queue is short-lived.
+  - Charges and earnings computed before this change are **not recalculated** -- acceptable because payments are off
+    (simulated, first-access) on every server and no server has compensation rows yet.
+  - Seeders: the demo fixed terms are seeded in minor units (`DatabaseSeeder` USD 2,000.00 / proposal 2,500.00,
+    `RevenueShareTermsDemoSeeder` GHS 5,000.00, `SimulatedPaymentsDemoSeeder` GHS 50.00) -- what they show is unchanged.
+- **SCRUM-608 (money input ceilings):** one ceiling for every amount people type, in major units whatever the currency:
+  `config('limits.max_price_major')`, env `MONEY_MAX_PRICE_MAJOR`, default **1,000,000** (in `config/limits.php` with
+  the other input ceilings, not a new `config/money.php`). Every FormRequest using `NormalizesMoneyInput` ends its amount
+  rules with `maxAmountRule()` and gets plain-word messages (`payments.amount_input.*`) from the trait's `messages()`.
+  - Every typed amount in major units allows at most two decimals (`decimal:0,2`, a pesewa): 0.001 was accepted and
+    charged as 0. Env var documented (commented) in `.env.example` and `.env.docker.example`.
+  - Therapy and group price (`amount`, `inPersonAmount`) on create (`Concerns\ValidatesTherapyPrice`): `gt:0` when the
+    price is required (paid; the in-person price when paid per session with in-person on), otherwise `min:0` -- one
+    error either way, never both. The individual form sends an in-person
+    price of 0 for a per-therapy price, and a free therapy may send 0. On update: `min:0` + the ceiling; whether a paid
+    price ends up above 0 is `EnsureTherapyDataIsValidAction`'s check (now `> 0`, was truthiness). An edit sending 0
+    still means "unchanged" (`TherapyController::updateTherapy` maps 0 to null), as before.
+  - Counsellor pricing: `integer`, `gt:0` (was `min:1`), ceiling. Compensation terms: see SCRUM-607 -- the old
+    `max:999999999999` overflow guard on the negotiated rate is replaced by the ceiling, which in minor units
+    (100,000,000) is still far below `PHP_INT_MAX / 10000`. Minimum payout: `min:0` kept (0 = no minimum), ceiling added.
+  - The frontend `MoneyInput` is a text field, so no `min`/`max` attributes -- the server is the check.
+- **SCRUM-609 (guardian access needs an active guardianship of a minor):** the rule is SCRUM-602's -- a guardianship
+  that counts (`Guardianship::active`: an adult, unsuspended guardian) of a ward who is still under 18 today (the row
+  stays after the ward turns 18). New building blocks on `User`: `isActiveGuardianOfMinor()`, `guardiansWhileMinor()`
+  and the `whereMinorWardOf()` scope; `TherapyTrait::minorClientGuardians()` adds the therapy's "client was a minor at
+  creation" snapshot on top (as before) for the notice recipients.
+  - Fixed: private therapy access (`EnsureUserHasAccessToTherapyAction`, now `isGuardianOfItsMinorClient`) and private
+    group access (`User::isGuardianOfAUserFor`); the guardian hub's ward lists (`TherapyService::getWardTherapies`,
+    `GroupTherapyService::getWardGroupTherapies`); who is told about a ward's therapy or group
+    (`Therapy`/`GroupTherapy::getUsers`/`getOtherUsers` -- discussion notices --, `Session::otherParticipants` --
+    session notices --, `AlertGuardianAction`, the "member left" guardian notice in `LeaveGroupTherapyAction`, and
+    `ApplySuspensionAction`'s "your ward was suspended" notice).
+  - Video consent (security review -- an adult needs no video consent since SCRUM-288 Q6, so the minor-at-creation
+    snapshot is no reason to serve a ward who is an adult now): the reminders (`IsVideoConsentOutstandingForSessionAction`
+    now also needs a minor today; `SendGuardianVideoConsentRemindersAction` sends to `guardiansWhileMinor()`), the group
+    consent page and grant (`GetGroupVideoConsentForGuardianAction`, `GrantGroupVideoConsentAction::ensureMayGrant`),
+    and the one-to-one controller gate, audit trail, grant, revoke and mode (`VideoConsentController`,
+    `GetVideoConsentAuditTrailForWardAction`, `GrantVideoConsentAction`, `RevokeVideoConsentAction`,
+    `SetVideoConsentModeAction`) and `TherapyResource::videoConsentData` all use `isActiveGuardianOfMinor()`.
+  - A judgement call, consistent with the user's SCRUM-602 decision (a guardian sees names only while the guardianship
+    is active and the ward is a minor). This narrows SCRUM-291 for the notices: a client whose therapy's snapshot says "minor at creation" but who is an
+    adult today no longer has their guardians told (SCRUM-291's tests expected the snapshot alone to win, against a
+    self-edited date of birth). A ward's date of birth can no longer change without a guardian's approval
+    (SCRUM-292/295's `EnsureDobChangeIsAllowedAction`), so today's age is trustworthy; the snapshot still stops a
+    client who was an adult at creation from pulling guardians in. Those tests now check both halves.
+  - Already right, unchanged: payments (`GetUserTransactionHistoryAction`, the ward payment pages and receipts),
+    `Session::peopleToldAboutItsEnd`, the pending schedule proposal on the therapy page, `TherapyResource`'s guardian
+    view, opening to offers (`TherapyService::tellGuardiansOpenedToOffers`), the broadcast channels (participants only).
+  - Deliberately left (follow-up SCRUM-610, which also covers the ward list showing member-only groups the guardian can't open): (1) **date-of-birth change requests** (`EnsureUserCanRespondToRequestAction`, `RequestService`'s
+    ward branch) -- any guardian of the person answers and lists them, adult or not: the date of birth itself decides
+    whether they are a minor, so a former ward's change must still be approved (SCRUM-288's qualifying relationship),
+    and requiring an active guardian could strand a pending request whose `to` has since been suspended. (2) The **restrictions**
+    that read any guardianship (`wardIds()`): a counsellor can't offer on or be matched with a ward's therapy, an
+    administrator isn't shown a ward's reports, flags, help requests or suspensions -- erring wide is the safe side there.
+- Browser QA (Playwright, test stack on :8090 against the local database, 390px and 1280px):
+  - Ran the migration on the local database: USD 2,000 fixed terms went from 2000 to 200000, and the past proposals'
+    `data` were converted the same way. `org_demo_counsellor`'s My Organizations page still shows "USD 2,000.00".
+  - As `org_demo_admin` (390px), Set terms with "0.001" was refused and no request was created. "1,500.50" was stored as
+    150050. The counsellor sees "Proposed: USD 1,500.50", and the Mailpit email says "Proposed terms: USD 1,500.50."
+  - As `robert_miller` (1280px), a paid individual therapy shows one error per bad price: -5 gets "Enter an amount above 0.",
+    0.001 gets "Use at most two decimal places." and 2,000,000 gets "Enter an amount of 1,000,000 or less."
+  - As `payment_history_demo_guardian` (390px), the 15-year-old ward's private therapy (82) still opens. The
+    19-year-old former ward's private therapy (83) now sends the guardian back to Home.
+  - Afterwards the local migration was rolled back (`migrate:rollback --path=...`) so the local database matches develop
+    until this merges. The test proposal (request 120) stays as local QA data.
