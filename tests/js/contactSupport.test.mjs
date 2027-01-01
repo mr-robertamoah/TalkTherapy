@@ -61,11 +61,12 @@ describe('refusals that ask to contact support', () => {
 
 describe('footers (SCRUM-583)', () => {
     it('link nowhere no more, and reach the support page', () => {
+        // SCRUM-590: the guest layout renders the shared footer (its 'guest' variant links to the support page).
         for (const file of ['resources/js/Components/Footer.vue', 'resources/js/Layouts/GuestLayout.vue']) {
-            const source = read(file)
-            assert.doesNotMatch(source, /href="#"/, file)
-            assert.match(source, /route\('support'\)/, file)
+            assert.doesNotMatch(read(file), /href="#"/, file)
         }
+        assert.match(read('resources/js/Components/Footer.vue'), /route\('support'\)/)
+        assert.match(read('resources/js/Layouts/GuestLayout.vue'), /<Footer variant="guest"/)
     })
 
     it('the guest layout offers the Contact us dialog too', () => {

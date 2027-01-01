@@ -166,9 +166,11 @@ test('the support page is /support, apart from urgent help under /help', functio
 
 test('no footer links to "#" any more, and both reach the support page', function () {
     foreach (['js/Components/Footer.vue', 'js/Layouts/GuestLayout.vue'] as $file) {
-        $source = file_get_contents(resource_path($file));
-        expect($source)->not->toContain('href="#"')->toContain("route('support')");
+        expect(file_get_contents(resource_path($file)))->not->toContain('href="#"');
     }
+    // SCRUM-590: the guest layout renders the shared footer, whose every variant links to the support page.
+    expect(file_get_contents(resource_path('js/Components/Footer.vue')))->toContain("route('support')")
+        ->and(file_get_contents(resource_path('js/Layouts/GuestLayout.vue')))->toContain('<Footer variant="guest"');
 });
 
 test('the message field is called "message" in its errors', function () {

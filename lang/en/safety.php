@@ -152,6 +152,10 @@ return [
     ],
     // SCRUM-583 (SCRUM-560 M5): the top of the help and support page (/support) -- this page and its form are slow, so
     // anyone who needs someone now is pointed to "I need help now" first. The button quotes help_now.button.
+    // SCRUM-590: the suspended page's pointer to urgent help (resources/js/Pages/Suspended.vue).
+    'suspended_page' => [
+        'urgent' => 'If you need support urgently, please contact your local emergency services or a crisis line.',
+    ],
     'support_page' => [
         'title' => 'Need to talk to someone now?',
         'body' => 'This page and its form are for questions and problems with the app, and a reply can take a while. If you are in danger, or need support right now, use "I need help now".',

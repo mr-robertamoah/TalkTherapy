@@ -21649,3 +21649,26 @@ One branch and one PR for both tickets (the user's request): they share `Session
   is gone (the formatter places the code). `tests/js/moneyFormatLint.test.mjs` fails on a known money field rendered
   raw in a template, a currency code glued to a value, or minor units `/ 100` `.toFixed`'d. Fixed along the way: a
   therapy's payment section printed the price without its decimals ("GHS 50").
+- **SCRUM-590 (one header and footer):** the survey in the ticket was partly off: the admin area already wrapped
+  `AuthenticatedLayout` (so it had the full app footer), and the therapy pages reach it through
+  `UnifiedTherapy`/`BaseTherapyLayout`. So there are still three layouts, all on one header (`Components/AppHeader.vue`:
+  skip link, banner, logo, phone-menu button; variants `app` -- the layout fills in its navigation through slots --,
+  `guest`, `suspended`) and one footer (`Components/Footer.vue`: `full`, `guest`, `suspended`, `admin`).
+  `AuthenticatedLayout` picks the variant from the viewer: a new shared prop, `auth.suspended` (the account-scope
+  suspension, cached on the user for the request), switches it to the suspended header and footer and stops it calling
+  the app's API or joining its channels (the server refuses them, and `bootstrap.js` would then send the page to
+  /suspended). That is what lets `Privacy.vue` and `Suspended.vue` use it -- the reason they had their own layouts.
+  A counsellor-role suspension keeps the full app. Suspended variant: header Help and support + Sign out (the logo goes
+  to /suspended), footer Privacy, Help and support, Contact us; `/support` and `support.messages.store` join
+  `EnsureAccountIsNotSuspended`'s allow-list (the user's decision), the support page hides its guided-tour links and the
+  contact form its "your profile" link for that account, and Privacy hides "Your data". Nothing else opens up (tested).
+  `GuestLayout` (sign-in pages) now has the header (Sign in / Register / About, never the page you are on, and neither
+  for someone part-way signed in) and the compact `guest` footer (Home, About, Privacy, Help and support, Contact us);
+  its big logo went (the header has it). Admin: the compact `admin` footer (Privacy, Help and support, copyright -- the
+  user's decision); its own skip link went, the shared one jumps to `#admin-main`. Full-height chat pages keep no
+  footer; Help and support, Privacy and Contact us are in the account menu (desktop and phone) while the footer is
+  hidden -- never a bar that would shrink the chat; "I need help now" is mounted at the app root and unchanged. The
+  page heading moved inside `<main>` (it was a second `<header>` banner landmark). The full footer's "Get started" shows
+  to guests only. The suspended page's text moved to `lang/en/suspension.php` (its urgent-help line to
+  `safety.suspended_page`), and it points to Help and support. `tests/js/sharedLayout.test.mjs` checks every page
+  reaches a layout through its imports and that no page or layout has its own `<header>`/`<footer>`.

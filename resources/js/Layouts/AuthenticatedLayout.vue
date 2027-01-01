@@ -1,18 +1,17 @@
 <script setup>
 import { ref, watch, computed, watchEffect, onBeforeUnmount, onMounted } from "vue";
-import ApplicationLogo from "@/Components/ApplicationLogo.vue";
 import Dropdown from "@/Components/Dropdown.vue";
 import DropdownLink from "@/Components/DropdownLink.vue";
 import ResponsiveNavLink from "@/Components/ResponsiveNavLink.vue";
 import NavLink from "@/Components/NavLink.vue";
 import { Link, router, usePage } from "@inertiajs/vue3";
 import BecomeCounsellorButton from "@/Components/BecomeCounsellorButton.vue";
-import StyledLink from "@/Components/StyledLink.vue";
 import useAlert from "@/Composables/useAlert";
 import Alert from "@/Components/Alert.vue";
 import RequestModal from "@/Components/RequestModal.vue";
 import CreateTherapyButton from "@/Components/CreateTherapyButton.vue";
 import Footer from "@/Components/Footer.vue";
+import AppHeader from "@/Components/AppHeader.vue";
 import useModal from '@/Composables/useModal';
 import ContactUsModal from '@/Components/ContactUsModal.vue';
 import { acquireCounsellorChannel, acquireUserChannel } from '@/Composables/sharedChannel';
@@ -38,7 +37,22 @@ const props = defineProps({
   // SCRUM-516: a chat page -- exactly the screen's height, the page's own content (its message list) the only thing that
   // scrolls, no footer. Not while the phone menu is open: that can be taller than the screen.
   fill: { type: Boolean, default: false },
+  // SCRUM-590: the footer's variant (Components/Footer.vue) -- AdminLayout's is the compact 'admin' one.
+  footer: { type: String, default: 'full' },
+  // SCRUM-590: where the skip link jumps (AdminLayout: past its side menu).
+  skipTarget: { type: String, default: 'main-content' },
 });
+
+// SCRUM-590: who the header and footer are for. A suspended account (auth.suspended, HandleInertiaRequestsV2) sees only
+// what it may use -- Privacy, Help and support, Contact us, Sign out -- and nothing here calls the app's API or joins
+// its channels for it (the server refuses them, and a refusal would send the page to /suspended).
+const signedIn = computed(() => !!page.props.auth?.user && !page.props.auth?.suspended);
+const headerVariant = computed(() => {
+  if (page.props.auth?.suspended) return 'suspended';
+
+  return page.props.auth?.user ? 'app' : 'guest';
+});
+const footerVariant = computed(() => (headerVariant.value === 'suspended' ? 'suspended' : props.footer));
 
 const listening = ref(false);
 
@@ -116,7 +130,7 @@ watchEffect(() => {
     });
   }
 
-  if (page.props.auth.user?.id && !listening.value) {
+  if (signedIn.value && page.props.auth.user?.id && !listening.value) {
     listening.value = true;
     userChannel = acquireUserChannel(page.props.auth.user.id);
     userChannel
@@ -233,7 +247,7 @@ const pendingRequestsText = computed(() => t("layout.nav.requests_pending", { co
 // Debounced: a closing dialog, a notification and a list refresh often come together.
 const refreshPendingRequests = debounce(fetchPendingRequests, 500);
 function fetchPendingRequests() {
-  if (!usePage().props.auth.user) return;
+  if (!signedIn.value) return;
   axios
     .get(route("requests.pending_count"))
     .then((res) => {
@@ -310,6 +324,31 @@ const accountShortcuts = computed(() => {
     .filter((link) => link && !route().current(link.route))
     .map((link) => ({ ...link, href: route(link.route) }));
 });
+// The account menu's links, the same in the desktop dropdown and the phone menu (Log out follows them).
+const accountLinks = computed(() => {
+  const user = page.props.auth.user;
+  if (!user) return [];
+
+  return [
+    route().current() !== "profile.show" ? { key: "profile", href: route("profile.show"), label: t("layout.nav.user_profile") } : null,
+    showCounsellorLink.value ? { key: "counsellor", href: route("counsellor.show", user.counsellor.id), label: t("layout.nav.counsellor_profile") } : null,
+    // SCRUM-522
+    user.counsellor && !route().current("counsellor.settings") ? { key: "counsellor_settings", href: route("counsellor.settings", user.counsellor.id), label: t("layout.nav.counsellor_settings") } : null,
+    showTherapiesLink.value ? { key: "therapies", href: route("therapies"), label: t("layout.nav.therapies") } : null,
+    ...accountShortcuts.value,
+    !route().current("payments") ? { key: "payments", href: route("payments"), label: t("layout.nav.payments") } : null,
+    showMyOrganizationsLink.value ? { key: "organizations", href: route("organizations.mine.dashboard"), label: t("layout.nav.my_organizations") } : null,
+    showAdministratorLink.value ? { key: "administrator", href: route("administrator"), label: t("layout.nav.administrator") } : null,
+    !route().current("about") ? { key: "about", href: route("about"), label: t("layout.nav.about") } : null,
+  ].filter(Boolean);
+});
+// SCRUM-590: what the footer offers, for a full-height chat page (no footer) -- in its account menu instead.
+const footerEssentials = computed(() => [
+  { key: "help", href: route("support"), label: t("layout.footer.help_center") },
+  { key: "privacy", href: route("privacy"), label: t("layout.footer.privacy") },
+]);
+const dropdownButtonClass = "block w-full px-4 py-2 text-start text-sm leading-5 text-gray-700 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 transition duration-150 ease-in-out";
+const menuButtonClass = "block w-full ps-3 pe-4 py-2 border-l-4 border-transparent text-start text-sm font-medium text-gray-600 hover:text-gray-800 hover:bg-gray-50 hover:border-gray-300 focus:outline-none focus:text-gray-800 focus:bg-gray-50 focus:border-gray-300 transition duration-150 ease-in-out";
 const requestsNavClass = computed(() => [
   "inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium leading-5 focus:outline-none transition duration-150 ease-in-out",
   showRequest.value
@@ -325,251 +364,111 @@ function goToTherapy(data) {
 <template>
   <div v-bind="$attrs">
     <div class="bg-stone-100 flex flex-col" :class="filling ? 'h-[100dvh] overflow-hidden' : 'min-h-screen'">
-      <nav class="bg-white border-b border-gray-100 shrink-0">
-        <!-- Primary Navigation Menu -->
-        <div class="mx-auto px-4 sm:px-6 lg:px-8">
-          <div class="flex flex-wrap justify-between min-h-16 gap-x-4">
-            <div class="flex">
-              <!-- Logo -->
-              <div class="shrink-0 flex items-center">
-                <Link :href="route('home')">
-                  <ApplicationLogo class="block h-10 w-10 xl:h-12 xl:w-12" />
-                </Link>
-              </div>
+      <!-- SCRUM-590: the shared header (Components/AppHeader.vue); this layout fills in a signed-in account's navigation. -->
+      <AppHeader
+        v-model:menu-open="showingNavigationDropdown"
+        :variant="headerVariant"
+        :skip-target="skipTarget"
+        :menu-label="pendingRequests ? `${t('layout.nav.menu')} (${pendingRequestsText})` : t('layout.nav.menu')"
+        :menu-dot="!!pendingRequests"
+      >
+        <template v-if="signedIn" #start>
+          <!-- Navigation Links -->
+          <div class="hidden space-x-12 sm:-my-px sm:ms-10 sm:flex">
+            <CreateTherapyButton class="flex items-center" />
+            <BecomeCounsellorButton
+              v-if="showBecomeCounsellorButton"
+              class="flex items-center"
+              :text="t('layout.nav.become_counsellor')"
+            />
+          </div>
+        </template>
 
-              <!-- Navigation Links -->
-              <div
-                v-if="$page.props.auth.user"
-                class="hidden space-x-12 sm:-my-px sm:ms-10 sm:flex"
-              >
-                <CreateTherapyButton class="flex items-center" />
-                <BecomeCounsellorButton
-                  v-if="showBecomeCounsellorButton"
-                  class="flex items-center"
-                  :text="t('layout.nav.become_counsellor')"
-                />
-              </div>
-            </div>
-
-            <!-- SCRUM-518: the top-level links -- beside the logo from lg, their own row under the bar from sm to lg. -->
-            <div
-              v-if="$page.props.auth.user"
-              class="hidden sm:flex order-last w-full h-12 gap-6 border-t border-gray-100 lg:order-none lg:w-auto lg:h-auto lg:flex-1 lg:border-t-0 lg:ms-6"
+        <!-- SCRUM-518: the top-level links -- beside the logo from lg, their own row under the bar from sm to lg. -->
+        <template v-if="signedIn" #links>
+          <div class="hidden sm:flex order-last w-full h-12 gap-6 border-t border-gray-100 lg:order-none lg:w-auto lg:h-auto lg:flex-1 lg:border-t-0 lg:ms-6">
+            <NavLink
+              v-for="link in primaryLinks"
+              :key="link.key"
+              :href="link.href"
+              :active="link.active"
+              :aria-current="link.active ? 'page' : undefined"
             >
-              <NavLink
-                v-for="link in primaryLinks"
-                :key="link.key"
-                :href="link.href"
-                :active="link.active"
-                :aria-current="link.active ? 'page' : undefined"
-              >
-                {{ link.label }}
-              </NavLink>
-              <button type="button" :class="requestsNavClass" @click="showRequest = true">
-                {{ t('layout.nav.requests') }}
-                <NavCountBadge v-if="pendingRequests" :count="pendingRequestsLabel" :label="pendingRequestsText" />
-              </button>
-            </div>
+              {{ link.label }}
+            </NavLink>
+            <button type="button" :class="requestsNavClass" @click="showRequest = true">
+              {{ t('layout.nav.requests') }}
+              <NavCountBadge v-if="pendingRequests" :count="pendingRequestsLabel" :label="pendingRequestsText" />
+            </button>
+          </div>
+        </template>
 
-            <div v-if="$page.props.auth.user" class="flex items-center">
-              <!-- SCRUM-39: the notification bell, on every size. -->
-              <NotificationBell />
-              <div class="hidden sm:flex sm:items-center sm:ms-3">
-                <!-- Settings Dropdown -->
-                <div class="ms-3 relative">
-                  <Dropdown align="right" width="48">
-                    <template #trigger>
-                      <span class="inline-flex rounded-md">
-                        <button
-                          type="button"
-                          class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-gray-500 bg-white hover:text-gray-700 focus:outline-none transition ease-in-out duration-150"
-                        >
-                          {{ $page.props.auth.user.username }}
+        <template v-if="signedIn" #end>
+          <!-- SCRUM-39: the notification bell, on every size. -->
+          <NotificationBell />
+          <div class="hidden sm:flex sm:items-center sm:ms-3">
+            <!-- Settings Dropdown -->
+            <div class="ms-3 relative">
+              <Dropdown align="right" width="48">
+                <template #trigger>
+                  <span class="inline-flex rounded-md">
+                    <button
+                      type="button"
+                      class="inline-flex items-center px-3 py-2 border border-transparent text-sm leading-4 font-medium rounded-md text-gray-500 bg-white hover:text-gray-700 focus:outline-none transition ease-in-out duration-150"
+                    >
+                      {{ $page.props.auth.user.username }}
 
-                          <svg
-                            class="ms-2 -me-0.5 h-4 w-4"
-                            xmlns="http://www.w3.org/2000/svg"
-                            viewBox="0 0 20 20"
-                            fill="currentColor"
-                          >
-                            <path
-                              fill-rule="evenodd"
-                              d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
-                              clip-rule="evenodd"
-                            />
-                          </svg>
-                        </button>
-                      </span>
-                    </template>
+                      <svg
+                        class="ms-2 -me-0.5 h-4 w-4"
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 20 20"
+                        fill="currentColor"
+                        aria-hidden="true"
+                      >
+                        <path
+                          fill-rule="evenodd"
+                          d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
+                          clip-rule="evenodd"
+                        />
+                      </svg>
+                    </button>
+                  </span>
+                </template>
 
-                    <template #content>
-                      <DropdownLink
-                        v-if="route().current() !== 'profile.show'"
-                        :href="route('profile.show')"
-                      >
-                        {{ t('layout.nav.user_profile') }}
-                      </DropdownLink>
-                      <DropdownLink
-                        v-if="showCounsellorLink"
-                        :href="
-                          route('counsellor.show', $page.props.auth.user?.counsellor.id)
-                        "
-                      >
-                        {{ t('layout.nav.counsellor_profile') }}
-                      </DropdownLink>
-                      <!-- SCRUM-522 -->
-                      <DropdownLink
-                        v-if="$page.props.auth.user?.counsellor && !route().current('counsellor.settings')"
-                        :href="route('counsellor.settings', $page.props.auth.user.counsellor.id)"
-                      >
-                        {{ t('layout.nav.counsellor_settings') }}
-                      </DropdownLink>
-                      <DropdownLink v-if="showTherapiesLink" :href="route('therapies')">
-                        {{ t('layout.nav.therapies') }}
-                      </DropdownLink>
-                      <DropdownLink v-for="link in accountShortcuts" :key="link.key" :href="link.href">
-                        {{ link.label }}
-                      </DropdownLink>
-                      <DropdownLink v-if="!route().current('payments')" :href="route('payments')">
-                        {{ t('layout.nav.payments') }}
-                      </DropdownLink>
-                      <DropdownLink v-if="showMyOrganizationsLink" :href="route('organizations.mine.dashboard')">
-                        {{ t('layout.nav.my_organizations') }}
-                      </DropdownLink>
-                      <DropdownLink
-                        v-if="showAdministratorLink"
-                        :href="route('administrator')"
-                      >
-                        {{ t('layout.nav.administrator') }}
-                      </DropdownLink>
-                      <DropdownLink
-                        v-if="!route().current('about')"
-                        :href="route('about')"
-                      >
-                        {{ t('layout.nav.about') }}
-                      </DropdownLink>
-                      <DropdownLink :href="route('logout')" method="post" as="button">
-                        {{ t('layout.nav.log_out') }}
-                      </DropdownLink>
-                    </template>
-                  </Dropdown>
-                </div>
-              </div>
-
-              <!-- Hamburger -->
-              <div class="-me-2 flex items-center sm:hidden">
-                <button type="button"
-                  :aria-label="pendingRequests ? `${t('layout.nav.menu')} (${pendingRequestsText})` : t('layout.nav.menu')"
-                  :aria-expanded="showingNavigationDropdown ? 'true' : 'false'"
-                  @click="showingNavigationDropdown = !showingNavigationDropdown"
-                  class="relative inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 focus:text-gray-500 transition duration-150 ease-in-out"
-                >
-                  <svg
-                    class="h-6 w-6"
-                    stroke="currentColor"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      :class="{
-                        hidden: showingNavigationDropdown,
-                        'inline-flex': !showingNavigationDropdown,
-                      }"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M4 6h16M4 12h16M4 18h16"
-                    />
-                    <path
-                      :class="{
-                        hidden: !showingNavigationDropdown,
-                        'inline-flex': showingNavigationDropdown,
-                      }"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M6 18L18 6M6 6l12 12"
-                    />
-                  </svg>
-                  <span v-if="pendingRequests && !showingNavigationDropdown" class="absolute top-1 end-1 h-2 w-2 rounded-full bg-red-600" aria-hidden="true"></span>
-                </button>
-              </div>
-            </div>
-            <div class="flex justify-start items-center" v-else>
-              <div
-                class="hidden sm:flex justify-start items-center overflow-hidden overflow-x-auto gap-2"
-              >
-                <StyledLink
-                  :href="route('login')"
-                  v-if="!route().current('login')"
-                  :text="t('layout.nav.guest_login')"
-                />
-                <StyledLink
-                  :href="route('register')"
-                  v-if="!route().current('register')"
-                  :text="t('layout.nav.guest_register')"
-                />
-                <StyledLink
-                  :href="route('about')"
-                  v-if="!route().current('about')"
-                  :text="t('layout.nav.guest_about')"
-                />
-              </div>
-
-              <!-- Hamburger -->
-              <div class="-me-2 flex items-center sm:hidden">
-                <button
-                  @click="showingNavigationDropdown = !showingNavigationDropdown"
-                  class="inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 focus:text-gray-500 transition duration-150 ease-in-out"
-                >
-                  <svg
-                    class="h-6 w-6"
-                    stroke="currentColor"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      :class="{
-                        hidden: showingNavigationDropdown,
-                        'inline-flex': !showingNavigationDropdown,
-                      }"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M4 6h16M4 12h16M4 18h16"
-                    />
-                    <path
-                      :class="{
-                        hidden: !showingNavigationDropdown,
-                        'inline-flex': showingNavigationDropdown,
-                      }"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M6 18L18 6M6 6l12 12"
-                    />
-                  </svg>
-                </button>
-              </div>
+                <template #content>
+                  <DropdownLink v-for="link in accountLinks" :key="link.key" :href="link.href">
+                    {{ link.label }}
+                  </DropdownLink>
+                  <!-- SCRUM-590: a full-height chat has no footer -- its essentials are here. -->
+                  <template v-if="fill">
+                    <DropdownLink v-for="link in footerEssentials" :key="link.key" :href="link.href">
+                      {{ link.label }}
+                    </DropdownLink>
+                    <button type="button" :class="dropdownButtonClass" @click="showModal('contact')">
+                      {{ t('layout.footer.contact_us') }}
+                    </button>
+                  </template>
+                  <DropdownLink :href="route('logout')" method="post" as="button">
+                    {{ t('layout.nav.log_out') }}
+                  </DropdownLink>
+                </template>
+              </Dropdown>
             </div>
           </div>
+        </template>
+
+        <template v-if="signedIn" #below>
           <div id="home-nav-id" class="relative"></div>
-        </div>
-        <CreateTherapyButton
-          v-if="$page.props.auth.user"
-          class="block sm:hidden mb-2 ml-4"
-        />
+        </template>
+
+        <template v-if="signedIn" #after-bar>
+          <CreateTherapyButton class="block sm:hidden mb-2 ml-4" />
+        </template>
 
         <!-- Responsive Navigation Menu -->
-        <div
-          :class="{
-            block: showingNavigationDropdown,
-            hidden: !showingNavigationDropdown,
-          }"
-          class="sm:hidden"
-        >
+        <template v-if="signedIn" #menu>
           <!-- SCRUM-518: the same top-level links as the desktop bar, in the same order. -->
-          <div v-if="$page.props.auth.user" class="pt-2 space-y-1">
+          <div class="pt-2 space-y-1">
             <ResponsiveNavLink
               v-for="link in primaryLinks"
               :key="link.key"
@@ -602,8 +501,7 @@ function goToTherapy(data) {
           </div>
 
           <!-- Responsive Settings Options -->
-          <div></div>
-          <div class="pt-4 pb-1 border-t border-gray-200" v-if="$page.props.auth.user">
+          <div class="pt-4 pb-1 border-t border-gray-200">
             <div class="px-4">
               <div class="font-medium text-base text-gray-800">
                 {{ $page.props.auth.user.username }}
@@ -614,95 +512,50 @@ function goToTherapy(data) {
             </div>
 
             <div class="mt-3 space-y-1">
-              <ResponsiveNavLink
-                v-if="route().current() !== 'profile.show'"
-                :href="route('profile.show')"
-              >
-                {{ t('layout.nav.user_profile') }}
-              </ResponsiveNavLink>
-              <ResponsiveNavLink
-                v-if="showCounsellorLink"
-                :href="route('counsellor.show', $page.props.auth.user?.counsellor.id)"
-              >
-                {{ t('layout.nav.counsellor_profile') }}
-              </ResponsiveNavLink>
-              <!-- SCRUM-522 -->
-              <ResponsiveNavLink
-                v-if="$page.props.auth.user?.counsellor && !route().current('counsellor.settings')"
-                :href="route('counsellor.settings', $page.props.auth.user.counsellor.id)"
-              >
-                {{ t('layout.nav.counsellor_settings') }}
-              </ResponsiveNavLink>
-              <ResponsiveNavLink v-if="showTherapiesLink" :href="route('therapies')">
-                {{ t('layout.nav.therapies') }}
-              </ResponsiveNavLink>
-              <ResponsiveNavLink v-for="link in accountShortcuts" :key="link.key" :href="link.href">
+              <ResponsiveNavLink v-for="link in accountLinks" :key="link.key" :href="link.href">
                 {{ link.label }}
               </ResponsiveNavLink>
-              <ResponsiveNavLink v-if="!route().current('payments')" :href="route('payments')">
-                {{ t('layout.nav.payments') }}
-              </ResponsiveNavLink>
-              <ResponsiveNavLink v-if="showMyOrganizationsLink" :href="route('organizations.mine.dashboard')">
-                {{ t('layout.nav.my_organizations') }}
-              </ResponsiveNavLink>
-              <ResponsiveNavLink
-                v-if="showAdministratorLink"
-                :href="route('administrator')"
-              >
-                {{ t('layout.nav.administrator') }}
-              </ResponsiveNavLink>
-              <ResponsiveNavLink v-if="!route().current('about')" :href="route('about')">
-                {{ t('layout.nav.about') }}
-              </ResponsiveNavLink>
+              <!-- SCRUM-590: a full-height chat has no footer -- its essentials are here. -->
+              <template v-if="fill">
+                <ResponsiveNavLink v-for="link in footerEssentials" :key="link.key" :href="link.href">
+                  {{ link.label }}
+                </ResponsiveNavLink>
+                <button type="button" :class="menuButtonClass" @click="showModal('contact')">
+                  {{ t('layout.footer.contact_us') }}
+                </button>
+              </template>
               <ResponsiveNavLink :href="route('logout')" method="post" as="button">
                 {{ t('layout.nav.log_out') }}
               </ResponsiveNavLink>
             </div>
           </div>
-          <div v-else class="flex flex-col justify-center items-center pb-2 gap-2">
-            <StyledLink
-              :href="route('login')"
-              v-if="!route().current('login')"
-              :text="t('layout.nav.guest_login')"
-            />
-            <StyledLink
-              :href="route('register')"
-              v-if="!route().current('register')"
-              :text="t('layout.nav.guest_register')"
-            />
-            <StyledLink
-              :href="route('about')"
-              v-if="!route().current('about')"
-              :text="t('layout.nav.guest_about')"
-            />
-          </div>
-        </div>
-      </nav>
+        </template>
+      </AppHeader>
 
       <!-- SCRUM-561: payments are simulated on this server (a testing server) -- every page says so. -->
       <PaymentsSimulatedBanner />
       <!-- SCRUM-41: in the page's flow, so it never covers the help button or a chat. -->
-      <EmailVerificationNotice />
+      <EmailVerificationNotice v-if="signedIn" />
       <!-- SCRUM-34d: administrators who still need two-factor sign-in. -->
-      <TwoFactorRequirementNotice />
+      <TwoFactorRequirementNotice v-if="signedIn" />
       <!-- SCRUM-485: the one-time offer to switch to the browser's language. -->
-      <LocaleOfferBar />
-
-      <!-- Page Heading -->
-      <header class="bg-white shadow shrink-0" v-if="$slots.header">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" :class="filling ? 'py-3 sm:py-4' : 'py-6'">
-          <slot name="header" />
-        </div>
-      </header>
+      <LocaleOfferBar v-if="headerVariant !== 'suspended'" />
 
       <!-- Page Content -->
-      <!-- SCRUM-485: focusable by script only (LocaleOfferBar moves focus here once answered). -->
+      <!-- SCRUM-485: focusable by script only (LocaleOfferBar moves focus here once answered), and the skip link's target.
+           SCRUM-590: the page's heading is inside it (it was a second banner landmark beside the header's). -->
       <main id="main-content" tabindex="-1" class="flex-1 focus:outline-none" :class="{ 'min-h-0 flex flex-col': filling }">
+        <!-- Page Heading -->
+        <div class="bg-white shadow shrink-0" v-if="$slots.header">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8" :class="filling ? 'py-3 sm:py-4' : 'py-6'">
+            <slot name="header" />
+          </div>
+        </div>
         <slot />
       </main>
-      
-      <!-- Footer -->
-      <Footer v-if="!filling" @contact-us="() => showModal('contact')" />
+
+      <!-- Footer (SCRUM-590: the shared one; a full-height chat has none -- its links are in the account menu). -->
+      <Footer v-if="!filling" :variant="footerVariant" @contact-us="() => showModal('contact')" />
     </div>
   </div>
 
@@ -722,6 +575,7 @@ function goToTherapy(data) {
   />
 
   <RequestModal
+    v-if="signedIn"
     :show="showRequest"
     :refresh-key="requestsRefreshKey"
     @close-modal="

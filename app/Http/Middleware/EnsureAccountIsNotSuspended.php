@@ -8,7 +8,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 // SCRUM-359: while someone's whole account is suspended, every web and API request they make --
 // broadcast channel authorisation included (/broadcasting/auth runs in the web group) -- is refused,
-// except the "suspended" page, its appeal form, signing out and leaving a group. Pages are sent to the suspended
+// except the "suspended" page, its appeal form, signing out, leaving a group and help and support (SCRUM-590). Pages are sent to the suspended
 // page; JSON gets a 403 the front end recognises. Sessions are kept in files and can't be revoked
 // from the server, so this check on every request is what actually enforces a suspension.
 class EnsureAccountIsNotSuspended
@@ -30,6 +30,10 @@ class EnsureAccountIsNotSuspended
         // SCRUM-493 (the user's decision D2): withdrawing from and deleting session recordings are withdrawals too, as
         // leaving a group is -- the suspended page lists the person's recordings with Delete. Playing stays blocked.
         'sessions.video.recording.withdraw', 'sessions.recordings.destroy',
+        // SCRUM-590 (the user's decision): the help and support page and its "Contact us" form -- a suspended person can
+        // ask about their suspension. The form attaches a therapy, group or session only when ResolveContactAboutAction
+        // allows it, as for anyone.
+        'support', 'support.messages.store',
     ];
 
     // SCRUM-33: joining a help chat's own channel (the channel's rule still checks they're in it).

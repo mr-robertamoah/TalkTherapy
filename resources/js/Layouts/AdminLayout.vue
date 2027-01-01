@@ -118,11 +118,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <AuthenticatedLayout lang="en">
-        <a
-            href="#admin-main"
-            class="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-2 focus:px-4 focus:py-3 focus:bg-white focus:text-gray-900 focus:rounded-md focus:shadow-lg focus:border focus:border-gray-300"
-        >Skip to main content</a>
+    <!-- SCRUM-590: the shared header (its skip link jumps past the side menu) and the compact admin footer (Privacy, Help
+         and support, copyright -- the user's decision). -->
+    <AuthenticatedLayout lang="en" footer="admin" skip-target="admin-main">
 
         <div class="lg:flex">
             <!-- Desktop: the sidebar runs the page's full height (its border reaching the footer); its menu

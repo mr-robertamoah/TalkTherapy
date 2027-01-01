@@ -231,7 +231,7 @@ test('a signed-in sender is limited to 20 a day', function () {
     expect(Contact::count())->toBe(20);
 });
 
-test('a suspended account can\'t send a message (the suspended page has its own appeal form)', function () {
+test('a suspended account can send a message (SCRUM-590; it was refused before)', function () {
     $user = User::factory()->adult()->create();
     $reporter = User::factory()->adult()->create();
     $report = new Report(['description' => 'Seeded.']);
@@ -243,10 +243,11 @@ test('a suspended account can\'t send a message (the suspended page has its own 
         'starts_at' => now()->subMinute(), 'ends_at' => now()->addDay(),
     ]);
 
+    // SCRUM-590 (the user's decision): a suspended account can write to support (it was refused before).
     $this->actingAs($user);
-    smcPost($this, smcMessage())->assertForbidden()->assertJson(['code' => 'account_suspended']);
+    smcPost($this, smcMessage())->assertSuccessful();
 
-    expect(Contact::count())->toBe(0);
+    expect(Contact::count())->toBe(1);
 });
 
 test('sending is limited to 5 a minute per address', function () {

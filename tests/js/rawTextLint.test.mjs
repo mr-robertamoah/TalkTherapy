@@ -236,6 +236,9 @@ export const ENFORCED = [
     'resources/js/Components/TherapyOtherDetails.vue',
     // SCRUM-591: the amount field (text-free).
     'resources/js/Components/MoneyInput.vue',
+    // SCRUM-590: the shared header, and the suspended page (now on the shared layout).
+    'resources/js/Components/AppHeader.vue',
+    'resources/js/Pages/Suspended.vue',
 ]
 
 export function rawText(vueSource) {

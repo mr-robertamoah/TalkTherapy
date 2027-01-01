@@ -74,6 +74,10 @@ class HandleInertiaRequestsV2 extends Middleware
             ...parent::share($request),
             'auth' => [
                 'user' => $userResource,
+                // SCRUM-590: the whole account is suspended -- the layout then shows only what it may use (Privacy, Help
+                // and support, Contact us, Sign out) and calls none of the app's API. Cached on the user for the request
+                // (EnsureAccountIsNotSuspended has usually asked already).
+                'suspended' => (bool) $request->user()?->activeSuspension(),
             ],
             // SCRUM-153 (TT-7.2a): shared dynamically (not a hardcoded frontend mirror, unlike
             // useEnums.js's other enum lists) so config('currencies.supported') stays the single

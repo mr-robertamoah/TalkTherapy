@@ -28,6 +28,7 @@ use App\Exceptions\SuspensionException;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Jobs\ProcessCounsellorPayoutJob;
 use App\Models\Administrator;
+use App\Models\Contact;
 use App\Models\Counsellor;
 use App\Models\CounsellorPayout;
 use App\Models\GroupTherapy;
@@ -729,4 +730,39 @@ test('an admin can not delete their own account through the admin panel while su
 
     expect(fn () => UserService::new()->deleteUserByAdmin(UpdateUserDTO::new()->fromArray(['user' => $c['counsellorUser']->fresh(), 'updatedUser' => $c['counsellorUser']->fresh()])))
         ->toThrow(SuspensionException::class);
+});
+
+// SCRUM-590 (the user's decision): a suspended account can reach Help and support and send a message, and nothing else
+// new; the layout is told the account is suspended (auth.suspended) so it shows only what the person may use.
+test('a suspended account can open help and support and send a message, and nothing else opens up', function () {
+    $c = suspCounsellorCase();
+    suspApply(suspSuperAdmin(), $c['report']);
+    $person = $c['counsellorUser'];
+
+    $this->actingAs($person)->get(route('support'))->assertOk()
+        ->assertInertia(fn ($page) => $page->component('Support')->where('auth.suspended', true));
+
+    $this->actingAs($person)->postJson(route('support.messages.store'), [
+        'type' => 'HELP',
+        'content' => 'I would like to ask about my suspension, please.',
+    ])->assertSuccessful();
+    expect(Contact::query()->where('content', 'I would like to ask about my suspension, please.')->exists())->toBeTrue();
+
+    $this->actingAs($person)->get(route('suspended.show'))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('auth.suspended', true));
+    $this->actingAs($person)->get(route('about'))->assertRedirect(route('suspended.show'));
+    $this->actingAs($person)->get(route('profile.show'))->assertRedirect(route('suspended.show'));
+    $this->actingAs($person)->getJson(route('requests.pending_count'))->assertForbidden()->assertJsonPath('code', 'account_suspended');
+});
+
+test('auth.suspended is false for everyone else -- a counsellor-role suspension and a guest included', function () {
+    $this->get(route('support'))->assertOk()->assertInertia(fn ($page) => $page->where('auth.suspended', false));
+
+    $c = suspCounsellorCase();
+    suspApply(suspSuperAdmin(), $c['report'], 'counsellor');
+
+    $this->actingAs($c['counsellorUser'])->get(route('support'))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('auth.suspended', false));
+    $this->actingAs($c['client'])->get(route('support'))->assertOk()
+        ->assertInertia(fn ($page) => $page->where('auth.suspended', false));
 });

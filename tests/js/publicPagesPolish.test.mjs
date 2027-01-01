@@ -16,7 +16,9 @@ describe('auth pages (SCRUM-528)', () => {
     }
 
     it('the guest layout links to the Privacy page', () => {
-        assert.match(read('resources/js/Layouts/GuestLayout.vue'), /route\('privacy'\)/)
+        // SCRUM-590: through the shared footer's 'guest' variant.
+        assert.match(read('resources/js/Layouts/GuestLayout.vue'), /<Footer variant="guest"/)
+        assert.match(read('resources/js/Components/Footer.vue'), /guest: \[[^\]]*privacy/)
     })
 })
 
