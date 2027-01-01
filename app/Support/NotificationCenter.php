@@ -29,7 +29,8 @@ use Illuminate\Support\Facades\Log;
 //   decision), always read through the guarded DatabaseNotification model (never the raw table: it keeps
 //   ward references out, SCRUM-387).
 // - What's hidden (in the query, so counts and pages are right): what only administrators are sent, from
-//   anyone who isn't one now; and the safety flag's notifications while the feature is off.
+//   anyone who isn't one now; and the safety flag's notifications while the feature is off (the organisation ones too,
+//   SCRUM-600).
 // - What the list never marks read: the person's and a guardian's safety notices -- only their own
 //   dialog dismisses them (SCRUM-32 TT-4.3c).
 // - What it shows: present() -- a fixed shape, never the saved data, a class name or an internal id.
@@ -86,6 +87,9 @@ final class NotificationCenter
                 default => [],
             },
             ...(config('safety.enabled') ? [] : self::SAFETY_GATED),
+            // SCRUM-600: and every organisation notification while organisations are switched off (kept, shown again
+            // when they are back on).
+            ...(OrganizationsFeature::enabled() ? [] : OrganizationsFeature::NOTIFICATIONS),
         ]));
     }
 

@@ -25,6 +25,7 @@ use App\Models\Request;
 use App\Models\Therapy;
 use App\Models\User;
 use App\Support\AdminListFilters;
+use App\Support\OrganizationsFeature;
 use Illuminate\Database\Eloquent\Builder;
 
 class RequestService extends Service
@@ -87,7 +88,8 @@ class RequestService extends Service
         // SCRUM-142: every "may see this request" branch sits inside one group, and the status
         // filter is applied once, outside it -- AND binds tighter than OR, so a status filter
         // added after a bare chain of orWhere()s would only attach to the last branch.
-        return Request::query()->where(function ($query) use ($user, $counsellor, $administeredOrganizationIds, $wardIds, $isAdmin, $awaitingThem) {
+        // SCRUM-600: no organisation request is listed (or counted) while organisations are switched off.
+        return Request::query()->when(! OrganizationsFeature::enabled(), fn (Builder $query) => $query->whereNotIn('type', OrganizationsFeature::requestTypes()))->where(function ($query) use ($user, $counsellor, $administeredOrganizationIds, $wardIds, $isAdmin, $awaitingThem) {
             // SCRUM-512 (security review): a dobChange is never listed through its `to` -- that guardian may have been
             // removed since, and the request carries a minor's date of birth. Its guardians see it only through the live
             // ward branch below, an administrator through their queue, the ward through `from`.

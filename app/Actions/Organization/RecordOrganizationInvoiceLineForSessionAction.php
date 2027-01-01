@@ -10,13 +10,16 @@ use App\Actions\Transaction\ResolvePlatformFeePolicyAction;
 use App\Enums\OrganizationInvoiceStatusEnum;
 use App\Enums\TherapyPaymentTypeEnum;
 use App\Enums\TherapyPerPaymentEnum;
+use App\Enums\TransactionStatusEnum;
 use App\Models\Counsellor;
 use App\Models\GroupTherapy;
 use App\Models\Organization;
 use App\Models\OrganizationCounsellorCompensation;
 use App\Models\OrganizationInvoice;
 use App\Models\OrganizationInvoiceLine;
+use App\Models\PaymentAccessGrant;
 use App\Models\Session;
+use App\Models\Therapy;
 use App\Models\User;
 use App\Support\OrganizationReconciliationMemberLabel;
 use App\Support\PlatformFeePolicy;
@@ -91,8 +94,14 @@ class RecordOrganizationInvoiceLineForSessionAction extends Action
         $retainer = GetRetainerCoveringOrganizationAction::new();
         $clients = GetTherapyClientsAction::new()->execute($therapy, $session->end_time);
         $alreadyBilled = $perTherapyGroup ? self::billedForGroup($therapy, $clients->pluck('id')->all()) : [];
+        // SCRUM-600 (review): never a member who paid for it themselves (a successful payment, or an access grant that a
+        // refund hasn't undone, for what they pay for -- the session, or the whole therapy when it is paid per therapy):
+        // a member who paid while organisations were switched off isn't billed to the organisation too once they are
+        // back on. While they are off nothing is billed at all -- coverage is empty, GetRetainerCoveringOrganizationAction.
+        $payable = data_get($therapy->payment_data, 'per') === TherapyPerPaymentEnum::therapy->value ? $therapy : $session;
         $covered = $clients
             ->reject(fn (User $client) => in_array((int) $client->id, $alreadyBilled, true))
+            ->reject(fn (User $client) => self::paidThemselves($client, $payable))
             ->map(fn (User $client, int $seat) => ['client' => $client, 'seat' => $seat, 'organization' => $retainer->execute($therapy, $client)])
             ->filter(fn (array $entry) => $entry['organization'] !== null)
             ->values();
@@ -255,6 +264,24 @@ class RecordOrganizationInvoiceLineForSessionAction extends Action
     // (any organisation, marked per-therapy or from before that), except a FREE session's (never billable) and one
     // recorded while the member's billing config left group therapy out (FindOverBilledGroupInvoiceLinesAction::
     // includedGroupsAt -- the over-billing report lists those, and --fix removes them, so they never count as the bill).
+    // SCRUM-600 (review): the member paid for $payable themselves, or holds access to it that a refund hasn't undone.
+    private static function paidThemselves(User $client, Therapy|GroupTherapy|Session $payable): bool
+    {
+        // A grant counts unless the payment it came from is no longer successful (refunded); one with no payment behind
+        // it (given, not bought) always counts.
+        return PaymentAccessGrant::query()
+            ->where('user_id', $client->id)
+            ->where('for_type', $payable::class)
+            ->where('for_id', $payable->id)
+            ->where(fn ($query) => $query->whereNull('transaction_id')
+                ->orWhereHas('transaction', fn ($query) => $query->where('status', TransactionStatusEnum::success->value)))
+            ->exists()
+            || $payable->transactions()
+                ->where('user_id', $client->id)
+                ->where('status', TransactionStatusEnum::success->value)
+                ->exists();
+    }
+
     /** @return array<int, int> */
     private static function billedForGroup(GroupTherapy $group, array $userIds): array
     {

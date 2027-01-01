@@ -56,13 +56,15 @@ class OrganizationRevenueShareSplitDemoSeeder extends Seeder
             return;
         }
 
+        // SCRUM-600: and organisations on (the revenue share is a sub-flag of them).
         $enabled = config('payments.organization_revenue_share.enabled');
-        config(['payments.organization_revenue_share.enabled' => true]);
+        $organizations = config('organization.enabled');
+        config(['payments.organization_revenue_share.enabled' => true, 'organization.enabled' => true]);
 
         try {
             DB::transaction(fn () => $this->seed());
         } finally {
-            config(['payments.organization_revenue_share.enabled' => $enabled]);
+            config(['payments.organization_revenue_share.enabled' => $enabled, 'organization.enabled' => $organizations]);
         }
     }
 

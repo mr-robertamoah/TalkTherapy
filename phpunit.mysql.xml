@@ -55,6 +55,8 @@
         <env name="MAIL_MAILER" value="array" force="true"/>
         <!-- SCRUM-32: off unless a test switches it on (.env.docker has it on locally). -->
         <env name="SAFETY_FLAGS_ENABLED" value="false" force="true"/>
+        <!-- SCRUM-600: organisations are off when unset; the suite runs with them on (OrganizationsFeatureOffTest switches them off). -->
+        <env name="ORGANIZATIONS_ENABLED" value="true" force="true"/>
         <!-- SCRUM-561: payments are real unless a test switches simulation on. -->
         <env name="PAYMENTS_SIMULATED" value="false" force="true"/>
         <env name="PULSE_ENABLED" value="false" force="true"/>
@@ -69,6 +71,7 @@
         <server name="DB_DATABASE" value="talktherapy_mysql_ci"/>
         <server name="MAIL_MAILER" value="array"/>
         <server name="SAFETY_FLAGS_ENABLED" value="false"/>
+        <server name="ORGANIZATIONS_ENABLED" value="true"/>
         <server name="PAYMENTS_SIMULATED" value="false"/>
         <server name="PULSE_ENABLED" value="false"/>
         <server name="QUEUE_CONNECTION" value="sync"/>

@@ -35,7 +35,8 @@ class AdminNavigation
                 self::item('counsellor-verification', 'Counsellor verification', 'administrator.counsellor_verification', AdminRequestQueue::countKey(RequestTypeEnum::counsellor->value)),
                 // SCRUM-526: every organisation, and its page (where its verification is decided); the badge is the
                 // organisations waiting to be verified. An organisation's page counts as Organisations.
-                self::item('organizations', 'Organisations', 'administrator.organizations', AdminRequestQueue::countKey(RequestTypeEnum::organization->value), 'administrator.organizations*'),
+                // SCRUM-600: only while organisations are switched on (OrganizationsFeature), as the billing item.
+                OrganizationsFeature::enabled() ? self::item('organizations', 'Organisations', 'administrator.organizations', AdminRequestQueue::countKey(RequestTypeEnum::organization->value), 'administrator.organizations*') : null,
                 // SCRUM-578: what super administrators did with the account-setup tools (super administrators only).
                 $isSuper ? self::item('account-setup-log', 'Account setup log', 'administrator.account_setup_log') : null,
             ]))],
@@ -61,7 +62,7 @@ class AdminNavigation
                 self::item('emergency-numbers', 'Emergency numbers', 'administrator.emergency_numbers'),
                 $isSuper ? self::item('read-log', 'Read log', 'administrator.content-accesses') : null,
             ]))],
-            ['key' => 'money', 'label' => 'Money', 'items' => [
+            ['key' => 'money', 'label' => 'Money', 'items' => array_values(array_filter([
                 self::item('payouts', 'Payouts', 'administrator.payouts', 'failedPayouts'),
                 // SCRUM-527: the platform fee and minimum payouts (they were at the top of Payouts).
                 self::item('platform-settings', 'Platform settings', 'administrator.platform_settings'),
@@ -70,8 +71,8 @@ class AdminNavigation
                 self::item('recognition', 'Counsellor recognition', 'administrator.recognition'),
                 // Pending refund requests and failed refunds: the page lists both.
                 self::item('refund-requests', 'Refund requests', 'administrator.refund_requests', 'refunds'),
-                self::item('organization-billing', 'Organisation billing', 'administrator.organization_billing', 'organizationBilling'),
-            ]],
+                OrganizationsFeature::enabled() ? self::item('organization-billing', 'Organisation billing', 'administrator.organization_billing', 'organizationBilling') : null,
+            ]))],
             ['key' => 'content', 'label' => 'Content', 'items' => [
                 self::item('testimonials', 'Testimonials', 'administrator.testimonials'),
                 self::item('how-tos', 'How-tos', 'administrator.how_tos'),

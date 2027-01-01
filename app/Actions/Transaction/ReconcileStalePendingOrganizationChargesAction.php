@@ -22,6 +22,9 @@ class ReconcileStalePendingOrganizationChargesAction extends Action
 {
     public function execute(): array
     {
+        // SCRUM-600 (review): deliberately NOT paused while organisations are switched off -- it only records the outcome
+        // of money already in flight (a charge Paystack was already asked to make), like the webhook does. Left pending,
+        // the member couldn't pay for it themselves either (EnsureCanInitiateChargeAction waits for it).
         $counts = ['resolved' => 0, 'stillPending' => 0, 'failed' => 0];
         $alertBefore = now()->subHours(config('organization.stale_charge_alert_after_hours'));
 

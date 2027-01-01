@@ -22100,6 +22100,110 @@ The user's four decisions (2027-01-01), then the judgement calls made implementi
     once with the topic. Leave to the therapy page and back (Inertia visit), send again: saved once (no reused send key).
     QA messages and the topic link removed afterwards.
 
+## 2027-01-01 -- SCRUM-600: every organisation feature behind one switch
+
+The user's decisions (2027-01-01), then the judgement calls made implementing them.
+
+- **The user's decision: `ORGANIZATIONS_ENABLED` is off when unset.** Read only in `config/organization.php`
+  (`organization.enabled`, `filter_var` like the revenue-share flag). The test suite (`phpunit.xml` and
+  `phpunit.mysql.xml`, `<env force>` and `<server>`, as for `SAFETY_FLAGS_ENABLED`; CI uses these files) turns it on.
+  Review fix: `.env.example` and `.env.docker.example` leave it commented out (`# ORGANIZATIONS_ENABLED=false`) --
+  servers are built from `.env.docker.example` (CONTRIBUTING.md), so a template that turned it on would turn it on for
+  them. Local development sets it in its own `.env.docker` (CONTRIBUTING.md says so); the developers' existing
+  `.env.docker` files are not updated by this change.
+- **The user's decision: switching it off while an organisation covers members -- they pay as individuals from their
+  next session or payment; open organisation invoices are paused, not cancelled; nothing is deleted; switching it back
+  on resumes everything.** Implemented at the two places every coverage question goes through:
+  `GetRetainerCoveringOrganizationAction::coverageFor` returns no coverage (so the strict payment gate, the "covered by
+  your organisation's plan" disclosure, the group payment roster and the invoice lines all see none) and
+  `EnsureOrganizationCanPayForModelAction` refuses an organisation as payer with its usual "not eligible" answer.
+  - **No invoice line is written while off** (coverage is empty for billing too). A second review round briefly billed
+    covered sessions held after the switch-off (coverage ignoring the switch, the line left waiting for settlement);
+    **that call is reversed** (both reviewers): it billed every covered session held while off, not only those that had
+    started under cover -- so a member who also paid for it (a therapy without the strict gate, or paid per therapy)
+    paid twice -- and it contradicted the user's decision that members pay as individuals from their next session.
+    Known loss, accepted: a session that started under cover before the switch-off and is held after it is billed to
+    no one, and its counsellor earns nothing from the organisation for it. The production checklist has the SQL to
+    find such sessions after switching back on, for billing by hand.
+  - Review fix: **an organisation is never billed for what the member paid for themselves** -- a client with a
+    successful transaction, or a payment access grant with no payment behind it or whose payment is still SUCCESS
+    (a refunded one doesn't count), for what they pay for (the session, or the therapy when it is paid per therapy) is
+    left out of the invoice lines. So a member who paid while organisations were off isn't billed to the organisation
+    again for it when they come back on.
+  - Review fix: **a member's own checkout waits while a charge to their organisation's card for the same thing is
+    still PENDING** (`EnsureCanInitiateChargeAction`, a `ChargeOrganizationForModelAction::REFERENCE_PREFIX` reference
+    for the same model and user; `payments.errors.organisation_charge_pending`, 409), so both can't succeed -- but only
+    while that charge is younger than `organization.stale_charge_alert_after_hours` (24 by default), when the
+    reconciliation hands it to an administrator; a charge Paystack never answers for doesn't block the member for good.
+- **One helper, `App\Support\OrganizationsFeature`** (next to `SessionRecordingFeature`; there was no general
+  `Features` class to extend). `enabled()`, `revenueShareEnabled()` (the sub-flag), `requestTypes()`, `hides($type)`
+  (an organisation request or join-link type while off), `skipped($job)` (the logged no-op) and `NOTIFICATIONS`.
+  The frontend reads `features.organizations`, added to the existing `features` shared prop.
+- **Routes:** the `organizations` alias (`EnsureOrganizationsAreEnabled`, the `safety_flags` pattern) wraps the user-side
+  organisation routes in one group and the admin organisation pages in a group inside the admin group; the inline admin
+  routes (billing, settlement retry, lift suspension, payout review, organisation payouts) list it first. Judgement call:
+  inside the `auth`/`admin` groups, so a guest is still sent to sign in and a non-administrator still gets the admin
+  refusal -- only an administrator sees the 404 on admin organisation pages (nothing is revealed either way). The ratchet
+  (`OrganizationRouteMiddlewareCoverageTest`) classes a route as an organisation one by name, path or controller
+  (`*Organization*`), which catches `requests.compensation_counter_offer`; `routes/api.php` has no organisation-only
+  route (join links go through the generic `api.links.*`, handled below).
+- **Revenue-share sub-flag:** every direct read of `payments.organization_revenue_share.enabled` in `app/` now goes
+  through `revenueShareEnabled()` (`EnsureOrganizationRevenueShareIsEnabled`, `OrganizationPayoutAccountService::enabled`
+  -- which the payout service, the admin payouts tabs and `ProcessOrganizationPayoutJob` already used --,
+  `GetCounsellorPractisesWithAction`, `GenerateCounsellorEarningsAction`). The revenue-share routes carry both
+  middlewares (tested).
+- **Requests and join links -- judgement call: hidden, not refused with a new message.** `RequestService::visibleTo`
+  leaves the six organisation request types out (the list, the nav badge, the guardian hub); `EnsureRequestExistsAction`
+  treats one as not found, so answering (including through the compensation service) is refused the way a missing
+  request is; `AdminRequestQueue` drops organisation verification from its types (so the queue, its counts and the
+  overview to-do follow). `EnsureLinkExistsAction` treats an organisation join link as not found (opening or confirming
+  it); making one is a 404, and (review fix) `LinkService::getLinks` doesn't list them. Kept: the rows themselves, shown again when it is switched back on.
+- **Scheduled jobs -- logged no-ops in the action, not in `routes/console.php`,** so a manual run and the artisan command
+  (`payments:reconcile-stale-org-charges`) are covered too: `SettleDueOrganizationInvoicesAction`,
+  `SettleOrganizationInvoiceAction` (belt and braces; its only other caller is the admin retry route, already a 404),
+  `SendCompensationRequestExpiryRemindersAction`, `ExpireStaleCompensationRequestsAction` and
+  -- but **not** `ReconcileStalePendingOrganizationChargesAction`. Review fix, a deliberate difference from the user's
+  "pause" decision (all three reviewers): that job only records the outcome of a charge Paystack was already asked to
+  make, exactly like the webhook, and a charge left PENDING would also block the member paying themselves. The user's
+  decision was about open invoices not being settled, which still holds. Not paused either: a settlement charge already
+  queued (`ProcessOrganizationInvoiceSettlementJob`, it still charges the card) and Paystack webhooks -- money already in
+  flight is always recorded. A queued organisation payout is marked failed ("Not sent: organisation payouts are switched
+  off.", existing behaviour) and must be started again later. The manual `organizations:report-group-overbilling` ops command is left
+  working (an operator's tool, not a scheduled job).
+- **Notifications -- one listener, not 20 `via()` changes.** `SuppressOrganizationNotifications` (auto-discovered like
+  `ApplyNotificationChoices`) stops every class in `OrganizationsFeature::NOTIFICATIONS` on every channel while off,
+  wherever it is sent from (account closure's roster change, a refund of an organisation-financed payment, a queued job).
+  `NotificationCenter` hides those already sent (the `SAFETY_GATED` pattern), and the profile drops the "Organisation pay
+  changes" choice. Review fix: two are still sent -- `OrganizationFinancedTransactionRefundedNotification` and
+  `OrganizationPayoutStatusNotification` (`OrganizationsFeature::SENT_EVEN_WHILE_OFF`), emails about money already moved.
+  While off, the payout email has no "Open the organisation dashboard" button and its notification-centre entry no link
+  (the dashboard is a 404 then).
+  A test keeps every `App\Notifications\Organization*` class in exactly one of the two lists.
+- **UI:** the nav link, the admin sidebar items and badges, the admin overview's organisation totals and money rows
+  (review fix: left out by `GetPlatformStatsAction` on the server, not only hidden by the page),
+  the Counsellors "Organisation" filter (`GetCounsellorsForAdminAction::options()`), the support FAQ's organisations
+  entry; "Paid by" (`ResolveTherapySponsorAction`), the retainer disclosure and "Practises with" come from the server and
+  are simply absent. Judgement calls, left as they are: **past payment and earnings history** keeps its "paid by your
+  organisation" / organisation-share labels and the group roster's "organisation" for a payment an organisation made
+  (a true record of money that moved; relabelling it would misstate who paid); **Your data** still lists organisation
+  memberships (it is the record of what is held about the person); general prose that mentions organisations in passing
+  (privacy page, guardian help text, the delete-counsellor explanation) is unchanged; the Contact form's "Organisation
+  (optional)" field is the sender's own employer, not this feature.
+- **Seeding:** `DatabaseSeeder` runs with organisations on (restored after), and the two seeders that switch the revenue
+  share on for themselves (`SimulatedPaymentsDemoSeeder`, `OrganizationRevenueShareSplitDemoSeeder`) switch organisations
+  on too, so the demo data is the same whatever the local `.env.docker` says. Demo seeding is local only, so no seeded
+  account changes; `documentation/seeded-data.md` is unchanged.
+- **Tests:** `OrganizationsFeatureOffTest` (the key paths with the switch off, including every organisation route as an
+  administrator) and `OrganizationRouteMiddlewareCoverageTest` (the ratchet). The rest of the suite runs with it on.
+- **Browser QA (Playwright, 390px and 1280px, QA stack on :8090 against the worktree, the flag passed to the php
+  container as `-e ORGANIZATIONS_ENABLED=false` then `=true`):**
+  - Off: `org_demo_admin` sees no organisation link or text anywhere; `/organizations/mine/dashboard` and
+    `/organizations/mine/administered` are 404. `org_demo_member`'s therapy cards have no "Paid by" (only the seeded
+    description text mentions the retainer). `suspension_demo_admin`: `/administrator/organizations` and
+    `/administrator/organization-billing` are 404; the overview and sidebar have no organisation entries or counts.
+  - On: the same organisation pages return 200; the member's cards say "Paid by Org Demo Wellness Collective"; the admin
+    sidebar and overview show Organisations, Organisation billing and organisation verifications again.
+
 ## 2027-01-01 -- SCRUM-615: each() stopping early; auditing an administrator's session-list read
 
 - **Withdrawing recording consent** (`WithdrawSessionRecordingConsentAction::markStopped`): the closure passed to

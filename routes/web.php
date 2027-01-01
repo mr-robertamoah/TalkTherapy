@@ -216,9 +216,12 @@ Route::middleware('auth')->group(function () {
         // SCRUM-491: every therapy, to delete one from here (the delete itself is therapies.delete / group.therapies.delete).
         Route::get('/administrator/therapies', [AdministratorController::class, 'therapies'])->name('administrator.therapies')->middleware('throttle:60,1,administrator.therapies');
         Route::get('/administrator/counsellor-verification', [AdministratorController::class, 'counsellorVerification'])->name('administrator.counsellor_verification')->middleware('throttle:120,1,administrator.counsellor_verification');
-        // SCRUM-526: every organisation, and one organisation's page (where its verification is decided).
-        Route::get('/administrator/organizations', [AdminOrganizationController::class, 'index'])->name('administrator.organizations')->middleware('throttle:60,1,administrator.organizations');
-        Route::get('/administrator/organizations/{organization}', [AdminOrganizationController::class, 'show'])->name('administrator.organizations.show')->whereNumber('organization');
+        // SCRUM-600: every organisation route is behind `organizations` (a 404 while ORGANIZATIONS_ENABLED is off).
+        Route::middleware('organizations')->group(function () {
+            // SCRUM-526: every organisation, and one organisation's page (where its verification is decided).
+            Route::get('/administrator/organizations', [AdminOrganizationController::class, 'index'])->name('administrator.organizations')->middleware('throttle:60,1,administrator.organizations');
+            Route::get('/administrator/organizations/{organization}', [AdminOrganizationController::class, 'show'])->name('administrator.organizations.show')->whereNumber('organization');
+        });
         Route::get('/administrator/testimonials', [AdministratorController::class, 'testimonials'])->name('administrator.testimonials')->middleware('throttle:60,1,administrator.testimonials');
         Route::get('/administrator/how-tos', [AdministratorController::class, 'howTos'])->name('administrator.how_tos')->middleware('throttle:60,1,administrator.how_tos');
         // SCRUM-33 (TT-4.4b): the urgent help queue.
@@ -285,10 +288,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/administrator/settings/platform-fee-waivers/{waiver}/delete', [AdminPlatformFeeWaiverController::class, 'destroy'])->name('admin.settings.platform-fee-waivers.delete')->whereNumber('waiver')->middleware(['admin', 'throttle:10,1,admin.settings.platform-fee-waivers.delete']);
     // SCRUM-544 (P8-4): approve or reject (with a reason) an organisation's payout account, listed on administrator.payouts.
     // A 404 until PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED is on.
-    Route::post('/administrator/organization-payout-accounts/{accountId}/review', [AdminOrganizationPayoutAccountController::class, 'review'])->name('admin.organization_payout_accounts.review')->whereNumber('accountId')->middleware(['org_revenue_share', 'admin', 'throttle:30,1,admin.organization_payout_accounts.review']);
+    Route::post('/administrator/organization-payout-accounts/{accountId}/review', [AdminOrganizationPayoutAccountController::class, 'review'])->name('admin.organization_payout_accounts.review')->whereNumber('accountId')->middleware(['organizations', 'org_revenue_share', 'admin', 'throttle:30,1,admin.organization_payout_accounts.review']);
     // SCRUM-545 (P8-5): start a payout of an organisation's revenue share on its behalf (listed on administrator.payouts).
     // A 404 until PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED is on.
-    Route::post('/administrator/organizations/{organizationId}/payouts', [AdminOrganizationPayoutController::class, 'store'])->name('admin.organization_payouts.store')->whereNumber('organizationId')->middleware(['org_revenue_share', 'admin', 'throttle:6,1,admin.organization_payouts.store']);
+    Route::post('/administrator/organizations/{organizationId}/payouts', [AdminOrganizationPayoutController::class, 'store'])->name('admin.organization_payouts.store')->whereNumber('organizationId')->middleware(['organizations', 'org_revenue_share', 'admin', 'throttle:6,1,admin.organization_payouts.store']);
     // TT-7.11e/SCRUM-475: the platform-wide periods' history, and one counsellor's own periods (JSON list for the
     // SCRUM-474 recognition page; create, end now, delete) -- a super administrator only, a 403 before validation.
     Route::get('/administrator/settings/platform-fee-waivers/events', [AdminPlatformFeeWaiverController::class, 'events'])->name('admin.settings.platform-fee-waivers.events')->middleware(['admin', 'throttle:60,1,admin.settings.platform-fee-waivers.events']);
@@ -310,9 +313,9 @@ Route::middleware('auth')->group(function () {
     // TT-7.3b-followup/SCRUM-245: the manual "resolve this" surface SCRUM-238 left unbuilt --
     // platform-admin only (mirrors administrator.payouts' own convention exactly). Write routes
     // throttled to match admin.settings.*'s real-effect rate, not the read-only page's default.
-    Route::get('/administrator/organization-billing', [AdminOrganizationBillingController::class, 'index'])->name('administrator.organization_billing')->middleware('admin')->middleware('throttle:60,1,administrator.organization_billing');
-    Route::post('/administrator/organization-invoices/{organizationInvoiceId}/retry-settlement', [AdminOrganizationBillingController::class, 'retrySettlement'])->name('admin.organization_invoices.retry_settlement')->middleware(['admin', 'throttle:10,1,admin.organization_invoices.retry_settlement']);
-    Route::post('/administrator/organizations/{organizationId}/lift-billing-suspension', [AdminOrganizationBillingController::class, 'liftSuspension'])->name('admin.organizations.lift_billing_suspension')->middleware(['admin', 'throttle:10,1,admin.organizations.lift_billing_suspension']);
+    Route::get('/administrator/organization-billing', [AdminOrganizationBillingController::class, 'index'])->name('administrator.organization_billing')->middleware(['organizations', 'admin'])->middleware('throttle:60,1,administrator.organization_billing');
+    Route::post('/administrator/organization-invoices/{organizationInvoiceId}/retry-settlement', [AdminOrganizationBillingController::class, 'retrySettlement'])->name('admin.organization_invoices.retry_settlement')->middleware(['organizations', 'admin', 'throttle:10,1,admin.organization_invoices.retry_settlement']);
+    Route::post('/administrator/organizations/{organizationId}/lift-billing-suspension', [AdminOrganizationBillingController::class, 'liftSuspension'])->name('admin.organizations.lift_billing_suspension')->middleware(['organizations', 'admin', 'throttle:10,1,admin.organizations.lift_billing_suspension']);
 
     // TT-7.7c/SCRUM-251: read-only list page -- approve/reject post directly to the existing
     // generic requests.respond endpoint (routes/api.php), not a route here.
@@ -468,108 +471,112 @@ Route::middleware('auth')->group(function () {
     // call, but still a client-initiated write against a specific transaction.
     Route::post('/transactions/{transactionId}/refund-request', [TransactionController::class, 'requestRefund'])->name('transactions.refund_request.store')->middleware('throttle:20,1,transactions.refund_request.store');
 
-    // throttle: read-only and non-money-moving, but this is the first endpoint that lets any
-    // authenticated user enumerate every verified org on the platform -- a higher cap than the
-    // write endpoints below, but still bounded (security review, SCRUM-161).
-    Route::get('/organizations', [OrganizationController::class, 'index'])->name('organizations.index')->middleware('throttle:60,1,organizations.index');
-    Route::post('/organizations', [OrganizationController::class, 'store'])->name('organizations.store');
-    Route::get('/organizations/{organizationId}', [OrganizationController::class, 'show'])->name('organizations.show');
-    Route::patch('/organizations/{organizationId}', [OrganizationController::class, 'update'])->name('organizations.update')->middleware('throttle:10,1,image-uploads'); // SCRUM-192: image uploads, own counter
+    // SCRUM-600: every organisation route below is behind `organizations` (a 404 while ORGANIZATIONS_ENABLED is off;
+    // OrganizationRouteMiddlewareCoverageTest keeps it so).
+    Route::middleware('organizations')->group(function () {
+        // throttle: read-only and non-money-moving, but this is the first endpoint that lets any
+        // authenticated user enumerate every verified org on the platform -- a higher cap than the
+        // write endpoints below, but still bounded (security review, SCRUM-161).
+        Route::get('/organizations', [OrganizationController::class, 'index'])->name('organizations.index')->middleware('throttle:60,1,organizations.index');
+        Route::post('/organizations', [OrganizationController::class, 'store'])->name('organizations.store');
+        Route::get('/organizations/{organizationId}', [OrganizationController::class, 'show'])->name('organizations.show');
+        Route::patch('/organizations/{organizationId}', [OrganizationController::class, 'update'])->name('organizations.update')->middleware('throttle:10,1,image-uploads'); // SCRUM-192: image uploads, own counter
 
-    // "My organizations" (SCRUM-160/TT-6.6b, SCRUM-167/TT-6.5b) -- self-scoped to the caller, no
-    // throttle beyond the default web group (same reasoning as organizations.show). /mine/...
-    // rather than a bare {organizationId}-shaped segment, so these paths can never collide with
-    // the /organizations/{organizationId}/... routes below -- MUST stay registered before any of
-    // them, including organizations.dashboard immediately below: a literal "/mine/dashboard"
-    // would otherwise be captured by "/{organizationId}/dashboard" with organizationId="mine"
-    // (caught by MyOrganizationsControllerTest when organizations.mine.dashboard was first added
-    // after organizations.dashboard instead of before it).
-    Route::get('/organizations/mine/counsellor-affiliations', [OrganizationController::class, 'myCounsellorAffiliations'])->name('organizations.mine.counsellor_affiliations');
-    Route::get('/organizations/mine/memberships', [OrganizationController::class, 'myMemberships'])->name('organizations.mine.memberships');
-    Route::get('/organizations/mine/administered', [OrganizationController::class, 'myAdministeredOrganizations'])->name('organizations.mine.administered');
-    Route::get('/organizations/mine/dashboard', [OrganizationController::class, 'myOrganizationsDashboard'])->name('organizations.mine.dashboard');
-    Route::get('/organizations/mine/requests', [OrganizationController::class, 'myOrganizationRequestQueue'])->name('organizations.mine.requests');
-    Route::get('/organizations/mine/applications', [OrganizationController::class, 'myPendingMemberApplications'])->name('organizations.mine.applications');
+        // "My organizations" (SCRUM-160/TT-6.6b, SCRUM-167/TT-6.5b) -- self-scoped to the caller, no
+        // throttle beyond the default web group (same reasoning as organizations.show). /mine/...
+        // rather than a bare {organizationId}-shaped segment, so these paths can never collide with
+        // the /organizations/{organizationId}/... routes below -- MUST stay registered before any of
+        // them, including organizations.dashboard immediately below: a literal "/mine/dashboard"
+        // would otherwise be captured by "/{organizationId}/dashboard" with organizationId="mine"
+        // (caught by MyOrganizationsControllerTest when organizations.mine.dashboard was first added
+        // after organizations.dashboard instead of before it).
+        Route::get('/organizations/mine/counsellor-affiliations', [OrganizationController::class, 'myCounsellorAffiliations'])->name('organizations.mine.counsellor_affiliations');
+        Route::get('/organizations/mine/memberships', [OrganizationController::class, 'myMemberships'])->name('organizations.mine.memberships');
+        Route::get('/organizations/mine/administered', [OrganizationController::class, 'myAdministeredOrganizations'])->name('organizations.mine.administered');
+        Route::get('/organizations/mine/dashboard', [OrganizationController::class, 'myOrganizationsDashboard'])->name('organizations.mine.dashboard');
+        Route::get('/organizations/mine/requests', [OrganizationController::class, 'myOrganizationRequestQueue'])->name('organizations.mine.requests');
+        Route::get('/organizations/mine/applications', [OrganizationController::class, 'myPendingMemberApplications'])->name('organizations.mine.applications');
 
-    // Org admin dashboard page (SCRUM-165/TT-6.5a) -- the browser-navigable Inertia page;
-    // organizations.show above stays the JSON-only API endpoint, unchanged.
-    Route::get('/organizations/{organizationId}/dashboard', [OrganizationController::class, 'dashboard'])->name('organizations.dashboard');
+        // Org admin dashboard page (SCRUM-165/TT-6.5a) -- the browser-navigable Inertia page;
+        // organizations.show above stays the JSON-only API endpoint, unchanged.
+        Route::get('/organizations/{organizationId}/dashboard', [OrganizationController::class, 'dashboard'])->name('organizations.dashboard');
 
-    // Admin-only org-scoped lists (SCRUM-159/TT-6.6a) -- no throttle beyond the default web
-    // group, matching organizations.show above: an authenticated-admin-gated GET, not a
-    // money/spam vector like the invite/apply routes below.
-    Route::get('/organizations/{organizationId}/members', [OrganizationMemberController::class, 'index'])->name('organizations.members.index');
-    Route::get('/organizations/{organizationId}/counsellors', [OrganizationCounsellorController::class, 'index'])->name('organizations.counsellors.index');
-    Route::get('/organizations/{organizationId}/requests', [OrganizationController::class, 'requestQueue'])->name('organizations.requests.index');
-    // SCRUM-415: the organisation's join links, and revoking one -- admin-gated like the lists above.
-    Route::get('/organizations/{organizationId}/join-links', [OrganizationJoinLinkController::class, 'index'])->name('organizations.join_links.index')->middleware('throttle:60,1,organizations.join_links.index');
-    Route::post('/organizations/{organizationId}/join-links/{linkId}/revoke', [OrganizationJoinLinkController::class, 'revoke'])->name('organizations.join_links.revoke')->middleware('throttle:30,1,organizations.join_links.revoke');
+        // Admin-only org-scoped lists (SCRUM-159/TT-6.6a) -- no throttle beyond the default web
+        // group, matching organizations.show above: an authenticated-admin-gated GET, not a
+        // money/spam vector like the invite/apply routes below.
+        Route::get('/organizations/{organizationId}/members', [OrganizationMemberController::class, 'index'])->name('organizations.members.index');
+        Route::get('/organizations/{organizationId}/counsellors', [OrganizationCounsellorController::class, 'index'])->name('organizations.counsellors.index');
+        Route::get('/organizations/{organizationId}/requests', [OrganizationController::class, 'requestQueue'])->name('organizations.requests.index');
+        // SCRUM-415: the organisation's join links, and revoking one -- admin-gated like the lists above.
+        Route::get('/organizations/{organizationId}/join-links', [OrganizationJoinLinkController::class, 'index'])->name('organizations.join_links.index')->middleware('throttle:60,1,organizations.join_links.index');
+        Route::post('/organizations/{organizationId}/join-links/{linkId}/revoke', [OrganizationJoinLinkController::class, 'revoke'])->name('organizations.join_links.revoke')->middleware('throttle:30,1,organizations.join_links.revoke');
 
-    // Org-admin reconciliation view (SCRUM-241/TT-7.3b-j) -- admin-gated like the 3 routes above,
-    // but throttled (security-engineer finding): unlike a membership/counsellor roster, this
-    // surfaces real transaction amounts, counsellor compensation splits, and payout status --
-    // matching organizations.index's own more conservative precedent for exactly this reasoning
-    // ("the first endpoint that lets any authenticated user enumerate/see something sensitive"),
-    // not the plain-roster routes' unthrottled default. reconciliation is the browser-navigable
-    // Inertia page, .transactions/.invoices are the dedicated JSON list endpoints its own
-    // pagination continues against (mirrors organizations.dashboard's own page-plus-JSON split).
-    Route::get('/organizations/{organizationId}/reconciliation', [OrganizationReconciliationController::class, 'index'])->name('organizations.reconciliation')->middleware('throttle:60,1,organizations.reconciliation');
-    Route::get('/organizations/{organizationId}/reconciliation/transactions', [OrganizationReconciliationController::class, 'transactions'])->name('organizations.reconciliation.transactions')->middleware(['no_store', 'throttle:60,1,organizations.reconciliation.transactions']);
-    Route::get('/organizations/{organizationId}/reconciliation/invoices', [OrganizationReconciliationController::class, 'invoices'])->name('organizations.reconciliation.invoices')->middleware(['no_store', 'throttle:60,1,organizations.reconciliation.invoices']);
-    // SCRUM-533: the two JSON lists (amounts, refunds) are never cached by a browser or proxy, errors included.
-    // The reconciliation page's exports, for the same admins -- either list as CSV (the filters in force) and a
-    // settled retainer invoice's PDF statement. Built in memory on each request, so throttled well below the page's rate.
-    Route::get('/organizations/{organizationId}/reconciliation/export/{section}', [OrganizationReconciliationExportController::class, 'csv'])->whereIn('section', ['charges', 'invoices'])->name('organizations.reconciliation.export')->middleware('throttle:10,1,organizations.reconciliation.export');
-    Route::get('/organizations/{organizationId}/reconciliation/invoices/{invoiceId}/pdf', [OrganizationReconciliationExportController::class, 'invoicePdf'])->whereNumber('invoiceId')->name('organizations.reconciliation.invoice_pdf')->middleware('throttle:10,1,organizations.reconciliation.invoice_pdf');
+        // Org-admin reconciliation view (SCRUM-241/TT-7.3b-j) -- admin-gated like the 3 routes above,
+        // but throttled (security-engineer finding): unlike a membership/counsellor roster, this
+        // surfaces real transaction amounts, counsellor compensation splits, and payout status --
+        // matching organizations.index's own more conservative precedent for exactly this reasoning
+        // ("the first endpoint that lets any authenticated user enumerate/see something sensitive"),
+        // not the plain-roster routes' unthrottled default. reconciliation is the browser-navigable
+        // Inertia page, .transactions/.invoices are the dedicated JSON list endpoints its own
+        // pagination continues against (mirrors organizations.dashboard's own page-plus-JSON split).
+        Route::get('/organizations/{organizationId}/reconciliation', [OrganizationReconciliationController::class, 'index'])->name('organizations.reconciliation')->middleware('throttle:60,1,organizations.reconciliation');
+        Route::get('/organizations/{organizationId}/reconciliation/transactions', [OrganizationReconciliationController::class, 'transactions'])->name('organizations.reconciliation.transactions')->middleware(['no_store', 'throttle:60,1,organizations.reconciliation.transactions']);
+        Route::get('/organizations/{organizationId}/reconciliation/invoices', [OrganizationReconciliationController::class, 'invoices'])->name('organizations.reconciliation.invoices')->middleware(['no_store', 'throttle:60,1,organizations.reconciliation.invoices']);
+        // SCRUM-533: the two JSON lists (amounts, refunds) are never cached by a browser or proxy, errors included.
+        // The reconciliation page's exports, for the same admins -- either list as CSV (the filters in force) and a
+        // settled retainer invoice's PDF statement. Built in memory on each request, so throttled well below the page's rate.
+        Route::get('/organizations/{organizationId}/reconciliation/export/{section}', [OrganizationReconciliationExportController::class, 'csv'])->whereIn('section', ['charges', 'invoices'])->name('organizations.reconciliation.export')->middleware('throttle:10,1,organizations.reconciliation.export');
+        Route::get('/organizations/{organizationId}/reconciliation/invoices/{invoiceId}/pdf', [OrganizationReconciliationExportController::class, 'invoicePdf'])->whereNumber('invoiceId')->name('organizations.reconciliation.invoice_pdf')->middleware('throttle:10,1,organizations.reconciliation.invoice_pdf');
 
-    // Org-admin payment-instrument onboarding UI (SCRUM-240/TT-7.3b-i) -- index is the
-    // browser-navigable Inertia page (admin-gated, throttled like reconciliation above since it
-    // discloses masked card details); initiate starts the real Paystack checkout redirect that
-    // captures a reusable card authorization, throttled at the same rate as the other
-    // real-money-movement transactions.initiate.* routes above, not reconciliation's read-only rate.
-    Route::get('/organizations/{organizationId}/payment-instrument', [OrganizationPaymentInstrumentController::class, 'index'])->name('organizations.payment_instrument')->middleware('throttle:60,1,organizations.payment_instrument');
-    Route::post('/organizations/{organizationId}/payment-instrument', [OrganizationPaymentInstrumentController::class, 'initiate'])->name('organizations.payment_instrument.initiate')->middleware('throttle:20,1,organizations.payment_instrument.initiate');
+        // Org-admin payment-instrument onboarding UI (SCRUM-240/TT-7.3b-i) -- index is the
+        // browser-navigable Inertia page (admin-gated, throttled like reconciliation above since it
+        // discloses masked card details); initiate starts the real Paystack checkout redirect that
+        // captures a reusable card authorization, throttled at the same rate as the other
+        // real-money-movement transactions.initiate.* routes above, not reconciliation's read-only rate.
+        Route::get('/organizations/{organizationId}/payment-instrument', [OrganizationPaymentInstrumentController::class, 'index'])->name('organizations.payment_instrument')->middleware('throttle:60,1,organizations.payment_instrument');
+        Route::post('/organizations/{organizationId}/payment-instrument', [OrganizationPaymentInstrumentController::class, 'initiate'])->name('organizations.payment_instrument.initiate')->middleware('throttle:20,1,organizations.payment_instrument.initiate');
 
-    // SCRUM-544 (P8-4): an owner adds or changes the organisation's payout account (shown on organizations.dashboard).
-    // Each call resolves the account with Paystack, so it is throttled like payout.destination.store. A 404 until
-    // PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED is on.
-    Route::post('/organizations/{organizationId}/payout-account', [OrganizationPayoutAccountController::class, 'store'])->name('organizations.payout_account.store')->whereNumber('organizationId')->middleware(['org_revenue_share', 'throttle:10,1,organizations.payout_account.store']);
-    // SCRUM-545 (P8-5): an owner withdraws the organisation's available revenue share (shown on organizations.dashboard).
-    // Throttled like payout.trigger. A 404 until PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED is on.
-    Route::post('/organizations/{organizationId}/payouts', [OrganizationPayoutController::class, 'store'])->name('organizations.payouts.store')->whereNumber('organizationId')->middleware(['org_revenue_share', 'throttle:6,1,organizations.payouts.store']);
-    // SCRUM-546 (P8-6): the organisation revenue page -- its revenue shares (monthly totals per counsellor), where that
-    // money is, and its payouts, for its owners and admins (the actions check). Read-only, throttled like the
-    // reconciliation page, never cached (money). A 404 until PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED is on.
-    Route::get('/organizations/{organizationId}/revenue', [OrganizationRevenueController::class, 'index'])->name('organizations.revenue')->whereNumber('organizationId')->middleware(['no_store', 'org_revenue_share', 'throttle:60,1,organizations.revenue']);
+        // SCRUM-544 (P8-4): an owner adds or changes the organisation's payout account (shown on organizations.dashboard).
+        // Each call resolves the account with Paystack, so it is throttled like payout.destination.store. A 404 until
+        // PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED is on.
+        Route::post('/organizations/{organizationId}/payout-account', [OrganizationPayoutAccountController::class, 'store'])->name('organizations.payout_account.store')->whereNumber('organizationId')->middleware(['org_revenue_share', 'throttle:10,1,organizations.payout_account.store']);
+        // SCRUM-545 (P8-5): an owner withdraws the organisation's available revenue share (shown on organizations.dashboard).
+        // Throttled like payout.trigger. A 404 until PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED is on.
+        Route::post('/organizations/{organizationId}/payouts', [OrganizationPayoutController::class, 'store'])->name('organizations.payouts.store')->whereNumber('organizationId')->middleware(['org_revenue_share', 'throttle:6,1,organizations.payouts.store']);
+        // SCRUM-546 (P8-6): the organisation revenue page -- its revenue shares (monthly totals per counsellor), where that
+        // money is, and its payouts, for its owners and admins (the actions check). Read-only, throttled like the
+        // reconciliation page, never cached (money). A 404 until PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED is on.
+        Route::get('/organizations/{organizationId}/revenue', [OrganizationRevenueController::class, 'index'])->name('organizations.revenue')->whereNumber('organizationId')->middleware(['no_store', 'org_revenue_share', 'throttle:60,1,organizations.revenue']);
 
-    // throttle: uncapped, either of these could be used to spam an org's admins with invites,
-    // or spam every provider org on the platform with applications (SCRUM-120 security review).
-    Route::post('/organizations/{organizationId}/counsellor-invites', [OrganizationCounsellorController::class, 'invite'])->name('organizations.counsellors.invite')->middleware('throttle:30,1,organizations.counsellors.invite');
-    Route::post('/organizations/{organizationId}/counsellor-applications', [OrganizationCounsellorController::class, 'apply'])->name('organizations.counsellors.apply')->middleware('throttle:30,1,organizations.counsellors.apply');
+        // throttle: uncapped, either of these could be used to spam an org's admins with invites,
+        // or spam every provider org on the platform with applications (SCRUM-120 security review).
+        Route::post('/organizations/{organizationId}/counsellor-invites', [OrganizationCounsellorController::class, 'invite'])->name('organizations.counsellors.invite')->middleware('throttle:30,1,organizations.counsellors.invite');
+        Route::post('/organizations/{organizationId}/counsellor-applications', [OrganizationCounsellorController::class, 'apply'])->name('organizations.counsellors.apply')->middleware('throttle:30,1,organizations.counsellors.apply');
 
-    Route::get('/organization-counsellors/{organizationCounsellorId}/compensations', [OrganizationCounsellorCompensationController::class, 'index'])->name('organization_counsellors.compensations.index');
-    Route::post('/organization-counsellors/{organizationCounsellorId}/compensations', [OrganizationCounsellorCompensationController::class, 'store'])->name('organization_counsellors.compensations.store')->middleware('throttle:30,1,organization_counsellors.compensations.store');
-    Route::post('/requests/{requestId}/compensation-counter-offer', [OrganizationCounsellorCompensationController::class, 'counterOffer'])->name('requests.compensation_counter_offer')->middleware('throttle:30,1,requests.compensation_counter_offer');
-    Route::get('/organization-counsellors/{organizationCounsellorId}/compensations/negotiation-state', [OrganizationCounsellorCompensationController::class, 'negotiationState'])->name('organization_counsellors.compensations.negotiation_state');
+        Route::get('/organization-counsellors/{organizationCounsellorId}/compensations', [OrganizationCounsellorCompensationController::class, 'index'])->name('organization_counsellors.compensations.index');
+        Route::post('/organization-counsellors/{organizationCounsellorId}/compensations', [OrganizationCounsellorCompensationController::class, 'store'])->name('organization_counsellors.compensations.store')->middleware('throttle:30,1,organization_counsellors.compensations.store');
+        Route::post('/requests/{requestId}/compensation-counter-offer', [OrganizationCounsellorCompensationController::class, 'counterOffer'])->name('requests.compensation_counter_offer')->middleware('throttle:30,1,requests.compensation_counter_offer');
+        Route::get('/organization-counsellors/{organizationCounsellorId}/compensations/negotiation-state', [OrganizationCounsellorCompensationController::class, 'negotiationState'])->name('organization_counsellors.compensations.negotiation_state');
 
-    // throttle: same reasoning as the counsellor-invite/apply routes above (SCRUM-124).
-    Route::post('/organizations/{organizationId}/member-invites', [OrganizationMemberController::class, 'invite'])->name('organizations.members.invite')->middleware('throttle:30,1,organizations.members.invite');
-    Route::post('/organizations/{organizationId}/member-applications', [OrganizationMemberController::class, 'apply'])->name('organizations.members.apply')->middleware('throttle:30,1,organizations.members.apply');
-    // SCRUM-417: the applicant takes back their own pending application.
-    Route::post('/organization-member-applications/{requestId}/withdraw', [OrganizationMemberController::class, 'withdrawApplication'])->name('organizations.members.applications.withdraw')->middleware('throttle:10,1,organizations.members.applications.withdraw');
+        // throttle: same reasoning as the counsellor-invite/apply routes above (SCRUM-124).
+        Route::post('/organizations/{organizationId}/member-invites', [OrganizationMemberController::class, 'invite'])->name('organizations.members.invite')->middleware('throttle:30,1,organizations.members.invite');
+        Route::post('/organizations/{organizationId}/member-applications', [OrganizationMemberController::class, 'apply'])->name('organizations.members.apply')->middleware('throttle:30,1,organizations.members.apply');
+        // SCRUM-417: the applicant takes back their own pending application.
+        Route::post('/organization-member-applications/{requestId}/withdraw', [OrganizationMemberController::class, 'withdrawApplication'])->name('organizations.members.applications.withdraw')->middleware('throttle:10,1,organizations.members.applications.withdraw');
 
-    // Owner-only co-admin management (SCRUM-163). throttle: mutating actions on shared org state,
-    // same modest cap as the other Organization write routes above.
-    Route::post('/organizations/{organizationId}/admins', [OrganizationAdminController::class, 'store'])->name('organizations.admins.store')->middleware('throttle:30,1,organizations.admins.store');
-    Route::patch('/organizations/{organizationId}/admins/{userId}', [OrganizationAdminController::class, 'update'])->name('organizations.admins.update')->middleware('throttle:30,1,organizations.admins.update');
-    Route::delete('/organizations/{organizationId}/admins/{userId}', [OrganizationAdminController::class, 'destroy'])->name('organizations.admins.destroy')->middleware('throttle:30,1,organizations.admins.destroy');
+        // Owner-only co-admin management (SCRUM-163). throttle: mutating actions on shared org state,
+        // same modest cap as the other Organization write routes above.
+        Route::post('/organizations/{organizationId}/admins', [OrganizationAdminController::class, 'store'])->name('organizations.admins.store')->middleware('throttle:30,1,organizations.admins.store');
+        Route::patch('/organizations/{organizationId}/admins/{userId}', [OrganizationAdminController::class, 'update'])->name('organizations.admins.update')->middleware('throttle:30,1,organizations.admins.update');
+        Route::delete('/organizations/{organizationId}/admins/{userId}', [OrganizationAdminController::class, 'destroy'])->name('organizations.admins.destroy')->middleware('throttle:30,1,organizations.admins.destroy');
 
-    Route::post('/organization-members/{organizationMemberId}/billing-configs', [OrganizationMemberBillingConfigController::class, 'store'])->name('organization_members.billing_configs.store')->middleware('throttle:30,1,organization_members.billing_configs.store');
-    // SCRUM-519: an owner or admin ends a membership or a counsellor's affiliation (EnsureUserCanEndOrganizationAffiliationAction).
-    Route::post('/organization-members/{organizationMemberId}/end', [OrganizationMemberController::class, 'end'])->name('organization_members.end')->middleware('throttle:30,1,organization_members.end');
-    // SCRUM-535: a member lets their organisation see their name on what it pays for, or stops it (their own membership only).
-    Route::post('/organization-members/{organizationMemberId}/name-sharing', [OrganizationMemberController::class, 'nameSharing'])->name('organization_members.name_sharing')->whereNumber('organizationMemberId')->middleware('throttle:10,1,organization_members.name_sharing');
-    Route::post('/organization-counsellors/{organizationCounsellorId}/end', [OrganizationCounsellorController::class, 'end'])->name('organization_counsellors.end')->middleware('throttle:30,1,organization_counsellors.end');
+        Route::post('/organization-members/{organizationMemberId}/billing-configs', [OrganizationMemberBillingConfigController::class, 'store'])->name('organization_members.billing_configs.store')->middleware('throttle:30,1,organization_members.billing_configs.store');
+        // SCRUM-519: an owner or admin ends a membership or a counsellor's affiliation (EnsureUserCanEndOrganizationAffiliationAction).
+        Route::post('/organization-members/{organizationMemberId}/end', [OrganizationMemberController::class, 'end'])->name('organization_members.end')->middleware('throttle:30,1,organization_members.end');
+        // SCRUM-535: a member lets their organisation see their name on what it pays for, or stops it (their own membership only).
+        Route::post('/organization-members/{organizationMemberId}/name-sharing', [OrganizationMemberController::class, 'nameSharing'])->name('organization_members.name_sharing')->whereNumber('organizationMemberId')->middleware('throttle:10,1,organization_members.name_sharing');
+        Route::post('/organization-counsellors/{organizationCounsellorId}/end', [OrganizationCounsellorController::class, 'end'])->name('organization_counsellors.end')->middleware('throttle:30,1,organization_counsellors.end');
+    });
 
     Route::get('/preferences', [PreferenceController::class, 'show'])->name('preferences');
     Route::post('/preferences', [PreferenceController::class, 'set'])->name('preferences.set');

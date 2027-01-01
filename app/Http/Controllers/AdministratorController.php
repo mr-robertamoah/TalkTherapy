@@ -102,7 +102,7 @@ class AdministratorController extends Controller
             return $redirect;
         }
 
-        $list = AdminListFilters::fromRequest($request, options: GetCounsellorsForAdminAction::OPTIONS, search: true);
+        $list = AdminListFilters::fromRequest($request, options: GetCounsellorsForAdminAction::options(), search: true);
 
         return Inertia::render('Admin/People/Counsellors', [
             'counsellors' => fn () => $list->toProp(AdminCounsellorResource::collection(GetCounsellorsForAdminAction::new()->execute($request->user(), $list))),

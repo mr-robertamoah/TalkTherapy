@@ -5,6 +5,7 @@ namespace App\Actions\Organization;
 use App\Actions\Action;
 use App\Enums\OrganizationInvoiceStatusEnum;
 use App\Models\OrganizationInvoice;
+use App\Support\OrganizationsFeature;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -19,6 +20,12 @@ class SettleDueOrganizationInvoicesAction extends Action
 {
     public function execute(): void
     {
+        // SCRUM-600: paused while organisations are switched off -- open invoices stay open (never cancelled) and
+        // are settled on the first run after they are switched back on.
+        if (OrganizationsFeature::skipped('settle-due-organization-invoices')) {
+            return;
+        }
+
         OrganizationInvoice::query()
             ->where('status', OrganizationInvoiceStatusEnum::open->value)
             // A plain Y-m-d string, matching how period_end is actually stored (the model's own

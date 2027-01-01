@@ -31,6 +31,7 @@ use App\Models\User;
 use App\Support\AdminInvolvement;
 use App\Support\AdminRequestQueue;
 use App\Support\BestEffort;
+use App\Support\OrganizationsFeature;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -110,7 +111,8 @@ class GetAdminToDoCountsAction extends Action
             ['key' => 'pausedMinors', 'label' => 'Paused minors with an open therapy and no exception', 'route' => 'administrator.safeguarding_exceptions', 'params' => []],
             ['key' => 'failedPayouts', 'label' => 'Failed payouts not yet paid again', 'route' => 'administrator.payouts', 'params' => []],
             ['key' => 'failedRefunds', 'label' => 'Failed refunds', 'route' => 'administrator.refund_requests', 'params' => []],
-            ['key' => 'organizationBilling', 'label' => 'Organisations billing-suspended or with a failed invoice', 'route' => 'administrator.organization_billing', 'params' => []],
+            // SCRUM-600: only while organisations are switched on.
+            ...(OrganizationsFeature::enabled() ? [['key' => 'organizationBilling', 'label' => 'Organisations billing-suspended or with a failed invoice', 'route' => 'administrator.organization_billing', 'params' => []]] : []),
             // SCRUM-587 (M3): left out of the counts above because they involve the viewer or their care.
             ['key' => 'waitingForAnotherAdmin', 'label' => 'Waiting for another administrator (they involve you or someone in your care)', 'route' => null, 'params' => []],
         ];
@@ -150,15 +152,17 @@ class GetAdminToDoCountsAction extends Action
         return [
             'requests' => array_sum(array_intersect_key($counts, AdminRequestQueue::countKeys(AdminRequestQueue::typesFor($viewer)))),
             $counsellorVerifications => $counts[$counsellorVerifications],
-            // SCRUM-526: the Organisations item's badge.
-            $organizationVerifications => $counts[$organizationVerifications],
+            // SCRUM-526: the Organisations item's badge. SCRUM-600: it and the billing one only while organisations are on.
+            ...(OrganizationsFeature::enabled() ? [
+                $organizationVerifications => $counts[$organizationVerifications] ?? 0,
+                'organizationBilling' => $counts['organizationBilling'] ?? 0,
+            ] : []),
             'refunds' => $counts['refundRequests'] + $counts['failedRefunds'],
             'reports' => $counts['reports'],
             'supportMessages' => $counts['supportMessages'],
             'sessionEndReviews' => $counts['sessionEndReviews'],
             'suspensionAppeals' => $counts['suspensionAppeals'],
             'failedPayouts' => $counts['failedPayouts'],
-            'organizationBilling' => $counts['organizationBilling'],
             // SCRUM-33 (TT-4.4b): never cached -- someone waiting for urgent help can't wait a minute -- and
             // per viewer: one they're involved in isn't counted (security review: it would tell a guardian).
             'helpRequests' => $this->waitingHelpRequestsFor($viewer),

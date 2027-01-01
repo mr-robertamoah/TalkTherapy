@@ -7,6 +7,7 @@ use App\Http\Resources\UserResource;
 use App\Support\AdminNavigation;
 use App\Support\InertiaHistory;
 use App\Support\Locales;
+use App\Support\OrganizationsFeature;
 use App\Support\PasswordRules;
 use App\Support\SimulatedPayments;
 use App\Support\SupportEmail;
@@ -98,7 +99,8 @@ class HandleInertiaRequestsV2 extends Middleware
             // rather than threaded through as a page prop.
             'videoProvider' => config('video.provider'),
             // SCRUM-32: features switched on or off by the deployment (the safety flag waits for a legal read).
-            'features' => ['safetyFlags' => (bool) config('safety.enabled'), 'twoFactor' => (bool) config('auth.two_factor.enabled')],
+            // SCRUM-600: organisations -- every organisation link, section and badge reads this one prop.
+            'features' => ['safetyFlags' => (bool) config('safety.enabled'), 'twoFactor' => (bool) config('auth.two_factor.enabled'), 'organizations' => OrganizationsFeature::enabled()],
             // SCRUM-35: what the password forms say before anyone types, from the same policy the server checks.
             'passwordPolicy' => PasswordRules::hints(),
             // SCRUM-561: payments are simulated on this server -- every page shows the "Testing: payments are off" banner.

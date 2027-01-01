@@ -58,6 +58,20 @@ class EnsureCanInitiateChargeAction extends Action
         if ($alreadyPaidQuery->exists()) {
             throw new TransactionException('This has already been paid for.', 422);
         }
+
+        // SCRUM-600 (review): a member's own checkout waits while a charge to their organisation's card for the same thing is
+        // still PENDING (its outcome isn't known yet -- ReconcileStalePendingOrganizationChargesAction or the webhook settles
+        // it), so the two can't both succeed. Matters most when organisations have just been switched off. Only for as
+        // long as the reconciliation has before it raises the charge for manual follow-up
+        // (organization.stale_charge_alert_after_hours): a charge Paystack never answers for doesn't block them for good.
+        if (is_null($dto->organizationId) && $dto->for->transactions()
+            ->where('status', TransactionStatusEnum::pending->value)
+            ->where('user_id', $dto->user->id)
+            ->where('reference', 'like', ChargeOrganizationForModelAction::REFERENCE_PREFIX.'%')
+            ->where('created_at', '>', now()->subHours((int) config('organization.stale_charge_alert_after_hours')))
+            ->exists()) {
+            throw new TransactionException(__('payments.errors.organisation_charge_pending'), 409);
+        }
     }
 
     // SCRUM-605: that $dto->for is still paid, and charged the way its per says, at its price as it stands --

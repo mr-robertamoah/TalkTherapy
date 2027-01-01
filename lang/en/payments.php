@@ -156,5 +156,6 @@ return [
     // SCRUM-605: starting a payment (or an organisation's charge) while the price was being changed.
     'errors' => [
         'price_changed' => 'The price changed while your payment was starting. Nothing was charged. Check the new price and try again.',
+        'organisation_charge_pending' => 'Your organisation\'s payment for this is still being processed. Try again once it has finished -- if it fails, you can pay yourself then.',
     ],
 ];

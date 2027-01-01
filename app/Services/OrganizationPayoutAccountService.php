@@ -17,6 +17,7 @@ use App\Models\OrganizationAdminEvent;
 use App\Models\OrganizationPayoutAccount;
 use App\Support\AdminAuthority;
 use App\Support\AdminListFilters;
+use App\Support\OrganizationsFeature;
 use MrRobertAmoah\DTO\BaseDTO;
 
 // SCRUM-544 (P8-4): an organisation's payout account -- set by an owner, reviewed by a platform administrator, seen by
@@ -39,7 +40,8 @@ class OrganizationPayoutAccountService extends Service
 
     public static function enabled(): bool
     {
-        return (bool) config('payments.organization_revenue_share.enabled');
+        // SCRUM-600: the revenue share is a sub-flag of the organisations feature.
+        return OrganizationsFeature::revenueShareEnabled();
     }
 
     // The organisation dashboard's "Payout account" section, for any owner or admin of a provider organisation; null
