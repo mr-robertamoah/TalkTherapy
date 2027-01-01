@@ -7,6 +7,7 @@ use App\Enums\CounsellorPayoutStatusEnum;
 use App\Models\OrganizationPayout;
 use App\Support\Money;
 use App\Support\NotificationEntry;
+use App\Support\OrganizationsFeature;
 use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -79,11 +80,16 @@ class OrganizationPayoutStatusNotification extends Notification implements Shoul
             $mail->error();
         }
 
+        $mail->line($entry->message);
+
+        // SCRUM-600: still sent while organisations are switched off (money already moved), but the dashboard is a 404
+        // then -- no button.
+        if (OrganizationsFeature::enabled()) {
+            $mail->action('Open the organisation dashboard', route('organizations.dashboard', ['organizationId' => $this->organizationId]));
+        }
+
         // SCRUM-569 (SCRUM-561 M7): a simulated payout's email carries the shared label too.
-        return SimulatedPayments::labelMail($mail
-            ->line($entry->message)
-            ->action('Open the organisation dashboard', route('organizations.dashboard', ['organizationId' => $this->organizationId]))
-            ->line("Thank you for choosing to 'TalkTherapy'."), $this->simulated);
+        return SimulatedPayments::labelMail($mail->line("Thank you for choosing to 'TalkTherapy'."), $this->simulated);
     }
 
     /**
@@ -112,6 +118,8 @@ class OrganizationPayoutStatusNotification extends Notification implements Shoul
         $date = NotificationEntry::date($data['date'] ?? null);
         $started = $date ? " started on {$date}" : '';
         $succeeded = ($data['status'] ?? null) === CounsellorPayoutStatusEnum::succeeded->value;
+        // SCRUM-600: no link while organisations are switched off (the dashboard is a 404 then).
+        $link = OrganizationsFeature::enabled() ? NotificationEntry::link('organizations.dashboard', ['organizationId' => $data['organizationId'] ?? null]) : null;
 
         // SCRUM-565 (SCRUM-561 M3): a simulated payout is never sent -- it must never read as money that arrived.
         if (($data['simulated'] ?? false) === true) {
@@ -120,7 +128,7 @@ class OrganizationPayoutStatusNotification extends Notification implements Shoul
                 $succeeded
                     ? "Payments are simulated on this server, so the payout of {$amount} for {$organization}{$started} went through its steps but was not sent. No real money moved."
                     : "Payments are simulated on this server, so the payout of {$amount} for {$organization}{$started} was never going to be sent, and it stopped before its last step. No real money moved.",
-                NotificationEntry::link('organizations.dashboard', ['organizationId' => $data['organizationId'] ?? null]),
+                $link,
             );
         }
 
@@ -129,7 +137,7 @@ class OrganizationPayoutStatusNotification extends Notification implements Shoul
             $succeeded
                 ? "The payout of {$amount} for {$organization}{$started} was sent to its payout account."
                 : "The payout of {$amount} for {$organization}{$started} could not be sent. The money is back in the organisation's available balance, except any share of a payment that was refunded meanwhile.",
-            NotificationEntry::link('organizations.dashboard', ['organizationId' => $data['organizationId'] ?? null]),
+            $link,
         );
     }
 }

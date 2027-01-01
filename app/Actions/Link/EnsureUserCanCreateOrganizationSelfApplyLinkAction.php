@@ -7,6 +7,7 @@ use App\DTOs\CreateLinkDTO;
 use App\Enums\LinkTypeEnum;
 use App\Exceptions\LinkException;
 use App\Models\Organization;
+use App\Support\OrganizationsFeature;
 
 class EnsureUserCanCreateOrganizationSelfApplyLinkAction extends Action
 {
@@ -21,6 +22,11 @@ class EnsureUserCanCreateOrganizationSelfApplyLinkAction extends Action
     {
         if ($dto->type !== LinkTypeEnum::organizationSelfApply->value) {
             return;
+        }
+
+        // SCRUM-600: no organisation join link while organisations are switched off.
+        if (! OrganizationsFeature::enabled()) {
+            throw new LinkException('You are not authorized to generate a self-apply link for this organization.', 404);
         }
 
         if (! $dto->for instanceof Organization || ! $dto->for->isAdministeredBy($dto->user)) {

@@ -7,6 +7,7 @@ use App\Enums\RequestStatusEnum;
 use App\Enums\RequestTypeEnum;
 use App\Models\Request;
 use App\Notifications\OrganizationCounsellorCompensationChangeExpiryReminderNotification;
+use App\Support\OrganizationsFeature;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -27,6 +28,11 @@ class SendCompensationRequestExpiryRemindersAction extends Action
 {
     public function execute(): void
     {
+        // SCRUM-600: no organisation reminders while organisations are switched off.
+        if (OrganizationsFeature::skipped('compensation-request-expiry-reminders')) {
+            return;
+        }
+
         Request::query()
             ->whereType(RequestTypeEnum::organizationCounsellorCompensationChange->value)
             ->wherePending()

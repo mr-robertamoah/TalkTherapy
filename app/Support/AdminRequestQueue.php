@@ -83,18 +83,24 @@ final class AdminRequestQueue
     /** @return array<int, string> every queue type */
     public static function types(): array
     {
-        return array_keys(self::TYPES);
+        return array_keys(self::inForce());
     }
 
     public static function includes(?string $type): bool
     {
-        return ! is_null($type) && array_key_exists($type, self::TYPES);
+        return ! is_null($type) && array_key_exists($type, self::inForce());
     }
 
     /** @return array<int, string> the types every administrator sees (no super-only ones) */
     public static function sharedTypes(): array
     {
-        return array_keys(array_filter(self::TYPES, fn (array $type) => ! $type['superOnly']));
+        return array_keys(array_filter(self::inForce(), fn (array $type) => ! $type['superOnly']));
+    }
+
+    // SCRUM-600: the queue's types on this server -- an organisation's verification only while organisations are on.
+    private static function inForce(): array
+    {
+        return array_filter(self::TYPES, fn (string $type) => ! OrganizationsFeature::hides($type), ARRAY_FILTER_USE_KEY);
     }
 
     /** @return array<int, string> the types $viewer may see (none for a non-admin) */

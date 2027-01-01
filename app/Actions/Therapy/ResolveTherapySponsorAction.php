@@ -13,6 +13,7 @@ use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\OrganizationsFeature;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
@@ -37,7 +38,8 @@ class ResolveTherapySponsorAction extends Action
 {
     public function execute(Paginator|Collection|array $rows, ?User $viewer): Paginator|Collection|array
     {
-        if (! $viewer) {
+        // SCRUM-600: no "Paid by" anything while organisations are switched off.
+        if (! $viewer || ! OrganizationsFeature::enabled()) {
             return $rows;
         }
 

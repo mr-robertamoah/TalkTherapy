@@ -9,6 +9,7 @@ use App\Models\Counsellor;
 use App\Models\User;
 use App\Support\AdminInvolvement;
 use App\Support\AdminListFilters;
+use App\Support\OrganizationsFeature;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -26,6 +27,12 @@ class GetCounsellorsForAdminAction extends Action
         'suspended' => ['yes' => 'suspended', 'no' => 'not suspended'],
         'organisation' => ['yes' => 'with an organisation', 'no' => 'independent'],
     ];
+
+    // SCRUM-600: the filters on this server -- the organisation one only while organisations are switched on.
+    public static function options(): array
+    {
+        return OrganizationsFeature::enabled() ? self::OPTIONS : array_diff_key(self::OPTIONS, ['organisation' => true]);
+    }
 
     public function execute(?User $viewer, AdminListFilters $list): LengthAwarePaginator
     {

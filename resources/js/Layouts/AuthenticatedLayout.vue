@@ -281,9 +281,11 @@ const showTherapiesLink = computed(() => {
 });
 // SCRUM-168: any authenticated user, not just counsellors -- the page itself (SCRUM-167/168)
 // shows counsellor-only sections conditionally and always shows the member-memberships section.
+// SCRUM-600: only while organisations are switched on for this server.
 const showMyOrganizationsLink = computed(() => {
   return (
     usePage().props.auth.user &&
+    usePage().props.features?.organizations &&
     route().current() != "organizations.mine.dashboard"
   );
 });

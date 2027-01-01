@@ -12,6 +12,7 @@ use App\Models\Organization;
 use App\Models\OrganizationInvoice;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\OrganizationsFeature;
 use App\Support\SimulatedPayments;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -47,6 +48,11 @@ class SettleOrganizationInvoiceAction extends Action
 
     public function execute(OrganizationInvoice $invoice): ?Transaction
     {
+        // SCRUM-600: no invoice is settled while organisations are switched off (paused, never cancelled).
+        if (OrganizationsFeature::skipped('settle-organization-invoice')) {
+            return null;
+        }
+
         $transaction = DB::transaction(function () use ($invoice) {
             $locked = OrganizationInvoice::query()->whereKey($invoice->id)->lockForUpdate()->first();
 

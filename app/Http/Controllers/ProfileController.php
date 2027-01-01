@@ -27,6 +27,7 @@ use App\Http\Requests\UpdateUserAvatarRequest;
 use App\Models\PushSubscription;
 use App\Notifications\EmailChangedNotification;
 use App\Support\GoogleSignIn;
+use App\Support\OrganizationsFeature;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -79,14 +80,16 @@ class ProfileController extends Controller
                 'defaultDays' => PruneNotificationsAction::defaultDays(),
                 'options' => array_values(array_map('intval', config('notifications.retention_options'))),
             ],
-            // SCRUM-40 (TT-5.5): email and in-app, per kind of notification -- on unless they switched it off.
+            // SCRUM-40 (TT-5.5): email and in-app, per kind of notification -- on unless they switched it off. SCRUM-600: no
+            // organisation kind while organisations are switched off.
             'notificationChannels' => array_map(fn (NotificationCategoryEnum $category) => [
                 'key' => $category->value,
                 'label' => $category->label(),
                 'description' => $category->description(),
                 'mail' => $request->user()->wantsNotification($category, 'mail'),
                 'database' => $request->user()->wantsNotification($category, 'database'),
-            ], array_values(array_filter(NotificationCategoryEnum::cases(), fn (NotificationCategoryEnum $category) => ! $category->forCounsellorsOnly() || $request->user()->counsellor()->exists()))),
+            ], array_values(array_filter(NotificationCategoryEnum::cases(), fn (NotificationCategoryEnum $category) => (! $category->forCounsellorsOnly() || $request->user()->counsellor()->exists())
+                && ($category !== NotificationCategoryEnum::organisations || OrganizationsFeature::enabled())))),
             // SCRUM-455: the Google sign-in card -- while Google sign-in is on, or the account is connected (so it can
             // always be disconnected); when connected, since when (never the Google account's id or email).
             'googleSignIn' => filled($request->user()->google_id) || GoogleSignIn::available() ? [

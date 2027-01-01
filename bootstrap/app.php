@@ -6,6 +6,7 @@ use App\Http\Middleware\EnsureAccountIsNotSuspended;
 use App\Http\Middleware\EnsureCheckInsAreEnabled;
 use App\Http\Middleware\EnsureGoogleSignInIsEnabled;
 use App\Http\Middleware\EnsureOrganizationRevenueShareIsEnabled;
+use App\Http\Middleware\EnsureOrganizationsAreEnabled;
 use App\Http\Middleware\EnsureSafetyFlagsAreEnabled;
 use App\Http\Middleware\EnsureTwoFactorIsEnabled;
 use App\Http\Middleware\EnsureUserIsAdmin;
@@ -76,7 +77,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // SCRUM-452: google_sign_in, for the Google sign-in routes (SCRUM-454/455), hidden until GOOGLE_SIGN_IN_ENABLED.
         // SCRUM-533: no_store, Cache-Control: no-store on every response of a route (errors too) -- the reconciliation lists.
         // SCRUM-544: org_revenue_share, for the organisation payout account routes, hidden until PAYMENTS_ORGANIZATION_REVENUE_SHARE_ENABLED.
-        $middleware->alias(['admin' => EnsureUserIsAdmin::class, 'org_revenue_share' => EnsureOrganizationRevenueShareIsEnabled::class, 'safety_flags' => EnsureSafetyFlagsAreEnabled::class, 'check_ins' => EnsureCheckInsAreEnabled::class, 'two_factor' => EnsureTwoFactorIsEnabled::class, 'google_sign_in' => EnsureGoogleSignInIsEnabled::class, 'no_store' => NoStore::class]);
+        // SCRUM-600: organizations, on every organisation route, hidden until ORGANIZATIONS_ENABLED (org_revenue_share is a sub-flag of it).
+        $middleware->alias(['admin' => EnsureUserIsAdmin::class, 'organizations' => EnsureOrganizationsAreEnabled::class, 'org_revenue_share' => EnsureOrganizationRevenueShareIsEnabled::class, 'safety_flags' => EnsureSafetyFlagsAreEnabled::class, 'check_ins' => EnsureCheckInsAreEnabled::class, 'two_factor' => EnsureTwoFactorIsEnabled::class, 'google_sign_in' => EnsureGoogleSignInIsEnabled::class, 'no_store' => NoStore::class]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         // SCRUM-544 (security review): a failed payout account or destination form must never flash the account number
