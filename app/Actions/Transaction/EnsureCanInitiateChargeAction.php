@@ -10,6 +10,8 @@ use App\Enums\TransactionStatusEnum;
 use App\Exceptions\TransactionException;
 use App\Models\GroupTherapy;
 use App\Models\Session;
+use App\Models\Transaction;
+use App\Support\TherapyPrice;
 
 class EnsureCanInitiateChargeAction extends Action
 {
@@ -59,6 +61,11 @@ class EnsureCanInitiateChargeAction extends Action
             throw new TransactionException('This has already been paid for.', 422);
         }
 
+        // SCRUM-612 (security review M2): a creator who is also the payer could otherwise start a payment, change the price
+        // and collect a refund again and again, the platform paying the provider's fees each time -- see
+        // ensureUnderPriceChangeRefundCaps().
+        $this->ensureUnderPriceChangeRefundCaps($dto);
+
         // SCRUM-600 (review): a member's own checkout waits while a charge to their organisation's card for the same thing is
         // still PENDING (its outcome isn't known yet -- ReconcileStalePendingOrganizationChargesAction or the webhook settles
         // it), so the two can't both succeed. Matters most when organisations have just been switched off. Only for as
@@ -71,6 +78,38 @@ class EnsureCanInitiateChargeAction extends Action
             ->where('created_at', '>', now()->subHours((int) config('organization.stale_charge_alert_after_hours')))
             ->exists()) {
             throw new TransactionException(__('payments.errors.organisation_charge_pending'), 409);
+        }
+    }
+
+    // SCRUM-612 (security review): the caps on automatic price-change refunds in 24 hours -- per thing paid for
+    // (payments.price_change_refunds_per_day) and across everything (payments.price_change_refunds_per_day_total).
+    // Only refunds the payer could have caused count: their own card payments (not an organisation's charge) for
+    // something whose price they may change themselves (TherapyPrice::mayEdit -- its creator, or an administrator
+    // overseeing it). A member refunded because someone else changed the price is never held back by it. Counted from
+    // when each was refused (its PRICE_CHANGED status-history row).
+    private function ensureUnderPriceChangeRefundCaps(TransactionDTO $dto): void
+    {
+        $selfCaused = Transaction::query()
+            ->with('for')
+            ->where('user_id', $dto->user->id)
+            ->whereNull('organization_id')
+            ->where('status', TransactionStatusEnum::priceChanged->value)
+            ->whereHas('statusHistories', fn ($query) => $query
+                ->where('status', TransactionStatusEnum::priceChanged->value)
+                ->where('created_at', '>', now()->subDay()))
+            ->get()
+            ->filter(function (Transaction $transaction) use ($dto) {
+                $owner = ResolveTransactionSubjectAction::new()->forTransaction($transaction);
+
+                return $owner && TherapyPrice::mayEdit($dto->user, $owner);
+            });
+
+        $forThis = $selfCaused->filter(fn (Transaction $transaction) => $transaction->for_type === $dto->for::class
+            && (int) $transaction->for_id === (int) $dto->for->getKey());
+
+        if ($forThis->count() >= (int) config('payments.price_change_refunds_per_day')
+            || $selfCaused->count() >= (int) config('payments.price_change_refunds_per_day_total')) {
+            throw new TransactionException(__('payments.errors.price_changed_too_often'), 429);
         }
     }
 

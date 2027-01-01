@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 import axios from 'axios'
+import { t } from '@/Support/i18n'
 
 const STATUS_MESSAGES = {
     SUCCESS: 'Your payment was successful.',
@@ -10,6 +11,10 @@ const STATUS_MESSAGES = {
     ABANDONED: 'We have not yet confirmed your payment. If you completed checkout, this may update shortly -- otherwise, feel free to try again.',
     PENDING: 'We have not yet confirmed your payment. If you completed checkout, this may update shortly -- otherwise, feel free to try again.',
 }
+
+// SCRUM-612: paid after the price changed -- not accepted, refunded automatically. A function, so the words are read
+// when shown (literal key: tests/js/i18n.test.mjs).
+const PRICE_CHANGED_MESSAGE = () => t('payments.price_changed_refund.banner')
 
 // Read-only wording for the counsellor-facing status indicator (never terminal-failure-sounding
 // for ABANDONED/PENDING, matching the client-facing banner's wording above).
@@ -27,8 +32,9 @@ function paymentStatusLabel(status) {
 // should see distinct "try payment again" copy on the pay button, not the same generic "pay now"
 // wording shown before any attempt at all. Shared here (like paymentStatusLabel above) since both
 // TherapyPaymentDetails.vue and UnifiedTherapy.vue's session-actions modal need the identical check.
+// SCRUM-612: PRICE_CHANGED too -- that payment was refunded, and the new price is still to pay.
 function isRetryStatus(status) {
-    return status === 'FAILED' || status === 'ABANDONED'
+    return status === 'FAILED' || status === 'ABANDONED' || status === 'PRICE_CHANGED'
 }
 
 // Owns the initiate/redirect/status/dismiss logic shared by TherapyPaymentDetails.vue (PER_THERAPY
@@ -48,7 +54,9 @@ export default function usePayment(therapy, therapyType = 'individual') {
 
     const statusBannerType = computed(() => transactionStatus.value === 'SUCCESS' ? 'success' : 'failed')
 
-    const statusBannerMessage = computed(() => STATUS_MESSAGES[transactionStatus.value] ?? '')
+    const statusBannerMessage = computed(() => transactionStatus.value === 'PRICE_CHANGED'
+        ? PRICE_CHANGED_MESSAGE()
+        : (STATUS_MESSAGES[transactionStatus.value] ?? ''))
 
     function dismissStatus() {
         statusDismissed.value = true

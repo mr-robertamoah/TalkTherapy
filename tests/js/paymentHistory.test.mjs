@@ -77,12 +77,21 @@ describe('paymentRowView', () => {
 
 describe('statuses', () => {
     it('keeps every known payment and refund status, anything else is "unknown"', () => {
-        for (const status of ['SUCCESS', 'PENDING', 'FAILED', 'ABANDONED']) assert.equal(paymentStatus(status), status)
+        for (const status of ['SUCCESS', 'PENDING', 'FAILED', 'ABANDONED', 'PRICE_CHANGED']) assert.equal(paymentStatus(status), status)
         for (const status of ['PENDING', 'PROCESSING', 'SUCCESS', 'FAILED']) assert.equal(refundStatus(status), status)
         assert.equal(paymentStatus('PROCESSING'), 'unknown')
         assert.equal(paymentStatus('constructor'), 'unknown')
         assert.equal(refundStatus(undefined), 'unknown')
         assert.equal(statusTone('constructor'), statusTone(undefined))
+    })
+
+    it('shows a payment refused for a price change by its own status and colour, with its refund (SCRUM-612)', () => {
+        const view = paymentRowView({ id: 3, status: 'PRICE_CHANGED', amount: 15000, currency: 'GHS', refunds: [{ id: 4, status: 'PROCESSING', amount: 15000, currency: 'GHS' }] })
+
+        assert.equal(view.status, 'PRICE_CHANGED')
+        assert.match(view.tone, /orange/)
+        assert.notEqual(view.tone, statusTone(undefined))
+        assert.equal(view.refunds[0].status, 'PROCESSING')
     })
 
     it('colours a failure red and a success green', () => {

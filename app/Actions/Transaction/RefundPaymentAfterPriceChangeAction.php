@@ -1,0 +1,57 @@
+<?php
+
+namespace App\Actions\Transaction;
+
+use App\Actions\Action;
+use App\Enums\RefundStatusEnum;
+use App\Enums\RefundStatusSourceEnum;
+use App\Jobs\ProcessRefundJob;
+use App\Models\Refund;
+use App\Models\Transaction;
+use App\Notifications\PaymentRefundedAfterPriceChangeNotification;
+use App\Support\SimulatedPayments;
+use Illuminate\Support\Str;
+
+// SCRUM-612 (the user's decision): a payment that succeeded after the price changed under it (recorded PRICE_CHANGED by
+// RecordTransactionStatusAction) is refunded in full automatically -- no refund request, no administrator. The refund
+// is an ordinary Refund (request_id null, asked for "by" the payer), so ProcessRefundJob, the refund webhook, the
+// stuck-refund sweep and the failed-refund alert all handle it like any other. A simulated payment's refund is
+// simulated too (no Paystack call). The payer is told now, not when the refund completes.
+//
+// Called only from RecordTransactionStatusAction, inside its transaction, once per transaction: PRICE_CHANGED is
+// terminal there, so a replayed success (webhook, verify, reconcile) never reaches this again.
+class RefundPaymentAfterPriceChangeAction extends Action
+{
+    public const HISTORY_MESSAGE = 'Automatic refund: the price changed while this payment was in progress, so it was not accepted.';
+
+    public function execute(Transaction $transaction): Refund
+    {
+        $simulated = (bool) $transaction->is_simulated;
+
+        $refund = Refund::query()->create([
+            'transaction_id' => $transaction->id,
+            'request_id' => null,
+            'requested_by_id' => $transaction->user_id,
+            'reference' => $simulated ? SimulatedPayments::identifier('refund_') : 'refund_'.Str::uuid(),
+            'amount' => $transaction->amount,
+            'currency' => $transaction->currency,
+            'reason' => null,
+            'status' => RefundStatusEnum::pending->value,
+            'is_simulated' => $simulated,
+        ]);
+
+        $refund->statusHistories()->create([
+            'status' => RefundStatusEnum::pending->value,
+            'source' => RefundStatusSourceEnum::requested->value,
+            'message' => $simulated ? self::HISTORY_MESSAGE.' Nothing will be sent to Paystack.' : self::HISTORY_MESSAGE,
+        ]);
+
+        // Queued notification and job, both held until the surrounding transaction commits: the job must never run
+        // against a Refund row that could still be rolled back (RespondToRefundRequestAction's reasoning).
+        $transaction->user?->notify(new PaymentRefundedAfterPriceChangeNotification($transaction));
+
+        ProcessRefundJob::dispatch($refund->id)->afterCommit();
+
+        return $refund;
+    }
+}

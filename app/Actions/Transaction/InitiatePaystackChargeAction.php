@@ -33,10 +33,15 @@ class InitiatePaystackChargeAction extends Action
     {
         $payable = GetPayableAmountAction::new()->execute($dto->for);
 
+        $simulated = SimulatedPayments::appliesTo($dto->for);
+
+        // SCRUM-612 (security review): one live checkout per payer for the same thing -- see openCheckout().
+        if ($open = $this->openCheckout($dto, $payable, $simulated)) {
+            return $open;
+        }
+
         // Paystack expects the smallest currency unit (e.g. pesewas, not cedis), never a float.
         $minorUnitsAmount = Money::toMinor($payable['amount']);
-
-        $simulated = SimulatedPayments::appliesTo($dto->for);
 
         try {
             $response = PaystackClient::for($simulated)->initializeTransaction([
@@ -54,14 +59,21 @@ class InitiatePaystackChargeAction extends Action
         // group's row locked (and every change to it waiting) for as long as the provider takes. A change that landed
         // since the price was read is refused here, before anything is recorded: the checkout just started asks for the
         // old amount and is never completed against a transaction of ours. Once this pending payment is recorded, it
-        // locks the price (TherapyPrice::lockingPayments) until the checkout is done or abandoned.
-        $transaction = DB::transaction(function () use ($dto, $payable, $minorUnitsAmount, $response, $simulated) {
+        // locks the price (TherapyPrice::lockingPayments) until the checkout is done or abandoned -- for an hour from the
+        // payer's first attempt (SCRUM-612).
+        return DB::transaction(function () use ($dto, $payable, $minorUnitsAmount, $response, $simulated) {
             TherapyPrice::lockForPayment($dto->for);
 
             // The whole price as it stands -- payment type, per, amount and currency (and, for a session, its own
             // payment type and type, read back by the lock) -- must be what the checkout was started for.
             if (GetPayableAmountAction::new()->execute($dto->for) !== $payable) {
                 throw new TransactionException(__('payments.errors.price_changed'), 409);
+            }
+
+            // A second start by the same payer that recorded its checkout first (a double click): theirs is used, and the
+            // one just made at Paystack is never recorded (nobody is sent to it).
+            if ($open = $this->openCheckout($dto, $payable, $simulated)) {
+                return $open;
             }
 
             $transaction = Transaction::query()->create([
@@ -73,6 +85,11 @@ class InitiatePaystackChargeAction extends Action
                 'currency' => $payable['currency'],
                 'status' => TransactionStatusEnum::pending->value,
                 'is_simulated' => $simulated,
+                // SCRUM-612: the price this checkout was started at -- a success that comes back after it changed is
+                // refunded rather than accepted (RecordTransactionStatusAction, TherapyPrice::changedSinceStart).
+                'price_snapshot' => TherapyPrice::snapshotOfPayable($payable),
+                // SCRUM-612: so starting again within the hour reopens this checkout (openCheckout()).
+                'authorization_url' => $response['data']['authorization_url'],
             ]);
 
             $transaction->statusHistories()->create([
@@ -81,12 +98,61 @@ class InitiatePaystackChargeAction extends Action
                 'message' => $simulated ? 'Simulated charge initiated: nothing to pay.' : 'Charge initiated.',
             ]);
 
-            return $transaction;
+            return [
+                'transaction' => $transaction,
+                'authorizationUrl' => $response['data']['authorization_url'],
+            ];
         });
+    }
 
-        return [
-            'transaction' => $transaction,
-            'authorizationUrl' => $response['data']['authorization_url'],
-        ];
+    // SCRUM-612 (review): how long a kept checkout link is reopened for. Paystack's hosted checkout should accept its
+    // link again until the transaction is paid or abandoned, but that is checked before release (production checklist),
+    // and an older one is replaced rather than relied on -- if Paystack ever refused a reused link, the payer would be
+    // stuck with it for at most this long.
+    public const REOPEN_CHECKOUT_MINUTES = 15;
+
+    public const REPLACED_MESSAGE = 'Replaced by a new checkout the payer started (this one could not be reopened).';
+
+    // SCRUM-612 (security review M2): the payer's own checkout for the same thing (same real or simulated kind), still
+    // PENDING and started within REOPEN_CHECKOUT_MINUTES, is reopened rather than a second one started -- a double click
+    // or a closed tab doesn't open several live checkouts (each one refunded, fees and all, if the price then changes).
+    // One that can't be reopened -- no link kept (older rows), for a price that has since changed, or older than that --
+    // is marked ABANDONED (recorded as the app records any status) and null is returned: a new checkout starts. If the
+    // abandoned one is still paid at Paystack, the usual rules apply to it (a changed price is refunded). The caps on
+    // automatic refunds (EnsureCanInitiateChargeAction) bound what starting again can cost. An organisation's card charge
+    // is never the member's checkout.
+    /**
+     * @return array{transaction: Transaction, authorizationUrl: string}|null
+     */
+    private function openCheckout(TransactionDTO $dto, array $payable, bool $simulated): ?array
+    {
+        $open = $dto->for->transactions()
+            ->where('user_id', $dto->user->id)
+            ->whereNull('organization_id')
+            ->where('is_simulated', $simulated)
+            ->where('status', TransactionStatusEnum::pending->value)
+            ->where('created_at', '>=', now()->subMinutes(TherapyPrice::PENDING_LOCK_MINUTES))
+            ->latest('created_at')
+            ->latest('id')
+            ->first();
+
+        if (! $open) {
+            return null;
+        }
+
+        if ($open->authorization_url
+            && $open->created_at->gte(now()->subMinutes(self::REOPEN_CHECKOUT_MINUTES))
+            && TherapyPrice::isPriceOf($open, $payable)) {
+            return ['transaction' => $open, 'authorizationUrl' => $open->authorization_url];
+        }
+
+        RecordTransactionStatusAction::new()->execute(
+            $open,
+            TransactionStatusEnum::abandoned->value,
+            TransactionStatusSourceEnum::initiate->value,
+            self::REPLACED_MESSAGE
+        );
+
+        return null;
     }
 }

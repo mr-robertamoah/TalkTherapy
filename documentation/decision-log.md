@@ -22237,3 +22237,173 @@ The user's decisions (2027-01-01), then the judgement calls made implementing th
   read today (the content is shared with the other members). The 1:1 client does see both. Every such read is still in
   the admin read log. If the user wants group members to see administrator reads of their group, that is one decision
   covering the group page, session list and topic list together, and can be made later.
+
+## 2027-01-01 -- SCRUM-612: the price hold runs from the first attempt, and a payment after a price change is refunded
+
+The user's decision (option C): a price is held for one hour from a person's first attempt, and restarting doesn't
+extend it. A payment that comes back successful after the price changed is refunded automatically, grants nothing,
+and the payer is told to pay the new price. No administrator step.
+
+- **"First attempt" -- the earliest within 6 hours (judgement call; 24 at first, shortened in review).** `TherapyPrice::lockingPayments` now counts a
+  PENDING payment as holding the price only if it is under `PENDING_LOCK_MINUTES` (60) old **and** the same payer has
+  no earlier attempt at the same thing (same `user_id`, `for_type`, `for_id`: a therapy, a group place or a session)
+  started more than 60 minutes ago but within `FIRST_ATTEMPT_WINDOW_HOURS` (6). Every outcome counts as an attempt
+  (pending, failed, abandoned). Otherwise abandoning and restarting would still keep the price locked. A success locks
+  the price anyway. The 6-hour window is the simplest bound. With one live checkout per payer and the refund cap below,
+  one account can hold a price for at most one hour in six. A genuine payer coming back the next morning gets a fresh
+  hour. The hour is each payer's own, so one member's old
+  attempt doesn't shorten another member's hold on a group. **Exception:** an attempt refunded for a price change
+  (`PRICE_CHANGED`) doesn't count as the first. The payer is asked to pay the new price, and that attempt gets its own
+  hour. This needs the creator to change the price, so only a creator who is also the payer can repeat it. The security review
+  found they could open several checkouts, change the price, and collect a refund for each, with the platform paying the
+  provider's fees every time. The review fixes below bound that.
+  A payer's retry after the first hour has lapsed is not held. If the price changes during that retry, the refund below
+  catches it.
+- **How a price change is detected: a snapshot on the payment (judgement call).** The ticket suggested comparing
+  `TherapyPriceChange` rows or the current `GetPayableAmountAction`. A new nullable `transactions.price_snapshot` stores
+  the price the payment was started at (`TherapyPrice::snapshotOfPayable`: payment type, per, amount in minor units,
+  upper-cased currency). It is written by `InitiatePaystackChargeAction` and `ChargeOrganizationForModelAction` under the
+  price's row lock. On success it is compared with the price as it stands (`TherapyPrice::changedSinceStart`). Why not
+  the alternatives: `TherapyPriceChange` doesn't record a session's PAID/FREE or online/in-person switch. The
+  transaction's amount can't be compared for an organisation charge (it is the organisation's terms, not the price). And
+  legacy rows, whose amounts may not match, could be wrongly refunded. With a snapshot, a change and its reversal
+  (A -> B -> A) is correctly not a change. Rows from before this have no snapshot and are never checked.
+- **Where:** `RecordTransactionStatusAction`, the one place a transaction becomes SUCCESS. That covers the webhook, the
+  verify callback, the reconcile sweep, the organisation charge's synchronous answer and simulated payments alike. Under
+  the transaction's row lock it takes the price's row locks (`TherapyPrice::lockForPayment`) and compares. So a change
+  can't land between the answer and the record. The lock order is transaction row, then therapy/group row, then session
+  row. Nothing takes them in the opposite order: a price change and a checkout start lock the therapy row and only read
+  or insert transactions. A changed price records the new terminal status **`PRICE_CHANGED`** instead of SUCCESS, with
+  the history message "Paid after the price changed: not accepted, refunded automatically." That means no earnings, no
+  access grant, no "already paid", no price lock, no receipt, and not in revenue totals. Then
+  `RefundPaymentAfterPriceChangeAction` runs.
+- **A new status rather than FAILED plus a refund (judgement call).** "Failed" would tell a payer who did pay that their
+  payment failed. `PRICE_CHANGED` shows as "Price changed: refunded" in payment history, as "Price changed: refunded" on
+  the organisation's reconciliation page (counted under its "failed" filter: nothing kept), and as a "try payment again"
+  pay button. On return from the checkout it shows the banner `payments.price_changed_refund.banner`. It is terminal, so a
+  replayed webhook or verify does nothing: **idempotent**, one refund, one notification. The enum needed a migration
+  (native MySQL enums on `transactions.status` and `transaction_status_histories.status`).
+- **The refund is an ordinary `Refund`** with `request_id` NULL, `requested_by_id` the payer, the full amount, and
+  `is_simulated` copied from the payment (a `sim_` reference; `ProcessRefundJob` then uses the simulated client: no
+  Paystack call). Its first history line is "Automatic refund: the price changed...". `ProcessRefundJob` is dispatched
+  after commit, so the webhook, stuck-refund sweep and failed-refund alert all apply unchanged.
+  `EnsureTransactionIsRefundEligibleAction` isn't used: it requires SUCCESS and guards a person's request.
+- **Who is told.** The payer gets `PaymentRefundedAfterPriceChangeNotification` (database + mail, text in
+  `lang/en/payments.php` `price_changed_refund.*`, linking to their payments; simulated ones labelled). It is **always
+  sent** (not in a category), because it is about money taken and given back and explains why nothing unlocked. When the
+  refund completes, `RefundSucceededNotification` / `RefundFailedNotification` still go to a personal payer, without their
+  "your access is unaffected" line (nothing was unlocked). `RevokeStarsForRefundAction` runs only for a refund of an
+  accepted (SUCCESS) payment.
+- **Organisation charges -- the same gap applies, so the same rule does.** `ChargeOrganizationForModelAction` usually
+  gets a final answer within seconds. But one left pending (Paystack answered "processing", or the call timed out) is
+  settled later by the webhook or the reconcile sweep, possibly after the hour and a price change. It is refused and
+  refunded to the organisation's card the same way. The member's notice says their organisation's payment is being
+  returned and to start the payment again. It doesn't give the amount (the organisation's terms, SCRUM-530's rule), and
+  the member isn't sent the refund's success/failure emails (the organisation's money). The organisation's admins are
+  told through `ReconcileOrgFinancedRefundAction` as for any refund of theirs (`OrganizationFinancedTransactionRefunded`,
+  sent even while organisations are off). `ensureNoChargeIsStillBeingConfirmed` treats a `PRICE_CHANGED` charge like a
+  failed one, so a new charge can go ahead.
+- **Known edge, left as is:** a **real** payment that lands as PRICE_CHANGED while the simulated-payments switch is on
+  can't be refunded until it is off (the real client refuses every call then). The refund stays PENDING and the job fails
+  and alerts (production checklist). No real payment can start while the switch is on, so this needs a checkout started
+  before the switch went on.
+- **Tests:** `tests/Feature/PaymentPriceHoldTest.php` covers:
+  - restarting doesn't extend the hold (the creator changes the price through the API 61 minutes after the first
+    attempt, with a newer one pending);
+  - failed and abandoned attempts count, and a fresh hold comes after the 6-hour window;
+  - each payer has their own hour;
+  - a PRICE_CHANGED attempt isn't the first;
+  - a therapy paid by webhook after a change is refunded, grants nothing, is notified once, and a replayed webhook does
+    nothing; the payer can then pay the new price;
+  - an unchanged price is accepted as before;
+  - a session via the verify callback (the banner status is flashed);
+  - a simulated group payment (no HTTP at all);
+  - an organisation charge left pending then confirmed after a change.
+  The notification is in the notification-centre and notification-choice tests.
+
+**Review fixes (reviewer, security-engineer, devops):**
+- **One live personal checkout per payer per subject (security M2a).** `InitiatePaystackChargeAction` now keeps the
+  checkout link (`transactions.authorization_url`, hidden). If the same payer starts again while their own PENDING
+  checkout for the same thing is under 60 minutes old, that checkout is reopened: the same link, and no second Paystack
+  call. This is checked before the provider call and again under the price lock, so a double click records one. If the
+  link wasn't kept (older rows) or the price has changed since it started, starting again is refused until the hour is
+  up (`payments.errors.checkout_in_progress`, 409). An organisation's card charge is never the member's checkout.
+- **A cap on automatic price-change refunds (security M2b).** `config('payments.price_change_refunds_per_day')`
+  (`PAYMENTS_PRICE_CHANGE_REFUNDS_PER_DAY`, default 2, at least 1). Once a payer has had that many `PRICE_CHANGED`
+  payments for the same thing in 24 hours, `EnsureCanInitiateChargeAction` refuses a new payment for it, personal or
+  organisation (`payments.errors.price_changed_too_often`, 429). It counts from when each was refused: `updated_at`,
+  set when the status changed, because nothing else updates such a row.
+- **Organisation charges hold their own hour (reviewer L3).** A pending charge with `organization_id` always holds the
+  price for 60 minutes. It also never counts as a member's "earlier attempt". So the member's own abandoned checkout
+  can't remove the hold from a charge still being confirmed.
+- **The organisation is told when an automatic refund fails (security L2).** This uses
+  `OrganizationFinancedRefundFailedNotification`, sent to every admin of the organisation (the same way
+  `ReconcileOrgFinancedRefundAction` tells them of a completed one). It is always sent, and sent even while organisations
+  are off. The platform administrators are still alerted as before.
+- **Payment history** showed "Unknown" for these rows. `PRICE_CHANGED` is now a known status in
+  `Support/paymentHistory.js`, with an orange pill.
+- **A late success for a deleted therapy, group or session is accepted as before.** `Transaction::for` doesn't load a
+  soft-deleted subject, so there is nothing to compare the price with. It is recorded SUCCESS, as it was before
+  SCRUM-612. Refusing it would refund a payment for something the payer can't pay for again. Tested.
+- **Rollback:** the production checklist now says how to prevent the problem:
+  - wait for automatic refunds still under way, or know the old code's side effects (1:1 stars revoked, an organisation
+    member getting the amount in a refund email);
+  - mark `PRICE_CHANGED` rows FAILED with a RECONCILE history row (the exact SQL is there);
+  - never `migrate:rollback` this migration. Its `down()` keeps the enum value on purpose.
+- **Tests added:**
+  - a second checkout reopens the first (one Paystack call);
+  - one that can't be reopened (no link, or a changed price) is refused until the hour is up;
+  - the refund cap, and the cap lifted after a day;
+  - an organisation charge keeps its hour;
+  - the refund success and failure emails drop "access unaffected" only for `PRICE_CHANGED` (a named dataset);
+  - the organisation's admins are told of a completed refund (`OrganizationFinancedTransactionRefunded`) and of a
+    failed one;
+  - a verify replay against a `PRICE_CHANGED` row changes nothing;
+  - the soft-deleted session case.
+
+**Second review round (reviewer, security-engineer):**
+- **A checkout that can't be reopened is replaced, not refused (reviewer MEDIUM).** A payer starting again is no longer
+  refused for up to an hour. Their open checkout is reopened only if:
+  - its link was kept;
+  - it was started within `InitiatePaystackChargeAction::REOPEN_CHECKOUT_MINUTES` (15);
+  - it is at the price as it stands;
+  - it is the same real or simulated kind (`is_simulated` must match `SimulatedPayments::appliesTo`).
+
+  Otherwise it is marked ABANDONED through `RecordTransactionStatusAction` (history: "Replaced by a new checkout the payer
+  started..."), and a new checkout starts. If the old one is still paid at Paystack, the usual rules apply to it (a
+  changed price is refunded). The caps below bound the cost. The `checkout_in_progress` message is gone.
+- **Why 15 minutes (judgement call).** Reopening relies on Paystack accepting an old link again. That is to be checked
+  in test mode before release (production checklist). If Paystack refused a reused link, a payer would be stuck with it
+  for at most 15 minutes. That is long enough to cover a double click or a closed tab.
+- **Only refunds the payer could have caused count toward the caps (security, member lockout).** These are their own
+  card payments (not an organisation's charge) for something whose price they may change themselves
+  (`TherapyPrice::mayEdit`: its creator, or an overseeing administrator). They are counted by the `PRICE_CHANGED`
+  status-history row's `created_at`. A member refunded because someone else changed the price is never held back.
+- **A second cap across everything (security).** `payments.price_change_refunds_per_day_total`
+  (`PAYMENTS_PRICE_CHANGE_REFUNDS_PER_DAY_TOTAL`, default 5). This stops the loop being spread over many therapies of
+  one's own. Both caps are checked in `EnsureCanInitiateChargeAction::ensureUnderPriceChangeRefundCaps`. The message no
+  longer states a count ("The price changed several times while you were paying for this...").
+- **Rollback runbook (security).**
+  - The list now includes FAILED automatic refunds, to be handled by hand.
+  - The PRICE_CHANGED -> FAILED step runs with the site in maintenance mode and the workers and scheduler stopped (or is
+    rerun straight after the deploy).
+  - The same step clears `authorization_url`.
+- **Nits:** `OrganizationFinancedRefundFailedNotification` says "TalkTherapy" in double quotes like the other emails,
+  and the refund-cap test's comment now matches what it checks.
+- **Tests:**
+  - a checkout with no link, at a changed price, or older than the reopen window is replaced (named dataset);
+  - a real open checkout isn't reopened once payments are simulated;
+  - the per-subject cap, lifting once the first refusal is a day old;
+  - a member refunded three times because of someone else's changes can still pay;
+  - the cross-subject cap.
+- **Known, not changed here:** a checkout replaced by a new one can still be paid at Paystack. If both are paid at an
+  unchanged price, both are accepted (a double payment, refundable through the usual request). This is as before
+  SCRUM-612, where every restart opened a new checkout.
+
+- **Browser QA (Playwright, 390px and 1280px, QA stack on :8090 against the worktree with `PAYMENTS_SIMULATED=true`):**
+  `group_payment_demo_member_unpaid` started a payment for "Group Payment Demo Session" (session 29, made payable for
+  the check) at USD 50; the group's price was then changed to 60; following the checkout's return link landed on the
+  group page with "The price changed while you were paying, so your payment was not accepted. It is being refunded to
+  you in full. To continue, pay the new price." The row became `PRICE_CHANGED`, a simulated full refund completed, no
+  access grant was written, and the payer got the in-app notice. `/payments` shows the row as "Price changed: refunded"
+  (no "Unknown") at both widths. QA rows removed and the demo price and session restored afterwards.

@@ -5,7 +5,9 @@ namespace App\Actions\Transaction;
 use App\Actions\Action;
 use App\Enums\RefundStatusEnum;
 use App\Models\Refund;
+use App\Models\Transaction;
 use App\Models\User;
+use App\Notifications\OrganizationFinancedRefundFailedNotification;
 use App\Notifications\RefundExecutionFailedNotification;
 use App\Notifications\RefundFailedNotification;
 use App\Notifications\RefundSucceededNotification;
@@ -98,11 +100,16 @@ class RecordRefundStatusAction extends Action
 
                 // TT-7.11b/SCRUM-471: the refunded sessions' stars -- once the refund's status is committed, outside
                 // this lock; a failure is reported and never undoes the refund (it succeeded at Paystack).
-                BestEffortAfterCommit::run(fn () => RevokeStarsForRefundAction::new()->execute($refund));
+                // SCRUM-612: only for a payment that was accepted -- one refused for a price change paid for nothing.
+                if ($transaction->isSuccessful()) {
+                    BestEffortAfterCommit::run(fn () => RevokeStarsForRefundAction::new()->execute($refund));
+                }
 
                 // TT-7.7e/SCRUM-253: safe to call from inside this transaction despite being
                 // queued -- see the identical comment on notifyAdminsOfFailure() below.
-                $refund->requestedBy?->notify(new RefundSucceededNotification($refund));
+                if ($this->tellsPayer($refund)) {
+                    $refund->requestedBy?->notify(new RefundSucceededNotification($refund));
+                }
             }
 
             if ($status === RefundStatusEnum::failed->value) {
@@ -121,11 +128,44 @@ class RecordRefundStatusAction extends Action
                 // above stays admin-only (it's for a human to investigate/decide next steps; no
                 // automatic retry or reclaim mechanism exists, mirroring this epic's own "does not
                 // itself call Paystack a second time" scope boundary elsewhere).
-                $refund->requestedBy?->notify(new RefundFailedNotification($refund));
+                if ($this->tellsPayer($refund)) {
+                    $refund->requestedBy?->notify(new RefundFailedNotification($refund));
+                } else {
+                    // SCRUM-612 (security review L2): the organisation's money -- its admins are told too.
+                    $this->notifyOrganizationOfFailure($refund->transaction);
+                }
             }
 
             return $refund;
         });
+    }
+
+    // SCRUM-612: an automatic refund of an organisation's charge refused for a price change is the organisation's money
+    // -- the member was told when it was refused (PaymentRefundedAfterPriceChangeNotification, with no amount), and the
+    // organisation's admins are told of a completed refund (ReconcileOrgFinancedRefundAction). Every other refund tells
+    // whoever asked for it, as before.
+    private function tellsPayer(Refund $refund): bool
+    {
+        $transaction = $refund->transaction;
+
+        return ! ($transaction?->wasRefusedForPriceChange() && $transaction->organization_id);
+    }
+
+    // As ReconcileOrgFinancedRefundAction tells them of a completed refund: every admin of the financing organisation.
+    private function notifyOrganizationOfFailure(Transaction $transaction): void
+    {
+        $admins = $transaction->organization()->withTrashed()->first()?->admins ?? collect();
+
+        if ($admins->isEmpty()) {
+            Log::warning('Cannot notify of a failed automatic refund to an organisation -- it has no admins, or no longer exists.', [
+                'transaction_id' => $transaction->id,
+                'organization_id' => $transaction->organization_id,
+            ]);
+
+            return;
+        }
+
+        Notification::send($admins, new OrganizationFinancedRefundFailedNotification($transaction));
     }
 
     private function notifyAdminsOfFailure(Refund $refund, ?string $reason): void

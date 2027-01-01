@@ -286,6 +286,9 @@ return [
             'failed_help' => 'The charge didn\'t go through; nothing was taken.',
             'abandoned' => 'Not completed',
             'abandoned_help' => 'The payment was started but never finished; nothing was taken.',
+            // SCRUM-612
+            'price_changed' => 'Price changed: refunded',
+            'price_changed_help' => 'The price changed while the charge was being confirmed, so it was not accepted and is refunded to your card.',
         ],
         'payout' => [
             'not_paid_out' => 'Not paid out yet',

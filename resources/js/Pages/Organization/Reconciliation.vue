@@ -169,6 +169,7 @@ const TRANSACTION_STATUS = {
     paid: () => [t('organizations.reconciliation.transaction.paid'), t('organizations.reconciliation.transaction.paid_help')],
     failed: () => [t('organizations.reconciliation.transaction.failed'), t('organizations.reconciliation.transaction.failed_help')],
     abandoned: () => [t('organizations.reconciliation.transaction.abandoned'), t('organizations.reconciliation.transaction.abandoned_help')],
+    price_changed: () => [t('organizations.reconciliation.transaction.price_changed'), t('organizations.reconciliation.transaction.price_changed_help')],
     unknown: () => [t('organizations.reconciliation.unknown'), ''],
 }
 

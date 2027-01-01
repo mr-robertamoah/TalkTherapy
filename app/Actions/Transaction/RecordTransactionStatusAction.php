@@ -7,6 +7,7 @@ use App\Actions\Organization\CaptureOrganizationPaymentInstrumentAction;
 use App\Actions\Organization\UpdateOrganizationInvoiceStatusAction;
 use App\Enums\TransactionStatusEnum;
 use App\Models\Transaction;
+use App\Support\TherapyPrice;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -15,7 +16,11 @@ class RecordTransactionStatusAction extends Action
     private const TERMINAL_STATUSES = [
         TransactionStatusEnum::success->value,
         TransactionStatusEnum::failed->value,
+        // SCRUM-612: refused for a price change and refunded -- a replayed success must never turn it into one.
+        TransactionStatusEnum::priceChanged->value,
     ];
+
+    public const PRICE_CHANGED_MESSAGE = 'Paid after the price changed: not accepted, refunded automatically.';
 
     // The single choke point both the webhook and the verify-callback fallback call into, so
     // idempotency lives once: Paystack retries webhook delivery, and the verify-callback can
@@ -66,6 +71,14 @@ class RecordTransactionStatusAction extends Action
             }
             $transaction = $current;
 
+            // SCRUM-612 (the user's decision): a success for a price that has changed since the payment started is not
+            // accepted -- recorded as PRICE_CHANGED (no earnings, no access, nothing "already paid") and refunded
+            // automatically. Asked under the price's row locks, so a change can't land after this answer.
+            if ($status === TransactionStatusEnum::success->value && TherapyPrice::changedSinceStart($transaction)) {
+                $status = TransactionStatusEnum::priceChanged->value;
+                $message = self::PRICE_CHANGED_MESSAGE.($message ? " Paystack: {$message}" : '');
+            }
+
             $transaction->update(['status' => $status]);
 
             $transaction->statusHistories()->create([
@@ -84,6 +97,10 @@ class RecordTransactionStatusAction extends Action
             if ($status === TransactionStatusEnum::success->value) {
                 GenerateCounsellorEarningsAction::new()->execute($transaction);
                 CaptureOrganizationPaymentInstrumentAction::new()->execute($transaction, $gatewayData['authorization'] ?? []);
+            }
+
+            if ($status === TransactionStatusEnum::priceChanged->value) {
+                RefundPaymentAfterPriceChangeAction::new()->execute($transaction);
             }
 
             // TT-7.3b-e/SCRUM-236: unlike the two hooks above, this fires for EVERY terminal

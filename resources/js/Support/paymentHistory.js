@@ -2,7 +2,8 @@
 // Returns codes and numbers, never words: the component translates (with literal keys) and formats them. The server
 // already left out what a viewer may not see (an organisation's amounts -- PaymentHistoryRowResource); this follows it.
 
-export const PAYMENT_STATUSES = ['SUCCESS', 'PENDING', 'FAILED', 'ABANDONED']
+// SCRUM-612: PRICE_CHANGED -- paid after the price changed, not accepted, refunded automatically.
+export const PAYMENT_STATUSES = ['SUCCESS', 'PENDING', 'FAILED', 'ABANDONED', 'PRICE_CHANGED']
 export const REFUND_STATUSES = ['PENDING', 'PROCESSING', 'SUCCESS', 'FAILED']
 
 // A status pill's colours (solid, readable on white).
@@ -16,6 +17,8 @@ const TONES = {
     PROCESSING: 'bg-amber-100 text-amber-900',
     FAILED: 'bg-red-100 text-red-800',
     ABANDONED: 'bg-gray-100 text-gray-700',
+    // SCRUM-612: nothing kept (refunded), but worth noticing -- not a plain grey.
+    PRICE_CHANGED: 'bg-orange-100 text-orange-900',
     REVERSED: 'bg-gray-200 text-gray-800',
 }
 const NEUTRAL = 'bg-gray-100 text-gray-700'

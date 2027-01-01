@@ -15,7 +15,8 @@ enum OrganizationReconciliationStatusEnum: string
     case paid = 'paid';
     // Not finished yet: a charge still going through; an invoice still collecting sessions or being charged.
     case inProgress = 'in_progress';
-    // Nothing taken: a charge that failed or was never completed; an invoice whose charge failed.
+    // Nothing taken: a charge that failed or was never completed (or was refunded because the price changed); an invoice
+    // whose charge failed.
     case failed = 'failed';
 
     /**
@@ -26,7 +27,8 @@ enum OrganizationReconciliationStatusEnum: string
         return match ($this) {
             self::paid => [TransactionStatusEnum::success->value],
             self::inProgress => [TransactionStatusEnum::pending->value],
-            self::failed => [TransactionStatusEnum::failed->value, TransactionStatusEnum::abandoned->value],
+            // SCRUM-612: a charge refused because the price changed is refunded in full -- nothing kept.
+            self::failed => [TransactionStatusEnum::failed->value, TransactionStatusEnum::abandoned->value, TransactionStatusEnum::priceChanged->value],
         };
     }
 
