@@ -189,7 +189,7 @@ test('signing up after opening a link offers it again on the preferences page --
 
     $this->get("/links/{$link->uuid}")->assertRedirect(route('login'));
 
-    $this->post('/register', ['username' => 'harbour_newcomer', 'password' => 'a-Long-passw0rd!', 'password_confirmation' => 'a-Long-passw0rd!'])
+    $this->post('/register', ['username' => 'harbour_newcomer', 'password' => 'a-Long-passw0rd!', 'password_confirmation' => 'a-Long-passw0rd!', 'terms' => true])
         ->assertRedirect('/preferences');
 
     $this->get('/preferences')->assertOk()

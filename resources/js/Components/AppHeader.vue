@@ -3,7 +3,8 @@
 // therapy pages; GuestLayout), with only what the visitor can use:
 //   - 'app': a signed-in account. The layout fills the slots with its navigation (start, links, end, menu).
 //   - 'guest': signed out. Sign in / Register (not the one this page already is), About.
-//   - 'suspended': an account that is suspended. No navigation into the app: Help and support, and Sign out.
+//   - 'suspended': an account that is suspended, or hasn't agreed to the Terms of service yet (SCRUM-586). No navigation
+//     into the app: Help and support, and Sign out.
 // It starts with the skip link, then the banner landmark (<header>) and its navigation.
 import { computed } from 'vue'
 import { Link, usePage } from '@inertiajs/vue3'
@@ -48,8 +49,13 @@ const guestLinks = computed(() => {
     ].filter(Boolean)
 })
 
-// The logo goes home -- for a suspended account, to the one page it can use.
-const homeHref = computed(() => (props.variant === 'suspended' ? route('suspended.show') : route('home')))
+// The logo goes home -- for a suspended account, to the one page it can use; for one that hasn't agreed to the Terms of
+// service yet (SCRUM-586, the same short list), to agreeing.
+const homeHref = computed(() => {
+    if (props.variant !== 'suspended') return route('home')
+
+    return page.props.auth?.suspended ? route('suspended.show') : route('terms.accept.show')
+})
 
 const plainLink = 'inline-flex min-h-[44px] items-center rounded-md px-2 text-sm font-medium text-gray-700 underline hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-indigo-500'
 </script>

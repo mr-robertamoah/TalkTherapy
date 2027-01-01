@@ -12,6 +12,7 @@ use App\Http\Middleware\EnsureTwoFactorIsEnabled;
 use App\Http\Middleware\EnsureUserIsAdmin;
 use App\Http\Middleware\HandleInertiaRequestsV2;
 use App\Http\Middleware\NoStore;
+use App\Http\Middleware\RequireTermsAcceptance;
 use App\Http\Middleware\RequireTwoFactorForAdmins;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\StoreVisitationMiddleware;
@@ -54,6 +55,9 @@ return Application::configure(basePath: dirname(__DIR__))
             // SCRUM-34d: from the required date, an administrator without two-factor sign-in only reaches their own account
             // until it's set up -- inside Inertia's middleware, so a redirect after a PUT/PATCH/DELETE becomes a 303.
             RequireTwoFactorForAdmins::class,
+            // SCRUM-586: someone who hasn't agreed to the current Terms of service is asked first. After the suspension
+            // check (a suspended account goes to its own page) and the administrators' two-factor one.
+            RequireTermsAcceptance::class,
         ]);
 
         $middleware->api(append: [
@@ -68,6 +72,8 @@ return Application::configure(basePath: dirname(__DIR__))
             EnsureAccountIsNotSuspended::class,
             // SCRUM-34d: the same for the app's JSON calls.
             RequireTwoFactorForAdmins::class,
+            // SCRUM-586: the same for the app's JSON calls.
+            RequireTermsAcceptance::class,
         ]);
 
         $middleware->append(StoreVisitationMiddleware::class);

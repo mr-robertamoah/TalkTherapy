@@ -11,6 +11,7 @@ use App\Support\OrganizationsFeature;
 use App\Support\PasswordRules;
 use App\Support\SimulatedPayments;
 use App\Support\SupportEmail;
+use App\Support\TermsOfService;
 use App\Support\TwoFactorRequirement;
 use Closure;
 use Illuminate\Http\Request;
@@ -79,6 +80,9 @@ class HandleInertiaRequestsV2 extends Middleware
                 // and support, Contact us, Sign out) and calls none of the app's API. Cached on the user for the request
                 // (EnsureAccountIsNotSuspended has usually asked already).
                 'suspended' => (bool) $request->user()?->activeSuspension(),
+                // SCRUM-586: signed in but not yet agreed to the current Terms of service -- the layout then shows only what
+                // is open before agreeing, as for a suspended account, and calls none of the app's API.
+                'termsPending' => TermsOfService::pendingFor($request->user()),
             ],
             // SCRUM-153 (TT-7.2a): shared dynamically (not a hardcoded frontend mirror, unlike
             // useEnums.js's other enum lists) so config('currencies.supported') stays the single

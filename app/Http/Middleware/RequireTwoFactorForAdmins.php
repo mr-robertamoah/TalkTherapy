@@ -22,6 +22,9 @@ class RequireTwoFactorForAdmins
     private const OPEN = [
         'profile.*', 'two_factor.*', 'two_factor_reset.*', 'email.change.*', 'password.*', 'verification.*', 'logout', 'session.check',
         'notifications.*', 'safety_notice.current', 'help.requests.current', 'api.users.guardianship', 'api.testimonials',
+        // SCRUM-586: agreeing to the Terms of service -- RequireTermsAcceptance sends them there from here (no loop) --
+        // and reading what they agree to.
+        'terms.accept.show', 'terms.accept.store', 'terms', 'privacy',
     ];
 
     public function handle(Request $request, Closure $next): Response

@@ -46,9 +46,12 @@ const props = defineProps({
 // SCRUM-590: who the header and footer are for. A suspended account (auth.suspended, HandleInertiaRequestsV2) sees only
 // what it may use -- Privacy, Help and support, Contact us, Sign out -- and nothing here calls the app's API or joins
 // its channels for it (the server refuses them, and a refusal would send the page to /suspended).
-const signedIn = computed(() => !!page.props.auth?.user && !page.props.auth?.suspended);
+// SCRUM-586: the same for an account that hasn't agreed to the current Terms of service yet (auth.termsPending) -- until it
+// does, the server keeps to the same short list (RequireTermsAcceptance).
+const restricted = computed(() => !!page.props.auth?.suspended || !!page.props.auth?.termsPending);
+const signedIn = computed(() => !!page.props.auth?.user && !restricted.value);
 const headerVariant = computed(() => {
-  if (page.props.auth?.suspended) return 'suspended';
+  if (restricted.value) return 'suspended';
 
   return page.props.auth?.user ? 'app' : 'guest';
 });
@@ -348,6 +351,8 @@ const accountLinks = computed(() => {
 const footerEssentials = computed(() => [
   { key: "help", href: route("support"), label: t("layout.footer.help_center") },
   { key: "privacy", href: route("privacy"), label: t("layout.footer.privacy") },
+  // SCRUM-586
+  { key: "terms", href: route("terms"), label: t("layout.footer.terms") },
 ]);
 const dropdownButtonClass = "block w-full px-4 py-2 text-start text-sm leading-5 text-gray-700 hover:bg-gray-100 focus:outline-none focus:bg-gray-100 transition duration-150 ease-in-out";
 const menuButtonClass = "block w-full ps-3 pe-4 py-2 border-l-4 border-transparent text-start text-sm font-medium text-gray-600 hover:text-gray-800 hover:bg-gray-50 hover:border-gray-300 focus:outline-none focus:text-gray-800 focus:bg-gray-50 focus:border-gray-300 transition duration-150 ease-in-out";

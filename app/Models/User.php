@@ -895,6 +895,29 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
         return $this;
     }
 
+    // SCRUM-586 --------------------------------------------------------------------------------
+
+    public function termsAcceptances()
+    {
+        return $this->hasMany(TermsAcceptance::class);
+    }
+
+    // Whether they have agreed to $version of the Terms of service, memoised on this instance per version (the
+    // middleware asks on every request). App\Support\TermsOfService is the way in; it keeps this in step when it records.
+    private array $acceptedTermsCache = [];
+
+    public function hasAcceptedTerms(string $version): bool
+    {
+        return $this->acceptedTermsCache[$version] ??= $this->termsAcceptances()->where('version', $version)->exists();
+    }
+
+    public function rememberAcceptedTerms(string $version): static
+    {
+        $this->acceptedTermsCache[$version] = true;
+
+        return $this;
+    }
+
     // Either scope -- an account suspension first.
     public function anyActiveSuspension(): ?Suspension
     {

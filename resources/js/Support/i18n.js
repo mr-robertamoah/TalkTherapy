@@ -17,7 +17,7 @@
 // Use t() / tChoice() for text, and <LocalizedText> (or :lang="langFor(key)") where a line may have fallen back to
 // English, so screen readers and the browser know that bit is English on a page in another language.
 //
-// SCRUM-487: a page group's lines (localeMessages.js PAGE_GROUPS -- `legal`, which only Privacy shows) aren't bundled:
+// SCRUM-487: a page group's lines (localeMessages.js PAGE_GROUPS -- `legal`, which only Privacy and Terms show) aren't bundled:
 // each is its own chunk per locale, loaded by loadPageGroups() when app.js resolves a page that shows it.
 import axios from 'axios'
 import { shallowReactive } from 'vue'

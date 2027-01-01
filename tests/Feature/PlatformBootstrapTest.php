@@ -388,6 +388,9 @@ test('the new administrator can sign in and reach the admin area', function () {
     $this->post('/login', ['username' => 'first_admin', 'password' => PBT_PASSWORD])->assertRedirect();
     $this->assertAuthenticatedAs(User::query()->sole());
 
+    // SCRUM-586: like every account nobody signed up for, it agrees to the Terms of service first -- then goes on.
+    $this->get('/administrator')->assertRedirect(route('terms.accept.show'));
+    $this->post(route('terms.accept.store'), ['agree' => true])->assertRedirect(url('/administrator'));
     $this->get('/administrator')->assertOk();
 });
 
@@ -403,6 +406,10 @@ test('where administrators must use two-factor sign-in, the first sign-in leads 
     $this->assertAuthenticated();
 
     $this->get('/administrator')->assertRedirect(route('profile.show'));
+    // SCRUM-586: the Terms of service first (open to them before two-factor is set up), then back to setting it up.
+    $this->get(route('profile.show'))->assertRedirect(route('terms.accept.show'));
+    $this->get(route('terms.accept.show'))->assertOk();
+    $this->post(route('terms.accept.store'), ['agree' => true])->assertRedirect(route('profile.show'));
     $this->get(route('profile.show'))->assertOk();
 });
 

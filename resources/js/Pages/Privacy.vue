@@ -190,6 +190,8 @@ defineProps({
                         <LocalizedText as="li" k="legal.privacy.retention.messages" />
                         <LocalizedText as="li" k="legal.privacy.retention.counsellor_profile" :replacements="{ days: retentionDays.counsellorProfile }" />
                         <LocalizedText as="li" k="legal.privacy.retention.records_kept" />
+                        <!-- SCRUM-586 -->
+                        <LocalizedText as="li" k="legal.privacy.retention.terms_agreements" />
                         <LocalizedText as="li" k="legal.privacy.retention.admin_reads" />
                         <LocalizedText as="li" k="legal.privacy.retention.verification_history" />
                         <LocalizedText as="li" k="legal.privacy.retention.help_chat" :replacements="{ days: retentionDays.helpChat }" />
@@ -243,8 +245,8 @@ defineProps({
                     </ul>
                     <LocalizedText as="p" k="legal.privacy.rights.complain" />
                     <!-- SCRUM-50: needs signing in (a signed-out visitor is sent to sign in first). SCRUM-590: not offered to a
-                         suspended account, which can't open it. -->
-                    <p v-if="!$page.props.auth?.suspended">
+                         suspended account, which can't open it. SCRUM-586: nor to one that hasn't agreed to the Terms of service yet. -->
+                    <p v-if="!$page.props.auth?.suspended && !$page.props.auth?.termsPending">
                         <LocalizedText k="legal.privacy.rights.your_data_start" /> <Link :href="route('profile.your-data')" class="underline hover:text-gray-900"><LocalizedText k="legal.privacy.rights.your_data_link" /></Link>.
                     </p>
                 </section>

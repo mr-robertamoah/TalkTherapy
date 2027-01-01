@@ -273,6 +273,19 @@ const counsellor = computed(() => props.data.counsellor)
                     <template #who>Nobody can see your password, including the TalkTherapy team.</template>
                 </YourDataSection>
 
+                <!-- SCRUM-586: each version of the Terms of service they agreed to, and when (newest first). -->
+                <YourDataSection id="terms" title="Terms of service" :link="{ href: route('terms'), label: 'Read the Terms of service' }">
+                    <ul v-if="data.terms.acceptances.length" class="space-y-1">
+                        <li v-for="acceptance in data.terms.acceptances" :key="acceptance.version">
+                            You agreed to version {{ acceptance.version }}{{ acceptance.version === data.terms.currentVersion ? ' (the current one)' : '' }} on {{ date(acceptance.acceptedAt) }}.
+                        </li>
+                    </ul>
+                    <p v-else>You haven't agreed to the Terms of service yet.</p>
+                    <template #why>To show that you agreed to the terms you use TalkTherapy under, and to which version.</template>
+                    <template #kept>For as long as we keep a record of your account, including after it is closed -- the record says only which version and when.</template>
+                    <template #who>You, and administrators if a question about your agreement comes up.</template>
+                </YourDataSection>
+
                 <YourDataSection id="therapies" title="Your therapies">
                     <ul class="space-y-1">
                         <li>{{ plural(therapies.active + therapies.anonymousActive, 'therapy', 'therapies') }} going on, and {{ therapies.ended + therapies.anonymousEnded }} ended.</li>

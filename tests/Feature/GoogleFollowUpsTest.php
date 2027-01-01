@@ -70,7 +70,7 @@ function gfuGoogleOnlyWithTwoFactor(array $attributes = []): User
 // --- Usernames ---------------------------------------------------------------------------------
 
 test('registration refuses a username with non-ASCII letters, look-alikes included', function (string $username) {
-    $this->post(route('register'), ['username' => $username, 'password' => 'a-Long-password-1', 'password_confirmation' => 'a-Long-password-1'])
+    $this->post(route('register'), ['username' => $username, 'password' => 'a-Long-password-1', 'password_confirmation' => 'a-Long-password-1', 'terms' => true])
         ->assertSessionHasErrors('username');
 
     $this->assertGuest();
@@ -80,13 +80,13 @@ test('registration refuses a username with non-ASCII letters, look-alikes includ
 ]);
 
 test('registration still takes an ASCII username with dashes and underscores', function () {
-    $this->post(route('register'), ['username' => 'gfu-new_1', 'password' => 'a-Long-password-1', 'password_confirmation' => 'a-Long-password-1'])
+    $this->post(route('register'), ['username' => 'gfu-new_1', 'password' => 'a-Long-password-1', 'password_confirmation' => 'a-Long-password-1', 'terms' => true])
         ->assertRedirect('/preferences');
 });
 
 test('Google\'s finish step refuses a non-ASCII username too', function () {
     $this->withSession(['google.sign_up' => ['sub' => 'sub-gfu-new', 'email' => null, 'expires_at' => now()->addMinutes(5)->getTimestamp()]])
-        ->post(route('auth.google.finish.store'), ['username' => "p\u{0430}ypal"])
+        ->post(route('auth.google.finish.store'), ['username' => "p\u{0430}ypal", 'terms' => true])
         ->assertSessionHasErrors('username');
 
     expect(User::query()->where('google_id', 'sub-gfu-new')->exists())->toBeFalse();
@@ -137,7 +137,7 @@ test('a sign-up already waiting is refused at the finish step once its Google ac
     BlockedGoogleIdentity::block('sub-gfu-waiting', BlockedGoogleIdentity::REASON_CLOSED_BY_ADMIN);
 
     $this->withSession(['google.sign_up' => ['sub' => 'sub-gfu-waiting', 'email' => null, 'expires_at' => now()->addMinutes(5)->getTimestamp()]])
-        ->post(route('auth.google.finish.store'), ['username' => 'gfu_waiting'])
+        ->post(route('auth.google.finish.store'), ['username' => 'gfu_waiting', 'terms' => true])
         ->assertRedirect(route('login'))
         ->assertSessionHasErrors(['google' => GoogleSignUpController::EXPIRED]);
 
