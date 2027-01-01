@@ -70,10 +70,12 @@ class AddCounsellorToGroupTherapyAction extends Action
             ->pendingGroupAssistance($group)
             ->when($counsellor, fn ($query) => $query->whereToOrFrom($counsellor))
             ->get()
-            ->each(fn (Request $request) => $request->forceFill([
-                'status' => RequestStatusEnum::inconsequencial->value,
-                'data' => [...($request->data ?? []), 'reason' => $reason],
-            ])->save());
+            ->each(function (Request $request) use ($reason): void {
+                $request->forceFill([
+                    'status' => RequestStatusEnum::inconsequencial->value,
+                    'data' => [...($request->data ?? []), 'reason' => $reason],
+                ])->save();
+            });
     }
 
     // A free counsellor place, unless they're already on the team. SCRUM-418: public, so a counsellor

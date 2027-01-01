@@ -25,10 +25,12 @@ class SupersedePendingCounsellorVerificationRequestsAction extends Action
             ->wherePendingCounsellorVerificationFrom($counsellor)
             ->lockForUpdate()
             ->get()
-            ->each(fn (Request $request) => $request->forceFill([
-                'status' => RequestStatusEnum::superseded->value,
-                'data' => [...($request->data ?? []), 'reason' => self::REASON],
-            ])->save())
+            ->each(function (Request $request): void {
+                $request->forceFill([
+                    'status' => RequestStatusEnum::superseded->value,
+                    'data' => [...($request->data ?? []), 'reason' => self::REASON],
+                ])->save();
+            })
             ->count();
     }
 }

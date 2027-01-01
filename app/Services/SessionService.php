@@ -115,6 +115,13 @@ class SessionService extends Service
         // "Payment needed" label only (SessionResource) -- as "My sessions" does for an unpaid member.
         $gate->mark($therapy, $user, $sessions->getCollection());
 
+        // SCRUM-615: an administrator listing a private therapy's or group's sessions only because they oversee it -- one
+        // row per page fetched, about the therapy or group (RecordAdminContentReadAction skips a participant and a
+        // public one).
+        if ($isAdmin) {
+            RecordAdminContentReadAction::new()->execute($user, AdminContentAccess::SESSION_LIST, $therapy, $therapy, page: $sessions->currentPage());
+        }
+
         return SessionResource::collection($sessions);
     }
 

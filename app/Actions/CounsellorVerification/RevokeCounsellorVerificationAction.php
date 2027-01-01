@@ -50,10 +50,12 @@ class RevokeCounsellorVerificationAction extends Action
 
             // Saved one by one: the Request saved hook clears the admin counts.
             $waiting
-                ->each(fn (Request $request) => $request->forceFill([
-                    'status' => RequestStatusEnum::inconsequencial->value,
-                    'data' => [...($request->data ?? []), 'reason' => self::REQUEST_CLOSED_REASON],
-                ])->save());
+                ->each(function (Request $request): void {
+                    $request->forceFill([
+                        'status' => RequestStatusEnum::inconsequencial->value,
+                        'data' => [...($request->data ?? []), 'reason' => self::REQUEST_CLOSED_REASON],
+                    ])->save();
+                });
 
             // The renewals count no longer includes them.
             GetAdminToDoCountsAction::forgetAfterCommit(['revoked_counsellor' => $counsellor->id]);

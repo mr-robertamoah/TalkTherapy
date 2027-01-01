@@ -360,7 +360,9 @@ class CounsellorRecognitionService extends Service
             ->wherePending()
             ->lockForUpdate()
             ->get()
-            ->each(fn (Request $request) => $request->update(['status' => RequestStatusEnum::inconsequencial->value]));
+            ->each(function (Request $request): void {
+                $request->update(['status' => RequestStatusEnum::inconsequencial->value]);
+            });
     }
 
     private function counsellor(CounsellorRecognitionDTO $dto, bool $withTrashed = false): Counsellor

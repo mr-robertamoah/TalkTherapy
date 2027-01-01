@@ -93,7 +93,9 @@ class GrantSafeguardingExceptionAction extends Action
 
                 if ($others->isNotEmpty()) {
                     Request::query()->whereKey($others)->wherePending()->lockForUpdate()->get()
-                        ->each(fn (Request $other) => $other->update(['status' => RequestStatusEnum::inconsequencial->value]));
+                        ->each(function (Request $other): void {
+                            $other->update(['status' => RequestStatusEnum::inconsequencial->value]);
+                        });
                 }
 
                 return $exception;

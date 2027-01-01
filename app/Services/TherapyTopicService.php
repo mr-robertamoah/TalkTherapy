@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Actions\Admin\RecordAdminContentReadAction;
 use App\Actions\Session\GetGatedSessionIdsForViewerAction;
 use App\Actions\Therapy\EnsureTherapyCanProceedAction;
 use App\Actions\Therapy\EnsureTherapyExistsAction;
@@ -16,6 +17,7 @@ use App\DTOs\CreateTherapyTopicDTO;
 use App\DTOs\GetTherapyTopicsDTO;
 use App\Enums\PaginationEnum;
 use App\Http\Resources\TherapyTopicResource;
+use App\Models\AdminContentAccess;
 use App\Models\GroupTherapy;
 use App\Models\Therapy;
 use App\Support\AdminAuthority;
@@ -49,9 +51,16 @@ class TherapyTopicService extends Service
                 $query->whereNameLike($getTherapyTopicsDTO->name);
             });
 
-        return TherapyTopicResource::collection($query->latest()->paginate(
-            PaginationEnum::preferencesPagination->value
-        ));
+        $topics = $query->latest()->paginate(PaginationEnum::preferencesPagination->value);
+
+        // SCRUM-615 (security review): an administrator listing a private therapy's topic names only because they
+        // oversee it -- one row per page fetched, as the session list (RecordAdminContentReadAction skips a participant
+        // and a public one).
+        if ($isAdmin) {
+            RecordAdminContentReadAction::new()->execute($user, AdminContentAccess::TOPIC_LIST, $therapy, $therapy, page: $topics->currentPage());
+        }
+
+        return TherapyTopicResource::collection($topics);
     }
 
     public function createTherapyTopic(CreateTherapyTopicDTO $createTherapyTopicDTO)
