@@ -46,8 +46,10 @@ class UpdateGroupTherapyRequest extends FormRequest
             'maxCounsellors' => ['nullable', 'integer', 'min:1'],
             'allowAnyone' => ['nullable', 'boolean'],
             'per' => ['nullable', Rule::in(TherapyPerPaymentEnum::values())], // SCRUM-592: as UpdateTherapyRequest
-            'amount' => ['nullable', 'numeric'],
-            'inPersonAmount' => ['nullable', 'numeric'],
+            // SCRUM-608: never below 0 nor above the one ceiling; a paid therapy's price above 0 is checked against what
+            // it will be after this change (EnsureTherapyDataIsValidAction), which this request doesn't know.
+            'amount' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', self::maxAmountRule()],
+            'inPersonAmount' => ['nullable', 'numeric', 'decimal:0,2', 'min:0', self::maxAmountRule()],
             'currency' => ['nullable', Rule::in(config('currencies.supported'))],
             'counsellorIds' => ['nullable', 'array'],
             // SCRUM-592: were read raw. The share rules themselves (40-100%, 70%+ for a client's group) stay in

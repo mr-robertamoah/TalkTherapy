@@ -3248,7 +3248,7 @@ class DatabaseSeeder extends Seeder
         $affiliation->compensations()->create([
             'set_by_id' => $admin->id,
             'type' => OrganizationCounsellorCompensationTypeEnum::fixed->value,
-            'amount' => 2000,
+            'amount' => 200000, // SCRUM-607: minor units -- USD 2,000.00
             'currency' => 'USD',
             'effective_from' => now(),
         ]);
@@ -3264,7 +3264,7 @@ class DatabaseSeeder extends Seeder
             'expires_at' => now()->addDays(7),
             'data' => [
                 'type' => OrganizationCounsellorCompensationTypeEnum::fixed->value,
-                'amount' => 2500,
+                'amount' => 250000, // SCRUM-607: minor units -- USD 2,500.00
                 'currency' => 'USD',
                 // Accept resolves accountability for the accepted terms via this id (see
                 // RespondToOrganizationCounsellorCompensationRequestAction) -- omitting it (as an

@@ -356,7 +356,7 @@ test('proposing without a share still works for any organisation, even while the
     rstPropose($secondOwner, $affiliation, ['type' => 'FIXED', 'amount' => 1500, 'currency' => 'USD'])->assertOk();
     rstRespond($counsellor->user, rstPending($affiliation))->assertCreated();
 
-    expect($affiliation->refresh()->latestCompensation->amount)->toBe(1500)
+    expect($affiliation->refresh()->latestCompensation->amount)->toBe(150000) // SCRUM-607: typed as USD 1,500, saved in cents
         ->and($affiliation->latestCompensation->revenue_share_bps)->toBeNull();
 })->with([
     'verified provider' => [[]],

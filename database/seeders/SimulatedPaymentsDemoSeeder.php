@@ -231,7 +231,7 @@ class SimulatedPaymentsDemoSeeder extends Seeder
         $affiliation->compensations()->create([
             'set_by_id' => $owner->id,
             'type' => OrganizationCounsellorCompensationTypeEnum::fixed->value,
-            'amount' => 50, // whole cedis: compensation amounts are not in pesewas
+            'amount' => 5000, // SCRUM-607: minor units (pesewas), like every other amount -- GHS 50.00
             'currency' => 'GHS',
             'revenue_share_bps' => 2000,
             'effective_from' => now()->subMonths(3),

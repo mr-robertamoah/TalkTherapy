@@ -77,7 +77,7 @@ class OrganizationCounsellorCompensationChangeProposedNotification extends Notif
     private function describeTerms(): string
     {
         return match ($this->terms['type'] ?? null) {
-            OrganizationCounsellorCompensationTypeEnum::fixed->value => 'Proposed terms: '.Money::formatMajor($this->terms['amount'], $this->terms['currency']).'.',
+            OrganizationCounsellorCompensationTypeEnum::fixed->value => 'Proposed terms: '.Money::format($this->terms['amount'], $this->terms['currency']).'.',
             OrganizationCounsellorCompensationTypeEnum::percentage->value => "Proposed terms: {$this->terms['percentage']}% ({$this->terms['basis']}).",
             OrganizationCounsellorCompensationTypeEnum::free->value => 'Proposed terms: free (no compensation).',
             default => 'Proposed terms are available in the app.',

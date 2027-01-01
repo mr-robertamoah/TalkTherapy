@@ -144,4 +144,13 @@ return [
         'ward' => 'Payments',
         'ward_label' => 'See :name\'s payments',
     ],
+    // SCRUM-608: an amount field's refusals (App\Http\Requests\Concerns\NormalizesMoneyInput::moneyMessages()).
+    'amount_input' => [
+        'not_a_number' => 'Enter the amount as a number, like 1,500 or 1500.50.',
+        'whole_number' => 'Enter a whole amount, with no pesewas or cents.',
+        'too_many_decimals' => 'Use at most two decimal places.',
+        'above_zero' => 'Enter an amount above 0.',
+        'not_negative' => 'The amount can\'t be below 0.',
+        'too_large' => 'Enter an amount of :max or less.',
+    ],
 ];

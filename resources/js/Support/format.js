@@ -114,8 +114,8 @@ export function formatMoney(minor, currency, language = {}) {
     return `${currency} ${formatMoneyAmount(minor, language)}`
 }
 
-// SCRUM-591: formatMoney for an amount kept in major units (a therapy's or group's price, a counsellor's listed rate,
-// fixed compensation terms: `50`, `"1500.50"`) -- converted to minor units first, so it reads the same as the rest.
+// SCRUM-591: formatMoney for an amount kept in major units (a therapy's or group's price, a counsellor's listed rate:
+// `50`, `"1500.50"`; SCRUM-607: not compensation terms, which are minor units) -- converted to minor units first, so it reads the same as the rest.
 // No amount (or not a number) is `--`, as formatMoneyOrDash shows it (review: never "GHS NaN").
 export function formatMoneyMajor(major, currency, language = {}) {
     if (major == null || major === '' || !Number.isFinite(Number(major))) return NO_VALUE

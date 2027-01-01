@@ -144,7 +144,7 @@ test('an owner or a plain admin proposes terms on a pending or active affiliatio
         ->postJson(route('organization_counsellors.compensations.store', ['organizationCounsellorId' => $affiliation->id]), ['type' => 'FIXED', 'amount' => 1500, 'currency' => 'USD'])
         ->assertOk();
 
-    expect($affiliation->pendingCompensationRequest()->first()?->data['amount'])->toBe(1500);
+    expect($affiliation->pendingCompensationRequest()->first()?->data['amount'])->toBe(150000); // SCRUM-607: typed as USD 1,500, saved in cents
     Notification::assertSentTo($affiliation->counsellor, OrganizationCounsellorCompensationChangeProposedNotification::class);
 
     $this->get(route('organizations.dashboard', ['organizationId' => $organization->id]))

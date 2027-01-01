@@ -31,7 +31,8 @@ class UpdateMinimumPayoutAmountsRequest extends FormRequest
             // check while still silently dropping USD's stored threshold (security-engineer finding).
             'amounts' => ['required', 'array', 'size:'.count(config('currencies.supported'))],
             'amounts.*.currency' => ['required', 'string', 'distinct', Rule::in(config('currencies.supported'))],
-            'amounts.*.amount' => ['required', 'numeric', 'min:0'],
+            // SCRUM-608: at most the one ceiling (major units, as typed; stored in minor units).
+            'amounts.*.amount' => ['required', 'numeric', 'decimal:0,2', 'min:0', self::maxAmountRule()],
         ];
     }
 }
