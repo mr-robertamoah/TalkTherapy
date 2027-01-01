@@ -22702,3 +22702,114 @@ The product owner's decisions (2027-01-01, on the tickets; SCRUM-595's replaces 
   - `org_demo_counsellor` -> Create therapy -> Group therapy -> Payment type Paid: the percentage setting is gone
     ("Each member's payment goes to the group's counsellors, shared equally, after the platform fee.") and the one-time
     "Accept members whose organisation pays for them?" choice is shown.
+
+## 2027-01-01 -- SCRUM-586: the Terms of service page, and recording who agreed to which version
+
+The product owner decided (2027-01-01) that agreeing is recorded with a version: a required tick box at sign-up and
+Google sign-up; each agreement stored with its version and time; existing people agree once, the next time they use the
+app; a change that matters asks everyone again; the lawyer-dependent parts are marked placeholders under the same
+"not yet reviewed by a lawyer" notice as /privacy (SCRUM-364). Judgement calls made while building it:
+
+- **Built like /privacy.** `/terms` (`terms`, `TermsController`, `Pages/Terms.vue`), public and open to a suspended
+  account. Every line is `legal.terms.*` in `lang/en/legal.php` (English until a language is legal_reviewed), loaded as
+  the `legal` page group for `Terms` too. The "not an emergency service" sentence reuses
+  `safety.help_now.not_emergency_service`, so crisis wording stays in the safety group only.
+- **Numbers from what the app uses, never written in:** verification months (`counsellor.verification_validity_months`),
+  the platform fee (`SettingsService::getPlatformFeePercentage()` -- a super administrator's setting, else config), the
+  price hold (`TherapyPrice::PENDING_LOCK_MINUTES`), automatic end confirmation (`limits.session_end_auto_confirm_hours`),
+  closed-account erasure (`user.closed_account_retention_days`) and each currency's minimum payout (`SettingsService`).
+- **Content is a plain draft of how the app works today**, with placeholders (`[To be completed after legal review:
+  ...]`, one `placeholder` key per section, shown in grey italics) for: the operator's legal name and governing law,
+  minimum age, parental consent, the counsellor agreement, the organisation agreement, taxes/currency/chargebacks, when a
+  refund is due, counsellors' tax, content ownership and licence, account termination, liability, and disputes. The
+  operator is not named (the privacy policy names TalkTherapy GH; the terms leave that to the lawyer). The organisation
+  parts (and the organisation role) show only while organisations are switched on.
+- **Version in code, not `.env`:** `config/legal.php` `terms_version` / `terms_effective` are literals, so a server can't
+  claim a version its text isn't. Bump only for a change that matters (the production checklist says how).
+- **Append-only `terms_acceptances` table** (user_id, version, accepted_at), unique per (user, version) so a double
+  submit records once (`insertOrIgnore`). The model uses `AppendOnly`. **No IP address or device** (privacy
+  minimisation): the account, version and time are what the record needs; unlike the administrators' access log, it
+  isn't a security audit. Kept when an account is closed and its personal details are erased (it names nobody by itself),
+  removed only with the account's row (cascade).
+- **Asking existing people: a page, not a modal** -- `RequireTermsAcceptance` (web and api, after the suspension check
+  and the administrators' two-factor check) sends a signed-in person who hasn't agreed to the current version to
+  `/terms/accept` ("We've published" or, if they agreed to an earlier version, "We've updated"). Refused by default, as
+  the suspension check; a JSON call gets 403 `terms_not_accepted` and `bootstrap.js` moves the page there. After
+  agreeing they go back to the page they were going to (only a GET is remembered -- a form sent before agreeing is not
+  carried out).
+- **What stays usable before agreeing** (the profile part is superseded by the review round below): the terms and the privacy policy, signing out, help and support and its
+  "Contact us" form, `session.check`, and everything a suspended account may use (`EnsureAccountIsNotSuspended::
+  ALLOWED_ROUTES`, now public and shared) -- urgent help above all, plus the safety notice, leaving a group and
+  withdrawing from recordings. The layout treats such an account like a suspended one (header: Help and support, Sign
+  out; footer: Privacy, Terms, Help and support, Contact us), so it makes no API calls or channel joins that would be
+  refused. **Not open:** the profile, so closing an account or downloading a copy of your data needs agreeing first (or
+  contacting support) -- a deliberate narrowing; revisit if anyone asks to leave without agreeing.
+- **Two-factor for administrators:** `terms.accept.*` is added to `RequireTwoFactorForAdmins::OPEN`, so an administrator
+  who must set up two-factor and hasn't agreed goes profile -> terms -> profile, with no redirect loop (tested).
+- **Every account-creation path:** the sign-up form and Google's "Finish setting up" both require `terms` (accepted,
+  with its own message) and record it. An account a super administrator creates (`CreateInvitedAccountAction`) and the
+  production bootstrap administrator are **not** asked at creation -- the person didn't choose anything -- so they are
+  asked on their first use, like everyone else. `AcceptInvite` doesn't sign in, so it needs no tick box.
+- **Demo and test accounts:** `UserFactory` records agreement to the current version after creating (a made account is
+  like one that signed up); `withoutAcceptedTerms()` undoes it. So every demo account can be used straight away, and
+  `TermsOfServiceDemoSeeder` adds `terms_pending_demo` (never agreed) and `terms_outdated_demo` (agreed to `0-demo`).
+- **"What we hold about you"** gets a "Terms of service" section (each version agreed to and when, newest first), and
+  the copy of your data carries it in its summary. One more query on that page, still within the query-count test's
+  ceiling (17).
+- **Migration date** is today (2027-01-01), per the convention; it sorts before the 2027-01-08/09 migrations but
+  depends on none of them.
+
+### SCRUM-586 review round (reviewer, security-engineer)
+
+Neither found a bypass. Applied:
+- **Product rule (replaces the narrowing above): leaving without agreeing.** Before agreeing, a person can see "What we hold
+  about you", download a copy of their data and close their account (`profile.your-data`, `profile.your-data.download`,
+  `profile.destroy` -- each still asks for the password, with its own limit). Not the rest of the profile. The agreement
+  page says "Don't want to agree? Download a copy of your data, or close your account below." and carries the profile's
+  own close-account form (`DeleteUserForm`). Residual: an account with no password (Google only) can't do either from
+  there -- both need a password, and setting one is on the profile page, which stays closed.
+- **Urgent-help responders (security M1).** A counsellor on call keeps answering after a version change: being rung
+  (`help.requests.ringing`, and `broadcasting/auth` for their own `private-counsellors.N` channel, where the ring arrives),
+  switching availability, accepting, and in the chat reporting a prank or raising a safety concern. Open before agreeing
+  only -- not added to the suspension list.
+- **One list, one home:** `App\Support\RestrictedAccountRoutes` -- `SUSPENDED` (EnsureAccountIsNotSuspended) and
+  `TERMS_PENDING` (RequireTermsAcceptance adds it to `SUSPENDED`), plus the channel checks. A sweep test puts every named
+  web/api route to the middleware as someone who hasn't agreed: only the listed ones pass, and every listed name exists.
+- **Administrators who must still set up two-factor** can read `terms` and `privacy` (added to
+  `RequireTwoFactorForAdmins::OPEN`). Not changed here: such an administrator still can't use `help.requests.store`
+  (the coordinator is ticketing it).
+- **`locale.update`** is open before agreeing, so the agreement page's language can be changed.
+- **Database-level append-only (security L3):** BEFORE UPDATE / BEFORE DELETE triggers on `terms_acceptances`
+  (`2027_01_01_180001_...`, as `counsellor_recognition_events`). MySQL doesn't fire triggers for foreign-key actions, so
+  deleting a user's row still cascades; SQLite does (no code hard-deletes a user). `UserFactory::withoutAcceptedTerms()`
+  now skips recording instead of deleting.
+- **Recording is `createOrFirst`, not an upsert** (the review asked for an upsert): an upsert's update branch is an
+  UPDATE, which the new triggers refuse (MySQL fires BEFORE UPDATE on ON DUPLICATE KEY UPDATE; SQLite on DO UPDATE), and an
+  upsert with no update columns is a plain INSERT that fails on the duplicate. `createOrFirst` passes over only the
+  (user_id, version) unique clash, never any other error, as INSERT IGNORE would have.
+- **Live channels (security L5), accepted:** channel subscriptions opened before a version bump keep receiving events
+  until the browser reconnects (Reverb 1.10 can't close them from the server, see memory.md); the next page load or API
+  call is held back, and the events are id-only pings.
+- **Wording checked against the code:** what an organisation sees (each session or place it covered, the counsellor, the
+  date and the cost; a member's name only with their SCRUM-535 consent, never if anonymous or under 18; never what is
+  said); refunds are asked for from the therapy or group paid for; a group payment's counsellor shares are after the fee
+  and any provider organisation's share; a payer coming back more than `FIRST_ATTEMPT_WINDOW_HOURS` (6) after their first
+  attempt gets a new hold; payouts held while suspended (`GetCounsellorPayoutOverviewAction`, counsellor scope covers an
+  account suspension) and earnings reversed on refund while not paid out, flagged otherwise
+  (`ReconcileRefundedTransactionEarningsAction`) -- both were right. The help-now button is quoted from
+  `safety.help_now.button` (`:button`). The privacy policy's retention list now says terms agreements are kept after an
+  account closes, as proof of the agreement.
+
+- **Browser QA (Playwright, 390px and 1280px; QA stack on :8090 against the worktree, on a throwaway MySQL database
+  `tt_qa_586` migrated -- including the append-only triggers -- and seeded for the check, then dropped; the main
+  database was not touched):**
+  - `/register` (390px): the "I agree to the Terms of service and Privacy policy" box is required; the footer shows
+    "Terms of service".
+  - `terms_pending_demo`: signing in lands on `/terms/accept` ("We've published our Terms of service", version line,
+    links to both documents, "Don't want to agree? Download a copy of your data, or close your account below." with the
+    close-account form); urgent help (`help.requests.current`) answers 200; `/profile/your-data` opens; `/therapies`
+    redirects to the agreement page; after agreeing, the person is returned to `/therapies`.
+  - `terms_outdated_demo`: the page reads "We've updated our Terms of service".
+  - `/terms` (1280px): version line, the amber lawyer notice, the section index, 12 marked placeholders, numbers from
+    config (12-month verification, 72-hour auto-confirm, 10% fee, 60-minute hold / 6-hour window, 30-day erasure),
+    the organisation paragraph saying what an organisation sees, and the emergency line from `safety.*`.
