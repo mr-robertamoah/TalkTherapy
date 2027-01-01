@@ -21851,3 +21851,175 @@ One branch and one PR for both tickets (the user's request): they share `Session
     19-year-old former ward's private therapy (83) now sends the guardian back to Home.
   - Afterwards the local migration was rolled back (`migrate:rollback --path=...`) so the local database matches develop
     until this merges. The test proposal (request 120) stays as local QA data.
+
+## 2027-01-01 -- Follow-ups batch: SCRUM-610, 605, 596, 559
+
+The user's four decisions (2027-01-01), then the judgement calls made implementing them.
+
+- **SCRUM-610 (guardian leftovers):**
+  - **Date-of-birth change requests -- routed live, never stranded.** Only an active guardian of a ward who is a minor
+    (`User::isActiveGuardianOfMinor`, the SCRUM-609 rule) lists (`RequestService::visibleTo`, now
+    `User::whereMinorWardOf`) or answers (`EnsureUserCanRespondToRequestAction`) one. Whether it waits on a guardian or
+    on an administrator is now read live, not from `to`: `Request::wardHasGuardianWhileMinor()` and its SQL twin
+    `scopeWhereWardHasGuardianWhileMinor()`. The admin queue's dob-change rule (`AdminRequestQueue`, flag renamed
+    `unaddressedOnly` -> `whileNoGuardian`; `Request::scopeOfAdminQueueTypes`; `waitsOnAdmin`) is "no guardian who
+    counts", was "no `to`". Judgement call: re-routing by rewriting `to` was rejected -- a ward turning 18 is a change of
+    date, with no event to hook, so a written `to` would strand the request; the live rule moves it the moment the
+    guardianship ends, the guardian is suspended or the ward turns 18. The reverse follows from the same rule: a request
+    made with no guardian goes to one who is added later, and stops being admin work ("never both", as before).
+  - `to` is now only who is told first. It is set from `User::guardiansWhileMinor()` at creation, so an adult asking to
+    become a minor again goes to an administrator, not a guardian from their childhood (the ticket's risk).
+  - Review fix (security L1): `to` is shown only while it is still an active guardian of the ward, who is still a minor
+    (`Request::guardianTo()`, used by `RequestResource::getTo` and `DobChangeRequestResource`), whatever the status --
+    otherwise null ("any admin").
+  - Review fix (the narrowing of from/for for administrators): judgement call -- a **pending** request is narrowed by the
+    live rule (it is in every administrator's queue). An **answered** one keeps the display it had (narrowed only if it
+    never had a `to`) for the person who asked and whom it is about; anyone else who can still list it (an administrator
+    through the queue's history) still sees it narrowed by the live rule, so the ward's gender, country and date of birth
+    never reach every administrator.
+  - **Ward list -- the user's decision: member-only groups are shown without a link.** `GroupTherapyService::
+    getWardGroupTherapies` marks each row `guardianCanOpen`: a public group, one a minor ward of theirs created (the
+    `isGuardianOfAUserFor` rule, read from the ward ids once for the page), or one the guardian takes part in. The list
+    now uses `WardGroupTherapyResource`: an openable row is the usual `GroupTherapyMiniResource` plus the flag; a
+    member-only one is `{id, name, guardianCanOpen: false}` only. Judgement call: stricter than "what the list already
+    shows" -- the mini resource named a private group's creator (another client, maybe another minor), its description
+    and counts, to someone who can't open the group. The id stays because the guardian's video consent for their ward
+    in that group (SCRUM-313) is asked by it, and that button stays. `MiniGroupTherapyComponent` shows such a row with
+    `guardian.therapies.members_only` in place of the description, no facts and no link; an openable ward-created group
+    now gets its View link (it had none: the card only linked public groups or the viewer's own). Review fix: an
+    administrator's oversight (`AdminAuthority::over`) counts too, as in `EnsureUserHasAccessToTherapyAction` (its
+    invitation and preview paths don't apply to a guardian's list).
+  - **Recording test:** the dataset value is a closure (`fn () => ['consented_at' => now()]`), which Pest calls when the
+    test runs.
+- **SCRUM-605 (paid sessions):**
+  - **The user's decision: only those who can see a paid session change its status.** `EnsureCanUpdateSessionStatusAction`
+    (start, end, abandon) and `EnsureCanFailSessionAction` (fail) now also need `EnsureCanUpdateSessionStatusAction::
+    maySee()`, which is `SessionService::getSession`'s rule (`EnsureUserCanAccessTherapyContentAction` with the session's
+    start time: counsellors, overseeing administrators, members who paid or are covered, FREE sessions, a late joiner's
+    earlier sessions). The refusal is the one every session action gives someone who can't see the session ("You are not
+    allowed to do that with this session."). `EnsureConfirmedByAnotherPersonAction::mayConfirm` asks it too (checked last),
+    so an unpaid member is neither offered Confirm (`viewerConfirms`) nor counted as someone who can confirm.
+    This replaces SCRUM-601's security re-check answer for an unpaid member's status change (the masked session in a
+    200): now the plain refusal, naming nothing (GatedSessionListsTest updated).
+    The page follows it (review fix): `sessionActionGates` offers no start, abandon or end on a session marked
+    `contentGated`.
+    Judgement call: that last part means a counsellor's end waiting only on unpaid members is sent to an administrator's
+    review (`AutoConfirmSessionEndsAction`'s "party gone") rather than auto-confirmed. Left as is: raising a concern about
+    a session's end (`EnsureCanDisputeSessionEndAction`) -- it changes no status, and guardians (not participants) may
+    raise one.
+  - **Price lock while a payment starts -- two mechanisms, one per path.** `TherapyPrice::lockForPayment($for)` takes the
+    row lock a price change takes (the therapy's or group's row, `FOR UPDATE`, a session's parent for a session) and
+    re-reads the price onto the loaded model. The organisation's card charge (`ChargeOrganizationForModelAction`) reads
+    the price and records its pending transaction under that lock (nothing slow happens in between; the card is charged
+    after), and re-runs the payment-type/per eligibility check there (`EnsureCanInitiateChargeAction::ensurePaidAsPriced`:
+    still PAID, and charged the way its per says). The personal checkout (`InitiatePaystackChargeAction`) calls Paystack between reading the price and
+    recording, so holding the lock there would keep the row locked for the provider's latency: it re-checks, under the
+    lock when recording, that the whole `GetPayableAmountAction` result (payment type, per, amount, currency) is what the
+    checkout started with, and refuses with `payments.errors.price_changed` (409) before recording anything if not (the
+    checkout just started is never matched to a transaction of ours). Either way a price change lands wholly before the
+    payment (which then uses or refuses the new price) or after its pending transaction, which locks the price
+    (`TherapyPrice::lockingPayments`).
+  - Review fix (security M1): a session's payment type and online/in-person type are part of its price. For a session
+    subject `lockForPayment` locks the therapy's or group's row, then the session's row, and reads both back;
+    `SessionService::updateSession` takes the same two locks in the same order (and re-runs
+    `EnsureSessionPaymentTypeCanChangeAction` under them) whenever an update changes either field. Under the same locks,
+    `EnsureSessionTypeCanChangeAction` refuses an online/in-person switch while a completed or recent pending payment
+    exists for the session, if the switch would change the amount `GetPayableAmountAction` gives (`sessions.type_locked`);
+    one that keeps the amount (no separate in-person price) is allowed.
+  - **Keeping a price locked by restarting a payment every hour -- not fixed here (not simple)**, nor a stale checkout
+    completed after the 60-minute hold: both go to SCRUM-612. A pending payment locks
+    the price for `PENDING_LOCK_MINUTES` (60) because nothing in the codebase expires or cancels a checkout; any bound
+    needs a per-payer history of abandoned checkouts or a way to void a pending checkout on a price change (Paystack offers
+    no cancel for an initialised transaction).
+  - **Notifications ask the payment gate once per recipient:** `App\Notifications\Concerns\RemembersSessionNotice`
+    (on all nine session notifications). Review fix: the first version kept the answer on the notification instance,
+    which did nothing -- Laravel sends each channel from its own clone (and, queued, from its own job). The answer is now
+    kept in the cache for 60 seconds under the notification's id (shared by every channel's copy for one recipient) and
+    the recipient; `SessionNotice::nameFor` takes it. Tested through `Notification::sendNow` across three channels,
+    counting the payments-table queries.
+- **SCRUM-596 (retainer invoices over-bill group therapy):**
+  - **The user's decision: a group paid for once per therapy (PER_THERAPY) is billed once per covered member, on the
+    first held session they are covered for** -- the whole-therapy price, as the old lines used (GetPayableAmountAction
+    gives a session of such a group that price, so it is left alone). Members already billed for the group (a line on
+    one of its non-FREE sessions, or marked for it) are skipped (`RecordOrganizationInvoiceLineForSessionAction::
+    billedForGroup`). Review fix: a line recorded while the member's billing config left group therapy out doesn't count
+    as their bill (the same rule as the report, `FindOverBilledGroupInvoiceLinesAction::includedGroupsAt`), so once
+    `--fix` removes it the member is billed on their next session. Idempotency: the session-level unique key as before, plus migration
+    `2027_01_07_000001_add_per_therapy_group_id_to_organization_invoice_lines_table` -- `per_therapy_group_id` (set only on
+    these lines) and a unique key on it with `user_id` and `counsellor_id`, so two of the group's sessions held at the
+    same moment can't both bill a member (the second gets a unique violation, caught quietly). Each member's lines are
+    written in a savepoint, so a refused one leaves none behind. Judgement call: no lock on the group row -- this runs
+    under the session's row lock, and a price change locks the group row then its session rows, so taking the group row
+    here could deadlock; the unique key is the guard. Residual: two sessions held at the same instant with entirely
+    different counsellor sets could still both bill (not reachable in practice). Named `01_07` to sort after the latest
+    migration on develop (as SCRUM-607's did), so fresh and existing databases run it in the same order.
+  - A FREE session of a paid group is never billed (the session's own `payment_type`). Left as is: one-to-one therapies
+    -- a retainer bills every held session of one, even a free one (SCRUM-566's decision), and the ticket is about groups.
+  - `include_group_therapies` off (on the member's billing config): `GetRetainerCoveringOrganizationAction` now carries
+    `includesGroups` per covering organisation and `coveringOrganization()` / `execute()` skip it for a group. That one
+    answer feeds the payment gate (`EnsureStrictPaymentGateSatisfiedAction`, `GetGatedSessionIdsForViewerAction`), the
+    group payment roster, the sponsor badge (`ResolveTherapySponsorAction`) and the invoice, so the retainer neither opens
+    a group's gate nor bills it.
+  - **Existing invoices: `php artisan organizations:report-group-overbilling [--fix]`** (routes/console.php, backed by
+    `FindOverBilledGroupInvoiceLinesAction`). Reasons, first that applies: `free_group`, `free_session`,
+    `groups_not_included` (knowable: the member's billing config in effect at the line's `created_at`, the latest
+    `effective_from` at or before it; no config on record, not listed), `per_therapy_repeat` (every line of a member's
+    later sessions in a per-therapy group after the first session they were billed for, among the lines not listed for
+    another reason). Review fix (security L2): the member's session kept as billed is the earliest one with a line on a
+    SETTLED invoice if there is one (already paid), otherwise the earliest billed; every other session's lines are
+    repeats. A table of line, invoice, invoice status, simulated, organisation, group, session, member, counsellor,
+    amount (minor units + currency), reason and action; then a summary. `--fix` hard-deletes the lines on OPEN or FAILED
+    invoices (a failed settlement's retry sums its lines again), each re-checked under the invoice's row lock and skipped
+    if an earning points at it; review fix: an OPEN/FAILED invoice left with no lines is deleted in the same transaction
+    only when its period has ended (period_end before today, settlement's rule), it wasn't opened while payments were
+    simulated (deleting that one would make the rest of its month billable for real), a locking read under the invoice's
+    lock finds no line, and no settlement payment was recorded against it. Otherwise it stays empty (settlement skips
+    empty invoices) and the output names it ("Left N invoice(s) empty" / "Kept N invoice(s)"). The line recorder
+    (`RecordOrganizationInvoiceLineForSessionAction`) now also takes the invoice's row lock right after `createOrFirst`,
+    held to the end of the held session's transaction, so `--fix` can't delete an invoice while a line is being added. PENDING ("being
+    settled -- run again later") and SETTLED ("credit by hand") lines are only listed. Lines are read in chunks of 500.
+    Exit code (review fix): 1 while a real (not simulated) line is left that the command can act on (OPEN, FAILED or
+    PENDING); settled lines needing only a manual credit, and simulated ones, don't count. Run it by hand, first without
+    `--fix` with its output saved; never from `deploy.sh` or the scheduler (production checklist).
+- **SCRUM-559 (sessions):**
+  - **L1 -- the user's decision: abandoning is refused once half the booked time has passed** (now >= start +
+    (end - start) / 2, `SessionService::isPastHalfway`), in `ensureCanBeAbandoned` after the SCRUM-556 end-time check,
+    with `sessions.errors.abandon_after_halfway`. Judgement call: for a **running** session only (IN_SESSION). One not
+    yet started -- PENDING, or IN_SESSION_CONFIRMATION (its start only asked for; anyone joining its call confirms the
+    start, SCRUM-557) -- stays open to abandon until its end, as SCRUM-556 decided and tested ("not yet started stays open
+    to everyone: nothing happened yet"): nothing was used, so there is nothing to bill. An administrator overseeing it
+    is exempt, as for the end-time rule. The page: `sessionActionGates` drops Abandon from
+    halfway (`isPastHalfway`, the same maths) and sets `abandonClosedAtHalfway`; the status bar (new `note` prop) and
+    the therapy page's session actions show `therapy.status_bar.abandon_closed_halfway` instead -- to participants only,
+    on both the therapy page and the chat page.
+  - **L2:** an administrator closing a session of a therapy or group they oversee (`AdminAuthority::over`) writes an
+    `admin_content_accesses` row, resource `session_closed` (`RecordAdminSessionCloseAction`), in the same transaction as
+    the close, one per close -- any close by such an administrator, before or after the end time, public therapies
+    included (it is an action, not a read, so `AdminBypass`'s public-read exemption doesn't apply). Judgement call: the
+    existing append-only audit table rather than a new one; it is labelled "closed a session (abandoned)" in the admin
+    list and shown on Your data ("One of your sessions, closed by an administrator") -- review fix (security L3): to
+    everyone who took part in the session (`YourDataScope::takenPartSessionIds`: a 1:1's client, a group's members while
+    they were in it and its creator, and the counsellors of either), not only a 1:1's client.
+  - The 2026-12-25 comment (N2, involved administrators) was already done by SCRUM-587: `ensureCanBeAbandoned`,
+    `ensureNotSteppedBackUnlessAdmin`, `ensureNotHeldUnlessAdmin` and `EnsureNoSessionAwaitsItsEndAction` all use
+    `AdminAuthority::over`, which excludes an administrator who is the client, a member or a guardian of one. Covered by
+    the new test that an administrator-client is held to the halfway rule.
+- **Tests fixed, not weakened:** several dob-change fixtures addressed a request to a "guardian" with no date of birth
+  (not a guardian who counts) or to an adult's guardian; they now use an adult guardian of a minor ward.
+- **Follow-up:** a started checkout can hold a price for good by restarting every hour, and a checkout finished after the
+  60-minute hold is paid at the old price -- SCRUM-612 (needs a product rule). Raising a concern about a session's end
+  stays open to unpaid members (changes no status; guardians use it too).
+- **Browser QA (Playwright, 390px and 1280px, QA stack on :8090 against the worktree):**
+  - `group_video_call_demo_guardian` -> `/therapies`: "Group Video Call Demo (Minor Creator)" (ward created it) has a
+    **View** link; "Group Video Call Demo" (ward only a member) shows its name and "Your ward is a member of this group.
+    Only its own members can open it." with no link -- the only group link on the page is `/group-therapies/12`.
+  - `guards_demo_client`, session 124 moved to 40 min into a 60-min slot (restored after): the therapy page shows "Half
+    the booked time has passed, so this session can no longer be abandoned." and no Abandon; `POST /sessions/124/abandon`
+    returns 422 with the halfway message.
+  - `suspension_demo_admin` closes session 126 from Actions -> Close session: one `admin_content_accesses` row
+    (`session_closed`); the admin read log shows "closed a session (abandoned)"; `guards_demo_client`'s Your data shows
+    "One of your sessions, closed by an administrator". Session 126 restored to HELD_CONFIRMATION after.
+  - `group_strict_gate_demo_late_joiner` on "Group Strict Payment Gate Demo", session 31 made startable (restored after):
+    the card reads "Session (payment needed to see the details)" with no Start/Abandon/End; `in_session`, `abandon` and
+    `fail` are each refused with 422 "You are not allowed to do that with this session.". On the non-strict
+    "Group Payment Demo (Per Session)", an unpaid member who can see the session still gets Start, as decided.

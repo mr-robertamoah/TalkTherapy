@@ -987,6 +987,37 @@ Check every item before going live.
     2. Only then deploy the previous SHA.
     `down()` divides by 100 and rounds: an amount entered with pesewas/cents after this release loses them.
 
+- [ ] **Guardian leftovers, paid session status, retainer group billing, late abandons (SCRUM-610/605/596/559):** one
+  schema migration, `2027_01_07_000001_add_per_therapy_group_id_to_organization_invoice_lines_table.php` (a nullable
+  `organization_invoice_lines.per_therapy_group_id`, a foreign key to `group_therapies`, and a unique key on it with
+  `user_id` and `counsellor_id`; existing rows stay null, so it adds cleanly). No env vars.
+  - **Rollback, in this order:** 1. deploy the previous SHA; 2. only then run
+    `php artisan migrate:rollback --path=database/migrations/2027_01_07_000001_add_per_therapy_group_id_to_organization_invoice_lines_table.php --force`
+    (it drops the foreign key, the unique key and the column). The old code never reads the column, so it runs fine
+    while the column is still there; the new code needs it.
+  - **After deploying, run the over-billing report by hand -- first WITHOUT `--fix`, and save its output** (for example
+    `php artisan organizations:report-group-overbilling | tee overbilling-$(date +%F).txt`). It lists retainer invoice
+    lines that over-billed group therapy before the fix: a group paid for once per therapy billed again for later
+    sessions, a FREE session of a paid group, or a member whose billing config left group therapy out. It changes nothing
+    without `--fix`.
+  - **`--fix` hard-deletes** the listed lines on OPEN or FAILED invoices (each re-checked under its invoice's lock), and an
+    OPEN/FAILED invoice left with no lines -- unless a settlement payment was recorded against it, which it keeps and
+    names. There is no undo except the saved output. Lines on SETTLED invoices are only listed -- credit those
+    organisations by hand. A PENDING invoice is being settled: run it again once that resolves.
+  - Exit code: 1 while a real (not simulated) line is left that the command can act on (on an OPEN, FAILED or PENDING
+    invoice); lines only needing a manual credit don't count. **Never put it in `scripts/deploy.sh` or the scheduler** --
+    it is a one-off for a person to run and read.
+  - **Behaviour to tell support about:** a member who hasn't paid for a paid session (and isn't covered) can no longer
+    start, end, confirm, abandon or fail it, and isn't offered those buttons. A running session can't be abandoned once
+    half its booked time has passed (only ended). A payment started while its price, payment type, per or (for a session)
+    online/in-person type is being changed is refused with "The price changed while your payment was starting". An
+    organisation's retainer no longer covers or bills group therapy when the member's billing config leaves it out. A
+    date-of-birth change waits on an administrator whenever the ward has no guardian who counts, and a guardian who no
+    longer counts is no longer shown on it. A guardian's list of their ward's groups shows a group the ward only joined
+    by its name, without a link.
+  - An administrator closing someone else's session now shows in the admin content accesses list as "closed a session
+    (abandoned)", and on Your data for everyone who took part in that session.
+
 ## Setting up a new server (SCRUM-572)
 
 The only setup a new server gets -- the first-access test server and production alike. **No seeder runs on a server,
