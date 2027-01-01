@@ -21,17 +21,21 @@ class Transaction extends Model
     // (GetUserTransactionHistoryAction) and receipts (hasClientReceipt()) both list these.
     public const CLIENT_SUBJECT_TYPES = [Therapy::class, Session::class, GroupTherapy::class];
 
-    protected $fillable = ['for_type', 'for_id', 'user_id', 'organization_id', 'reference', 'amount', 'currency', 'status', 'breakdown', 'member_anonymous'];
+    protected $fillable = ['for_type', 'for_id', 'user_id', 'organization_id', 'reference', 'amount', 'currency', 'status', 'breakdown', 'member_anonymous', 'price_snapshot', 'authorization_url'];
 
     // SCRUM-420: an organisation card charge's split between counsellors -- their terms with the organisation, so
     // never sent to the member who paid (TransactionController returns this model as JSON).
-    protected $hidden = ['breakdown'];
+    // SCRUM-612: price_snapshot (the price the payment was started at) and authorization_url (the payer's own checkout
+    // link) are internal bookkeeping, never sent either.
+    protected $hidden = ['breakdown', 'price_snapshot', 'authorization_url'];
 
     protected $casts = [
         'amount' => 'integer',
         'breakdown' => 'array',
         // SCRUM-535: an organisation charge's member was anonymous in what it paid for, when it was made (true unless set).
         'member_anonymous' => 'boolean',
+        // SCRUM-612: the price this payment was started at (TherapyPrice::snapshotOfPayable), null on older rows.
+        'price_snapshot' => 'array',
     ];
 
     // TT-7.3b-a/SCRUM-231 (security-engineer finding): `for` (this relation) and `organization()`
@@ -136,6 +140,12 @@ class Transaction extends Model
     public function successfulRefund(): HasOne
     {
         return $this->hasOne(Refund::class)->where('status', RefundStatusEnum::success->value);
+    }
+
+    // SCRUM-612: paid after the price changed, so refunded automatically and never accepted.
+    public function wasRefusedForPriceChange(): bool
+    {
+        return $this->status === TransactionStatusEnum::priceChanged->value;
     }
 
     public function isSuccessful(): bool

@@ -63,6 +63,7 @@ use App\Notifications\OrganizationCounsellorCompensationChangeExpiredNotificatio
 use App\Notifications\OrganizationCounsellorCompensationChangeExpiryReminderNotification;
 use App\Notifications\OrganizationCounsellorCompensationChangeProposedNotification;
 use App\Notifications\OrganizationCounsellorCompensationChangeRejectedNotification;
+use App\Notifications\OrganizationFinancedRefundFailedNotification;
 use App\Notifications\OrganizationFinancedTransactionRefundedNotification;
 use App\Notifications\OrganizationMemberJoinedGuardianNotification;
 use App\Notifications\OrganizationMembershipEndedNotification;
@@ -71,6 +72,7 @@ use App\Notifications\OrganizationPayoutAccountChangedNotification;
 use App\Notifications\OrganizationPayoutStatusNotification;
 use App\Notifications\OrganizationShareRefundedAfterPayoutNotification;
 use App\Notifications\OrganizationVerificationRequestRejectedNotification;
+use App\Notifications\PaymentRefundedAfterPriceChangeNotification;
 use App\Notifications\RefundFailedNotification;
 use App\Notifications\RefundRequestRejectedNotification;
 use App\Notifications\RefundStuckAdminNotification;
@@ -257,6 +259,10 @@ dataset('ncent worded notifications', function () {
         'refund stuck' => [fn () => new RefundStuckAdminNotification(tap($refund(), fn (Refund $refund) => $refund->forceFill(['amount' => 5000, 'currency' => 'GHS', 'status' => 'PROCESSING', 'created_at' => now()->subDays(4)]))), fn () => route('administrator.refund_requests'), 'A refund of GHS 50.00 has been processing for 4 days'],
         'refund declined' => [fn () => new RefundRequestRejectedNotification($forRequest($transaction(), ['rejectionReason' => 'x'])), null, 'declined'],
         'refund done' => [fn () => new RefundSucceededNotification($refund()), null, 'processed'],
+        // SCRUM-612: a payment refused because the price changed, refunded automatically.
+        'price changed refund' => [fn () => new PaymentRefundedAfterPriceChangeNotification($transaction()), fn () => route('payments'), 'Pay the new price'],
+        'organisation refund failed' => [fn () => new OrganizationFinancedRefundFailedNotification($transaction()), $orgs, 'could not be refunded'],
+        'price changed refund (organisation)' => [fn () => new PaymentRefundedAfterPriceChangeNotification(tap($transaction(), fn (Transaction $transaction) => $transaction->forceFill(['organization_id' => 4255]))), fn () => route('payments'), 'organisation\'s payment is being returned'],
         'report closed (reporter)' => [fn () => new ReportClosedNotification($report(), ReportStatusEnum::dismissed, ReportClosedNotification::REPORTER, false), null, 'without further action'],
         'report resolved (reporter)' => [fn () => new ReportClosedNotification($report(), ReportStatusEnum::resolved, ReportClosedNotification::REPORTER, false), null, 'taken it forward'],
         'report dismissed (reported)' => [fn () => new ReportClosedNotification($report(), ReportStatusEnum::dismissed, ReportClosedNotification::REPORTED, false), null, 'involving you was reviewed by an administrator and closed'],

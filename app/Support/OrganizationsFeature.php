@@ -48,6 +48,8 @@ final class OrganizationsFeature
     // App\Notifications\Organization* class is in one of the two lists (OrganizationsFeatureOffTest).
     public const SENT_EVEN_WHILE_OFF = [
         Notifications\OrganizationFinancedTransactionRefundedNotification::class,
+        // SCRUM-612: its counterpart, an automatic refund to the organisation that failed.
+        Notifications\OrganizationFinancedRefundFailedNotification::class,
         Notifications\OrganizationPayoutStatusNotification::class,
     ];
 

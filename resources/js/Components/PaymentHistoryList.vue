@@ -38,6 +38,7 @@ const STATUS_TEXT = {
     PENDING: () => t('payments.status.PENDING'),
     FAILED: () => t('payments.status.FAILED'),
     ABANDONED: () => t('payments.status.ABANDONED'),
+    PRICE_CHANGED: () => t('payments.status.PRICE_CHANGED'),
     unknown: () => t('payments.status.unknown'),
 }
 const REFUND_TEXT = {

@@ -37,6 +37,17 @@ return [
     // administrators are told once. Its payment's counsellor earnings stay out of payouts until it settles. At least 1.
     'stuck_refund_alert_after_days' => max(1, (int) env('PAYMENTS_STUCK_REFUND_ALERT_AFTER_DAYS', 3)),
 
+    // SCRUM-612 (security review): how many of one payer's payments for the same therapy, group place or session may be
+    // refunded automatically because the price changed under them (PRICE_CHANGED) in 24 hours, counting only refunds
+    // the payer could have caused (see below). Past it, starting another
+    // payment for it is refused for the rest of those 24 hours -- every such refund costs the platform the provider's
+    // fees. At least 1.
+    'price_change_refunds_per_day' => max(1, (int) env('PAYMENTS_PRICE_CHANGE_REFUNDS_PER_DAY', 2)),
+    // The same across everything the payer pays for, so the loop can't be spread over many therapies of their own. Only
+    // refunds the payer could have caused count for either cap: their own card payments for something whose price they
+    // may change themselves (EnsureCanInitiateChargeAction). At least 1.
+    'price_change_refunds_per_day_total' => max(1, (int) env('PAYMENTS_PRICE_CHANGE_REFUNDS_PER_DAY_TOTAL', 5)),
+
     // SCRUM-561 (TT-7.12): "payments off" for a testing server -- every paid flow works for free and every money record
     // is still made, marked is_simulated, and never sent to Paystack. Off by default. Read only through
     // App\Support\SimulatedPayments, never directly: it is allowed only when APP_ENV is local, testing or staging and the

@@ -49,6 +49,8 @@ return [
         'SUCCESS' => 'Paid',
         'FAILED' => 'Failed',
         'ABANDONED' => 'Not completed',
+        // SCRUM-612: paid after the price changed -- not accepted, refunded automatically.
+        'PRICE_CHANGED' => 'Price changed: refunded',
         'unknown' => 'Unknown',
     ],
     // A refund's status (refunds.status); :amount is only there when the amount may be shown.
@@ -153,9 +155,36 @@ return [
         'not_negative' => 'The amount can\'t be below 0.',
         'too_large' => 'Enter an amount of :max or less.',
     ],
+    // SCRUM-612: a payment that came back successful after the price changed (PaymentRefundedAfterPriceChangeNotification,
+    // and the banner on return from the checkout). It was not accepted and is refunded in full automatically.
+    'price_changed_refund' => [
+        'subject' => 'The price changed, so your payment is being refunded',
+        'intro' => 'The price changed while you were paying, so we did not accept your payment of :amount (reference ":reference").',
+        'refunding' => 'It is being refunded to you in full. You don\'t need to do anything. A refund can take a few working days to show on your statement.',
+        'no_access' => 'This payment unlocked nothing. To continue, pay the new price.',
+        'organisation_intro' => 'The price changed while your organisation\'s payment for this was being confirmed (reference ":reference"), so it was not accepted.',
+        'organisation_refunding' => 'It is being returned to your organisation in full.',
+        'organisation_no_access' => 'This payment unlocked nothing. To continue, start the payment again: it will be worked out from the new price.',
+        'action' => 'See your payments',
+        'center_title' => 'The price changed, so your payment is being refunded',
+        'center_body' => 'Pay the new price to continue.',
+        'center_body_organisation' => 'Your organisation\'s payment is being returned. Start the payment again to continue.',
+        'banner' => 'The price changed while you were paying, so your payment was not accepted. It is being refunded to you in full. To continue, pay the new price.',
+    ],
+    // SCRUM-612: an automatic refund of an organisation's card charge (refused because the price changed) failed -- to the
+    // organisation's admins (OrganizationFinancedRefundFailedNotification).
+    'organisation_refund_failed' => [
+        'subject' => 'A refund to your organisation could not be completed',
+        'intro' => 'A charge to your organisation\'s card (reference ":reference") was not accepted because the price changed while it was being confirmed. We tried to refund it to your card, but the refund could not be completed.',
+        'follow_up' => 'Our team has been told and will follow up with you.',
+        'center_title' => 'A refund to your organisation could not be completed',
+        'center_body' => 'A charge refused because the price changed could not be refunded. Our team will follow up.',
+    ],
     // SCRUM-605: starting a payment (or an organisation's charge) while the price was being changed.
     'errors' => [
         'price_changed' => 'The price changed while your payment was starting. Nothing was charged. Check the new price and try again.',
+        // SCRUM-612: too many of the payer's payments were refunded today because they changed the price (EnsureCanInitiateChargeAction).
+        'price_changed_too_often' => 'The price changed several times while you were paying for this. Please try again later.',
         'organisation_charge_pending' => 'Your organisation\'s payment for this is still being processed. Try again once it has finished -- if it fails, you can pay yourself then.',
     ],
 ];

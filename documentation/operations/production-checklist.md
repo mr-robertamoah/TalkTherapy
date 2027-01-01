@@ -790,6 +790,29 @@ Check every item before going live.
     alerts.
   - Rolling back is code-only. The column and the enum value can stay (older code ignores them); rolling back `000004`
     loses which refunds were already alerted, so they would be alerted again.
+- [ ] **Price hold and automatic refunds on a price change (SCRUM-612):**
+  - One migration, `2027_01_08_000001`: a nullable `price_snapshot` JSON column on `transactions` (an INSTANT add on MySQL 8)
+    and the new `PRICE_CHANGED` value re-applied to the native enum lists of `transactions.status` and
+    `transaction_status_histories.status` (appended at the end: metadata-only). No env var.
+  - Behaviour: a pending payment holds the price for an hour from the payer's **first** attempt at it in the last 24 hours
+    (restarting doesn't extend it). A payment that comes back successful (webhook, verify callback, reconcile, or an
+    organisation's card charge) after the price changed is recorded `PRICE_CHANGED`, grants nothing, and is **refunded in
+    full automatically** -- a `refunds` row with no request (`request_id` NULL), processed by `ProcessRefundJob` like an
+    approved one. The payer is emailed and notified in-app. Payments started before this deploy have no snapshot and are
+    never refunded this way.
+  - Restart the queue workers (`php artisan queue:restart`) so webhook jobs run the new code.
+  - **What to watch:** these refunds go through the existing alerts -- a refund Paystack refuses alerts two platform admins
+    (`RefundExecutionFailedNotification`), one stuck past `PAYMENTS_STUCK_REFUND_ALERT_AFTER_DAYS` is alerted by the daily
+    sweep, and a failed `ProcessRefundJob` alerts as any failed job. To list them:
+    `SELECT t.id, t.reference, t.amount, t.currency, r.status AS refund_status FROM transactions t LEFT JOIN refunds r ON r.transaction_id = t.id WHERE t.status = 'PRICE_CHANGED';`
+    A real payment that lands as `PRICE_CHANGED` while `PAYMENTS_SIMULATED` is on can't be refunded until the switch is off
+    (the real Paystack client refuses every call then): its refund stays `PENDING`, the job fails and alerts, and the stuck
+    sweep alerts again. Once the switch is off, retry the failed job (`php artisan queue:retry`) or refund it from the
+    Paystack dashboard.
+  - Rolling back is code-only; the column and the enum value can stay. But older code doesn't know `PRICE_CHANGED` is
+    final: a later success for the same reference (the payer reopening the checkout's return link, a reconcile) would turn
+    it into a paid payment while its refund goes ahead. After rolling back, run the query above and, for each row, check
+    the refund succeeded and that no `SUCCESS` status was recorded after it (`transaction_status_histories`).
 - [ ] **Simulated payments are off (SCRUM-561, TT-7.12):**
   - **`PAYMENTS_SIMULATED` is unset or `false` on the live site.** It is the "payments off" switch for a testing server:
     paid features become free, and every money record made while it is on is marked simulated and never sent to

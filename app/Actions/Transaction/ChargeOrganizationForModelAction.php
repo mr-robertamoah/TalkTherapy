@@ -137,7 +137,8 @@ class ChargeOrganizationForModelAction extends Action
             // The price's payment type and per, as they stand under the lock, must still allow this charge.
             EnsureCanInitiateChargeAction::new()->ensurePaidAsPriced($dto);
 
-            $currency = GetPayableAmountAction::new()->execute($dto->for)['currency'];
+            $payable = GetPayableAmountAction::new()->execute($dto->for);
+            $currency = $payable['currency'];
             // Minor units -- the counsellor's own listed rate for this specific engagement, used both
             // as ComputeCounsellorCompensationShareAction's COUNSELLOR_RATE basis AND as the platform
             // fee's own basis (never the org-compensation share itself).
@@ -186,6 +187,9 @@ class ChargeOrganizationForModelAction extends Action
                 'currency' => $currency,
                 'status' => TransactionStatusEnum::pending->value,
                 'is_simulated' => $simulated,
+                // SCRUM-612: the price this charge was worked out from -- a success that comes back after it changed is
+                // refunded to the organisation rather than accepted (RecordTransactionStatusAction).
+                'price_snapshot' => TherapyPrice::snapshotOfPayable($payable),
                 // SCRUM-535: whether the member was anonymous in what this pays for, as it is now -- the organisation's
                 // reconciliation never names them on this row if so, even if that changes later.
                 'member_anonymous' => OrganizationReconciliationMemberLabel::isAnonymousIn($therapy, $dto->user),
@@ -289,7 +293,9 @@ class ChargeOrganizationForModelAction extends Action
                 throw new TransactionException('This has already been paid for.', 422);
             }
 
-            if ($resolved->status !== TransactionStatusEnum::failed->value) {
+            // SCRUM-612: one refused because the price changed since is being refunded -- a new charge (at the new price)
+            // may go ahead, as after a failure.
+            if (! in_array($resolved->status, [TransactionStatusEnum::failed->value, TransactionStatusEnum::priceChanged->value], true)) {
                 throw $stillConfirming;
             }
         }

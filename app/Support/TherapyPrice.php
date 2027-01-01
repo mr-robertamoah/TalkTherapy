@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Actions\Transaction\GetPayableAmountAction;
 use App\Enums\TransactionStatusEnum;
 use App\Models\GroupTherapy;
 use App\Models\Session;
@@ -10,6 +11,7 @@ use App\Models\TherapyPriceChange;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 // SCRUM-592: a therapy's or group's price -- its payment type and payment_data's per, amount, currency and in-person
 // amount. It locks once anyone has paid or is paying (a completed, or recent pending, payment for the therapy or
@@ -30,6 +32,14 @@ final class TherapyPrice
     // within PENDING_LOCK_MINUTES (the codebase has no checkout expiry of its own; an hour is longer than any checkout
     // takes). An older pending one was abandoned and no longer counts.
     public const PENDING_LOCK_MINUTES = 60;
+
+    // SCRUM-612 (the user's decision): the hour runs from a payer's FIRST attempt at paying for something, not their
+    // latest -- starting a checkout again and again can't keep the price locked. "First" is the earliest attempt
+    // within this rolling window (any outcome: pending, failed, abandoned), so the same payer coming back later (the
+    // next morning) gets a fresh hour. With one live checkout per payer (InitiatePaystackChargeAction) and the cap on
+    // automatic refunds (EnsureCanInitiateChargeAction), one account can hold a price for at most an hour in six.
+    // See lockingPayments().
+    public const FIRST_ATTEMPT_WINDOW_HOURS = 6;
 
     public static function hasCompletedPayment(Therapy|GroupTherapy $therapy): bool
     {
@@ -86,14 +96,83 @@ final class TherapyPrice
         }
     }
 
-    // Narrows a transactions query to the payments that lock a price: completed, or pending and recent.
+    // Narrows a transactions query to the payments that lock a price: completed, or pending and recent -- started within
+    // PENDING_LOCK_MINUTES, by a payer with no earlier attempt at the same thing (same payer, same therapy, group or
+    // session) started before that hour but within FIRST_ATTEMPT_WINDOW_HOURS (SCRUM-612). An attempt refunded because
+    // the price changed under it (PRICE_CHANGED) doesn't count as the first: the payer is asked to pay the new price, and
+    // that attempt gets its own hour. An organisation's card charge (organization_id set) is made by the server, not
+    // restarted by the member, so it always holds its hour and never counts as a member's earlier attempt -- the member's
+    // own abandoned checkout can't take the hold away from a charge still being confirmed.
     public static function lockingPayments(Builder $transactions): Builder
     {
+        $table = $transactions->getModel()->getTable();
+
         return $transactions->where(fn (Builder $query) => $query
-            ->where('status', TransactionStatusEnum::success->value)
+            ->where("{$table}.status", TransactionStatusEnum::success->value)
             ->orWhere(fn (Builder $query) => $query
-                ->where('status', TransactionStatusEnum::pending->value)
-                ->where('created_at', '>=', now()->subMinutes(self::PENDING_LOCK_MINUTES))));
+                ->where("{$table}.status", TransactionStatusEnum::pending->value)
+                ->where("{$table}.created_at", '>=', now()->subMinutes(self::PENDING_LOCK_MINUTES))
+                ->where(fn (Builder $query) => $query
+                    ->whereNotNull("{$table}.organization_id")
+                    ->orWhereNotExists(fn (QueryBuilder $earlier) => $earlier->selectRaw('1')
+                        ->from("{$table} as earlier_attempts")
+                        ->whereColumn('earlier_attempts.user_id', "{$table}.user_id")
+                        ->whereColumn('earlier_attempts.for_type', "{$table}.for_type")
+                        ->whereColumn('earlier_attempts.for_id', "{$table}.for_id")
+                        ->whereNull('earlier_attempts.organization_id')
+                        ->where('earlier_attempts.status', '!=', TransactionStatusEnum::priceChanged->value)
+                        ->where('earlier_attempts.created_at', '<', now()->subMinutes(self::PENDING_LOCK_MINUTES))
+                        ->where('earlier_attempts.created_at', '>=', now()->subHours(self::FIRST_ATTEMPT_WINDOW_HOURS))))));
+    }
+
+    // SCRUM-612: the price a payment is started at, as stored on it (transactions.price_snapshot) -- a
+    // GetPayableAmountAction result with the amount in minor units (see normaliseSnapshot()).
+    /** @return array{paymentType: ?string, per: ?string, amount: ?int, currency: ?string} */
+    public static function snapshotOfPayable(array $payable): array
+    {
+        return self::normaliseSnapshot([
+            ...$payable,
+            'amount' => is_numeric($payable['amount'] ?? null) ? Money::toMinor($payable['amount']) : null,
+        ]);
+    }
+
+    // SCRUM-612: whether the price of what $transaction pays for is no longer the one it was started at (its
+    // price_snapshot) -- checked when a success comes back (RecordTransactionStatusAction), under the row locks a price
+    // change takes (lockForPayment), so a change can't land between this answer and the success being recorded. Call
+    // inside a transaction. A payment with no snapshot (started before SCRUM-612) or whose therapy, group or session is
+    // gone (deleted: Transaction::for doesn't load it) is never said to have changed -- it is accepted as before.
+    public static function changedSinceStart(Transaction $transaction): bool
+    {
+        $stored = $transaction->price_snapshot;
+        $for = is_array($stored) ? $transaction->for : null;
+
+        if (! ($for instanceof Therapy || $for instanceof GroupTherapy || $for instanceof Session)) {
+            return false;
+        }
+
+        self::lockForPayment($for);
+
+        return self::snapshotOfPayable(GetPayableAmountAction::new()->execute($for)) !== self::normaliseSnapshot($stored);
+    }
+
+    // SCRUM-612: whether $payable (a GetPayableAmountAction result) is the price $transaction was started at.
+    public static function isPriceOf(Transaction $transaction, array $payable): bool
+    {
+        return is_array($transaction->price_snapshot)
+            && self::normaliseSnapshot($transaction->price_snapshot) === self::snapshotOfPayable($payable);
+    }
+
+    // One shape for a snapshot, new or read back from JSON (amount already in minor units): the four keys in order, the
+    // amount an integer and the currency upper-cased, so two snapshots of the same price are identical.
+    /** @return array{paymentType: ?string, per: ?string, amount: ?int, currency: ?string} */
+    private static function normaliseSnapshot(array $snapshot): array
+    {
+        return [
+            'paymentType' => $snapshot['paymentType'] ?? null,
+            'per' => $snapshot['per'] ?? null,
+            'amount' => is_numeric($snapshot['amount'] ?? null) ? (int) $snapshot['amount'] : null,
+            'currency' => is_string($snapshot['currency'] ?? null) ? strtoupper($snapshot['currency']) : null,
+        ];
     }
 
     /** @return array{paymentType: ?string, per: mixed, amount: ?float, currency: mixed, inPersonAmount: ?float} */

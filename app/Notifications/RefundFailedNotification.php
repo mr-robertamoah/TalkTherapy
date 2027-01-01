@@ -58,9 +58,13 @@ class RefundFailedNotification extends Notification implements ShouldQueue, Show
             $mail->line("We were unable to complete your refund for transaction \"{$transaction->reference}\". Our team has been notified and will follow up with you directly.");
         }
 
+        // SCRUM-612: a payment refused because the price changed unlocked nothing, so "access unaffected" would mislead.
+        if (! $transaction?->wasRefusedForPriceChange()) {
+            $mail->line('Your access to the platform and your therapy is completely unaffected.');
+        }
+
         // SCRUM-569 (M7): the shared label (subject prefix, first line).
         return SimulatedPayments::labelMail($mail
-            ->line('Your access to the platform and your therapy is completely unaffected.')
             ->action('Go Home', url(''))
             ->line('Thank you for choosing to "TalkTherapy".'), $simulated);
     }

@@ -22237,3 +22237,83 @@ The user's decisions (2027-01-01), then the judgement calls made implementing th
   read today (the content is shared with the other members). The 1:1 client does see both. Every such read is still in
   the admin read log. If the user wants group members to see administrator reads of their group, that is one decision
   covering the group page, session list and topic list together, and can be made later.
+
+## 2027-01-01 -- SCRUM-612: the price hold runs from the first attempt, and a payment after a price change is refunded
+
+The user's decision (option C): a price is held for one hour from a person's first attempt, and restarting doesn't
+extend it. A payment that comes back successful after the price changed is refunded automatically, grants nothing,
+and the payer is told to pay the new price. No administrator step.
+
+- **"First attempt" -- the earliest within 24 hours (judgement call).** `TherapyPrice::lockingPayments` now counts a
+  PENDING payment as holding the price only if it is under `PENDING_LOCK_MINUTES` (60) old **and** the same payer has
+  no earlier attempt at the same thing (same `user_id`, `for_type`, `for_id`: a therapy, a group place or a session)
+  started more than 60 minutes ago but within `FIRST_ATTEMPT_WINDOW_HOURS` (24). Every outcome counts as an attempt
+  (pending, failed, abandoned). Otherwise abandoning and restarting would still keep the price locked. A success locks
+  the price anyway. The 24-hour window is the simplest bound: someone restarting all day holds the price for one hour a
+  day, and a genuine payer coming back the next day gets a fresh hour. The hour is each payer's own, so one member's old
+  attempt doesn't shorten another member's hold on a group. **Exception:** an attempt refunded for a price change
+  (`PRICE_CHANGED`) doesn't count as the first. The payer is asked to pay the new price, and that attempt gets its own
+  hour. This can't be abused: it needs the creator to change the price.
+  A payer's retry after the first hour has lapsed is not held. If the price changes during that retry, the refund below
+  catches it.
+- **How a price change is detected: a snapshot on the payment (judgement call).** The ticket suggested comparing
+  `TherapyPriceChange` rows or the current `GetPayableAmountAction`. A new nullable `transactions.price_snapshot` stores
+  the price the payment was started at (`TherapyPrice::snapshotOfPayable`: payment type, per, amount in minor units,
+  upper-cased currency). It is written by `InitiatePaystackChargeAction` and `ChargeOrganizationForModelAction` under the
+  price's row lock. On success it is compared with the price as it stands (`TherapyPrice::changedSinceStart`). Why not
+  the alternatives: `TherapyPriceChange` doesn't record a session's PAID/FREE or online/in-person switch. The
+  transaction's amount can't be compared for an organisation charge (it is the organisation's terms, not the price). And
+  legacy rows, whose amounts may not match, could be wrongly refunded. With a snapshot, a change and its reversal
+  (A -> B -> A) is correctly not a change. Rows from before this have no snapshot and are never checked.
+- **Where:** `RecordTransactionStatusAction`, the one place a transaction becomes SUCCESS. That covers the webhook, the
+  verify callback, the reconcile sweep, the organisation charge's synchronous answer and simulated payments alike. Under
+  the transaction's row lock it takes the price's row locks (`TherapyPrice::lockForPayment`) and compares. So a change
+  can't land between the answer and the record. The lock order is transaction row, then therapy/group row, then session
+  row. Nothing takes them in the opposite order: a price change and a checkout start lock the therapy row and only read
+  or insert transactions. A changed price records the new terminal status **`PRICE_CHANGED`** instead of SUCCESS, with
+  the history message "Paid after the price changed: not accepted, refunded automatically." That means no earnings, no
+  access grant, no "already paid", no price lock, no receipt, and not in revenue totals. Then
+  `RefundPaymentAfterPriceChangeAction` runs.
+- **A new status rather than FAILED plus a refund (judgement call).** "Failed" would tell a payer who did pay that their
+  payment failed. `PRICE_CHANGED` shows as "Price changed: refunded" in payment history, as "Price changed: refunded" on
+  the organisation's reconciliation page (counted under its "failed" filter: nothing kept), and as a "try payment again"
+  pay button. On return from the checkout it shows the banner `payments.price_changed_refund.banner`. It is terminal, so a
+  replayed webhook or verify does nothing: **idempotent**, one refund, one notification. The enum needed a migration
+  (native MySQL enums on `transactions.status` and `transaction_status_histories.status`).
+- **The refund is an ordinary `Refund`** with `request_id` NULL, `requested_by_id` the payer, the full amount, and
+  `is_simulated` copied from the payment (a `sim_` reference; `ProcessRefundJob` then uses the simulated client: no
+  Paystack call). Its first history line is "Automatic refund: the price changed...". `ProcessRefundJob` is dispatched
+  after commit, so the webhook, stuck-refund sweep and failed-refund alert all apply unchanged.
+  `EnsureTransactionIsRefundEligibleAction` isn't used: it requires SUCCESS and guards a person's request.
+- **Who is told.** The payer gets `PaymentRefundedAfterPriceChangeNotification` (database + mail, text in
+  `lang/en/payments.php` `price_changed_refund.*`, linking to their payments; simulated ones labelled). It is **always
+  sent** (not in a category), because it is about money taken and given back and explains why nothing unlocked. When the
+  refund completes, `RefundSucceededNotification` / `RefundFailedNotification` still go to a personal payer, without their
+  "your access is unaffected" line (nothing was unlocked). `RevokeStarsForRefundAction` runs only for a refund of an
+  accepted (SUCCESS) payment.
+- **Organisation charges -- the same gap applies, so the same rule does.** `ChargeOrganizationForModelAction` usually
+  gets a final answer within seconds. But one left pending (Paystack answered "processing", or the call timed out) is
+  settled later by the webhook or the reconcile sweep, possibly after the hour and a price change. It is refused and
+  refunded to the organisation's card the same way. The member's notice says their organisation's payment is being
+  returned and to start the payment again. It doesn't give the amount (the organisation's terms, SCRUM-530's rule), and
+  the member isn't sent the refund's success/failure emails (the organisation's money). The organisation's admins are
+  told through `ReconcileOrgFinancedRefundAction` as for any refund of theirs (`OrganizationFinancedTransactionRefunded`,
+  sent even while organisations are off). `ensureNoChargeIsStillBeingConfirmed` treats a `PRICE_CHANGED` charge like a
+  failed one, so a new charge can go ahead.
+- **Known edge, left as is:** a **real** payment that lands as PRICE_CHANGED while the simulated-payments switch is on
+  can't be refunded until it is off (the real client refuses every call then). The refund stays PENDING and the job fails
+  and alerts (production checklist). No real payment can start while the switch is on, so this needs a checkout started
+  before the switch went on.
+- **Tests:** `tests/Feature/PaymentPriceHoldTest.php` covers:
+  - restarting doesn't extend the hold (the creator changes the price through the API 61 minutes after the first
+    attempt, with a newer one pending);
+  - failed and abandoned attempts count, and a fresh hold comes after the 24-hour window;
+  - each payer has their own hour;
+  - a PRICE_CHANGED attempt isn't the first;
+  - a therapy paid by webhook after a change is refunded, grants nothing, is notified once, and a replayed webhook does
+    nothing; the payer can then pay the new price;
+  - an unchanged price is accepted as before;
+  - a session via the verify callback (the banner status is flashed);
+  - a simulated group payment (no HTTP at all);
+  - an organisation charge left pending then confirmed after a change.
+  The notification is in the notification-centre and notification-choice tests.

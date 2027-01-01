@@ -27,6 +27,8 @@ const NCH_ALWAYS_SENT = [
     Notifications\AccountEmailChangedByTeamNotification::class, Notifications\DataCopyDownloadedNotification::class,
     Notifications\JournalExportedNotification::class, Notifications\TherapyNotesExportedNotification::class, Notifications\AccountDeletedNotification::class,
     Notifications\CounsellorAccountDeletedNotification::class, Notifications\PayoutDestinationChangedNotification::class,
+    // SCRUM-612: a payment refused because the price changed under it, being refunded -- money taken and given back
+    Notifications\PaymentRefundedAfterPriceChangeNotification::class, Notifications\OrganizationFinancedRefundFailedNotification::class,
     // Where an organisation's money goes (SCRUM-544): every owner and admin is told of every change
     Notifications\OrganizationPayoutAccountChangedNotification::class,
     // An organisation's legal name or registration number changed (SCRUM-553): what its payout account is checked against
