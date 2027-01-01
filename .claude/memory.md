@@ -16,10 +16,17 @@ Organisation billing (SCRUM-420): `ComputeOrganizationChargeBreakdownAction` is 
 bill for a one-to-one therapy is worked out from its counsellor's terms -- used by the card charge
 (`ChargeOrganizationForModelAction`) and the retainer invoice. Card charges store the split on `transactions.breakdown`
 (`$hidden`), and earnings are made from it. `GetTherapyClientsAction` is who a therapy's payment is for.
-Group places (SCRUM-594/595): whoever pays -- the member, an organisation's card, a retainer -- the group's listed price
+Group places (SCRUM-594/595): whoever pays -- the member or an organisation's card -- the group's listed price
 is split by `SplitGroupPlaceAmongCounsellorsAction` (equal parts, fee per part, nothing left over); no counsellor terms.
-An organisation covers a group member only if the group accepts organisation-sponsored members
-(`GroupTherapy::acceptsSponsoredMembers()`, the creator's one-off choice; not chosen = not accepted).
+An organisation pays for a group place only per use, if the group accepts organisation-sponsored members
+(`GroupTherapy::acceptsSponsoredMembers()`, the creator's one-off choice; not chosen = not accepted) and
+`GroupPlaceCover::refusal()` allows it (cap checked at the session's price for a per-session group).
+SCRUM-616: a **retainer covers one-to-one therapy only** (`GetRetainerCoveringOrganizationAction` answers null for any
+group; no invoice line for a group session); a group place is paid per use on either billing mode (its group setting and
+cap). A client can decline one therapy's cover (`Therapy::organizationCoverDeclined()`, once only); sessions that started
+before it stay the organisation's (`coveredDespiteDecline`). A retainer invoice line for a person's place counts as paid
+(`OrganizationInvoiceLine::billedFor`). `SessionService::withSessionLock` locks a 1:1 therapy's row before the session's.
+Don't reintroduce group cover through the retainer.
 
 ## Coding Standards
 

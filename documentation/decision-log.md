@@ -22702,3 +22702,199 @@ The product owner's decisions (2027-01-01, on the tickets; SCRUM-595's replaces 
   - `org_demo_counsellor` -> Create therapy -> Group therapy -> Payment type Paid: the percentage setting is gone
     ("Each member's payment goes to the group's counsellors, shared equally, after the platform fee.") and the one-time
     "Accept members whose organisation pays for them?" choice is shown.
+
+## 2027-01-01 -- SCRUM-616: a retainer covers one-to-one therapy only (with a client opt-out); group places per use, offered per session
+
+The product owner's decisions (2027-01-01, on the ticket): the retainer no longer covers group places; group places are
+paid per use only ("Paid by <organisation>", listed price, within the cap); the retainer covers one-to-one therapy with
+the organisation's counsellors only; a retainer-covered client can choose "I'll pay for this therapy myself" per
+therapy; a per-session group's organisation offer is decided per session at its price; "organization" -> "organisation"
+in organisation billing. The judgement calls made implementing them:
+
+- **One place says "not covered" for a group:** `GetRetainerCoveringOrganizationAction::execute()` /
+  `coveringOrganization()` return null for any `GroupTherapy` (the `$session` parameter and `groupRefusalToTell()` are
+  gone; `coverageFor()` no longer carries `includesGroups`/`config`). Everything that asked it follows: the strict gate
+  (and `retainerBlocks`, so the gated session lists), `RecordOrganizationInvoiceLineForSessionAction` (now returns at
+  once for a group session -- its group branch, per-therapy "billed once" logic and `billedForGroup` are removed), the
+  per-session roster (a retainer member is `unpaid`, not `organisation`), `ResolveTherapySponsorAction` (retainer path
+  for therapies only), and `GroupTherapyResource` (no `orgRetainerCoverage` key for a group; `organizationPayers` is no
+  longer suppressed by a retainer).
+- **A retainer-mode membership pays for no group place at all** (judgement call, per the ticket's "include group
+  therapies and the cap only matter for pay-per-use"): `EnsureOrganizationCanPayForModelAction` still refuses a
+  per-use charge through a retainer-mode membership, now with "Your organisation's plan covers one-to-one therapy only,
+  not group places..." for a group. So "Paid by" is offered to a retainer member only through another membership of
+  theirs on pay-per-use. If the product owner wants a retainer organisation to also pay for group places per use, the
+  membership would need a pay-per-use part alongside the retainer -- not built.
+- **Billing config:** the Edit billing dialog shows "Include group therapies" and the cap only for Pay per use
+  (`billingCoversGroups`, `billingPayload` in `Support/organizationStatus.js`; a retainer now sends `per: null` too --
+  the old form sent the default per, which the server refuses for a retainer). `CreateOrganizationMemberBillingConfigAction`
+  stores a retainer with `include_group_therapies = false` and no cap whatever is sent. **Existing retainer configs with
+  group therapy on: ignored** (no data migration; nothing reads them for a retainer). The members list shows the cap
+  line for pay-per-use only; the retainer's help line says group places aren't covered.
+- **The opt-out (`Therapy::organization_cover_declined_at`, migration `2027_01_10_000001`):** a nullable timestamp on
+  `therapies` rather than a table -- a one-to-one therapy has one client, and the coverage check reads it off the loaded
+  model with no query. Hidden from model dumps (`$hidden`); only the client gets `orgCoverOptOut` ({declined,
+  canDecline}) on `TherapyResource`, never its counsellor.
+  - **Irreversible (judgement call):** one choice per therapy, confirmed in a dialog ("This can't be changed later.").
+    Reasons: the point is privacy from the organisation, and a therapy that starts, stops and starts being billed again
+    tells the organisation more than one that simply stops; and it keeps billing from flipping mid-therapy (a client who
+    paid per therapy then opted back in would leave two payers for the same sessions to reconcile).
+  - **Where it's refused** (`DeclineTherapyOrganizationCoverAction::closedBecause`): not the client (the generic
+    not-allowed), ended, not covered now, and -- judgement call -- a therapy paid once for the whole therapy (PER_THERAPY)
+    whose organisation already has a retainer line for one of its sessions: the client would then pay the whole price on
+    top of what the organisation paid. Per-session therapies can opt out any time; sessions already held stay billed.
+    Race, accepted: an opt-out in the same instant a per-therapy session is billed can pass that check (the recorder
+    doesn't lock the therapy row).
+  - **Privacy:** the organisation isn't notified and sees no record; it only stops getting lines. The counsellor sees
+    the therapy as no longer covered (its payment status) -- unavoidable, since the client now pays them. A paused minor
+    may still opt out (added to `GuardianPauseEntryPointsTest`'s allowed list: it only stops a bill, starts nothing).
+  - The route is `POST /therapies/{id}/organization-cover/decline` behind the organisations switch (404 while off).
+- **Per-session offer:** `GetOrganizationsPayingForGroupPlaceAction::execute()`/`refusalToTell()` take an optional
+  session; `bySessionType()` prices each type through an unsaved, never-stored session of that type on the group (a
+  session's price depends only on its type -- `GetPayableAmountAction`), so the offer and the charge run the same rule.
+  `GroupTherapyResource` sends `sessionOrganizationCover` ({ONLINE, IN_PERSON} => {payers, refusal}) for a paid
+  per-session group's paying member; its online answer is also `organizationPayers` / `organizationCoverRefusal` (a
+  group's price is its online price), so nothing is worked out twice. The session dialog picks by the session's type
+  (`sessionOrganisationCover`) and says why when over the cap, with a session-worded over-cap line
+  (`therapy.sponsored_members.not_covered_over_cap_session`) and the existing words for the other reasons. This also
+  resolves SCRUM-595's accepted N4 (page "covered" at the group price while the gate asked at the session's).
+- **SCRUM-596's per-therapy group retainer billing: left inert, not dropped.** `per_therapy_group_id` stays on
+  `organization_invoice_lines` with its unique key and the model relation; nothing writes it. Dropping a column with a
+  unique key on a money table for no behavioural gain wasn't worth the migration risk.
+- **Existing retainer lines for group sessions:** `organizations:report-group-overbilling` (`FindOverBilledGroupInvoice
+  LinesAction`) now lists every group line: SCRUM-596's reasons first, then `retainer_covers_no_groups` for the rest
+  (including the line SCRUM-596 kept as a per-therapy member's one bill). `--fix` removes them on OPEN/FAILED invoices as
+  before; a settled one is "settled under the earlier rule -- nothing to do" (not counted as "credit by hand"). Exit 1
+  still means a real unsettled line is listed. Judgement call: listed and removable, not removed automatically -- those
+  lines were right when the session was held (the member was let in under the retainer); with no real money moved,
+  removing simulated ones is harmless, but a real one is the product owner's call (production checklist).
+- **Transition, accepted (as SCRUM-595's):** a retainer member of a strictly gated group who was let in under the old
+  rule is asked to pay for later sessions (and, for content behind a gate, earlier ones not otherwise granted). No group
+  retainer cover exists on any server today: SCRUM-595 already required the creator's acceptance and a cap, which no
+  existing group or config had.
+- **Spelling:** the billing dialog ("How the organisation pays"), the Members caption, "No billing set" help, the end-
+  membership message, and the organisation-payer refusals (`You are not authorised to pay for this through this
+  organisation.`, the retainer and groups-excluded messages, the billing-suspended gate message). Code identifiers and
+  routes unchanged. The rest of `lang/en/organizations.php` still says "organization" -- left for a wider wording pass.
+- **Tests:** new `tests/Feature/RetainerOneToOneOnlyTest.php` (opt-out end to end, once only, who/when refused,
+  privacy, organisations off; a retainer member in a group gets the normal options and the pay-per-use offer; the
+  per-session offer and charge per type), `tests/js/retainerOneToOne.test.mjs`. Updated to the new rule, with the reason
+  in each: `RetainerGroupBillingTest` (SCRUM-596's billing tests now assert nothing is billed; the report tests expect
+  `retainer_covers_no_groups`; a new old-rule-line test), `RecordOrganizationInvoiceLineForGroupSessionTest` (how group
+  lines were built -> none written on every path; a one-to-one line still is), `GroupPlaceCoverRulesTest`,
+  `GroupPaymentsAndOrganisationCoverTest` (the retainer dropped from the three-payer and later-counsellor tests),
+  `GetRetainerCoveringOrganizationActionTest`, `EnsureStrictPaymentGateSatisfiedActionGroupTherapyTest` (the retainer
+  member now must pay), `SponsoredBadgeTest`, `GroupSessionPaymentRosterTest`, `OrganizationMemberBillingConfigTest`,
+  `OrganizationMemberBillingConfigControllerTest` (the "0" test moved to pay-per-use, where the flag is kept), and the
+  spelling in `EnsureOrganizationCanPayForModelActionTest` / `ChargeOrganizationForGroupTest`.
+- **Seeds:** `org_demo_member`'s retainer (and the lifecycle / simulated-payments demo retainers) without group therapy;
+  new "Org Retainer Demo Therapy (Paying Myself)" (already opted out) and "Org Per-Session Demo Group" (USD 40 online /
+  150 in person, an in-person session active now, above `org_demo_payperuse_member`'s USD 100 cap); "Org Retainer Demo
+  Group"'s line is hand-seeded as the old code wrote it (the report lists it). Checked on a throwaway MySQL database
+  (`tt_qa_616`, migrated and seeded for the check; the main database was not touched).
+
+### SCRUM-616 review round (reviewer, security-engineer, devops-engineer) and the product owner's decisions
+
+**The product owner's decisions (2027-01-01), after the reviews:**
+- **A. A retainer member's organisation can pay for a group place per use** -- this replaces the judgement call above
+  that a retainer-mode membership pays for no group place. On either billing mode, "Include group therapies" and the
+  group place cap mean "group places paid per use, when the member chooses 'Paid by <organisation>'", at the listed
+  price within the cap, charged to the organisation's card on file (the offer needs a card, as for pay-per-use). The
+  retainer itself still never covers a group place automatically and writes no group line.
+  - `CreateOrganizationMemberBillingConfigAction` keeps group therapy and the cap for a retainer again;
+    `EnsureOrganizationCanPayForModelAction` lets a group through to `GroupPlaceCover` on either mode (a one-to-one
+    therapy still needs pay-per-use); `GetOrganizationsPayingForGroupPlaceAction::refusalToTell` reads either mode. The
+    `payments.organisation_pays.retainer_no_groups` refusal is gone.
+  - Edit billing shows the group fields for a retainer too, with "Your retainer covers one-to-one therapy with your
+    counsellors automatically. Group places aren't covered by the retainer; if you include group therapies, your member
+    can choose to have you pay for a group place each time, at its listed price, up to the amount below, charged to your
+    card." (`organizations.members.billing.retainer_groups_help`).
+  - Existing retainer configs with group therapy on now mean exactly that -- no data change (replaces "ignored").
+- **B. The opt-out stays one-time and irreversible** (confirmed).
+
+**Required fixes:**
+1. **The opt-out is time-aware (reviewer HIGH, security M1).** A session of a per-session therapy that started before
+   `organization_cover_declined_at` stays the organisation's (`GetRetainerCoveringOrganizationAction::
+   coveredDespiteDecline`, with the session passed through `execute()`/`coveringOrganization()` again): the gate opens it,
+   the list doesn't mark it "Payment needed" (`EnsureStrictPaymentGateSatisfiedAction::coveredBeforeDecline`, used by
+   `GetGatedSessionIdsForViewerAction`), the recorder bills it when held, the page shows it covered
+   (`orgCoverOptOut.declinedAt`, `coveredBeforeOptOut` in `Support/organisationPays.js`), and the client can't be charged
+   for it. Later sessions are the client's. For a therapy paid per therapy, coverage isn't time-split: the opt-out is
+   refused once the organisation has been billed for a session **or a session has started** (judgement call, so there is
+   never a running session to split). Wording: "Sessions that have already started stay covered by your organisation;
+   from the next session, you pay yourself...".
+   - One helper, `OrganizationInvoiceLine::billedFor()` / `billedSessionIds()` ("this place has a retainer line for this
+     person"): the strict gate and `paidSessionIds` count it as paid, `EnsureCanInitiateChargeAction` refuses a charge on
+     it (`payments.errors.already_billed_to_organisation`; also for a declined therapy's session that started before the
+     choice), and `DeclineTherapyOrganizationCoverAction` uses it for "already billed".
+2. **The race is closed (security M2).** `DeclineTherapyOrganizationCoverAction` asks `closedBecause()` (including
+   "already billed") inside its transaction, against the locked therapy row. `RecordOrganizationInvoiceLineForSessionAction`
+   locks the therapy row and reads the opt-out afresh. Lock order: **`SessionService::withSessionLock` -- every held
+   transition goes through it -- now locks a one-to-one therapy's row before the session's**, the order
+   `TherapyPrice::lockForPayment` and `updateSession` already used; the recorder's own lock is then already held (a caller
+   outside it, e.g. a seeder, takes it first). A group's row isn't taken there (a retainer bills no group session).
+3. **`--fix` holds back real old-rule lines (devops, security L1).** A `retainer_covers_no_groups` line on a real invoice is
+   removed only with `--fix --include-old-rule`; otherwise it stays listed as "real: ask the product owner" and keeps the
+   exit code at 1. Simulated ones go with `--fix`.
+4. **Old retainer group lines count as paid (security L2)** -- the helper in 1, so a member isn't asked to pay again for a
+   past group session already on an invoice, and it can't be charged again.
+
+**Also:** `bySessionType()` leaves IN_PERSON out when the group doesn't allow in-person sessions or has no separate
+in-person price (the page then uses the group's own answer). The production checklist has the full retainer whom-to-tell
+SQL (paid, running groups only), the report run the same day as the deploy, exit 1 for real old-rule lines, the lock order,
+and the rollback risk for a per-therapy client who opted out and paid in full (with the query to find them). Tests: new in
+`RetainerOneToOneOnlyTest` -- a retainer member charged per use by the retainer organisation (no line); nothing offered with
+groups left out or no cap; IN_PERSON left out; billed sessions readable and not chargeable after the opt-out, a later
+session the client's; a session running at the opt-out billed when held, not gated, not chargeable; a per-therapy opt-out
+refused once a session started; the opt-out message on a per-use charge to a retainer organisation for a declined therapy;
+an old group line counting as paid in the gate and `paidSessionIds` and refusing a charge. `RetainerGroupBillingTest`: a
+real old-rule line held back by `--fix`, removed with `--include-old-rule`. Updated back to decision A:
+`OrganizationMemberBillingConfigTest`, `GroupPlaceCoverRulesTest` (own group told to a retainer member too; a retainer
+keeps its cap). JS: `coveredBeforeOptOut`, `billingPayload`/`billingCoversGroups` for a retainer.
+**Seeds:** `org_demo_member`'s retainer includes group therapy with a USD 100 cap again (decision A), and "Org Retainer
+Demo Group" (payments simulated from now) has a session active now whose pay controls offer "Paid by Org Demo Wellness
+Collective"; its hand-seeded old line is now listed as `retainer_covers_no_groups`, and counts as paid for the member.
+
+**Final review round (security and reviewer re-checks; both approved the lock order):**
+- **N1.** `OrganizationInvoiceLine::billedFor()` no longer treats a one-to-one therapy as paid as a whole because one of
+  its sessions has a line: a one-to-one retainer bills session by session. A line pays for its session; a **group** paid
+  per therapy still counts as paid by a line on any session (the rule before SCRUM-616 billed its whole price on one line).
+  The gate and `EnsureCanInitiateChargeAction` follow. `anySessionBilled()` is the separate "any session billed" question
+  the opt-out uses. Tested: a per-therapy one-to-one with one session billed, membership ended -- gated on the next session,
+  and the client can pay.
+- **N2.** A billing-suspended organisation is refused a group per-use charge (the generic refusal) and so left out of the
+  offer. Checklist: existing retainer configs with groups on and a cap now allow per-use card charges -- tell them.
+- **Reviewer 1.** The per-therapy opt-out refusal counts only sessions that actually ran or are running (IN_SESSION,
+  HELD_CONFIRMATION, HELD) -- not failed, abandoned, scheduled, or only asked to start. Judgement call: ABANDONED doesn't
+  count (never billed). Key renamed `closed_already_started`: "A session of this therapy has already started, so it
+  stays covered by your organisation: it is paid for as a whole."
+- **Reviewer 2 / security N3, recorded not changed:** sessions record no actual start time (only the scheduled
+  `start_time`; `video_sessions.started_at` is per call, and in-person sessions have none), so `coveredDespiteDecline`
+  compares the scheduled start with the opt-out. Edge: a session scheduled before the opt-out that in fact starts late
+  after it stays the organisation's. It can't be backdated by the client (start times are set when scheduling, before the
+  choice), and at most the one already-due session is affected.
+- **Reviewer 3/4:** checklist lines -- removing an old-rule line with `--include-old-rule` gates that held session again
+  for the member; a retainer member whose old config has groups on but no cap sees "...hasn't set how much it pays for a
+  group place yet".
+- **Reviewer 5:** `billingCoversGroups` removed (always true); the dialog shows the group fields for either mode.
+- **Test gap:** a session running at the opt-out, confirmed held through `SessionService::confirmEndOnBehalfOfPlatform`
+  (the `withSessionLock` path), is billed to the organisation.
+- **Accepted (pre-existing, not changed here):** when retainer cover ends part-way through a PER_THERAPY 1:1 therapy
+  (membership ended, counsellor dropped, or organisations switched off), the client is asked for the whole per-therapy
+  price, which also "includes" sessions already billed to the organisation. No single session is paid twice, and the
+  client can't trigger it; raised with the product owner as a possible follow-up.
+- **Browser QA (Playwright, 390px and 1280px; QA stack on :8090 against the worktree, on the throwaway database
+  `tt_qa_616` seeded for the check, then dropped; `ORGANIZATIONS_ENABLED=true`, `PAYMENTS_SIMULATED=true`):**
+  - `org_demo_member` -> "Org Retainer Demo Therapy (Per Session)" -> Payment: "Your organisation's cover" with "I'll pay
+    for this therapy myself"; the confirm dialog reads "Sessions that have already started stay covered by your
+    organisation; from the next session, you pay yourself, and your organisation isn't billed for it. This can't be
+    changed later."; afterwards the box reads "You chose to pay for this therapy yourself. Sessions that had already
+    started stay covered by your organisation; later ones are yours to pay."; the held, billed session 28 stays readable
+    (messages 200) and charging it is refused (422 "Your organisation pays for this under its plan...").
+  - `org_demo_payperuse_member` -> "Org Per-Session Demo Group": `sessionOrganizationCover` offers the organisation for
+    ONLINE and refuses IN_PERSON as `over_cap`; the in-person session's dialog shows "USD 150.00" and "This session's
+    price is above what your organisation pays for a group place, so you pay for it yourself."
+  - `org_demo_admin` -> Edit billing (390px), Retainer: "Your retainer covers one-to-one therapy with your counsellors
+    automatically. Group places aren't covered by the retainer; if you include group therapies, your member can choose
+    to have you pay for a group place each time, at its listed price, up to the amount below, charged to your card."
+    (dialog cancelled, nothing saved).

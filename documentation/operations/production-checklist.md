@@ -932,6 +932,76 @@ Check every item before going live.
        have completed.
     4. Earnings and invoice lines made while this was deployed stay as recorded: a group payment made then is wholly the
        counsellors', and an organisation charge or line for a group place was the listed price.
+- [ ] **A retainer covers one-to-one therapy only; group places per use only (SCRUM-616):**
+  - **What changes on deploy** (while `ORGANIZATIONS_ENABLED` is on): no organisation's retainer covers a group place
+    automatically any more -- not the payment gate, not the "Paid by" badge, and no retainer invoice line is written for
+    a group session. One-to-one therapy with the organisation's counsellors is unchanged.
+  - **Retainer members can still have their organisation pay for a group place, per use** (the product owner's decision
+    A): where their billing includes group therapy and has a group place cap, the member chooses "Paid by
+    <organisation>" at each payment; the group's listed price (within the cap) is charged to the organisation's card on
+    file. Existing retainer configs keep their group setting and cap, which now mean exactly that (no data change) -- so
+    an organisation with group therapy on but **no card on file** offers nothing. Members -> Edit billing explains it for
+    a retainer.
+    - **Tell those organisations:** an existing retainer config with group therapy on **and a cap** now lets its members
+      have the organisation's card charged per use for group places, where before the retainer covered them on its
+      invoice -- a new kind of card charge for them. An organisation whose billing is suspended (overdue retainer
+      invoice) is neither offered nor charged for group places.
+    - A retainer member whose old config has group therapy on but **no cap** sees "Your organisation hasn't set how much
+      it pays for a group place yet, so you pay for your place yourself." until the organisation sets one.
+  - **Whom to tell** -- paid, running groups with a member on a retainer whose billing includes group therapy (their group
+    places were covered automatically and now need the member to choose "Paid by", or to pay). It only finds **paid,
+    running** groups. Run before deploying and send the list to those organisations' admins:
+
+    ```sql
+    SELECT g.id AS group_id, g.name, gu.user_id, om.organization_id
+    FROM group_therapies g
+    JOIN group_therapy_user gu ON gu.group_therapy_id = g.id AND gu.left_at IS NULL
+    JOIN organization_members om ON om.user_id = gu.user_id AND om.status = 'ACTIVE'
+    JOIN organization_member_billing_configs c ON c.organization_member_id = om.id
+      AND c.mode = 'RETAINER'
+      AND c.include_group_therapies = 1
+      AND c.effective_from = (SELECT MAX(c2.effective_from) FROM organization_member_billing_configs c2
+                              WHERE c2.organization_member_id = om.id AND c2.effective_from <= NOW())
+    WHERE g.payment_type = 'PAID' AND g.status <> 'ENDED' AND g.deleted_at IS NULL
+    ORDER BY g.id;
+    ```
+  - **Existing retainer invoice lines for group sessions -- run the report the same day as the deploy**, on each server,
+    and keep the output: `php artisan organizations:report-group-overbilling | tee group-lines-$(date +%F).txt`. It lists
+    every retainer line for a group session: SCRUM-596's reasons first, then `retainer_covers_no_groups` (a line that was
+    right under the earlier rule). No real money had moved on any server when the rule changed (the product owner,
+    2027-01-01), so:
+    - **simulated lines** (Simulated = yes): `--fix` removes those on OPEN/FAILED invoices, so the organisations'
+      invoices match the new rule;
+    - **a real (not simulated) `retainer_covers_no_groups` line on an unsettled invoice**: `--fix` leaves it, listed as
+      "real: ask the product owner", and the command **exits 1** while one is listed (as for any real unsettled line).
+      A member was let into that session under the retainer (and it counts as paid for them -- the strict gate reads the
+      line), so removing it leaves its counsellors unpaid: only with the product owner's yes, run
+      `--fix --include-old-rule`;
+      note that removing it **gates that held session again for the member** in a strictly gated group (it no longer
+      counts as paid for them);
+    - a SETTLED `retainer_covers_no_groups` line says "settled under the earlier rule -- nothing to do".
+    Never from `deploy.sh` or the scheduler.
+  - **"I'll pay for this therapy myself"**: migration `2027_01_10_000001` adds `therapies.organization_cover_declined_at`
+    (nullable; nothing to backfill). Sessions that started before the choice stay the organisation's (billed when held,
+    readable, never charged to the client); later ones are the client's. **Never `migrate:rollback` it** -- it erases
+    every client's choice, and their organisation's retainer would cover (and be billed for) those therapies again from
+    the next held session. Older code ignores the column.
+  - **Locking:** every session status change now takes a one-to-one therapy's row lock before the session's
+    (`SessionService::withSessionLock`), the order payments and price changes already use.
+  - **`per_therapy_group_id`** on `organization_invoice_lines` (SCRUM-596) is left in place, inert: nothing writes it
+    now; existing lines keep it.
+  - **Rolling back** (code from before SCRUM-616): older code covers group places through a retainer again (for members
+    whose retainer config has group therapy on and a cap), and ignores clients' opt-outs (the column stays): their
+    organisation is billed again from the next held session. **A client who opted out of a therapy paid per therapy and
+    then paid its whole price themselves would have their organisation billed too** -- refund the client, credit the
+    organisation, or don't roll back. Find them first:
+
+    ```sql
+    SELECT id, addedby_id AS user_id, organization_cover_declined_at
+    FROM therapies
+    WHERE organization_cover_declined_at IS NOT NULL AND addedby_type = 'App\\Models\\User';
+    ```
+    (`therapies` has no `user_id` column: the client is `addedby_id`.) Lines removed by `--fix` stay removed.
 - [ ] **Simulated payments are off (SCRUM-561, TT-7.12):**
   - **`PAYMENTS_SIMULATED` is unset or `false` on the live site.** It is the "payments off" switch for a testing server:
     paid features become free, and every money record made while it is on is marked simulated and never sent to
