@@ -22099,3 +22099,37 @@ The user's four decisions (2027-01-01), then the judgement calls made implementi
     current, View messages), each one tap. Set as current, then send: no console error, box clears, the message is saved
     once with the topic. Leave to the therapy page and back (Inertia visit), send again: saved once (no reused send key).
     QA messages and the topic link removed afterwards.
+
+## 2027-01-01 -- SCRUM-615: each() stopping early; auditing an administrator's session-list read
+
+- **Withdrawing recording consent** (`WithdrawSessionRecordingConsentAction::markStopped`): the closure passed to
+  `each()` returned `SessionRecording::transition()`, and `each()` stops at the first `false` (a transition whose
+  conditional update changed no row). It is now a block closure with no return value, so every active recording is
+  moved on. Regression test: two consenting recordings (one per call -- the database allows one active recording per
+  call), the first moved on by something else after it was read; the second is moved to `not_recorded` (fails on the old
+  code). The locking read is now ordered by id (review), so locks are taken in a fixed order and the test is reliable.
+- **Same pattern converted, behaviour otherwise unchanged:** SupersedePendingCounsellorVerificationRequestsAction,
+  RevokeCounsellorVerificationAction, ApplySuspensionEffectsAction, LeaveGroupTherapyAction,
+  AddCounsellorToGroupTherapyAction, CounsellorRecognitionService, GrantSafeguardingExceptionAction and
+  LicenseService (`each->invalidate()` became a block closure). None could stop early in practice (save()/update() on
+  a loaded model), but none can now.
+- **Session-list read audited:** a new `AdminContentAccess::SESSION_LIST` (`session_list`) resource, written by
+  `SessionService::getSessions` when `AdminAuthority::over()` let an administrator in. It goes through
+  `RecordAdminContentReadAction`, which already skips a participant and a public therapy or group; a guest never gets
+  there. One row per page fetched (the page number is stored), about the therapy or group, as the message endpoints
+  record one row per page.
+  - Label in the admin read log: "list of sessions". On "What we hold about you": "The list of sessions in your
+    therapy".
+  - Judgment call -- who sees it on "What we hold about you": the 1:1 therapy's client, the same people who see the
+    therapy page read (`YourDataScope::THERAPY_RESOURCES`). A group's session list read is not shown to its members,
+    as a group's page read isn't (shared with its other members). Both still show in the admin read log.
+- **Topic list audited too (security review, the same gap):** `TherapyTopicService::getTherapyTopics` let an overseeing
+  administrator list a private therapy's topic names with no row written. A new `AdminContentAccess::TOPIC_LIST`
+  (`topic_list`) is recorded the same way as `SESSION_LIST`: once per request (page stored), about the therapy, with
+  the same exclusions (participants, public therapies, guests). Labels: "list of topics" in the admin read log, "The
+  list of topics in your therapy" on "What we hold about you" (in `THERAPY_RESOURCES`, so the 1:1 client sees it).
+- **Deliberate departure from the ticket's wording:** the ticket says the read should show on "the affected users'" Your
+  data page. For a group, its members do not see a session-list or topic-list read there, the same as a group's page
+  read today (the content is shared with the other members). The 1:1 client does see both. Every such read is still in
+  the admin read log. If the user wants group members to see administrator reads of their group, that is one decision
+  covering the group page, session list and topic list together, and can be made later.
