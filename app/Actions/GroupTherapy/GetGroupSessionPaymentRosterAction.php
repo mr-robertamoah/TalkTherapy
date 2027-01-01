@@ -3,7 +3,6 @@
 namespace App\Actions\GroupTherapy;
 
 use App\Actions\Action;
-use App\Actions\Organization\GetRetainerCoveringOrganizationAction;
 use App\Enums\TherapyPaymentTypeEnum;
 use App\Enums\TherapyPerPaymentEnum;
 use App\Enums\TransactionStatusEnum;
@@ -16,12 +15,11 @@ use Illuminate\Pagination\LengthAwarePaginator;
 
 // SCRUM-599: the PER_SESSION twin of GetGroupTherapyPaymentRosterAction -- for each of a paid, per-session group's
 // PAID sessions (newest first, PER_PAGE a page), each current member's standing for that session: `paid` (their own
-// completed payment), `organisation` (a completed payment an organisation made for them, or their organisation's
-// retainer covering this group's counsellors -- no payment needed), `joined_later` (they joined after it started:
+// completed payment), `organisation` (a completed payment an organisation made for them -- SCRUM-616: never a retainer,
+// which covers no group place), `joined_later` (they joined after it started:
 // GetGroupTherapyMemberJoinDateAction) or `unpaid` (with the latest attempt's status, if any). Only this group's own
 // counsellors (shownTo(), as the PER_THERAPY roster); members named by that roster's rule (a member's own anonymous
-// opt-in is masked). Queries: the page of sessions, their transactions in one, the members' join dates, and the
-// retainer coverage once per member without a payment.
+// opt-in is masked). Queries: the page of sessions, their transactions in one, and the members' join dates.
 class GetGroupSessionPaymentRosterAction extends Action
 {
     public const PER_PAGE = 5;
@@ -38,8 +36,7 @@ class GetGroupSessionPaymentRosterAction extends Action
             ->where('payment_type', TherapyPaymentTypeEnum::paid->value)
             ->orderByDesc('start_time')
             ->orderByDesc('id')
-            // SCRUM-595: and what a session's price is read from (GroupPlacePrice -- an organisation's group place cap).
-            ->paginate(self::PER_PAGE, ['id', 'name', 'status', 'start_time', 'end_time', 'for_type', 'for_id', 'type', 'payment_type'], 'page', max(1, $page));
+            ->paginate(self::PER_PAGE, ['id', 'name', 'status', 'start_time', 'end_time'], 'page', max(1, $page));
 
         $members = GetGroupTherapyPaymentRosterAction::members($group);
 
@@ -56,20 +53,8 @@ class GetGroupSessionPaymentRosterAction extends Action
         $joinDates = GetGroupTherapyMemberJoinDateAction::new();
         $joined = $members->mapWithKeys(fn (User $member) => [$member->id => $joinDates->execute($group, $member)]);
 
-        // SCRUM-595 (review N3): each member's retainers are read once (coverageFor), then asked per session -- the
-        // organisation's group place cap is checked against that session's price. The page's sessions share the group, so
-        // reading a session's price loads nothing more.
-        $coverage = GetRetainerCoveringOrganizationAction::new();
-        $sessions->getCollection()->each(fn (Session $session) => $session->setRelation('for', $group));
-        $retainers = [];
-        $coveredByRetainer = function (User $member, Session $session) use ($coverage, $group, &$retainers): bool {
-            $retainers[$member->id] ??= $coverage->coverageFor($member);
-
-            return $coverage->coveringOrganization($retainers[$member->id], $group, $member, $session) !== null;
-        };
-
-        $sessions->setCollection($sessions->getCollection()->map(function (Session $session) use ($members, $transactions, $coveredByRetainer, $joined) {
-            $rows = $members->map(function (User $member) use ($session, $transactions, $coveredByRetainer, $joined) {
+        $sessions->setCollection($sessions->getCollection()->map(function (Session $session) use ($members, $transactions, $joined) {
+            $rows = $members->map(function (User $member) use ($session, $transactions, $joined) {
                 $attempts = $transactions->get($session->id.':'.$member->id);
                 $paid = $attempts?->firstWhere('status', TransactionStatusEnum::success->value);
                 // Review: a member who joined after the session started was never expected to pay for it.
@@ -78,7 +63,6 @@ class GetGroupSessionPaymentRosterAction extends Action
                 $standing = match (true) {
                     $paid !== null => $paid->organization_id ? 'organisation' : 'paid',
                     $joinedLater => 'joined_later',
-                    $coveredByRetainer($member, $session) => 'organisation',
                     default => 'unpaid',
                 };
 

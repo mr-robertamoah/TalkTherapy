@@ -22,7 +22,7 @@ class EnsureOrganizationCanPayForModelAction extends Action
     // verified, or a counsellor it doesn't cover must all be indistinguishable, otherwise this
     // check becomes an oracle for probing arbitrary organizationId values against a real
     // member/counsellor pair.
-    private const NOT_ELIGIBLE_MESSAGE = 'You are not authorized to pay for this via this organization.';
+    private const NOT_ELIGIBLE_MESSAGE = 'You are not authorised to pay for this through this organisation.';
 
     // SCRUM-48 (TT-7.3a): the org-as-payer checks. A no-op for personal-pay (organizationId
     // absent) -- that path never reaches anything below the guard, so it's structurally, not just
@@ -69,17 +69,26 @@ class EnsureOrganizationCanPayForModelAction extends Action
         // status back to themselves -- safe to be specific, unlike the checks above.
         $billingConfig = $member->currentBillingConfig();
 
-        if (is_null($billingConfig) || $billingConfig->mode !== OrganizationMemberBillingModeEnum::payPerUse->value) {
-            throw new TransactionException(
-                'Your organization covers this on a retainer basis -- no per-transaction payment is needed here.',
-                422
-            );
+        // A one-to-one therapy is paid per use only on pay-per-use billing; on a retainer it is covered (or, SCRUM-616, its
+        // client chose to pay for it themselves -- told so). SCRUM-616 (the product owner's decision A): a group place may
+        // be paid per use on either mode -- a retainer never covers one automatically, but its group setting and cap mean
+        // "paid per use, when the member chooses" -- so a group goes on to GroupPlaceCover whatever the mode.
+        if ($for instanceof Therapy && (is_null($billingConfig) || $billingConfig->mode !== OrganizationMemberBillingModeEnum::payPerUse->value)) {
+            throw new TransactionException($for->organizationCoverDeclined()
+                ? __('therapy.org_cover.opt_out.already')
+                : 'Your organisation covers this on a retainer basis -- no per-transaction payment is needed here.', 422);
         }
 
         // SCRUM-595: a group place only as GroupPlaceCover allows -- the group accepts organisation-sponsored members (shown
         // on its page, so saying so reveals nothing a member can't see), group therapy is included, the member didn't
         // create the group, and its price is within the organisation's group place cap. Each reason is the member's own.
         if ($for instanceof GroupTherapy) {
+            // SCRUM-616 (security N2): an organisation whose retainer invoice is overdue (billing suspended) pays for no group
+            // place per use either -- the same generic refusal, so the offer list leaves it out too.
+            if ($dto->organization->isBillingSuspended()) {
+                throw new TransactionException(self::NOT_ELIGIBLE_MESSAGE, 403);
+            }
+
             $reason = GroupPlaceCover::refusal($for, $dto->beneficiary(), $billingConfig, $dto->for instanceof Session ? $dto->for : null);
 
             if ($reason !== null) {
@@ -93,7 +102,7 @@ class EnsureOrganizationCanPayForModelAction extends Action
     {
         return match ($reason) {
             'not_accepted' => __('payments.organisation_pays.group_not_accepting'),
-            'groups_excluded' => 'Your organization billing does not cover group therapies.',
+            'groups_excluded' => "Your organisation's billing doesn't cover group therapies.",
             'own_group' => __('payments.organisation_pays.own_group'),
             'no_cap' => __('payments.organisation_pays.no_cap'),
             default => __('payments.organisation_pays.over_cap'),

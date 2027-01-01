@@ -232,7 +232,7 @@ test('someone who isn\'t one of the group\'s members is refused', function () {
     Http::fake();
 
     expect(fn () => ocgCharge($organization, User::factory()->adult()->create(), $group))
-        ->toThrow(TransactionException::class, 'You are not authorized to pay for this via this organization.');
+        ->toThrow(TransactionException::class, 'You are not authorised to pay for this through this organisation.');
 
     Http::assertNothingSent();
 });
@@ -329,7 +329,7 @@ test('a member who joined after a session ended can\'t have their organisation p
     Http::fake();
 
     expect(fn () => ocgCharge($organization, $clients[1], $session))
-        ->toThrow(TransactionException::class, 'You are not authorized to pay for this via this organization.');
+        ->toThrow(TransactionException::class, 'You are not authorised to pay for this through this organisation.');
     Http::assertNothingSent();
 });
 

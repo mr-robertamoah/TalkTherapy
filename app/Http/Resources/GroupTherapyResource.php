@@ -6,7 +6,6 @@ use App\Actions\GroupTherapy\DecideGroupSponsoredMembersAction;
 use App\Actions\GroupTherapy\GetGroupSessionPaymentRosterAction;
 use App\Actions\GroupTherapy\GetGroupTherapyPaymentRosterAction;
 use App\Actions\GroupTherapy\GetOrganizationsPayingForGroupPlaceAction;
-use App\Actions\Organization\GetRetainerCoveringOrganizationAction;
 use App\Actions\SafeguardingException\GetPausedGroupMembersAction;
 use App\Actions\Safety\EnsureCanFlagClientAction;
 use App\Actions\Session\GetGatedSessionIdsForViewerAction;
@@ -15,6 +14,7 @@ use App\Actions\Video\EnsureVideoIsAvailableForSessionAction;
 use App\Actions\VideoConsent\HasValidVideoConsentForSessionAction;
 use App\Enums\ConstantsEnum;
 use App\Enums\CounsellorGroupTherapyStateEnum;
+use App\Enums\SessionTypeEnum;
 use App\Enums\TherapyPaymentTypeEnum;
 use App\Enums\TherapyPerPaymentEnum;
 use App\Enums\TherapyStatusEnum;
@@ -78,17 +78,27 @@ class GroupTherapyResource extends JsonResource
             && $user?->counsellor
             && $this->isCounsellor($user->counsellor);
 
-        // SCRUM-595: the viewer as a paying member (never a counsellor of it) -- whose organisation may cover their place.
+        // SCRUM-595: the viewer as a paying member (never a counsellor of it) -- whose organisation may pay for their place,
+        // per use. SCRUM-616: a retainer never covers a group place, so this is the only way an organisation pays for one.
         $sponsoredMembers = $this->resource->sponsoredMembersState();
         $isPayingMember = $sponsoredMembers !== null && $user && $this->isParticipant($user) && ! $this->isCounsellorUser($user);
-        $coverage = GetRetainerCoveringOrganizationAction::new();
-        $retainers = $isPayingMember ? $coverage->coverageFor($user) : collect();
-        $retainer = $isPayingMember ? $coverage->coveringOrganization($retainers, $this->resource, $user) : null;
-        $payers = $isPayingMember && ! $retainer ? GetOrganizationsPayingForGroupPlaceAction::new()->execute($this->resource, $user) : collect();
-        // Told why no organisation covers the place when one otherwise would (the member created the group, or the cap).
-        $coverRefusal = $isPayingMember && ! $retainer && $payers->isEmpty()
-            ? ($coverage->groupRefusalToTell($retainers, $this->resource, $user) ?? GetOrganizationsPayingForGroupPlaceAction::new()->refusalToTell($this->resource, $user))
-            : null;
+        $payersFor = GetOrganizationsPayingForGroupPlaceAction::new();
+        // SCRUM-616: paid per session -- the offer for each session type, at that type's price; the online answer is also
+        // the group's own (a group's price is its online price), so it isn't worked out twice.
+        $isPaidPerSession = $this->payment_type === TherapyPaymentTypeEnum::paid->value
+            && ($this->payment_data['per'] ?? null) === TherapyPerPaymentEnum::session->value;
+        $sessionCover = $isPayingMember && $isPaidPerSession ? $payersFor->bySessionType($this->resource, $user) : null;
+        $payers = match (true) {
+            ! $isPayingMember => collect(),
+            $sessionCover !== null => $sessionCover[SessionTypeEnum::online->value]['payers'],
+            default => $payersFor->execute($this->resource, $user),
+        };
+        // Told why no organisation pays for the place when one otherwise would (the member created the group, or the cap).
+        $coverRefusal = match (true) {
+            ! $isPayingMember || $payers->isNotEmpty() => null,
+            $sessionCover !== null => $sessionCover[SessionTypeEnum::online->value]['refusal'],
+            default => $payersFor->refusalToTell($this->resource, $user),
+        };
 
         // SCRUM-381/384: what this group's active counsellors see about paused members (one query).
         $seesPausedMembers = $user && $this->status !== TherapyStatusEnum::ended->value && $this->isCounsellorUser($user);
@@ -197,15 +207,15 @@ class GroupTherapyResource extends JsonResource
             'canDecideSponsoredMembers' => $sponsoredMembers === 'UNDECIDED' && $user && $this->status !== TherapyStatusEnum::ended->value
                 && ($this->isCreatedBy($user) || DecideGroupSponsoredMembersAction::decidesAsAdministrator($this->resource, $user)),
             'decidesSponsoredMembersAsAdministrator' => $sponsoredMembers === 'UNDECIDED' && $user && DecideGroupSponsoredMembersAction::decidesAsAdministrator($this->resource, $user),
-            // SCRUM-595: for a member, their own organisation's retainer covering their place (no payment needed), as a
-            // one-to-one therapy's client sees (TherapyResource).
-            'orgRetainerCoverage' => $retainer ? ['organizationName' => $retainer->name] : null,
-            // SCRUM-595: for a member not covered by a retainer, the organisations that would pay for their place
-            // per use ("Paid by your organisation") -- only their own.
+            // SCRUM-595: the organisations that would pay for the member's place per use ("Paid by your organisation") --
+            // only their own. (SCRUM-616: there is no orgRetainerCoverage for a group -- a retainer covers none.)
             'organizationPayers' => $payers->values(),
-            // SCRUM-595: why the member's organisation doesn't cover their place here, when it otherwise would (own_group,
+            // SCRUM-595: why the member's organisation doesn't pay for their place here, when it otherwise would (own_group,
             // no_cap, over_cap -- GroupPlaceCover::TOLD), or null.
             'organizationCoverRefusal' => $coverRefusal,
+            // SCRUM-616: paid per session -- the same two, for a session of each type (ONLINE, IN_PERSON), at its price; the
+            // session's pay controls pick by the session's type (Support/organisationPays.js sessionOrganisationCover).
+            'sessionOrganizationCover' => $sessionCover,
             // SCRUM-594/595: a paid group's place can't be paid for until a counsellor would share the payment.
             'paymentWaitsForCounsellor' => $this->payment_type === TherapyPaymentTypeEnum::paid->value && $this->resource->payableCounsellorsFor()->isEmpty(),
             'topicsCount' => $this->topicsCount,

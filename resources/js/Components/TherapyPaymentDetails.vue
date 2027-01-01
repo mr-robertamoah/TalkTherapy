@@ -40,9 +40,21 @@
       <p v-if="coverRefusal" class="text-sm text-gray-700">{{ coverRefusal }}</p>
       <p v-if="waitsForCounsellor" class="text-sm text-gray-700">{{ t('payments.errors.group_no_counsellor') }}</p>
 
-      <div v-if="therapy.paymentData.per === 'PER_THERAPY' && therapy.orgRetainerCoverage" class="text-sm text-gray-600">
-        {{ coverText }}
+      <!-- SCRUM-616: for the client only -- their organisation's retainer cover of this one-to-one therapy, and their one-off
+           "I'll pay for this therapy myself" (confirmed first; it can't be changed later). -->
+      <div v-if="optOut" class="rounded-md border border-gray-200 bg-white p-3">
+        <p class="text-xs font-semibold text-gray-900">{{ t('therapy.org_cover.opt_out.label') }}</p>
+        <p class="mt-1 text-sm text-gray-700">{{ optOut.declined ? t('therapy.org_cover.opt_out.declined') : coverText }}</p>
+        <div v-if="optOut.canDecline" class="mt-3 border-t border-gray-100 pt-3">
+          <p class="text-xs text-gray-600">{{ t('therapy.org_cover.opt_out.help') }}</p>
+          <SecondaryButton class="mt-2" :disabled="decliningCover" @click="declineOrganisationCover">{{ t('therapy.org_cover.opt_out.action') }}</SecondaryButton>
+        </div>
       </div>
+
+      <!-- Covered: no pay control (the client's own cover line is in the box above). -->
+      <template v-if="therapy.paymentData.per === 'PER_THERAPY' && therapy.orgRetainerCoverage">
+        <div v-if="!optOut" class="text-sm text-gray-600">{{ coverText }}</div>
+      </template>
       <!-- TT-7.7e/SCRUM-253: paymentStatus itself never flips off SUCCESS on refund (refunds live
            in their own table, see TT-7.7a's decision-log entry) -- refundStatus is checked here so
            this stays accurate instead of permanently reading "Paid" after the money's gone back.
@@ -176,6 +188,7 @@
     </div>
 
     <ConfirmDialog v-bind="sponsoredDialog" @confirm="confirmSponsored" @cancel="cancelSponsored" />
+    <ConfirmDialog v-bind="optOutDialog" @confirm="confirmOptOut" @cancel="cancelOptOut" />
 
     <Alert
       :show="alertData.show"
@@ -276,13 +289,35 @@ async function clickedPay(organizationId = null) {
   }
 }
 
-// SCRUM-595: cover by a retainer, worded for a therapy or a group place (the organisation named only when sent).
+// SCRUM-595: cover by a retainer (the organisation named only when sent). SCRUM-616: a one-to-one therapy only -- a
+// retainer covers no group place.
 const coverText = computed(() => {
   const name = props.therapy?.orgRetainerCoverage?.organizationName
-  if (!name) return t('therapy.org_cover.unnamed')
 
-  return props.therapyType === 'group' ? t('therapy.org_cover.group_named', { organisation: name }) : t('therapy.org_cover.therapy_named', { organisation: name })
+  return name ? t('therapy.org_cover.therapy_named', { organisation: name }) : t('therapy.org_cover.unnamed')
 })
+
+// SCRUM-616: TherapyResource's orgCoverOptOut -- only ever sent to the therapy's client ({ declined, canDecline }, or null).
+const optOut = computed(() => (props.therapyType === 'group' ? null : (props.therapy?.orgCoverOptOut ?? null)))
+const decliningCover = ref(false)
+const { dialog: optOutDialog, ask: askOptOut, confirm: confirmOptOut, cancel: cancelOptOut } = useConfirm()
+
+// Confirmed first (it can't be changed afterwards); a refusal shows in the dialog.
+function declineOrganisationCover() {
+  askOptOut({
+    title: t('therapy.org_cover.opt_out.confirm_title'),
+    message: t('therapy.org_cover.opt_out.confirm_message'),
+    confirmLabel: t('therapy.org_cover.opt_out.confirm'),
+  }, () => {
+    decliningCover.value = true
+
+    return inertiaAsPromise(router, route('therapies.organization_cover.decline', { therapyId: props.therapy.id }), {
+      method: 'post',
+      preserveScroll: true,
+      onFinish: () => { decliningCover.value = false },
+    })
+  })
+}
 const coverRefusal = computed(() => (props.therapyType === 'group' ? coverRefusalText(props.therapy?.organizationCoverRefusal, t) : ''))
 const waitsForCounsellor = computed(() => paymentWaitsForCounsellor() && !props.computedIsCounsellor && props.computedIsParticipant && viewerScopedPaymentStatus(props.therapy) !== 'SUCCESS')
 

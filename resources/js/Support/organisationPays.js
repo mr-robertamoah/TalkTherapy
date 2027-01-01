@@ -49,3 +49,35 @@ export function coverRefusalText(reason, t) {
 
     return lines[reason]?.() ?? ''
 }
+
+// SCRUM-616: for a group paid per session, whether "Paid by <organisation>" is offered is worked out for each session, at
+// that session's price (an in-person one may be above the organisation's cap). GroupTherapyResource sends the answer for
+// each session type (sessionOrganizationCover: { ONLINE: { payers, refusal }, IN_PERSON: ... }); this picks the session's.
+// Any other group (or none sent): the group's own answer (organizationPayers), with no session-specific refusal -- the
+// Payment section already tells the group-wide one. Always { payers: [], refusal: string|null }.
+export function sessionOrganisationCover(therapy, session) {
+    const byType = therapy?.sessionOrganizationCover
+    if (byType && session?.type && byType[session.type]) {
+        return { payers: byType[session.type].payers ?? [], refusal: byType[session.type].refusal ?? null }
+    }
+
+    return { payers: therapy?.organizationPayers ?? [], refusal: null }
+}
+
+// SCRUM-616 (review): TherapyResource's orgCoverOptOut ({ declined, declinedAt }) -- whether $session, of a therapy paid per
+// session, started before its client turned their organisation's cover down, so it is still the organisation's (billed when
+// held, nothing for the client to pay). The server decides the same (GetRetainerCoveringOrganizationAction::
+// coveredDespiteDecline) and refuses a charge for it.
+export function coveredBeforeOptOut(optOut, session) {
+    if (!optOut?.declined || !optOut.declinedAt || !session?.startTime) return false
+
+    return new Date(session.startTime).getTime() < new Date(optOut.declinedAt).getTime()
+}
+
+// SCRUM-616: a session's refusal (sessionOrganisationCover) worded for the member -- as coverRefusalText, but over_cap
+// speaks of the session's own price. Literal keys.
+export function sessionCoverRefusalText(reason, t) {
+    if (reason === 'over_cap') return t('therapy.sponsored_members.not_covered_over_cap_session')
+
+    return coverRefusalText(reason, t)
+}

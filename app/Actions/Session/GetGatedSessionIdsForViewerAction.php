@@ -63,7 +63,9 @@ class GetGatedSessionIdsForViewerAction extends Action
         $closed = match (true) {
             $retainerBlocks === true => $applies,
             data_get($therapy->payment_data, 'per') === 'PER_THERAPY' => $this->paidForTherapy($gate, $therapy, $viewer) ? collect() : $applies,
-            default => $this->unpaidSessions($gate, $viewer, $applies),
+            // SCRUM-616: a declined therapy's sessions that started before the choice stay the organisation's.
+            default => $this->unpaidSessions($gate, $viewer, $applies)
+                ->whereNotIn('id', $gate->coveredBeforeDecline($therapy, $viewer, $applies)->pluck('id')->all())->values(),
         };
 
         return $this->ids($this->withoutHistorical($therapy, $viewer, $closed));

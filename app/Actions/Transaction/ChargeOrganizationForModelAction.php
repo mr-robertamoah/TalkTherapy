@@ -336,7 +336,7 @@ class ChargeOrganizationForModelAction extends Action
         $clients = GetTherapyClientsAction::new()->execute($group, $dto->for instanceof Session ? $dto->for->end_time : null);
 
         if (! $member || ! $clients->contains(fn (User $client) => $client->is($member))) {
-            throw new TransactionException('You are not authorized to pay for this via this organization.', 403);
+            throw new TransactionException('You are not authorised to pay for this through this organisation.', 403);
         }
     }
 

@@ -22,7 +22,6 @@ use App\Models\Organization;
 use App\Models\OrganizationCounsellor;
 use App\Models\OrganizationCounsellorCompensation;
 use App\Models\OrganizationEarning;
-use App\Models\OrganizationInvoice;
 use App\Models\OrganizationInvoiceLine;
 use App\Models\OrganizationMember;
 use App\Models\OrganizationMemberBillingConfig;
@@ -162,10 +161,11 @@ test('a payment is split among the counsellors active when it was paid -- one wh
         ->toBe([['counsellor_id' => $first->id, 'gross_amount' => 10000]]);
 });
 
-// SCRUM-595 (decision B and the architect's "one split"): the member's own payment, the organisation's card charge and a
-// retainer's settled invoice give every counsellor the same gross, fee, provider share and net for one place -- and on
-// each, counsellor net + fee + the provider organisation's share = the payment.
-test('the member, the organisation\'s card and the retainer give identical per-counsellor earnings for a place, every unit accounted for', function () {
+// SCRUM-595 (decision B and the architect's "one split"): the member's own payment and the organisation's card charge give
+// every counsellor the same gross, fee, provider share and net for one place -- and on each, counsellor net + fee + the
+// provider organisation's share = the payment. SCRUM-616: the retainer was the third payer here; it covers no group place
+// now, so its member's held session is billed to no invoice.
+test('the member and the organisation\'s card give identical per-counsellor earnings for a place, every unit accounted for -- and a retainer bills nothing', function () {
     config(['payments.organization_revenue_share.enabled' => true]);
     $counsellors = [gpocCounsellor(), gpocCounsellor(), gpocCounsellor()];
     $provider = Organization::factory()->create(['is_provider' => true, 'is_consumer' => false, 'verified_at' => now()->subMonth()]);
@@ -190,21 +190,15 @@ test('the member, the organisation\'s card and the retainer give identical per-c
     gpocFakeCharge(10001);
     $charge = gpocOrganisationCharge($payer, $payingOrganisation, $group);
     RecordOrganizationInvoiceLineForSessionAction::new()->execute(gpocHeldSession($group));
-    $lines = OrganizationInvoiceLine::query()->where('user_id', $retained->id)->get();
-    $settlement = Transaction::factory()->create([
-        'for_type' => OrganizationInvoice::class, 'for_id' => $lines->first()->organization_invoice_id, 'organization_id' => $lines->first()->organizationInvoice->organization_id,
-        'amount' => $lines->sum('net_amount') + $lines->sum('fee_amount'), 'currency' => 'GHS', 'status' => TransactionStatusEnum::success->value,
-    ]);
-    GenerateCounsellorEarningsAction::new()->execute($settlement);
+    expect(OrganizationInvoiceLine::query()->where('user_id', $retained->id)->count())->toBe(0);
 
     $view = fn (Transaction $transaction) => CounsellorEarning::query()->where('transaction_id', $transaction->id)->orderBy('counsellor_id')->get()
         ->map->only(['counsellor_id', 'gross_amount', 'fee_amount', 'organization_share_amount', 'net_amount'])->values()->all();
 
     expect($view($charge))->toBe($view($own))
-        ->and($view($settlement))->toBe($view($own))
         ->and(collect($view($own))->firstWhere('counsellor_id', $counsellors[0]->id)['organization_share_amount'])->toBeGreaterThan(0);
 
-    foreach ([$own, $charge, $settlement] as $transaction) {
+    foreach ([$own, $charge] as $transaction) {
         $earnings = CounsellorEarning::query()->where('transaction_id', $transaction->id)->get();
         expect($earnings->sum('net_amount') + $earnings->sum('fee_amount') + $earnings->sum('organization_share_amount'))->toBe(10001)
             ->and((int) OrganizationEarning::query()->where('transaction_id', $transaction->id)->sum('amount'))->toBe($earnings->sum('organization_share_amount'));
@@ -284,7 +278,8 @@ test('the one-off choice is a 404 while organisations are off', function () {
 
 // --- SCRUM-595: who is covered ----------------------------------------------------------------------------------
 
-test('a counsellor who joins later is covered without any terms -- through the retainer and pay-per-use alike', function () {
+// SCRUM-616: pay-per-use only now -- the retainer, once the other path here, bills no group session.
+test('a counsellor who joins later is covered without any terms, pay-per-use -- and the retainer bills nothing', function () {
     $first = gpocCounsellor();
     [$retained] = gpocMember('RETAINER');
     [$payer, $payingOrganisation] = gpocMember();
@@ -299,8 +294,7 @@ test('a counsellor who joins later is covered without any terms -- through the r
     gpocFakeCharge(10001);
     $charge = gpocOrganisationCharge($payer, $payingOrganisation, $session);
 
-    expect(OrganizationInvoiceLine::query()->where('user_id', $retained->id)->pluck('counsellor_id')->sort()->values()->all())
-        ->toBe(collect([$first->id, $later->id])->sort()->values()->all())
+    expect(OrganizationInvoiceLine::query()->where('user_id', $retained->id)->count())->toBe(0)
         ->and(collect($charge->fresh()->breakdown['lines'])->pluck('counsellor_id')->sort()->values()->all())
         ->toBe(collect([$first->id, $later->id])->sort()->values()->all());
 });
@@ -328,7 +322,7 @@ test('a covered member can have their organisation pay for their place from the 
         ->assertOk()->assertInertia(fn ($page) => $page
         ->where('therapy.sponsoredMembers', 'ACCEPTED')
         ->where('therapy.organizationPayers', [['id' => $payingOrganisation->id, 'name' => 'Gpoc Org']])
-        ->where('therapy.orgRetainerCoverage', null));
+        ->missing('therapy.orgRetainerCoverage'));
 
     $this->actingAs($payer)->postJson(route('transactions.initiate.group_therapy', ['groupTherapyId' => $group->id]), ['organizationId' => $payingOrganisation->id])
         ->assertOk()->assertJsonPath('transaction.status', TransactionStatusEnum::success->value)->assertJsonPath('authorizationUrl', null);
@@ -337,9 +331,11 @@ test('a covered member can have their organisation pay for their place from the 
         ->toBe(['user_id' => $payer->id, 'organization_id' => $payingOrganisation->id, 'amount' => 10001]);
 });
 
-test('the group page offers no organisation payment where none applies, and shows a retainer\'s cover', function () {
+// SCRUM-616: a retainer's member used to see "covered" here; a retainer covers no group place now, so they see no cover
+// and no organisation offer (their billing is a retainer, not pay-per-use) -- they pay for their place themselves.
+test('the group page offers no organisation payment where none applies, and never shows a retainer\'s cover', function () {
     [$payer] = gpocMember();
-    [$retained, $retainer] = gpocMember('RETAINER');
+    [$retained] = gpocMember('RETAINER');
     $counsellor = gpocCounsellor();
     $notAccepting = gpocGroup([$counsellor], [$payer], accepts: false);
     $accepting = gpocGroup([$counsellor], [$retained]);
@@ -348,8 +344,9 @@ test('the group page offers no organisation payment where none applies, and show
         ->assertOk()->assertInertia(fn ($page) => $page->where('therapy.sponsoredMembers', 'NOT_ACCEPTED')->where('therapy.organizationPayers', []));
     $this->actingAs($retained)->get(route('group.therapies.get', ['groupTherapyId' => $accepting->id]))
         ->assertOk()->assertInertia(fn ($page) => $page
-        ->where('therapy.orgRetainerCoverage', ['organizationName' => $retainer->name])
-        ->where('therapy.organizationPayers', []));
+        ->missing('therapy.orgRetainerCoverage')
+        ->where('therapy.organizationPayers', [])
+        ->where('therapy.organizationCoverRefusal', null));
     // A counsellor sees the setting, never a payment choice.
     $this->actingAs($counsellor->user)->get(route('group.therapies.get', ['groupTherapyId' => $accepting->id]))
         ->assertOk()->assertInertia(fn ($page) => $page

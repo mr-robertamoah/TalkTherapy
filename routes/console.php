@@ -365,20 +365,24 @@ Artisan::command('guardians:report-unguarded-minors', function () {
 
 // SCRUM-596: retainer invoice lines that over-billed group therapy before the fix (FindOverBilledGroupInvoiceLinesAction:
 // a FREE session, a member whose billing config left group therapy out, a group paid for once per therapy billed again
-// for a later session). Lists every one: a fixable line's invoice isn't settled yet (OPEN, or FAILED -- a retry works the
+// for a later session). SCRUM-616: and every other retainer line for a group session (retainer_covers_no_groups) -- a
+// retainer covers no group place now; a settled one of those was billed rightly then and needs nothing, and --fix leaves a
+// real (not simulated) unsettled one alone unless --include-old-rule is given (it stays listed as "real: ask the product
+// owner" and keeps the exit code at 1). Lists every one: a fixable line's invoice isn't settled yet (OPEN, or FAILED -- a retry works the
 // amount out from its lines again); a SETTLED one's lines are for a manual credit to the organisation; a PENDING one is
 // being settled now (run it again once that resolves). With --fix, hard-deletes the fixable lines (each re-checked under
 // its invoice's lock) -- and an OPEN/FAILED invoice left with no lines, only once its period has ended, if it wasn't
 // opened while payments were simulated and no payment was recorded against it (FindOverBilledGroupInvoiceLinesAction::fix)
 // -- and lists the rest. Run it without --fix first and keep that output. Never from deploy.sh or the scheduler.
-// Exits 1 while a real (not simulated) line is left that someone can act on here (fixable, or PENDING); lines on
-// SETTLED invoices only need a manual credit and don't change the exit code.
-Artisan::command('organizations:report-group-overbilling {--fix}', function () {
+// Exits 1 while a real (not simulated) line is left that someone can act on here (fixable, or PENDING) -- a real
+// unsettled retainer_covers_no_groups line included; lines on SETTLED invoices only need a manual credit (or nothing) and
+// don't change the exit code.
+Artisan::command('organizations:report-group-overbilling {--fix} {--include-old-rule}', function () {
     $finder = FindOverBilledGroupInvoiceLinesAction::new();
     $rows = $finder->execute();
 
     if ($rows->isEmpty()) {
-        $this->info('No retainer invoice line over-bills a group therapy.');
+        $this->info('No retainer invoice line bills a group therapy.');
 
         return 0;
     }
@@ -389,8 +393,14 @@ Artisan::command('organizations:report-group-overbilling {--fix}', function () {
     $invoicesKept = collect();
     $invoicesLeftEmpty = collect();
 
+    // SCRUM-616 (review): a real (not simulated) line billed rightly under the rule before SCRUM-616 is removed only with
+    // --include-old-rule -- a member was let into that session under the retainer, so removing it is the product owner's call.
+    $heldBack = fn (array $row) => $row['reason'] === FindOverBilledGroupInvoiceLinesAction::RETAINER_COVERS_NO_GROUPS
+        && ! $row['line']->organizationInvoice?->is_simulated
+        && ! $this->option('include-old-rule');
+
     if ($this->option('fix')) {
-        foreach ($rows->where('fixable', true) as $row) {
+        foreach ($rows->where('fixable', true)->reject($heldBack) as $row) {
             $outcome = $finder->fix($row['line']);
 
             if ($outcome === FindOverBilledGroupInvoiceLinesAction::NOT_REMOVED) {
@@ -425,7 +435,10 @@ Artisan::command('organizations:report-group-overbilling {--fix}', function () {
                 ($row['line']->net_amount + $row['line']->fee_amount).' '.$row['line']->currency,
                 $row['reason'],
                 match (true) {
+                    $row['fixable'] && $heldBack($row) => 'real: ask the product owner (--fix --include-old-rule removes it)',
                     $row['fixable'] => $this->option('fix') ? 'not removed (changed meanwhile) -- run again' : 'remove with --fix',
+                    // SCRUM-616: billed rightly under the rule of its time, and paid -- nothing to credit.
+                    $row['line']->organizationInvoice?->status === $settled && $row['reason'] === FindOverBilledGroupInvoiceLinesAction::RETAINER_COVERS_NO_GROUPS => 'settled under the earlier rule -- nothing to do',
                     $row['line']->organizationInvoice?->status === $settled => 'credit by hand',
                     default => 'being settled -- run again later',
                 },
@@ -450,13 +463,15 @@ Artisan::command('organizations:report-group-overbilling {--fix}', function () {
     }
 
     $isSettled = fn (array $row) => $row['line']->organizationInvoice?->status === $settled;
+    $settledOldRule = fn (array $row) => $isSettled($row) && $row['reason'] === FindOverBilledGroupInvoiceLinesAction::RETAINER_COVERS_NO_GROUPS;
     $actionable = $rows->reject($isSettled)->reject(fn (array $row) => (bool) $row['line']->organizationInvoice?->is_simulated);
-    $this->warn("{$rows->count()} over-billed line(s) left: {$rows->where('fixable', true)->count()} on unsettled invoices, "
-        ."{$rows->filter($isSettled)->count()} on settled ones (credit by hand), "
+    $this->warn("{$rows->count()} group line(s) left: {$rows->where('fixable', true)->count()} on unsettled invoices, "
+        .$rows->filter($isSettled)->reject($settledOldRule)->count().' on settled ones (credit by hand), '
+        .$rows->filter($settledOldRule)->count().' settled under the earlier rule (nothing to do), '
         .$rows->filter(fn (array $row) => (bool) $row['line']->organizationInvoice?->is_simulated)->count().' simulated (no money moved).');
 
     return $actionable->isEmpty() ? 0 : 1;
-})->purpose('List retainer invoice lines that over-billed group therapy; --fix removes the ones on unsettled invoices');
+})->purpose('List retainer invoice lines for group therapy (SCRUM-596 over-billing; SCRUM-616: a retainer covers no group now); --fix removes the ones on unsettled invoices');
 
 // SCRUM-382: accounts that were already paused before every way into the pause ran the loss handling
 // (an approved dob change, or simply being a minor with no guardian when SCRUM-288 shipped) were

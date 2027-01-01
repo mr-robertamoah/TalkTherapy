@@ -39,11 +39,21 @@ class Therapy extends Model
         'open_to_offers' => 'boolean',
         'offers_show_story' => 'boolean',
         'offers_closed_by_guardian_at' => 'datetime',
+        // SCRUM-616: when its client chose to pay for it themselves rather than through their organisation's retainer.
+        'organization_cover_declined_at' => 'datetime',
     ];
 
     // SCRUM-500: the client's own settings -- TherapyResource sends them to the client (and the guardian's off switch),
     // never a raw model dump.
-    protected $hidden = ['open_to_offers', 'offers_show_story', 'offers_closed_by_guardian_at'];
+    // SCRUM-616: organization_cover_declined_at is the client's own choice -- TherapyResource tells only them.
+    protected $hidden = ['open_to_offers', 'offers_show_story', 'offers_closed_by_guardian_at', 'organization_cover_declined_at'];
+
+    // SCRUM-616: its client turned their organisation's retainer cover down for it (DeclineTherapyOrganizationCoverAction)
+    // -- they pay for it themselves, and no organisation is billed for it (GetRetainerCoveringOrganizationAction).
+    public function organizationCoverDeclined(): bool
+    {
+        return $this->organization_cover_declined_at !== null;
+    }
 
     public function getIsTherapyAttribute()
     {

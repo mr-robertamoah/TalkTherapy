@@ -26,6 +26,11 @@ use Illuminate\Support\Facades\DB;
 //  - PER_THERAPY_REPEAT: a group paid for once per therapy, billed again. Of the lines not listed above, a member's lines
 //    on one session in the group stay -- the earliest session with a line on a SETTLED invoice (already paid, so the one
 //    to keep), otherwise the earliest session billed -- and every line of their other sessions is a repeat.
+//  - RETAINER_COVERS_NO_GROUPS (SCRUM-616): every other retainer line for a group session. A retainer no longer covers
+//    group places at all (RecordOrganizationInvoiceLineForSessionAction writes none now), so each line left is one the
+//    organisation wouldn't be billed for today. It was right under the rule of its time: a SETTLED one needs no credit
+//    (the command says so); an unsettled one is removed by --fix like the others (no real money had moved on any server
+//    when the rule changed -- the production checklist says what ops do with a real one).
 // Fixable: the line's invoice hasn't been claimed for settlement (OPEN) or its settlement failed (FAILED -- a retry works
 // the amount out from its lines again). A PENDING invoice is being settled now (run again once it resolves); a SETTLED
 // one was paid, so its lines are listed for a manual credit.
@@ -38,6 +43,8 @@ class FindOverBilledGroupInvoiceLinesAction extends Action
     public const GROUPS_NOT_INCLUDED = 'groups_not_included';
 
     public const PER_THERAPY_REPEAT = 'per_therapy_repeat';
+
+    public const RETAINER_COVERS_NO_GROUPS = 'retainer_covers_no_groups';
 
     public const FIXABLE_STATUSES = [OrganizationInvoiceStatusEnum::open->value, OrganizationInvoiceStatusEnum::failed->value];
 
@@ -91,6 +98,8 @@ class FindOverBilledGroupInvoiceLinesAction extends Action
                         $found->push($this->row($line, $reason));
                     } elseif (data_get($group->payment_data, 'per') === TherapyPerPaymentEnum::therapy->value) {
                         $perTherapy->push($line);
+                    } else {
+                        $found->push($this->row($line, self::RETAINER_COVERS_NO_GROUPS));
                     }
                 }
             });
@@ -101,8 +110,10 @@ class FindOverBilledGroupInvoiceLinesAction extends Action
                 $kept = ($sorted->first(fn (OrganizationInvoiceLine $line) => $line->organizationInvoice?->status === OrganizationInvoiceStatusEnum::settled->value)
                     ?? $sorted->first())->session_id;
 
-                $sorted->reject(fn (OrganizationInvoiceLine $line) => $line->session_id === $kept)
-                    ->each(fn (OrganizationInvoiceLine $line) => $found->push($this->row($line, self::PER_THERAPY_REPEAT)));
+                $sorted->each(fn (OrganizationInvoiceLine $line) => $found->push($this->row(
+                    $line,
+                    $line->session_id === $kept ? self::RETAINER_COVERS_NO_GROUPS : self::PER_THERAPY_REPEAT,
+                )));
             });
 
         return $found->sortBy(fn (array $row) => $row['line']->id)->values();
@@ -147,7 +158,7 @@ class FindOverBilledGroupInvoiceLinesAction extends Action
     // Line id => whether the member's billing config with the line's organisation included group therapy when the line
     // was recorded (the config in effect at the line's created_at: the latest effective_from at or before it); no entry
     // when no config was in effect then (or the membership is gone). Each line's organizationInvoice is read (loaded if
-    // missing). RecordOrganizationInvoiceLineForSessionAction's "already billed" check uses the same rule.
+    // missing).
     /** @return array<int, bool> */
     public static function includedGroupsAt(Collection $lines): array
     {

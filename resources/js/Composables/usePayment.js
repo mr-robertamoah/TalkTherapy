@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { usePage } from '@inertiajs/vue3'
 import axios from 'axios'
 import { t } from '@/Support/i18n'
+import { coveredBeforeOptOut, sessionOrganisationCover } from '@/Support/organisationPays.js'
 
 const STATUS_MESSAGES = {
     SUCCESS: 'Your payment was successful.',
@@ -69,9 +70,12 @@ export default function usePayment(therapy, therapyType = 'individual') {
 
     // SCRUM-242/TT-7.3b-k: a retainer-covered engagement (TT-7.3b-f1) never needs a client
     // payment -- orgRetainerCoverage (TherapyResource) is truthy for exactly that case, at the
-    // therapy level, regardless of which session is in context.
-    function isOrgRetainerCovered() {
-        return !!computedTherapy.value?.orgRetainerCoverage
+    // therapy level, regardless of which session is in context. SCRUM-616: a one-to-one therapy only
+    // (GroupTherapyResource never sends it -- a retainer covers no group place).
+    // SCRUM-616 (review): and a session that started before the client turned the cover down (per session only).
+    function isOrgRetainerCovered(session = null) {
+        return !!computedTherapy.value?.orgRetainerCoverage ||
+            (computedTherapy.value?.paymentData?.per === 'PER_SESSION' && coveredBeforeOptOut(computedTherapy.value?.orgCoverOptOut, session))
     }
 
     // TT-7.4d-b/SCRUM-259: an individual Therapy/Session's own `paymentStatus` field is already
@@ -102,7 +106,7 @@ export default function usePayment(therapy, therapyType = 'individual') {
             computedTherapy.value?.paymentData?.per === 'PER_SESSION' &&
             session?.paymentType === 'PAID' &&
             viewerScopedPaymentStatus(session) !== 'SUCCESS' &&
-            !isOrgRetainerCovered() &&
+            !isOrgRetainerCovered(session) &&
             isParticipant && !isCounsellor
     }
 
@@ -157,6 +161,12 @@ export default function usePayment(therapy, therapyType = 'individual') {
     // SCRUM-595: the organisations that would pay for the viewer's place in a group, per use (GroupTherapyResource's
     // organizationPayers -- only ever the viewer's own, and empty unless the group accepts them).
     const organisationPayers = computed(() => (therapyType === 'group' ? (computedTherapy.value?.organizationPayers ?? []) : []))
+
+    // SCRUM-616: the same for one session of a group paid per session, at that session's price -- { payers, refusal }
+    // (Support/organisationPays.js sessionOrganisationCover). Never anything for a one-to-one therapy.
+    function organisationCoverFor(session) {
+        return therapyType === 'group' ? sessionOrganisationCover(computedTherapy.value, session) : { payers: [], refusal: null }
+    }
 
     // TT-7.7b/SCRUM-250: `entity` is whatever exposes `paymentStatus`/`transactionId`/
     // `refundRequestStatus` -- the Therapy resource itself for PER_THERAPY, or a Session resource
@@ -214,6 +224,7 @@ export default function usePayment(therapy, therapyType = 'individual') {
         payForTherapy,
         payForSession,
         organisationPayers,
+        organisationCoverFor,
         paymentWaitsForCounsellor,
         requestRefund,
         paymentStatusLabel,

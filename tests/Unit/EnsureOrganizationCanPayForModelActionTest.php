@@ -201,7 +201,7 @@ test('an organizationId that does not resolve to a real organization is rejected
 
     expect(fn () => TransactionService::new()->initiateCharge(
         TransactionDTO::new()->fromArray(['user' => $therapy->addedby, 'for' => $therapy, 'organizationId' => 999999])
-    ))->toThrow(TransactionException::class, 'You are not authorized to pay for this via this organization.');
+    ))->toThrow(TransactionException::class, 'You are not authorised to pay for this through this organisation.');
 
     $this->assertDatabaseMissing('transactions', ['for_type' => Therapy::class, 'for_id' => $therapy->id]);
 });
@@ -213,7 +213,7 @@ test('a member with no affiliation to the named organization is rejected', funct
 
     expect(fn () => TransactionService::new()->initiateCharge(
         TransactionDTO::new()->fromArray(['user' => $therapy->addedby, 'for' => $therapy, 'organizationId' => $organization->id, 'organization' => $organization])
-    ))->toThrow(TransactionException::class, 'You are not authorized to pay for this via this organization.');
+    ))->toThrow(TransactionException::class, 'You are not authorised to pay for this through this organisation.');
 });
 
 test('a member whose affiliation to the organization has ended is rejected', function () {
@@ -224,7 +224,7 @@ test('a member whose affiliation to the organization has ended is rejected', fun
 
     expect(fn () => TransactionService::new()->initiateCharge(
         TransactionDTO::new()->fromArray(['user' => $payer, 'for' => $therapy, 'organizationId' => $organization->id, 'organization' => $organization])
-    ))->toThrow(TransactionException::class, 'You are not authorized to pay for this via this organization.');
+    ))->toThrow(TransactionException::class, 'You are not authorised to pay for this through this organisation.');
 });
 
 test('an unverified organization is rejected even with an otherwise-eligible member and counsellor', function () {
@@ -233,7 +233,7 @@ test('an unverified organization is rejected even with an otherwise-eligible mem
 
     expect(fn () => TransactionService::new()->initiateCharge(
         TransactionDTO::new()->fromArray(['user' => $payer, 'for' => $therapy, 'organizationId' => $organization->id, 'organization' => $organization])
-    ))->toThrow(TransactionException::class, 'You are not authorized to pay for this via this organization.');
+    ))->toThrow(TransactionException::class, 'You are not authorised to pay for this through this organisation.');
 });
 
 test('an organization that is no longer consumer-capable is rejected even if it was when membership was created', function () {
@@ -246,7 +246,7 @@ test('an organization that is no longer consumer-capable is rejected even if it 
 
     expect(fn () => TransactionService::new()->initiateCharge(
         TransactionDTO::new()->fromArray(['user' => $payer, 'for' => $therapy, 'organizationId' => $organization->id, 'organization' => $organization])
-    ))->toThrow(TransactionException::class, 'You are not authorized to pay for this via this organization.');
+    ))->toThrow(TransactionException::class, 'You are not authorised to pay for this through this organisation.');
 });
 
 test('a counsellor with only a pending (not active) affiliation to the organization is rejected', function () {
@@ -257,7 +257,7 @@ test('a counsellor with only a pending (not active) affiliation to the organizat
 
     expect(fn () => TransactionService::new()->initiateCharge(
         TransactionDTO::new()->fromArray(['user' => $payer, 'for' => $therapy, 'organizationId' => $organization->id, 'organization' => $organization])
-    ))->toThrow(TransactionException::class, 'You are not authorized to pay for this via this organization.');
+    ))->toThrow(TransactionException::class, 'You are not authorised to pay for this through this organisation.');
 });
 
 test('a member on retainer billing is rejected with a specific, own-status message', function () {
@@ -266,7 +266,7 @@ test('a member on retainer billing is rejected with a specific, own-status messa
 
     expect(fn () => TransactionService::new()->initiateCharge(
         TransactionDTO::new()->fromArray(['user' => $payer, 'for' => $therapy, 'organizationId' => $organization->id, 'organization' => $organization])
-    ))->toThrow(TransactionException::class, 'Your organization covers this on a retainer basis -- no per-transaction payment is needed here.');
+    ))->toThrow(TransactionException::class, 'Your organisation covers this on a retainer basis -- no per-transaction payment is needed here.');
 });
 
 test('a member whose billing config excludes group therapies is rejected when paying for a GroupTherapy', function () {
@@ -276,7 +276,7 @@ test('a member whose billing config excludes group therapies is rejected when pa
 
     expect(fn () => TransactionService::new()->initiateCharge(
         TransactionDTO::new()->fromArray(['user' => $payer, 'for' => $groupTherapy, 'organizationId' => $organization->id, 'organization' => $organization])
-    ))->toThrow(TransactionException::class, 'Your organization billing does not cover group therapies.');
+    ))->toThrow(TransactionException::class, "Your organisation's billing doesn't cover group therapies.");
 });
 
 // SCRUM-595: a group's place is charged at its listed price and split among its counsellors -- no counsellor's terms

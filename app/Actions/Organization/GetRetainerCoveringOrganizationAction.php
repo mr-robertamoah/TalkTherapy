@@ -6,13 +6,13 @@ use App\Actions\Action;
 use App\Enums\OrganizationCounsellorStatusEnum;
 use App\Enums\OrganizationMemberBillingModeEnum;
 use App\Enums\OrganizationMemberStatusEnum;
+use App\Enums\TherapyPerPaymentEnum;
 use App\Models\GroupTherapy;
 use App\Models\Organization;
 use App\Models\OrganizationMember;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\User;
-use App\Support\GroupPlaceCover;
 use App\Support\OrganizationsFeature;
 use Illuminate\Support\Collection;
 
@@ -34,20 +34,22 @@ use Illuminate\Support\Collection;
 // engagement), so a page of cards asks once per viewer, not once per card (ResolveTherapySponsorAction).
 // execute() is the two together, so the payment gate and the badge can't drift apart.
 //
-// SCRUM-595: a group is covered differently -- an organisation pays a group's listed price for a member's place, split
-// among its counsellors like the member's own payment, so no counsellor's terms come into it. A member of a group is
-// covered iff their organisation's retainer covers them and GroupPlaceCover allows it (the group accepts organisation-
-// sponsored members, group therapy is included, the member didn't create the group, and the place's price is within the
-// organisation's group place cap). Counsellors who join later are covered with no terms. A one-to-one therapy is
-// unchanged: covered through its counsellor's terms with the organisation.
+// SCRUM-616 (the product owner's decision, 2027-01-01): a retainer covers one-to-one therapy only -- with a counsellor the
+// organisation has terms with, as before. It never covers a place in a group (SCRUM-595's group cover through the retainer
+// is gone): group places are paid per use only ("Paid by <organisation>", GetOrganizationsPayingForGroupPlaceAction). So
+// every surface that asks here -- the payment gate, the invoice lines, the rosters, the sponsor badge, the pages' "covered"
+// labels -- sees a group as not covered. A member may also turn the cover down for one therapy
+// (Therapy::organization_cover_declined_at, DeclineTherapyOrganizationCoverAction): from then on it isn't covered either --
+// except (review) a session of a therapy paid per session that had started before the choice, which stays covered (it is
+// billed to the organisation when held, and the client isn't gated in it): coveredDespiteDecline().
 class GetRetainerCoveringOrganizationAction extends Action
 {
-    // $session: the group session being paid for or billed, when there is one -- its price is the one checked against the
-    // organisation's cap (an in-person session of a per-session group may cost more).
+    // A group is never covered (SCRUM-616); it is accepted here so callers needn't ask first. $session: the session being
+    // asked about, when there is one (a declined therapy's sessions that started before the choice stay covered).
     public function execute(Therapy|GroupTherapy $therapy, User $user, ?Session $session = null): ?Organization
     {
         if ($therapy instanceof GroupTherapy) {
-            return $this->coveringOrganization($this->coverageFor($user), $therapy, $user, $session);
+            return null;
         }
 
         $counsellorIds = $this->counsellorIdsOf($therapy);
@@ -56,15 +58,12 @@ class GetRetainerCoveringOrganizationAction extends Action
             return null;
         }
 
-        return $this->coveringOrganization($this->coverageFor($user, $counsellorIds), $therapy, $user);
+        return $this->coveringOrganization($this->coverageFor($user, $counsellorIds), $therapy, $user, $session);
     }
 
-    // In the order execute() always took them: [['organization' => Organization, 'counsellorIds' => Collection,
-    // 'includesGroups' => bool, 'config' => OrganizationMemberBillingConfig]] -- includesGroups: the member's billing config
-    // covers group therapy (SCRUM-596); config: that billing config (SCRUM-595's group place cap is on it).
-    // $onlyCounsellorIds: just the organisations covering them with one of these counsellors (execute()'s
-    // question, as narrow as it always was); null for every one (a page of cards, or a group -- SCRUM-595: a group's
-    // cover needs no counsellor with terms, so counsellorIds may be empty).
+    // In the order execute() always took them: [['organization' => Organization, 'counsellorIds' => Collection]].
+    // $onlyCounsellorIds: just the organisations covering them with one of these counsellors (execute()'s question, as
+    // narrow as it always was); null for every one (a page of cards).
     public function coverageFor(User $user, ?Collection $onlyCounsellorIds = null): Collection
     {
         // SCRUM-600: while organisations are switched off no retainer covers anyone -- members pay as individuals from
@@ -101,20 +100,18 @@ class GetRetainerCoveringOrganizationAction extends Action
                 return [
                     'organization' => $member->organization,
                     'counsellorIds' => $counsellorIds,
-                    'includesGroups' => (bool) $member->currentBillingConfig()?->include_group_therapies,
-                    'config' => $member->currentBillingConfig(),
                 ];
             })
             ->values();
     }
 
-    // Which organisation in $coverage (the member's, coverageFor($member)) covers $therapy. A one-to-one therapy: one with
-    // terms with its counsellor. A group (SCRUM-595): the first GroupPlaceCover allows -- no counsellor's terms. Otherwise
-    // the retainer neither opens the group's payment gate nor is billed for it (RecordOrganizationInvoiceLineForSessionAction).
+    // Which organisation in $coverage (the member's, coverageFor($member)) covers $therapy: one with terms with its
+    // counsellor. Never a group (SCRUM-616), and never a therapy whose client turned the cover down -- but for a session of
+    // it that started before they did (coveredDespiteDecline).
     public function coveringOrganization(Collection $coverage, Therapy|GroupTherapy $therapy, User $member, ?Session $session = null): ?Organization
     {
-        if ($therapy instanceof GroupTherapy) {
-            return $coverage->first(fn (array $entry) => GroupPlaceCover::refusal($therapy, $member, $entry['config'], $session) === null)['organization'] ?? null;
+        if ($therapy instanceof GroupTherapy || ($therapy->organizationCoverDeclined() && ! self::coveredDespiteDecline($therapy, $session))) {
+            return null;
         }
 
         $counsellorIds = $this->counsellorIdsOf($therapy)->map(fn ($id) => (int) $id);
@@ -122,17 +119,16 @@ class GetRetainerCoveringOrganizationAction extends Action
         return $coverage->first(fn (array $entry) => $entry['counsellorIds']->intersect($counsellorIds)->isNotEmpty())['organization'] ?? null;
     }
 
-    // SCRUM-595: why no retainer of the member's covers their place in $group, when one would have but for the group's own
-    // creator being them or the organisation's cap (GroupPlaceCover::TOLD) -- for the page to say so. Null otherwise.
-    public function groupRefusalToTell(Collection $coverage, GroupTherapy $group, User $member, ?Session $session = null): ?string
+    // SCRUM-616 (review): a session of a therapy paid per session that started before its client turned the cover down is
+    // still the organisation's -- the choice is "from the next session". A therapy paid once for the whole can only be
+    // turned down before any session started (DeclineTherapyOrganizationCoverAction), so none of its sessions qualifies.
+    public static function coveredDespiteDecline(Therapy $therapy, ?Session $session): bool
     {
-        if ($this->coveringOrganization($coverage, $group, $member, $session)) {
-            return null;
-        }
-
-        return $coverage
-            ->map(fn (array $entry) => GroupPlaceCover::refusal($group, $member, $entry['config'], $session))
-            ->first(fn (?string $reason) => in_array($reason, GroupPlaceCover::TOLD, true));
+        return $session !== null
+            && $session->start_time !== null
+            && data_get($therapy->payment_data, 'per') !== TherapyPerPaymentEnum::therapy->value
+            && $therapy->organization_cover_declined_at !== null
+            && $session->start_time->lt($therapy->organization_cover_declined_at);
     }
 
     // A therapy's one counsellor.

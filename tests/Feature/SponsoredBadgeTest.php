@@ -156,13 +156,14 @@ test('nobody but the client is sent it: not its counsellor, nor anyone on a publ
         ->assertOk()->assertInertia(fn ($page) => $page->where('therapy.sponsor', ['organizationName' => 'Acme Wellness']));
 });
 
-test('a group shows it to a member a retainer covers -- never for a payment the organisation is only a label on', function () {
+// SCRUM-616: a retainer covers no group place now, so a retainer member's group shows no badge (it did under SCRUM-595);
+// an organisation's own card charge for the place still shows it (the first tests here).
+test('a group never shows it for a retainer -- nor for a payment the organisation is only a label on', function () {
     $member = User::factory()->adult()->create();
     $counsellor = spbCounsellor();
     $organization = spbOrganization('Retainer Org');
     $covered = GroupTherapy::factory()->create(['accepts_sponsored_members' => true, 'payment_data' => ['per' => 'PER_THERAPY', 'amount' => 100, 'currency' => 'GHS'], 'addedby_type' => Counsellor::class, 'addedby_id' => $counsellor->id, 'payment_type' => TherapyPaymentTypeEnum::paid->value]);
-    // SCRUM-595: a retainer covers every group that accepts organisation-sponsored members, so this one doesn't -- only
-    // the old label-only payment could name the organisation on it.
+    // The old label-only payment could name the organisation on this one; it never does.
     $labelled = GroupTherapy::factory()->create(['accepts_sponsored_members' => false, 'addedby_type' => Counsellor::class, 'addedby_id' => spbCounsellor()->id, 'payment_type' => TherapyPaymentTypeEnum::paid->value]);
     $covered->users()->attach($member->id, ['anonymous' => false]);
     $labelled->users()->attach($member->id, ['anonymous' => false]);
@@ -171,7 +172,7 @@ test('a group shows it to a member a retainer covers -- never for a payment the 
     spbCharge($member, $organization, $labelled, ['reference' => (string) Str::uuid()]);
 
     $this->actingAs($member)->get(route('group.therapies.get', ['groupTherapyId' => $covered->id]))
-        ->assertOk()->assertInertia(fn ($page) => $page->where('therapy.sponsor', ['organizationName' => 'Retainer Org']));
+        ->assertOk()->assertInertia(fn ($page) => $page->missing('therapy.sponsor'));
     $this->actingAs($member)->get(route('group.therapies.get', ['groupTherapyId' => $labelled->id]))
         ->assertOk()->assertInertia(fn ($page) => $page->missing('therapy.sponsor'));
     $this->actingAs($counsellor->user)->get(route('group.therapies.get', ['groupTherapyId' => $covered->id]))

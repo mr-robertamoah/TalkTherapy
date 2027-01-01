@@ -21,12 +21,12 @@ use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
-use Illuminate\Database\UniqueConstraintViolationException;
 
-// SCRUM-596: a retainer bills group therapy right -- a group paid for once per therapy once per covered member (on the
-// first held session they are covered for), never a FREE session, and nothing at all while the member's billing config
-// leaves group therapy out (which also keeps the retainer from opening the group's payment gate). Real and simulated
-// payments alike. Lines from before the fix are found by organizations:report-group-overbilling.
+// SCRUM-596 taught a retainer to bill group therapy right (once per member for a group paid per therapy, never a FREE
+// session, nothing while group therapy is left out). SCRUM-616 (the product owner's decision, 2027-01-01) replaced that
+// rule: a retainer covers one-to-one therapy only and bills no group session at all -- so the SCRUM-596 billing tests here
+// became "bills nothing" tests (the rule they checked no longer exists), real and simulated payments alike. Lines from
+// before are found by organizations:report-group-overbilling: SCRUM-596's reasons first, then retainer_covers_no_groups.
 
 beforeEach(fn () => config(['settings.platform_fee_percentage' => 10]));
 
@@ -91,107 +91,33 @@ function rgbHeld(GroupTherapy $group, string $paymentType = 'PAID'): Session
     return $session;
 }
 
-test('a group paid for once per therapy bills each covered member once, on their first held session', function (bool $simulated) {
+test('a retainer bills no group session, whatever the group is paid per -- even with an older config that includes groups and a cap', function (bool $simulated, string $per) {
     $o = rgbOrganization();
     $member = rgbMember($o['organization']);
     $other = rgbMember($o['organization']);
-    $group = rgbGroup($o['counsellor'], [$member, $other], simulated: $simulated);
-
-    $first = rgbHeld($group);
-    rgbHeld($group);
-    rgbHeld($group);
-
-    $lines = OrganizationInvoiceLine::query()->get();
-    expect($lines)->toHaveCount(2)
-        ->and($lines->pluck('session_id')->unique()->all())->toBe([$first->id])
-        ->and($lines->pluck('per_therapy_group_id')->unique()->all())->toBe([$group->id])
-        ->and($lines->pluck('user_id')->sort()->values()->all())->toBe(collect([$member->id, $other->id])->sort()->values()->all())
-        ->and(OrganizationInvoice::query()->sole()->is_simulated)->toBe($simulated);
-})->with('rgb_payments');
-
-test('a member first covered later is billed once, on the first held session they are covered for', function () {
-    $o = rgbOrganization();
-    $covered = rgbMember($o['organization']);
-    $later = User::factory()->adult()->create();
-    $group = rgbGroup($o['counsellor'], [$covered, $later]);
-
-    rgbHeld($group);
-    $member = OrganizationMember::factory()->create(['organization_id' => $o['organization']->id, 'user_id' => $later->id]);
-    OrganizationMemberBillingConfig::factory()->create(['group_place_cap_amount' => 100000000, 'group_place_cap_currency' => 'GHS', 'organization_member_id' => $member->id, 'effective_from' => now()->subMinute()]);
-    $second = rgbHeld($group);
-    rgbHeld($group);
-
-    expect(OrganizationInvoiceLine::query()->where('user_id', $later->id)->pluck('session_id')->all())->toBe([$second->id])
-        ->and(OrganizationInvoiceLine::query()->where('user_id', $covered->id)->count())->toBe(1);
-});
-
-test('held again, the same session bills nothing more -- and a second line for a member is refused by the database', function () {
-    $o = rgbOrganization();
-    $member = rgbMember($o['organization']);
-    $group = rgbGroup($o['counsellor'], [$member]);
-    $session = rgbHeld($group);
-    RecordOrganizationInvoiceLineForSessionAction::new()->execute($session);
-
-    $line = OrganizationInvoiceLine::query()->sole();
-    $other = Session::factory()->create(['for_id' => $group->id, 'for_type' => GroupTherapy::class, 'payment_type' => 'PAID']);
-
-    // Two of its sessions held at the same moment, each past the "already billed" check: the unique key stops the second.
-    expect(fn () => OrganizationInvoiceLine::query()->create([
-        ...$line->only(['organization_invoice_id', 'user_id', 'counsellor_id', 'per_therapy_group_id', 'net_amount', 'fee_amount', 'currency']),
-        'session_id' => $other->id,
-    ]))->toThrow(UniqueConstraintViolationException::class);
-});
-
-test('a group paid for per session still bills each held session', function (bool $simulated) {
-    $o = rgbOrganization();
-    $member = rgbMember($o['organization']);
-    $group = rgbGroup($o['counsellor'], [$member], per: 'PER_SESSION', simulated: $simulated);
+    $group = rgbGroup($o['counsellor'], [$member, $other], per: $per, simulated: $simulated);
 
     rgbHeld($group);
     rgbHeld($group);
-
-    expect(OrganizationInvoiceLine::query()->count())->toBe(2)
-        ->and(OrganizationInvoiceLine::query()->whereNotNull('per_therapy_group_id')->count())->toBe(0);
-})->with('rgb_payments');
-
-test('a FREE session of a paid group is never billed', function (bool $simulated, string $per) {
-    $o = rgbOrganization();
-    $member = rgbMember($o['organization']);
-    $group = rgbGroup($o['counsellor'], [$member], per: $per, simulated: $simulated);
-
-    rgbHeld($group, 'FREE');
-
-    expect(OrganizationInvoiceLine::query()->count())->toBe(0);
-
-    // A FREE session first doesn't use up a per-therapy group's one bill either.
-    rgbHeld($group);
-    expect(OrganizationInvoiceLine::query()->count())->toBe(1);
-})->with('rgb_payments')->with(['per therapy' => 'PER_THERAPY', 'per session' => 'PER_SESSION']);
-
-test('with group therapy left out of the billing config, the retainer neither bills the group nor opens its gate', function (bool $simulated) {
-    $o = rgbOrganization();
-    $member = rgbMember($o['organization'], includeGroups: false);
-    $group = rgbGroup($o['counsellor'], [$member], per: 'PER_SESSION', simulated: $simulated);
-
-    $session = rgbHeld($group);
 
     expect(OrganizationInvoiceLine::query()->count())->toBe(0)
-        ->and(GetRetainerCoveringOrganizationAction::new()->execute($group, $member))->toBeNull()
+        ->and(OrganizationInvoice::query()->count())->toBe(0);
+})->with('rgb_payments')->with(['per therapy' => 'PER_THERAPY', 'per session' => 'PER_SESSION']);
+
+test('the retainer neither covers a group nor opens its gate, while the same config still covers a one-to-one therapy', function (bool $simulated) {
+    $o = rgbOrganization();
+    $member = rgbMember($o['organization']);
+    $group = rgbGroup($o['counsellor'], [$member], per: 'PER_SESSION', simulated: $simulated);
+
+    $session = rgbHeld($group);
+
+    expect(GetRetainerCoveringOrganizationAction::new()->execute($group, $member))->toBeNull()
         ->and(EnsureStrictPaymentGateSatisfiedAction::new()->retainerBlocks($group, $member))->toBeNull()
         ->and(EnsureStrictPaymentGateSatisfiedAction::new()->paidSessionIds($member, [$session->id]))->toBe([]);
 
-    // The same config still covers a one-to-one therapy (group therapy is all it leaves out).
     $therapy = Therapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $member->id, 'counsellor_id' => $o['counsellor']->id]);
     expect(GetRetainerCoveringOrganizationAction::new()->execute($therapy, $member)?->id)->toBe($o['organization']->id);
 })->with('rgb_payments');
-
-test('with group therapy included, the retainer covers the group\'s gate', function () {
-    $o = rgbOrganization();
-    $member = rgbMember($o['organization']);
-    $group = rgbGroup($o['counsellor'], [$member], per: 'PER_SESSION');
-
-    expect(GetRetainerCoveringOrganizationAction::new()->execute($group, $member)?->id)->toBe($o['organization']->id);
-});
 
 // The report of lines billed before the fix.
 
@@ -232,7 +158,9 @@ test('the report lists per-therapy repeats, FREE sessions and left-out groups; -
     $leftOutLine = rgbOldLine($open, $sessions[0], $leftOut, $o['counsellor']);
 
     $rows = FindOverBilledGroupInvoiceLinesAction::new()->execute()->mapWithKeys(fn (array $row) => [$row['line']->id => [$row['reason'], $row['fixable']]]);
+    // SCRUM-616: the member's one kept bill is listed too -- a retainer covers no group now -- settled, so nothing to do.
     expect($rows->all())->toBe([
+        $kept->id => [FindOverBilledGroupInvoiceLinesAction::RETAINER_COVERS_NO_GROUPS, false],
         $repeatSettled->id => [FindOverBilledGroupInvoiceLinesAction::PER_THERAPY_REPEAT, false],
         $repeatOpen->id => [FindOverBilledGroupInvoiceLinesAction::PER_THERAPY_REPEAT, true],
         $freeLine->id => [FindOverBilledGroupInvoiceLinesAction::FREE_SESSION, true],
@@ -242,6 +170,7 @@ test('the report lists per-therapy repeats, FREE sessions and left-out groups; -
     // Without --fix it changes nothing, and says what needs doing (fixable lines left: exit 1).
     $this->artisan('organizations:report-group-overbilling')
         ->expectsOutputToContain('credit by hand')
+        ->expectsOutputToContain('settled under the earlier rule -- nothing to do')
         ->expectsOutputToContain('remove with --fix')
         ->assertExitCode(1);
     expect(OrganizationInvoiceLine::query()->count())->toBe(5);
@@ -273,8 +202,11 @@ test('a line on a settled invoice is kept as the member\'s bill, and the earlier
     Transaction::factory()->create(['for_type' => OrganizationInvoice::class, 'for_id' => $failed->id, 'user_id' => $member->id, 'status' => 'FAILED', 'amount' => 5000, 'currency' => 'GHS']);
 
     $rows = FindOverBilledGroupInvoiceLinesAction::new()->execute();
-    expect($rows->map(fn (array $row) => [$row['line']->id, $row['reason']])->all())
-        ->toBe([[$earlierUnsettled->id, FindOverBilledGroupInvoiceLinesAction::PER_THERAPY_REPEAT]]);
+    expect($rows->map(fn (array $row) => [$row['line']->id, $row['reason'], $row['fixable']])->all())->toBe([
+        [$earlierUnsettled->id, FindOverBilledGroupInvoiceLinesAction::PER_THERAPY_REPEAT, true],
+        // SCRUM-616: the paid one is listed as billed under the earlier rule (settled: nothing to do).
+        [$paid->id, FindOverBilledGroupInvoiceLinesAction::RETAINER_COVERS_NO_GROUPS, false],
+    ]);
 
     $this->artisan('organizations:report-group-overbilling --fix')
         ->expectsOutputToContain('Removed 1 line(s)')
@@ -285,7 +217,7 @@ test('a line on a settled invoice is kept as the member\'s bill, and the earlier
         ->and(OrganizationInvoice::query()->whereKey($failed->id)->exists())->toBeTrue();
 });
 
-test('a line billed while the member\'s config left groups out is not the member\'s bill: they are billed on their next session', function () {
+test('a line billed while the member\'s config left groups out is still reported as such, and no new session is billed', function () {
     $o = rgbOrganization();
     $user = User::factory()->adult()->create();
     $membership = OrganizationMember::factory()->create(['organization_id' => $o['organization']->id, 'user_id' => $user->id]);
@@ -294,19 +226,54 @@ test('a line billed while the member\'s config left groups out is not the member
     $old = Session::factory()->create(['for_id' => $group->id, 'for_type' => GroupTherapy::class, 'payment_type' => 'PAID']);
     $wrong = rgbOldLine(rgbInvoice($o['organization'], OrganizationInvoiceStatusEnum::settled->value), $old, $user, $o['counsellor']);
     $wrong->forceFill(['created_at' => now()->subMonth()])->save();
-    // Groups are included from yesterday on.
     OrganizationMemberBillingConfig::factory()->create(['group_place_cap_amount' => 100000000, 'group_place_cap_currency' => 'GHS', 'organization_member_id' => $membership->id, 'include_group_therapies' => true, 'effective_from' => now()->subDay()]);
 
     $session = rgbHeld($group);
 
-    expect(OrganizationInvoiceLine::query()->where('session_id', $session->id)->where('user_id', $user->id)->count())->toBe(1)
+    expect(OrganizationInvoiceLine::query()->where('session_id', $session->id)->count())->toBe(0)
         ->and(FindOverBilledGroupInvoiceLinesAction::new()->execute()->map(fn (array $row) => [$row['line']->id, $row['reason']])->all())
         ->toBe([[$wrong->id, FindOverBilledGroupInvoiceLinesAction::GROUPS_NOT_INCLUDED]]);
 });
 
+// SCRUM-616: a retainer line for a session of a group paid per session, rightly billed under the earlier rule.
+test('an unsettled group line from the earlier rule is listed; --fix removes a simulated one, a real one only with --include-old-rule', function (bool $simulated) {
+    $o = rgbOrganization();
+    $member = rgbMember($o['organization']);
+    $group = rgbGroup($o['counsellor'], [$member], per: 'PER_SESSION', simulated: $simulated);
+    $session = Session::factory()->create(['for_id' => $group->id, 'for_type' => GroupTherapy::class, 'payment_type' => 'PAID']);
+    $invoice = rgbInvoice($o['organization'], OrganizationInvoiceStatusEnum::open->value, simulated: $simulated, period: '2026-12-01');
+    $line = rgbOldLine($invoice, $session, $member, $o['counsellor']);
+
+    expect(FindOverBilledGroupInvoiceLinesAction::new()->execute()->map(fn (array $row) => [$row['line']->id, $row['reason'], $row['fixable']])->all())
+        ->toBe([[$line->id, FindOverBilledGroupInvoiceLinesAction::RETAINER_COVERS_NO_GROUPS, true]]);
+
+    if ($simulated) {
+        $this->artisan('organizations:report-group-overbilling')
+            ->expectsOutputToContain('retainer_covers_no_groups | remove with --fix')
+            ->assertExitCode(0);
+        $this->artisan('organizations:report-group-overbilling --fix')
+            ->expectsOutputToContain('Removed 1 line(s)')
+            ->assertExitCode(0);
+        expect(OrganizationInvoiceLine::query()->whereKey($line->id)->exists())->toBeFalse();
+
+        return;
+    }
+
+    // Real: --fix alone leaves it, listed for the product owner, exit 1; only --include-old-rule removes it (review).
+    $this->artisan('organizations:report-group-overbilling --fix')
+        ->expectsOutputToContain('real: ask the product owner')
+        ->assertExitCode(1);
+    expect(OrganizationInvoiceLine::query()->whereKey($line->id)->exists())->toBeTrue();
+
+    $this->artisan('organizations:report-group-overbilling --fix --include-old-rule')
+        ->expectsOutputToContain('Removed 1 line(s)')
+        ->assertExitCode(0);
+    expect(OrganizationInvoiceLine::query()->whereKey($line->id)->exists())->toBeFalse();
+})->with('rgb_payments');
+
 test('the report is quiet when nothing is over-billed, and counts a simulated settled line apart', function () {
     $this->artisan('organizations:report-group-overbilling')
-        ->expectsOutputToContain('No retainer invoice line over-bills a group therapy.')
+        ->expectsOutputToContain('No retainer invoice line bills a group therapy.')
         ->assertExitCode(0);
 
     $o = rgbOrganization();
@@ -321,7 +288,8 @@ test('the report is quiet when nothing is over-billed, and counts a simulated se
         ->assertExitCode(0);
 });
 
-test('lines recorded by the fixed code are never reported', function (bool $simulated) {
+// SCRUM-616: the recorder writes no group line now, so nothing new is ever reported.
+test('group sessions held now add nothing to the report', function (bool $simulated) {
     $o = rgbOrganization();
     $member = rgbMember($o['organization']);
     $group = rgbGroup($o['counsellor'], [$member], simulated: $simulated);
@@ -329,7 +297,7 @@ test('lines recorded by the fixed code are never reported', function (bool $simu
     rgbHeld($group);
     rgbHeld(rgbGroup($o['counsellor'], [$member], per: 'PER_SESSION', simulated: $simulated));
 
-    expect(OrganizationInvoiceLine::query()->count())->toBe(2)
+    expect(OrganizationInvoiceLine::query()->count())->toBe(0)
         ->and(FindOverBilledGroupInvoiceLinesAction::new()->execute())->toBeEmpty();
 })->with('rgb_payments');
 

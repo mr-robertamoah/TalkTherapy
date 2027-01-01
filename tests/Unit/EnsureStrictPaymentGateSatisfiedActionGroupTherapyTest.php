@@ -92,9 +92,10 @@ test('PER_SESSION with a session in context gates that session for GroupTherapy 
 });
 
 // TT-7.5b-b2's own mandatory widening fix: without it, this call would throw a hard TypeError
-// (GetRetainerCoveringOrganizationAction reading GroupTherapy::$counsellor, which doesn't exist)
-// rather than resolving the retainer bypass correctly.
-test('a member covered by a retainer on one of the group\'s active counsellors is granted access without any Transaction', function () {
+// (GetRetainerCoveringOrganizationAction reading GroupTherapy::$counsellor, which doesn't exist).
+// SCRUM-616: that member used to be let in by the retainer; a retainer covers no group place now, so -- with no TypeError
+// either -- they are asked to pay like anyone else, and no grant is written.
+test('a retainer member, even on one of the group\'s active counsellors, must pay for their place -- the retainer opens no group gate', function () {
     $member = User::factory()->create();
     $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
     $groupTherapy = gateGroupTherapy('PER_THERAPY');
@@ -113,7 +114,7 @@ test('a member covered by a retainer on one of the group\'s active counsellors i
     ]);
 
     expect(fn () => EnsureStrictPaymentGateSatisfiedAction::new()->execute($groupTherapy, $member))
-        ->not->toThrow(PaymentRequiredException::class);
+        ->toThrow(PaymentRequiredException::class);
 
     $this->assertDatabaseCount('payment_access_grants', 0);
 });

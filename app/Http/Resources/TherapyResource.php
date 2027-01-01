@@ -6,6 +6,7 @@ use App\Actions\Organization\GetRetainerCoveringOrganizationAction;
 use App\Actions\OutcomeCheckIn\CheckInAccess;
 use App\Actions\Safety\EnsureCanFlagClientAction;
 use App\Actions\Session\GetGatedSessionIdsForViewerAction;
+use App\Actions\Therapy\DeclineTherapyOrganizationCoverAction;
 use App\Actions\Therapy\ResolveTherapySponsorAction;
 use App\Actions\User\ConfirmItsYouAction;
 use App\Actions\VideoConsent\GetCurrentValidVideoConsentForTherapyAction;
@@ -15,6 +16,7 @@ use App\Enums\TherapyPaymentTypeEnum;
 use App\Models\SafeguardingException;
 use App\Models\User;
 use App\Support\AdminAuthority;
+use App\Support\OrganizationsFeature;
 use App\Support\SimulatedPayments;
 use App\Support\TherapyPrice;
 use Illuminate\Http\Request;
@@ -126,7 +128,9 @@ class TherapyResource extends JsonResource
             // SCRUM-601 (review L1): shown masked like a list's when the strict payment gate keeps it from this viewer.
             'activeSession' => $activeSession ? new SessionResource(GetGatedSessionIdsForViewerAction::new()->mark($this->resource, $user, collect([$activeSession]))->first()) : null,
             'activeDiscussion' => $activeDiscussion ? new DiscussionResource($activeDiscussion) : null,
-            'orgRetainerCoverage' => $this->orgRetainerCoverage($user),
+            'orgRetainerCoverage' => $retainerCoverage = $this->orgRetainerCoverage($user),
+            // SCRUM-616: only for its client -- "I'll pay for this therapy myself" (null when there's nothing to show).
+            'orgCoverOptOut' => $this->orgCoverOptOut($user, $retainerCoverage !== null),
             // SCRUM-180: the "Sponsored" badge -- only for its client (the key isn't there for anyone else).
             ...(($sponsor = ResolveTherapySponsorAction::new()->forOne($this->resource, $user)) ? ['sponsor' => $sponsor] : []),
             'videoConsent' => $this->videoConsentData($user),
@@ -255,6 +259,25 @@ class TherapyResource extends JsonResource
     // anonymous one is told it's covered (organizationName null), so their page doesn't show it unpaid;
     // anyone else on an anonymous one, nothing (SCRUM-242 review: naming the organisation would narrow down
     // who the client is).
+    // SCRUM-616: for its client only -- declined: they chose to pay for it themselves (their organisation's retainer no
+    // longer covers it); canDecline: they may make that choice now (DeclineTherapyOrganizationCoverAction::closedBecause).
+    // Null when neither applies, and while organisations are switched off.
+    private function orgCoverOptOut(?User $user, bool $covered): ?array
+    {
+        if (! $user || ! $this->isUser($user) || ! OrganizationsFeature::enabled()) {
+            return null;
+        }
+
+        if ($this->resource->organizationCoverDeclined()) {
+            // declinedAt: sessions that started before it stay covered (the page shows them so, nothing to pay).
+            return ['declined' => true, 'canDecline' => false, 'declinedAt' => $this->organization_cover_declined_at->toIso8601String()];
+        }
+
+        return $covered && DeclineTherapyOrganizationCoverAction::closedBecause($this->resource, $user, covered: true) === null
+            ? ['declined' => false, 'canDecline' => true]
+            : null;
+    }
+
     private function orgRetainerCoverage(?User $user): ?array
     {
         if (! $this->addedby instanceof User) {

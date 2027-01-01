@@ -2,6 +2,7 @@
 
 use App\Actions\GroupTherapy\FindUnallocatedGroupPaymentsAction;
 use App\Actions\GroupTherapy\GetGroupTherapyPaymentRosterAction;
+use App\Actions\GroupTherapy\GetOrganizationsPayingForGroupPlaceAction;
 use App\Actions\Organization\RecordOrganizationInvoiceLineForSessionAction;
 use App\Actions\Transaction\ChargeOrganizationForModelAction;
 use App\Actions\Transaction\GenerateCounsellorEarningsAction;
@@ -33,6 +34,7 @@ use App\Models\Session;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Notifications\PaymentRefundedAfterPriceChangeNotification;
+use App\Support\GroupPlacePrice;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
@@ -137,10 +139,12 @@ test('an organisation never covers a place in a group its own member created -- 
         ->assertStatus(422)->assertJsonFragment(['message' => __('payments.organisation_pays.own_group')]);
     Http::assertNothingSent();
 
+    // SCRUM-616: never a retainer's cover for a group; both are told why their organisation won't pay per use (a retainer's
+    // group setting is per use too -- decision A).
     foreach ([[$retained, $byRetained], [$payer, $byPayer]] as [$user, $group]) {
         $this->actingAs($user)->get(route('group.therapies.get', ['groupTherapyId' => $group->id]))
             ->assertOk()->assertInertia(fn ($page) => $page
-            ->where('therapy.orgRetainerCoverage', null)
+            ->missing('therapy.orgRetainerCoverage')
             ->where('therapy.organizationPayers', [])
             ->where('therapy.organizationCoverRefusal', 'own_group'));
     }
@@ -148,6 +152,7 @@ test('an organisation never covers a place in a group its own member created -- 
 
 // --- A(2): the group place cap -----------------------------------------------------------------------------------
 
+// SCRUM-616: pay-per-use only now -- a retainer with the same cap bills no group session whatever the cap says.
 test('a group is covered only with a cap set and the place\'s price within it, in its currency', function (?array $cap, ?string $refusal) {
     [$retained] = gpcrMember('RETAINER', $cap);
     [$payer, $payingOrganisation] = gpcrMember(cap: $cap);
@@ -157,14 +162,14 @@ test('a group is covered only with a cap set and the place\'s price within it, i
     RecordOrganizationInvoiceLineForSessionAction::new()->execute(gpcrSession($group));
     $response = gpcrPayViaOrganisation($this, $payer, $payingOrganisation, gpcrSession($group, ['start_time' => now()->addDay(), 'end_time' => now()->addDay()->addHour()]));
 
+    $this->assertDatabaseCount('organization_invoice_lines', 0);
+
     if ($refusal === null) {
-        expect(OrganizationInvoiceLine::query()->where('user_id', $retained->id)->sum('net_amount') + OrganizationInvoiceLine::query()->where('user_id', $retained->id)->sum('fee_amount'))->toBe(10000);
         $response->assertOk();
 
         return;
     }
 
-    $this->assertDatabaseCount('organization_invoice_lines', 0);
     $response->assertStatus(422)->assertJsonFragment(['message' => __("payments.organisation_pays.{$refusal}")]);
     $this->actingAs($payer)->get(route('group.therapies.get', ['groupTherapyId' => $group->id]))
         ->assertOk()->assertInertia(fn ($page) => $page->where('therapy.organizationPayers', [])->where('therapy.organizationCoverRefusal', $refusal));
@@ -175,30 +180,29 @@ test('a group is covered only with a cap set and the place\'s price within it, i
     'a cap in another currency' => [[100000, 'USD'], 'over_cap'],
 ]);
 
-test('a price rise above the cap stops cover from the next invoice line and the next charge', function () {
-    [$retained] = gpcrMember('RETAINER', [10000, 'GHS']);
+// SCRUM-616: the retainer half of this test (its next invoice line) went with the retainer's group cover.
+test('a price rise above the cap stops cover from the next charge', function () {
     [$payer, $payingOrganisation] = gpcrMember(cap: [10000, 'GHS']);
-    $group = gpcrGroup([gpcrCounsellor()], [$retained, $payer]);
-    RecordOrganizationInvoiceLineForSessionAction::new()->execute(gpcrSession($group));
-    expect(OrganizationInvoiceLine::query()->count())->toBe(1);
+    $group = gpcrGroup([gpcrCounsellor()], [$payer]);
+    expect(GetOrganizationsPayingForGroupPlaceAction::new()->execute($group, $payer)->pluck('id')->all())->toBe([$payingOrganisation->id]);
 
     $group->update(['payment_data' => [...$group->payment_data, 'amount' => 150]]);
     Http::fake();
 
-    RecordOrganizationInvoiceLineForSessionAction::new()->execute(gpcrSession($group, ['start_time' => now()->subMinutes(50), 'end_time' => now()->subMinutes(10)]));
-    expect(OrganizationInvoiceLine::query()->count())->toBe(1);
+    expect(GetOrganizationsPayingForGroupPlaceAction::new()->execute($group->fresh(), $payer))->toBeEmpty();
     gpcrPayViaOrganisation($this, $payer, $payingOrganisation, gpcrSession($group, ['start_time' => now()->addDay(), 'end_time' => now()->addDay()->addHour()]))
         ->assertStatus(422)->assertJsonFragment(['message' => __('payments.organisation_pays.over_cap')]);
     Http::assertNothingSent();
 });
 
+// SCRUM-616 (decision A): a retainer keeps group therapy and the cap too -- group places paid per use, when chosen.
 test('an organisation admin sets the group place cap in the billing form, typed with a thousands comma', function () {
     $organization = Organization::factory()->create(['is_consumer' => true, 'verified_at' => now()]);
     $admin = User::factory()->adult()->create();
     $organization->admins()->attach($admin->id, ['role' => OrganizationAdminRoleEnum::owner->value]);
     $member = OrganizationMember::factory()->create(['organization_id' => $organization->id, 'user_id' => User::factory()->adult()->create()->id]);
     $store = fn (array $data) => $this->actingAs($admin)->postJson(route('organization_members.billing_configs.store', ['organizationMemberId' => $member->id]), [
-        'mode' => 'RETAINER', 'includeGroupTherapies' => true, ...$data,
+        'mode' => 'PAY_PER_USE', 'per' => 'PER_SESSION', 'includeGroupTherapies' => true, ...$data,
     ]);
 
     $store(['groupPlaceCap' => '1,500.50', 'groupPlaceCapCurrency' => 'GHS'])->assertOk()
@@ -206,6 +210,9 @@ test('an organisation admin sets the group place cap in the billing form, typed 
     $store(['groupPlaceCap' => '12'])->assertStatus(422)->assertJsonValidationErrors('groupPlaceCapCurrency');
     $store(['groupPlaceCap' => '-5', 'groupPlaceCapCurrency' => 'GHS'])->assertStatus(422)->assertJsonValidationErrors('groupPlaceCap');
     $store([])->assertOk()->assertJsonPath('billingConfig.groupPlaceCapAmount', null);
+    $store(['mode' => 'RETAINER', 'per' => null, 'groupPlaceCap' => '50', 'groupPlaceCapCurrency' => 'GHS'])->assertOk()
+        ->assertJsonPath('billingConfig.includeGroupTherapies', true)
+        ->assertJsonPath('billingConfig.groupPlaceCapAmount', 5000)->assertJsonPath('billingConfig.groupPlaceCapCurrency', 'GHS');
 });
 
 // --- C: no active counsellor ------------------------------------------------------------------------------------
@@ -290,19 +297,17 @@ test('a counsellor who joined after a past session ended shares in no payment fo
 
     expect(CounsellorEarning::query()->where('transaction_id', $own->id)->pluck('counsellor_id')->all())->toBe([$first->id])
         ->and(collect($charge->fresh()->breakdown['lines'])->pluck('counsellor_id')->all())->toBe([$first->id])
-        ->and(OrganizationInvoiceLine::query()->where('user_id', $retained->id)->pluck('counsellor_id')->all())->toBe([$first->id]);
+        // SCRUM-616: a retainer bills no group session (it was the third payer here).
+        ->and(OrganizationInvoiceLine::query()->where('user_id', $retained->id)->count())->toBe(0);
 });
 
 // --- fix 2: one price for a place -------------------------------------------------------------------------------
 
-test('a per-therapy group\'s retainer line is the group\'s price, even for an in-person first session', function () {
-    [$retained] = gpcrMember('RETAINER');
-    $group = gpcrGroup([gpcrCounsellor()], [$retained], ['allow_in_person' => true], ['per' => 'PER_THERAPY', 'amount' => 100, 'inPersonAmount' => 300]);
+// SCRUM-616: was checked through the retainer's line; the price itself (what the card charge and the cap read) is the rule.
+test('a per-therapy group\'s place costs the group\'s price, even for an in-person session', function () {
+    $group = gpcrGroup([gpcrCounsellor()], [], ['allow_in_person' => true], ['per' => 'PER_THERAPY', 'amount' => 100, 'inPersonAmount' => 300]);
 
-    RecordOrganizationInvoiceLineForSessionAction::new()->execute(gpcrSession($group, ['type' => 'IN_PERSON']));
-
-    $line = OrganizationInvoiceLine::query()->sole();
-    expect($line->net_amount + $line->fee_amount)->toBe(10000);
+    expect(GroupPlacePrice::minorFor(gpcrSession($group, ['type' => 'IN_PERSON'])))->toBe(10000);
 });
 
 test('a blank in-person price means the online price -- no zero, no error', function () {

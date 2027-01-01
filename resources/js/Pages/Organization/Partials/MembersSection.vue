@@ -19,7 +19,7 @@ import ConfirmDialog from '@/Components/ConfirmDialog.vue';
 import useConfirm from '@/Composables/useConfirm';
 import useErrorHandler from '@/Composables/useErrorHandler';
 import useFormat from '@/Composables/useFormat';
-import { billingMode, membershipState } from '@/Support/organizationStatus';
+import { billingMode, billingPayload, membershipState } from '@/Support/organizationStatus';
 import { t } from '@/Support/i18n';
 
 const props = defineProps({
@@ -56,6 +56,7 @@ const billingConfigMember = ref(null)
 const billingForm = ref({ mode: 'RETAINER', per: 'PER_THERAPY', includeGroupTherapies: true, groupPlaceCap: '', groupPlaceCapCurrency: defaultCurrency })
 
 // SCRUM-595: a member's group place cap in words (minor units from the server), or that groups aren't covered without one.
+// SCRUM-616: on either mode a group place is paid per use, when the member chooses it (never by the retainer itself).
 function groupCapWords(config) {
     if (!config?.includeGroupTherapies) return ''
     if (config.groupPlaceCapAmount == null) return t('organizations.members.billing.group_cap_none')
@@ -151,12 +152,7 @@ async function saveBillingConfig() {
     savingBillingConfig.value = true
     billingErrors.value = {}
 
-    const { groupPlaceCap, groupPlaceCapCurrency, ...rest } = billingForm.value
-    const hasCap = rest.includeGroupTherapies && groupPlaceCap !== '' && groupPlaceCap != null
-    await axios.post(route('organization_members.billing_configs.store', { organizationMemberId: billingConfigMember.value.id }), {
-        ...rest,
-        ...(hasCap ? { groupPlaceCap, groupPlaceCapCurrency } : {}),
-    })
+    await axios.post(route('organization_members.billing_configs.store', { organizationMemberId: billingConfigMember.value.id }), billingPayload(billingForm.value))
         .then((res) => {
             const member = members.value.find((m) => m.id === billingConfigMember.value.id)
             if (member) member.billingConfig = res.data.billingConfig ?? res.data
@@ -284,6 +280,9 @@ function askEnd(member) {
                 <InputError class="mt-2" :message="billingErrors.per" />
             </div>
 
+            <!-- SCRUM-616 (decision A): group places are paid per use only -- on a retainer too, when the member chooses it;
+                 the retainer itself covers one-to-one therapy alone. Said plainly for a retainer. -->
+            <p v-if="billingForm.mode === 'RETAINER'" class="text-xs text-gray-600">{{ t('organizations.members.billing.retainer_groups_help') }}</p>
             <div class="flex items-center">
                 <Checkbox id="includeGroupTherapies" :checked="billingForm.includeGroupTherapies" @update:checked="(val) => billingForm.includeGroupTherapies = val" />
                 <InputLabel for="includeGroupTherapies" :value="t('organizations.members.billing.include_groups')" class="ml-2" />

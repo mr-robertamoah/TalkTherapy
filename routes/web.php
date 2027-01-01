@@ -366,6 +366,8 @@ Route::middleware('auth')->group(function () {
     // codebase's convention leans toward throttling newly-added write endpoints by default,
     // not because of any specific abuse concern the sibling route lacks.
     Route::patch('/therapies/{therapyId}/strict-payment-gate', [TherapyController::class, 'updateStrictPaymentGate'])->name('therapies.strict_payment_gate.update')->middleware('throttle:30,1,therapies.strict_payment_gate.update');
+    // SCRUM-616: a client turning their organisation's retainer cover down for one therapy ("I'll pay for this therapy myself").
+    Route::post('/therapies/{therapyId}/organization-cover/decline', [TherapyController::class, 'declineOrganizationCover'])->name('therapies.organization_cover.decline')->whereNumber('therapyId')->middleware(['organizations', 'throttle:10,1,therapies.organization_cover.decline']);
     // SCRUM-500 (TT-4.43b): a minor client's active guardian turns "open to offers" (and the story) off -- off only. Separate from
     // therapies.update for the same reason as the route above (TherapyService::closeToOffersAsGuardian()).
     Route::patch('/therapies/{therapyId}/open-to-offers', [TherapyController::class, 'closeToOffersAsGuardian'])->name('therapies.open_to_offers.close')->middleware('throttle:30,1,therapies.open_to_offers.close');

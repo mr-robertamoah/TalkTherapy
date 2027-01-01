@@ -37,6 +37,7 @@ test('an org admin can set a retainer billing configuration', function () {
 
     expect($config->mode)->toBe(OrganizationMemberBillingModeEnum::retainer->value);
     expect($config->per)->toBeNull();
+    // SCRUM-616 (decision A): on a retainer it means group places paid per use, when the member chooses.
     expect($config->include_group_therapies)->toBeTrue();
 });
 

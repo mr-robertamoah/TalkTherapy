@@ -128,6 +128,23 @@ export function invoiceStatus(status) {
 
 // A member's billing (OrganizationMemberBillingModeEnum, with `per` for pay per use): none | retainer |
 // pay_per_use_therapy | pay_per_use_session.
+// SCRUM-616: the billing form -> what organization_members.billing_configs.store takes. A retainer sends no charging
+// granularity (the server refuses one for a retainer). Group therapy and its cap apply on either mode (decision A: group
+// places paid per use, when the member chooses; a retainer never covers one itself); the cap goes only with group therapy
+// included and an amount typed.
+export function billingPayload(form = {}) {
+    const groups = !!form.includeGroupTherapies
+    const payload = { mode: form.mode, per: form.mode === 'PAY_PER_USE' ? form.per : null, includeGroupTherapies: groups }
+    const cap = form.groupPlaceCap
+
+    if (groups && cap !== '' && cap != null) {
+        payload.groupPlaceCap = cap
+        payload.groupPlaceCapCurrency = form.groupPlaceCapCurrency
+    }
+
+    return payload
+}
+
 export function billingMode(config) {
     if (!config?.mode) return 'none'
     if (config.mode === 'RETAINER') return 'retainer'

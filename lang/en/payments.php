@@ -219,6 +219,8 @@ return [
     ],
     // SCRUM-605: starting a payment (or an organisation's charge) while the price was being changed.
     'errors' => [
+        // SCRUM-616: the place is already on the organisation's retainer invoice, or still the organisation's to pay.
+        'already_billed_to_organisation' => 'Your organisation pays for this under its plan, so there is nothing for you to pay.',
         'price_changed' => 'The price changed while your payment was starting. Nothing was charged. Check the new price and try again.',
         // SCRUM-612: too many of the payer's payments were refunded today because they changed the price (EnsureCanInitiateChargeAction).
         'price_changed_too_often' => 'The price changed several times while you were paying for this. Please try again later.',

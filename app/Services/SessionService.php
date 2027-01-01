@@ -47,6 +47,7 @@ use App\Http\Resources\SessionResource;
 use App\Models\AdminContentAccess;
 use App\Models\Message;
 use App\Models\Session;
+use App\Models\Therapy;
 use App\Models\User;
 use App\Notifications\SessionDeletedNotification;
 use App\Notifications\SessionStatusChangedNotification;
@@ -614,6 +615,15 @@ class SessionService extends Service
         $for = $session->for;
 
         return DB::transaction(function () use ($session, $change, $for, $orAsRead) {
+            // SCRUM-616 (security M2): a one-to-one therapy's row first, then the session's -- the order a price change and a
+            // payment take them (TherapyPrice::lockForPayment, updateSession). Held under it, the session's retainer line
+            // (RecordOrganizationInvoiceLineForSessionAction) can't overlap the client turning their organisation's cover
+            // down (DeclineTherapyOrganizationCoverAction locks the same therapy row). A group's row isn't taken: a retainer
+            // bills no group session.
+            if ($session->for_type === Therapy::class) {
+                Therapy::query()->whereKey($session->for_id)->lockForUpdate()->first(['id']);
+            }
+
             $locked = Session::query()->whereKey($session->id)->lockForUpdate()->first() ?? ($orAsRead ? $session : null);
             if (! $locked) {
                 return null;
