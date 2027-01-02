@@ -929,7 +929,8 @@ Check every item before going live.
        (100% to the counsellors -- what this code did, so nothing older code pays out changes meaning.)
     3. Older code doesn't know `ALREADY_PAID` is final: mark those rows FAILED with a RECONCILE history row the way the
        SCRUM-612 rollback does for `PRICE_CHANGED` (same SQL with `'ALREADY_PAID'`), after their automatic refunds
-       have completed.
+       have completed. Since SCRUM-619 this covers any place (a group place, a one-to-one therapy or session), not only
+       group places.
     4. Earnings and invoice lines made while this was deployed stay as recorded: a group payment made then is wholly the
        counsellors', and an organisation charge or line for a group place was the listed price.
 - [ ] **Terms of service and agreeing to them (SCRUM-586):**
@@ -1028,6 +1029,37 @@ Check every item before going live.
     WHERE organization_cover_declined_at IS NOT NULL AND addedby_type = 'App\\Models\\User';
     ```
     (`therapies` has no `user_id` column: the client is `addedby_id`.) Lines removed by `--fix` stay removed.
+- [ ] **Who paid is recorded separately (SCRUM-619 / SCRUM-593 M1):**
+  - **Migration `2027_01_11_000001_add_payer_id_to_transactions_table`** adds `transactions.payer_id` (nullable, foreign
+    key to `users`) and fills it with `user_id`. Adding the foreign key copies the `transactions` table
+    (`ALGORITHM=COPY`, writes to it wait meanwhile): check its size first with `SELECT COUNT(*) FROM transactions;`
+    and deploy at a quiet time if it is large. Safe to re-run.
+  - **After deploying:** `SELECT COUNT(*) FROM transactions WHERE payer_id IS NULL;` must be `0`. If not (a row written
+    by older code during the deploy), fill them: `UPDATE transactions SET payer_id = user_id WHERE payer_id IS NULL;`
+  - **Before deploying (read-only report):** one-to-one therapies and sessions already paid twice. This change doesn't
+    touch them; it only stops new ones. Handle any found by hand (refund one payment):
+
+    ```sql
+    SELECT t.for_type, t.for_id, t.user_id, COUNT(*) AS successes
+    FROM transactions t
+    WHERE t.status = 'SUCCESS'
+      AND t.for_type IN ('App\\Models\\Therapy', 'App\\Models\\Session')
+      AND NOT EXISTS (SELECT 1 FROM refunds r WHERE r.transaction_id = t.id AND r.status = 'SUCCESS')
+    GROUP BY t.for_type, t.for_id, t.user_id
+    HAVING COUNT(*) > 1;
+    ```
+    (Sessions of groups are included: they already had this rule since SCRUM-595, so they should return nothing.)
+  - **Behaviour:**
+    - A second successful payment for the same one-to-one therapy or session (the client's own, or their organisation's
+      charge) is now recorded `ALREADY_PAID` and refunded automatically, as a group place already was (SCRUM-595).
+    - Starting a checkout for a place while someone else's checkout for it is still open is refused with 409 "A payment
+      for this is already in progress." (reachable once guardians can pay, SCRUM-593 M2).
+    - With `PAYMENTS_SIMULATED` on, a real payment refunded this way waits like a `PRICE_CHANGED` one (see the
+      SCRUM-612 entry above): its refund stays `PENDING` until the switch is off.
+  - **Rolling back:** roll back the code only. **Never `migrate:rollback` this migration once SCRUM-593 M2 is live** --
+    it erases who paid every payment (a guardian's payments would look like the ward's own). Older code ignores the
+    column; rows it writes meanwhile have no payer, so after rolling forward again run
+    `UPDATE transactions SET payer_id = user_id WHERE payer_id IS NULL;`. The column stays nullable for this reason.
 - [ ] **Simulated payments are off (SCRUM-561, TT-7.12):**
   - **`PAYMENTS_SIMULATED` is unset or `false` on the live site.** It is the "payments off" switch for a testing server:
     paid features become free, and every money record made while it is on is marked simulated and never sent to
