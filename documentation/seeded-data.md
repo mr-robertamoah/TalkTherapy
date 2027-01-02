@@ -1411,6 +1411,38 @@ The admin overview, Payouts (Simulated tab), Refund requests and Organisation bi
 super administrator above): `docker compose exec -u www-data php php artisan db:seed --class=SimulatedPaymentsDemoSeeder`
 (skipped once `simpay_demo_client` exists). See `documentation/features/scrum-561-payments-off-switch.md`.
 
+## A guardian pays for their ward (SCRUM-623 / SCRUM-593, `GuardianPaysForWardDemoSeeder`)
+
+Local and CI only, like the simulated payments demo above (called right after it). Password `password`. Every therapy
+and group here was marked as started while payments were simulated, so paying for them is simulated whether or not
+`PAYMENTS_SIMULATED` is on. The organisation-covered ward needs `ORGANIZATIONS_ENABLED=true`. No email is sent while
+seeding.
+
+| Username | Who |
+|---|---|
+| `guardpay_demo_guardian` | Adwoa GuardPay (44), an active guardian of both wards below. `/guardian/wards` shows "Pay for Kojo" (three cards) and "Pay for Efua" ("Nothing to pay for right now."). |
+| `guardpay_demo_ward` | Kojo GuardPay (15), with Dr. GuardPay Counsellor. |
+| `guardpay_demo_covered_ward` | Efua GuardPay (14), on "Guardian Pays Demo Organisation"'s retainer. |
+| `guardpay_demo_counsellor` | Dr. GuardPay Counsellor, Kojo's counsellor in everything below. |
+| `guardpay_demo_org_counsellor` | Dr. GuardPay OrgCounsellor, ACTIVE at the organisation (GHS 50.00 fixed terms). Efua's counsellor. |
+| `guardpay_demo_org_owner` | Owner of "Guardian Pays Demo Organisation" (verified, provider and consumer). |
+
+| Record | State |
+|---|---|
+| "Guardian Pays Demo -- 1:1 To Pay" | Kojo's 1:1, GHS 120 for the whole therapy, not paid: a card on the guardian's hub. |
+| "Guardian Pays Demo -- Members-only Group" | A private group the counsellor made, Kojo a member, GHS 80 a place, not paid: a card titled with the group's name. The guardian can't open the group (its name only, no link). |
+| "Guardian Pays Demo -- Per-session Group" | Kojo a member, GHS 40 a session. Its online session in three days is not paid: a card. |
+| "Guardian Pays Demo -- Paid By Guardian" | Kojo's 1:1, GHS 100, paid by the guardian (simulated): "Paid by your guardian Adwoa GuardPay" on Kojo's `/payments`, "For Kojo GuardPay" with a receipt and **Request a refund** on the guardian's. |
+| "Guardian Pays Demo -- Refund Requested" | Kojo's 1:1, GHS 90, paid by the guardian (simulated), with the guardian's refund request pending ("Refund requested: waiting for an administrator's review." on their `/payments`): Admin -> Refund requests, Simulated section, "Paid for Kojo GuardPay's place". |
+| "Guardian Pays Demo -- Organisation-covered Therapy" | Efua's 1:1 with Dr. GuardPay OrgCounsellor, GHS 150, covered by the organisation's retainer: nothing to pay. With organisations switched off it becomes a card. |
+
+On `/payments` these rows are titled by what was paid for ("Therapy with Dr. GuardPay Counsellor"), never by the
+therapy's own name: tell the two paid ones apart by amount (GHS 100.00 and GHS 90.00).
+
+To add them to an existing local database:
+`docker compose exec -u www-data php php artisan db:seed --class=GuardianPaysForWardDemoSeeder` (skipped once
+`guardpay_demo_guardian` exists). See `documentation/features/guardian-pays-for-ward.md`.
+
 ## Account setup log (SCRUM-578 / SCRUM-573, `AccountSetupLogDemoSeeder`)
 
 Local and CI only, never on a server. `DatabaseSeeder` calls it last, after the suspension demo that creates
