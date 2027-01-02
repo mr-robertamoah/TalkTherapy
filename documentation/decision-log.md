@@ -23045,3 +23045,80 @@ Collective"; its hand-seeded old line is now listed as `retainer_covers_no_group
   waits on a place. Not chosen: retrying the database transaction (`attempts: 3`) -- it leaves the inverted order and
   relies on MySQL picking a victim; the webhook job sets no retries of its own and the verify callback would show an
   error instead. A test pins the order (place rows before the transaction row).
+
+## 2027-01-02 -- SCRUM-620 (SCRUM-593 M2): a guardian can pay for their minor ward's place (backend)
+
+- **One gate, `EnsureCanPayForModelAction`.** When the beneficiary isn't the payer, the payer must be the ward's
+  guardian that counts while the ward is a minor (`User::isActiveGuardianOfMinor`, SCRUM-288/609), with no organisation
+  chosen; then the usual participant / not-the-counsellor / pause checks run on the **ward**, and the guardian is also
+  refused if they are a counsellor on that therapy or group. Non-guardians, ended guardianships and adult wards get the
+  same generic 403 ("You are not authorized to pay for this."), so the endpoint never says whether a guardianship
+  exists. When beneficiary = payer nothing changed.
+- **The ward is read only from `wardId`** on the three `transactions.initiate.*` routes (`TransactionController::
+  getWard`): a positive integer (else 422), rejected together with `organizationId` (422,
+  `payments.errors.ward_with_organisation`), and an id matching no account answers the same 403 as a non-ward. A
+  `wardId` equal to the payer's own id is simply paying for themselves -- treated as no ward before the organisation
+  check, so it works with `organizationId` too. Review: only an int or a string of digits is accepted (a boolean, a
+  float or an array is 422). `EnsureOrganizationCanPayForModelAction` and
+  `ChargeOrganizationForModelAction` also refuse a beneficiary other than the acting user on their own.
+- **Retainer-covered 1:1 (SCRUM-616):** checked last, after the guardian, place and pause checks (security review: so
+  a therapy the ward isn't in answers the generic 403, never "covered by your ward's organisation"). The guardian is refused (422, `payments.errors.ward_covered_by_organisation`)
+  when `GetRetainerCoveringOrganizationAction::execute()` (the same check the gate, badge and invoice lines use -- no
+  second copy) says the ward's organisation covers it; allowed once the ward has turned the cover down. The ward's own
+  ability to pay for a covered therapy is unchanged (not in scope).
+- **"Paused ward":** a ward with a guardian that counts is never paused (`lacksGuardianCover`), so in practice a paused
+  ward's "guardian" already fails the guardian rule. The pause check on the ward stays as the backstop; the test for it
+  is a ward whose only guardian no longer counts.
+- **Mid-checkout changes:** nothing on the success path re-checks guardianship or age, so a payment started while the
+  rule held still counts if the guardianship ends or the ward turns 18 before it completes (the product owner's decision;
+  pinned by a test).
+- **Callback redirect:** when the payer isn't the beneficiary, the verify callback sends the payer to the Guardian Hub
+  (`guardian.wards`) -- the guardian has no page in the ward's therapy or group.
+- **Payment history (`GetUserTransactionHistoryAction`, `PaymentHistoryRowResource`):** lists rows where the person is
+  the beneficiary **or** the payer. Each payment row now carries `paidBy` (null | `you` | `guardian` |
+  `another_guardian`, relative to the viewer), `paidByName` (only to the ward: their guardian's name) and `paidForName`
+  (only to the payer: the ward's name) -- labels, never the `payer` relation. The ward sees the amount (decided).
+  `receiptAvailable` is true only for the payer (`Transaction::isPaidBy`, strict on `payer_id` like `scopePaidBy`), so
+  the ward's page has no dead receipt link. Other guardians see "Paid by another guardian" on the ward view.
+  - **The guardian's own history after the guardianship (the product owner's decision in the SCRUM-620 review, in line
+    with SCRUM-534's "a guardian's view of a ward's spending ends at 18 or when the guardianship ends"):** while the
+    payer is still the ward's guardian that counts and the ward a minor, the row says "For <ward name>" with the usual
+    subject label; otherwise "For a former ward" (`paidForFormerWard`) and the receipt's nameless label
+    (`PaymentSubjectLabel::forReceipt` -- no counsellor). A deleted ward counts as a former ward; a deleted or erased
+    guardian leaves the ward's row as "Paid by your guardian" with no name. The people are loaded `withTrashed()`, with
+    only the name and age columns, and the guardianship state in one more query -- none on a page with no guardian-paid
+    row.
+- **Refund button on the therapy page:** `TherapyResource`/`GroupTherapyResource`/`SessionResource` add
+  `viewerIsPayer`; `usePayment.canRequestRefund` hides "request a refund" when it is false, so a ward isn't offered a
+  refund the server refuses (RequestRefundAction is payer-only since SCRUM-619). The rest of the refund/notice polish is
+  M3 (SCRUM-621).
+- **Data export:** the ward's copy lists a guardian-paid payment with `paidBy: "your guardian"` **and its amount**
+  (consistent with history; the architect had suggested leaving the amount out, but the product owner decided the ward
+  sees it). The guardian's copy lists money they paid for a ward with `paidBy: "you", for: "your ward"` -- the ward is
+  not named or identified in the guardian's export (judgement call: the export is the guardian's data; the ward's
+  identity is the ward's). `GetYourDataAction` totals stay payer-only.
+- **Admin involvement:** `Transaction::involvesAdmin` and `AlertStuckRefundsAction::involvedUserIds` count the payer
+  as a party as well as the beneficiary (matters once a guardianship has ended).
+- **Ward-worded refusals (security review):** when a guardian is paying, `already_billed_to_organisation` and
+  `organisation_charge_pending` are answered as `ward_already_billed_to_organisation` ("Your ward's organisation pays
+  for this under its plan...") and `ward_organisation_charge_pending` ("Your ward's organisation is already paying for
+  this...").
+- **Deferred to M3 (SCRUM-621): refunds after the guardianship ends.** Today the payer can still ask for a refund of a
+  payment they made for a former ward (RequestRefundAction is payer-only and doesn't look at the guardianship). Whether
+  an ex-guardian keeps that right is for the product owner in M3.
+- **409 wording:** `payments.errors.payment_in_progress` now says someone else has started paying and that their
+  checkout holds the price for up to an hour.
+- **Stars:** not touched -- `SessionPayments`/`RevokeStarsForRefundAction` never read who paid, so they behave the same
+  whoever paid. Parity is tested on access, counsellor earnings and the provider organisation's revenue share.
+- **Browser QA (2027-01-02, throwaway DB, payments simulated, 390px and 1280px):**
+  - `video_consent_demo_guardian` paid for `video_consent_demo_minor`'s therapy (made paid, GHS 40) through
+    `transactions.initiate.therapy` with `wardId`. The initiate JSON had no `payer_id`. The callback landed on
+    `/guardian/wards`.
+  - Guardian's `/payments`: "For VideoConsent DemoMinor", Paid, with a receipt link.
+  - Ward's `/payments`: "Paid by your guardian VideoConsent DemoGuardian" with the amount, and no receipt link. Their
+    receipt URL gives 404. A second checkout by the ward gives 422 "This has already been paid for." No "request a
+    refund" on the therapy page.
+  - The guardian can still open the ward's therapy page, as before this change (SCRUM-285/602 guardian view); this PR
+    doesn't touch that access.
+  - Noted for M3: the page intro still says "Every payment made from your account", which reads oddly on a
+    guardian-paid row in the ward's list.
