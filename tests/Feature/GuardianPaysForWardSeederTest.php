@@ -10,6 +10,7 @@ use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\SimulatedPayments;
 use Database\Seeders\GuardianPaysForWardDemoSeeder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Notification;
@@ -50,22 +51,28 @@ function gpwsPaymentRows(User $viewer): array
     return test()->actingAs($viewer)->get(route('payments'))->assertOk()->viewData('page')['props']['payments']['data'];
 }
 
-test('the guardian can pay for the ward\'s 1:1, members-only group place and per-session group session, and nothing for the covered ward', function () {
+test('the guardian can pay for the ward\'s two 1:1s, members-only group place and per-session group session, and nothing for the covered ward', function () {
     $this->seed(GuardianPaysForWardDemoSeeder::class);
 
     $guardian = gpwsUser(GuardianPaysForWardDemoSeeder::GUARDIAN);
     $ward = gpwsUser(GuardianPaysForWardDemoSeeder::WARD);
     $therapy = Therapy::query()->where('name', GuardianPaysForWardDemoSeeder::TO_PAY_THERAPY)->sole();
+    $ask = Therapy::query()->where('name', GuardianPaysForWardDemoSeeder::ASK_THERAPY)->sole();
     $group = GroupTherapy::query()->where('name', GuardianPaysForWardDemoSeeder::MEMBERS_ONLY_GROUP)->sole();
     $session = Session::query()->where('name', GuardianPaysForWardDemoSeeder::PER_SESSION_GROUP_SESSION)->sole();
 
     $cards = collect(gpwsPayables($guardian, $ward))->keyBy('key');
 
-    expect($cards->keys()->sort()->values()->all())->toBe(collect(["therapy-{$therapy->id}", "group_therapy-{$group->id}", "session-{$session->id}"])->sort()->values()->all())
+    expect($cards->keys()->sort()->values()->all())->toBe(collect(["therapy-{$therapy->id}", "therapy-{$ask->id}", "group_therapy-{$group->id}", "session-{$session->id}"])->sort()->values()->all())
         ->and($cards["therapy-{$therapy->id}"])->toMatchArray(['kind' => 'individual', 'per' => 'therapy', 'amount' => 12000, 'currency' => 'GHS'])
         ->and($cards["therapy-{$therapy->id}"]['name'])->toBeNull()
+        ->and($cards["therapy-{$ask->id}"])->toMatchArray(['kind' => 'individual', 'per' => 'therapy', 'amount' => 6000])
         ->and($cards["group_therapy-{$group->id}"])->toMatchArray(['kind' => 'group', 'per' => 'therapy', 'amount' => 8000, 'name' => GuardianPaysForWardDemoSeeder::MEMBERS_ONLY_GROUP])
         ->and($cards["session-{$session->id}"])->toMatchArray(['kind' => 'group', 'per' => 'session', 'amount' => 4000, 'inPerson' => false, 'name' => GuardianPaysForWardDemoSeeder::PER_SESSION_GROUP]);
+
+    // "Ask a Guardian" isn't simulated, so the ward is offered "Ask a guardian to pay" on it (SCRUM-624); the others are.
+    expect(SimulatedPayments::appliesTo($ask))->toBeFalse()
+        ->and(SimulatedPayments::appliesTo($therapy))->toBeTrue();
 
     // The members-only group is one the guardian can't open.
     $listed = collect($this->actingAs($guardian)->getJson(route('api.group.therapies.ward'))->assertOk()->json('data'))->firstWhere('id', $group->id);

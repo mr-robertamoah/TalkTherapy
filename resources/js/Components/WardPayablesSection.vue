@@ -96,7 +96,7 @@ onMounted(load)
                             {{ item.per === 'session' ? t('guardian.pay.per_session') : t('guardian.pay.per_therapy') }}
                         </p>
                         <p v-if="item.session" class="text-sm text-gray-600">
-                            <time v-if="item.session.startsAt" :datetime="item.session.startsAt">{{ formatDateTime(item.session.startsAt) }}</time>
+                            <time v-if="item.session.startsAt" :datetime="item.session.startsAt">{{ formatDateTime(item.session.startsAt, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) }}</time>
                             <template v-if="item.session.startsAt"> · </template>
                             {{ item.session.inPerson ? t('guardian.pay.in_person') : t('guardian.pay.online') }}
                         </p>

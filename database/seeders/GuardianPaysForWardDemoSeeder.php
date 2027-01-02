@@ -37,9 +37,11 @@ use RuntimeException;
 
 // SCRUM-623 (SCRUM-593 M5): a guardian paying for their minor ward's place. Passwords: "password".
 // - guardpay_demo_guardian (Adwoa GuardPay, 44): an active guardian of both wards below. /guardian/wards shows "Pay for
-//   Kojo" (three cards) and "Pay for Efua" ("Nothing to pay for right now.").
+//   Kojo" (four cards) and "Pay for Efua" ("Nothing to pay for right now.").
 // - guardpay_demo_ward (Kojo GuardPay, 15), with Dr. GuardPay Counsellor -- still to pay, each payable by the guardian:
 //   - "Guardian Pays Demo -- 1:1 To Pay": a 1:1 therapy, GHS 120 for the whole therapy;
+//   - "Guardian Pays Demo -- Ask a Guardian": a 1:1 therapy, GHS 60, NOT simulated -- the ward's "Ask a guardian to pay"
+//     button (SCRUM-624) shows on it; paying for it goes to the real (test) checkout unless PAYMENTS_SIMULATED is on;
 //   - "Guardian Pays Demo -- Members-only Group": a private group the counsellor made, GHS 80 per place for the whole
 //     group -- the guardian can't open it, so the card is all they see of it;
 //   - "Guardian Pays Demo -- Per-session Group": GHS 40 a session, with an online session in three days.
@@ -50,7 +52,7 @@ use RuntimeException;
 //   its counsellor (Dr. GuardPay OrgCounsellor) -- covered by the organisation, so nothing to pay. Needs organisations on
 //   (ORGANIZATIONS_ENABLED=true); with them off no retainer covers anyone and that therapy is a card too.
 // - guardpay_demo_org_owner: the organisation's owner.
-// Every therapy and group is marked as started while payments were simulated (payments_simulated_at), so paying for them
+// Every therapy and group but "Ask a Guardian" is marked as started while payments were simulated (payments_simulated_at), so paying for them
 // is simulated whether or not PAYMENTS_SIMULATED is on locally -- and the two payments above are made with the switch on
 // for this seeder only, as SimulatedPaymentsDemoSeeder does. No notification is sent while seeding.
 // Local and CI only. Skipped once guardpay_demo_guardian exists, and when simulated payments aren't allowed here.
@@ -73,6 +75,8 @@ class GuardianPaysForWardDemoSeeder extends Seeder
     public const ORGANIZATION = 'Guardian Pays Demo Organisation';
 
     public const TO_PAY_THERAPY = 'Guardian Pays Demo -- 1:1 To Pay';
+
+    public const ASK_THERAPY = 'Guardian Pays Demo -- Ask a Guardian';
 
     public const MEMBERS_ONLY_GROUP = 'Guardian Pays Demo -- Members-only Group';
 
@@ -140,6 +144,8 @@ class GuardianPaysForWardDemoSeeder extends Seeder
 
         // Still to pay.
         $this->therapy($ward, $counsellor, self::TO_PAY_THERAPY, 120);
+        // Not simulated, so the ward sees "Ask a guardian to pay" on it (SCRUM-624 hides it on simulated places).
+        $this->therapy($ward, $counsellor, self::ASK_THERAPY, 60, simulated: false);
         $this->group($ward, $counsellor, self::MEMBERS_ONLY_GROUP, 80, TherapyPerPaymentEnum::therapy);
         $perSession = $this->group($ward, $counsellor, self::PER_SESSION_GROUP, 40, TherapyPerPaymentEnum::session);
         $session = $counsellor->addedSessions()->make([
@@ -214,7 +220,7 @@ class GuardianPaysForWardDemoSeeder extends Seeder
 
     // A paid, in-session 1:1 therapy of a minor, started while payments were simulated (as CreateTherapyAction marks one:
     // by direct assignment -- the column is never fillable).
-    private function therapy(User $client, Counsellor $counsellor, string $name, int $amount): Therapy
+    private function therapy(User $client, Counsellor $counsellor, string $name, int $amount, bool $simulated = true): Therapy
     {
         $therapy = $client->addedTherapies()->create([
             'name' => $name, 'background_story' => 'Seeded for a guardian paying for their ward (SCRUM-623).',
@@ -224,8 +230,10 @@ class GuardianPaysForWardDemoSeeder extends Seeder
             'status' => TherapyStatusEnum::in_session->value,
             'payment_data' => ['amount' => $amount, 'currency' => 'GHS', 'per' => TherapyPerPaymentEnum::therapy->value, 'strictPaymentGate' => true],
         ]);
-        $therapy->payments_simulated_at = now();
-        $therapy->save();
+        if ($simulated) {
+            $therapy->payments_simulated_at = now();
+            $therapy->save();
+        }
 
         return $therapy;
     }
