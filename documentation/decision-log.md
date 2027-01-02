@@ -23406,3 +23406,27 @@ Collective"; its hand-seeded old line is now listed as `retainer_covers_no_group
   (NULL check, code-only rollback). Added one bullet for M2-M4: no migration, and don't roll code back past SCRUM-619
   once guardian-paid rows exist.
 - **Feature doc** `documentation/features/guardian-pays-for-ward.md` covers M1-M5, with a placeholder for SCRUM-624.
+- **After M6 merged:** the ward's ask notice (in-app) names a group as its pay card does (`WardPayableResource::title()`);
+  the email keeps the receipt's nameless label. The seeder adds "Guardian Pays Demo -- Ask a Guardian" (GHS 60, **not**
+  simulated) so "Ask a guardian to pay" can be tried -- every other seeded place is simulated, where M6 hides it. The
+  hub card's session date reads "Tue, Jan 5, 5:00 PM" (it was the browser's default "1/5/2027, 5:00:00 PM").
+- **Browser QA (throwaway DB `tt_qa_623`, merged with develop, two browser contexts):**
+  - Guardian `guardpay_demo_guardian` at 1280px: `/guardian/wards` showed "Pay for Efua" -- "Nothing to pay for right
+    now." -- and "Pay for Kojo" with four cards: "Therapy with Dr. GuardPay Counsellor" (GHS 120.00 and GHS 60.00),
+    "Guardian Pays Demo -- Members-only Group" over "Group therapy (started 2 Jan 2027)" (GHS 80.00) and "Guardian
+    Pays Demo -- Per-session Group" (GHS 40.00, online). Pay on the session card: simulated checkout, back to the hub
+    with "Your payment was successful.", the card gone.
+  - Guardian at 390px on `/payments`: rows "For Kojo GuardPay", "Simulated"; GHS 40 and GHS 100 with "Request a refund",
+    GHS 90 "Refund requested: waiting for an administrator's review.". "Request a refund" on GHS 100 opened the form
+    with the cursor in the reason box, the hint and the simulated note; "short" gave "Please write at least 10
+    characters..."; a longer reason gave "Your refund request has been sent. An administrator will review it." and the
+    row turned to waiting.
+  - Ward `guardpay_demo_ward` (second context): the bell had "Your guardian Adwoa GuardPay paid for Group therapy
+    (started 2 Jan 2027)"; `/payments` showed "Paid by your guardian Adwoa GuardPay" on GHS 40/90/100 rows with no
+    refund control. At 390px `/therapies/<Ask a Guardian>` led to the home banner with "Pay now" and "Ask a guardian to
+    pay"; pressing it gave "Asked your guardian". The simulated "1:1 To Pay" banner said "Payments are off while we
+    test, so this is free. Press Continue." with no ask button.
+  - The guardian's bell then had "Kojo GuardPay asked you to pay for their place" / "Therapy with Dr. GuardPay
+    Counsellor. You can pay from your Guardian Hub."
+  - Admin `suspension_demo_admin`: `/administrator/refund-requests`, "Pending simulated refund requests", listed Adwoa
+    GuardPay twice, "Paid for Kojo GuardPay's place" (GHS 100.00 just sent, GHS 90.00 seeded).

@@ -1420,7 +1420,7 @@ seeding.
 
 | Username | Who |
 |---|---|
-| `guardpay_demo_guardian` | Adwoa GuardPay (44), an active guardian of both wards below. `/guardian/wards` shows "Pay for Kojo" (three cards) and "Pay for Efua" ("Nothing to pay for right now."). |
+| `guardpay_demo_guardian` | Adwoa GuardPay (44), an active guardian of both wards below. `/guardian/wards` shows "Pay for Kojo" (four cards) and "Pay for Efua" ("Nothing to pay for right now."). |
 | `guardpay_demo_ward` | Kojo GuardPay (15), with Dr. GuardPay Counsellor. |
 | `guardpay_demo_covered_ward` | Efua GuardPay (14), on "Guardian Pays Demo Organisation"'s retainer. |
 | `guardpay_demo_counsellor` | Dr. GuardPay Counsellor, Kojo's counsellor in everything below. |
@@ -1430,6 +1430,7 @@ seeding.
 | Record | State |
 |---|---|
 | "Guardian Pays Demo -- 1:1 To Pay" | Kojo's 1:1, GHS 120 for the whole therapy, not paid: a card on the guardian's hub. |
+| "Guardian Pays Demo -- Ask a Guardian" | Kojo's 1:1, GHS 60, not paid and **not simulated** (SCRUM-624): Kojo is sent to the home page's payment banner for it, which has "Ask a guardian to pay"; Adwoa gets the notice and a card on the hub. Paying for it goes to the real (test) checkout unless `PAYMENTS_SIMULATED=true`. |
 | "Guardian Pays Demo -- Members-only Group" | A private group the counsellor made, Kojo a member, GHS 80 a place, not paid: a card titled with the group's name. The guardian can't open the group (its name only, no link). |
 | "Guardian Pays Demo -- Per-session Group" | Kojo a member, GHS 40 a session. Its online session in three days is not paid: a card. |
 | "Guardian Pays Demo -- Paid By Guardian" | Kojo's 1:1, GHS 100, paid by the guardian (simulated): "Paid by your guardian Adwoa GuardPay" on Kojo's `/payments`, "For Kojo GuardPay" with a receipt and **Request a refund** on the guardian's. |

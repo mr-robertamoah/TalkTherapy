@@ -1,4 +1,4 @@
-# A guardian pays for their minor ward's place (SCRUM-593, M1-M5)
+# A guardian pays for their minor ward's place (SCRUM-593, M1-M6)
 
 Minors often have no card of their own. A guardian can now pay for their minor ward's 1:1 therapy, group place or
 session from the Guardian Hub (`/guardian/wards`). The payment counts exactly as if the ward had paid: the ward gets
@@ -6,8 +6,7 @@ access, and counsellors and organisations earn the same way.
 
 Milestones: M1 SCRUM-619 (who paid is recorded), M2 SCRUM-620 (the guardian may pay, backend), M3 SCRUM-621 (refunds,
 notices, who-paid wording), M4 SCRUM-622 (the hub's pay cards), M5 SCRUM-623 (seed data, this doc, the group name on
-the cards and the guardian's refund button). M6 SCRUM-624 adds
-"Ask a guardian to pay" (see below). Decisions are in `documentation/decision-log.md` under each ticket.
+the cards and the guardian's refund button), M6 SCRUM-624 ("Ask a guardian to pay"). Decisions are in `documentation/decision-log.md` under each ticket.
 
 ## What was built
 
@@ -90,8 +89,16 @@ the cards and the guardian's refund button). M6 SCRUM-624 adds
 
 ### Ask a guardian to pay (SCRUM-624)
 
-Arrives with M6 (SCRUM-624), which is being built now. This section will say how a ward asks a guardian to pay and what
-the guardian sees.
+- A minor with an active guardian sees "Ask a guardian to pay" next to their own Pay button: on the therapy page's
+  Payment section, in the session dialog, and on the home page's payment banner (where a therapy with the strict
+  payment gate sends them). Adults, minors without an active guardian, free or already-paid places, places an
+  organisation covers and simulated places (where the ward's own "Continue" already unlocks it) don't show it.
+- Pressing it notifies each active guardian who could pay for that place right now, in the notification centre and by
+  email, linking to the ward's "Pay for ..." section of the Guardian Hub (`/guardian/wards#pay-for-<ward id>`). The
+  in-app notice says what the pay card says (a group by its name, a 1:1 as "Therapy with <counsellor>"); the email
+  never names the counsellor or the group.
+- The button then reads "Asked your guardian" (also after a reload). One ask per place per 24 hours; at most five
+  places a day per ward. When a guardian pays, the ward gets the usual "Your guardian ... paid for ..." notice.
 
 ## How to try it
 
@@ -105,7 +112,7 @@ the guardian sees.
 
 **Guardian (`guardpay_demo_guardian`):**
 
-1. Open `/guardian/wards`. "Pay for Kojo" shows three cards: "Therapy with Dr. GuardPay Counsellor" (GHS 120.00, paid
+1. Open `/guardian/wards`. "Pay for Kojo" shows four cards: "Therapy with Dr. GuardPay Counsellor" (GHS 120.00 and GHS 60.00, paid
    once), "Guardian Pays Demo -- Members-only Group" (GHS 80.00, paid once) and "Guardian Pays Demo -- Per-session
    Group" with its session in three days (GHS 40.00, online). "Pay for Efua"
    says "Nothing to pay for right now."
@@ -127,8 +134,12 @@ the guardian sees.
 2. `/payments` shows "Paid by your guardian Adwoa GuardPay" with the amount and no receipt link.
 3. The paid therapy (or group) opens with full access, and there is no "request a refund" button, there or on
    `/payments`.
+4. Open "Guardian Pays Demo -- Ask a Guardian" (`/therapies/<its id>`). Its strict payment gate sends you to the home
+   page's payment banner, with "Pay now" and "Ask a guardian to pay". Press "Ask a guardian to pay": it turns into
+   "Asked your guardian". In the guardian's browser the bell now has "Kojo GuardPay asked you to pay for their place",
+   which opens the hub at "Pay for Kojo". The simulated places (the other cards) don't show the ask button.
 
-**Administrator (`suspension_demo_admin`, or the super admin):**
+**Administrator (`suspension_demo_admin`):**
 
 1. `/administrator/refund-requests`, "Pending simulated refund requests": a request from Adwoa GuardPay, "Paid for Kojo
    GuardPay's place", GHS 90.00 ("Guardian Pays Demo -- Refund Requested": the admin list shows the therapy's name), and
@@ -150,7 +161,7 @@ Every account's password is `password`. Full list in `documentation/seeded-data.
 | Account | Use it for |
 |---|---|
 | `guardpay_demo_guardian` (Adwoa GuardPay) | The guardian. `/guardian/wards` (pay cards), `/payments` (who they paid for, and "Request a refund"). |
-| `guardpay_demo_ward` (Kojo GuardPay, 15) | The ward with things to pay: "Guardian Pays Demo -- 1:1 To Pay" (GHS 120), "Guardian Pays Demo -- Members-only Group" (GHS 80 a place), "Guardian Pays Demo -- Per-session Group" (GHS 40, a session in three days). Already paid by the guardian: "Guardian Pays Demo -- Paid By Guardian" (GHS 100, refundable) and "Guardian Pays Demo -- Refund Requested" (GHS 90, refund request pending). |
+| `guardpay_demo_ward` (Kojo GuardPay, 15) | The ward with things to pay: "Guardian Pays Demo -- 1:1 To Pay" (GHS 120), "Guardian Pays Demo -- Ask a Guardian" (GHS 60, not simulated: shows "Ask a guardian to pay"), "Guardian Pays Demo -- Members-only Group" (GHS 80 a place), "Guardian Pays Demo -- Per-session Group" (GHS 40, a session in three days). Already paid by the guardian: "Guardian Pays Demo -- Paid By Guardian" (GHS 100, refundable) and "Guardian Pays Demo -- Refund Requested" (GHS 90, refund request pending). |
 | `guardpay_demo_covered_ward` (Efua GuardPay, 14) | On "Guardian Pays Demo Organisation"'s retainer: "Guardian Pays Demo -- Organisation-covered Therapy" needs no payment. |
 | `guardpay_demo_counsellor`, `guardpay_demo_org_counsellor` | The counsellors. Their earnings pages show the guardian's payments like any other. |
 | `guardpay_demo_org_owner` | The organisation's owner. |
