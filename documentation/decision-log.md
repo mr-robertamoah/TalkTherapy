@@ -23122,3 +23122,55 @@ Collective"; its hand-seeded old line is now listed as `retainer_covers_no_group
     doesn't touch that access.
   - Noted for M3: the page intro still says "Every payment made from your account", which reads oddly on a
     guardian-paid row in the ward's list.
+
+## 2027-01-02 -- SCRUM-622 (SCRUM-593 M4): the Guardian Hub's "Pay for <ward>" cards
+
+- **Endpoint:** `GET /guardian/wards/{ward}/payables` (`guardian.wards.payables`, throttled 60/min, `whereNumber`),
+  authorised by `ShowWardPayablesRequest`: only one of the ward's guardians that count while the ward is a minor
+  (`User::isActiveGuardianOfMinor`, the same rule the payment gate uses). Everyone else -- the ward, a stranger, an ended
+  or no-longer-counting guardianship, an adult ward, a deleted or missing account -- gets the same 404, as
+  `guardian.wards.payments`. A guardian whose own account is suspended is refused earlier, by the account suspension
+  middleware (403, nothing about the ward). Returned as `{ data: [...] }` built explicitly: a resource collection's own
+  wrapping is off on any request with a signed-in user (the shared props call `UserResource::withoutWrapping()`, which
+  is static).
+- **What is listed (`GetWardPayablesAction`):** the ward's 1:1 therapies and group places paid per therapy, and the
+  upcoming or current sessions (pending with an end time still ahead, or in session) of those paid per session, 1:1 and
+  group alike. A database query only narrows the candidates (paid, not ended, no successful payment for the ward); each is
+  then put through the payment's own checks (`EnsureCanPayForModelAction` + `EnsureCanInitiateChargeAction`, guardian as
+  payer, ward as beneficiary) rather than a second copy of them. So a retainer-covered 1:1 the ward hasn't turned down, a
+  paused ward, the ward or the guardian as counsellor, already paid, free, per-therapy vs per-session mismatches and a
+  group with no counsellor to share the payment are all left out exactly when the payment would refuse them.
+  - **Refusals that pass on their own keep the card:** a 409 (here only the ward's organisation's charge still being
+    open) or a 429 (price-change refund caps). Someone else's open checkout is refused only when a payment starts
+    (`InitiatePaystackChargeAction`), so that card stays too. Tapping Pay shows the server's words. Hiding these would
+    make cards vanish and reappear with no explanation.
+  - **Bounds (review):** the first 20 therapies and 20 groups by id, and sessions in start-time order, checked until 10
+    pass (at most 50 checked) -- the cap counts sessions that passed, so a run of refused sessions (say, covered by the
+    ward's organisation) never hides a payable one. One instance of each check is reused for the whole list, so the
+    guardianship and the guardian's price-change refunds are looked up once (both actions keep that per instance; a real
+    payment makes new instances, so it always reads afresh -- behaviour unchanged).
+  - **A suspended ward has nothing listed (decided in review):** a ward whose own account is suspended can't use the
+    service, so nothing is offered to buy for them (empty list, not a 404 -- the guardianship itself is still real).
+- **Card (`WardPayableResource`):** `subject` + `id` (what `transactions.initiate.{subject}` needs), `kind`
+  (individual/group), `per`, `label`, `amount` (minor units) and `currency` from `GetPayableAmountAction` (what the
+  checkout charges, in-person price included), and for sessions only `startsAt` and `inPerson`. Not built on
+  TherapyResource/GroupTherapyResource; never a name, about, story, member or roster. Paying for a members-only group's
+  session gives the guardian nothing of the session: its page, messages and video join stay refused (tested).
+  - **Label (decided in review):** a 1:1 keeps "Therapy with <counsellor>" on purpose -- the same label the guardian's
+    payment history (SCRUM-620) and the ward-therapies view already show an active guardian, and it tells two 1:1
+    therapies apart. An anonymous 1:1 uses the receipt's rule ("Therapy", no counsellor). A group is its start date and
+    never names anyone, so a members-only group the guardian can't open shows only that.
+- **Hub:** `GuardianHubController` passes `payingWards` (`User::whereMinorWardOf($guardian)`: id and first name) and
+  `transactionStatus` (the callback's flash -- it was not passed before, so a guardian coming back from a checkout saw
+  nothing). The page shows a "Pay for <first name>" section per ward (`WardPayablesSection.vue`), after "Waiting for
+  your answer"; the status is shown once as the usual toast (`usePayment`'s banner wording). Pay calls
+  `usePayment.initiate(route, id, { wardId })` (new option; a refusal now also carries its HTTP `status`). A refusal is
+  shown under its card as the server wrote it; one that won't pass on its own (not 409/429) also reloads the list, and
+  if the card has gone its message stays at the top of the section.
+- **Not in this milestone:** the ward's "Ask a guardian to pay" (M6, SCRUM-624); notifications, refunds and history
+  wording (M3, SCRUM-621); seed data, feature doc and browser QA (M5).
+- **Browser QA (2027-01-02, throwaway DB, payments simulated, 390px and 1280px):** `video_consent_demo_guardian`
+  (with "Video Consent Demo Therapy" made paid, GHS 40 per therapy) opened `/guardian/wards`. "Pay for VideoConsent"
+  showed one solid white card: "Therapy with Dr. VideoConsent DemoCounsellor", "One-to-one therapy · Paid once for the
+  whole therapy", GHS 40.00, Pay. Pay went through the simulated checkout and came back to the hub with "Your payment
+  was successful."; the section then read "Nothing to pay for right now."
