@@ -69,8 +69,8 @@ class GetWardPayablesAction extends Action
             ->get();
         $groups = $this->unpaid(GroupTherapy::query()->whereUser($ward), $ward)->orderBy('id')->limit(self::SUBJECTS_CHECKED)->get();
 
-        $perTherapy = fn (Therapy|GroupTherapy $subject) => data_get($subject->payment_data, 'per') === TherapyPerPaymentEnum::therapy->value;
-        $perSession = fn (Therapy|GroupTherapy $subject) => data_get($subject->payment_data, 'per') === TherapyPerPaymentEnum::session->value;
+        $perTherapy = fn (Therapy|GroupTherapy $subject) => self::isPer($subject, TherapyPerPaymentEnum::therapy);
+        $perSession = fn (Therapy|GroupTherapy $subject) => self::isPer($subject, TherapyPerPaymentEnum::session);
 
         $subjects = $therapies->filter($perTherapy)
             ->concat($groups->filter($perTherapy))
@@ -114,20 +114,10 @@ class GetWardPayablesAction extends Action
             return collect();
         }
 
-        $sessions = Session::query()
+        $sessions = $this->unpaidUpcomingSessions(Session::query(), $ward)
             ->where(fn (Builder $q) => $q
                 ->where(fn (Builder $q) => $q->where('for_type', Therapy::class)->whereIn('for_id', $therapies->modelKeys()))
                 ->orWhere(fn (Builder $q) => $q->where('for_type', GroupTherapy::class)->whereIn('for_id', $groups->modelKeys())))
-            ->where('payment_type', TherapyPaymentTypeEnum::paid->value)
-            // Happening now, or still to come.
-            ->where(fn (Builder $q) => $q
-                ->whereInSession()
-                ->orWhere(fn (Builder $q) => $q
-                    ->whereStatusIn([SessionStatusEnum::pending->value])
-                    ->where('end_time', '>', now())))
-            ->whereDoesntHave('transactions', fn (Builder $q) => $q
-                ->where('status', TransactionStatusEnum::success->value)
-                ->where('user_id', $ward->id))
             ->orderBy('start_time')
             ->orderBy('id')
             ->limit(self::SESSIONS_CHECKED)
@@ -138,6 +128,62 @@ class GetWardPayablesAction extends Action
         $owners = $therapies->toBase()->concat($groups)->keyBy(fn ($owner) => $owner::class.':'.$owner->id);
 
         return $sessions->each(fn (Session $session) => $session->setRelation('for', $owners->get($session->for_type.':'.$session->for_id)));
+    }
+
+    // SCRUM-624 (SCRUM-593 M6): whether this one thing would be among the guardian's pay cards for this ward right now --
+    // the list's own rules, asked of one thing (a suspended ward has none; a therapy or group paid for as a whole, paid,
+    // not ended and not yet paid for the ward; a session of one paid per session, itself paid, happening now or still to
+    // come and not yet paid for the ward), then the same payment checks. So a ward's "Ask a guardian to pay" tells only the
+    // guardians who will find it there. (The list's caps on how many it checks don't apply to one thing.)
+    public function offers(User $guardian, User $ward, Therapy|GroupTherapy|Session $payable): bool
+    {
+        if ($ward->activeSuspension()) {
+            return false;
+        }
+
+        $owner = $payable instanceof Session ? $payable->for : $payable;
+
+        if (! $owner instanceof Therapy && ! $owner instanceof GroupTherapy) {
+            return false;
+        }
+
+        $listed = $payable instanceof Session
+            ? self::isPer($owner, TherapyPerPaymentEnum::session)
+                && $this->unpaid($owner::query()->whereKey($owner->id), $ward)->exists()
+                && $this->unpaidUpcomingSessions(Session::query()->whereKey($payable->id), $ward)->exists()
+            : self::isPer($owner, TherapyPerPaymentEnum::therapy)
+                && $this->unpaid($owner::query()->whereKey($owner->id), $ward)->exists();
+
+        if (! $listed) {
+            return false;
+        }
+
+        $this->mayPayCheck ??= EnsureCanPayForModelAction::new();
+        $this->chargeCheck ??= EnsureCanInitiateChargeAction::new();
+
+        return $this->mayPay($guardian, $ward, $payable);
+    }
+
+    // How a therapy or group is paid for (its payment_data's `per`).
+    private static function isPer(Therapy|GroupTherapy $subject, TherapyPerPaymentEnum $per): bool
+    {
+        return data_get($subject->payment_data, 'per') === $per->value;
+    }
+
+    // Sessions that are paid, happening now or still to come, with no successful payment for the ward's place in them.
+    private function unpaidUpcomingSessions(Builder $query, User $ward): Builder
+    {
+        return $query
+            ->where('payment_type', TherapyPaymentTypeEnum::paid->value)
+            // Happening now, or still to come.
+            ->where(fn (Builder $q) => $q
+                ->whereInSession()
+                ->orWhere(fn (Builder $q) => $q
+                    ->whereStatusIn([SessionStatusEnum::pending->value])
+                    ->where('end_time', '>', now())))
+            ->whereDoesntHave('transactions', fn (Builder $q) => $q
+                ->where('status', TransactionStatusEnum::success->value)
+                ->where('user_id', $ward->id));
     }
 
     private function mayPay(User $guardian, User $ward, Therapy|GroupTherapy|Session $payable): bool

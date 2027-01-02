@@ -104,6 +104,7 @@ use App\Notifications\TherapyAssistanceRequestAcceptedGuardianNotification;
 use App\Notifications\TherapyAssistanceRequestAcceptedNotification;
 use App\Notifications\TherapyContinuationNotification;
 use App\Notifications\TherapyCreatedNotification;
+use App\Notifications\WardAskedGuardianToPayNotification;
 use App\Notifications\WardSuspendedNotification;
 use App\Support\NotificationCenter;
 use App\Support\WardRef;
@@ -267,6 +268,8 @@ dataset('ncent worded notifications', function () {
         // SCRUM-621 (SCRUM-593): a guardian paid for the ward's place (to the ward; the guardian's confirmation), and its refund.
         'paid for by a guardian' => [fn () => new PaymentMadeForYouNotification($transaction()), fn () => route('payments'), 'Your guardian paid for a place on TalkTherapy'],
         'payment for a ward confirmed' => [fn () => new PaymentForWardConfirmedNotification($transaction()), fn () => route('payments'), 'You paid for a former ward\'s place'],
+        // SCRUM-624: a ward asked their guardian to pay -- nobody resolvable here, so the nameless wording and no link.
+        'ward asked guardian to pay' => [fn () => new WardAskedGuardianToPayNotification(4242, 'therapy', 4243), null, 'no longer this person\'s guardian'],
         'payment for you refunded' => [fn () => new PaymentForYouRefundedNotification($refund()), fn () => route('payments'), 'was refunded to them'],
         'organisation refund failed' => [fn () => new OrganizationFinancedRefundFailedNotification($transaction()), $orgs, 'could not be refunded'],
         'price changed refund (organisation)' => [fn () => new PaymentRefundedAfterPriceChangeNotification(tap($transaction(), fn (Transaction $transaction) => $transaction->forceFill(['organization_id' => 4255]))), fn () => route('payments'), 'organisation\'s payment is being returned'],

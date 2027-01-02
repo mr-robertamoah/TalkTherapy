@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Guardianship\GetGuardianPaymentAskStateAction;
 use App\Actions\Organization\GetCounsellorPractisesWithAction;
 use App\Actions\Recording\ListSessionRecordingsAction;
 use App\Actions\Session\GetGatedSessionIdsForViewerAction;
@@ -339,6 +340,8 @@ class TherapyController extends Controller
                 'practisesWith' => fn () => $therapy->payment_type === TherapyPaymentTypeEnum::paid->value
                     ? GetCounsellorPractisesWithAction::new()->forPayable($therapy)
                     : [],
+                // SCRUM-624 (SCRUM-593 M6): the ward's "Ask a guardian to pay" -- null unless they have a guardian to ask.
+                'guardianPayAsk' => fn () => $viewer && $therapy->isUser($viewer) ? GetGuardianPaymentAskStateAction::new()->execute($viewer) : null,
                 // SCRUM-491 (security review M1): the delete dialog's "recordings now" box -- only for an administrator
                 // the therapy doesn't involve in oversight (DeleteTherapyAction ignores it from anyone else).
                 'canDeleteRecordingsNow' => $request->user() !== null && AdminAuthority::over($request->user(), $therapy),

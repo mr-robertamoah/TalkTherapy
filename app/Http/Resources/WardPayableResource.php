@@ -8,6 +8,7 @@ use App\Models\GroupTherapy;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Support\Money;
+use App\Support\PayableSubject;
 use App\Support\PaymentSubjectLabel;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -35,7 +36,7 @@ class WardPayableResource extends JsonResource
         $session = $payable instanceof Session ? $payable : null;
         $owner = $session ? $session->for : $payable;
         $price = GetPayableAmountAction::new()->execute($payable);
-        $subject = $session ? 'session' : ($owner instanceof GroupTherapy ? 'group_therapy' : 'therapy');
+        $subject = PayableSubject::of($payable);
 
         return [
             'key' => $subject.'-'.$payable->getKey(),

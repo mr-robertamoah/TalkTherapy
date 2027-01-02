@@ -10,6 +10,7 @@ use App\Actions\Discussion\NotifyParticipantsOfStartingDiscussionsAction;
 use App\Actions\GroupTherapy\FindUnallocatedGroupPaymentsAction;
 use App\Actions\Guardianship\FindMinorsWithoutActiveGuardianAction;
 use App\Actions\Guardianship\HandleGuardianLossAction;
+use App\Actions\Guardianship\PruneGuardianPaymentAsksAction;
 use App\Actions\Help\PruneHelpChatTranscriptsAction;
 use App\Actions\Help\SweepHelpRequestsAction;
 use App\Actions\Notification\PruneNotificationsAction;
@@ -192,6 +193,9 @@ Schedule::call(fn () => PruneContactMessagesAction::new()->execute())->name('pru
 // SCRUM-558 (M5): a closed (decided or superseded) session end review's words and who raised them, after its retention.
 Schedule::call(fn () => PruneSessionEndReviewNotesAction::new()->execute())->name('prune-session-end-review-notes')->dailyAt('03:25')->withoutOverlapping(60)->onOneServer()
     ->onFailure(fn () => Log::error('The session end review note prune failed.'));
+// SCRUM-624 (SCRUM-593 M6): a ward's asks of their guardians to pay, a week after the last one for each place.
+Schedule::call(fn () => PruneGuardianPaymentAsksAction::new()->execute())->name('prune-guardian-payment-asks')->dailyAt('03:40')->withoutOverlapping(30)->onOneServer()
+    ->onFailure(fn () => Log::error('The guardian payment ask prune failed.'));
 // SCRUM-584 (M3 security review): failed queue jobs keep their whole payload -- a guest's email address in a support
 // confirmation or reply, for one -- so they go after 30 days: long enough to look into a failure (the admin overview
 // counts them; monitoring.md) without keeping those addresses for ever.

@@ -74,6 +74,7 @@ function answered() {
                 <PageSection
                     v-for="ward in payingWards"
                     :key="ward.id"
+                    :id="`pay-for-${ward.id}`"
                     :level="3"
                     :title="t('guardian.pay.title', { name: ward.firstName })"
                 >
