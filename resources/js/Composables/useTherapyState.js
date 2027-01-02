@@ -6,6 +6,7 @@ import { createAnnouncementQueue, resolveAnnouncedSession } from '@/Composables/
 import { acquireChannel, acquireCounsellorChannel, acquireUserChannel } from '@/Composables/sharedChannel'
 import { minutesUntilWindow } from '@/Composables/countdown'
 import { isTherapyCounsellor, isTherapyCreator } from '@/Support/therapyRoles'
+import { isActiveSession } from '@/Support/sessionStatus'
 
 // SCRUM-374 QA: `alerts` is the page's own useAlert() -- the presence alerts ("X is already online",
 // "just came online", "just went offline") used to go to a private useAlert() instance nothing
@@ -261,11 +262,28 @@ export default function useTherapyState(therapy, therapyType = 'individual', ale
     // SCRUM-369: a session shown on this page -- the active one, or a card in "Most Recent
     // Sessions" -- is refetched when it changes, and every place showing it is updated, so the
     // card no longer says "in session" after the session was abandoned.
+    //
+    // Session-join fixes: a session that is now active (e.g. moved to start now, or started by the other side before the
+    // minute's session.started) becomes the page's active session, shown or not -- unless the page already has one that
+    // is active or waiting on someone -- so "Start session" appears without a reload.
+    function keepsActiveSession() {
+        const current = activeSession.value
+        return !!current && (isActiveSession(current) || current.status === SessionStatusEnum.heldConfirmation)
+    }
+
+    // Cost: while the page has no active session, every session.updated on this therapy is fetched to see whether it is
+    // active now -- the broadcast carries only the id, and the fetch (api.sessions.show) applies the payment gate, so the
+    // page can't decide from the broadcast alone. One small request per change; a therapy's sessions change rarely.
     function refreshSession(sessionId) {
         if (!sessionId) return
         const shown = activeSession.value?.id == sessionId || recentSessions.value.some((s) => s.id == sessionId)
-        if (!shown) return
-        enqueueSession(sessionId, (session) => updateSessionOrTopic(session))
+        if (!shown && keepsActiveSession()) return
+        enqueueSession(sessionId, (session) => {
+            updateSessionOrTopic(session)
+            if (activeSession.value?.id == session.id || keepsActiveSession() || !isActiveSession(session)) return
+            activeSession.value = session
+            startTimer()
+        })
     }
 
     function isAboutThisTherapy(discussion) {

@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\AlertStatusEnum;
 use App\Models\User;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
@@ -17,7 +16,8 @@ return new class extends Migration
             $table->id();
             $table->nullableMorphs('alertable');
             $table->foreignIdFor(User::class);
-            $table->enum('status', AlertStatusEnum::values());
+            // The enum's values inline: AlertStatusEnum was removed with alerts (dropped by 2027_01_12_100000).
+            $table->enum('status', ['WAITING', 'ALERT', 'ALERT_NOT']);
             $table->timestamps();
         });
     }

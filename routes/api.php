@@ -6,7 +6,6 @@ use App\Http\Controllers\AdministratorController;
 use App\Http\Controllers\AdminPayoutController;
 use App\Http\Controllers\AdminReportController;
 use App\Http\Controllers\AdminTwoFactorController;
-use App\Http\Controllers\AlertController;
 use App\Http\Controllers\CommentController;
 use App\Http\Controllers\CounsellorController;
 use App\Http\Controllers\DiscussionController;
@@ -152,8 +151,6 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     Route::get('/requests/counsellors', [CounsellorController::class, 'getRequestCounsellors'])->name('counsellors.request.get')->middleware('throttle:60,1,counsellors.request.get');
-
-    Route::post('/alerts', [AlertController::class, 'waitingForAlert'])->name('alert.wait');
 
     Route::get('/licensing_authorities', [LicensingAuthorityController::class, 'getLicensingAuthorities'])->name('licensing_authorities');
     Route::post('/licensing_authorities', [LicensingAuthorityController::class, 'createLicensingAuthority'])->name('licensing_authorities.create');

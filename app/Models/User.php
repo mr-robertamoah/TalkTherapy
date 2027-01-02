@@ -803,11 +803,6 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
         return $this->morphMany(Message::class, 'to');
     }
 
-    public function alerts()
-    {
-        return $this->hasMany(Alert::class);
-    }
-
     public function addedTherapies()
     {
         return $this->morphMany(Therapy::class, 'addedby');
@@ -963,14 +958,6 @@ class User extends Authenticatable implements HasLocalePreference, MustVerifyEma
     public function isCounsellor()
     {
         return $this->counsellor()->exists();
-    }
-
-    public function scopeWhereWaitingForAlert($query)
-    {
-        return $query
-            ->whereHas('alerts', function ($query) {
-                $query->whereWaiting();
-            });
     }
 
     public function scopeWhereSuperAdmin($query)

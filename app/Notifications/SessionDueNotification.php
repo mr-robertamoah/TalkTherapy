@@ -20,15 +20,12 @@ class SessionDueNotification extends Notification implements ShouldQueue, ShownI
 {
     use Queueable, RemembersSessionNotice;
 
-    private array $notificationActionData = [];
-
     /**
      * Create a new notification instance.
      */
     public function __construct(public Session $session)
     {
         $this->afterCommit();
-        $this->notificationActionData = $this->session->getNotificationActionData();
     }
 
     /**
@@ -63,9 +60,9 @@ class SessionDueNotification extends Notification implements ShouldQueue, ShownI
             ->greeting("Hello {$name}!")
             ->line($hidden
                 ? __('sessions.notice.due', ['time' => SessionNotice::time($this->session), 'therapy' => $this->session->for->name])
-                : "The session with name: '{$this->session->name}' which was created for "."'{$this->session->for->name}' ".$this->notificationActionData[0].' is about to start.')
-            ->line('This session will be starting in less than 30 minutes. Please do not disappoint. Be on time.')
-            ->action("Visit {$this->notificationActionData[0]} Page now", $this->notificationActionData[1])
+                : __('sessions.notice.due_named', ['name' => $this->session->name, 'therapy' => $this->session->for->name]))
+            ->line(__('sessions.notice.starts_soon'))
+            ->action(...$this->actionFor($hidden))
             ->line("Thank you for choosing to 'TalkTherapy'.");
     }
 
@@ -86,6 +83,7 @@ class SessionDueNotification extends Notification implements ShouldQueue, ShownI
     public function toBroadcast(object $notifiable): BroadcastMessage
     {
         $item = $this->session->for_type == Therapy::class ? 'Therapy' : 'Group Therapy';
+        $hidden = $this->hidesSessionNameFrom($notifiable);
 
         return new BroadcastMessage([
             'forName' => $this->session->for->name,
@@ -94,9 +92,18 @@ class SessionDueNotification extends Notification implements ShouldQueue, ShownI
             'session' => [
                 'id' => $this->session->id,
                 // SCRUM-604: null for a member who may not read this gated paid session.
-                'name' => $this->hidesSessionNameFrom($notifiable) ? null : $this->session->name,
+                'name' => $hidden ? null : $this->session->name,
             ],
+            // Session-join fixes: where the pop-up goes -- the chat page (the call) for an online session.
+            'url' => $this->actionFor($hidden)[1],
         ]);
+    }
+
+    // Session-join fixes: [label, url] -- into an online session's chat page, where the call is; the therapy page for an
+    // in-person session, and for a member who may not see this paid session yet (paying is done there).
+    private function actionFor(bool $hidden): array
+    {
+        return $this->session->notificationAction(join: ! $hidden);
     }
 
     public function broadcastType(): string

@@ -45,6 +45,24 @@ export function sessionPhase(item = {}, now = Date.now()) {
     return { phase: started ? 'over' : 'missed', minutes: -window.beforeEnd }
 }
 
+// The server's "active" (Session::scopeWhereActive), for a session a page was told changed: started (IN_SESSION /
+// IN_SESSION_CONFIRMATION), or not finished and either starting within 5 minutes or inside its window. A page that was
+// showing no session takes such a one as its active session (useTherapyState), so "Start session" appears without a
+// reload.
+export function isActiveSession(session, now = Date.now()) {
+    if (!session) return false
+    if (['IN_SESSION', 'IN_SESSION_CONFIRMATION'].includes(session.status)) return true
+    if (FINISHED.includes(session.status)) return false
+
+    // Exact milliseconds, not windowOf()'s rounded minutes: the server compares the times in SQL, to the second, and
+    // a rounded "5 minutes" would call a session 5m30s away active a little early.
+    const start = Date.parse(session.startTime)
+    const end = Date.parse(session.endTime)
+    const time = new Date(now).getTime()
+
+    return start - time <= 5 * 60000 && end > time
+}
+
 // Running now (live or over its time) -- the bar sticks to the top of a phone's screen only then.
 export const isRunning = (phase) => phase === 'live' || phase === 'over'
 
@@ -59,7 +77,7 @@ export const isRunning = (phase) => phase === 'live' || phase === 'over'
 //   end     -- after its end, not while paused: running, or the other side ended it and this viewer is asked to
 //              confirm. Never one that was only half started (IN_SESSION_CONFIRMATION): ending finalises it as held,
 //              and held is billed.
-//   video   -- an online session someone has started (a minor in a group needs a guardian's video consent first:
+//   video   -- an online session someone has started, not gated (a minor in a group needs a guardian's video consent first:
 //              videoNeedsConsent, and no canJoinVideo). SCRUM-557: joining a start waiting on this viewer confirms it
 //              (JoinVideoSessionAction), so the join says so then: joinConfirmsStart
 // "The other side": confirmsOtherSide below.
@@ -97,7 +115,8 @@ export function sessionActionGates({
         : couldAbandon && !pastHalfway)
     const canEnd = !gated && !accessPaused && isDue && afterEnd && (status === 'IN_SESSION' || (status === 'HELD_CONFIRMATION' && otherSide))
 
-    const videoLive = !!session && !accessPaused && isParticipant && session.type === 'ONLINE' && ['IN_SESSION', 'IN_SESSION_CONFIRMATION'].includes(status)
+    // Session-join fixes: nor a gated one's video -- the server refuses the join (402).
+    const videoLive = !!session && !gated && !accessPaused && isParticipant && session.type === 'ONLINE' && ['IN_SESSION', 'IN_SESSION_CONFIRMATION'].includes(status)
     const videoNeedsConsent = videoLive && therapyType === 'group' && !!needsGuardianVideoConsent
     const canJoinVideo = videoLive && !videoNeedsConsent
 

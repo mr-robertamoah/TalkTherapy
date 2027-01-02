@@ -16,6 +16,17 @@ return [
         'due' => 'A paid session in :therapy, scheduled for :time, is about to start.',
         'status_changed' => 'The status of a paid session scheduled for :time changed.',
         'failed' => 'A paid session scheduled for :time in :therapy did not go ahead.',
+        // Session-join fixes: the session notices' button and words about getting into a session (open_therapy,
+        // open_group_therapy and starts_soon also serve the discussion notices).
+        'open_session' => 'Open the session',
+        'open_therapy' => 'Open the therapy',
+        'open_group_therapy' => 'Open the group therapy',
+        'starts_soon' => 'It starts in less than 30 minutes.',
+        'due_named' => '":name" in :therapy is about to start.',
+        'confirm_start' => 'is waiting for you to confirm it has started. Open the session and confirm it has started.',
+        'confirm_end' => 'is waiting for you to confirm it has ended. Open the session and confirm it has ended.',
+        // The status pop-up: :text is one of the "This session ..." endings (has started., confirm_start...).
+        'status_popup' => 'A session in :therapy :text',
     ],
     // SCRUM-592: refused by the server (EnsureSessionPaymentTypeCanChangeAction).
     'payment_type_locked' => 'Someone has paid (or started paying) for this session, so it can\'t be switched between paid and free.',

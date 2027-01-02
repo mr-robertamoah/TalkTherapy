@@ -47,13 +47,16 @@ class SessionStatusChangedNotification extends Notification implements ShouldQue
     public function toBroadcast(object $notifiable): BroadcastMessage
     {
         $item = $this->session->for_type == Therapy::class ? 'Therapy' : 'Group Therapy';
+        $hidden = $this->hidesSessionNameFrom($notifiable);
 
         return new BroadcastMessage([
             'forId' => $this->session->for_id,
             'forType' => $item,
             'sessionId' => $this->session->id,
             'status' => $this->session->status,
-            'message' => "Visit {$item} with name: '{$this->session->for->name}' now. This session {$this->getSessionText()}",
+            'message' => __('sessions.notice.status_popup', ['therapy' => $this->session->for->name, 'text' => $this->getSessionText()]),
+            // Session-join fixes: where the pop-up goes (actionFor).
+            'url' => $this->actionFor($hidden)[1],
         ]);
     }
 
@@ -67,7 +70,6 @@ class SessionStatusChangedNotification extends Notification implements ShouldQue
      */
     public function toMail(object $notifiable): MailMessage
     {
-        [$type, $url] = $this->session->getNotificationActionData();
         $name = $notifiable::class == Counsellor::class ? $notifiable->getName() : $notifiable->name;
 
         // SCRUM-604: no session name for a member who may not read this gated paid session.
@@ -81,7 +83,7 @@ class SessionStatusChangedNotification extends Notification implements ShouldQue
                 ? __('sessions.notice.status_changed', ['time' => SessionNotice::time($this->session)])
                 : "The status for the session with name: '{$this->session->name}' changed.")
             ->line("This session {$this->getSessionText()}")
-            ->action("Visit {$type} Page now", $url)
+            ->action(...$this->actionFor($hidden))
             ->line("Thank you for choosing to 'TalkTherapy'.");
     }
 
@@ -95,11 +97,23 @@ class SessionStatusChangedNotification extends Notification implements ShouldQue
             SessionStatusEnum::held->value => 'has ended.',
             SessionStatusEnum::failed->value => 'has been failed. Meaning it did not take place.',
             // SCRUM-558: and when the platform confirms it if nobody does.
-            SessionStatusEnum::held_confirmation->value => "requires you to confirm that the session has ended. Please visit page and click the 'end session' button."
+            SessionStatusEnum::held_confirmation->value => __('sessions.notice.confirm_end')
                 .(($deadline = $this->session->endDeadline()) ? ' '.__('sessions.end_outcome.deadline', ['deadline' => $deadline->toDayDateTimeString().' UTC']) : ''),
-            SessionStatusEnum::in_session_confirmation->value => "requires you to confirm that the session has started. Please visit page and click the 'start session' button.",
+            SessionStatusEnum::in_session_confirmation->value => __('sessions.notice.confirm_start'),
             default => 'is currently pending.',
         };
+    }
+
+    // Session-join fixes: [label, url] -- a session that has started or waits for its start or end to be confirmed opens
+    // in its chat page when it is online (the call and the session bar are there); anything else, an in-person session,
+    // and a member who may not see this paid session yet (paying is done there) get the therapy page.
+    private function actionFor(bool $hidden): array
+    {
+        return $this->session->notificationAction(join: ! $hidden && in_array($this->session->status, [
+            SessionStatusEnum::in_session->value,
+            SessionStatusEnum::in_session_confirmation->value,
+            SessionStatusEnum::held_confirmation->value,
+        ], true));
     }
 
     // SCRUM-556 (security L2): an administrator who isn't taking part can abandon a session at any time (closing one
