@@ -199,6 +199,15 @@ class Transaction extends Model
     // own history names the ward only while it may (SCRUM-534's rule). A plain property: never stored, never serialised.
     public ?bool $payerStillGuardsBeneficiary = null;
 
+    // SCRUM-623: set by GetUserTransactionHistoryAction on a row a guardian paid -- whether a refund request for it is
+    // waiting for an administrator, so the payer's row can offer "Request a refund" (or say it is waiting) without a
+    // query of its own. A plain property, like the one above.
+    public ?bool $refundRequestPending = null;
+
+    // SCRUM-623 (review): set with the one above -- whether this payment's latest refund request was declined, so the row
+    // can say so (as the therapy page does) while offering to ask again.
+    public ?bool $refundRequestRejected = null;
+
     // SCRUM-619: payments this person paid themselves, whoever they were for. On an organisation-financed row payer_id is
     // the member (the organisation paid), so "paid with their own card" also needs whereNull('organization_id').
     public function scopePaidBy($query, User $payer)

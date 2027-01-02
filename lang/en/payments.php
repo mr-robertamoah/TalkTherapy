@@ -51,6 +51,26 @@ return [
         'paid_by_your_guardian_unnamed' => 'Paid by your guardian',
         'paid_for_former_ward' => 'For a former ward',
         'loading' => 'Loading payments',
+        // SCRUM-623 (SCRUM-593): the payer's own refund request for a payment they made for someone else's place (a
+        // guardian for their ward) -- the only place they can ask.
+        'refund_request' => [
+            'ask' => 'Request a refund',
+            // Read out on the button; :label is what was paid for, :date the payment's date.
+            'ask_label' => 'Request a refund of :label, paid on :date',
+            'reason_label' => 'Why do you want a refund?',
+            'reason_hint' => 'An administrator reviews every request. The access of the person you paid for stays as it is.',
+            // Not on a simulated payment (no money moved -- payments.simulated.refund_note says so instead).
+            'money_back' => 'If it is approved, the money goes back to the card or account you paid with.',
+            // The latest request was declined; they may ask again (as the therapy page says).
+            'declined' => 'Your previous refund request was declined. You may request again.',
+            'too_short' => 'Please write at least 10 characters about why you want a refund.',
+            'too_long' => 'Please keep it under 1000 characters.',
+            'submit' => 'Send refund request',
+            'cancel' => 'Cancel',
+            'sent' => 'Your refund request has been sent. An administrator will review it.',
+            'pending' => 'Refund requested: waiting for an administrator\'s review.',
+            'failed' => 'Your refund request couldn\'t be sent. Please try again later.',
+        ],
     ],
     // A payment's status (transactions.status).
     'status' => [

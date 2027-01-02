@@ -23,6 +23,10 @@ export function wardPayableView(row) {
         route,
         id: row.id,
         label: row.label || null,
+        // SCRUM-623: a group's own name (the user's decision: the card shows the group name) -- the card's title, with
+        // the label under it; a 1:1 has none and is titled by its label.
+        name: row.name || null,
+        title: row.name || row.label || null,
         kind: row.kind === 'group' ? 'group' : 'individual',
         per: row.per === 'session' ? 'session' : 'therapy',
         amount: row.amount != null && row.currency ? { minor: row.amount, currency: row.currency } : null,

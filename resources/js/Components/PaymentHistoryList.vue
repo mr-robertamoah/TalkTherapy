@@ -1,9 +1,13 @@
 <script setup>
 // SCRUM-530 / SCRUM-534: the one payment list -- a client's own payments (Payments/Index) and a guardian's read-only view
 // of a minor ward's (Payments/Ward). Filters (dates, status) and paging are server visits to `url`; rows come from
-// PaymentHistoryRowResource. Read-only on purpose: no pay or refund controls here (those stay on the therapy page).
+// PaymentHistoryRowResource. Read-only on purpose: no pay or refund controls here (those stay on the therapy page) --
+// with one exception (SCRUM-623, the user's SCRUM-593 decision: only the paying guardian asks for a refund): on the
+// person's own page, a payment they made for someone else's place (a guardian for their ward) offers "Request a refund",
+// because the therapy page's control is for its participants only. Shown only when the server says asking would pass
+// (canRequestRefund); a guardian's view of a ward stays read-only.
 // A card per payment at every width (a short grid inside it from sm up), so nothing scrolls sideways at 390px.
-import { computed, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import { router, usePage } from '@inertiajs/vue3'
 import Card from '@/Components/Card.vue'
 import InputError from '@/Components/InputError.vue'
@@ -12,9 +16,11 @@ import Pagination from '@/Components/Pagination.vue'
 import PrimaryButton from '@/Components/PrimaryButton.vue'
 import SecondaryButton from '@/Components/SecondaryButton.vue'
 import SimulatedBadge from '@/Components/SimulatedBadge.vue'
+import TextBox from '@/Components/TextBox.vue'
 import TextInput from '@/Components/TextInput.vue'
 import useFormat from '@/Composables/useFormat'
-import { filtersQuery, hasFilters, paymentRowView } from '@/Support/paymentHistory.js'
+import usePayment from '@/Composables/usePayment'
+import { filtersQuery, hasFilters, paymentRowView, refundReasonProblem } from '@/Support/paymentHistory.js'
 import { t } from '@/Support/i18n'
 
 const props = defineProps({
@@ -109,6 +115,61 @@ function clear() {
 function day(value) {
     return formatDate(value, { year: 'numeric', month: 'short', day: 'numeric' })
 }
+
+// SCRUM-623: the payer's refund request for a payment made for someone else's place -- one open form at a time.
+const REASON_PROBLEM_TEXT = {
+    too_short: () => t('payments.list.refund_request.too_short'),
+    too_long: () => t('payments.list.refund_request.too_long'),
+}
+const { requestRefund } = usePayment(ref(null))
+const refund = ref({ rowId: null, reason: '', error: '', sending: false })
+// Rows asked about on this page, shown as waiting until the list comes back from the server.
+const sentRowIds = ref(new Set())
+const refundNotice = ref('')
+const reasonId = useId()
+const reasonHintId = useId()
+const reasonNoteId = useId()
+const reasonErrorId = useId()
+const reasonBox = ref(null)
+
+function refundState(row) {
+    return sentRowIds.value.has(row.id) ? 'pending' : row.refundRequest
+}
+
+async function openRefund(row) {
+    refund.value = { rowId: row.id, reason: '', error: '', sending: false }
+    refundNotice.value = ''
+    // Into the reason box, once the form has replaced the button (a ref inside the rows' v-for is a list; one form is open).
+    await nextTick()
+    const box = Array.isArray(reasonBox.value) ? reasonBox.value[0] : reasonBox.value
+    box?.focus()
+}
+
+function closeRefund() {
+    refund.value = { rowId: null, reason: '', error: '', sending: false }
+}
+
+async function sendRefund(row) {
+    if (refund.value.sending) return
+    const problem = refundReasonProblem(refund.value.reason)
+    if (problem) {
+        refund.value.error = REASON_PROBLEM_TEXT[problem]()
+        return
+    }
+
+    refund.value.sending = true
+    refund.value.error = ''
+    try {
+        await requestRefund(row.id, refund.value.reason.trim())
+        sentRowIds.value = new Set([...sentRowIds.value, row.id])
+        closeRefund()
+        refundNotice.value = t('payments.list.refund_request.sent')
+        router.reload({ only: ['payments'], preserveScroll: true })
+    } catch (error) {
+        refund.value.error = error?.message || t('payments.list.refund_request.failed')
+        refund.value.sending = false
+    }
+}
 </script>
 
 <template>
@@ -143,6 +204,8 @@ function day(value) {
                 <SecondaryButton v-if="filtered" :disabled="loading" @click="clear">{{ t('payments.filters.clear') }}</SecondaryButton>
             </div>
         </Card>
+
+        <p v-if="refundNotice" class="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-900" role="status">{{ refundNotice }}</p>
 
         <p v-if="!rows.length" class="rounded-lg border border-gray-200 bg-white p-4 text-sm text-gray-700 shadow-sm sm:p-6" role="status">
             {{ emptyText }}
@@ -190,6 +253,41 @@ function day(value) {
                         <dd class="font-mono text-xs text-gray-700 break-all">{{ row.reference }}</dd>
                     </div>
                 </dl>
+
+                <!-- SCRUM-623: the payer's refund request for a payment made for someone else's place. -->
+                <div v-if="refundState(row) === 'pending'" class="mt-3 border-t border-gray-100 pt-3 text-sm font-medium text-amber-900">
+                    {{ t('payments.list.refund_request.pending') }}
+                </div>
+                <div v-else-if="refundState(row) === 'can'" class="mt-3 border-t border-gray-100 pt-3">
+                    <p v-if="row.refundRequestDeclined" class="mb-2 text-sm text-gray-700">{{ t('payments.list.refund_request.declined') }}</p>
+                    <SecondaryButton
+                        v-if="refund.rowId !== row.id"
+                        type="button"
+                        :aria-label="t('payments.list.refund_request.ask_label', { label: row.subjectLabel ?? t('payments.list.unknown_subject'), date: day(row.createdAt) })"
+                        @click="openRefund(row)"
+                    >{{ t('payments.list.refund_request.ask') }}</SecondaryButton>
+                    <form v-else class="space-y-2" @submit.prevent="sendRefund(row)">
+                        <InputLabel :for="reasonId" :value="t('payments.list.refund_request.reason_label')" />
+                        <p :id="reasonHintId" class="text-xs text-gray-600">{{ t('payments.list.refund_request.reason_hint') }}</p>
+                        <p v-if="row.simulated" :id="reasonNoteId" class="text-xs text-violet-900">{{ t('payments.simulated.refund_note') }}</p>
+                        <p v-else :id="reasonNoteId" class="text-xs text-gray-600">{{ t('payments.list.refund_request.money_back') }}</p>
+                        <TextBox
+                            :id="reasonId"
+                            ref="reasonBox"
+                            v-model="refund.reason"
+                            rows="3"
+                            maxlength="1000"
+                            class="block w-full text-sm"
+                            :aria-describedby="[reasonHintId, reasonNoteId, refund.error ? reasonErrorId : null].filter(Boolean).join(' ')"
+                            :aria-invalid="refund.error ? 'true' : 'false'"
+                        />
+                        <InputError :id="reasonErrorId" :message="refund.error" />
+                        <div class="flex flex-wrap gap-2">
+                            <PrimaryButton type="submit" :busy="refund.sending">{{ t('payments.list.refund_request.submit') }}</PrimaryButton>
+                            <SecondaryButton type="button" :disabled="refund.sending" @click="closeRefund">{{ t('payments.list.refund_request.cancel') }}</SecondaryButton>
+                        </div>
+                    </form>
+                </div>
 
                 <div v-if="row.receipt" class="mt-3 border-t border-gray-100 pt-3">
                     <a

@@ -61,6 +61,12 @@ export function paymentRowView(row, mode = 'own') {
         // SCRUM-620 (SCRUM-593): who paid, when it wasn't the place's own client -- payerLine(), from the server's labels.
         payer: paidByOrganization ? null : payerLine(row, mode),
         payerName: row?.paidByName || row?.paidForName || '',
+        // SCRUM-623 (SCRUM-593): on the payer's own page, a payment they made for someone else's place -- 'can' (the server
+        // says asking for a refund would pass: canRequestRefund), 'pending' (one is waiting for an administrator) or null.
+        // Never on a guardian's view of a ward, nor for an organisation's payment.
+        refundRequest: mode === 'own' && !paidByOrganization ? refundRequestState(row) : null,
+        // SCRUM-623 (review): the latest request was declined, and they may ask again.
+        refundRequestDeclined: mode === 'own' && !paidByOrganization && refundRequestState(row) === 'can' && !!row?.refundRequestRejected,
         refunds: (row?.refunds ?? []).map((refund) => ({
             id: refund.id,
             status: refundStatus(refund.status),
@@ -98,6 +104,25 @@ export function payerLine(row, mode = 'own') {
     }
 
     return row?.paidForFormerWard ? 'for_former_ward' : null
+}
+
+// SCRUM-623: see paymentRowView's refundRequest.
+export function refundRequestState(row) {
+    if (row?.refundRequestPending) return 'pending'
+
+    return row?.canRequestRefund ? 'can' : null
+}
+
+// SCRUM-623: a refund reason the server would take (RequestRefundRequest: 10 to 1000 characters, trimmed here as the
+// action trims it).
+export const REFUND_REASON_MIN = 10
+export const REFUND_REASON_MAX = 1000
+
+export function refundReasonProblem(reason) {
+    const length = typeof reason === 'string' ? reason.trim().length : 0
+    if (length < REFUND_REASON_MIN) return 'too_short'
+
+    return length > REFUND_REASON_MAX ? 'too_long' : null
 }
 
 // The filters as a query: only the ones set, trimmed -- so "Clear" and an empty field leave no `?from=` behind.

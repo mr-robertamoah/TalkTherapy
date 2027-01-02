@@ -1,7 +1,8 @@
 <script setup>
 // SCRUM-622 (SCRUM-593 M4): the Guardian Hub's "Pay for <ward>" section -- what the ward's guardian can pay for on their
 // behalf (guardian.wards.payables: GetWardPayablesAction, WardPayableResource), each as a minimal card: what it is, its
-// price, how it is paid, and for a session its date and whether it is online or in person. Nothing about members,
+// price, how it is paid, and for a session its date and whether it is online or in person (a group's own name as the
+// title -- SCRUM-623, the user's decision). Nothing about members,
 // counsellors beyond the label, or what is said -- the product owner's decision, so a members-only group the guardian
 // can't open is paid for here too. Pay goes through the usual checkout (usePayment.initiate with `wardId`); the callback
 // brings the guardian back to the hub, whose page shows how it went.
@@ -86,7 +87,9 @@ onMounted(load)
             >
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div class="min-w-0 space-y-1">
-                        <p class="break-words font-medium text-gray-900">{{ item.label }}</p>
+                        <p class="break-words font-medium text-gray-900">{{ item.title }}</p>
+                        <!-- SCRUM-623: a group is titled by its name; its label (the start date) stays underneath. -->
+                        <p v-if="item.name && item.label" class="text-sm text-gray-600">{{ item.label }}</p>
                         <p class="text-sm text-gray-600">
                             {{ item.kind === 'group' ? t('guardian.pay.group') : t('guardian.pay.individual') }}
                             ·
@@ -104,7 +107,7 @@ onMounted(load)
                             type="button"
                             :busy="payingKey === item.key"
                             :disabled="!!payingKey && payingKey !== item.key"
-                            :aria-label="t('guardian.pay.pay_label', { what: item.label, name: ward.firstName })"
+                            :aria-label="t('guardian.pay.pay_label', { what: item.title, name: ward.firstName })"
                             @click="pay(item)"
                         >{{ t('guardian.pay.pay') }}</PrimaryButton>
                     </div>

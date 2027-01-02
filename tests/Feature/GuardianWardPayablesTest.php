@@ -210,18 +210,20 @@ test('each kind of payable is listed with only what the card shows', function ()
 
     expect($rows["therapy-{$therapy->id}"])->toBe([
         'key' => "therapy-{$therapy->id}", 'subject' => 'therapy', 'id' => $therapy->id, 'kind' => 'individual', 'per' => 'therapy',
-        'label' => 'Therapy with '.$therapy->counsellor->name, 'amount' => 15000, 'currency' => 'GHS', 'startsAt' => null, 'inPerson' => null,
+        'label' => 'Therapy with '.$therapy->counsellor->name, 'name' => null, 'amount' => 15000, 'currency' => 'GHS', 'startsAt' => null, 'inPerson' => null,
     ]);
     expect($rows["group_therapy-{$group->id}"])->toBe([
         'key' => "group_therapy-{$group->id}", 'subject' => 'group_therapy', 'id' => $group->id, 'kind' => 'group', 'per' => 'therapy',
-        'label' => 'Group therapy (started '.$group->created_at->format('j M Y').')', 'amount' => 10000, 'currency' => 'GHS', 'startsAt' => null, 'inPerson' => null,
+        'label' => 'Group therapy (started '.$group->created_at->format('j M Y').')', 'name' => 'gwp secret group name', 'amount' => 10000, 'currency' => 'GHS', 'startsAt' => null, 'inPerson' => null,
     ]);
     // An in-person session at its in-person price, with its date.
     expect($rows["session-{$inPerson->id}"])->toMatchArray([
         'subject' => 'session', 'kind' => 'individual', 'per' => 'session', 'amount' => 9000, 'inPerson' => true,
         'startsAt' => $inPerson->start_time->toIso8601String(),
     ]);
-    expect($rows["session-{$groupSession->id}"])->toMatchArray(['subject' => 'session', 'kind' => 'group', 'per' => 'session', 'amount' => 10000, 'inPerson' => false]);
+    expect($rows["session-{$groupSession->id}"])->toMatchArray(['subject' => 'session', 'kind' => 'group', 'per' => 'session', 'amount' => 10000, 'inPerson' => false, 'name' => 'gwp secret group name'])
+        // A 1:1's session has no name: it keeps its label.
+        ->and($rows["session-{$inPerson->id}"]['name'])->toBeNull();
 });
 
 test('an anonymous therapy is labelled as on a receipt, without its counsellor', function () {
@@ -237,6 +239,7 @@ test('an anonymous therapy is labelled as on a receipt, without its counsellor',
         ->and(json_encode($rows))->not->toContain('Gwpcounsellor');
 });
 
+// SCRUM-623: a group's own name is on its card (the user's decision), but never a 1:1's or a session's name.
 test('a card carries nothing about members, counsellors (beyond the label), the story or what was said', function () {
     $ward = gwpWard();
     $guardian = gwpGuardianOf($ward);
@@ -251,8 +254,10 @@ test('a card carries nothing about members, counsellors (beyond the label), the 
 
     expect($rows)->toHaveCount(4);
     foreach ($rows as $row) {
-        expect(array_keys($row))->toBe(['key', 'subject', 'id', 'kind', 'per', 'label', 'amount', 'currency', 'startsAt', 'inPerson']);
+        expect(array_keys($row))->toBe(['key', 'subject', 'id', 'kind', 'per', 'label', 'name', 'amount', 'currency', 'startsAt', 'inPerson']);
     }
+    expect(collect($rows)->pluck('name')->filter()->unique()->values()->all())->toBe(['gwp secret group name']);
+    $json = str_replace('gwp secret group name', '', $json);
     foreach (['gwp secret', 'Gwpfellowmember', 'Gwpgroupcounsellor', $fellow->email, $ward->email] as $secret) {
         expect($json)->not->toContain($secret);
     }

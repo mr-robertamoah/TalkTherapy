@@ -33,22 +33,49 @@ class EnsureTransactionIsRefundEligibleAction extends Action
 {
     public function execute(Transaction $transaction): void
     {
-        if (! $transaction->isSuccessful()) {
-            throw new TransactionException('Only a successfully paid transaction can be refunded.', 422);
-        }
-
-        if ($transaction->refunds()->whereIn('status', RefundStatusEnum::activeValues())->exists()) {
-            throw new TransactionException('This transaction has already been refunded, or has a refund in progress.', 422);
-        }
-
-        if (
-            ModelsRequest::query()
+        $refusal = self::refusal(
+            $transaction,
+            fn () => $transaction->refunds()->whereIn('status', RefundStatusEnum::activeValues())->exists(),
+            fn () => ModelsRequest::query()
                 ->whereFor($transaction)
                 ->whereType(RequestTypeEnum::refund->value)
                 ->wherePending()
-                ->exists()
-        ) {
-            throw new TransactionException('A refund request for this transaction is already pending.', 422);
+                ->exists(),
+        );
+
+        if ($refusal) {
+            throw new TransactionException($refusal, 422);
         }
+    }
+
+    // SCRUM-623 (SCRUM-593): the same rules for a row of a list that already loaded what they read -- the payment's
+    // refunds and whether a refund request for it is pending (GetUserTransactionHistoryAction) -- so a page can offer
+    // "Request a refund" exactly when asking would pass, without a query per row. Only a hint for the screen: asking
+    // runs execute() again, fresh.
+    public static function allowsListed(Transaction $transaction, bool $requestPending): bool
+    {
+        return self::refusal(
+            $transaction,
+            fn () => $transaction->refunds->whereIn('status', RefundStatusEnum::activeValues())->isNotEmpty(),
+            fn () => $requestPending,
+        ) === null;
+    }
+
+    // Why $transaction can't be refunded now, or null -- $hasActiveRefund and $hasPendingRequest answer the two lookups.
+    private static function refusal(Transaction $transaction, callable $hasActiveRefund, callable $hasPendingRequest): ?string
+    {
+        if (! $transaction->isSuccessful()) {
+            return 'Only a successfully paid transaction can be refunded.';
+        }
+
+        if ($hasActiveRefund()) {
+            return 'This transaction has already been refunded, or has a refund in progress.';
+        }
+
+        if ($hasPendingRequest()) {
+            return 'A refund request for this transaction is already pending.';
+        }
+
+        return null;
     }
 }

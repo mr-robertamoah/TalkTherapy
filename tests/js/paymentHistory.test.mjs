@@ -1,7 +1,7 @@
 // SCRUM-530 / SCRUM-534: resources/js/Support/paymentHistory.js -- run with `npm run test:js`.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { filtersQuery, hasFilters, payerLine, paymentRowView, paymentStatus, refundStatus, statusTone } from '../../resources/js/Support/paymentHistory.js'
+import { filtersQuery, hasFilters, payerLine, paymentRowView, paymentStatus, refundReasonProblem, refundRequestState, refundStatus, statusTone } from '../../resources/js/Support/paymentHistory.js'
 
 const paid = {
     id: 1,
@@ -143,5 +143,37 @@ describe('filtersQuery', () => {
         assert.equal(hasFilters({ status: 'SUCCESS' }), true)
         assert.equal(hasFilters({ from: '  ' }), false)
         assert.equal(hasFilters([]), false)
+    })
+})
+
+// SCRUM-623: the payer's refund request for a payment made for someone else's place.
+describe('refundRequest', () => {
+    it('follows the server: can ask, waiting, or nothing', () => {
+        assert.equal(refundRequestState({ canRequestRefund: true }), 'can')
+        assert.equal(refundRequestState({ canRequestRefund: false, refundRequestPending: true }), 'pending')
+        assert.equal(refundRequestState({}), null)
+        assert.equal(refundRequestState(null), null)
+    })
+
+    it('only on the person\'s own page, never for an organisation\'s payment', () => {
+        assert.equal(paymentRowView({ canRequestRefund: true }).refundRequest, 'can')
+        assert.equal(paymentRowView({ canRequestRefund: true }, 'ward').refundRequest, null)
+        assert.equal(paymentRowView({ canRequestRefund: true, paidByOrganization: true }).refundRequest, null)
+    })
+
+    it('says an earlier request was declined only while they may ask again (review)', () => {
+        assert.equal(paymentRowView({ canRequestRefund: true, refundRequestRejected: true }).refundRequestDeclined, true)
+        assert.equal(paymentRowView({ canRequestRefund: false, refundRequestRejected: true }).refundRequestDeclined, false)
+        assert.equal(paymentRowView({ canRequestRefund: true, refundRequestRejected: true }, 'ward').refundRequestDeclined, false)
+        assert.equal(paymentRowView({ canRequestRefund: true }).refundRequestDeclined, false)
+    })
+
+    it('a reason of 10 to 1000 characters, trimmed', () => {
+        assert.equal(refundReasonProblem('   too short   '), 'too_short') // nine characters once trimmed
+        assert.equal(refundReasonProblem('short'), 'too_short')
+        assert.equal(refundReasonProblem('          '), 'too_short')
+        assert.equal(refundReasonProblem(undefined), 'too_short')
+        assert.equal(refundReasonProblem('ten chars!'), null)
+        assert.equal(refundReasonProblem('x'.repeat(1001)), 'too_long')
     })
 })
