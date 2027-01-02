@@ -21,13 +21,14 @@ class Transaction extends Model
     // (GetUserTransactionHistoryAction) and receipts (hasClientReceipt()) both list these.
     public const CLIENT_SUBJECT_TYPES = [Therapy::class, Session::class, GroupTherapy::class];
 
-    protected $fillable = ['for_type', 'for_id', 'user_id', 'organization_id', 'reference', 'amount', 'currency', 'status', 'breakdown', 'member_anonymous', 'price_snapshot', 'authorization_url'];
+    protected $fillable = ['for_type', 'for_id', 'user_id', 'payer_id', 'organization_id', 'reference', 'amount', 'currency', 'status', 'breakdown', 'member_anonymous', 'price_snapshot', 'authorization_url'];
 
     // SCRUM-420: an organisation card charge's split between counsellors -- their terms with the organisation, so
     // never sent to the member who paid (TransactionController returns this model as JSON).
     // SCRUM-612: price_snapshot (the price the payment was started at) and authorization_url (the payer's own checkout
     // link) are internal bookkeeping, never sent either.
-    protected $hidden = ['breakdown', 'price_snapshot', 'authorization_url'];
+    // SCRUM-619 (SCRUM-593): payer_id (who paid, when not the client themselves -- a guardian) is never sent either.
+    protected $hidden = ['breakdown', 'price_snapshot', 'authorization_url', 'payer_id'];
 
     protected $casts = [
         'amount' => 'integer',
@@ -37,6 +38,16 @@ class Transaction extends Model
         // SCRUM-612: the price this payment was started at (TherapyPrice::snapshotOfPayable), null on older rows.
         'price_snapshot' => 'array',
     ];
+
+    // SCRUM-619 (SCRUM-593 M1): `user_id` is whose place this payment is for (the beneficiary); `payer_id` is who paid.
+    // They are the same person unless a guardian paid for their ward's place, so a row written without a payer is paid
+    // by its beneficiary -- this is the one place that default lives.
+    protected static function booted(): void
+    {
+        static::creating(function (Transaction $transaction) {
+            $transaction->payer_id ??= $transaction->user_id;
+        });
+    }
 
     // TT-7.3b-a/SCRUM-231 (security-engineer finding): `for` (this relation) and `organization()`
     // below are two deliberately distinct, non-overlapping "organization" concepts on this same
@@ -90,9 +101,16 @@ class Transaction extends Model
         return $organizationId !== null && in_array((int) $organizationId, $organizations, true);
     }
 
+    // The beneficiary: whose therapy, session or group place this payment is for.
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    // SCRUM-619: who paid -- the beneficiary themselves, or (SCRUM-593) their guardian.
+    public function payer()
+    {
+        return $this->belongsTo(User::class, 'payer_id');
     }
 
     // Null when this transaction was paid personally, not through an organization.
@@ -158,6 +176,13 @@ class Transaction extends Model
     public function isSuccessful(): bool
     {
         return $this->status === TransactionStatusEnum::success->value;
+    }
+
+    // SCRUM-619: payments this person paid themselves, whoever they were for. On an organisation-financed row payer_id is
+    // the member (the organisation paid), so "paid with their own card" also needs whereNull('organization_id').
+    public function scopePaidBy($query, User $payer)
+    {
+        return $query->where('payer_id', $payer->id);
     }
 
     public function scopeWhereReference($query, string $reference)

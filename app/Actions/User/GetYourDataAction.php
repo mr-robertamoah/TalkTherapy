@@ -257,7 +257,8 @@ class GetYourDataAction extends Action
     private function transactions(User $user): array
     {
         // SCRUM-432 security review: what they paid themselves -- an organisation's charges aren't theirs to total.
-        return $this->moneyByCurrency(Transaction::query()->where('user_id', $user->id)->whereNull('organization_id'), TransactionStatusEnum::success->value);
+        // SCRUM-619: whoever the payment was for (their own place, or a ward's).
+        return $this->moneyByCurrency(Transaction::query()->paidBy($user)->whereNull('organization_id'), TransactionStatusEnum::success->value);
     }
 
     private function payouts(Counsellor $counsellor): array

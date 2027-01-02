@@ -23009,3 +23009,39 @@ Collective"; its hand-seeded old line is now listed as `retainer_covers_no_group
     automatically. Group places aren't covered by the retainer; if you include group therapies, your member can choose
     to have you pay for a group place each time, at its listed price, up to the amount below, charged to your card."
     (dialog cancelled, nothing saved).
+
+## 2027-01-02 -- SCRUM-619 (SCRUM-593 M1): who paid, next to whose place a payment is for
+
+- **`payer_id` added, `user_id` kept as the beneficiary** (the architect's recommendation, approved with the SCRUM-593
+  plan): `user_id` is whose therapy, session or group place a payment buys; `payer_id` is whose card paid. Backfilled
+  `payer_id = user_id`; `Transaction`'s `creating` hook fills it the same way, so it is never null in practice.
+- **Foreign key like `user_id`'s (restrict), not `nullOnDelete`:** users are soft-deleted and anonymised, never removed,
+  and a payment should always keep who paid it (the refund goes back to them). Kept nullable: code rolled back to before
+  SCRUM-619 doesn't write it; NOT NULL is a follow-up after M2. `payer_id` is indexed by its foreign key
+  (`transactions_payer_id_foreign`); no further index is needed -- the `(for_type, for_id)` morph index and the
+  `user_id` index already serve the "already paid" and strict-gate lookups.
+- **One payment per place now covers 1:1 therapies and sessions** (ALREADY_PAID, refunded automatically), keyed on the
+  beneficiary and the exact thing paid for -- a per-session payment for one session never blocks another session. The
+  check before a checkout starts was already "one success, whoever paid" for 1:1; this adds the same safety net at the
+  moment a success is recorded, under the SCRUM-612 lock order.
+- **An open checkout started by someone else for the same place refuses a new one (409, "A payment for this is already
+  in progress.")** for as long as it holds the price (`TherapyPrice::PENDING_LOCK_MINUTES`), rather than handing over the
+  other person's checkout link or abandoning it. The payer's own open checkout is reopened or replaced as before.
+- **Payer-side reads moved to `payer_id`:** refund requests, the verify callback, receipts, "your data" money spent, the
+  SCRUM-612 self-caused refund caps, the automatic refund's `requested_by` and notice. On an organisation-financed row
+  `payer_id` is the member, so "paid with their own card" still needs `organization_id IS NULL`.
+- **Must be done in M2 (SCRUM-620), before any guardian-paid row exists:** payment history still lists rows by
+  `user_id`, so a ward would be offered a receipt link and a refund button for a payment their guardian made (both now
+  answer only the payer), and the data export would give the ward the guardian's payment. `involvesAdmin` and the
+  stuck-refund alerts (a party is the payer or the beneficiary) go with them.
+- **Organisation charges read the member through `beneficiary()`** (its lock key, the row's `user_id`, anonymity, the
+  open-checkout and already-paid checks), the same as the group cover checks already did.
+- **Deadlock between two successes for one place (review):** `RecordTransactionStatusAction` locked its own transaction
+  row, then the place's rows (and scanned the place's payments with a locking read), while every other path -- starting a
+  checkout, an organisation's charge, a price change, `SessionService::withSessionLock` -- takes the place's rows first.
+  Two successes for the same place at once could each hold their own row and wait on the other. Chosen fix: on a success,
+  take the place's row locks (`TherapyPrice::lockForPayment`) before the transaction's own row, so the second waits for
+  the first to commit and then sees it as already paid. Other statuses still lock only the transaction row, which never
+  waits on a place. Not chosen: retrying the database transaction (`attempts: 3`) -- it leaves the inverted order and
+  relies on MySQL picking a victim; the webhook job sets no retries of its own and the verify callback would show an
+  error instead. A test pins the order (place rows before the transaction row).

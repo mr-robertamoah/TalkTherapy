@@ -39,7 +39,8 @@ class RefundPaymentAfterPriceChangeAction extends Action
         $refund = Refund::query()->create([
             'transaction_id' => $transaction->id,
             'request_id' => null,
-            'requested_by_id' => $transaction->user_id,
+            // SCRUM-619: the refund goes back to whoever paid.
+            'requested_by_id' => $transaction->payer_id,
             'reference' => $simulated ? SimulatedPayments::identifier('refund_') : 'refund_'.Str::uuid(),
             'amount' => $transaction->amount,
             'currency' => $transaction->currency,
@@ -56,7 +57,7 @@ class RefundPaymentAfterPriceChangeAction extends Action
 
         // Queued notification and job, both held until the surrounding transaction commits: the job must never run
         // against a Refund row that could still be rolled back (RespondToRefundRequestAction's reasoning).
-        $transaction->user?->notify(new PaymentRefundedAfterPriceChangeNotification($transaction, $alreadyPaid ? 'already_paid' : 'price_changed'));
+        $transaction->payer?->notify(new PaymentRefundedAfterPriceChangeNotification($transaction, $alreadyPaid ? 'already_paid' : 'price_changed'));
 
         ProcessRefundJob::dispatch($refund->id)->afterCommit();
 

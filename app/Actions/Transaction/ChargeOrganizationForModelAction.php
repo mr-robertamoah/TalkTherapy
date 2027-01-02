@@ -111,7 +111,7 @@ class ChargeOrganizationForModelAction extends Action
         // charge-and-record sequence below, and re-checked (not just locked) since the caller's
         // own check ran before this lock was acquired.
         $isGroup = $therapy instanceof GroupTherapy;
-        $lock = Cache::lock('charge-organization-for:'.$dto->for::class.':'.$dto->for->id.($isGroup ? ':'.$dto->user->id : ''), 30);
+        $lock = Cache::lock('charge-organization-for:'.$dto->for::class.':'.$dto->for->id.($isGroup ? ':'.$dto->beneficiary()->id : ''), 30);
 
         if (! $lock->get()) {
             throw new TransactionException('This is already being charged. Please wait a moment before trying again.', 429);
@@ -195,7 +195,9 @@ class ChargeOrganizationForModelAction extends Action
             $transaction = new Transaction([
                 'for_type' => $dto->for::class,
                 'for_id' => $dto->for->id,
-                'user_id' => $dto->user->id,
+                // SCRUM-619: the member whose place this is (payer_id defaults to the same person -- an organisation's
+                // charge is made for its member, never by a guardian).
+                'user_id' => $dto->beneficiary()->id,
                 'organization_id' => $dto->organization->id,
                 'reference' => $reference,
                 'amount' => $minorUnitsAmount,
@@ -207,7 +209,7 @@ class ChargeOrganizationForModelAction extends Action
                 'price_snapshot' => TherapyPrice::snapshotOfPayable($payable),
                 // SCRUM-535: whether the member was anonymous in what this pays for, as it is now -- the organisation's
                 // reconciliation never names them on this row if so, even if that changes later.
-                'member_anonymous' => OrganizationReconciliationMemberLabel::isAnonymousIn($therapy, $dto->user),
+                'member_anonymous' => OrganizationReconciliationMemberLabel::isAnonymousIn($therapy, $dto->beneficiary()),
                 // SCRUM-420: what each counsellor is owed from this charge, as charged -- earnings are made from this.
                 // TT-7.10a/SCRUM-467: and the waiver each line's fee was waived under (null: the fee was taken) with what
                 // it waived. Rows from before waivers don't have these and read as none.
@@ -285,7 +287,7 @@ class ChargeOrganizationForModelAction extends Action
         $personalCheckoutInProgress = TherapyPrice::lockingPayments(Transaction::query()
             ->where('for_type', $dto->for::class)
             ->where('for_id', $dto->for->id)
-            ->where('user_id', $dto->user->id)
+            ->where('user_id', $dto->beneficiary()->id)
             ->whereNull('organization_id')
             ->where('status', TransactionStatusEnum::pending->value))
             ->exists();
@@ -324,7 +326,7 @@ class ChargeOrganizationForModelAction extends Action
     private function transactionsOf(TransactionDTO $dto, Therapy|GroupTherapy $therapy)
     {
         return $dto->for->transactions()
-            ->when($therapy instanceof GroupTherapy, fn ($query) => $query->where('user_id', $dto->user->id));
+            ->when($therapy instanceof GroupTherapy, fn ($query) => $query->where('user_id', $dto->beneficiary()->id));
     }
 
     // A group place is paid only for one of its members: for a session, those who had joined before it ended (the
