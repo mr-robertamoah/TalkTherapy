@@ -54,7 +54,7 @@ class DiscussionStatusChangedNotification extends Notification implements Should
             ->greeting("Hello {$name}!")
             ->line("The status for the discussion with name: '{$this->discussion->name}' changed.")
             ->line("This discussion {$this->getDiscussionText()}")
-            ->action("Visit {$type} Page now", $url)
+            ->action(__($type === 'Therapy' ? 'sessions.notice.open_therapy' : 'sessions.notice.open_group_therapy'), $url)
             ->line("Thank you for choosing to 'TalkTherapy'.");
     }
 

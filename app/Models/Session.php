@@ -499,17 +499,37 @@ class Session extends Model
         return $query->where('type', SessionTypeEnum::in_person->value);
     }
 
-    public function getNotificationActionData()
+    // [the therapy's kind, the page a notice links to]. Session-join fixes: $join -- a notice about getting into the
+    // session (it is about to start, has started, or waits for its start or end to be confirmed) -- links an online
+    // session to the therapy's chat page, where the call and the session bar are. Anything else, and an in-person session
+    // (its attendance is on the therapy page), links the therapy page.
+    public function getNotificationActionData(bool $join = false)
     {
-        if ($this->for_type == Therapy::class) {
-            $type = 'Therapy';
-            $url = url("therapies/{$this->for->id}");
-        } else {
-            $type = 'Group Therapy';
-            $url = url("group-therapies/{$this->for->id}");
+        $individual = $this->for_type == Therapy::class;
+        $type = $individual ? 'Therapy' : 'Group Therapy';
+
+        if ($join && $this->type == SessionTypeEnum::online->value) {
+            return [$type, $individual
+                ? route('therapies.chat', ['therapyId' => $this->for_id])
+                : route('group.therapies.chat', ['groupTherapyId' => $this->for_id])];
         }
 
-        return [$type, $url];
+        return [$type, url($individual ? "therapies/{$this->for_id}" : "group-therapies/{$this->for_id}")];
+    }
+
+    // Session-join fixes: a notice's button -- [label, url] -- for getNotificationActionData($join): "Open the session"
+    // into an online session's chat page, else "Open the therapy" / "Open the group therapy".
+    public function notificationAction(bool $join): array
+    {
+        [$type, $url] = $this->getNotificationActionData($join);
+
+        $label = match (true) {
+            $join && $this->type == SessionTypeEnum::online->value => __('sessions.notice.open_session'),
+            $type === 'Therapy' => __('sessions.notice.open_therapy'),
+            default => __('sessions.notice.open_group_therapy'),
+        };
+
+        return [$label, $url];
     }
 
     public function getForChannelName()

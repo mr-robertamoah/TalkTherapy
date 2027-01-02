@@ -1,6 +1,5 @@
 <?php
 
-use App\Actions\Alert\BroadcastStartedSessionsAndDiscussionsAction;
 use App\Actions\Cache\PruneExpiredDatabaseCacheAction;
 use App\Actions\Contact\PruneContactMessagesAction;
 use App\Actions\Counsellor\PurgeExpiredSoftDeletedCounsellorsAction;
@@ -23,6 +22,7 @@ use App\Actions\Recording\SweepExpiredSessionRecordingsAction;
 use App\Actions\Request\DeleteExpiredIdentityDocumentsAction;
 use App\Actions\Safety\ReAlertSafetyFlagsAction;
 use App\Actions\Safety\SendDueSafetyNoticesAction;
+use App\Actions\Session\BroadcastStartedSessionsAndDiscussionsAction;
 use App\Actions\Session\ClearOldSessionPinsAction;
 use App\Actions\Session\FailUnheldSessionsAction;
 use App\Actions\Session\NotifyParticipantsOfStartingSessionsAction;
@@ -209,7 +209,7 @@ Schedule::command('cache:prune-database')->name('prune-database-cache')->dailyAt
     ->withoutOverlapping(30)->onOneServer()
     ->onFailure(fn () => Log::error('The database cache prune failed.'));
 
-Schedule::call(fn () => BroadcastStartedSessionsAndDiscussionsAction::new()->execute())->name('broadcast-started-sessions-and-discussions')->everyMinute()->onOneServer();
+Schedule::call(fn () => BroadcastStartedSessionsAndDiscussionsAction::new()->execute())->name('broadcast-started-sessions-and-discussions')->everyMinute()->withoutOverlapping(5)->onOneServer();
 
 Schedule::call(fn () => NotifyParticipantsOfStartingDiscussionsAction::new()->execute())->name('notify-starting-discussions')->everyMinute()->onOneServer();
 

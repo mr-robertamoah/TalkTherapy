@@ -8,7 +8,6 @@ use App\Enums\TherapyPaymentTypeEnum;
 use App\Enums\TherapyStatusEnum;
 use App\Support\AdminAuthority;
 use App\Support\OrganizationsFeature;
-use App\Traits\Alertable;
 use App\Traits\Commentable;
 use App\Traits\Likeable;
 use App\Traits\Starreable;
@@ -21,8 +20,7 @@ use Illuminate\Support\Collection;
 
 class GroupTherapy extends Model
 {
-    use Alertable,
-        Commentable,
+    use Commentable,
         HasFactory,
         Likeable,
         SoftDeletes,

@@ -54,8 +54,8 @@ class DiscussionDueNotification extends Notification implements ShouldQueue, Sho
             ->subject("'{$this->discussion->name}' Discussion")
             ->greeting("Hello {$name}!")
             ->line("The discussion with name: '{$this->discussion->name}' which was created for "."'{$this->discussion->for->name}' ".$this->notificationActionData[0].' is about to start.')
-            ->line('This discussion will be starting in less than 30 minutes. Please do not disappoint. Be on time.')
-            ->action("Visit {$this->notificationActionData[0]} Page now", $this->notificationActionData[1])
+            ->line(__('sessions.notice.starts_soon'))
+            ->action(__($this->notificationActionData[0] === 'Therapy' ? 'sessions.notice.open_therapy' : 'sessions.notice.open_group_therapy'), $this->notificationActionData[1])
             ->line("Thank you for choosing to 'TalkTherapy'.");
     }
 
