@@ -23122,3 +23122,45 @@ Collective"; its hand-seeded old line is now listed as `retainer_covers_no_group
     doesn't touch that access.
   - Noted for M3: the page intro still says "Every payment made from your account", which reads oddly on a
     guardian-paid row in the ward's list.
+
+## 2027-01-02 -- Bug fix (no ticket): getting into a session that has gone live
+
+- **Alerts removed.** `session.started` / `discussion.started` used to reach only therapies a page had registered an
+  `Alert` for (`alert.wait`, sent only by the therapy page on load, never the chat page), and the sweep deleted every
+  Alert each minute whether or not anything had started -- so a page opened early usually never heard. The sweep
+  (`App\Actions\Session\BroadcastStartedSessionsAndDiscussionsAction`, moved from `Actions\Alert`) now reads active
+  sessions and discussions straight from their tables. Alerts had no other use, so the route, controller, service, DTO,
+  actions, exception, model, `Alertable` trait (a broken `morphMany(Star)`), `AlertStatusEnum` and `User::alerts()` are
+  gone, and a migration drops the `alerts` table (its rows lived a minute; nothing is lost). The original create
+  migration now has the enum's values inline.
+- **Bounded sweep:** only rows with `end_time > now()` (both `end_time` columns indexed -- a new index on
+  `discussions.end_time`) and `start_time <= now() + 5 minutes`, except one already started: the server doesn't refuse
+  starting a session early (only the pages gate it), so IN_SESSION rows are kept whatever their start time. A session
+  stuck IN_SESSION after its end isn't "just started" and isn't re-announced hourly. A session or discussion whose
+  therapy was deleted is skipped. Still once per session per start time (`SchedulerOnce`), so one moved to a new start is
+  announced again. Scheduled `withoutOverlapping(5)->onOneServer()`, like the other every-minute sweeps.
+- **`session.updated` for a session the page isn't showing:** it becomes the page's active session when it is now
+  active (`sessionStatus.js` `isActiveSession`, the client copy of `Session::scopeWhereActive`) -- unless the page already
+  has one that is active or waiting for its end to be confirmed. So "Start session" appears without a reload.
+- **Pop-ups and email links:** a session notice about getting in (due; started; waiting for its start or end to be
+  confirmed) opens an **online** session's chat page; in-person sessions, finished/abandoned/failed ones, and a member
+  who hasn't paid for a gated session (paying is done on the therapy page) get the therapy page, as before. The server
+  sends the pop-up's destination (`url`) so the layout doesn't re-derive it; the layout follows it only when it is this
+  site (`Support/sameOrigin.js`, shared with the notification bell), and a group pop-up without one now opens the group
+  page (it used to build a 1:1 URL from a missing id). The **notification bell** still links a session notice to the
+  therapy page, on purpose: it is read later, when the session may be over, and the therapy page shows it either way.
+  Email buttons now say "Open the session" / "Open the therapy" / "Open the group therapy" (session and discussion
+  notices), and the due emails lose "Please do not disappoint. Be on time.".
+- **`discusssion.status` typo:** removed rather than corrected -- no backend sends a broadcast of that type
+  (`DiscussionStatusChangedNotification` is database + mail only, and counsellors' notices arrive on their counsellor
+  channel, not the user channel that handler listens on). Making discussion status pop up would be new behaviour; not
+  done here.
+- **Payment-gated rows:** no "Join video" when the session's content is gated (the server answers 402), and "My
+  sessions" shows "Open" (therapy page) rather than "Join" for a `paymentLocked` row.
+- **Browser QA (2027-01-02, throwaway DB, a QA-only Reverb on :8091, two browsers):** `video_call_demo_client`
+  on the therapy page at 390px and `video_call_demo_counsellor` on the chat page at 1280px, both opened while
+  "Video Call Demo Session" was 6 minutes away (no session shown). Once it was inside its 5-minute window, one sweep
+  run made "Start session" appear on both pages without a reload. The counsellor pressed Start; the client's page
+  updated live to the same state a reload shows. The client confirmed; the counsellor's page updated and the session
+  was IN_SESSION. Seen and left to SCRUM-627: the confirm button still reads "Start session", and the status bar
+  reads "Starts in 4 min" for a session already confirmed before its booked start.
