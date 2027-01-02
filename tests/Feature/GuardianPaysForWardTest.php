@@ -697,7 +697,7 @@ function gpwSeen(string $resource, object $model, User $viewer): array
 }
 
 test('the counsellor and the other members are sent exactly the same whether the ward or their guardian paid', function () {
-    // SCRUM-621: "created 0 seconds ago" must not tick over between the two looks.
+    // Frozen: the two snapshots are compared whole, and their relative createdAt ("1 second ago") must not drift.
     $this->freezeTime();
     $ward = gpwWard();
     $guardian = gpwGuardianOf($ward);
@@ -725,7 +725,6 @@ test('the counsellor and the other members are sent exactly the same whether the
 });
 
 test('the counsellor of a 1:1 therapy is sent the same either way, and nothing of the guardian on an anonymous one', function (bool $anonymous) {
-    $this->freezeTime();
     $ward = gpwWard();
     $guardian = gpwGuardianOf($ward);
     $therapy = gpwTherapy($ward);

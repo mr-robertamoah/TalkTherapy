@@ -114,11 +114,13 @@ export default function usePayment(therapy, therapyType = 'individual') {
     // card is charged at once, with no checkout page, and the transaction comes back (its status says how it went --
     // organisationChargeAlert). Without one, the member's own checkout, as before. An options object, so a later payer
     // (SCRUM-593: a guardian paying for a ward) is one more key.
-    async function initiate(routeName, routeParam, { organizationId = null } = {}) {
+    // SCRUM-622: options.wardId -- a guardian paying for their minor ward's place (the Guardian Hub), through their own
+    // checkout like a personal payment; never together with an organisation (the server refuses it).
+    async function initiate(routeName, routeParam, { organizationId = null, wardId = null } = {}) {
         initiating.value = true
 
         try {
-            const { data } = await axios.post(route(routeName, routeParam), organizationId ? { organizationId } : {})
+            const { data } = await axios.post(route(routeName, routeParam), organizationId ? { organizationId } : (wardId ? { wardId } : {}))
 
             if (organizationId) {
                 initiating.value = false
@@ -135,6 +137,8 @@ export default function usePayment(therapy, therapyType = 'individual') {
             )
             // SCRUM-583: the refusal's code (e.g. `contact_support`), for the caller to show a "Contact support" link.
             failure.code = err.response?.data?.code ?? null
+            // SCRUM-622: the HTTP status (409/429 pass on their own; the Guardian Hub reloads its cards on any other).
+            failure.status = err.response?.status ?? null
             throw failure
         }
     }

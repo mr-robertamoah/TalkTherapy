@@ -9,9 +9,11 @@ export const JOIN_LEAD_MINUTES = 5
 
 // 'join' -- an online session that is due, in its window, or running over: straight into the therapy's chat, where
 //           the status bar starts it and the video is
-// 'open' -- anything else (later today, finished, missed, or in person -- its attendance is on the therapy page)
+// 'open' -- anything else (later today, finished, missed, or in person -- its attendance is on the therapy page), and
+//           a session still waiting for this client's payment (ClientSessionResource paymentLocked): the chat would
+//           refuse them, and paying is done on the therapy page
 export function todaySessionAction(session = {}, now = Date.now()) {
-    if (session?.type !== 'ONLINE') return 'open'
+    if (session?.type !== 'ONLINE' || session?.paymentLocked) return 'open'
 
     const { phase, minutes } = sessionPhase(session, now)
     const joinable = ['ready', 'live', 'over'].includes(phase) || (phase === 'upcoming' && minutes <= JOIN_LEAD_MINUTES)

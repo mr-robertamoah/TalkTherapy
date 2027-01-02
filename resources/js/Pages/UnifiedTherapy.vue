@@ -229,8 +229,6 @@ watchEffect(() => {
 
 watchEffect(() => {
   if (props.therapy?.id || props.therapy?.data?.id) {
-    waitForAlert()
-    
     if (props.therapyType === 'individual') {
       counsellor.value = props.therapy.data
         ? props.therapy.data.counsellor
@@ -397,31 +395,6 @@ function handleSessionTopicDelete(item) {
 
 
 // API calls
-async function waitForAlert() {
-  if (isNotParticipant()) return
-
-  await axios
-    .post(route(`alert.wait`), {
-      alertableType: props.therapyType === 'individual' ? "Therapy" : "GroupTherapy",
-      alertableId: computedTherapy.value?.id,
-    })
-    .then((res) => {
-    })
-    .catch((err) => {
-      console.error(err)
-    })
-}
-
-function isNotParticipant() {
-  // SCRUM-73/383 QA: the same participants the server accepts (isParticipant()). The old check read
-  // `therapy.user`, which a group resource never sends -- so a preview (an invitation, a former
-  // member) or anyone browsing a public group was taken for a participant and POST /api/alerts
-  // answered 422.
-  if (props.preview || computedTherapy.value?.isPreview || !userId.value) return true
-
-  return !computedIsParticipant.value
-}
-
 async function getDiscussions(therapy) {
   if (!discussions.value.page) return
 

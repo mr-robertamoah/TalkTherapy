@@ -1,7 +1,6 @@
 <?php
 
-use App\Actions\Alert\BroadcastStartedSessionsAndDiscussionsAction;
-use App\Enums\AlertStatusEnum;
+use App\Actions\Session\BroadcastStartedSessionsAndDiscussionsAction;
 use App\Enums\RequestTypeEnum;
 use App\Enums\SessionStatusEnum;
 use App\Enums\TransactionStatusEnum;
@@ -32,11 +31,6 @@ function srfTherapy(array $attributes = []): array
     ], $attributes));
 
     return compact('client', 'counsellor', 'therapy');
-}
-
-function srfWait(User $user, $alertable): void
-{
-    $user->alerts()->create(['status' => AlertStatusEnum::waiting->value, 'alertable_type' => $alertable::class, 'alertable_id' => $alertable->id]);
 }
 
 // --- SCRUM-368: an individual therapy's payment status ---------------------------------------
@@ -134,20 +128,15 @@ test('a session abandoned inside its time window is no longer active', function 
 
 // --- SCRUM-369: started broadcasts -----------------------------------------------------------
 
-test('session.started is broadcast once per session, however many people wait or minutes pass', function () {
+test('session.started is broadcast once per session, however many minutes pass', function () {
     Event::fake([SessionStartedEvent::class, DiscussionStartedEvent::class]);
     $t = srfTherapy();
     Session::factory()->create(['for_id' => $t['therapy']->id, 'for_type' => Therapy::class, 'status' => SessionStatusEnum::in_session->value, 'start_time' => now()->subMinutes(5), 'end_time' => now()->addHour()]);
 
-    srfWait($t['client'], $t['therapy']);
-    srfWait($t['counsellor']->user, $t['therapy']);
     BroadcastStartedSessionsAndDiscussionsAction::new()->execute();
-
-    srfWait($t['client'], $t['therapy']);
     BroadcastStartedSessionsAndDiscussionsAction::new()->execute();
 
     Event::assertDispatchedTimes(SessionStartedEvent::class, 1);
-    expect($t['client']->alerts()->count() + $t['counsellor']->user->alerts()->count())->toBe(0);
 });
 
 test('discussion.started is broadcast for a therapy\'s discussion that has started', function () {
@@ -159,7 +148,6 @@ test('discussion.started is broadcast for a therapy\'s discussion that has start
         'status' => 'PENDING', 'start_time' => now()->subMinutes(2), 'end_time' => now()->addHour(),
     ]);
 
-    srfWait($t['counsellor']->user, $t['therapy']);
     BroadcastStartedSessionsAndDiscussionsAction::new()->execute();
 
     Event::assertDispatchedTimes(DiscussionStartedEvent::class, 1);

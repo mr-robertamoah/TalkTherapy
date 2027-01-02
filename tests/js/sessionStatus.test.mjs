@@ -1,7 +1,7 @@
 // SCRUM-514: resources/js/Support/sessionStatus.js -- run with `npm run test:js`.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { confirmsOtherSide, isRunning, othersOnline, scheduleWordKeys, sessionActionGates, sessionBarLayout, sessionEndNotice, sessionPhase } from '../../resources/js/Support/sessionStatus.js'
+import { confirmsOtherSide, isActiveSession, isRunning, othersOnline, scheduleWordKeys, sessionActionGates, sessionBarLayout, sessionEndNotice, sessionPhase } from '../../resources/js/Support/sessionStatus.js'
 
 const now = new Date('2026-12-13T12:00:00Z')
 const at = (minutes) => new Date(now.getTime() + minutes * 60000).toISOString()
@@ -162,6 +162,13 @@ describe('sessionActionGates (from the wall clock)', () => {
         assert.equal(gates(session('IN_SESSION', 30), { needsGuardianVideoConsent: true }).canJoinVideo, true)
     })
 
+    // Session-join fixes: a member who hasn't paid for a gated session is refused the call (402) -- never offered it.
+    it('offers no video in a session whose content is gated', () => {
+        const gated = gates({ ...session('IN_SESSION_CONFIRMATION', 30), contentGated: true })
+        assert.deepEqual([gated.canJoinVideo, gated.videoNeedsConsent, gated.joinConfirmsStart], [false, false, false])
+        assert.equal(gates({ ...session('IN_SESSION', 30), contentGated: true }, { therapyType: 'group', needsGuardianVideoConsent: true }).videoNeedsConsent, false)
+    })
+
     // SCRUM-539: confirming someone's start or end is the server's call per viewer (viewerConfirms) -- in a group never a
     // second member, and a group's creator counsellor (not in the counsellors list) too.
     it('offers confirming a start only when the server says this viewer may', () => {
@@ -292,5 +299,30 @@ describe('scheduleWordKeys (SCRUM-606 re-check)', () => {
         assert.deepEqual(scheduleWordKeys(window(-90, -30, 'HELD'), now), { start: 'started', end: 'ended' })
         assert.deepEqual(scheduleWordKeys(window(-90, -30, 'FAILED'), now), { start: 'was_to_start', end: 'was_to_end' })
         assert.deepEqual(scheduleWordKeys(window(-90, -30, 'ABANDONED'), now), { start: 'started', end: 'was_to_end' })
+    })
+})
+
+// Session-join fixes: the server's "active" (Session::scopeWhereActive), for a session.updated about a session the page
+// isn't showing yet.
+describe('isActiveSession', () => {
+    it('is active once started, and while pending from five minutes before its start until its end', () => {
+        assert.equal(isActiveSession(window(-10, 50, 'IN_SESSION'), now), true)
+        assert.equal(isActiveSession(window(-10, 50, 'IN_SESSION_CONFIRMATION'), now), true)
+        assert.equal(isActiveSession(window(5, 60), now), true)
+        assert.equal(isActiveSession(window(-10, 50), now), true)
+        assert.equal(isActiveSession(window(-10, 50, 'HELD_CONFIRMATION'), now), true)
+    })
+
+    it('is not active before the five minutes, after its end, once finished, or without times', () => {
+        assert.equal(isActiveSession(window(5.5, 60), now), false)
+        assert.equal(isActiveSession(window(-70, -10), now), false)
+        assert.equal(isActiveSession(window(-70, -10, 'HELD_CONFIRMATION'), now), false)
+        for (const status of ['HELD', 'ABANDONED', 'FAILED']) assert.equal(isActiveSession(window(-10, 50, status), now), false)
+        assert.equal(isActiveSession({ status: 'PENDING' }, now), false)
+        assert.equal(isActiveSession(null, now), false)
+    })
+
+    it('counts a started session as active whatever its times (as the server does)', () => {
+        assert.equal(isActiveSession(window(-70, -10, 'IN_SESSION'), now), true)
     })
 })

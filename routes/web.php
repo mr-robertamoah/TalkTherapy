@@ -79,6 +79,7 @@ use App\Http\Controllers\TherapyController;
 use App\Http\Controllers\TransactionController;
 use App\Http\Controllers\VideoConsentController;
 use App\Http\Controllers\VideoSessionController;
+use App\Http\Controllers\WardPayablesController;
 use App\Http\Controllers\YourDataController;
 use App\Http\Controllers\YourDataDownloadController;
 use Illuminate\Support\Facades\Route;
@@ -628,6 +629,9 @@ Route::middleware('auth')->group(function () {
     // SCRUM-534: a guardian's read-only view of a minor ward's payments (GetUserTransactionHistoryAction decides; any
     // refusal is a 404).
     Route::get('/guardian/wards/{ward}/payments', [PaymentHistoryController::class, 'ward'])->name('guardian.wards.payments')->whereNumber('ward')->middleware('throttle:60,1,guardian.wards.payments');
+    // SCRUM-622 (SCRUM-593 M4): what a guardian can pay for on their minor ward's behalf (the Guardian Hub's pay cards) --
+    // anyone but one of the ward's guardians that count, while the ward is a minor, gets a 404 (ShowWardPayablesRequest).
+    Route::get('/guardian/wards/{ward}/payables', WardPayablesController::class)->name('guardian.wards.payables')->whereNumber('ward')->middleware('throttle:60,1,guardian.wards.payables');
     // SCRUM-524: the guardian hub (approvals, wards' therapies, guardianships) and a client's own upcoming sessions --
     // the signed-in person's own only, so no user in either route.
     Route::get('/guardian/wards', GuardianHubController::class)->name('guardian.wards')->middleware('throttle:60,1,guardian.wards');

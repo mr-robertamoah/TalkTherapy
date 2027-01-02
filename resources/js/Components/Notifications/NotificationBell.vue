@@ -10,6 +10,7 @@ import useNotifications, { forUser } from '@/Composables/useNotifications'
 import useSafetyNotice from '@/Composables/useSafetyNotice'
 import useFormat from '@/Composables/useFormat'
 import { t } from '@/Support/i18n'
+import { sameOrigin } from '@/Support/sameOrigin'
 
 const page = usePage()
 const { unread, available, items, nextCursor, loading, loadingMore, failed, panelOpen, refreshNotificationCount, loadFirst, loadMore, markRead, markAllRead } = useNotifications()
@@ -61,15 +62,6 @@ function toggle() {
     panelOpen.value ? close() : openPanel()
 }
 
-// Only a link to this site is followed (security review: defence in depth -- they are built server-side).
-function sameOrigin(url) {
-    try {
-        return new URL(url, window.location.origin).origin === window.location.origin
-    } catch {
-        return false
-    }
-}
-
 function openItem(item) {
     if (item.safetyNotice) {
         if (item.read) return // dismissed: kept as a record, nothing to open
@@ -80,6 +72,7 @@ function openItem(item) {
     }
 
     markRead(item)
+    // Only a link to this site is followed (Support/sameOrigin.js).
     if (item.url && sameOrigin(item.url)) {
         close({ returnFocus: false })
         router.visit(item.url)

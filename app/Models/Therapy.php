@@ -4,7 +4,6 @@ namespace App\Models;
 
 use App\Enums\TherapyStatusEnum;
 use App\Support\AdminAuthority;
-use App\Traits\Alertable;
 use App\Traits\Commentable;
 use App\Traits\Likeable;
 use App\Traits\Starreable;
@@ -15,8 +14,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Therapy extends Model
 {
-    use Alertable,
-        Commentable,
+    use Commentable,
         HasFactory,
         Likeable,
         SoftDeletes,
