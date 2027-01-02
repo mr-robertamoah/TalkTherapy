@@ -6,11 +6,12 @@
 return [
     'page' => [
         'title' => 'Your payments',
-        'intro' => 'Every payment made from your account, newest first. A refund is shown under the payment it belongs to.',
+        // SCRUM-621 (SCRUM-593): a ward's list has the payments a guardian made for them; a guardian's, what they paid for a ward.
+        'intro' => 'Payments you made, and payments made for you, newest first. A refund is shown under the payment it belongs to.',
     ],
     'ward' => [
         'title' => ':name\'s payments',
-        'intro' => 'A read-only view of the payments made from :name\'s account while they are under 18. It shows what each payment was for, never what was said in a therapy. You can\'t pay or ask for a refund from here.',
+        'intro' => 'A read-only view of the payments made by :name or for them while they are under 18, including any a guardian made. It shows what each payment was for, never what was said in a therapy. You can\'t pay or ask for a refund from here.',
         'back' => 'Back to your profile',
     ],
     'filters' => [
@@ -27,7 +28,7 @@ return [
     ],
     'empty' => [
         'own' => 'You haven\'t made any payments yet. When you pay for a therapy, a session or a group, it will show here.',
-        'ward' => 'No payments have been made from :name\'s account yet.',
+        'ward' => 'No payments have been made by or for :name yet.',
         'filtered' => 'No payments match these filters.',
     ],
     'list' => [
@@ -224,6 +225,47 @@ return [
         'center_body' => 'Your place stays paid for. The extra payment is being refunded in full.',
         // On return from the checkout (usePayment.js) -- not a failure: the place is paid.
         'banner' => 'Your place was already paid for, so this payment is being refunded to you. Your place stays paid for.',
+    ],
+    // SCRUM-621 (SCRUM-593 M3): a guardian paid for their ward's place with their own card. The ward is told
+    // (PaymentMadeForYouNotification), the guardian gets a confirmation (PaymentForWardConfirmedNotification), and the
+    // ward is told when that payment is refunded (PaymentForYouRefundedNotification). What was paid for is
+    // PaymentSubjectLabel's words; the guardian's confirmation names the ward and the counsellor only while they are still
+    // the ward's guardian that counts (GuardianPayment).
+    'guardian_paid' => [
+        'ward' => [
+            'subject' => 'Your guardian paid for your place',
+            'intro' => 'Your guardian :name paid :amount for :label.',
+            'intro_unnamed' => 'Your guardian paid :amount for :label.',
+            'no_action' => 'You don\'t need to pay for this yourself.',
+            'center_title' => 'Your guardian :name paid for :label',
+            'center_title_unnamed' => 'Your guardian paid for :label',
+            'center_body' => 'You don\'t need to pay for this yourself.',
+        ],
+        'payer' => [
+            'subject' => 'Your payment for your ward is confirmed',
+            'subject_former' => 'Your payment is confirmed',
+            'intro' => 'You paid :amount for :ward\'s place: :label (reference ":reference").',
+            'intro_former' => 'You paid :amount for a former ward\'s place: :label (reference ":reference").',
+            'receipt' => 'Your receipt is on your payments page.',
+            'center_title' => 'You paid for :ward\'s place',
+            'center_title_former' => 'You paid for a former ward\'s place',
+        ],
+        'refunded' => [
+            'subject' => 'A payment made for you was refunded',
+            'intro' => 'The payment your guardian :name made for :label (:amount) has been refunded to them.',
+            'intro_unnamed' => 'The payment your guardian made for :label (:amount) has been refunded to them.',
+            'access' => 'Your access to the platform and your therapy is unaffected by this refund.',
+            'center_title' => 'A payment made for you was refunded',
+            'center_body' => 'Your guardian\'s payment for :label was refunded to them.',
+        ],
+        // The guardian's own "refund processed" email (RefundSucceededNotification) -- their ward's access, not theirs.
+        'payer_refund_access' => 'The access of the person you paid for is unaffected by this refund.',
+        // The same, for a declined request (RefundRequestRejectedNotification) and in the centre's short entries
+        // (RefundFailedNotification, RefundRequestRejectedNotification).
+        'payer_declined_access' => 'The access of the person you paid for is unaffected by this decision.',
+        'payer_access_short' => 'The access of the person you paid for is unaffected.',
+        'action' => 'See your payments',
+        'a_place' => 'a place on TalkTherapy',
     ],
     // SCRUM-605: starting a payment (or an organisation's charge) while the price was being changed.
     'errors' => [

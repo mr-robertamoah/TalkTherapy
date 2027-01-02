@@ -72,6 +72,9 @@ use App\Notifications\OrganizationPayoutAccountChangedNotification;
 use App\Notifications\OrganizationPayoutStatusNotification;
 use App\Notifications\OrganizationShareRefundedAfterPayoutNotification;
 use App\Notifications\OrganizationVerificationRequestRejectedNotification;
+use App\Notifications\PaymentForWardConfirmedNotification;
+use App\Notifications\PaymentForYouRefundedNotification;
+use App\Notifications\PaymentMadeForYouNotification;
 use App\Notifications\PaymentRefundedAfterPriceChangeNotification;
 use App\Notifications\RefundFailedNotification;
 use App\Notifications\RefundRequestRejectedNotification;
@@ -261,6 +264,10 @@ dataset('ncent worded notifications', function () {
         'refund done' => [fn () => new RefundSucceededNotification($refund()), null, 'processed'],
         // SCRUM-612: a payment refused because the price changed, refunded automatically.
         'price changed refund' => [fn () => new PaymentRefundedAfterPriceChangeNotification($transaction()), fn () => route('payments'), 'Pay the new price'],
+        // SCRUM-621 (SCRUM-593): a guardian paid for the ward's place (to the ward; the guardian's confirmation), and its refund.
+        'paid for by a guardian' => [fn () => new PaymentMadeForYouNotification($transaction()), fn () => route('payments'), 'Your guardian paid for a place on TalkTherapy'],
+        'payment for a ward confirmed' => [fn () => new PaymentForWardConfirmedNotification($transaction()), fn () => route('payments'), 'You paid for a former ward\'s place'],
+        'payment for you refunded' => [fn () => new PaymentForYouRefundedNotification($refund()), fn () => route('payments'), 'was refunded to them'],
         'organisation refund failed' => [fn () => new OrganizationFinancedRefundFailedNotification($transaction()), $orgs, 'could not be refunded'],
         'price changed refund (organisation)' => [fn () => new PaymentRefundedAfterPriceChangeNotification(tap($transaction(), fn (Transaction $transaction) => $transaction->forceFill(['organization_id' => 4255]))), fn () => route('payments'), 'organisation\'s payment is being returned'],
         'report closed (reporter)' => [fn () => new ReportClosedNotification($report(), ReportStatusEnum::dismissed, ReportClosedNotification::REPORTER, false), null, 'without further action'],

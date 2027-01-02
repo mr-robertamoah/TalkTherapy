@@ -72,7 +72,7 @@ class OrganizationFinancedRefundFailedNotification extends Notification implemen
         $message = __(($data['reason'] ?? null) === 'already_paid' ? 'payments.organisation_refund_failed.center_body_already_paid' : 'payments.organisation_refund_failed.center_body');
 
         if (! empty($data['simulated'])) {
-            $message .= ' Payments are simulated on this server: no money moved.';
+            $message .= ' '.SimulatedPayments::CENTER_NOTE;
         }
 
         return new NotificationEntry(__('payments.organisation_refund_failed.center_title'), $message, NotificationEntry::link('organizations.mine.dashboard', []));

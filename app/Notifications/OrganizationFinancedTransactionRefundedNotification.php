@@ -86,7 +86,7 @@ class OrganizationFinancedTransactionRefundedNotification extends Notification i
         if (! empty($data['simulated'])) {
             return new NotificationEntry(
                 'A simulated session, therapy or group place your organization financed was refunded',
-                'Payments are simulated on this server: no money moved.',
+                SimulatedPayments::CENTER_NOTE,
                 NotificationEntry::link('organizations.mine.dashboard', []),
             );
         }

@@ -41,7 +41,8 @@ class GetPendingRefundRequestsForAdminAction extends Action
             ->when($search, fn ($query, $term) => $query->where(fn ($query) => $query
                 ->whereHasMorph('from', [User::class], fn ($query) => AdminSearch::person($query, $term))
                 ->orWhereHasMorph('for', [Transaction::class], fn ($query) => $query->whereContains('reference', $term))))
-            ->with(['from', 'for.for'])
+            // SCRUM-621: and whose place it was (RefundRequestResource's paidFor), deleted accounts too.
+            ->with(['from', 'for.for', 'for.user' => fn ($query) => $query->withTrashed()])
             ->latest()
             ->latest('id');
 

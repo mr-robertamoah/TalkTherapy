@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\GuardianPayment;
 use App\Support\NarrowUserProjection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -34,6 +35,8 @@ class AdminFailedRefundResource extends JsonResource
             // SCRUM-561: made while payments were simulated -- labelled wherever it is shown (SimulatedBadge).
             'isSimulated' => (bool) $this->is_simulated,
             'from' => NarrowUserProjection::of($this->requestedBy),
+            // SCRUM-621 (SCRUM-593): whose place it was, when a guardian paid for their ward's (the refund is the guardian's).
+            'paidFor' => GuardianPayment::paidFor($this->transaction),
             'failureReason' => $failure?->message,
             'failedAt' => ($failure?->created_at ?? $this->updated_at)?->toIso8601String(),
             'involved' => false,

@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Contracts\ShownInNotificationCenter;
 use App\Models\Refund;
+use App\Support\GuardianPayment;
 use App\Support\NotificationEntry;
 use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
@@ -59,8 +60,11 @@ class RefundFailedNotification extends Notification implements ShouldQueue, Show
         }
 
         // SCRUM-612: a payment refused because the price changed unlocked nothing, so "access unaffected" would mislead.
+        // SCRUM-621 (SCRUM-593): a guardian's refund of a payment for their ward's place -- the access is the ward's.
         if (! $transaction?->wasRefusedForPriceChange()) {
-            $mail->line('Your access to the platform and your therapy is completely unaffected.');
+            $mail->line(GuardianPayment::applies($transaction)
+                ? __('payments.guardian_paid.payer_access_short')
+                : 'Your access to the platform and your therapy is completely unaffected.');
         }
 
         // SCRUM-569 (M7): the shared label (subject prefix, first line).
@@ -79,14 +83,18 @@ class RefundFailedNotification extends Notification implements ShouldQueue, Show
             'transactionId' => $this->refund->transaction_id,
             // SCRUM-568: only on a simulated one, so a real one's stored data is unchanged.
             ...($this->refund->is_simulated ? ['simulated' => true] : []),
+            // SCRUM-621: paid for someone else (a ward) -- the centre's entry speaks of their access, not the payer's.
+            ...(GuardianPayment::applies($this->refund->transaction) ? ['forSomeoneElse' => true] : []),
         ];
     }
 
     // SCRUM-39 (TT-5.4b): in the notification center -- from the saved ids only, never more than the email.
     public static function present(array $data): NotificationEntry
     {
+        $access = ! empty($data['forSomeoneElse']) ? __('payments.guardian_paid.payer_access_short') : 'Your access is unaffected.';
+
         return ! empty($data['simulated'])
-            ? new NotificationEntry('Your simulated refund could not be processed', 'Payments are simulated on this server: no money moved. Your access is unaffected.')
-            : new NotificationEntry('We could not process your refund', 'Our team will follow up with you. Your access is unaffected.');
+            ? new NotificationEntry('Your simulated refund could not be processed', SimulatedPayments::CENTER_NOTE.' '.$access)
+            : new NotificationEntry('We could not process your refund', 'Our team will follow up with you. '.$access);
     }
 }

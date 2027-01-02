@@ -115,6 +115,8 @@ class AdminRefundRequestController extends Controller
             ->with([
                 'requestedBy',
                 'transaction.for',
+                // SCRUM-621: whose place it was (AdminFailedRefundResource's paidFor), deleted accounts too.
+                'transaction.user' => fn ($query) => $query->withTrashed(),
                 'statusHistories' => fn ($query) => $failures($query)->latest('id'),
             ])
             ->latest('id');

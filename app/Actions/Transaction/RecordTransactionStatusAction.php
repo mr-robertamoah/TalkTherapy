@@ -10,6 +10,7 @@ use App\Models\GroupTherapy;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\Transaction;
+use App\Support\BestEffortAfterCommit;
 use App\Support\TherapyPrice;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -127,6 +128,9 @@ class RecordTransactionStatusAction extends Action
             if ($status === TransactionStatusEnum::success->value) {
                 GenerateCounsellorEarningsAction::new()->execute($transaction);
                 CaptureOrganizationPaymentInstrumentAction::new()->execute($transaction, $gatewayData['authorization'] ?? []);
+                // SCRUM-621 (SCRUM-593): a guardian's payment for their ward -- the ward is told, the guardian confirmed. Once
+                // committed, best-effort: a notice can never undo or hold up the payment.
+                BestEffortAfterCommit::run(fn () => NotifyOfPaymentForWardAction::new()->execute($transaction));
             }
 
             if (in_array($status, [TransactionStatusEnum::priceChanged->value, TransactionStatusEnum::alreadyPaid->value], true)) {

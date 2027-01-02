@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Contracts\ShownInNotificationCenter;
 use App\Models\Refund;
+use App\Support\GuardianPayment;
 use App\Support\Money;
 use App\Support\NotificationEntry;
 use App\Support\SimulatedPayments;
@@ -59,8 +60,11 @@ class RefundSucceededNotification extends Notification implements ShouldQueue, S
         }
 
         // SCRUM-612: a payment refused because the price changed unlocked nothing, so "access unaffected" would mislead.
+        // SCRUM-621 (SCRUM-593): a guardian's refund of a payment for their ward's place -- the access is the ward's.
         if (! $transaction?->wasRefusedForPriceChange()) {
-            $mail->line('Your access to the platform and your therapy is completely unaffected by this refund.');
+            $mail->line(GuardianPayment::applies($transaction)
+                ? __('payments.guardian_paid.payer_refund_access')
+                : 'Your access to the platform and your therapy is completely unaffected by this refund.');
         }
 
         // SCRUM-569 (M7): the shared label (subject prefix, first line).
@@ -86,7 +90,7 @@ class RefundSucceededNotification extends Notification implements ShouldQueue, S
     public static function present(array $data): NotificationEntry
     {
         return ! empty($data['simulated'])
-            ? new NotificationEntry('Your simulated refund has been processed', 'Payments are simulated on this server: no money moved.')
+            ? new NotificationEntry('Your simulated refund has been processed', SimulatedPayments::CENTER_NOTE)
             : new NotificationEntry('Your refund has been processed');
     }
 }

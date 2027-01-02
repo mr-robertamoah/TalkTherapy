@@ -4,6 +4,8 @@ namespace App\Notifications;
 
 use App\Contracts\ShownInNotificationCenter;
 use App\Models\Request;
+use App\Models\Transaction;
+use App\Support\GuardianPayment;
 use App\Support\NotificationEntry;
 use App\Support\SimulatedPayments;
 use Illuminate\Bus\Queueable;
@@ -58,7 +60,10 @@ class RefundRequestRejectedNotification extends Notification implements ShouldQu
 
         // SCRUM-569 (M7): the shared label (subject prefix, first line) says the payment was simulated.
         return SimulatedPayments::labelMail($mail
-            ->line('Your access to the platform and your therapy is completely unaffected by this decision.')
+            // SCRUM-621 (SCRUM-593): a guardian asked about a payment for their ward's place -- the access is the ward's.
+            ->line($transaction instanceof Transaction && GuardianPayment::applies($transaction)
+                ? __('payments.guardian_paid.payer_declined_access')
+                : 'Your access to the platform and your therapy is completely unaffected by this decision.')
             ->action('Go Home', url(''))
             ->line('Thank you for choosing to "TalkTherapy".'), $simulated);
     }
@@ -73,6 +78,8 @@ class RefundRequestRejectedNotification extends Notification implements ShouldQu
             'transactionId' => $this->request->for_id,
             // SCRUM-568: only on a simulated one, so a real one's stored data is unchanged.
             ...($this->request->for?->is_simulated ? ['simulated' => true] : []),
+            // SCRUM-621: paid for someone else (a ward) -- the centre's entry speaks of their access, not the payer's.
+            ...($this->request->for instanceof Transaction && GuardianPayment::applies($this->request->for) ? ['forSomeoneElse' => true] : []),
         ];
     }
 
@@ -81,7 +88,7 @@ class RefundRequestRejectedNotification extends Notification implements ShouldQu
     {
         return new NotificationEntry(
             ! empty($data['simulated']) ? 'Your simulated refund request was declined' : 'Your refund request was declined',
-            'Your access to the platform and your therapy is unaffected.',
+            ! empty($data['forSomeoneElse']) ? __('payments.guardian_paid.payer_access_short') : 'Your access to the platform and your therapy is unaffected.',
         );
     }
 }

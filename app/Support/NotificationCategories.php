@@ -55,6 +55,11 @@ class NotificationCategories
         Notifications\RefundSucceededNotification::class => Category::payments,
         Notifications\RefundFailedNotification::class => Category::payments,
         Notifications\RefundRequestRejectedNotification::class => Category::payments,
+        // SCRUM-621 (SCRUM-593): a guardian paid for the ward's place (to the ward), its confirmation (to the guardian), and
+        // its refund (to the ward) -- the product owner's decision: these follow the person's notification choices.
+        Notifications\PaymentMadeForYouNotification::class => Category::payments,
+        Notifications\PaymentForWardConfirmedNotification::class => Category::payments,
+        Notifications\PaymentForYouRefundedNotification::class => Category::payments,
 
         // TT-7.11d1/SCRUM-473.
         Notifications\CounsellorRecognisedNotification::class => Category::recognition,
