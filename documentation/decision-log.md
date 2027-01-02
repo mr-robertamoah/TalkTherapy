@@ -23122,3 +23122,73 @@ Collective"; its hand-seeded old line is now listed as `retainer_covers_no_group
     doesn't touch that access.
   - Noted for M3: the page intro still says "Every payment made from your account", which reads oddly on a
     guardian-paid row in the ward's list.
+
+## 2027-01-02 -- SCRUM-621 (SCRUM-593 M3): refunds, notices and who-paid visibility for a guardian's payment
+
+- **Ex-guardian refunds (the open question from the SCRUM-620 security review) -- decided, flagged for the product
+  owner to revisit:** the guardian who paid keeps the right to ask for a refund of their own payment after the
+  guardianship ends or the ward turns 18. It is their money; every request is still reviewed and approved by an
+  administrator, and the refund goes back to their card. Nothing changed in `RequestRefundAction` (payer-only since
+  SCRUM-619, never looks at the guardianship); pinned by tests for both cases. The ward, the ward's other guardians and
+  anyone else are refused (403), as before. Note: today an ex-guardian has no button for it (the refund control is on the
+  ward's therapy page, which they can no longer open) -- only the endpoint allows it; M4 screens may add one.
+- **The ward is told when a refund of a payment made for them completes** (`PaymentForYouRefundedNotification`, from
+  `RecordRefundStatusAction` on SUCCESS), whoever asked and whether or not the guardianship still counts. Only for an
+  accepted payment: a guardian's payment refused automatically (ALREADY_PAID / PRICE_CHANGED) never covered the place
+  and the ward was never told of it, so its refund tells only the payer (the M1 notice). **Deviation from the brief's
+  wording "their place becomes unpaid":** in this codebase a refund never takes access away (the strict gate and the
+  "already paid" check don't look at refunds; `RefundSucceededNotification` already promises "access unaffected"), so
+  the ward's notice says the payment was refunded to the guardian and that their access is unaffected, rather than
+  claiming the place is unpaid. If the product owner wants refunds to reopen payment, that is a separate change to the
+  gate for every refund, not only guardian ones.
+- **When a guardian pays** (`NotifyOfPaymentForWardAction`, from `RecordTransactionStatusAction` on the one transition
+  to SUCCESS, held until commit): the ward gets `PaymentMadeForYouNotification` ("Your guardian <name> paid <amount> for
+  <label>", nameless once the guardian's account is gone) and the guardian `PaymentForWardConfirmedNotification` ("You
+  paid <amount> for <ward>'s place: <label>"). The guardian's confirmation names the ward and the counsellor only while
+  they are still the ward's guardian that counts and the ward a minor (a payment that started in time still counts --
+  SCRUM-620); otherwise "a former ward's place" with the receipt's nameless label, as their payment history does
+  (`App\Support\GuardianPayment`, shared with `PaymentHistoryRowResource`). Labels are `PaymentSubjectLabel`'s, never a
+  therapy's own name. Nobody else is notified: not the other guardians, the counsellor, the members or any
+  organisation. A ward paying for themselves, and an organisation's charge, send nothing new.
+  - **Review fixes (2027-01-02):** (security M1/L1) the three notices save only ids (`transactionId`, `refundId`,
+    `simulated`); their words -- in the email and in the notification centre -- are built from the live records each
+    time (`GuardianPayment::wardWords/payerWords`), so an erased or deleted account never leaves a name in someone
+    else's notifications (no entry needed in `AnonymiseClosedAccountAction::NOTICES_NAMING_A_PERSON`, which rewrites
+    saved names), and the guardian's centre entry stops naming the ward (and the counsellor) as soon as the
+    guardianship stops counting. Cost: one small query set per such entry when the centre lists it. (Security L2, the
+    coordinator's decision) every email uses the receipt's nameless label (`PaymentSubjectLabel::forReceipt`, no
+    counsellor's name) -- an email leaves the platform, as a receipt does (SCRUM-531); the in-app entries keep the full
+    label under the rules above. (L4) the notices are sent through `BestEffortAfterCommit` from
+    `RecordTransactionStatusAction` and `RecordRefundStatusAction`, so a failing notice can never roll back or hold up a
+    payment or refund. (L5) names in these emails go through `MailText::inline`. A deleted account is never notified.
+    `RefundRequestRejectedNotification` and `RefundFailedNotification` now also speak of "the access of the person you
+    paid for" to a guardian payer (email and centre). The centre's "Payments are simulated on this server: no money
+    moved." is one constant, `SimulatedPayments::CENTER_NOTE`.
+- **All three new notices are in the `payments` category** (the person's notification choices apply, email only when
+  verified). The ward's class is deliberately not named `*Guardian*`: `NotificationChoicesTest` treats every such class
+  as a notice *to a guardian about a ward*, which is always sent.
+- **The guardian's own "refund processed" email** says the access of the person they paid for is unaffected, rather than
+  "your access to your therapy".
+- **Administrators' refund list:** a refund request and a failed refund carry `paidFor` (name and username only,
+  deleted accounts too) when a guardian paid for someone else's place; the table shows "Paid for <name>'s place" under
+  the payer. Admins only; an involved administrator still sees only that the row exists.
+- **Payments page wording:** `/payments` now says "Payments you made, and payments made for you"; the guardian's ward
+  view says "payments made by <name> or for them ... including any a guardian made".
+- **Leak tests per role** (no view changes with who paid, and no guardian's name, username or email on it): the
+  counsellor's earnings page and CSV, the provider organisation's revenue page, the ward's organisation's reconciliation
+  JSON and charges CSV (a guardian's payment is never an organisation charge, so it isn't listed), a per-session group's
+  payment roster to its counsellor and to a member, and another guardian's view of the ward's payments ("Paid by another
+  guardian", no name). M2's parity tests of the therapy/group/session resources stay. Two of M2's parity tests now freeze
+  time ("created 0 seconds ago" could tick over between the two looks).
+- **Browser QA (2027-01-02, throwaway DB, payments simulated, 390px and 1280px):** `video_consent_demo_guardian` paid
+  for `video_consent_demo_minor`'s therapy (made paid, GHS 40).
+  - Guardian's notices: "You paid for VideoConsent DemoMinor's place" / "Therapy with Dr. VideoConsent DemoCounsellor.
+    Payments are simulated on this server: no money moved."
+  - Ward's bell at 390px: "Your guardian VideoConsent DemoGuardian paid for Therapy with Dr. VideoConsent
+    DemoCounsellor" / "You don't need to pay for this yourself…". `/payments` intro: "Payments you made, and payments
+    made for you, newest first…".
+  - Emails (Mailpit): "[Simulated] Your payment for your ward is confirmed" ("You paid GHS 40.00 for VideoConsent
+    DemoMinor's place: Therapy") and "[Simulated] Your guardian paid for your place" ("Your guardian VideoConsent
+    DemoGuardian paid GHS 40.00 for Therapy"); neither names the counsellor.
+  - The guardian requested a refund (200). `suspension_demo_admin` at 1280px saw it under "Pending simulated refund
+    requests" as "VideoConsent DemoGuardian · Paid for VideoConsent DemoMinor's place".
