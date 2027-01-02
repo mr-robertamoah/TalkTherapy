@@ -109,7 +109,7 @@ class PaymentRefundedAfterPriceChangeNotification extends Notification implement
         };
 
         if (! empty($data['simulated'])) {
-            $body .= ' Payments are simulated on this server: no money moved.';
+            $body .= ' '.SimulatedPayments::CENTER_NOTE;
         }
 
         return new NotificationEntry(__($alreadyPaid ? 'payments.already_paid_refund.center_title' : 'payments.price_changed_refund.center_title'), $body, NotificationEntry::link('payments', []));

@@ -9,10 +9,12 @@ use App\Models\Refund;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Notifications\OrganizationFinancedRefundFailedNotification;
+use App\Notifications\PaymentForYouRefundedNotification;
 use App\Notifications\RefundExecutionFailedNotification;
 use App\Notifications\RefundFailedNotification;
 use App\Notifications\RefundSucceededNotification;
 use App\Support\BestEffortAfterCommit;
+use App\Support\GuardianPayment;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
@@ -110,6 +112,14 @@ class RecordRefundStatusAction extends Action
                 // queued -- see the identical comment on notifyAdminsOfFailure() below.
                 if ($this->tellsPayer($refund)) {
                     $refund->requestedBy?->notify(new RefundSucceededNotification($refund));
+                }
+
+                // SCRUM-621 (SCRUM-593 M3): a payment a guardian made for their ward's place, refunded to the guardian -- the
+                // ward is told too (whether or not the guardianship still counts: it was their place). Only an accepted
+                // payment: one refused automatically never covered the place, and the ward was never told of it.
+                // Once committed, best-effort: the notice can never undo or hold up the refund.
+                if ($transaction->isSuccessful() && GuardianPayment::applies($transaction)) {
+                    BestEffortAfterCommit::run(fn () => $transaction->user()->first()?->notify(new PaymentForYouRefundedNotification($refund)));
                 }
             }
 

@@ -36,6 +36,7 @@ const columns = [
 ]
 
 const clientName = (item) => item.from?.fullName ?? item.from?.username ?? '--'
+const personName = (person) => person?.fullName ?? person?.username ?? 'someone else'
 const formatDate = (value) => formatUtc(value) || '--'
 </script>
 
@@ -48,7 +49,11 @@ const formatDate = (value) => formatUtc(value) || '--'
                 <AdminInvolvedNote />
             </AdminCell>
             <template v-else>
-                <AdminCell label="Client"><span class="font-medium text-gray-900">{{ clientName(request) }}</span></AdminCell>
+                <AdminCell label="Client">
+                    <span class="font-medium text-gray-900">{{ clientName(request) }}</span>
+                    <!-- SCRUM-621 (SCRUM-593): a guardian paid for their ward's place; the refund is the guardian's. -->
+                    <p v-if="request.transaction?.paidFor" class="mt-0.5 text-xs text-gray-600">Paid for {{ personName(request.transaction?.paidFor) }}'s place</p>
+                </AdminCell>
                 <AdminCell label="Transaction">
                     <template v-if="request.transaction">
                         {{ formatMoney(request.transaction.amount, request.transaction.currency) }}

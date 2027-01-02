@@ -12,6 +12,7 @@ use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\GuardianPayment;
 use App\Support\PaymentSubjectLabel;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -176,7 +177,8 @@ class PaymentHistoryRowResource extends JsonResource
     {
         $none = ['paidBy' => null, 'paidByName' => null, 'paidForName' => null, 'paidForFormerWard' => false];
 
-        if (! is_null($transaction->organization_id) || ! $transaction->paidForSomeoneElse() || ! $viewer) {
+        // SCRUM-621: GuardianPayment's one rule for "a guardian paid for someone else's place".
+        if (! GuardianPayment::applies($transaction) || ! $viewer) {
             return $none;
         }
 
@@ -190,16 +192,10 @@ class PaymentHistoryRowResource extends JsonResource
                 $viewersPlace => 'guardian',
                 default => 'another_guardian',
             },
-            'paidByName' => $viewersPlace ? self::nameOf($transaction->relationLoaded('payer') ? $transaction->payer : null) : null,
-            'paidForName' => $namesWard ? self::nameOf($transaction->user) : null,
+            'paidByName' => $viewersPlace ? GuardianPayment::nameOf($transaction->relationLoaded('payer') ? $transaction->payer : null) : null,
+            'paidForName' => $namesWard ? GuardianPayment::nameOf($transaction->user) : null,
             'paidForFormerWard' => $viewerPaid && ! $viewersPlace && ! $namesWard,
         ];
-    }
-
-    // A person's name for a label -- none for an account that is deleted or erased (the label goes nameless).
-    private static function nameOf(?User $person): ?string
-    {
-        return $person && ! $person->trashed() && ! $person->anonymised_at ? $person->name : null;
     }
 
     // Whether a payment an organisation made shows its amount -- only on the organisation's own ledger.

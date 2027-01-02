@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\GuardianPayment;
 use App\Support\NarrowUserProjection;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -53,6 +54,9 @@ class RefundRequestResource extends JsonResource
                 // (a refund-eligible transaction's `for` is always a Therapy or Session in
                 // practice, but nothing here hard-requires it).
                 'subjectName' => $transaction->for?->name ?? null,
+                // SCRUM-621 (SCRUM-593): a guardian's payment for their ward's place -- `from` is the guardian who paid
+                // (only the payer may ask), and this is whose place it was. Administrators only, name and username only.
+                'paidFor' => GuardianPayment::paidFor($transaction),
             ] : null,
             'createdAt' => $this->created_at->diffForHumans(),
             // SCRUM-554: the moment, for the admin list's date filter (shown in UTC, the days it filters by).

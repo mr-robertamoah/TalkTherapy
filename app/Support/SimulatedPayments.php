@@ -42,6 +42,9 @@ class SimulatedPayments
     // up"...), but this is how a simulated email is recognised, in the inbox and in the body.
     public const MAIL_SUBJECT_PREFIX = '[Simulated] ';
 
+    // SCRUM-621 (review): the sentence a notification-centre entry about a simulated record adds -- one copy for all.
+    public const CENTER_NOTE = 'Payments are simulated on this server: no money moved.';
+
     public const MAIL_NOTICE = 'Simulated: payments are simulated on this server, so this is about a simulated record. No real money moved, and nothing was sent to Paystack.';
 
     // SCRUM-569 (M7, security review L3): the label's line on a security alert about a simulated payout destination --
