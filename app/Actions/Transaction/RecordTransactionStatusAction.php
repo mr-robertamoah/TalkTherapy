@@ -8,6 +8,7 @@ use App\Actions\Organization\UpdateOrganizationInvoiceStatusAction;
 use App\Enums\TransactionStatusEnum;
 use App\Models\GroupTherapy;
 use App\Models\Session;
+use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Support\TherapyPrice;
 use Illuminate\Support\Facades\DB;
@@ -20,7 +21,7 @@ class RecordTransactionStatusAction extends Action
         TransactionStatusEnum::failed->value,
         // SCRUM-612: refused for a price change and refunded -- a replayed success must never turn it into one.
         TransactionStatusEnum::priceChanged->value,
-        // SCRUM-595: refused because the member's group place was already paid for, and refunded.
+        // SCRUM-595/619: refused because the client's place (a group place, a 1:1 therapy or session) was already paid for, and refunded.
         TransactionStatusEnum::alreadyPaid->value,
     ];
 
@@ -66,7 +67,21 @@ class RecordTransactionStatusAction extends Action
         // on the first `if` and never reach the earnings call again. Rolling the status update
         // back too (by throwing out of this DB::transaction()) keeps the transaction in a
         // genuinely retriable non-terminal state instead.
-        return DB::transaction(function () use ($transaction, $status, $source, $message, $gatewayData) {
+        // SCRUM-619 (review): what a success is for, read before the transaction so the place's lock below is its first read
+        // (SessionService::withSessionLock's reasoning).
+        $place = $status === TransactionStatusEnum::success->value ? $transaction->for : null;
+
+        return DB::transaction(function () use ($transaction, $status, $source, $message, $gatewayData, $place) {
+            // SCRUM-619 (review): a success takes the place's row locks (TherapyPrice::lockForPayment: the therapy's or
+            // group's row, then the session's) BEFORE its own transaction row -- the order every other path takes them
+            // (InitiatePaystackChargeAction and ChargeOrganizationForModelAction lock the place, then write or re-record the
+            // transaction). The other way round, two successes for the same place at once deadlocked: each held its own
+            // transaction row and waited on the place (or on the other's row, in placeAlreadyPaid's locking scan). Now the
+            // second waits for the first to commit, then sees it. Other statuses lock only the transaction row.
+            if ($place instanceof Therapy || $place instanceof GroupTherapy || $place instanceof Session) {
+                TherapyPrice::lockForPayment($place);
+            }
+
             // SCRUM-248 (architecture review): the checks above read the caller's copy, which can be
             // minutes old (the reconciliation sweep waits on Paystack per row) while a webhook lands.
             // Re-read under a row lock and re-check, so a second writer can never re-apply a
@@ -85,8 +100,10 @@ class RecordTransactionStatusAction extends Action
                 $message = self::PRICE_CHANGED_MESSAGE.($message ? " Paystack: {$message}" : '');
             }
 
-            // SCRUM-595 (security review): a group place paid twice -- the member's own checkout and their organisation's
-            // charge (or two of either) both coming back successful. The later success is refused and refunded the same way.
+            // SCRUM-595 (security review): a place paid twice -- the member's own checkout and their organisation's charge (or
+            // two of either) both coming back successful. The later success is refused and refunded the same way.
+            // SCRUM-619 (SCRUM-593): every place, not only a group's -- once a guardian can pay too, a 1:1 therapy or session
+            // can be paid by the client and their guardian at once.
             if ($status === TransactionStatusEnum::success->value && $this->placeAlreadyPaid($transaction)) {
                 $status = TransactionStatusEnum::alreadyPaid->value;
                 $message = self::ALREADY_PAID_MESSAGE.($message ? " Paystack: {$message}" : '');
@@ -126,19 +143,19 @@ class RecordTransactionStatusAction extends Action
         });
     }
 
-    // SCRUM-595: whether this is a payment for a member's place in a group (the group, or one of its sessions) that
-    // another successful, un-refunded payment by the same member already paid for. Asked under the place's row lock
-    // (TherapyPrice::lockForPayment -- the lock order this action already takes: the transaction row, then the
-    // therapy/group row, then the session row), so two successes for one place are decided one after the other.
+    // SCRUM-595: whether this is a payment for a client's place -- a group place, and (SCRUM-619) a 1:1 therapy, or one
+    // session of either -- that another successful, un-refunded payment for the same client (user_id, the beneficiary,
+    // whoever paid) already paid for. The same thing only: a per-session payment for one session never blocks another
+    // session, and a per-therapy payment is for the therapy itself (its sessions are never charged on their own --
+    // EnsureCanInitiateChargeAction). Asked under the place's row locks, which execute() takes before anything else on
+    // a success, so two successes for one place are decided one after the other.
     private function placeAlreadyPaid(Transaction $transaction): bool
     {
         $for = $transaction->for;
 
-        if (! ResolveTransactionSubjectAction::new()->execute($for instanceof Session || $for instanceof GroupTherapy ? $for : null) instanceof GroupTherapy) {
+        if (! ($for instanceof Therapy || $for instanceof GroupTherapy || $for instanceof Session)) {
             return false;
         }
-
-        TherapyPrice::lockForPayment($for);
 
         return Transaction::query()
             ->where('for_type', $transaction->for_type)

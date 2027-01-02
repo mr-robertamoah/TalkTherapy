@@ -35,7 +35,7 @@ class InitiatePaystackChargeAction extends Action
 
         $simulated = SimulatedPayments::appliesTo($dto->for);
 
-        // SCRUM-612 (security review): one live checkout per payer for the same thing -- see openCheckout().
+        // SCRUM-612 (security review): one live checkout per place for the same thing -- see openCheckout().
         if ($open = $this->openCheckout($dto, $payable, $simulated)) {
             return $open;
         }
@@ -44,6 +44,7 @@ class InitiatePaystackChargeAction extends Action
         $minorUnitsAmount = Money::toMinor($payable['amount']);
 
         try {
+            // The payer's own email (SCRUM-619: the acting user, who may be paying for someone else's place).
             $response = PaystackClient::for($simulated)->initializeTransaction([
                 'email' => $dto->user->email,
                 'amount' => $minorUnitsAmount,
@@ -79,7 +80,9 @@ class InitiatePaystackChargeAction extends Action
             $transaction = Transaction::query()->create([
                 'for_type' => $dto->for::class,
                 'for_id' => $dto->for->id,
-                'user_id' => $dto->user->id,
+                // SCRUM-619: whose place this buys, and who is paying for it -- the same person unless a guardian pays.
+                'user_id' => $dto->beneficiary()->id,
+                'payer_id' => $dto->user->id,
                 'reference' => $response['data']['reference'],
                 'amount' => $minorUnitsAmount,
                 'currency' => $payable['currency'],
@@ -121,13 +124,17 @@ class InitiatePaystackChargeAction extends Action
     // abandoned one is still paid at Paystack, the usual rules apply to it (a changed price is refunded). The caps on
     // automatic refunds (EnsureCanInitiateChargeAction) bound what starting again can cost. An organisation's card charge
     // is never the member's checkout.
+    //
+    // SCRUM-619 (SCRUM-593): one open checkout per place (the beneficiary's), whoever started it. One started by someone
+    // else -- the ward's own, while their guardian starts one, or the other way round -- is neither handed over (its link
+    // is the other person's) nor abandoned: the new one is refused until it finishes or the hour runs out.
     /**
      * @return array{transaction: Transaction, authorizationUrl: string}|null
      */
     private function openCheckout(TransactionDTO $dto, array $payable, bool $simulated): ?array
     {
         $open = $dto->for->transactions()
-            ->where('user_id', $dto->user->id)
+            ->where('user_id', $dto->beneficiary()->id)
             ->whereNull('organization_id')
             ->where('is_simulated', $simulated)
             ->where('status', TransactionStatusEnum::pending->value)
@@ -138,6 +145,10 @@ class InitiatePaystackChargeAction extends Action
 
         if (! $open) {
             return null;
+        }
+
+        if ((int) $open->payer_id !== (int) $dto->user->id) {
+            throw new TransactionException(__('payments.errors.payment_in_progress'), 409);
         }
 
         if ($open->authorization_url

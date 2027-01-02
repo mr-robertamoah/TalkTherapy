@@ -57,7 +57,7 @@ class EnsureCanInitiateChargeAction extends Action
         // SCRUM-257: a GroupTherapy (or one of its own Sessions, for a PER_SESSION setup) has
         // multiple legitimate payers -- one member's successful payment must never permanently
         // block every OTHER member from ever paying against the same GroupTherapy. Scoped to the
-        // requesting user specifically in that case. An individual Therapy/Session keeps its
+        // place's client (the beneficiary -- SCRUM-619) specifically in that case. An individual Therapy/Session keeps its
         // existing model-scoped "one successful transaction, period" behavior unchanged, since
         // there is exactly one legitimate payer there.
         $isGroupTherapyPayable = $dto->for instanceof GroupTherapy
@@ -66,7 +66,7 @@ class EnsureCanInitiateChargeAction extends Action
         $alreadyPaidQuery = $dto->for->transactions()->where('status', TransactionStatusEnum::success->value);
 
         if ($isGroupTherapyPayable) {
-            $alreadyPaidQuery->where('user_id', $dto->user->id);
+            $alreadyPaidQuery->where('user_id', $dto->beneficiary()->id);
         }
 
         if ($alreadyPaidQuery->exists()) {
@@ -76,7 +76,7 @@ class EnsureCanInitiateChargeAction extends Action
         // SCRUM-616 (review): never charge for a place an organisation's retainer has already been billed for (a session
         // held before the client turned the cover down; a group session billed under the rule before SCRUM-616), nor for a
         // session of a declined therapy that started before the choice -- it is still the organisation's.
-        $member = $dto->beneficiary() ?? $dto->user;
+        $member = $dto->beneficiary();
         $subject = ResolveTransactionSubjectAction::new()->execute($dto->for);
 
         if (OrganizationInvoiceLine::billedFor($member->id, $dto->for)
@@ -98,7 +98,7 @@ class EnsureCanInitiateChargeAction extends Action
         // (organization.stale_charge_alert_after_hours): a charge Paystack never answers for doesn't block them for good.
         if (is_null($dto->organizationId) && $dto->for->transactions()
             ->where('status', TransactionStatusEnum::pending->value)
-            ->where('user_id', $dto->user->id)
+            ->where('user_id', $dto->beneficiary()->id)
             ->where('reference', 'like', ChargeOrganizationForModelAction::REFERENCE_PREFIX.'%')
             ->where('created_at', '>', now()->subHours((int) config('organization.stale_charge_alert_after_hours')))
             ->exists()) {
@@ -111,12 +111,13 @@ class EnsureCanInitiateChargeAction extends Action
     // Only refunds the payer could have caused count: their own card payments (not an organisation's charge) for
     // something whose price they may change themselves (TherapyPrice::mayEdit -- its creator, or an administrator
     // overseeing it). A member refunded because someone else changed the price is never held back by it. Counted from
-    // when each was refused (its PRICE_CHANGED status-history row).
+    // when each was refused (its PRICE_CHANGED status-history row). SCRUM-619: keyed on who paid (payer_id), whoever the
+    // place was for -- the payer is the one who can cause the refund.
     private function ensureUnderPriceChangeRefundCaps(TransactionDTO $dto): void
     {
         $selfCaused = Transaction::query()
             ->with('for')
-            ->where('user_id', $dto->user->id)
+            ->paidBy($dto->user)
             ->whereNull('organization_id')
             ->where('status', TransactionStatusEnum::priceChanged->value)
             ->whereHas('statusHistories', fn ($query) => $query

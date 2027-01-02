@@ -16,8 +16,9 @@ use Illuminate\Support\Carbon;
 
 // SCRUM-531 (P3): what a client's PDF receipt (resources/views/pdf/receipt.blade.php) shows, or null when there is no
 // receipt for this person. A receipt exists only for a payment that has one (Transaction::hasClientReceipt()), and only
-// the account owner gets it: the lookup is scoped to their own user_id, so someone else's payment, a ward's (even for
-// their guardian), a missing id and an ineligible payment all look the same.
+// the person who paid it gets it: the lookup is scoped to their own payer_id (SCRUM-619 -- the client themselves, or a
+// guardian who paid for their ward), so someone else's payment, a ward's own (even for their guardian), a missing id
+// and an ineligible payment all look the same.
 //
 // It carries the same safe things a payment-history row does (PaymentHistoryRowResource): the reference, the date, the
 // amount and currency, a PaymentSubjectLabel (never a therapy's or session's own `name`) and the refunds without their
@@ -31,7 +32,7 @@ class GetPaymentReceiptAction extends Action
     public function execute(User $owner, int $transactionId): ?array
     {
         $transaction = Transaction::query()
-            ->where('user_id', $owner->id)
+            ->paidBy($owner)
             ->with(['refunds' => fn ($query) => $query->oldest('id')])
             ->find($transactionId);
 

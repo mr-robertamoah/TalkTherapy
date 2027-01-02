@@ -226,6 +226,8 @@ return [
         'price_changed_too_often' => 'The price changed several times while you were paying for this. Please try again later.',
         // SCRUM-594/595: a group place is paid for only once a counsellor would share the payment.
         'group_no_counsellor' => 'Payment opens once a counsellor has joined this group.',
+        // SCRUM-619 (SCRUM-593): someone else (the client or their guardian) has a checkout for this place open.
+        'payment_in_progress' => 'A payment for this is already in progress.',
         'organisation_charge_pending' => 'Your organisation\'s payment for this is still being processed. Try again once it has finished -- if it fails, you can pay yourself then.',
     ],
 ];

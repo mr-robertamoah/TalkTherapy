@@ -25,8 +25,9 @@ class VerifyPaystackTransactionAction extends Action
 
         // Reference alone isn't enough to trust the caller -- without this, any signed-in user
         // could verify (and see the gateway response for) a transaction reference belonging to
-        // someone else, just by guessing/observing it.
-        if (! $dto->user || $transaction->user_id !== $dto->user->id) {
+        // someone else, just by guessing/observing it. SCRUM-619: the person who paid (payer_id) is
+        // the one Paystack sends back here, whoever the place was for.
+        if (! $dto->user || (int) $transaction->payer_id !== (int) $dto->user->id) {
             throw new TransactionException('Transaction not found.', 404);
         }
 

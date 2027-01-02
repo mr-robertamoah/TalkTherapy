@@ -102,7 +102,9 @@ final class TherapyPrice
     // the price changed under it (PRICE_CHANGED) doesn't count as the first: the payer is asked to pay the new price, and
     // that attempt gets its own hour. An organisation's card charge (organization_id set) is made by the server, not
     // restarted by the member, so it always holds its hour and never counts as a member's earlier attempt -- the member's
-    // own abandoned checkout can't take the hold away from a charge still being confirmed.
+    // own abandoned checkout can't take the hold away from a charge still being confirmed. SCRUM-619: "same payer" is the
+    // same place (user_id, the beneficiary), whoever paid -- a client and their guardian taking turns share one first
+    // attempt, so they can't extend the hold between them.
     public static function lockingPayments(Builder $transactions): Builder
     {
         $table = $transactions->getModel()->getTable();

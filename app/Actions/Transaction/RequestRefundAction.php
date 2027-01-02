@@ -28,9 +28,13 @@ class RequestRefundAction extends Action
         // as an existence oracle for no real benefit.
         //
         // Confirmed via TT-7.3b/ChargeOrganizationForModelAction: `transaction.user_id` is always
-        // the client, never the org/admin, even for an org-financed transaction -- a plain
-        // ownership check is sufficient regardless of `organization_id`.
-        if (is_null($user) || is_null($transaction) || $transaction->user_id !== $user->id) {
+        // the client, never the org/admin, even for an org-financed transaction. SCRUM-619: the refund
+        // belongs to whoever paid (`payer_id` -- the client themselves, or their guardian), so that is
+        // who may ask. On an organisation-financed row `payer_id` is the member, not the organisation
+        // that paid: the member still asks, and the money goes back to the organisation
+        // (ReconcileOrgFinancedRefundAction). A caller meaning "paid with their own card" must also
+        // filter whereNull('organization_id').
+        if (is_null($user) || is_null($transaction) || (int) $transaction->payer_id !== (int) $user->id) {
             throw new TransactionException('You are not authorized to request a refund for this transaction.', 403);
         }
 

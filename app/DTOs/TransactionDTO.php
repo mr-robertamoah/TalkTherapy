@@ -39,10 +39,15 @@ class TransactionDTO extends BaseDTO
 
     public ?string $callbackUrl = null;
 
-    // SCRUM-595 (SCRUM-593 prep): whose place a payment is for. The payer themselves for now; once a guardian can pay for
-    // a ward's place (SCRUM-593) this is the ward, so the group paths already read the member through here.
+    // SCRUM-619 (SCRUM-593 M1): whose place a payment is for, when that isn't the acting user ($user, who pays) -- a
+    // guardian's ward (SCRUM-593 M2). Null: the payer is paying for their own place.
+    public ?User $beneficiary = null;
+
+    // SCRUM-595/619: whose place a payment is for -- the transaction's user_id. Every check about the place (already
+    // paid, the organisation's charge or retainer, the open checkout, the price hold) reads it through here; checks about
+    // the payer's own card (refund caps, the Paystack email) read $user.
     public function beneficiary(): ?User
     {
-        return $this->user;
+        return $this->beneficiary ?? $this->user;
     }
 }
