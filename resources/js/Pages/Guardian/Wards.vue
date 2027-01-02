@@ -3,6 +3,9 @@
 // (GuardianHubController; answered here like on the counsellor dashboard), their wards' therapies and groups
 // (WardTherapiesSection), and their guardianships with each ward's payments link (GuardianshipSection, the same card
 // as on the profile page). Everything comes from what a guardian could already see; nothing new is shown.
+// SCRUM-622 (SCRUM-593 M4): and a "Pay for <ward>" section per minor ward (WardPayablesSection) -- the checkout brings
+// the guardian back here, and how the payment went is shown once (usePayment's status, as on a therapy's page).
+import { ref, watchEffect } from 'vue'
 import { Head, router } from '@inertiajs/vue3'
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue'
 import Card from '@/Components/Card.vue'
@@ -10,15 +13,27 @@ import PageSection from '@/Components/PageSection.vue'
 import RequestBadge from '@/Components/RequestBadge.vue'
 import GuardianshipSection from '@/Components/GuardianshipSection.vue'
 import WardTherapiesSection from '@/Components/WardTherapiesSection.vue'
+import WardPayablesSection from '@/Components/WardPayablesSection.vue'
+import usePayment from '@/Composables/usePayment'
 import Alert from '@/Components/Alert.vue'
 import useAlert from '@/Composables/useAlert'
 import { t } from '@/Support/i18n'
 
 defineProps({
     approvals: { type: Object, required: true },
+    // SCRUM-622: [{ id, firstName }] -- the minor wards this guardian may pay for.
+    payingWards: { type: Array, default: () => [] },
 })
 
 const { alertData, clearAlertData, setAlertData } = useAlert()
+const { transactionStatus, statusBannerType, statusBannerMessage, dismissStatus } = usePayment(ref(null))
+
+// Back from a checkout started here: how it went, once (transactionStatus is a flash value).
+watchEffect(() => {
+    if (!transactionStatus.value) return
+    setAlertData({ type: statusBannerType.value, message: statusBannerMessage.value, time: 8000 })
+    dismissStatus()
+})
 
 // An answered request reloads the list (and its count).
 function answered() {
@@ -54,6 +69,15 @@ function answered() {
                             {{ t('guardian.approvals.more', { count: approvals.total - approvals.items.length }) }}
                         </p>
                     </div>
+                </PageSection>
+
+                <PageSection
+                    v-for="ward in payingWards"
+                    :key="ward.id"
+                    :level="3"
+                    :title="t('guardian.pay.title', { name: ward.firstName })"
+                >
+                    <WardPayablesSection :ward="ward" />
                 </PageSection>
 
                 <PageSection :level="3" :title="t('guardian.therapies.title')">

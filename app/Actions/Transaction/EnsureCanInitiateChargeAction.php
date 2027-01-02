@@ -15,9 +15,13 @@ use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Support\TherapyPrice;
+use Illuminate\Support\Collection;
 
 class EnsureCanInitiateChargeAction extends Action
 {
+    /** @var array<int, Collection<int, Transaction>> */
+    private array $selfCausedByPayer = [];
+
     public function execute(TransactionDTO $dto)
     {
         // Who is allowed to pay is EnsureCanPayForModelAction's job, which runs before this --
@@ -122,7 +126,9 @@ class EnsureCanInitiateChargeAction extends Action
     // place was for -- the payer is the one who can cause the refund.
     private function ensureUnderPriceChangeRefundCaps(TransactionDTO $dto): void
     {
-        $selfCaused = Transaction::query()
+        // SCRUM-622: kept per payer on this instance -- only GetWardPayablesAction reuses one instance (across the cards it
+        // checks in one request); a payment itself makes a new one, so it always reads afresh.
+        $selfCaused = $this->selfCausedByPayer[$dto->user->id] ??= Transaction::query()
             ->with('for')
             ->paidBy($dto->user)
             ->whereNull('organization_id')
