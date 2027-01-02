@@ -361,12 +361,29 @@ return [
         'not_covered_own_group' => "Your organisation doesn't pay for places in groups you created, so you pay for your place yourself.",
         'not_covered_no_cap' => "Your organisation hasn't set how much it pays for a group place yet, so you pay for your place yourself.",
         'not_covered_over_cap' => "This group's price is above what your organisation pays for a group place, so you pay for your place yourself.",
+        // SCRUM-616: a group paid per session -- the offer is worked out for each session, at its own price.
+        'not_covered_over_cap_session' => "This session's price is above what your organisation pays for a group place, so you pay for it yourself.",
     ],
-    // SCRUM-595: cover by the member's organisation's retainer (TherapyPaymentDetails.vue, the session actions).
+    // SCRUM-595: cover by the client's organisation's retainer (TherapyPaymentDetails.vue, the session actions). SCRUM-616:
+    // one-to-one therapy only -- a retainer covers no group place.
     'org_cover' => [
         'therapy_named' => "This therapy is covered under :organisation's plan with TalkTherapy -- no payment needed.",
-        'group_named' => "Your place in this group is covered under :organisation's plan with TalkTherapy -- no payment needed.",
         'unnamed' => "This is covered under an organisation's plan with TalkTherapy -- no payment needed.",
+        // SCRUM-616: the client turning the cover down for one therapy (DeclineTherapyOrganizationCoverAction).
+        'opt_out' => [
+            'label' => "Your organisation's cover",
+            'help' => "You can pay for this therapy yourself instead, for example to keep it private from your organisation. Your organisation then isn't billed for it, and isn't told why.",
+            'action' => "I'll pay for this therapy myself",
+            'confirm_title' => 'Pay for this therapy yourself',
+            'confirm_message' => "Sessions that have already started stay covered by your organisation; from the next session, you pay yourself, and your organisation isn't billed for it. This can't be changed later.",
+            'confirm' => 'pay for it myself',
+            'declined' => 'You chose to pay for this therapy yourself. Sessions that had already started stay covered by your organisation; later ones are yours to pay.',
+            'saved' => 'Done. You pay for this therapy yourself from the next session.',
+            'already' => 'You have already chosen to pay for this therapy yourself.',
+            'closed_ended' => 'This therapy has ended, so there is nothing left to pay for.',
+            'closed_not_covered' => "Your organisation doesn't cover this therapy, so you already pay for it yourself.",
+            'closed_already_started' => 'A session of this therapy has already started, so it stays covered by your organisation: it is paid for as a whole.',
+        ],
     ],
 
     // SCRUM-525 (UI-16): the rest of the therapy page (Pages/UnifiedTherapy.vue) -- its tab title, the invitation-link

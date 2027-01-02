@@ -20,8 +20,12 @@
     Partly paid out (the server's `MIXED`);
   - retainer invoices: Open / Charging / Paid / Payment failed;
   - a member's billing (Members list and the billing dialog): Retainer, Pay per use (per therapy / per session), or
-    "No billing set", each explained (e.g. "Sessions are added to one invoice per period, charged to your card when
-    the period ends."). The dialog's explanation follows the chosen mode.
+    "No billing set", each explained (e.g. SCRUM-616: "One-to-one sessions with your counsellors are added to one
+    invoice per period, charged to your card when the period ends. Group places aren't covered."). The dialog's
+    explanation follows the chosen mode. SCRUM-616: for a retainer the dialog also says the retainer covers one-to-one
+    therapy automatically and that, with "Include group therapies", the member can choose to have the organisation pay
+    for a group place each time (listed price, up to the cap, charged to its card); the dialog reads "How the
+    organisation pays".
   An unexpected value shows "Unknown", never a raw enum. The mapping is `Support/organizationStatus.js`.
 - **Invoice sessions open from a real button**: each invoice row has "show sessions (N)" / "hide sessions", a
   `<button>` with `aria-expanded` and `aria-controls` pointing at the sessions it reveals (was a clickable `<tr>`).
@@ -48,8 +52,9 @@ Run `docker compose up -d` and seed. Use a 390px-wide window and a 1280px one fo
    Charged to your card." and a payout status in words. Retainer invoices: Tab to "show sessions (1)" and press
    Enter -- the sessions appear under it and a screen reader hears "expanded"; press again to hide.
 3. **Members billing** -- same account, dashboard, Members: each row's billing is a word plus a line ("Retainer --
-   Sessions are added to one invoice per period..."). "edit billing": the dialog is titled "Billing for <name>", the
-   explanation under "How the organization pays" changes with the choice, and **cancel** closes it.
+   One-to-one sessions with your counsellors are added to one invoice per period..."). "edit billing": the dialog is
+   titled "Billing for <name>", the explanation under "How the organisation pays" changes with the choice, a retainer
+   explains group places paid per use (SCRUM-616), and **cancel** closes it.
 4. **Dialogs** -- "edit profile", "add admin" (as the owner), "invite counsellor", "invite member": each has a title
    and a cancel button.
 5. **My Organizations search** -- log in as `org_demo_counsellor` (a counsellor and a member, so both lists show).

@@ -12,11 +12,13 @@ use App\Exceptions\OrganizationBillingSuspendedException;
 use App\Exceptions\PaymentRequiredException;
 use App\Models\GroupTherapy;
 use App\Models\Organization;
+use App\Models\OrganizationInvoiceLine;
 use App\Models\PaymentAccessGrant;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Models\User;
+use Illuminate\Support\Collection;
 
 // SCRUM-219/220 (TT-7.5a): the ONE shared payment-gate-satisfaction check -- extracted from
 // EnsureUserHasAccessToTherapyAction (SCRUM-219, PER_THERAPY page-load case) so
@@ -59,7 +61,7 @@ class EnsureStrictPaymentGateSatisfiedAction extends Action
             // fallback -- responsibility stays with the org, not the member).
             if ($coveringOrganization->isBillingSuspended()) {
                 throw new OrganizationBillingSuspendedException(
-                    'Access is currently suspended because your organization has an overdue retainer invoice. Please contact your organization administrator.',
+                    'Access is currently suspended because your organisation has an overdue retainer invoice. Please contact your organisation administrator.',
                     403
                 );
             }
@@ -117,7 +119,9 @@ class EnsureStrictPaymentGateSatisfiedAction extends Action
             ->where('for_id', $payable->id)
             ->exists();
 
-        if ($hasGrant) {
+        // SCRUM-616: a retainer invoice line for them on it is the organisation's payment for their place (a session held
+        // before a client's opt-out; a group session billed under the rule before SCRUM-616) -- never asked to pay again.
+        if ($hasGrant || OrganizationInvoiceLine::billedFor($user->id, $payable)) {
             return;
         }
 
@@ -163,7 +167,25 @@ class EnsureStrictPaymentGateSatisfiedAction extends Action
             ->where('status', TransactionStatusEnum::success->value)
             ->pluck('for_id');
 
-        return $granted->concat($paid)->map(fn ($id) => (int) $id)->unique()->values()->all();
+        // SCRUM-616: and those on a retainer invoice for them (see ensureGrantedOrPaid()).
+        $billed = OrganizationInvoiceLine::billedSessionIds($user->id, $sessionIds);
+
+        return $granted->concat($paid)->concat($billed)->map(fn ($id) => (int) $id)->unique()->values()->all();
+    }
+
+    // SCRUM-616 (review): of $sessions, those the client's organisation still covers because they started before the client
+    // turned its cover down for $therapy (GetRetainerCoveringOrganizationAction::coveredDespiteDecline) -- open to them
+    // unless that organisation's billing is suspended. What execute() answers for each, for a whole list at once.
+    public function coveredBeforeDecline(Therapy|GroupTherapy $therapy, User $user, Collection $sessions): Collection
+    {
+        if (! $therapy instanceof Therapy || ! $therapy->organizationCoverDeclined()) {
+            return collect();
+        }
+
+        $before = $sessions->filter(fn (Session $session) => GetRetainerCoveringOrganizationAction::coveredDespiteDecline($therapy, $session))->values();
+        $organization = $before->isEmpty() ? null : $this->getRetainerCoveringOrganization($therapy, $user, $before->first());
+
+        return $organization && ! $organization->isBillingSuspended() ? $before : collect();
     }
 
     // SCRUM-601 (review): the retainer part of execute() on its own -- null when no organisation's retainer covers
@@ -180,7 +202,8 @@ class EnsureStrictPaymentGateSatisfiedAction extends Action
     // through that org's periodic invoicing (TT-7.3b-e), never a per-transaction charge, so it
     // must never be blocked on one existing. Returns the Organization (not just a bool) so the
     // caller can also check its billing-suspension standing (TT-7.3b-f2).
-    // SCRUM-595: $session -- its price is what a group's organisation cap is checked against.
+    // SCRUM-616: never for a group (a retainer covers one-to-one therapy only), nor a therapy whose client turned it down --
+    // but for a session of it that had started before they did ($session).
     private function getRetainerCoveringOrganization(Therapy|GroupTherapy $therapy, User $user, ?Session $session = null): ?Organization
     {
         return GetRetainerCoveringOrganizationAction::new()->execute($therapy, $user, $session);

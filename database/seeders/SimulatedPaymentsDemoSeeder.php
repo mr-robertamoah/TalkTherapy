@@ -264,7 +264,8 @@ class SimulatedPaymentsDemoSeeder extends Seeder
             'user_id' => $member->id, 'status' => OrganizationMemberStatusEnum::active->value, 'source' => 'INVITED',
         ]);
         $membership->billingConfigs()->create([
-            'mode' => OrganizationMemberBillingModeEnum::retainer->value, 'include_group_therapies' => true, 'effective_from' => now()->subMonths(3),
+            // SCRUM-616: a retainer covers one-to-one therapy only.
+            'mode' => OrganizationMemberBillingModeEnum::retainer->value, 'include_group_therapies' => false, 'effective_from' => now()->subMonths(3),
         ]);
         $retainerTherapy = $this->therapy($member, $counsellor, 'Simulated Payments Demo -- Retainer Therapy', 200, TherapyPerPaymentEnum::session);
 

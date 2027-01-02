@@ -3344,10 +3344,11 @@ class DatabaseSeeder extends Seeder
             'status' => OrganizationMemberStatusEnum::active->value,
             'source' => 'INVITED',
         ]);
+        // SCRUM-616: the retainer covers one-to-one therapy with the organisation's counsellors; group therapy with a cap
+        // means a group place may be paid per use, when the member chooses it (decision A) -- never by the retainer itself.
         $membership->billingConfigs()->create([
             'mode' => OrganizationMemberBillingModeEnum::retainer->value,
             'include_group_therapies' => true,
-            // SCRUM-595: the most the organisation pays for a group place -- without one no group is covered.
             'group_place_cap_amount' => 10000,
             'group_place_cap_currency' => 'USD',
             'effective_from' => now(),
@@ -3392,6 +3393,26 @@ class DatabaseSeeder extends Seeder
                 'per' => 'PER_SESSION',
             ],
         ]);
+
+        // SCRUM-616: a third retainer-covered therapy whose client chose "I'll pay for this therapy myself" -- its page
+        // shows the choice made, and a Pay control instead of the cover.
+        $declined = $activeMember->addedTherapies()->create([
+            'name' => 'Org Retainer Demo Therapy (Paying Myself)',
+            'background_story' => 'Seeded PAID, PER_THERAPY therapy with the demo org\'s counsellor; its client turned the retainer cover down (SCRUM-616).',
+            'counsellor_id' => $affiliatedCounsellor->id,
+            'session_type' => 'Once',
+            'payment_type' => 'PAID',
+            'allow_in_person' => false,
+            'anonymous' => false,
+            'public' => false,
+            'status' => 'pending',
+            'payment_data' => [
+                'amount' => 80,
+                'currency' => 'USD',
+                'per' => 'PER_THERAPY',
+            ],
+        ]);
+        $declined->forceFill(['organization_cover_declined_at' => now()->subDay()])->save();
 
         $orgRetainerDemoSession = $this->seedSession($affiliatedCounsellor, $orgRetainerPerSessionTherapy, [
             'name' => 'Org Retainer Demo Session',
@@ -3551,12 +3572,15 @@ class DatabaseSeeder extends Seeder
             'currency' => 'USD',
         ]);
 
-        // SCRUM-420: a group the retainer covers org_demo_member in. Its session yesterday was held, so it
-        // is on this month's open invoice -- recorded by the same hook as a real held session, one line for
-        // the member (the group's only counsellor), shown as "Group session on ...".
+        // SCRUM-420: a group org_demo_member (on a retainer) is in. SCRUM-616: a retainer covers no group place now, so
+        // the held session below bills nothing through the hook; for later sessions the member sees the normal pay options,
+        // with "Paid by Org Demo Wellness Collective" per use (their retainer includes group therapy, USD 100 cap). The line
+        // after it is hand-seeded as the code before SCRUM-616 wrote it -- on this month's open invoice -- so
+        // `organizations:report-group-overbilling` has an old-rule group line to list (retainer_covers_no_groups), and the
+        // held session counts as paid for the member (the strict gate reads the line).
         $orgRetainerGroup = $affiliatedCounsellor->addedGroupTherapies()->create([
             'name' => 'Org Retainer Demo Group',
-            'about' => 'Seeded PAID, PER_SESSION group; the demo org\'s retainer covers org_demo_member (SCRUM-420).',
+            'about' => 'Seeded PAID, PER_SESSION group with org_demo_member, whose retainer covers no group place (SCRUM-420, SCRUM-616).',
             'session_type' => 'Periodic',
             'payment_type' => 'PAID',
             'max_users' => 10,
@@ -3575,7 +3599,7 @@ class DatabaseSeeder extends Seeder
         $orgRetainerGroup->users()->attach($activeMember->id, ['anonymous' => false, 'background_story' => 'Seeded (SCRUM-420)', 'was_minor_at_join' => false, 'created_at' => now()->subDays(3)]);
         $orgRetainerGroupSession = $this->seedSession($affiliatedCounsellor, $orgRetainerGroup, [
             'name' => 'Org Retainer Demo Group Session',
-            'about' => 'Seeded held group session, billed to the demo org\'s retainer (SCRUM-420).',
+            'about' => 'Seeded held group session; billed to the demo org\'s retainer before SCRUM-616 (a hand-seeded line).',
             'start_time' => now()->subDay()->addHours(2),
             'end_time' => now()->subDay()->addHours(3),
             'type' => 'online',
@@ -3583,6 +3607,26 @@ class DatabaseSeeder extends Seeder
             'payment_type' => 'PAID',
         ]);
         RecordOrganizationInvoiceLineForSessionAction::new()->execute($orgRetainerGroupSession);
+        // SCRUM-616 (decision A): a session of it now, so the session's pay controls offer org_demo_member "Paid by Org Demo
+        // Wellness Collective" (their retainer's group per-use cap). Its payments are simulated from now (no provider).
+        $orgRetainerGroup->forceFill(['payments_simulated_at' => now()])->save();
+        $this->seedSession($affiliatedCounsellor, $orgRetainerGroup, [
+            'name' => 'Org Retainer Demo Group Session (Now)',
+            'about' => 'Seeded active group session: its place may be paid per use by the member\'s organisation (SCRUM-616).',
+            'start_time' => now()->subMinute(),
+            'end_time' => now()->addHour(),
+            'type' => 'online',
+            'status' => 'pending',
+            'payment_type' => 'PAID',
+        ]);
+        $openInvoice->lines()->create([
+            'session_id' => $orgRetainerGroupSession->id,
+            'user_id' => $activeMember->id,
+            'counsellor_id' => $affiliatedCounsellor->id,
+            'net_amount' => 2700,
+            'fee_amount' => 300,
+            'currency' => 'USD',
+        ]);
 
         // SCRUM-420 part 2: a group org_demo_payperuse_member started, paid for by the demo org's card -- hand-seeded
         // at its final state (a real charge goes through Paystack), as ChargeOrganizationForModelAction records it.
@@ -3714,6 +3758,40 @@ class DatabaseSeeder extends Seeder
             'payment_data' => ['amount' => 25, 'currency' => 'USD', 'per' => 'PER_THERAPY', 'strictPaymentGate' => false, 'allowFreeHistoricalAccess' => true],
         ]);
         $undecided->counsellors()->attach($counsellor->id, ['state' => 'ACTIVE', 'role' => 'NORMAL']);
+
+        // SCRUM-616: paid per session, USD 40 online and USD 150 in person -- above the USD 100 group place cap of
+        // org_demo_payperuse_member's billing. Its session now is in person, so the session's pay controls say why the
+        // organisation doesn't pay for it (no "Paid by"), while the Payment section still offers it at the online price.
+        // Payments simulated for good, like "Org Sponsored Demo Group".
+        $perSession = $counsellor->addedGroupTherapies()->create([
+            'name' => 'Org Per-Session Demo Group',
+            'about' => 'Seeded PAID, PER_SESSION group with a dearer in-person price; the organisation offer is worked out per session (SCRUM-616).',
+            'session_type' => 'Periodic',
+            'max_sessions' => 6,
+            'payment_type' => 'PAID',
+            'max_users' => 10,
+            'allow_anyone' => false,
+            'allow_in_person' => true,
+            'anonymous' => false,
+            'public' => false,
+            'status' => 'in_session',
+            'payment_data' => ['amount' => 40, 'inPersonAmount' => 150, 'currency' => 'USD', 'per' => 'PER_SESSION', 'strictPaymentGate' => false, 'allowFreeHistoricalAccess' => true],
+        ]);
+        $perSession->forceFill([
+            'accepts_sponsored_members' => true,
+            'sponsored_members_decided_at' => now()->subDays(2),
+            'payments_simulated_at' => now()->subDays(2),
+        ])->save();
+        $perSession->users()->attach($payPerUseMember->id, ['anonymous' => false, 'background_story' => 'Seeded (SCRUM-616)', 'was_minor_at_join' => false, 'created_at' => now()->subDay()]);
+        $this->seedSession($counsellor, $perSession, [
+            'name' => 'Org Per-Session Demo Session (In Person)',
+            'about' => 'Seeded in-person session, active now, priced above the organisation\'s group place cap (SCRUM-616).',
+            'start_time' => now()->subMinute(),
+            'end_time' => now()->addHour(),
+            'type' => 'IN_PERSON',
+            'status' => 'pending',
+            'payment_type' => 'PAID',
+        ]);
     }
 
     // TT-7.3b-followup/SCRUM-245: log in as the super admin (mr_robertamoah) and visit

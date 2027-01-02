@@ -98,9 +98,9 @@ test('returns null when no retainer membership covers this specific counsellor',
     expect(GetRetainerCoveringOrganizationAction::new()->execute($therapy, $user))->toBeNull();
 });
 
-// SCRUM-595 (replacing TT-7.5b-b2's "covered via ANY of its active counsellors"): a member of a group is covered iff their
-// organisation's retainer covers them, group therapy included, AND the group accepts members whose organisation pays
-// for them. No counsellor's terms come into it, so a counsellor who joins later is covered without any.
+// SCRUM-595 covered a group member through their retainer when the group accepted organisation-sponsored members.
+// SCRUM-616 (the product owner's decision, 2027-01-01): a retainer covers one-to-one therapy only -- never a group place,
+// whatever the group accepts or the member's config says. The tests below check that rule in place of the old one.
 
 function grcoGroup(?bool $accepts = true): GroupTherapy
 {
@@ -127,17 +127,21 @@ function grcoRetainerMember(User $user, bool $includeGroups = true): Organizatio
     return $member;
 }
 
-test('a group that accepts organisation-sponsored members is covered whatever its counsellors -- none, or unlinked ones', function () {
+test('a group that accepts organisation-sponsored members is never covered by a retainer -- with no counsellor, or one linked to the organisation', function () {
     $user = User::factory()->create();
     $member = grcoRetainerMember($user);
     $group = grcoGroup();
+    $coverage = GetRetainerCoveringOrganizationAction::new();
 
-    expect(GetRetainerCoveringOrganizationAction::new()->execute($group, $user)?->id)->toBe($member->organization_id);
+    expect($coverage->execute($group, $user))->toBeNull()
+        ->and($coverage->coveringOrganization($coverage->coverageFor($user), $group, $user))->toBeNull();
 
-    // A counsellor joins later with no link to the organisation: still covered.
-    $group->counsellors()->attach(Counsellor::factory()->create(['user_id' => User::factory()])->id, ['state' => CounsellorGroupTherapyStateEnum::active->value, 'role' => 'NORMAL']);
+    // Even a counsellor the organisation has terms with doesn't bring the retainer into a group.
+    $counsellor = Counsellor::factory()->create(['user_id' => User::factory()]);
+    OrganizationCounsellor::factory()->create(['organization_id' => $member->organization_id, 'counsellor_id' => $counsellor->id, 'status' => OrganizationCounsellorStatusEnum::active->value]);
+    $group->counsellors()->attach($counsellor->id, ['state' => CounsellorGroupTherapyStateEnum::active->value, 'role' => 'NORMAL']);
 
-    expect(GetRetainerCoveringOrganizationAction::new()->execute($group->fresh(), $user)?->id)->toBe($member->organization_id);
+    expect($coverage->execute($group->fresh(), $user))->toBeNull();
 });
 
 test('a group that doesn\'t accept organisation-sponsored members -- or hasn\'t chosen -- is never covered', function (?bool $accepts) {

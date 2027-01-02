@@ -79,7 +79,8 @@ class OrganizationLifecycleDemoSeeder extends Seeder
             if (! $member->billingConfigs()->exists()) {
                 $member->billingConfigs()->create([
                     'mode' => OrganizationMemberBillingModeEnum::retainer->value,
-                    'include_group_therapies' => true,
+                    // SCRUM-616: a retainer covers one-to-one therapy only.
+                    'include_group_therapies' => false,
                     'effective_from' => now()->subMonth(),
                 ]);
             }

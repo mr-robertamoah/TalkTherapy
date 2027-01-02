@@ -49,7 +49,7 @@ import useAppLink from '@/Composables/useAppLink'
 import useEnums from '@/Composables/useEnums'
 import usePayment from '@/Composables/usePayment'
 import OrganisationPaysChoice from '@/Components/OrganisationPaysChoice.vue'
-import { organisationChargeAlert } from '@/Support/organisationPays.js'
+import { organisationChargeAlert, sessionCoverRefusalText } from '@/Support/organisationPays.js'
 import useConfirm, { failureMessage } from '@/Composables/useConfirm'
 import { askDisputeSession as askDisputeSessionDialog } from '@/Composables/useSessionDispute'
 
@@ -148,7 +148,7 @@ const {
   paymentStatusLabel,
   isRetryStatus,
   viewerScopedPaymentStatus,
-  organisationPayers,
+  organisationCoverFor,
   paymentWaitsForCounsellor,
 } = usePayment(therapyRef, props.therapyType)
 
@@ -959,6 +959,11 @@ const sessionPriceText = computed(() => {
   return amount ? t('payments.simulated.price', { price: formatMoneyMajor(amount, data.currency) }) : t('payments.simulated.free')
 })
 
+// SCRUM-616: whether the member's organisation pays for their place in this session -- for a group paid per session,
+// worked out at this session's own price (an in-person one may be above the organisation's cap), and why not when not.
+const sessionOrganisationCover = computed(() => organisationCoverFor(activeSession.value))
+const sessionCoverRefusal = computed(() => sessionCoverRefusalText(sessionOrganisationCover.value.refusal, t))
+
 const sessionPayLabel = computed(() => {
   if (computedTherapy.value?.paymentsSimulated) return t('payments.simulated.continue')
 
@@ -1319,11 +1324,11 @@ function reportCreated() {}
             >
               <template v-if="!sessionActionRunning">
                 <div
-                  v-if="computedTherapy?.paymentData?.per === 'PER_SESSION' && activeSession?.paymentType == 'PAID' && isOrgRetainerCovered()"
+                  v-if="computedTherapy?.paymentData?.per === 'PER_SESSION' && activeSession?.paymentType == 'PAID' && isOrgRetainerCovered(activeSession)"
                   class="text-sm text-gray-600 text-center"
                 >
                   <!-- SCRUM-180: the organisation is named only to the client, or on a public, non-anonymous therapy. -->
-                  {{ computedTherapy.orgRetainerCoverage.organizationName
+                  {{ computedTherapy.orgRetainerCoverage?.organizationName
                     ? t('therapy.session_dialog.covered_named', { organization: computedTherapy.orgRetainerCoverage.organizationName })
                     : t('therapy.session_dialog.covered') }}
                 </div>
@@ -1339,10 +1344,13 @@ function reportCreated() {}
                   <!-- SCRUM-564 (SCRUM-561): this therapy's payments are simulated -- the session's price, marked free,
                        and the button reads "Continue" (nothing is charged). -->
                   <p v-if="computedTherapy?.paymentsSimulated" class="text-sm text-gray-700">{{ sessionPriceText }}</p>
-                  <!-- SCRUM-595: their organisation would pay for their place -- they choose who pays. -->
+                  <!-- SCRUM-616: why their organisation doesn't pay for this session (e.g. its price is above the cap). -->
+                  <p v-if="sessionCoverRefusal" class="max-w-xs text-center text-sm text-gray-700">{{ sessionCoverRefusal }}</p>
+                  <!-- SCRUM-595: their organisation would pay for their place -- they choose who pays. SCRUM-616: for a group
+                       paid per session, offered only for a session within the organisation's cap. -->
                   <OrganisationPaysChoice
-                    v-if="organisationPayers.length"
-                    :payers="organisationPayers"
+                    v-if="sessionOrganisationCover.payers.length"
+                    :payers="sessionOrganisationCover.payers"
                     :busy="payInitiating"
                     :label="sessionPayLabel"
                     :retry="isRetryStatus(viewerScopedPaymentStatus(activeSession))"

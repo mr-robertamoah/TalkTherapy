@@ -369,6 +369,9 @@ const GPEP_ALLOWED = [
     // A group's counsellors only -- they are never paused in a group (only the minor is).
     'POST group-therapies/{groupTherapyId}/sessions', 'PATCH group-therapies/{groupTherapyId}/sessions/{sessionId}', 'DELETE group-therapies/{groupTherapyId}/sessions/{sessionId}',
     'PATCH group-therapies/{groupTherapyId}/payment-gate',
+    // SCRUM-616: a client turning their organisation's cover of a therapy down ("I'll pay for this therapy myself") -- a
+    // privacy choice that only stops their organisation being billed; it starts nothing.
+    'POST therapies/{therapyId}/organization-cover/decline',
     // Getting money back, and Paystack's own server calling.
     'POST transactions/{transactionId}/refund-request', 'POST api/paystack/webhook',
     // Counsellor-only private notes and case discussions: they never reach the client, so a paused

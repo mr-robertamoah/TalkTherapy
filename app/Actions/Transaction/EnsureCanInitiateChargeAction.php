@@ -3,13 +3,16 @@
 namespace App\Actions\Transaction;
 
 use App\Actions\Action;
+use App\Actions\Organization\GetRetainerCoveringOrganizationAction;
 use App\DTOs\TransactionDTO;
 use App\Enums\TherapyPaymentTypeEnum;
 use App\Enums\TherapyPerPaymentEnum;
 use App\Enums\TransactionStatusEnum;
 use App\Exceptions\TransactionException;
 use App\Models\GroupTherapy;
+use App\Models\OrganizationInvoiceLine;
 use App\Models\Session;
+use App\Models\Therapy;
 use App\Models\Transaction;
 use App\Support\TherapyPrice;
 
@@ -68,6 +71,19 @@ class EnsureCanInitiateChargeAction extends Action
 
         if ($alreadyPaidQuery->exists()) {
             throw new TransactionException('This has already been paid for.', 422);
+        }
+
+        // SCRUM-616 (review): never charge for a place an organisation's retainer has already been billed for (a session
+        // held before the client turned the cover down; a group session billed under the rule before SCRUM-616), nor for a
+        // session of a declined therapy that started before the choice -- it is still the organisation's.
+        $member = $dto->beneficiary() ?? $dto->user;
+        $subject = ResolveTransactionSubjectAction::new()->execute($dto->for);
+
+        if (OrganizationInvoiceLine::billedFor($member->id, $dto->for)
+            || ($dto->for instanceof Session && $subject instanceof Therapy
+                && GetRetainerCoveringOrganizationAction::coveredDespiteDecline($subject, $dto->for)
+                && GetRetainerCoveringOrganizationAction::new()->execute($subject, $member, $dto->for))) {
+            throw new TransactionException(__('payments.errors.already_billed_to_organisation'), 422);
         }
 
         // SCRUM-612 (security review M2): a creator who is also the payer could otherwise start a payment, change the price

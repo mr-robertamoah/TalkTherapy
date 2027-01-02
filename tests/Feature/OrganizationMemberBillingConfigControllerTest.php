@@ -45,8 +45,10 @@ test('the validation-accepted string "0" is correctly persisted as false', funct
 
     $this->actingAs($owner);
 
+    // SCRUM-616: pay-per-use, where the flag is kept as sent -- a retainer is stored without group therapy whatever is sent.
     $response = $this->postJson("/organization-members/{$member->id}/billing-configs", [
-        'mode' => OrganizationMemberBillingModeEnum::retainer->value,
+        'mode' => OrganizationMemberBillingModeEnum::payPerUse->value,
+        'per' => 'PER_SESSION',
         'includeGroupTherapies' => '0',
     ]);
 

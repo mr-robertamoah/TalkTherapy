@@ -77,7 +77,9 @@ function gsprRoster($test, User $viewer, GroupTherapy $group, int $page = 1)
     return $test->actingAs($viewer)->getJson(route('api.group.therapies.session_payments', ['groupTherapyId' => $group->id, 'page' => $page]));
 }
 
-test('the group\'s counsellor sees, per paid session, who paid, who an organisation covers, and who has not paid', function () {
+// SCRUM-616: a retainer member used to show as `organisation` here; a retainer covers no group place now, so they show
+// as not paid, and only an organisation's own payment counts as `organisation`.
+test('the group\'s counsellor sees, per paid session, who paid, who an organisation paid for, and who has not paid', function () {
     ['group' => $group, 'counsellor' => $counsellor] = gsprGroup();
     $paid = gsprMember($group, 'Paidone');
     $byOrg = gsprMember($group, 'Orgpaid');
@@ -99,13 +101,13 @@ test('the group\'s counsellor sees, per paid session, who paid, who an organisat
 
     expect($response->json('data'))->toHaveCount(1)
         ->and($response->json('data.0.name'))->toBe('gspr session one')
-        ->and($response->json('data.0.paidCount'))->toBe(3);
+        ->and($response->json('data.0.paidCount'))->toBe(2);
 
     $rows = collect($response->json('data.0.members'))->keyBy('id');
     expect($rows[$paid->id]['standing'])->toBe('paid')
         ->and($rows[$paid->id]['fullName'])->toBe($paid->name)
         ->and($rows[$byOrg->id]['standing'])->toBe('organisation')
-        ->and($rows[$retained->id]['standing'])->toBe('organisation')
+        ->and($rows[$retained->id]['standing'])->toBe('unpaid')
         ->and($rows[$pending->id]['standing'])->toBe('unpaid')
         ->and($rows[$pending->id]['paymentStatus'])->toBe('PENDING')
         ->and($rows[$none->id]['standing'])->toBe('unpaid')

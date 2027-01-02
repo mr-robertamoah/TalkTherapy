@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\Organization\GetCounsellorPractisesWithAction;
 use App\Actions\Recording\ListSessionRecordingsAction;
 use App\Actions\Session\GetGatedSessionIdsForViewerAction;
+use App\Actions\Therapy\DeclineTherapyOrganizationCoverAction;
 use App\Actions\Therapy\GetTherapiesOpenToOffersAction;
 use App\Actions\Therapy\ResolveTherapyCardStateAction;
 use App\DTOs\AssistTherapyDTO;
@@ -185,6 +186,19 @@ class TherapyController extends Controller
             );
 
             return $this->successResponse($request, ['status' => true], Redirect::back());
+        } catch (Throwable $th) {
+            return $this->failureResponse($request, $th);
+        }
+    }
+
+    // SCRUM-616: "I'll pay for this therapy myself" -- the client turns their organisation's retainer cover down for it, for
+    // good (DeclineTherapyOrganizationCoverAction).
+    public function declineOrganizationCover(Request $request)
+    {
+        try {
+            DeclineTherapyOrganizationCoverAction::new()->execute(Therapy::find($request->route('therapyId')), $request->user());
+
+            return $this->successResponse($request, ['status' => true], Redirect::back()->with('successAlert', __('therapy.org_cover.opt_out.saved')));
         } catch (Throwable $th) {
             return $this->failureResponse($request, $th);
         }

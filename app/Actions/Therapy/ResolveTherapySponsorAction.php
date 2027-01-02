@@ -30,7 +30,8 @@ use Illuminate\Support\Collection;
 //      organisation is still named for what it paid. The client of a group is each of its members, and its
 //      user creator -- each sees only their own place's charges.
 //  (b) otherwise, a retainer covering them now (GetRetainerCoveringOrganizationAction, as the payment gate
-//      asks it) -- for a paid therapy or group.
+//      asks it) -- for a paid one-to-one therapy only (SCRUM-616: a retainer covers no group place; a group is
+//      "Paid by" only through (a)).
 // A handful of queries per page, whatever its size: what it reads is loaded once for the page (kept when
 // PreloadTherapyListAction / PreloadGroupTherapyListAction already did), then one for the charges and one
 // for the viewer's retainers.
@@ -57,15 +58,15 @@ class ResolveTherapySponsorAction extends Action
 
         $paidBy = $this->organizationCharges($models, $viewer);
 
-        // Keyed "class:id" => true: the paid ones (b) is asked for.
+        // Keyed "class:id" => true: the paid therapies (b) is asked for.
         $paid = $models
-            ->filter(fn ($row) => ! $paidBy->has($this->key($row)) && $row->payment_type === TherapyPaymentTypeEnum::paid->value)
+            ->filter(fn ($row) => $row instanceof Therapy && ! $paidBy->has($this->key($row)) && $row->payment_type === TherapyPaymentTypeEnum::paid->value)
             ->mapWithKeys(fn ($row) => [$this->key($row) => true]);
         $retainer = GetRetainerCoveringOrganizationAction::new();
         $coverage = $paid->isNotEmpty() ? $retainer->coverageFor($viewer) : collect();
 
         if ($coverage->isNotEmpty()) {
-            // The counsellor a one-to-one retainer is checked against (SCRUM-595: a group's cover needs no counsellor).
+            // The counsellor a one-to-one retainer is checked against.
             $therapies->loadMissing('counsellor');
         }
 
