@@ -693,6 +693,8 @@ test('who liked or commented is never sent: no starredby in the post, counsellor
         'paymentRequiredTherapyId', 'paymentRequiredGroupTherapyId', 'paymentRequiredMessage',
         // SCRUM-564: whether that payment would be simulated (a bool, nothing about anyone else).
         'paymentRequiredSimulated',
+        // SCRUM-624: the viewer's own "ask a guardian to pay" state (null unless a payment is required).
+        'paymentRequiredGuardianAsk',
     ])
         ->and(array_keys($homePost))->toBe(['id', 'fromAdmin', 'counsellor', 'content', 'likesCount', 'isLiked', 'comments', 'files', 'createdAt'])
         ->and(pisStarredbyKeys($home))->toBe([]);

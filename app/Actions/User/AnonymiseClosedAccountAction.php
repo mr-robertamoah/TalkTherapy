@@ -13,6 +13,7 @@ use App\Enums\SafetyFlagNoticeStateEnum;
 use App\Models\Contact;
 use App\Models\ContactEvent;
 use App\Models\Counsellor;
+use App\Models\GuardianPaymentAsk;
 use App\Models\HelpRequest;
 use App\Models\OutcomeCheckIn;
 use App\Models\PushSubscription;
@@ -169,6 +170,8 @@ class AnonymiseClosedAccountAction extends Action
             }
             // SCRUM-399: their devices for web push.
             PushSubscription::query()->where('user_id', $user->id)->delete();
+            // SCRUM-624: when they last asked their guardians to pay for a place.
+            GuardianPaymentAsk::query()->where('ward_id', $user->id)->delete();
             // SCRUM-424: scheduled or past two-factor resets (who asked, the reason) go with the account.
             TwoFactorReset::query()->where('user_id', $user->id)->delete();
             // SCRUM-396: the reason they gave for declining someone's proposed session time, on the request.

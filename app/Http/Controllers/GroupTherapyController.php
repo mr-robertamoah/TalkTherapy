@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\GroupTherapy\DecideGroupSponsoredMembersAction;
 use App\Actions\GroupTherapy\GetGroupSessionPaymentRosterAction;
+use App\Actions\Guardianship\GetGuardianPaymentAskStateAction;
 use App\Actions\Organization\GetCounsellorPractisesWithAction;
 use App\Actions\Session\GetGatedSessionIdsForViewerAction;
 use App\Actions\Therapy\ResolveTherapyCardStateAction;
@@ -332,6 +333,8 @@ class GroupTherapyController extends Controller
                 'practisesWith' => fn () => ! $preview && $therapy->payment_type === TherapyPaymentTypeEnum::paid->value
                     ? GetCounsellorPractisesWithAction::new()->forPayable($therapy)
                     : [],
+                // SCRUM-624 (SCRUM-593 M6): the ward's "Ask a guardian to pay" -- null unless they have a guardian to ask.
+                'guardianPayAsk' => fn () => ! $preview && $user && $therapy->isParticipant($user) ? GetGuardianPaymentAskStateAction::new()->execute($user) : null,
                 // SCRUM-601: sessions and topics the strict payment gate keeps from this viewer show no name, topic or case.
                 'recentSessions' => $preview ? [] : SessionResource::collection(GetGatedSessionIdsForViewerAction::new()->mark($therapy, $user, $therapy->sessions()->with('latestTransaction')->latest()->take(5)->get()->each->setRelation('for', $therapy))),
                 'recentTopics' => $preview ? [] : TherapyTopicResource::collection(GetGatedSessionIdsForViewerAction::new()->filterTopics($therapy->topics(), $therapy, $user)->latest()->take(5)->get()),

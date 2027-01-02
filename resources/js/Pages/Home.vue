@@ -72,6 +72,11 @@ const props = defineProps({
         type: Boolean,
         default: false,
     },
+    // SCRUM-624: a minor with a guardian to ask can ask them to pay from the banner.
+    paymentRequiredGuardianAsk: {
+        type: Object,
+        default: null,
+    },
 })
 
 // TT-7.5b-b5/SCRUM-269: the two flash props above are mutually exclusive (a single redirect is
@@ -347,6 +352,7 @@ function showPost() {
             :payable-id="paymentRequiredPayableId"
             :payable-type="paymentRequiredPayableType"
             :simulated="paymentRequiredSimulated"
+            :guardian-ask="paymentRequiredGuardianAsk"
         />
 
         <div class="pt-6 pb-12">

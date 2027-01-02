@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Guardianship\GetGuardianPaymentAskStateAction;
 use App\Actions\Recognition\GetVisibleRecognitionsAction;
 use App\Actions\User\GetCounsellorCreationStepOfUserAction;
 use App\Http\Resources\PostResource;
@@ -47,6 +48,8 @@ class HomeController extends Controller
             'paymentRequiredMessage' => $paymentRequired ? $message : null,
             // SCRUM-564 (SCRUM-561): the banner's button reads "Continue" when that payment would be simulated.
             'paymentRequiredSimulated' => $paymentRequired && $this->paymentRequiredIsSimulated(),
+            // SCRUM-624 (SCRUM-593 M6): the banner's "Ask a guardian to pay" -- null unless they have a guardian to ask.
+            'paymentRequiredGuardianAsk' => $paymentRequired ? GetGuardianPaymentAskStateAction::new()->execute($request->user()) : null,
         ]);
 
         if ($message && ! $paymentRequired) {

@@ -5,6 +5,7 @@ import { default as _ } from 'lodash'
 
 import BaseTherapyLayout from '@/Components/BaseTherapyLayout.vue'
 import MiniModal from '@/Components/MiniModal.vue'
+import AskGuardianToPay from '@/Components/AskGuardianToPay.vue'
 import JoinGroupTherapyModal from '@/Components/JoinGroupTherapyModal.vue'
 import { offerToHelp, refusalMessage } from '@/Composables/useOfferToHelp'
 import Alert from '@/Components/Alert.vue'
@@ -1338,6 +1339,8 @@ function reportCreated() {}
                     class="shrink-0"
                     >{{ sessionPayLabel }}</component
                   >
+                  <!-- SCRUM-624: a minor with a guardian to ask can ask them to pay for this session instead. -->
+                  <AskGuardianToPay centered :simulated="!!computedTherapy?.paymentsSimulated" subject="session" :id="activeSession.id" :state="$page.props.guardianPayAsk ?? null" />
                 </div>
                 <!-- TT-7.7e/SCRUM-253: mirrors TherapyPaymentDetails.vue's identical "Refunded"
                      override -- activeSession.paymentStatus itself never flips off SUCCESS on

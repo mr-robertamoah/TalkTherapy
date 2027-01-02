@@ -85,6 +85,8 @@
           @click="clickedPay"
           >{{ payButtonText }}</component
         >
+        <!-- SCRUM-624: a minor with a guardian to ask can ask them to pay instead. -->
+        <AskGuardianToPay class="mt-3" :simulated="simulated" :subject="payableSubject(therapyType)" :id="therapy.id" :state="page.props.guardianPayAsk ?? null" />
       </div>
       <div
         v-else-if="therapyType !== 'group' && therapy.paymentData.per === 'PER_THERAPY' && computedIsCounsellor"
@@ -216,6 +218,8 @@ import Alert from '@/Components/Alert.vue'
 import DetailTile from '@/Components/DetailTile.vue'
 import GroupSessionPaymentRoster from '@/Components/GroupSessionPaymentRoster.vue'
 import OrganisationPaysChoice from '@/Components/OrganisationPaysChoice.vue'
+import AskGuardianToPay from '@/Components/AskGuardianToPay.vue'
+import { payableSubject } from '@/Support/guardianPayAsk.js'
 import ConfirmDialog from '@/Components/ConfirmDialog.vue'
 import useConfirm, { inertiaAsPromise } from '@/Composables/useConfirm'
 import { coverRefusalText, organisationChargeAlert, sponsoredMembersText as sponsoredMembersLine } from '@/Support/organisationPays.js'
