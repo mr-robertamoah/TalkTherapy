@@ -23430,3 +23430,26 @@ Collective"; its hand-seeded old line is now listed as `retainer_covers_no_group
     Counsellor. You can pay from your Guardian Hub."
   - Admin `suspension_demo_admin`: `/administrator/refund-requests`, "Pending simulated refund requests", listed Adwoa
     GuardPay twice, "Paid for Kojo GuardPay's place" (GHS 100.00 just sent, GHS 90.00 seeded).
+
+## 2027-01-02 -- SCRUM-618: urgent help for an administrator who still has to set up two-step sign-in
+
+- **One shared list, not another hand-kept one.** The person's side of urgent help (the numbers to call, asking,
+  waiting, the chat, its messages, stopping and ending it) is now `RestrictedAccountRoutes::URGENT_HELP`, which
+  `SUSPENDED` spreads in unchanged. `RequireTwoFactorForAdmins` lets `URGENT_HELP` and the help chat's own channel
+  through -- not the whole `SUSPENDED` list (the suspended page, leaving a group, deleting recordings and the support
+  form are not part of this ticket; the profile and the terms pages were already open).
+- **The asker's own request only (security review L1).** The shared routes also serve a counsellor: `show` for a
+  request they are rung for, and the chat, messages, end and channel for one they answered. An administrator can be a
+  counsellor too, so `RequireTwoFactorForAdmins` opens an `URGENT_HELP` route naming a `{helpRequest}`, or the
+  `help-requests.{id}` channel, only when that request is theirs (`HelpRequest::isFor`); routes with no request
+  (asking, current, the numbers to call) are open. Anything else stays refused as before (403 JSON / the profile).
+  `EnsureAccountIsNotSuspended` and `RequireTermsAcceptance` are unchanged (a suspended counsellor's side is a
+  separate matter).
+- **The counsellor's side stays blocked** for such an administrator (being rung, coming on call, accepting, inviting,
+  reporting, safety flags, and the chats above): answering someone reads their words, the kind of access the two-step
+  requirement guards.
+- **A channel name that isn't a string** (an array) is now refused rather than a server error, in the shared
+  `RestrictedAccountRoutes::isChannelAuth` (security review I2).
+- **`safety_notice.dismiss` opened** alongside the already-open `safety_notice.current`, so the notice they can see
+  can also be closed.
+- Audio in the help chat uses the session routes and stays closed, as it is for a suspended account (text chat works).
