@@ -194,6 +194,8 @@ export const ENFORCED = [
     'resources/js/Pages/Sessions/Mine.vue',
     'resources/js/Pages/Guardian/Wards.vue',
     'resources/js/Components/WardTherapiesSection.vue',
+    // SCRUM-622: the Guardian Hub's pay cards.
+    'resources/js/Components/WardPayablesSection.vue',
     // SCRUM-525 (UI-16): the wording and translation pass -- the signed-in home page (home.*), the Therapies page
     // (therapies.*), the therapy page and its chat (therapy.*), a discussion's chat (discussions.*), the session card and
     // form (sessions.*), the therapy forms (therapy_forms.*), preferences (preferences.*), the journal (journal.*), the

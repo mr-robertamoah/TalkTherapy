@@ -14,6 +14,9 @@ use App\Models\User;
 
 class EnsureCanPayForModelAction extends Action
 {
+    /** @var array<string, bool> */
+    private array $guardianOfMinor = [];
+
     // Mirrors the ownership checks every other Therapy/GroupTherapy write path already uses
     // (EnsureCanUpdateTherapyAction, EnsureUserHasAccessToTherapyAction) rather than inventing a
     // new authorization rule: any signed-in user could otherwise generate a real Paystack
@@ -71,7 +74,9 @@ class EnsureCanPayForModelAction extends Action
     // is refused at the end of execute(), after the place checks.)
     private function ensureMayPayForWard(TransactionDTO $dto, User $ward): void
     {
-        if (! $dto->user->isActiveGuardianOfMinor($ward)) {
+        // SCRUM-622: kept per payer and ward on this instance -- only GetWardPayablesAction reuses one instance (across the
+        // cards it checks in one request); a payment itself makes a new one, so it always reads afresh.
+        if (! ($this->guardianOfMinor[$dto->user->id.':'.$ward->id] ??= $dto->user->isActiveGuardianOfMinor($ward))) {
             throw new TransactionException('You are not authorized to pay for this.', 403);
         }
 
