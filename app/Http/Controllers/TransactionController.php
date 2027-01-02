@@ -14,6 +14,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Services\TransactionService;
 use App\Support\FailureResponse;
+use App\Support\PayableSubject;
 use App\Support\SimulatedPayments;
 use App\Support\TherapyLink;
 use Illuminate\Http\Request;
@@ -145,27 +146,10 @@ class TransactionController extends Controller
         }
     }
 
-    // Deliberately reads $request->route(...) rather than the magic ->sessionId/etc. properties
-    // SessionController/TherapyController use elsewhere: Request::__get() prefers a same-named
-    // key from the parsed body/query over the route parameter, so a client could otherwise send
-    // e.g. {"therapyId": null, "sessionId": 42} to a /therapies/{id}/transactions URL and have
-    // this resolve to an entirely different Session than the URL says -- making the URL purely
-    // decorative and the actual charge target fully client-controlled.
+    // SCRUM-624: PayableSubject::fromRoute (shared with the guardian payment ask) -- only ever the route's own parameter.
     private function getFor(Request $request)
     {
-        if ($request->route('sessionId')) {
-            return Session::find($request->route('sessionId'));
-        }
-
-        if ($request->route('groupTherapyId')) {
-            return GroupTherapy::find($request->route('groupTherapyId'));
-        }
-
-        if ($request->route('therapyId')) {
-            return Therapy::find($request->route('therapyId'));
-        }
-
-        return null;
+        return PayableSubject::fromRoute($request);
     }
 
     // SCRUM-620 (SCRUM-593 M2): a guardian paying for their ward's place sends the ward's id as `wardId` -- the only input

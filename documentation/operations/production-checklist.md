@@ -1364,6 +1364,26 @@ Check every item before going live.
     same for `..._100001_add_end_time_index_to_discussions_table.php` if wanted) **before** checking out the older code,
     which needs the `alerts` table back. Never a plain `migrate:rollback`: the same batch may contain SCRUM-619's
     `payer_id` migration.
+- [ ] **A minor asks a guardian to pay (SCRUM-624, SCRUM-593 M6):**
+  - **Migration first:** `2027_01_13_000001_create_guardian_payment_asks_table` creates `guardian_payment_asks` (a new,
+    empty table; online-safe; guarded with `Schema::hasTable`). Run it **before** the new code serves traffic: the home,
+    therapy and group pages query it for every signed-in minor with a guardian (`GetGuardianPaymentAskStateAction`), so
+    new code on an unmigrated database fails those pages for minors.
+  - **After deploying:** `php artisan schedule:list | grep prune-guardian-payment-asks` shows the daily (03:40) prune of
+    asks older than 7 days.
+  - **What changes:** a minor with a guardian that counts sees "Ask a guardian to pay" next to their own pay button (not
+    on a place whose payments are simulated). Their guardians who could pay for it get an in-app notice and an email
+    (always sent, whatever their notification choices) linking to the ward's "Pay for" section of the Guardian Hub. Once
+    per place a day, and at most 5 places a day per ward.
+  - **Rollback:** drain the queue first (`php artisan queue:work --stop-when-empty`, or wait until the `jobs` table has no
+    `WardAskedGuardianToPayNotification` job) -- older code can't unserialize a queued one, and it would land in the
+    failed jobs. Then deploy the previous code, and only then run
+    `php artisan migrate:rollback --path=database/migrations/2027_01_13_000001_create_guardian_payment_asks_table.php --force`
+    (never a plain `migrate:rollback`: the same batch may hold other migrations). Notices already stored stay in
+    `notifications`; older code doesn't know their class, so the notification centre lists each as "You have an update"
+    with no link (`NotificationCenter::present`, which logs one warning per unknown type per process) -- nothing breaks.
+    To remove them instead:
+    `DELETE FROM notifications WHERE type = 'App\\Notifications\\WardAskedGuardianToPayNotification';`
 
 ## Setting up a new server (SCRUM-572)
 

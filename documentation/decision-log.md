@@ -23286,3 +23286,77 @@ Collective"; its hand-seeded old line is now listed as `retainer_covers_no_group
     DemoGuardian paid GHS 40.00 for Therapy"); neither names the counsellor.
   - The guardian requested a refund (200). `suspension_demo_admin` at 1280px saw it under "Pending simulated refund
     requests" as "VideoConsent DemoGuardian · Paid for VideoConsent DemoMinor's place".
+
+## 2027-01-02 -- SCRUM-624 (SCRUM-593 M6): a minor asks a guardian to pay
+
+- **Where the button is:** beside the ward's own pay button in the three places a minor pays for a place -- the therapy
+  page's payment section (a 1:1 or a group place paid per therapy, `TherapyPaymentDetails.vue`), the session dialog
+  (a session of a 1:1 or group paid per session, `UnifiedTherapy.vue`), and the home page's payment-required banner (the
+  strict gate's redirect, `PaymentRequiredBanner.vue`). So wherever the pay button is hidden -- covered by the ward's
+  organisation's retainer, already paid, free, waiting for a counsellor -- so is this one. Not on the video call's
+  "payment required for video" notice: it has no pay button either (it points to the session's own pay action). One
+  component, `AskGuardianToPay.vue`, with the pure helpers in `Support/guardianPayAsk.js`.
+- **Who sees it:** a page prop, `guardianPayAsk` (therapy and group pages; `paymentRequiredGuardianAsk` on the home
+  page), from `GetGuardianPaymentAskStateAction`: null for an adult, a minor with no guardian that counts (a suspended
+  guardian doesn't count -- `Guardianship::scopeActive`) or a suspended minor; otherwise `{ asked: [keys] }`. Whether a
+  guardian could pay for that very place isn't worked out per page (it would run the payment's checks for every session
+  listed); it is checked when they press, and a place no guardian could pay for answers 422 "Your guardian can't pay for
+  this right now." Judgement call: the button may show on a place that then says so, rather than slowing every page.
+- **Who is told:** the ward's guardians that count (`guardiansWhileMinor`) for whom the Guardian Hub would show the pay
+  card right now -- `GetWardPayablesAction::offers()`, new, the list's own rules for one place (suspended ward: none; not
+  ended; a session happening or still to come) and the same `EnsureCanPayForModelAction` + `EnsureCanInitiateChargeAction`
+  checks with the guardian as payer, including M4's "409/429 keep the card". A guardian who is the therapy's counsellor,
+  for example, isn't told. None: 422, nothing recorded. Already paid for the ward's place (by anyone): 422 "This has already
+  been paid for." Whose place it is is the payment's own check with the ward paying for themselves; someone else's place
+  is 403 "You can't ask for this to be paid for."; a missing one 404.
+- **Once a day per ward and place -- stored in a table, not the cache:** `guardian_payment_asks` (ward, subject, id,
+  `asked_at`; unique per ward and place). The cache would be emptied on each deploy (`cache:clear`) and can't list a
+  ward's asks for the page; the table keeps the "Asked your guardian" state across reloads and is plain to test. The claim
+  is one insert-or-ignore, else one conditional update, so two presses at once tell the guardians once; if sending fails
+  the claim is rolled back. Asking again within 24 hours answers 200 `{ sent: false }` with "You asked your guardian in the
+  last day...", not an error. A refused ask (422) doesn't use up the day. The route throttle (10 a minute) only caps
+  presses. Rows hold ids and a time only.
+- **The notice (`WardAskedGuardianToPayNotification`), database + mail:** saves only ids (`guardianId`, `wardId`,
+  `subject`, `payableId`); the words are built from the live records when the centre lists it and when it is sent (the M3
+  pattern). It names the ward and shows what the pay card shows (the card's label; for a session its kind, date and
+  online/in person -- never a therapy's or session's own name, members or content). The email uses the receipt's label (a
+  1:1 is "Therapy", no counsellor); the centre uses the card's label ("Therapy with <counsellor>" unless anonymous). Once
+  the recipient stops being the ward's guardian that counts (ended, ward turned 18, ward's account deleted), the centre
+  entry reads "A request to pay for a place" with no name, label or link, and `shouldSend` drops it if that happened before
+  it went out. Link: the Guardian Hub at the ward's "Pay for <ward>" section (`/guardian/wards#pay-for-<wardId>`; the
+  section now has that id). **Always sent** (not in `NotificationCategories`): a notice to a guardian about their ward
+  that the ward asked for, like SCRUM-313's video consent request; switching it off would make the ward's button silently
+  do nothing. When a guardian pays, the ward is told by M3's `PaymentMadeForYouNotification` -- nothing new.
+- **Review round (2027-01-02):**
+  - **Simulated places (the coordinator's product decision):** no "Ask a guardian to pay" on a place whose payments are
+    simulated (`SimulatedPayments::appliesTo`) -- the ward's own button reads "Continue" and opens it for free, so there
+    is nothing for a guardian to pay. Hidden on the page (the `simulated` flag each prompt already has) and refused by the
+    server with a 422 ("Payments are off while we test, so there is nothing for your guardian to pay..."), checked after
+    whose place it is. So no simulated labelling is needed on the notice.
+  - **A daily cap per ward (security L1):** at most 5 places asked about in a rolling 24 hours, all together; the sixth is
+    a 422 ("You have asked your guardian about a few things today. They can see everything waiting to be paid for in
+    their Guardian Hub.") and nothing is sent. A 422 rather than `sent: false`, because `sent: false` turns that place's
+    button into "Asked your guardian", which would be untrue. Re-pressing a place already asked still answers `sent:
+    false`. The claim now runs in a transaction that locks the ward's own `users` row, so presses for one place or
+    several are counted one after the other (replacing the insert-or-ignore claim).
+  - **Retention:** rows are deleted a week after their last ask (`prune-guardian-payment-asks`, daily 03:40) and with a
+    closed account (`AnonymiseClosedAccountAction`). **Not in "What we hold about you" / the data copy:** it is
+    short-lived operational state (ids and a time, pruned after 7 days), like the rate limiters.
+  - **One subject mapping and one route resolver:** `App\Support\PayableSubject` (subject names, finding a saved one,
+    and reading the payable from `{sessionId}`/`{groupTherapyId}`/`{therapyId}`), used by `WardPayableResource`, the ask,
+    its notice and `TransactionController::getFor` (behaviour unchanged).
+  - `GetWardPayablesAction::offers()` now applies the list's own query rules to the one place explicitly (paid, per
+    therapy or per session, not ended, upcoming, not yet paid for the ward) before the payment checks.
+  - The session dialog keeps "Asked your guardian" right when switching sessions: a successful ask adds the place to the
+    page's own `guardianPayAsk` prop (`markAsked`), until the next visit brings the server's list.
+- **Not in this milestone:** seed data, the feature doc and browser QA for the epic (M5).
+- **Browser QA (throwaway DB `tt_qa_624`, "Video Consent Demo Therapy" made paid, GHS 40, not simulated):**
+  - Ward `video_consent_demo_minor` at 390px: the therapy's Payment section showed "Pay now" and "Ask a guardian to pay".
+    Pressing it turned the button into "Asked your guardian" with "Your guardian has been asked. They can pay from their
+    own account, and you will be told when they do."; after a reload the button still read "Asked your guardian".
+  - Guardian `video_consent_demo_guardian` at 1280px: the bell showed "VideoConsent DemoMinor asked you to pay for their
+    place" / "Therapy with Dr. VideoConsent DemoCounsellor. You can pay from your Guardian Hub."; clicking it opened
+    `/guardian/wards#pay-for-39` scrolled to the "Pay for VideoConsent" card (GHS 40.00, Pay). At 390px the card fits
+    with no sideways scroll.
+  - The email (Mailpit) read "VideoConsent DemoMinor asked you to pay for their place: Therapy." -- no counsellor name
+    -- with "Open the Guardian Hub" linking to the ward's section.

@@ -36,6 +36,7 @@ use App\Http\Controllers\DiscussionController;
 use App\Http\Controllers\GroupTherapyController;
 use App\Http\Controllers\GroupVideoConsentController;
 use App\Http\Controllers\GuardianHubController;
+use App\Http\Controllers\GuardianPaymentAskController;
 use App\Http\Controllers\HelpController;
 use App\Http\Controllers\HelpRequestController;
 use App\Http\Controllers\HomeController;
@@ -479,6 +480,11 @@ Route::middleware('auth')->group(function () {
     Route::post('/therapies/{therapyId}/transactions', [TransactionController::class, 'initiate'])->name('transactions.initiate.therapy')->middleware('throttle:20,1,transactions-initiate');
     Route::post('/group-therapies/{groupTherapyId}/transactions', [TransactionController::class, 'initiate'])->name('transactions.initiate.group_therapy')->middleware('throttle:20,1,transactions-initiate');
     Route::post('/sessions/{sessionId}/transactions', [TransactionController::class, 'initiate'])->name('transactions.initiate.session')->middleware('throttle:20,1,transactions-initiate');
+    // SCRUM-624 (SCRUM-593 M6): a minor asks their guardians to pay for one of their places (the guardians are told once
+    // per place a day -- AskGuardiansToPayAction; this throttle only caps presses).
+    Route::post('/therapies/{therapyId}/guardian-payment-asks', GuardianPaymentAskController::class)->name('therapies.guardian_payment.ask')->whereNumber('therapyId')->middleware('throttle:10,1,therapies.guardian_payment.ask');
+    Route::post('/group-therapies/{groupTherapyId}/guardian-payment-asks', GuardianPaymentAskController::class)->name('group.therapies.guardian_payment.ask')->whereNumber('groupTherapyId')->middleware('throttle:10,1,group.therapies.guardian_payment.ask');
+    Route::post('/sessions/{sessionId}/guardian-payment-asks', GuardianPaymentAskController::class)->name('sessions.guardian_payment.ask')->whereNumber('sessionId')->middleware('throttle:10,1,sessions.guardian_payment.ask');
     Route::get('/transactions/callback', [TransactionController::class, 'callback'])->name('transactions.callback')->middleware('throttle:30,1,transactions.callback');
     // TT-7.7b/SCRUM-250: throttled like the initiate.* routes above -- not itself a money-moving
     // call, but still a client-initiated write against a specific transaction.
