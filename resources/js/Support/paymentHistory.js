@@ -58,6 +58,9 @@ export function paymentRowView(row, mode = 'own') {
         createdAt: row?.createdAt ?? null,
         // SCRUM-531: a PDF receipt only for the payer's own page -- a guardian can't download a ward's.
         receipt: mode === 'own' && !paidByOrganization && !!row?.receiptAvailable,
+        // SCRUM-620 (SCRUM-593): who paid, when it wasn't the place's own client -- payerLine(), from the server's labels.
+        payer: paidByOrganization ? null : payerLine(row, mode),
+        payerName: row?.paidByName || row?.paidForName || '',
         refunds: (row?.refunds ?? []).map((refund) => ({
             id: refund.id,
             status: refundStatus(refund.status),
@@ -69,6 +72,32 @@ export function paymentRowView(row, mode = 'own') {
             simulated: !!refund.isSimulated,
         })),
     }
+}
+
+// SCRUM-620 (SCRUM-593): the "who paid" line's code. On the person's own page: 'guardian' (their guardian paid for their
+// place -- "Paid by your guardian <name>", or without a name when that account is gone), 'for_ward' (they paid for a
+// ward's place -- "For <name>") or 'for_former_ward' (no longer their ward, or a minor -- "For a former ward"). On a
+// guardian's view of a ward: 'you' or 'another_guardian'. Null when the place's own client paid (nothing to say).
+export function payerLine(row, mode = 'own') {
+    const paidBy = row?.paidBy ?? null
+
+    if (mode === 'ward') {
+        return paidBy === 'you' || paidBy === 'another_guardian' ? paidBy : null
+    }
+
+    if (paidBy === 'guardian') {
+        return 'guardian'
+    }
+
+    if (paidBy !== 'you') {
+        return null
+    }
+
+    if (row?.paidForName) {
+        return 'for_ward'
+    }
+
+    return row?.paidForFormerWard ? 'for_former_ward' : null
 }
 
 // The filters as a query: only the ones set, trimmed -- so "Clear" and an empty field leave no `?from=` behind.

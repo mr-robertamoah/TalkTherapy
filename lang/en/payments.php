@@ -41,6 +41,14 @@ return [
         'unknown_subject' => 'A payment',
         'paid_by_your_organisation' => 'Paid by your organisation',
         'paid_by_their_organisation' => 'Paid by their organisation',
+        // SCRUM-620 (SCRUM-593): who paid, when it wasn't the person whose place it is -- a guardian.
+        'paid_by_your_guardian' => 'Paid by your guardian :name',
+        'paid_by_you' => 'Paid by you',
+        'paid_by_another_guardian' => 'Paid by another guardian',
+        'paid_for_ward' => 'For :name',
+        // SCRUM-620 (review): the guardian's account is gone; no longer their ward (ended, or turned 18).
+        'paid_by_your_guardian_unnamed' => 'Paid by your guardian',
+        'paid_for_former_ward' => 'For a former ward',
         'loading' => 'Loading payments',
     ],
     // A payment's status (transactions.status).
@@ -226,8 +234,16 @@ return [
         'price_changed_too_often' => 'The price changed several times while you were paying for this. Please try again later.',
         // SCRUM-594/595: a group place is paid for only once a counsellor would share the payment.
         'group_no_counsellor' => 'Payment opens once a counsellor has joined this group.',
-        // SCRUM-619 (SCRUM-593): someone else (the client or their guardian) has a checkout for this place open.
-        'payment_in_progress' => 'A payment for this is already in progress.',
+        // SCRUM-619/620 (SCRUM-593): someone else (the client or their guardian) has a checkout for this place open -- it
+        // holds the price for up to an hour (TherapyPrice::PENDING_LOCK_MINUTES).
+        'payment_in_progress' => 'Someone else has already started paying for this. Their checkout holds the price for up to an hour: try again once it has finished or the hour is up.',
+        // SCRUM-620 (SCRUM-593): a guardian pays for their ward's place as themselves -- never through an organisation.
+        'ward_with_organisation' => 'You can pay for your ward\'s place yourself, but not through an organisation.',
+        // SCRUM-620: the ward's organisation covers this one-to-one therapy (and the ward hasn't chosen to pay themselves).
+        'ward_covered_by_organisation' => 'Your ward\'s organisation covers this therapy, so there is nothing for you to pay.',
+        // SCRUM-620 (SCRUM-593): the same two answers, to a guardian paying for their ward's place.
+        'ward_already_billed_to_organisation' => 'Your ward\'s organisation pays for this under its plan, so there is nothing for you to pay.',
+        'ward_organisation_charge_pending' => 'Your ward\'s organisation is already paying for this, and its payment is still being processed. Try again once it has finished -- if it fails, you can pay then.',
         'organisation_charge_pending' => 'Your organisation\'s payment for this is still being processed. Try again once it has finished -- if it fails, you can pay yourself then.',
     ],
 ];

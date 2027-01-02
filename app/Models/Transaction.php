@@ -74,7 +74,7 @@ class Transaction extends Model
     }
 
     // SCRUM-587 (M3) / SCRUM-589: whether an administrator is too close to this payment to see it in full on an admin list
-    // or act on it (a refund of it, a failed refund): paid by one of their parties (AdminInvolvement::isParty), financed
+    // or act on it (a refund of it, a failed refund): for or paid by one of their parties (AdminInvolvement::isParty), financed
     // by an organisation of theirs, or for a therapy, group or session they aren't overseeing (AdminAuthority::over,
     // deleted ones too). One erased from the database altogether is nobody's care any more and is judged by its parties
     // only. A payment for something else (an organisation's bill or card) goes by the organisation rule.
@@ -82,7 +82,9 @@ class Transaction extends Model
     {
         $organizations = AdminInvolvement::organizationIds($admin);
 
+        // SCRUM-620 (SCRUM-593): both parties to a payment -- whose place it is and who paid (a guardian).
         if (AdminInvolvement::isParty($admin, User::class, $this->user_id)
+            || ($this->payer_id && AdminInvolvement::isParty($admin, User::class, $this->payer_id))
             || ($this->organization_id && in_array((int) $this->organization_id, $organizations, true))) {
             return true;
         }
@@ -177,6 +179,25 @@ class Transaction extends Model
     {
         return $this->status === TransactionStatusEnum::success->value;
     }
+
+    // SCRUM-620 (SCRUM-593): whether $user paid this -- strictly on payer_id, as scopePaidBy() and the refund, receipt and
+    // verify checks read it (only the payer may ask for its refund or download its receipt).
+    public function isPaidBy(?User $user): bool
+    {
+        return $user !== null && $this->payer_id !== null && (int) $this->payer_id === (int) $user->id;
+    }
+
+    // SCRUM-620: paid by someone other than the person whose place it is -- a guardian for their ward. A row with no
+    // payer recorded is its beneficiary's own (the creating default).
+    public function paidForSomeoneElse(): bool
+    {
+        return $this->payer_id !== null && (int) $this->payer_id !== (int) $this->user_id;
+    }
+
+    // SCRUM-620 (security review): set by GetUserTransactionHistoryAction on a row a guardian paid -- whether its payer is
+    // still the beneficiary's guardian that counts while they are a minor (User::isActiveGuardianOfMinor), so the payer's
+    // own history names the ward only while it may (SCRUM-534's rule). A plain property: never stored, never serialised.
+    public ?bool $payerStillGuardsBeneficiary = null;
 
     // SCRUM-619: payments this person paid themselves, whoever they were for. On an organisation-financed row payer_id is
     // the member (the organisation paid), so "paid with their own card" also needs whereNull('organization_id').

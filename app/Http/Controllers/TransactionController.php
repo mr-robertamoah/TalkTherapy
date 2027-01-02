@@ -11,6 +11,7 @@ use App\Models\Organization;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\Transaction;
+use App\Models\User;
 use App\Services\TransactionService;
 use App\Support\FailureResponse;
 use App\Support\SimulatedPayments;
@@ -47,6 +48,7 @@ class TransactionController extends Controller
                     'callbackUrl' => route('transactions.callback'),
                     'organizationId' => $organizationId,
                     'organization' => $organizationId ? Organization::find($organizationId) : null,
+                    'beneficiary' => $this->getWard($request, $organizationId),
                 ])
             );
 
@@ -166,6 +168,41 @@ class TransactionController extends Controller
         return null;
     }
 
+    // SCRUM-620 (SCRUM-593 M2): a guardian paying for their ward's place sends the ward's id as `wardId` -- the only input
+    // a payment's beneficiary is ever taken from. Like organizationId it names no charge target (that's the route's), and
+    // EnsureCanPayForModelAction decides whether this payer may pay for this person's place at all (their guardian that
+    // counts, the ward a minor and a participant). A guardian pays as themselves: never together with an organisation.
+    // An id that matches no account is refused the same way as one that isn't their ward (403 there), so it says nothing
+    // about which accounts exist.
+    private function getWard(Request $request, mixed $organizationId): ?User
+    {
+        $wardId = $request->input('wardId');
+
+        if (is_null($wardId)) {
+            return null;
+        }
+
+        // An int or a string of digits only -- never a boolean (filter_var would read true as 1), a float or an array.
+        $valid = (is_int($wardId) && $wardId > 0)
+            || (is_string($wardId) && ctype_digit($wardId) && (int) $wardId > 0 && strlen($wardId) <= 18);
+
+        if (! $valid) {
+            throw new TransactionException('The wardId must be a valid number.', 422);
+        }
+
+        // Their own id is simply paying for themselves (the beneficiary defaults to the payer) -- with an organisation too.
+        if ((int) $wardId === (int) $request->user()?->id) {
+            return null;
+        }
+
+        if (! is_null($organizationId)) {
+            throw new TransactionException(__('payments.errors.ward_with_organisation'), 422);
+        }
+
+        return User::query()->find((int) $wardId)
+            ?? throw new TransactionException('You are not authorized to pay for this.', 403);
+    }
+
     private function redirectUrlFor(Transaction $transaction): string
     {
         $for = $transaction->for instanceof Session
@@ -179,6 +216,12 @@ class TransactionController extends Controller
         // from there to start this charge, and it's what re-renders the now-captured instrument.
         if ($for instanceof Organization) {
             return route('organizations.payment_instrument', ['organizationId' => $for->id]);
+        }
+
+        // SCRUM-620 (SCRUM-593): a guardian who paid for their ward's place goes back to the Guardian Hub, where they
+        // paid from -- they have no page in the ward's therapy or group.
+        if ($transaction->paidForSomeoneElse()) {
+            return route('guardian.wards');
         }
 
         return TherapyLink::to($for);

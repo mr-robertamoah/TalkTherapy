@@ -33,6 +33,13 @@ class EnsureOrganizationCanPayForModelAction extends Action
             return;
         }
 
+        // SCRUM-620 (SCRUM-593): an organisation pays only for its member's own place, chosen by the member -- never for a
+        // place someone else (a guardian) is paying for. EnsureCanPayForModelAction refuses that first; this is the
+        // organisation path's own guard.
+        if (! $dto->beneficiary()?->is($dto->user)) {
+            throw new TransactionException(self::NOT_ELIGIBLE_MESSAGE, 403);
+        }
+
         // SCRUM-600: no organisation pays for anything while organisations are switched off -- the member pays as an
         // individual. The same answer as every other "not through this organisation" reason.
         if (! OrganizationsFeature::enabled()) {

@@ -54,6 +54,15 @@ const ORGANIZATION_TEXT = {
     their: () => t('payments.list.paid_by_their_organisation'),
 }
 
+// SCRUM-620 (SCRUM-593): who paid, by the codes payerLine() gives.
+const PAYER_TEXT = {
+    guardian: (name) => (name ? t('payments.list.paid_by_your_guardian', { name }) : t('payments.list.paid_by_your_guardian_unnamed')),
+    for_ward: (name) => t('payments.list.paid_for_ward', { name }),
+    for_former_ward: () => t('payments.list.paid_for_former_ward'),
+    you: () => t('payments.list.paid_by_you'),
+    another_guardian: () => t('payments.list.paid_by_another_guardian'),
+}
+
 const statusText = (status) => (STATUS_TEXT[status] ?? STATUS_TEXT.unknown)()
 const refundText = (status) => (REFUND_TEXT[status] ?? REFUND_TEXT.unknown)()
 
@@ -148,6 +157,7 @@ function day(value) {
                             <span class="sr-only">{{ t('payments.list.date') }}: </span>
                             <time :datetime="row.createdAt">{{ day(row.createdAt) }}</time>
                         </p>
+                        <p v-if="row.payer" class="text-xs text-gray-700 [overflow-wrap:anywhere]">{{ PAYER_TEXT[row.payer](row.payerName) }}</p>
                     </div>
                     <div class="flex shrink-0 flex-wrap items-center gap-1.5">
                         <SimulatedBadge v-if="row.simulated" />

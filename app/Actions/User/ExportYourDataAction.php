@@ -98,11 +98,15 @@ class ExportYourDataAction extends Action
         yield ','.$this->field('payments', [
             // Security review: a charge an organisation paid (or settled) is listed without its amount -- that's the
             // organisation's and the counsellor's terms, not the person's.
-            'transactions' => Transaction::query()->where('user_id', $user->id)->orderBy('id')
-                ->get(['reference', 'amount', 'currency', 'status', 'organization_id', 'created_at'])
-                ->map(fn (Transaction $t) => $t->organization_id
-                    ? ['reference' => $t->reference, 'paidBy' => 'your organisation', 'status' => $t->status, 'at' => $t->created_at?->toIso8601String()]
-                    : ['reference' => $t->reference, 'paidBy' => 'you', 'amount' => (int) $t->amount, 'currency' => $t->currency, 'status' => $t->status, 'at' => $t->created_at?->toIso8601String()])
+            // SCRUM-620 (SCRUM-593): payments for their own place, whoever paid -- one their guardian paid says "your
+            // guardian" (with its amount: the product owner's decision, as payment history shows it) -- and what they paid
+            // for a ward's place ("for": "your ward"; the ward is never named or identified here). GetYourDataAction's
+            // totals count only what they paid themselves.
+            'transactions' => Transaction::query()
+                ->where(fn ($query) => $query->where('user_id', $user->id)->orWhere('payer_id', $user->id))
+                ->orderBy('id')
+                ->get(['reference', 'amount', 'currency', 'status', 'organization_id', 'user_id', 'payer_id', 'created_at'])
+                ->map(fn (Transaction $t) => $this->payment($t, $user))
                 ->all(),
             'payouts' => $counsellor ? CounsellorPayout::query()->where('counsellor_id', $counsellor->id)->orderBy('id')
                 ->get(['reference', 'amount', 'currency', 'status', 'created_at'])
@@ -160,6 +164,28 @@ class ExportYourDataAction extends Action
         yield ','.$this->field('otherRecords', YourDataWording::otherRecords()).',';
         yield $this->field('retentionDays', RetentionPeriods::days());
         yield '}';
+    }
+
+    // One payment row: who paid it (relative to them), and whether it was for their own place.
+    private function payment(Transaction $transaction, User $user): array
+    {
+        $at = $transaction->created_at?->toIso8601String();
+
+        if ($transaction->organization_id) {
+            return ['reference' => $transaction->reference, 'paidBy' => 'your organisation', 'status' => $transaction->status, 'at' => $at];
+        }
+
+        $forThem = (int) $transaction->user_id === (int) $user->id;
+
+        return [
+            'reference' => $transaction->reference,
+            'paidBy' => $transaction->paidForSomeoneElse() && ! $transaction->isPaidBy($user) ? 'your guardian' : 'you',
+            ...($forThem ? [] : ['for' => 'your ward']),
+            'amount' => (int) $transaction->amount,
+            'currency' => $transaction->currency,
+            'status' => $transaction->status,
+            'at' => $at,
+        ];
     }
 
     // Therapies they started, deleted ones too -- never urgent help chats. The person's own words (background story)

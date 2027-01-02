@@ -190,7 +190,9 @@ export default function usePayment(therapy, therapyType = 'individual') {
             viewerScopedPaymentStatus(entity) === 'SUCCESS' &&
             !entity?.refundRequestStatus &&
             !entity?.refundStatus &&
-            !!entity?.transactionId
+            !!entity?.transactionId &&
+            // SCRUM-620 (SCRUM-593): only the person who paid may ask -- not a ward whose guardian paid.
+            entity?.viewerIsPayer !== false
     }
 
     async function requestRefund(transactionId, reason) {

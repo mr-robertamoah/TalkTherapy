@@ -372,5 +372,5 @@ test('an organisation\'s charge still pending for the beneficiary\'s place holds
     ]);
 
     expect(fn () => EnsureCanInitiateChargeAction::new()->execute(TransactionDTO::new()->fromArray(['user' => $guardian, 'beneficiary' => $ward, 'for' => $therapy])))
-        ->toThrow(fn (TransactionException $exception) => expect([$exception->getCode(), $exception->getMessage()])->toBe([409, __('payments.errors.organisation_charge_pending')]));
+        ->toThrow(fn (TransactionException $exception) => expect([$exception->getCode(), $exception->getMessage()])->toBe([409, __('payments.errors.ward_organisation_charge_pending')]));
 });

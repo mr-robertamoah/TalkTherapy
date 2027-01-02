@@ -72,6 +72,11 @@ class ChargeOrganizationForModelAction extends Action
             throw new TransactionException('An organization is required to charge via the org-charge primitive.', 422);
         }
 
+        // SCRUM-620 (SCRUM-593): the organisation pays for the member's own place only -- never one a guardian is paying for.
+        if (! $dto->beneficiary()?->is($dto->user)) {
+            throw new TransactionException('An organisation pays only for its member\'s own place.', 403);
+        }
+
         $therapy = ResolveTransactionSubjectAction::new()->execute($dto->for);
 
         // SCRUM-595: a group place is shared by GroupTherapy::payableCounsellorsFor() -- the same counsellors as a member's
