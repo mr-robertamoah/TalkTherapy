@@ -55,6 +55,13 @@ class WardPayableResource extends JsonResource
 
     // A therapy names its counsellor ("Therapy with …") unless it is anonymous, then "Therapy", as on a receipt; a group is
     // its start date either way -- it never names anyone.
+    // SCRUM-623: what the card is titled -- a group's own name (the user's decision for the minimal card), else label().
+    // In-app only (the card and the ward's ask notice); emails, receipts and payment history keep the nameless labels.
+    public static function title(Therapy|GroupTherapy $owner): ?string
+    {
+        return $owner instanceof GroupTherapy && filled($owner->name) ? $owner->name : self::label($owner);
+    }
+
     public static function label(Therapy|GroupTherapy $owner): ?string
     {
         return $owner instanceof Therapy && $owner->anonymous
