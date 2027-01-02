@@ -83,7 +83,8 @@ class EnsureCanInitiateChargeAction extends Action
             || ($dto->for instanceof Session && $subject instanceof Therapy
                 && GetRetainerCoveringOrganizationAction::coveredDespiteDecline($subject, $dto->for)
                 && GetRetainerCoveringOrganizationAction::new()->execute($subject, $member, $dto->for))) {
-            throw new TransactionException(__('payments.errors.already_billed_to_organisation'), 422);
+            // SCRUM-620: worded for a guardian when they are paying for their ward's place.
+            throw new TransactionException(__($this->forWard($dto) ? 'payments.errors.ward_already_billed_to_organisation' : 'payments.errors.already_billed_to_organisation'), 422);
         }
 
         // SCRUM-612 (security review M2): a creator who is also the payer could otherwise start a payment, change the price
@@ -102,8 +103,14 @@ class EnsureCanInitiateChargeAction extends Action
             ->where('reference', 'like', ChargeOrganizationForModelAction::REFERENCE_PREFIX.'%')
             ->where('created_at', '>', now()->subHours((int) config('organization.stale_charge_alert_after_hours')))
             ->exists()) {
-            throw new TransactionException(__('payments.errors.organisation_charge_pending'), 409);
+            throw new TransactionException(__($this->forWard($dto) ? 'payments.errors.ward_organisation_charge_pending' : 'payments.errors.organisation_charge_pending'), 409);
         }
+    }
+
+    // SCRUM-620: a guardian paying for their ward's place (the beneficiary isn't the payer).
+    private function forWard(TransactionDTO $dto): bool
+    {
+        return ! $dto->beneficiary()->is($dto->user);
     }
 
     // SCRUM-612 (security review): the caps on automatic price-change refunds in 24 hours -- per thing paid for

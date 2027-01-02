@@ -108,6 +108,9 @@ class TherapyResource extends JsonResource
             // TT-7.7b/SCRUM-250
             'transactionId' => $viewerTransaction?->id,
             'refundRequestStatus' => $viewerTransaction?->latestRefundRequest?->status,
+            // SCRUM-620 (SCRUM-593): whether the viewer paid their own payment for it themselves -- false when a guardian
+            // paid for their place (only the payer may ask for its refund: RequestRefundAction).
+            'viewerIsPayer' => (bool) $viewerTransaction?->isPaidBy($user),
             // SCRUM-568 (SCRUM-561 M6): whether the viewer's own payment, and the refund refundStatus reports, were
             // simulated -- from those records, never from the switch (paymentsSimulated is true for every paid one while
             // it is on, a real payment made before included). Drive the refund labels.

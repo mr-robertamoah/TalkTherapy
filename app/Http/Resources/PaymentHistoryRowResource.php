@@ -11,6 +11,7 @@ use App\Models\Refund;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\Transaction;
+use App\Models\User;
 use App\Support\PaymentSubjectLabel;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -56,7 +57,7 @@ class PaymentHistoryRowResource extends JsonResource
         return match (true) {
             $this->resource instanceof CounsellorEarning => $this->earning($this->resource),
             $this->resource instanceof CounsellorPayout => $this->payout($this->resource),
-            default => $this->payment($this->resource),
+            default => $this->payment($this->resource, $request),
         };
     }
 
@@ -64,11 +65,12 @@ class PaymentHistoryRowResource extends JsonResource
     // without its amount or its refunds' amounts -- the data export's rule (ExportYourDataAction): the amount is the
     // organisation's and the counsellor's terms. Only the organisation's own ledger shows it
     // (OrganizationFinancedTransactionResource::showsOrganizationAmounts()).
-    private function payment(Transaction $transaction): array
+    private function payment(Transaction $transaction, Request $request): array
     {
         $subject = $this->subjectOf($transaction);
         $paidByOrganization = ! is_null($transaction->organization_id);
         $withAmount = ! $paidByOrganization || $this->showsOrganizationAmounts();
+        $paidBy = $this->paidBy($transaction, $request->user());
 
         return [
             'id' => $transaction->id,
@@ -80,10 +82,13 @@ class PaymentHistoryRowResource extends JsonResource
             // SCRUM-561: made while payments were simulated -- labelled wherever it is shown (SimulatedBadge).
             'isSimulated' => (bool) $transaction->is_simulated,
             'paidByOrganization' => $paidByOrganization,
+            ...$paidBy,
             // SCRUM-531: whether this payment has a PDF receipt -- only on the payer's own page (ownPayments()); the
-            // guardian's view of a ward and the organisation's ledger never carry it.
-            ...($this->withReceipts ? ['receiptAvailable' => $transaction->hasClientReceipt()] : []),
-            ...$this->subject($subject),
+            // guardian's view of a ward and the organisation's ledger never carry it. SCRUM-620: and only to the person
+            // who paid it (GetPaymentReceiptAction's rule) -- a ward's page lists a payment their guardian made too.
+            ...($this->withReceipts ? ['receiptAvailable' => $transaction->hasClientReceipt() && $transaction->isPaidBy($request->user())] : []),
+            // SCRUM-620 (security review): a payment made for a former ward is named as a receipt names it -- no counsellor.
+            ...$this->subject($subject, nameless: $paidBy['paidForFormerWard']),
             'refunds' => $this->refunds($transaction, withAmounts: $withAmount),
             'reversal' => null,
             'createdAt' => $transaction->created_at,
@@ -156,6 +161,47 @@ class PaymentHistoryRowResource extends JsonResource
         ];
     }
 
+    // SCRUM-620 (SCRUM-593; the product owner's decisions): who paid, when it wasn't the person whose place it is (a
+    // guardian paid for their ward) -- said relative to the viewer, as labels, never the payer's account:
+    // - `paidBy`: null when the place's own client paid; 'you' (the viewer paid); 'guardian' (the viewer's place -- the
+    //   ward sees "Paid by your guardian <name>", `paidByName`, nameless when that account is gone); 'another_guardian'
+    //   (a guardian looking at their ward's payments that another guardian made).
+    // - `paidForName`: the ward's name, on a payment the viewer made for someone else's place ("For <name>") -- only
+    //   while the viewer is still that ward's guardian that counts and the ward a minor (SCRUM-534's rule, the product
+    //   owner's decision in the SCRUM-620 review). Otherwise `paidForFormerWard` ("For a former ward"), and the subject
+    //   is labelled as on a receipt.
+    // Only on the person's own page and the guardian's view of a ward -- the organisation ledger overrides payment() and
+    // never reads these (its rows are the member's own, organization_id set, so payer = beneficiary).
+    private function paidBy(Transaction $transaction, ?User $viewer): array
+    {
+        $none = ['paidBy' => null, 'paidByName' => null, 'paidForName' => null, 'paidForFormerWard' => false];
+
+        if (! is_null($transaction->organization_id) || ! $transaction->paidForSomeoneElse() || ! $viewer) {
+            return $none;
+        }
+
+        $viewerPaid = $transaction->isPaidBy($viewer);
+        $viewersPlace = (int) $transaction->user_id === (int) $viewer->id;
+        $namesWard = $viewerPaid && ! $viewersPlace && $transaction->payerStillGuardsBeneficiary === true;
+
+        return [
+            'paidBy' => match (true) {
+                $viewerPaid => 'you',
+                $viewersPlace => 'guardian',
+                default => 'another_guardian',
+            },
+            'paidByName' => $viewersPlace ? self::nameOf($transaction->relationLoaded('payer') ? $transaction->payer : null) : null,
+            'paidForName' => $namesWard ? self::nameOf($transaction->user) : null,
+            'paidForFormerWard' => $viewerPaid && ! $viewersPlace && ! $namesWard,
+        ];
+    }
+
+    // A person's name for a label -- none for an account that is deleted or erased (the label goes nameless).
+    private static function nameOf(?User $person): ?string
+    {
+        return $person && ! $person->trashed() && ! $person->anonymised_at ? $person->name : null;
+    }
+
     // Whether a payment an organisation made shows its amount -- only on the organisation's own ledger.
     protected function showsOrganizationAmounts(): bool
     {
@@ -187,11 +233,11 @@ class PaymentHistoryRowResource extends JsonResource
         ];
     }
 
-    private function subject(Therapy|GroupTherapy|null $subject): array
+    private function subject(Therapy|GroupTherapy|null $subject, bool $nameless = false): array
     {
         return [
             'subjectType' => $subject instanceof GroupTherapy ? 'GroupTherapy' : ($subject instanceof Therapy ? 'Therapy' : null),
-            'subjectLabel' => PaymentSubjectLabel::forSubject($subject),
+            'subjectLabel' => $nameless ? PaymentSubjectLabel::forReceipt($subject) : PaymentSubjectLabel::forSubject($subject),
         ];
     }
 

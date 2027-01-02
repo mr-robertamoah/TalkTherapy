@@ -1,7 +1,7 @@
 // SCRUM-530 / SCRUM-534: resources/js/Support/paymentHistory.js -- run with `npm run test:js`.
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { filtersQuery, hasFilters, paymentRowView, paymentStatus, refundStatus, statusTone } from '../../resources/js/Support/paymentHistory.js'
+import { filtersQuery, hasFilters, payerLine, paymentRowView, paymentStatus, refundStatus, statusTone } from '../../resources/js/Support/paymentHistory.js'
 
 const paid = {
     id: 1,
@@ -92,6 +92,37 @@ describe('statuses', () => {
         assert.match(view.tone, /orange/)
         assert.notEqual(view.tone, statusTone(undefined))
         assert.equal(view.refunds[0].status, 'PROCESSING')
+    })
+
+    // SCRUM-620 (SCRUM-593): a guardian paying for their ward's place.
+    it('says a guardian paid, on the ward\'s own page, with the amount and no receipt unless the server offers one', () => {
+        const view = paymentRowView({ ...paid, paidBy: 'guardian', paidByName: 'Ama Mensah', receiptAvailable: false })
+
+        assert.equal(view.payer, 'guardian')
+        assert.equal(view.payerName, 'Ama Mensah')
+        assert.deepEqual(view.amount, { minor: 15000, currency: 'GHS' })
+        assert.equal(view.receipt, false)
+    })
+
+    it('says who a guardian\'s own payment was for, and on a ward\'s view who of the guardians paid', () => {
+        const forWard = { ...paid, paidBy: 'you', paidForName: 'Kofi' }
+
+        assert.equal(paymentRowView(forWard).payer, 'for_ward')
+        assert.equal(paymentRowView(forWard).payerName, 'Kofi')
+        assert.equal(paymentRowView(forWard, 'ward').payer, 'you')
+        assert.equal(paymentRowView({ ...paid, paidBy: 'another_guardian' }, 'ward').payer, 'another_guardian')
+        assert.equal(paymentRowView({ ...paid, paidBy: 'you', paidForName: null, paidForFormerWard: true }).payer, 'for_former_ward')
+        assert.equal(paymentRowView({ ...paid, paidBy: 'guardian', paidByName: null }).payerName, '')
+    })
+
+    it('says nothing about who paid when the place\'s own client did, an organisation did, or the code is unknown', () => {
+        assert.equal(paymentRowView(paid).payer, null)
+        assert.equal(paymentRowView(paid, 'ward').payer, null)
+        assert.equal(paymentRowView({ ...paid, paidByOrganization: true, paidBy: 'guardian' }).payer, null)
+        assert.equal(payerLine({ paidBy: 'constructor' }), null)
+        assert.equal(payerLine({ paidBy: 'guardian' }, 'ward'), null)
+        assert.equal(payerLine({ paidBy: 'another_guardian' }), null)
+        assert.equal(payerLine({ paidBy: 'you' }), null)
     })
 
     it('colours a failure red and a success green', () => {

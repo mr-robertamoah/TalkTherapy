@@ -49,7 +49,7 @@ class SessionResource extends JsonResource
         // see Session::showsPaymentStatusTo().
         // Only asked when there is a status to show (most sessions are free, with no transaction).
         $showsPaymentStatus = $this->latestTransaction && $this->showsPaymentStatusTo($request->user());
-        $payment = $this->paymentFields($viewerTransaction, $showsPaymentStatus, $isIndividualTherapy);
+        $payment = $this->paymentFields($viewerTransaction, $showsPaymentStatus, $isIndividualTherapy, $request->user());
 
         if ($this->resource->contentGated) {
             return $this->gatedArray($payment);
@@ -131,7 +131,7 @@ class SessionResource extends JsonResource
     }
 
     // The payment fields, shared by the full row and a gated one (an unpaid member still needs them to pay).
-    private function paymentFields(?Transaction $viewerTransaction, bool $showsPaymentStatus, bool $isIndividualTherapy): array
+    private function paymentFields(?Transaction $viewerTransaction, bool $showsPaymentStatus, bool $isIndividualTherapy, ?User $viewer): array
     {
         return [
             'paymentType' => $this->payment_type,
@@ -168,6 +168,9 @@ class SessionResource extends JsonResource
             // TT-7.7b/SCRUM-250
             'transactionId' => $viewerTransaction?->id,
             'refundRequestStatus' => $viewerTransaction?->latestRefundRequest?->status,
+            // SCRUM-620 (SCRUM-593): whether the viewer paid their own payment for it themselves -- false when a guardian
+            // paid for their place (only the payer may ask for its refund: RequestRefundAction).
+            'viewerIsPayer' => (bool) $viewerTransaction?->isPaidBy($viewer),
             // SCRUM-568 (SCRUM-561 M6): whether the viewer's own payment, and the refund refundStatus reports, were
             // simulated -- from those records, never from the switch (paymentsSimulated is true for every paid one while
             // it is on, a real payment made before included). Drive the refund labels.

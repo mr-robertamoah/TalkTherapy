@@ -131,9 +131,9 @@ class AlertStuckRefundsAction extends Action
         return true;
     }
 
-    // Not the one to follow it up: an administrator who asked for the refund or paid (the requester/payer -- a guardian
-    // may have asked for a ward's payment), a counsellor whose earning it holds, or -- for a payment an organisation
-    // financed -- someone who helps run that organisation.
+    // Not the one to follow it up: an administrator who asked for the refund, paid, or whose place it paid for (SCRUM-620:
+    // a guardian may have paid for, and asked about, a ward's place), a counsellor whose earning it holds, or -- for a
+    // payment an organisation financed -- someone who helps run that organisation.
     /** @return array<int, int> */
     private function involvedUserIds(Refund $refund): array
     {
@@ -149,7 +149,7 @@ class AlertStuckRefundsAction extends Action
             : [];
 
         return array_values(array_unique(array_map('intval', array_filter([
-            $refund->requested_by_id, $transaction?->user_id, ...$counsellorUserIds, ...$organizationAdminIds,
+            $refund->requested_by_id, $transaction?->user_id, $transaction?->payer_id, ...$counsellorUserIds, ...$organizationAdminIds,
         ]))));
     }
 }
