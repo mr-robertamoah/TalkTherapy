@@ -697,6 +697,8 @@ function gpwSeen(string $resource, object $model, User $viewer): array
 }
 
 test('the counsellor and the other members are sent exactly the same whether the ward or their guardian paid', function () {
+    // Frozen: the two snapshots are compared whole, and their relative createdAt ("1 second ago") must not drift.
+    $this->freezeTime();
     $ward = gpwWard();
     $guardian = gpwGuardianOf($ward);
     $other = User::factory()->adult()->create();

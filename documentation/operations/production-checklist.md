@@ -1346,6 +1346,24 @@ Check every item before going live.
     by its name, without a link.
   - An administrator closing someone else's session now shows in the admin content accesses list as "closed a session
     (abandoned)", and on Your data for everyone who took part in that session.
+- [ ] **Session-live announcements without Alerts (bugfix/session-join-fixes):**
+  - **Migrations:** `2027_01_12_100000_drop_alerts_table` drops the `alerts` table (its rows only ever lived a minute;
+    nothing is lost) and `2027_01_12_100001_add_end_time_index_to_discussions_table` adds an index on
+    `discussions.end_time`. Both are online-safe (a drop, and a secondary index MySQL 8 builds in place without blocking writes) and safe to
+    re-run (`dropIfExists`; the index is guarded with `Schema::hasIndex` both ways).
+  - **After deploying:** `php artisan schedule:list | grep broadcast-started` shows the every-minute
+    `broadcast-started-sessions-and-discussions` task.
+  - **What changes:** every session and discussion is announced once when it becomes active (from five minutes before
+    its start), whether or not anyone had its page open -- the therapy page and the chat page both switch to it without a
+    reload. A session's pop-ups and emails (due, started, waiting for its start or end to be confirmed) open its **chat
+    page** when it is online; in-person sessions, and a member who hasn't paid for a payment-gated session, get the
+    therapy page. A browser tab still running the old code POSTs `/api/alerts` once and gets a 404 (only logged to its
+    console).
+  - **Rollback:** with the new code still checked out, run
+    `php artisan migrate:rollback --path=database/migrations/2027_01_12_100000_drop_alerts_table.php --force` (and the
+    same for `..._100001_add_end_time_index_to_discussions_table.php` if wanted) **before** checking out the older code,
+    which needs the `alerts` table back. Never a plain `migrate:rollback`: the same batch may contain SCRUM-619's
+    `payer_id` migration.
 
 ## Setting up a new server (SCRUM-572)
 

@@ -23,6 +23,14 @@ describe('todaySessionAction', () => {
         assert.equal(todaySessionAction({}, now), 'open')
         assert.equal(todaySessionAction(null, now), 'open')
     })
+
+    // Session-join fixes: the chat would refuse a session still waiting for this client's payment; paying is on the
+    // therapy page.
+    it('offers Open, never Join, for a session waiting for payment', () => {
+        assert.equal(todaySessionAction(session(-10, 50, { status: 'IN_SESSION', paymentLocked: true }), now), 'open')
+        assert.equal(todaySessionAction(session(2, 60, { paymentLocked: true }), now), 'open')
+        assert.equal(todaySessionAction(session(2, 60, { paymentLocked: false }), now), 'join')
+    })
 })
 
 describe('todaySessionTarget', () => {

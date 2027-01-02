@@ -92,15 +92,6 @@ test('updateCounsellor, verifyCounsellor and deleteCounsellor refuse someone els
         ->and($counsellor->fresh()->about)->not->toBe('hijacked');
 });
 
-// --- AlertController -------------------------------------------------------------------------
-
-test('waitingForAlert answers an unknown alertable with a 422 and the domain message', function () {
-    $this->actingAs(User::factory()->adult()->create())
-        ->postJson(route('alert.wait'), ['alertableType' => 'Post', 'alertableId' => 1])
-        ->assertStatus(422)
-        ->assertJsonPath('message', 'Nothing (Therapy/Group Therapy) is provided for this alert.');
-});
-
 // --- LinkController::performAction -----------------------------------------------------------
 
 test('performAction sends a 422 failure home with the alert in the session', function () {

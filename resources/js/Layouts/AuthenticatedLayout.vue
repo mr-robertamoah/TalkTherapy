@@ -25,6 +25,7 @@ import LocaleOfferBar from '@/Components/LocaleOfferBar.vue';
 import PaymentsSimulatedBanner from '@/Components/PaymentsSimulatedBanner.vue';
 import { notificationsChanged } from '@/Composables/useNotifications';
 import { t } from '@/Support/i18n';
+import { sameOrigin } from '@/Support/sameOrigin';
 import axios from 'axios';
 
 const { modalData, showModal, closeModal } = useModal()
@@ -157,36 +158,36 @@ watchEffect(() => {
       .notification(
       (notification) => {
 
-        const therapyRoute =
-          notification.forType == "Therapy" ? "therapies.get" : "group.therapies.get";
+        // forType is "Therapy" or "Group Therapy". Session-join fixes: no pop-up on the therapy's own page or its chat.
+        const individual = notification.forType == "Therapy";
+        const onTherapy = [
+          individual ? "therapies.get" : "group.therapies.get",
+          individual ? "therapies.chat" : "group.therapies.chat",
+        ].some((name) => route().current(name, notification.forId));
 
-        if (
-          ["session.due", "discussion.due"].includes(notification.type) &&
-          !route().current(therapyRoute, notification.forId)
-        ) {
+        if (["session.due", "discussion.due"].includes(notification.type) && !onTherapy) {
           const key = notification.forType == "Therapy" ? "therapyId" : "groupTherapyId";
-          let name = notification.session.name;
-          let type = "session";
-
-          if (notification.type == "discussion.due") {
-            name = notification.discussion.name;
-            type = "discussion";
-          }
-
-          const replacements = { for_type: notification.forType, name, for_name: notification.forName };
+          const replacements = { for_type: notification.forType, for_name: notification.forName };
+          // A member who may not see a paid session yet gets no name (SCRUM-604): never a literal "null".
+          const message = notification.type == "discussion.due"
+            ? t('layout.alerts.discussion_soon', { ...replacements, name: notification.discussion.name })
+            : notification.session?.name
+              ? t('layout.alerts.session_soon', { ...replacements, name: notification.session.name })
+              : t('layout.alerts.paid_session_soon', replacements);
           setSuccessAlertData({
-            message: type == "session" ? t('layout.alerts.session_soon', replacements) : t('layout.alerts.discussion_soon', replacements),
+            message,
             time: 20000,
-            data: {
-              [key]: notification.forId,
-            },
+            // Session-join fixes: a session's pop-up opens where the server says (its chat page when online).
+            data: { [key]: notification.forId, url: notification.url },
           });
           return;
         }
 
+        // Session-join fixes: only sessions send a status pop-up to this channel (a discussion's status notice is
+        // stored and emailed to its counsellors, never broadcast) -- the "discusssion.status" entry matched nothing.
         if (
-          ["session.status", "discusssion.status"].includes(notification.type) &&
-          !route().current(therapyRoute, notification.forId) &&
+          notification.type == "session.status" &&
+          !onTherapy &&
           alertData.value.message !== notification.message
         ) {
           const key = notification.forType == "Therapy" ? "therapyId" : "groupTherapyId";
@@ -195,6 +196,7 @@ watchEffect(() => {
             time: 20000,
             data: {
               [key]: notification.forId,
+              url: notification.url,
             },
           });
         }
@@ -363,8 +365,12 @@ const requestsNavClass = computed(() => [
     : "border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 focus:text-gray-700 focus:border-gray-300",
 ]);
 
+// A clicked pop-up: where the server said (a session's, e.g. its chat page) when it is this site, else the therapy or
+// group therapy it is about.
 function goToTherapy(data) {
-  router.get(route(`therapies.get`, { therapyId: data.therapyId }));
+  if (data?.url && sameOrigin(data.url)) return router.get(data.url);
+  if (data?.groupTherapyId) return router.get(route("group.therapies.get", { groupTherapyId: data.groupTherapyId }));
+  if (data?.therapyId) router.get(route("therapies.get", { therapyId: data.therapyId }));
 }
 </script>
 

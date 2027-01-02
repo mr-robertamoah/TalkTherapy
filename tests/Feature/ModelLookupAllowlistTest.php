@@ -51,14 +51,6 @@ test('a caller can narrow the allowlist', function () {
     expect(GetModelWithModelNameAndIdAction::new()->execute('GroupTherapy', $group->id, [Therapy::class]))->toBeNull();
 });
 
-test('a group participant can now wait for the group\'s alerts (this always 422ed)', function () {
-    $creator = User::factory()->create();
-    $group = GroupTherapy::factory()->create(['addedby_type' => User::class, 'addedby_id' => $creator->id]);
-
-    $this->actingAs($creator)->postJson(route('alert.wait'), ['alertableType' => 'GroupTherapy', 'alertableId' => $group->id])
-        ->assertSuccessful();
-});
-
 test('group therapies stay out of the unauthorized likes and comments lists', function () {
     $group = GroupTherapy::factory()->create(['anonymous' => true, 'public' => false]);
 

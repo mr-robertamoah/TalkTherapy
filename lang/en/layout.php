@@ -53,8 +53,10 @@ return [
             'invalid' => 'That link is no longer valid -- the change may have been cancelled or replaced.',
             'taken' => 'That address is now used by another account, so the change was cancelled.',
         ],
-        'session_soon' => "The session with name: ':name' for :for_type with name: ':for_name' is about to start in less than 30 minutes time. Visit the :for_type page by click this alert.",
-        'discussion_soon' => "The discussion with name: ':name' for :for_type with name: ':for_name' is about to start in less than 30 minutes time. Visit the :for_type page by click this alert.",
+        'session_soon' => '":name" in :for_name starts in less than 30 minutes. Open it to join.',
+        // A member who may not see this paid session yet gets no name (the server sends none); it opens the therapy page.
+        'paid_session_soon' => 'A paid session in :for_name starts in less than 30 minutes. Open it to see the session.',
+        'discussion_soon' => '":name" in :for_name starts in less than 30 minutes. Open it to join.',
         'discussion_removed' => 'You have been removed from discussion regarding :for_name (:for_type)',
         'discussion_due' => 'The discussion with name :name regarding :for_name (:for_type) is due.',
         // :status is the response as the server sends it, lower-cased.
