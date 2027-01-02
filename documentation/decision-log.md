@@ -23360,3 +23360,73 @@ Collective"; its hand-seeded old line is now listed as `retainer_covers_no_group
     with no sideways scroll.
   - The email (Mailpit) read "VideoConsent DemoMinor asked you to pay for their place: Therapy." -- no counsellor name
     -- with "Open the Guardian Hub" linking to the ward's section.
+
+## 2027-01-02 -- SCRUM-623 (SCRUM-593 M5): seed data and docs
+
+- **A new seeder, not an extension of an existing guardian pair** (`GuardianPaysForWardDemoSeeder`, `guardpay_demo_*`):
+  `guardian_hub_demo_*` and `payment_history_demo_*` already carry states their own tests and docs depend on (free
+  therapies, hand-made payment rows without `payer_id` semantics), and the demo needed the ward's places to pass the
+  real payment checks. Called from `DatabaseSeeder` right after `SimulatedPaymentsDemoSeeder`; skipped once
+  `guardpay_demo_guardian` exists, refused outside local/testing and when simulated payments aren't allowed here.
+- **Simulated whatever the local switch:** every seeded therapy and group has `payments_simulated_at` (as
+  `SimulatedPaymentsDemoSeeder` does), so the hub's Pay button is a simulated checkout even with `PAYMENTS_SIMULATED`
+  off. The two already-made guardian payments go through `TransactionService::initiateCharge` (every check the Pay
+  request runs) and the simulated verify, with the switch on for the seeder only and notifications muted -- so they are
+  real `is_simulated` rows with `payer_id` = guardian, not hand-written ones.
+- **Distinct first names** (Adwoa the guardian, Kojo and Efua the wards): the hub titles each section "Pay for <first
+  name>", so two wards sharing a first name would read the same.
+- **The organisation-covered ward uses a retainer on a 1:1** (retainers cover 1:1 only since SCRUM-616); it needs
+  `ORGANIZATIONS_ENABLED=true`, and with organisations off that therapy shows as a card -- documented and pinned by the
+  seeder test rather than hidden.
+- **Group pay cards show the group's name (corrects M4 to the user's SCRUM-593 decision** -- the minimal card "shows
+  only the group name, the price and whether it is paid per therapy or per session, plus the session date and
+  online/in-person"). M4 used `PaymentSubjectLabel::forSubject` ("Group therapy (started <date>)") for groups, so two
+  group cards could read the same. `WardPayableResource` adds a `name` field (the group's name, for a group and for a
+  per-session group's session; null for a 1:1). The card uses it as its title, with the label under it. `label()` is
+  unchanged (M6 may reuse it). The 1:1 label stays as it was. Only the hub card: payment history, receipts and emails
+  keep the nameless labels (SCRUM-529/531).
+- **The paying guardian gets a refund button on their own `/payments`** (the user's decision: "only the paying guardian
+  can request one"). The therapy page's refund control is for participants, so the guardian had no way to ask except the
+  endpoint. A deliberate exception to `PaymentHistoryList` being read-only: only on the person's own page, only on a row
+  for a payment they made for someone else's place (`GuardianPayment::applies` + `isPaidBy`). The row's
+  `canRequestRefund` is the server's own rule: `EnsureTransactionIsRefundEligibleAction`'s checks, split into one
+  `refusal()` used by `execute()` (fresh queries) and by `allowsListed()` (from the refunds the listing loaded and one
+  batched query for waiting refund requests -- `Transaction::$refundRequestPending`, no query per row).
+  `refundRequestPending` shows the waiting state. The reason form matches the therapy page (10 to 1000 characters, the
+  server's `RequestRefundRequest`). Everything else is unchanged: a person's payment for themselves is still refunded
+  from its therapy page (no second button on those rows), and the ward's and other guardians' views stay read-only.
+- **An ex-guardian still sees the button** (consistent with SCRUM-621: the payer keeps the right to ask after the
+  guardianship ends or the ward turns 18; an administrator reviews every request).
+- **Review fixes:** the row also says when the last request was declined (`refundRequestRejected`, from the latest
+  refund request per payment in the same batched query -- as the therapy page says it). The form's "money goes back to
+  the card or account you paid with" line is left off a simulated payment (its simulated note says no money moved).
+  The reason box is described by the hint, the note and the error, and gets focus when the form opens. The feature doc's
+  QA steps identify `/payments` rows by amount and label, not by the therapy's name (rows never show it).
+- **Production checklist:** the SCRUM-619 entry already covered the `ALREADY_PAID` widening and the `payer_id` backfill
+  (NULL check, code-only rollback). Added one bullet for M2-M4: no migration, and don't roll code back past SCRUM-619
+  once guardian-paid rows exist.
+- **Feature doc** `documentation/features/guardian-pays-for-ward.md` covers M1-M5, with a placeholder for SCRUM-624.
+- **After M6 merged:** the ward's ask notice (in-app) names a group as its pay card does (`WardPayableResource::title()`);
+  the email keeps the receipt's nameless label. The seeder adds "Guardian Pays Demo -- Ask a Guardian" (GHS 60, **not**
+  simulated) so "Ask a guardian to pay" can be tried -- every other seeded place is simulated, where M6 hides it. The
+  hub card's session date reads "Tue, Jan 5, 5:00 PM" (it was the browser's default "1/5/2027, 5:00:00 PM").
+- **Browser QA (throwaway DB `tt_qa_623`, merged with develop, two browser contexts):**
+  - Guardian `guardpay_demo_guardian` at 1280px: `/guardian/wards` showed "Pay for Efua" -- "Nothing to pay for right
+    now." -- and "Pay for Kojo" with four cards: "Therapy with Dr. GuardPay Counsellor" (GHS 120.00 and GHS 60.00),
+    "Guardian Pays Demo -- Members-only Group" over "Group therapy (started 2 Jan 2027)" (GHS 80.00) and "Guardian
+    Pays Demo -- Per-session Group" (GHS 40.00, online). Pay on the session card: simulated checkout, back to the hub
+    with "Your payment was successful.", the card gone.
+  - Guardian at 390px on `/payments`: rows "For Kojo GuardPay", "Simulated"; GHS 40 and GHS 100 with "Request a refund",
+    GHS 90 "Refund requested: waiting for an administrator's review.". "Request a refund" on GHS 100 opened the form
+    with the cursor in the reason box, the hint and the simulated note; "short" gave "Please write at least 10
+    characters..."; a longer reason gave "Your refund request has been sent. An administrator will review it." and the
+    row turned to waiting.
+  - Ward `guardpay_demo_ward` (second context): the bell had "Your guardian Adwoa GuardPay paid for Group therapy
+    (started 2 Jan 2027)"; `/payments` showed "Paid by your guardian Adwoa GuardPay" on GHS 40/90/100 rows with no
+    refund control. At 390px `/therapies/<Ask a Guardian>` led to the home banner with "Pay now" and "Ask a guardian to
+    pay"; pressing it gave "Asked your guardian". The simulated "1:1 To Pay" banner said "Payments are off while we
+    test, so this is free. Press Continue." with no ask button.
+  - The guardian's bell then had "Kojo GuardPay asked you to pay for their place" / "Therapy with Dr. GuardPay
+    Counsellor. You can pay from your Guardian Hub."
+  - Admin `suspension_demo_admin`: `/administrator/refund-requests`, "Pending simulated refund requests", listed Adwoa
+    GuardPay twice, "Paid for Kojo GuardPay's place" (GHS 100.00 just sent, GHS 90.00 seeded).

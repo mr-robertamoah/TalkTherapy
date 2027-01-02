@@ -448,13 +448,14 @@ test('the centre entry shows what the pay card shows, and links to the hub', fun
 
     expect($entry->title)->toBe('Agpward Minor asked you to pay for their place')
         ->and($entry->message)->toContain(str_replace(':date', $payable instanceof Session ? $payable->start_time->format('j M Y') : '', $label))
-        ->and($text)->not->toContain('agp secret')
+        ->and($text)->not->toContain('agp secret group story')
         ->and(str_contains($text, 'Agpcounsellor'))->toBe(str_contains($label, 'Agpcounsellor'))
         ->and($entry->url)->toBe(route('guardian.wards').'#pay-for-'.$ward->id);
 })->with([
     'a 1:1 names its counsellor in-app' => [fn (User $ward) => agpTherapy($ward), 'Therapy with Agpcounsellor Doctor'],
     'an anonymous 1:1 doesn\'t' => [fn (User $ward) => agpTherapy($ward, attributes: ['anonymous' => true]), 'Therapy.'],
-    'a group is its start date' => [fn (User $ward) => agpGroup('PER_THERAPY', $ward), 'Group therapy (started'],
+    'a group is its name, as on the card (SCRUM-623)' => [fn (User $ward) => agpGroup('PER_THERAPY', $ward), 'agp secret group name'],
+    'a group session: the group\'s name, its date and kind' => [fn (User $ward) => agpSession(agpGroup('PER_SESSION', $ward), ['type' => 'IN_PERSON']), 'agp secret group name, Group session on :date (in person)'],
     'an in-person session: its date and kind' => [fn (User $ward) => agpSession(agpGroup('PER_SESSION', $ward), ['type' => 'IN_PERSON']), 'Group session on :date (in person)'],
 ]);
 

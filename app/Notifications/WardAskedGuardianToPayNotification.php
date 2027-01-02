@@ -135,12 +135,13 @@ class WardAskedGuardianToPayNotification extends Notification implements ShouldQ
         return is_int($id) || (is_string($id) && ctype_digit($id)) ? User::query()->find((int) $id) : null;
     }
 
-    // What the pay card says the place is: the card's label (the receipt's, with no counsellor, in an email), and for a
+    // What the pay card says the place is: the card's title (a group's name -- SCRUM-623; in an email, the receipt's
+    // nameless label, with no counsellor), and for a
     // session its kind and date and whether it is online or in person.
     private static function label(Therapy|GroupTherapy|Session $payable, bool $email): string
     {
         $owner = $payable instanceof Session ? $payable->for : $payable;
-        $label = ($email ? PaymentSubjectLabel::forReceipt($owner) : WardPayableResource::label($owner)) ?? __('payments.guardian_paid.a_place');
+        $label = ($email ? PaymentSubjectLabel::forReceipt($owner) : WardPayableResource::title($owner)) ?? __('payments.guardian_paid.a_place');
 
         if (! $payable instanceof Session) {
             return $label;

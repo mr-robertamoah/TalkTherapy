@@ -1060,6 +1060,12 @@ Check every item before going live.
     it erases who paid every payment (a guardian's payments would look like the ward's own). Older code ignores the
     column; rows it writes meanwhile have no payer, so after rolling forward again run
     `UPDATE transactions SET payer_id = user_id WHERE payer_id IS NULL;`. The column stays nullable for this reason.
+  - **Guardians paying (SCRUM-620 to SCRUM-622, SCRUM-593 M2-M4):** no migration of their own; they write
+    `payer_id` different from `user_id` (a guardian paying for their ward). Post-deploy check as above (no NULL
+    `payer_id`). Rolling back is code only. Rolling the code back to before SCRUM-619 would treat a guardian's payment
+    as the ward's own (the ward could ask for its refund, and the guardian would lose their receipt), so roll back no
+    further than SCRUM-619 once any row has `payer_id <> user_id`:
+    `SELECT COUNT(*) FROM transactions WHERE payer_id <> user_id;`.
 - [ ] **Simulated payments are off (SCRUM-561, TT-7.12):**
   - **`PAYMENTS_SIMULATED` is unset or `false` on the live site.** It is the "payments off" switch for a testing server:
     paid features become free, and every money record made while it is on is marked simulated and never sent to

@@ -5,9 +5,12 @@ namespace App\Actions\PaymentHistory;
 use App\Actions\Action;
 use App\Actions\Transaction\LoadTransactionSubjectsAction;
 use App\DTOs\PaymentHistoryDTO;
+use App\Enums\RequestStatusEnum;
+use App\Enums\RequestTypeEnum;
 use App\Enums\TransactionStatusEnum;
 use App\Exceptions\PaymentHistoryException;
 use App\Models\Guardianship;
+use App\Models\Request as ModelsRequest;
 use App\Models\Session;
 use App\Models\Therapy;
 use App\Models\Transaction;
@@ -63,7 +66,9 @@ class GetUserTransactionHistoryAction extends Action
 
     // SCRUM-620: the payer and the ward of the rows a guardian paid, deleted accounts too (the row falls back to a nameless
     // label) -- only the columns the name and age need -- and whether each payer still guards that ward while a minor.
-    // Two queries, and none on a page without such a row (the usual case: a page of one's own payments costs what it did).
+    // SCRUM-623: and the state of each one's latest refund request -- waiting, or declined (the payer's "Request a refund"
+    // on their own page).
+    // Three queries, and none on a page without such a row (the usual case: a page of one's own payments costs what it did).
     private static function loadPeopleOfGuardianPayments(Collection $transactions): void
     {
         $paidForSomeoneElse = $transactions->filter(fn (Transaction $transaction) => $transaction->paidForSomeoneElse());
@@ -86,7 +91,19 @@ class GetUserTransactionHistoryAction extends Action
             ->map(fn (Guardianship $guardianship) => $guardianship->guardian_id.':'.$guardianship->ward_id)
             ->flip();
 
-        $paidForSomeoneElse->each(function (Transaction $transaction) use ($people, $guarding) {
+        // The latest refund request for each (one query): waiting for an administrator, or the last one declined.
+        $latestRefundRequests = ModelsRequest::query()
+            ->where('for_type', Transaction::class)
+            ->whereIn('for_id', $paidForSomeoneElse->modelKeys())
+            ->whereType(RequestTypeEnum::refund->value)
+            ->orderBy('id')
+            ->get(['id', 'for_id', 'status'])
+            ->keyBy(fn (ModelsRequest $request) => (int) $request->for_id);
+
+        $paidForSomeoneElse->each(function (Transaction $transaction) use ($people, $guarding, $latestRefundRequests) {
+            $latestStatus = $latestRefundRequests->get((int) $transaction->id)?->status;
+            $transaction->refundRequestPending = $latestStatus === RequestStatusEnum::pending->value;
+            $transaction->refundRequestRejected = $latestStatus === RequestStatusEnum::rejected->value;
             $ward = $people->get($transaction->user_id);
 
             $transaction->setRelation('payer', $people->get($transaction->payer_id))->setRelation('user', $ward);

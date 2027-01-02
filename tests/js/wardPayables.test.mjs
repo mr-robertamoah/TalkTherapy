@@ -22,7 +22,7 @@ describe('wardPayableView', () => {
         assert.deepEqual(wardPayableView({
             key: 'therapy-4', subject: 'therapy', id: 4, kind: 'individual', per: 'therapy', label: 'Therapy', amount: 15000, currency: 'GHS', startsAt: null, inPerson: null,
         }), {
-            key: 'therapy-4', route: 'transactions.initiate.therapy', id: 4, label: 'Therapy', kind: 'individual', per: 'therapy',
+            key: 'therapy-4', route: 'transactions.initiate.therapy', id: 4, label: 'Therapy', name: null, title: 'Therapy', kind: 'individual', per: 'therapy',
             amount: { minor: 15000, currency: 'GHS' }, session: null,
         })
     })
@@ -37,6 +37,14 @@ describe('wardPayableView', () => {
         assert.equal(view.kind, 'group')
         assert.equal(view.per, 'session')
         assert.deepEqual(view.session, { startsAt: '2027-01-05T14:00:00+00:00', inPerson: true })
+    })
+
+    it('a group is titled by its own name, with its label kept (SCRUM-623)', () => {
+        const view = wardPayableView({ subject: 'group_therapy', id: 3, kind: 'group', per: 'therapy', label: 'Group therapy (started 1 Jan 2027)', name: 'Teen Circle' })
+
+        assert.equal(view.title, 'Teen Circle')
+        assert.equal(view.name, 'Teen Circle')
+        assert.equal(view.label, 'Group therapy (started 1 Jan 2027)')
     })
 
     it('no amount without a currency', () => {

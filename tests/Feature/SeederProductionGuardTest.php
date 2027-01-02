@@ -6,6 +6,7 @@ use Database\Seeders\AdminListPagingDemoSeeder;
 use Database\Seeders\CounsellorSeeder;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\GoogleSignInSeeder;
+use Database\Seeders\GuardianPaysForWardDemoSeeder;
 use Database\Seeders\LocaleDemoSeeder;
 use Database\Seeders\NotificationCenterSeeder;
 use Database\Seeders\OrganizationLifecycleDemoSeeder;
@@ -61,6 +62,7 @@ test('seeding refuses anywhere but local and testing, and creates nobody', funct
     ['production', AdminListPagingDemoSeeder::class],
     ['production', SessionSideDemoSeeder::class],
     ['production', StuckRefundDemoSeeder::class],
+    'the guardian-pays demo (SCRUM-623)' => ['production', GuardianPaysForWardDemoSeeder::class],
 ]);
 
 test('the override works outside production, but never in production', function () {

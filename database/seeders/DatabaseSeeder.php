@@ -390,6 +390,12 @@ class DatabaseSeeder extends Seeder
         // invoices, and a refund request for an administrator. Made with the switch on for the seeder only.
         $this->call(SimulatedPaymentsDemoSeeder::class);
 
+        // SCRUM-623 (SCRUM-593 M5): guardpay_demo_* -- a guardian (guardpay_demo_guardian) paying for their minor ward's place:
+        // a 1:1, a members-only group place and a per-session group's session still to pay, two payments already made by
+        // the guardian (one with a refund request for an administrator), and a second ward covered by an organisation's
+        // retainer (nothing to pay). Simulated, like the seeder above.
+        $this->call(GuardianPaysForWardDemoSeeder::class);
+
         // SCRUM-578 (SCRUM-573 M5): rows in Admin -> People -> Account setup log, as if suspension_demo_admin had used
         // the account-setup tools (accountsetup_demo_* accounts). After the suspension demo, which makes that admin.
         $this->call(AccountSetupLogDemoSeeder::class);

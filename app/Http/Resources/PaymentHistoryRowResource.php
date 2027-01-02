@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Actions\Transaction\EnsureTransactionIsRefundEligibleAction;
 use App\Actions\Transaction\ResolveTransactionSubjectAction;
 use App\Enums\CounsellorEarningStatusEnum;
 use App\Models\CounsellorEarning;
@@ -88,6 +89,7 @@ class PaymentHistoryRowResource extends JsonResource
             // guardian's view of a ward and the organisation's ledger never carry it. SCRUM-620: and only to the person
             // who paid it (GetPaymentReceiptAction's rule) -- a ward's page lists a payment their guardian made too.
             ...($this->withReceipts ? ['receiptAvailable' => $transaction->hasClientReceipt() && $transaction->isPaidBy($request->user())] : []),
+            ...($this->withReceipts ? $this->refundRequest($transaction, $request->user()) : []),
             // SCRUM-620 (security review): a payment made for a former ward is named as a receipt names it -- no counsellor.
             ...$this->subject($subject, nameless: $paidBy['paidForFormerWard']),
             'refunds' => $this->refunds($transaction, withAmounts: $withAmount),
@@ -195,6 +197,30 @@ class PaymentHistoryRowResource extends JsonResource
             'paidByName' => $viewersPlace ? GuardianPayment::nameOf($transaction->relationLoaded('payer') ? $transaction->payer : null) : null,
             'paidForName' => $namesWard ? GuardianPayment::nameOf($transaction->user) : null,
             'paidForFormerWard' => $viewerPaid && ! $viewersPlace && ! $namesWard,
+        ];
+    }
+
+    // SCRUM-623 (SCRUM-593; the user's decision: "only the paying guardian can request one"): on the payer's own page, a
+    // payment they made for someone else's place (a guardian for their ward) offers "Request a refund" -- the only way
+    // they can, since the refund control on the therapy page is for its participants. `canRequestRefund` is the server's
+    // own rule (RequestRefundAction: the payer; EnsureTransactionIsRefundEligibleAction, from what the listing loaded);
+    // `refundRequestPending` says one is waiting for an administrator; `refundRequestRejected` that the last one was
+    // declined (they may ask again, as the therapy page says). Kept after the guardianship ends or the ward turns 18: it is
+    // still their money (SCRUM-621's decision). Every other row -- a person's own payment (refunded from its therapy page,
+    // as before), a ward's row their guardian paid -- answers false to all three.
+    private function refundRequest(Transaction $transaction, ?User $viewer): array
+    {
+        $payersRowForSomeoneElse = GuardianPayment::applies($transaction) && $transaction->isPaidBy($viewer);
+        $pending = $payersRowForSomeoneElse && $transaction->refundRequestPending === true;
+
+        $can = $payersRowForSomeoneElse && $transaction->refundRequestPending !== null
+            && EnsureTransactionIsRefundEligibleAction::allowsListed($transaction, $pending);
+
+        return [
+            'canRequestRefund' => $can,
+            'refundRequestPending' => $pending,
+            // The latest request was declined, and they may ask again -- "Your previous refund request was declined."
+            'refundRequestRejected' => $can && $transaction->refundRequestRejected === true,
         ];
     }
 
